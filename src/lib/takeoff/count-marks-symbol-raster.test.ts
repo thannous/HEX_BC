@@ -272,6 +272,26 @@ describe("symbol searches on a binary page", () => {
     expect(result.occurrences).toEqual([]);
   });
 
+  it.each([
+    { width: 14, height: 61, w: 8, h: 25, positions: [[4, 0], [6, 36]] },
+    { width: 109, height: 16, w: 29, h: 11, positions: [[0, 0], [44, 0], [80, 0]] },
+  ])("rejects stripe fragments wholly explained by full symbols (width $w)", ({ width, height, w, h, positions }) => {
+    const ink = new Uint8Array(width * height);
+    for (const [left, top] of positions) {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (x % 3 === 0 || x === w - 1) ink[(top + y) * width + left + x] = 1;
+      }
+    }
+    const page = { width, height, ink };
+    const [left, top] = positions[0];
+    const symbol = cropRasterSymbol(page, {
+      x0: left / width, y0: top / height, x1: (left + w) / width, y1: (top + h) / height,
+    })!;
+    const result = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(result.limited).toBe(false);
+    expect(result.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(positions);
+  });
+
   it("prefers the full six rows to a five-row crop at the same confidence", () => {
     const width = 40, height = 15, ink = new Uint8Array(width * height);
     for (const x of [0, 20, 35]) for (let row = 5; row < 11; row++) ink.set([1, 0, 0, 1, 1], row * width + x);

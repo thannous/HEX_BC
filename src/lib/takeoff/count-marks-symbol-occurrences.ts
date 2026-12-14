@@ -83,6 +83,7 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     if (interrupted()) return true;
     const b = hit.box;
     const clipped = rank !== "approximate" && clipsLine(b);
+    let partial: Box | undefined, previous = 0;
     const covers = (a: Box) => {
       if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
       const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
@@ -92,8 +93,19 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       const minArea = fraction * Math.max(boxArea(a), boxArea(b));
       // A smaller-scale crop may fit almost entirely within the full
       // symbol even when it doesn't occupy half of its area.
-      if (w * h < minArea && (rank !== "approximate" || w * h * 3 < 2 * boxArea(b))) return false;
-      return countInk(x, y, w, h) >= fraction * countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      const small = w * h < minArea && w * h * 3 < 2 * boxArea(b);
+      if (rank !== "approximate" && w * h < minArea) return false;
+      // Downsampling can erase whole stripes. A crop can also span
+      // the gap between two copies. For small overlaps require every
+      // dark pixel to belong to one or two disjoint full copies.
+      const shared = countInk(x, y, w, h);
+      const total = countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      if (shared >= (small ? 1 : fraction) * total) return true;
+      if (rank !== "approximate") return false;
+      if (partial && shared + previous === total &&
+        (a.x0 >= partial.x1 || a.x1 <= partial.x0 || a.y0 >= partial.y1 || a.y1 <= partial.y0)) return true;
+      if (shared > previous) { partial = a; previous = shared; }
+      return false;
     };
     // Another alignment of the full symbol can contain a smaller
     // crop even when that alignment wasn't the best one.

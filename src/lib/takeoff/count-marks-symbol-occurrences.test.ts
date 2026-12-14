@@ -27,6 +27,27 @@ describe("choosing between complete symbol alignments", () => {
     expect(complete).toEqual(candidates);
   });
 
+  it("keeps an approximation with its own ink between two complete copies", () => {
+    const width = 32, height = 10;
+    const hit = (x0: number, x1: number, confidence = 1) => ({
+      box: { x0, y0: 0, x1, y1: height }, x: (x0 + x1) / 2, y: 5, confidence,
+    });
+    const exact = [hit(0, 10), hit(20, 30)];
+    const crossing = hit(7, 23, 0.9);
+    const ink = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+      for (const x of [0, 9, 20, 29]) ink[y * width + x] = 1;
+    }
+    function select() {
+      const page = { width, height, ink };
+      const { countInk } = indexRasterPage(page);
+      return prepareCompleteSymbols(exact, [], countInk, page, () => false)([crossing]);
+    }
+    expect(select()).toEqual(exact);
+    ink[5 * width + 15] = 1;
+    expect(select()).toEqual([...exact, crossing]);
+  });
+
   it("keeps the original order of unrelated copies even if one cuts a pipe", () => {
     const width = 68, height = 36, ink = new Uint8Array(width * height);
     for (let y = 0; y < height; y++) ink[y * width + 1] = 1;
