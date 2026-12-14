@@ -527,6 +527,7 @@
     "20261212230100_validate_affaire_transfer.sql": "2d33545769dba52edbfa5d0d197c3cdd61c7ceac2265559228bfa52a06364fa6",
     "20261213004306_affaire_reference_search.sql": "c521064dcda129f1af3cb3832e9ed127aab31b0677103a518c744bf0fb013474",
     "20261214110434_intake_personal_batch_ceiling.sql": "50caf9aaf4789a7ed5d0ab427577ff6f8d5d37840b3d6e4f02710dac3530b84a",
-    "20261214110435_validate_intake_personal_batch_ceiling.sql": "59e1fa9574a28965fd877759315635f59abbf03bb33248284a290806d9026c9a"
+    "20261214110435_validate_intake_personal_batch_ceiling.sql": "59e1fa9574a28965fd877759315635f59abbf03bb33248284a290806d9026c9a",
+    "20261214122724_pack_estimate_item_reads.sql": "834759248ef1e89f6c550c98bb0cad1b7a4906b06b103cac0b6bfbb1ce6ed1c2"
   }
 }
