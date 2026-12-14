@@ -330,8 +330,18 @@ const SUBMISSION_EVALUATION_READS = [
   "GET estimate_versions",
   "GET affaire_briefs",
   "GET estimate_version_zero_drafts",
-  "HEAD estimate_items",
+  "GET estimate_items",
 ];
+
+function expectSubmissionReads(harness: Harness, ...after: string[]) {
+  expect(harness.trace()).toEqual([...ACCESS_READS, ...SUBMISSION_EVALUATION_READS, ...after]);
+  // The V0 summary probes presence only. No unbounded read, even when submission is refused.
+  const probes = harness.requests.filter((request) => request.table === "estimate_items");
+  expect(probes.map(({ url }) => Object.fromEntries(url.searchParams))).toEqual([
+    { select: "id", tenant_id: `eq.${TENANT_ID}`, version_id: `eq.${VERSION_ID}`, limit: "1" },
+  ]);
+}
+
 const EVALUATED_AT = "2026-03-07T08:00:00.000Z";
 const THRESHOLD_MESSAGE =
   "Montant HT 2\u202f500\u00a0€ au-dessus du seuil de validation 1\u202f000\u00a0€. Demande d'approbation en attente.";
@@ -488,7 +498,7 @@ describe("submitEstimateApproval submit_for_review", () => {
       message: "Des blocants restent à lever avant la soumission.",
     });
     expect(freezeApprovalDraftIfRequired).toHaveBeenCalledOnce();
-    expect(harness.trace()).toEqual([...ACCESS_READS, ...SUBMISSION_EVALUATION_READS]);
+    expectSubmissionReads(harness);
   });
 
   it("refuses a reviewer outside the tenant's validators", async () => {
@@ -507,9 +517,7 @@ describe("submitEstimateApproval submit_for_review", () => {
     });
     // The summary and readiness reads started with the validator lookup go on after its refusal:
     // wait for them, so the trace does not depend on how many async steps the refusal crosses.
-    await vi.waitFor(() =>
-      expect(harness.trace()).toEqual([...ACCESS_READS, ...SUBMISSION_EVALUATION_READS])
-    );
+    await vi.waitFor(() => expectSubmissionReads(harness));
   });
 
   it("refuses a submission when no rule can be requested", async () => {
@@ -525,7 +533,7 @@ describe("submitEstimateApproval submit_for_review", () => {
       status: 400,
       message: "Aucune règle de validation ne peut être soumise.",
     });
-    expect(harness.trace()).toEqual([...ACCESS_READS, ...SUBMISSION_EVALUATION_READS, "GET estimate_review_cycles"]);
+    expectSubmissionReads(harness, "GET estimate_review_cycles");
   });
 
   it("refuses a resubmission while a correction item is still pending", async () => {
@@ -564,7 +572,7 @@ describe("submitEstimateApproval submit_for_review", () => {
       status: 400,
       message: "Tous les items de correction doivent être traités avant la resoumission.",
     });
-    expect(harness.trace()).toEqual([...ACCESS_READS, ...SUBMISSION_EVALUATION_READS, "GET estimate_review_cycles", "GET estimate_review_correction_items"]);
+    expectSubmissionReads(harness, "GET estimate_review_cycles", "GET estimate_review_correction_items");
   });
 
   it("opens the cycle, emails the reviewer, then projects the summary", async () => {
