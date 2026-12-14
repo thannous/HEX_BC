@@ -41,7 +41,8 @@ export type DisplayedLine = { sourceId: string; value: number | null };
 
 /**
  * What a screen, an export or a forecast shows. A line that names no document of the sheet is another
- * guarantee or another flow: it is left alone. A document shown twice is controlled twice.
+ * guarantee or another flow, and a displayed document the sheet does not have cannot be recomputed: both
+ * are left alone. A document shown twice is controlled twice.
  */
 export type DisplayedFigures = {
   documents: readonly DisplayedDocument[];
@@ -105,13 +106,13 @@ export const BILLING_CONTROLS = {
     family: "Retenues",
     title: "Restitution prévue",
     formula:
-      "Une restitution prévue égale la retenue de la facture émise, hors litige. Elle est confirmée et comptée une seule fois.",
+      "Une restitution prévue égale la retenue de la facture émise, hors litige, et n’est comptée qu’une fois. Quand la feuille suit les restitutions, seule une restitution confirmée est attendue.",
     source: "Pièces émises et prévision de trésorerie.",
   },
   "AVO-01": {
     family: "Avoirs",
     title: "Rattachement de l’avoir",
-    formula: "Avoir de montant positif, saisi une seule fois, imputé sur une facture émise.",
+    formula: "Avoir de montant positif, saisi une seule fois sous son propre identifiant, imputé sur une facture émise.",
     source: "Avoirs saisis et état de la facture.",
   },
   "AVO-02": {
@@ -203,7 +204,11 @@ export function settleDocument(document: BillingDocument, credited = 0): Settlem
 /** Each document with its amounts: null when an entry is wrong, or when another document shares its id. */
 function settle(sheet: BillingSheet): [BillingDocument, Settlement | null][] {
   const credited = new Map<string, number>();
-  for (const { invoiceId, value } of sheet.credits ?? []) {
+  const entered = new Set<string>();
+  for (const { id, invoiceId, value } of sheet.credits ?? []) {
+    // A credit note entered twice counts once: AVO-01 reports the repeat.
+    if (entered.has(id)) continue;
+    entered.add(id);
     // A credit note without an exact amount leaves its invoice uncomputed: it is never read as zero.
     credited.set(invoiceId, (credited.get(invoiceId) ?? 0) + (isAmount(value) ? value : Number.NaN));
   }
@@ -216,7 +221,8 @@ function settle(sheet: BillingSheet): [BillingDocument, Settlement | null][] {
 
 /**
  * The reference figures of a sheet: the amounts of each document, the retentions its guarantee register
- * lists, and the most a cash forecast may show, one balance per issued invoice that is still owed.
+ * lists, and the balances a cash forecast may show, one per issued invoice that is still owed. Retention
+ * releases depend on their confirmation and their date: the forecast adds them, RET-05 controls them.
  */
 export function settleSheet(sheet: BillingSheet) {
   const documents: (Settlement & { id: string })[] = [];
@@ -254,7 +260,7 @@ const total = (lines: readonly DisplayedLine[]) =>
  * Runs every control of BILLING_CONTROLS that applies and returns their results, the conforming ones
  * included: one per control and document or credit note, and one per line for a document displayed twice
  * or a receipt forecast twice. Each displayed figure is compared with its own recomputation, so a wrong
- * VAT amount carried into the total shows on both. A wrong amount never throws: SAI-01 reports it.
+ * VAT amount carried into the total shows on both. A wrong entry of the sheet never throws: SAI-01 reports it.
  */
 export function controlBilling(sheet: BillingSheet, displayed: DisplayedFigures): BillingControlResult[] {
   const results: BillingControlResult[] = [];
@@ -266,10 +272,11 @@ export function controlBilling(sheet: BillingSheet, displayed: DisplayedFigures)
   ) => results.push({ rule, subject: reference, subjectId: id, status, ...amounts });
   const verdict = (rule: BillingControlId, subject: Subject, conforms: boolean, otherwise: "anomaly" | "review") =>
     report(rule, subject, conforms ? "ok" : otherwise);
-  const compare = (rule: BillingControlId, subject: Subject, expected: number, found: Shown, conforms = found === expected) =>
-    missing(found)
-      ? report(rule, subject, "unchecked", { expected })
-      : report(rule, subject, conforms ? "ok" : "anomaly", { expected, found });
+  // A line that should not be there is an anomaly whatever it is worth, and even when its amount is not shown.
+  const compare = (rule: BillingControlId, subject: Subject, expected: number, found: Shown, misplaced = false) => {
+    if (missing(found)) return report(rule, subject, misplaced ? "anomaly" : "unchecked", { expected });
+    return report(rule, subject, found === expected && !misplaced ? "ok" : "anomaly", { expected, found });
+  };
 
   const known = new Map<string, { document: BillingDocument; amounts: Settlement }>();
   for (const [document, amounts] of settle(sheet)) {
@@ -300,20 +307,20 @@ export function controlBilling(sheet: BillingSheet, displayed: DisplayedFigures)
     const gone = state === "draft" || (release === "released" && lines?.length === 0);
     const due = gone ? 0 : amounts.retained;
     if (due > 0 || lines?.length) {
-      const held = lines && total(lines);
-      compare("RET-04", document, due, held, lines?.length === (due > 0 ? 1 : 0) && held === due);
+      compare("RET-04", document, due, lines && total(lines), lines && lines.length !== (due > 0 ? 1 : 0));
     }
   }
 
   const documents = new Map(sheet.invoices.map((document) => [document.id, document]));
   const credits = sheet.credits ?? [];
-  const uses = countBy(credits, (credit) => credit.id);
+  const uses = countBy([...sheet.invoices, ...credits], (row) => row.id);
   for (const credit of credits) {
     const { id, invoiceId, value } = credit;
     const target = documents.get(invoiceId);
     const attached = target !== undefined && target.state !== "draft";
     verdict("AVO-01", credit, isAmount(value) && value > 0 && uses.get(id) === 1 && attached, "anomaly");
-    if (displayed.receipts) {
+    // Under the id of a document, the lines of the credit note cannot be told from the document's own.
+    if (displayed.receipts && !documents.has(id)) {
       verdict("AVO-03", credit, displayed.receipts.every((receipt) => receipt.sourceId !== id), "anomaly");
     } else {
       report("AVO-03", credit, "unchecked");
@@ -328,9 +335,10 @@ export function controlBilling(sheet: BillingSheet, displayed: DisplayedFigures)
     counted.add(kind + sourceId);
     // Only a confirmed release is expected, when the sheet follows releases at all.
     const confirmed = document.release === undefined || document.release === "confirmed";
-    const due = kind === "balance" ? amounts.outstanding : confirmed ? amounts.retained : 0;
-    const expected = document.state === "issued" && first ? Math.max(due, 0) : 0;
-    compare(kind === "balance" ? "ENC-04" : "RET-05", document, expected, value);
+    const expected = document.state === "issued" && first && (kind === "balance" || confirmed);
+    const due = kind === "balance" ? amounts.outstanding : amounts.retained;
+    // A line worth nothing forecasts nothing, wherever it stands.
+    compare(kind === "balance" ? "ENC-04" : "RET-05", document, expected ? Math.max(due, 0) : 0, value, !expected && value !== 0);
   }
   return results;
 }

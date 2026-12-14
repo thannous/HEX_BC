@@ -162,8 +162,8 @@ const cases: Case[] = [
     flagged: [`RET-03 ${F} review`, `TVA-03 ${F} review`],
   },
   {
-    name: "a disputed invoice counted in the forecast, balance and retention release",
-    sheet: { invoices: [dispute] },
+    name: "a disputed invoice counted in the forecast, balance and confirmed retention release",
+    sheet: { invoices: [{ ...dispute, release: "confirmed" }] },
     display: (f) => ({
       ...f,
       receipts: [
@@ -179,8 +179,9 @@ const cases: Case[] = [
     flagged: [`AVO-01 ${A} anomaly`, `SAI-01 ${F} anomaly`],
   },
   {
-    name: "a credit note entered twice",
+    name: "a credit note entered twice, counted once",
     sheet: { invoices: [invoice], credits: [credit, credit] },
+    display: () => settleSheet(reconciliation),
     flagged: [`AVO-01 ${A} anomaly`, `AVO-01 ${A} anomaly`],
   },
   {
@@ -208,18 +209,22 @@ const cases: Case[] = [
     flagged: [`RET-05 ${F} anomaly`],
   },
   {
-    name: "a retention release that is not confirmed, or already made",
+    name: "a retention release that is watched, blocked or already made",
     sheet: {
       invoices: [
         { ...invoice, release: "watch" },
         { ...dispute, state: "issued", release: "released" },
+        { ...situation, state: "issued", release: "blocked" },
       ],
     },
     display: (f) => ({
       ...f,
-      receipts: [...f.receipts, ...[invoice, dispute].map(({ id }) => ({ kind: "retention" as const, sourceId: id, value: 72_000 }))],
+      receipts: [
+        ...f.receipts,
+        ...[invoice, dispute, situation].map(({ id }) => ({ kind: "retention" as const, sourceId: id, value: 72_000 })),
+      ],
     }),
-    flagged: [`RET-05 ${dispute.reference} anomaly`, `RET-05 ${F} anomaly`],
+    flagged: [`RET-05 ${dispute.reference} anomaly`, `RET-05 ${F} anomaly`, `RET-05 ${situation.reference} anomaly`],
   },
   {
     name: "a forecast on a situation that is not invoiced yet",
@@ -243,6 +248,26 @@ const cases: Case[] = [
     name: "a credit note forecast as a retention release",
     display: (f) => ({ ...f, receipts: [...f.receipts, { kind: "retention", sourceId: credit.id, value: 0 }] }),
     flagged: [`AVO-03 ${A} anomaly`],
+  },
+  {
+    name: "lines that should not be there, even without their amount",
+    sheet: { invoices: [invoice, situation], credits: [credit] },
+    display: (f) => ({
+      ...f,
+      retentions: [...f.retentions, { sourceId: invoice.id, value: null }, { sourceId: situation.id, value: null }],
+      receipts: [...f.receipts, ...[invoice, situation].map(({ id }) => ({ kind: "balance" as const, sourceId: id, value: null }))],
+    }),
+    flagged: [
+      `ENC-04 ${F} anomaly`,
+      `ENC-04 ${situation.reference} anomaly`,
+      `RET-04 ${F} anomaly`,
+      `RET-04 ${situation.reference} anomaly`,
+    ],
+  },
+  {
+    name: "a credit note under the id of a document",
+    sheet: { invoices: [invoice], credits: [{ ...credit, id: invoice.id }] },
+    flagged: [`AVO-01 ${A} anomaly`, `AVO-03 ${A} unchecked`],
   },
 ];
 
@@ -310,6 +335,10 @@ describe("billing controls", () => {
     expect(flagged(sheet, { ...figures, retentions: [{ sourceId: invoice.id, value: 36_000 }] })).toEqual([
       `RET-04 ${F} anomaly`,
     ]);
+    expect(flagged(sheet, { documents: figures.documents, receipts: figures.receipts })).toEqual([`RET-04 ${F} unchecked`]);
+    // A forecast line worth nothing forecasts nothing, even on a dispute or a released retention.
+    const empty = [invoice, dispute].map(({ id }) => ({ kind: "retention" as const, sourceId: id, value: 0 }));
+    expect(flagged(sheet, { ...figures, receipts: [...figures.receipts, ...empty] })).toEqual([]);
   });
 
   it.each(cases)("reports $name", ({ sheet = reconciliation, display = (figures) => figures, flagged: expected }) => {
