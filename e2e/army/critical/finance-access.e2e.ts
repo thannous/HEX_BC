@@ -35,9 +35,10 @@ armyTest("FIN01 only the company admin opens Finance and saves its worksheet", {
   const sample = screen.getByRole("dialog");
   await sample.getByLabel("Solde disponible (€)").fill("390000");
   await sample.getByRole("button", "Appliquer à l’exemple", { exact: true }).click();
-  await expect(screen.getByText(/Départ · 390 000/)).toBeVisible();
+  // The browser groups thousands with a narrow no-break space, which \s matches.
+  await expect(screen.getByText(/Départ · 390\s000/)).toBeVisible();
   await button("Quitter l’exemple").click();
-  await expect(screen.getByText(/Départ · 390 000/)).toHaveCount(0);
+  await expect(screen.getByText(/Départ · 390\s000/)).toHaveCount(0);
   expect(await saved()).toBe("none");
 
   // The admin's own entry is saved under the admin's name and survives a reload.
@@ -45,10 +46,10 @@ armyTest("FIN01 only the company admin opens Finance and saves its worksheet", {
   const sheet = screen.getByRole("dialog");
   await sheet.getByLabel("Solde disponible (€)").fill("125000");
   await sheet.getByRole("button", "Enregistrer", { exact: true }).click();
-  await expect(screen.getByText(/Départ · 125 000/)).toBeVisible();
+  await expect(screen.getByText(/Départ · 125\s000/)).toBeVisible();
   expect(await saved()).toBe(`12500000 ${userId}`);
   await open("/dashboard/finance");
-  await expect(screen.getByText(/Départ · 125 000/)).toBeVisible();
+  await expect(screen.getByText(/Départ · 125\s000/)).toBeVisible();
   await app.screenshot("FIN01-administrateur");
 
   for (const role of ["director", "engineer", "viewer"]) {
