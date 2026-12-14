@@ -143,8 +143,8 @@ export async function transcribeIntakeDocument(input: {
   if (!needsIntakeTranscription(existing, input.sourceSha256)) return { transcribed: false as const, reason: "already_read" };
   const plan = await planIntakeTranscription({ mimeType: input.mimeType, bytes: input.bytes });
   if (!plan) {
-    // A new content that needs no reading takes the previous reading away.
-    if (existing) {
+    // An unsuccessful PDF inspection must not erase a partial reading of the same bytes.
+    if (existing && existing.source_sha256 !== input.sourceSha256) {
       await input.renewLease();
       const { error } = await table().delete().eq("document_id", input.document.id).eq("tenant_id", input.document.tenantId);
       if (error) throw error;

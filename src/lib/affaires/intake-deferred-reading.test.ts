@@ -71,6 +71,23 @@ it.each([0, 1])("a deferred retry sends exactly %i pages when its caller loses t
   expect(released).toBe(true);
 });
 
+it.each(["same", "changed"])("handles an unreadable PDF on retry with %s content", async content => {
+  const methods: string[] = [];
+  const service = createClient("http://127.0.0.1:54321", "fictional", { global: { fetch: async (_input, init) => {
+    methods.push(init?.method ?? "GET");
+    return Response.json({ source_sha256: "same", status: "partial", error_code: "AI_QUOTA",
+      pages: [{ page: 1, text: "Lecture fictive déjà conservée", illegible: 0 }] });
+  } } });
+  const renewLease = vi.fn();
+  await expect(transcribeIntakeDocument({
+    supabase: service as ReturnType<typeof createServiceRoleClient>, owner: { userId: "retry-caller", tenantId: "tenant" },
+    document: { id: "piece", tenantId: "tenant", fileName: "scan.pdf" },
+    bytes: new TextEncoder().encode("%PDF-1.7 broken").buffer, mimeType: "application/pdf", sourceSha256: content, renewLease,
+  })).resolves.toEqual({ transcribed: false, reason: "nothing_to_read" });
+  expect(methods).toEqual(content === "same" ? ["GET"] : ["GET", "DELETE"]);
+  expect(renewLease).toHaveBeenCalledTimes(content === "same" ? 0 : 1);
+});
+
 it.each(["AI_KEY_MODEL_NOT_OFFERED", "AI_KEY_OUTPUT_LIMIT", "AI_KEY_CEILING"] as const)(
   "keeps the existing transcription and receipt if a retry stops on %s", async code => {
   const existing = { source_sha256: "same-scan", status: "partial", error_code: "AI_KEY_CEILING",
