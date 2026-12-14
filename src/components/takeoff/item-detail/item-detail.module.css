@@ -87,6 +87,12 @@
   display: none;
 }
 
+/* While placing a mark the bar keeps its space, but even the edges of
+   its empty slot must pass the pointer through to the zoomed drawing. */
+.barSlot:has(> [inert]) {
+  pointer-events: none;
+}
+
 /* The zoom shown (« 100 % » at the fitted sheet) is a word among icons: it keeps the tools' height and reads as data. */
 .zoomReset {
   display: inline-flex;
