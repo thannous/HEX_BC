@@ -16,7 +16,20 @@ import {
 import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 
-import { EstimateDocumentRows, type DocumentRowText } from "./EstimateDocumentRows";
+import { EstimateDocumentRows, type DocumentColumns } from "./EstimateDocumentRows";
+
+/** Only text printed in the chosen layout crosses the server/client boundary.
+ * No item records, internal rates, or hidden columns are needed for hydration. */
+type Prices = [] | [unit: string] | [fo: string | null, mo: string | null];
+export type DocumentRowText = {
+  depth: number;
+  title: string;
+  prices: Prices;
+  total: string | null;
+} & (
+  | { kind: "section"; number: string | null }
+  | { kind: "line"; quantity: string; unit: string }
+);
 
 type EstimateDocumentTableRowsProps = {
   rows: EstimateDocumentRow[];
@@ -94,6 +107,29 @@ export function estimateDocumentRowText({
   return result;
 }
 
+export function documentColumns(rows: readonly DocumentRowText[]): DocumentColumns {
+  const columns: DocumentColumns = {
+    depth: [], title: [], quantity: [], unit: [], total: [], sections: {},
+    prices: (rows[0]?.prices ?? []).map(() => []),
+  };
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    columns.depth.push(row.depth);
+    columns.title.push(row.title);
+    columns.total.push(row.total);
+    if (row.kind === "section") {
+      columns.sections[index] = { number: row.number };
+      columns.quantity.push("-");
+      columns.unit.push("-");
+    } else {
+      columns.quantity.push(row.quantity);
+      columns.unit.push(row.unit);
+    }
+    for (let p = 0; p < row.prices.length; p++) columns.prices[p].push(row.prices[p]);
+  }
+  return columns;
+}
+
 // Once groups render independently, an off-screen price must never change
 // the width of a visible column. Use only the formatted, visible strings.
 function documentWidths(lines: readonly DocumentRowText[]): React.CSSProperties {
@@ -126,6 +162,6 @@ export function prepareDocumentTable(props: EstimateDocumentTableRowsProps, defe
   const grouped = deferOffscreenRows && rows.length >= 256;
   return {
     style: grouped ? documentWidths(rows) : undefined,
-    body: <EstimateDocumentRows rows={rows} density={props.layout.density} grouped={grouped} />,
+    body: <EstimateDocumentRows rows={documentColumns(rows)} density={props.layout.density} grouped={grouped} />,
   };
 }

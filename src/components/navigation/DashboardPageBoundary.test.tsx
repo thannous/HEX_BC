@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { startTransition, use, useState } from "react";
+import { startTransition, Suspense, use, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { DashboardPageBoundary, useEstimateOpening } from "./DashboardPageBoundary";
+import { DashboardPageBoundary, InitialEstimateBoundary, useEstimateOpening } from "./DashboardPageBoundary";
 
 const address = vi.hoisted(() => ({ value: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => address.value }));
@@ -22,12 +22,13 @@ function Screen({ pending, href }: { pending: Promise<string> | null; href: stri
   return <button onClick={() => opening?.(new URL(href, window.location.href))}>Consulter</button>;
 }
 
-async function begin({ source, href = estimate, target = href, history = false, click = true }: {
+async function begin({ source, href = estimate, target = href, history = false, click = true, large = false }: {
   source: string;
   href?: string;
   target?: string;
   history?: boolean;
   click?: boolean;
+  large?: boolean;
 }) {
   window.history.replaceState(null, "", source);
   address.value = window.location.pathname;
@@ -38,7 +39,11 @@ async function begin({ source, href = estimate, target = href, history = false, 
       <>
         <button onClick={() => startTransition(() => setStarted(true))}>Changer de page</button>
         <DashboardPageBoundary dashboard="Accueil" estimate="Chargement">
-          <Screen href={href} pending={started ? promise : null} />
+          {started && large ? (
+            <InitialEstimateBoundary><Screen href={href} pending={promise} /></InitialEstimateBoundary>
+          ) : (
+            <Screen href={href} pending={started ? promise : null} />
+          )}
         </DashboardPageBoundary>
       </>
     );
@@ -53,6 +58,39 @@ async function begin({ source, href = estimate, target = href, history = false, 
     expect(screen.getByText("Version prête")).toBeVisible();
   };
 }
+
+it.each([
+  [estimate, false, "Réponse initiale"],
+  [estimate, true, "Chargement"],
+  [`${estimate}/edit`, false, "Chargement"],
+  [`${estimate}/print`, false, "Chargement"],
+  ["/dashboard/estimates/new", false, "Chargement"],
+  [hub, false, "Accueil"],
+] as const)("chooses the first response boundary for %s (large %s)", async (path, large, placeholder) => {
+  address.value = path;
+  const { promise, resolve } = Promise.withResolvers<string>();
+  const pending = <Screen href={estimate} pending={promise} />;
+  await act(async () => {
+    render(
+      <Suspense fallback="Réponse initiale">
+        <DashboardPageBoundary dashboard="Accueil" estimate="Chargement">
+          {large ? <InitialEstimateBoundary>{pending}</InitialEstimateBoundary> : pending}
+        </DashboardPageBoundary>
+      </Suspense>
+    );
+  });
+  expect(screen.getByText(placeholder)).toBeVisible();
+  await act(async () => resolve("Prêt"));
+  expect(screen.getByText("Prêt")).toBeVisible();
+  expect(screen.queryByText(placeholder)).toBeNull();
+});
+
+it("keeps the hub visible even when the estimate would stream on a direct visit", async () => {
+  const finish = await begin({ source: hub, large: true });
+  expect(screen.getByText("Consulter")).toBeVisible();
+  expect(screen.queryByText("Chargement")).toBeNull();
+  await finish();
+});
 
 it.each(["tab=versions", "view=overview&tab=versions", "view=estimate"])("keeps the hub visible when its %s link opens a version", async (view) => {
   const finish = await begin({ source: `${hub}?${view}` });

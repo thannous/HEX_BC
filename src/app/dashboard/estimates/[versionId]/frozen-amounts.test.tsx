@@ -1,6 +1,9 @@
 import { isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/headers", () => ({ headers: vi.fn() }));
+vi.mock("@/lib/estimates/request-version-access", () => ({ readApprovalVersionAccess: vi.fn() }));
+vi.mock("@/lib/estimates/version-lifecycle-server", () => ({ getEstimateSendBlockers: vi.fn() }));
 vi.mock("next/navigation", () => ({
   notFound: vi.fn(() => {
     throw new Error("not-found");
@@ -32,6 +35,12 @@ vi.mock("@/lib/estimates/pdf-generator", async () => {
   return { resolveEstimatePdfPreviewLayout: vi.fn(async () => ({ layout: DEFAULT_ESTIMATE_PDF_LAYOUT })) };
 });
 
+import { headers } from "next/headers";
+import { InitialEstimateBoundary } from "@/components/navigation/DashboardPageBoundary";
+import { getEstimateSendBlockers } from "@/lib/estimates/version-lifecycle-server";
+import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
+import { listEstimateProjectVersions } from "@/lib/estimates/version-list-server";
+import { fetchAffaireHubPlansSummary } from "@/lib/affaires/server";
 import { EstimateDocument } from "@/components/EstimateDocument";
 import { getUserContext } from "@/lib/auth/server";
 import { readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
@@ -104,17 +113,22 @@ async function render(
   return document.props;
 }
 
-describe.each(PAGES)("%s amounts", (_name, renderDocument) => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(getUserContext).mockResolvedValue({
-      tenantId: SENT_ESTIMATE_IDS.tenant,
-      userEmail: "utilisateur@example.com",
-      profile: { tenant_role: "engineer", full_name: "Utilisateur fictif", job_title: null, phone: null, work_email: null },
-    } as never);
-    vi.mocked(readAllEstimateItems).mockResolvedValue([SENT_ENGINE_1_LINE] as never);
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(headers).mockResolvedValue(new Headers() as never);
+  vi.mocked(readApprovalVersionAccess).mockResolvedValue({ version: { content_revision: 10 } } as never);
+  vi.mocked(getEstimateSendBlockers).mockResolvedValue({
+    draft: true, versionId: SENT_ESTIMATE_IDS.version, versionUpdatedAt: SENT_ENGINE_1_VERSION.updated_at, blockers: [],
+  } as never);
+  vi.mocked(getUserContext).mockResolvedValue({
+    tenantId: SENT_ESTIMATE_IDS.tenant,
+    userEmail: "utilisateur@example.com",
+    profile: { tenant_role: "engineer", full_name: "Utilisateur fictif", job_title: null, phone: null, work_email: null },
+  } as never);
+  vi.mocked(readAllEstimateItems).mockResolvedValue([SENT_ENGINE_1_LINE] as never);
+});
 
+describe.each(PAGES)("%s amounts", (_name, renderDocument) => {
   it("calculates an engine-1 draft with today's hourly rate", async () => {
     const document = await renderDocument("draft");
     expect(document.preserveStoredSnapshot).toBe(false);
@@ -129,5 +143,107 @@ describe.each(PAGES)("%s amounts", (_name, renderDocument) => {
       SENT_ESTIMATE_STORED.taxCents,
       SENT_ESTIMATE_STORED.ttcCents,
     ]);
+  });
+});
+
+describe("first response for a direct estimate", () => {
+  const page = (status = "draft") => {
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(createSupabase(status) as never);
+    return EstimateDetailPage({ params: Promise.resolve({ versionId: SENT_ESTIMATE_IDS.version }) });
+  };
+
+  it("streams a large quote before the items arrive and preserves the exact stored amounts", async () => {
+    vi.mocked(readApprovalVersionAccess).mockResolvedValueOnce({ version: { content_revision: 10000 } } as never);
+    const pending = Promise.withResolvers<never>();
+    vi.mocked(readAllEstimateItems).mockReturnValueOnce(pending.promise);
+    let response: unknown;
+    const rendered = page("sent").then(node => { response = node; });
+    try {
+      await vi.waitFor(() => expect(findElement(response, InitialEstimateBoundary)?.props.children).toBeInstanceOf(Promise));
+      expect(getEstimateSendBlockers).not.toHaveBeenCalled();
+    } finally {
+      pending.resolve([SENT_ENGINE_1_LINE] as never);
+      await rendered;
+    }
+    const content = await findElement(response, InitialEstimateBoundary)?.props.children;
+    expect(findElement(content, EstimateDocument)?.props.totalHtCents).toBe(SENT_ESTIMATE_STORED.htCents);
+  });
+
+  it("streams a slow first response even when the size hint is low", async () => {
+    vi.useFakeTimers();
+    const lines = Promise.withResolvers<never>();
+    vi.mocked(readAllEstimateItems).mockReturnValueOnce(lines.promise);
+    let response: unknown;
+    const rendered = page("sent").then(node => { response = node; });
+    try {
+      await vi.advanceTimersByTimeAsync(199);
+      expect(response).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(findElement(response, InitialEstimateBoundary)?.props.children).toBeInstanceOf(Promise);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      lines.resolve([SENT_ENGINE_1_LINE] as never);
+      await rendered;
+      await findElement(response, InitialEstimateBoundary)?.props.children;
+    }
+  });
+
+  it.each([[10, 10000], [10000, 10]])("keeps one root for a PDF refresh across hints %i → %i", async (before, after) => {
+    for (const revision of [before, after]) {
+      vi.mocked(readApprovalVersionAccess).mockResolvedValueOnce({ version: { content_revision: revision } } as never);
+      const response = await page();
+      expect(response.type).toBe(InitialEstimateBoundary);
+      expect(response.key).toBeNull();
+      const content = await findElement(response, InitialEstimateBoundary)?.props.children;
+      expect(findElement(content, EstimateDocument)?.props.totalHtCents).toBe(SENT_ESTIMATE_LIVE_HT_CENTS);
+    }
+  });
+
+  it("keeps the normal access and document checks when the size hint fails", async () => {
+    vi.mocked(readApprovalVersionAccess).mockRejectedValueOnce(new Error("unavailable"));
+    const response = await page();
+    expect(findElement(response, EstimateDocument)?.props.totalHtCents).toBe(SENT_ESTIMATE_LIVE_HT_CENTS);
+    expect(readAllEstimateItems).toHaveBeenCalledOnce();
+  });
+
+  it("waits for the authorized items, then checks the draft while the history is still loading", async () => {
+    const lines = Promise.withResolvers<never>();
+    const timeline = Promise.withResolvers<never>();
+    vi.mocked(readAllEstimateItems).mockReturnValueOnce(lines.promise);
+    vi.mocked(listEstimateProjectVersions).mockReturnValueOnce(timeline.promise);
+    const response = page();
+    try {
+      await vi.waitFor(() => expect(readAllEstimateItems).toHaveBeenCalledOnce());
+      expect(getEstimateSendBlockers).not.toHaveBeenCalled();
+      lines.resolve([SENT_ENGINE_1_LINE] as never);
+      await vi.waitFor(() => {
+        expect(listEstimateProjectVersions).toHaveBeenCalledOnce();
+        expect(getEstimateSendBlockers).toHaveBeenCalledWith(SENT_ESTIMATE_IDS.version, { page: true });
+        expect(fetchAffaireHubPlansSummary).toHaveBeenCalledOnce();
+      });
+    } finally {
+      lines.resolve([SENT_ENGINE_1_LINE] as never);
+      timeline.resolve({ items: [], pagination: { total_count: 0 } } as never);
+      await response;
+    }
+    expect(getEstimateSendBlockers).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["engineer", "sent", ""],
+    ["viewer", "draft", ""],
+    ["director", "draft", ""],
+    ["admin", "draft", "purpose"],
+    ["engineer", "draft", "next-router-prefetch"],
+    ["engineer", "draft", "sec-purpose"],
+  ])("omits a speculative or ineligible check (%s %s %s)", async (role, status, header) => {
+    if (header) vi.mocked(headers).mockResolvedValueOnce(new Headers({ [header]: "prefetch" }) as never);
+    vi.mocked(getUserContext).mockResolvedValueOnce({
+      tenantId: SENT_ESTIMATE_IDS.tenant, profile: { tenant_role: role },
+    } as never);
+    const response = await page(status);
+    expect(findElement(response, EstimateDocument)).not.toBeNull();
+    expect(getEstimateSendBlockers).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GitCompareArrowsIcon, PencilIcon, PrinterIcon } from "lucide-react";
 
+import { InitialEstimateBoundary } from "@/components/navigation/DashboardPageBoundary";
+import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
 import { EstimateDocument } from "@/components/EstimateDocument";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -183,6 +185,7 @@ async function readInitialBlockers(versionId: string, updatedAt: string) {
 }
 
 function EstimateDeliveryPanel({
+  initialBlockers,
   version,
   projectName,
   canEditVersion,
@@ -193,6 +196,7 @@ function EstimateDeliveryPanel({
   projectName: string | null | undefined;
   canEditVersion: boolean;
   emailDispatch: EstimateEmailDispatchState;
+  initialBlockers?: ReturnType<typeof readInitialBlockers>;
   /** TI-768: the recipient the send proposes: the affaire's interlocutor for a draft, the one its issued copy froze otherwise. */
   clientEmail: string | null;
 }>) {
@@ -204,7 +208,7 @@ function EstimateDeliveryPanel({
       <h2 className={reading.panelTitle}>Envoi du devis</h2>
       {hasActions ? (
         <EstimateStatusActions
-          initialBlockers={version.status === "draft" ? readInitialBlockers(version.id, version.updated_at) : undefined}
+          initialBlockers={initialBlockers}
           versionId={version.id}
           currentStatus={version.status}
           updatedAt={version.updated_at}
@@ -261,6 +265,7 @@ async function renderEstimateV3Detail(input: {
   approvalJournal: Awaited<ReturnType<typeof listEstimateApprovalDecisionJournal>> | null;
   canEditVersion: boolean;
   canCompareVersions: boolean;
+  initialBlockers?: ReturnType<typeof readInitialBlockers>;
 }) {
   const { version, versionId, items } = input;
   const project = resolveEmbeddedOne(version.estimate_projects);
@@ -355,7 +360,7 @@ async function renderEstimateV3Detail(input: {
       <div className={reading.detailColumns}>
         <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateDeliveryPanel version={version} initialBlockers={input.initialBlockers} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           {input.approvalSummary ? (
@@ -387,14 +392,34 @@ async function renderEstimateV3Detail(input: {
   );
 }
 
-export default async function EstimateDetailPage({
-  params,
-  searchParams,
-}: Readonly<{
+type DetailParams = Readonly<{
   params: Promise<{ versionId: string }>;
   searchParams?: Promise<EstimateDetailPageSearchParams>;
-}>) {
+}>;
+
+export default async function EstimateDetailPage({ params, searchParams }: DetailParams) {
   const { versionId } = await params;
+  // Both readers below share this request-scoped access check. The revision
+  // is a hint for choosing the placeholder, never a source of displayed data.
+  const access = readApprovalVersionAccess(versionId);
+  const detail = renderDetail(versionId, searchParams);
+  // A small but slow quote must still show progress. Race the actual render,
+  // so even a failed or stale hint cannot delay, replace or authorize it.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const initial = await Promise.race([
+      detail,
+      access.then(({ version }) => (version.content_revision ?? 0) >= 3000 ? null : detail, () => detail),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 200); }),
+    ]);
+    // A refresh may take the other path. Keep the root and the draft email state mounted.
+    return <InitialEstimateBoundary>{initial ?? detail}</InitialEstimateBoundary>;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function renderDetail(versionId: string, searchParams: DetailParams["searchParams"]) {
   const resolvedSearchParams = searchParams
     ? await searchParams
     : ({} as EstimateDetailPageSearchParams);
@@ -466,17 +491,21 @@ export default async function EstimateDetailPage({
     versionId,
     revision: version,
   });
+  // Start the non-blocking send check once this draft and its lines have
+  // been authorized. It shares the completed read and checks its own revision.
+  const initialBlockers = canEditVersion && version.status === "draft"
+    ? readInitialBlockers(version.id, version.updated_at) : undefined;
   if (usesSaleCoefficients(estimateEngine)) {
     return renderEstimateV3Detail({
       supabase, version, versionId, items, timelinePage, approvalSummary, approvalJournal,
-      canEditVersion, canCompareVersions,
+      canEditVersion, canCompareVersions, initialBlockers,
     });
   }
   const calcEngineVersion = requireHistoricalEngine(estimateEngine);
   const preserveStoredSnapshot = resolveEstimateAmountsSource(calcEngineVersion, version) === "frozen";
   const currency = normalizeEstimateCurrency(version.currency) ?? "EUR";
   const lines = items.filter((item) => item.item_type === "line");
-  const [versionTimeline, variantComparison, isLaborSplitEnabled] = await Promise.all([
+  const [versionTimeline, variantComparison, isLaborSplitEnabled, plansSummary, registerSummary, emailDispatch, clientEmail] = await Promise.all([
     listEstimateProjectVersions({
       projectId: version.project_id,
       page: timelinePage,
@@ -489,8 +518,6 @@ export default async function EstimateDetailPage({
       : isFeatureEnabled(version.tenant_id, LABOR_SPLIT_FEATURE_FLAG_KEY, {
           supabase,
         }),
-  ]);
-  const [plansSummary, registerSummary, emailDispatch, clientEmail] = await Promise.all([
     fetchAffaireHubPlansSummary(version.project_id).catch(() => null),
     fetchAffaireRegisterSummary({
       projectId: version.project_id,
@@ -731,7 +758,7 @@ export default async function EstimateDetailPage({
           />
         </div>
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateDeliveryPanel version={version} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {approvalSummary ? (
             <EstimateApprovalSummaryCard summary={approvalSummary}>
               <EstimateApprovalActions
