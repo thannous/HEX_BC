@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { isLocalProductionBuild } from "../../scripts/next-build-env.mjs";
-import { isLocalDevStackHost } from "./local-dev-supabase-owner";
+import { isLocalDevStackHost } from "./local-dev-supabase-owner.ts";
 
 /**
  * Native runs one user may own at once on one host, by default: a native
@@ -244,8 +244,14 @@ function stackHosts(entries: ReturnType<typeof processEntries>) {
 
 /** Production builds (`npm run build`) that hold no slot of their own. */
 function productionBuilds(entries: ReturnType<typeof processEntries>, slotPids: ReadonlySet<number>) {
-  return entries.filter(({ pid, command }) => (pid === undefined || !slotPids.has(pid)) && LAUNCHER.test(command))
-    .map(({ command }) => command);
+  // A queued launcher releases its slot between attempts. Counting it as a
+  // build would make two waiters block one another. A running launcher owns
+  // a child (Next or the compiler), even if its own reservation failed.
+  // Keep the conservative count for listings without parent information.
+  const parents = new Set(entries.map(({ ppid }) => ppid));
+  return entries.filter(({ pid, ppid, command }) =>
+    LAUNCHER.test(command) && (pid === undefined || (!slotPids.has(pid) && (ppid === undefined || parents.has(pid))))
+  ).map(({ command }) => command);
 }
 
 function canonical(directory: string) {

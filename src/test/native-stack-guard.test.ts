@@ -8,6 +8,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  acquireBuildPlace,
   acquireNativeStackSlot,
   cleanUpOnTerminationSignals,
   listUserProcesses,
@@ -27,6 +28,15 @@ vi.mock("node:child_process", async (importOriginal) => {
 const noProcesses = () => [];
 
 const guardModule = path.join(process.cwd(), "src/test/native-stack-guard.ts");
+
+it("loads the production build guard with plain Node and no TypeScript loader", () => {
+  const script = 'import { acquireBuildPlace } from "./src/test/native-stack-guard.ts";' +
+    'if (typeof acquireBuildPlace !== "function") process.exit(1);';
+  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
+    encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" }, timeout: 10_000,
+  });
+  expect(result.status, result.stderr).toBe(0);
+});
 
 function slotDirectory() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "native-stack-guard-"));
@@ -84,6 +94,42 @@ describe("native stack slots", () => {
     await expect(acquireNativeStackSlot({ label: "free again", directory, pid: 106, isAlive: () => true, limit: 4, listProcesses: noProcesses }))
       .resolves.toHaveProperty("release");
   });
+
+  it("lets a waiting launcher take the released place even when another launcher is waiting", async () => {
+    const directory = slotDirectory();
+    const commands = ["21 1 node scripts/next-build.mjs --turbopack", "22 1 node scripts/next-build.mjs --turbopack"];
+    const options = { directory, limit: 1, isAlive: () => true, listProcesses: () => commands };
+    const busy = await acquireNativeStackSlot({ ...options, pid: 20, label: "Army", listProcesses: noProcesses });
+    const sleep = vi.fn(async () => {
+      if (sleep.mock.calls.length > 1) throw new Error("idle launchers blocked one another");
+      busy.release();
+    });
+    let acquired;
+    try {
+      acquired = await acquireBuildPlace({}, ["--turbopack"], { ...options, pid: 21, waitMs: 30_000, sleep });
+      expect(acquired).toBeDefined();
+      expect(sleep).toHaveBeenCalledOnce();
+      await expect(acquireBuildPlace({}, ["--turbopack"], { ...options, pid: 22 })).rejects.toThrow("1 of 1");
+    } finally {
+      acquired?.release();
+      busy.release();
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["/app/node_modules/next/dist/bin/next build", "scripts/typecheck.mjs --next-build"])(
+    "counts a running build without a reservation once while it executes %s", async (step) => {
+      const directory = slotDirectory();
+      const commands = ["21 1 node scripts/next-build.mjs --turbopack", `24 21 node ${step}`];
+      try {
+        await expect(acquireNativeStackSlot({
+          label: "Army", directory, limit: 1, pid: 22, isAlive: () => true, listProcesses: () => commands,
+        })).rejects.toThrow(/1 of 1 places[\s\S]*production build: node scripts\/next-build/);
+      } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
+    }
+  );
 
   it("counts stack hosts no live run owns and production builds, never a guarded run's own host twice", async () => {
     const directory = slotDirectory();
