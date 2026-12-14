@@ -1,5 +1,6 @@
 "use client";
 
+import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
 import { useId, useRef, useState } from "react";
 
 import { prepareDossierItemListAction } from "@/app/dashboard/affaires/_actions/takeoff-dossier-item-list";
@@ -26,6 +27,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
 }) {
   const labelId = useId();
   const refresh = useRefreshItemList(projectId);
+  const offer = useProfileKeyCeiling("generationOrDocument", planSets.length > 0);
   const [planSetId, setPlanSetId] = useState(initialPlanSetId ?? planSets[0]?.id ?? "");
   const [preview, setPreview] = useState<{ proposal: DossierItemProposal; signature: string } | null>(null);
   const [retained, setRetained] = useState<Set<string>>(new Set());
@@ -85,10 +87,11 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
           </div>
           <Button type="button" variant={ink && !preview ? "primary" : "outline"} disabled={Boolean(status) || !planSetId} onClick={() => {
             setPreview(null);
-            void submit({ kind: "generate", planSetId });
+            void submit({ kind: "generate", planSetId, ...(offer && { offerId: offer.offerId }) });
           }}>
             Proposer les postes depuis les plans
           </Button>
+          {offer && <p className="w-full text-sm text-muted-foreground">{offer.notice}</p>}
         </div>
       )}
       {status === "generate" && <p role="status" className="text-sm">Lecture des plans par l’IA de Mon profil…</p>}

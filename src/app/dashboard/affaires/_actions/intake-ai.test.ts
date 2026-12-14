@@ -132,7 +132,7 @@ it("gives all retry documents the same persisted batch and leaves later document
   expect(rpc).toHaveBeenCalledExactlyOnceWith("start_affaire_intake_ai_batch", expect.objectContaining({ p_retry: true, p_selection: selection }));
   expect(retryDocument).toHaveBeenCalledTimes(2);
   expect(vi.mocked(retryDocument).mock.calls[0][0].ai).toBe(vi.mocked(retryDocument).mock.calls[1][0].ai);
-  expect(result.message).toContain("2,00 $ US");
+  expect(result.message).toContain("plafond du lot");
   expect(result.failures).toContainEqual(expect.stringMatching(/^3.txt : analyse non lancée/));
   await after.mock.calls[0][0]();
   expect(readPage).toHaveBeenCalledOnce();

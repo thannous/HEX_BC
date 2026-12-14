@@ -10,12 +10,12 @@ import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
 import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { CHATGPT_REASONING_EFFORT_LABELS, chatGptReasoningEffortSchema, supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import {
   AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSettingsValue, type AiRequestSourceOptions,
 } from "@/lib/ai/request-settings";
-import { ASSISTANT_KEY_CEILING, type AssistantAiOptions } from "@/lib/assistant/request-settings";
+import { type AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { cn } from "@/lib/utils";
 import type { VoiceStart } from "@/lib/assistant/voice-contract";
 
@@ -100,7 +100,7 @@ export function effectiveAiChoice(
 
 type RequestFields = Parameters<typeof AiRequestSettings>[0];
 
-export function AssistantAiSettingsMenu({ scopeChoices, docked = false, className, children, locked, onRefresh, keyCeiling = ASSISTANT_KEY_CEILING }: {
+export function AssistantAiSettingsMenu({ scopeChoices, docked = false, className, children, locked, onRefresh, keyCeiling, keyMultiplier }: {
   scopeChoices?: Pick<RequestFields, "modelLabel" | "effortFallback"> & {
     sources: AiRequestSourceOptions; defaultSource: AssistantAiOptions["defaultSource"];
     choice?: AiRequestSettingsValue; onChange(value: AiRequestSettingsValue): void; allowRulesOnly?: boolean;
@@ -112,6 +112,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
   locked?: boolean;
   onRefresh?: () => void;
   keyCeiling?: number;
+  keyMultiplier?: number;
 }) {
   const shared = useAssistantAiSettings();
   const [open, setOpen] = useState(false);
@@ -151,7 +152,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
           <AiRequestSettings sources={sources} defaultSource={defaultSource} value={invalid && (!docked || !source?.available) ? NO_CHOICE : value}
             onChange={onChange} sourcePicker={{ label: "Source d’IA", ...(scopeChoices?.allowRulesOnly ? { rulesOnlyLabel: "Règles seules" } : {}) }}
             modelLabel={scopeChoices?.modelLabel} effortFallback={scopeChoices?.effortFallback}
-            locked={locked} keyCeiling={{ nanoUsd: keyCeiling }} />
+            locked={locked} keyCeiling={{ nanoUsd: keyCeiling ?? aiCeiling("assistantMessage", sources.personal_api_key), multiplier: keyMultiplier }} />
         ) : <p role="status" className="text-sm text-muted-foreground">{shared.error ?? "Chargement des sources IA…"}</p>}
         {invalid ? <p role="status" className="text-xs text-muted-foreground">Le réglage choisi est indisponible. Choisissez une source ou un modèle disponible.</p> : null}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -178,7 +179,7 @@ export function AssistantAiFeatureSettings({ fixedSource = false, onRefresh, ...
   const value = fields.value ?? defaultAiRequestSettings(fields.defaultSource, fields.sources);
   const selectedModel = value.source ? fields.sources[value.source]?.models?.find(({ id }) => id === value.preferences?.model) : undefined;
   const incompatible = shared.choice?.source && !usableAiChoice(shared.choice, fields.sources);
-  const ceiling = value.source === "personal_api_key" && fields.keyCeiling ? formatUsdCeiling(fields.keyCeiling.nanoUsd) : null;
+  const ceiling = value.source === "personal_api_key" && fields.keyCeiling ? formatAiCeiling(fields.keyCeiling.nanoUsd, fields.keyCeiling.multiplier) : null;
   const scopeChoices = {
     sources: fields.sources, defaultSource: fields.defaultSource, choice: value,
     modelLabel: fields.modelLabel, effortFallback: fields.effortFallback,
@@ -196,7 +197,7 @@ export function AssistantAiFeatureSettings({ fixedSource = false, onRefresh, ...
         {fixedSource ? " · Source de cette fonction" : ""}
         {ceiling ? " · " + (fields.keyCeiling?.message?.(ceiling) ?? `${ceiling} au plus par demande`) : ""}
       </span>
-      <AssistantAiSettingsMenu keyCeiling={fields.keyCeiling?.nanoUsd} locked={fields.locked} scopeChoices={scopeChoices} onRefresh={onRefresh}>
+      <AssistantAiSettingsMenu keyCeiling={fields.keyCeiling?.nanoUsd} keyMultiplier={fields.keyCeiling?.multiplier} locked={fields.locked} scopeChoices={scopeChoices} onRefresh={onRefresh}>
         Réglages IA
       </AssistantAiSettingsMenu>
     </div>

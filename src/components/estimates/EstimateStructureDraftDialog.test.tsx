@@ -169,7 +169,7 @@ describe("EstimateStructureDraftDialog", () => {
     expect(await screen.findByRole("combobox", { name: "Source d’IA" })).toHaveValue("personal_api_key");
     expect(screen.getByRole("combobox", { name: "Modèle" })).toHaveValue("gpt-6.1-terra");
     expect(screen.getByRole("combobox", { name: /raisonnement/i })).toHaveValue("high");
-    expect(screen.getByText(/1,00.*US au plus par demande/)).toBeVisible();
+    expect(screen.getByText(/5,00 € \(5,41 \$ US\) au plus par demande/)).toBeVisible();
     expect(generateEstimateStructureDraft).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Générer l’aperçu" }));

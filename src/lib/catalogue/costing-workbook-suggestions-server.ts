@@ -128,7 +128,7 @@ type Arbitration = {
  */
 async function arbitrate(
   context: AuthenticatedTenantContext,
-  { provider, model, reasoning_effort, task }: CostingWorkbookSuggestionsRequest,
+  { provider, model, reasoning_effort, task, offerId }: CostingWorkbookSuggestionsRequest,
   questions: readonly ChoiceQuestion[],
   expectedConnectionId?: string,
 ): Promise<Arbitration> {
@@ -145,7 +145,7 @@ async function arbitrate(
     provider, owner: { userId: context.userId, tenantId: context.tenantId }, task: id, promptVersion, instructions, questions,
     ...(model !== undefined ? { model } : {}),
     ...(reasoning_effort !== undefined ? { reasoning_effort } : {}),
-    ...(expectedConnectionId !== undefined ? { expectedConnectionId } : {}),
+    ...(provider === "personal_api_key" && { expectedConnectionId: expectedConnectionId ?? offerId }),
   });
   const answers = new Map<string, ChoiceAnswer>(result.answers.map((answer) => [answer.id, answer]));
   const asked = new Map(questions.map((question) => [question.id, new Set(question.choices.map((choice) => choice.value))]));

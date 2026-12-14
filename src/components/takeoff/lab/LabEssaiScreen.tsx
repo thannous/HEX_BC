@@ -22,7 +22,8 @@ import { LabPdfCanvas } from "@/components/takeoff/lab/LabPdfCanvas";
 import { LabPdfToolbar, useLabPdfView } from "@/components/takeoff/lab/LabPdfToolbar";
 import { errorMessage, formatInteger, formatLatency, labApi } from "@/components/takeoff/lab/lab-api";
 import { renderDecisionsImage } from "@/components/takeoff/lab/lab-pdf";
-import { formatUsd, formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { formatAiCeiling } from "@/lib/ai/request-ceilings";
+import { formatUsd } from "@/lib/ai/access/openai-pricing";
 import { CHATGPT_REASONING_EFFORT_LABELS, type ChatGptAvailableModel, type ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import {
   configLabel, defaultCampaignName, LAB_CAMPAIGN_ERROR, LAB_CONFIG_IDS, LAB_MAX_CONFIGS, LAB_NAME_PATTERN, promptVersionLabel,
@@ -384,7 +385,7 @@ export function LabEssaiScreen() {
         <p className="m-0 text-xs text-muted-foreground">Même document et même prompt pour chaque configuration.</p>
         {keyConfigured ? (
           <p role="status" aria-label="Plafond de la clé API" className="m-0 border-l-2 border-warning-border pl-2 text-xs text-foreground">
-            {`Clé API OpenAI · facturé sur votre compte · plafond ${formatUsdCeiling(apiCeiling)}. `
+            {`Clé API OpenAI · facturé sur votre compte · plafond ${formatAiCeiling(apiCeiling)}. `
               + "OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond."}
           </p>
         ) : null}

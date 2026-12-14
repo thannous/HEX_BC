@@ -38,4 +38,5 @@ export const INTAKE_PROFILE_KEY_NEEDS_LAUNCH = "Analyse IA non faite : la source
   + "(« Classer les pièces », « Préparer le brief » ou « Relancer l’analyse »).";
 /** The code of an analysis or a reading not made for that reason. */
 export const INTAKE_PROFILE_KEY_ERROR = "AI_PROFILE_KEY";
-export const INTAKE_AI_BUDGET_STOP = "Analyse interrompue : la prochaine demande dépasserait le plafond de 2,00 $ US pour ce lot. Les résultats déjà enregistrés sont conservés.";
+export const INTAKE_AI_LEGACY_BUDGET_STOP = "Analyse interrompue : la prochaine demande dépasserait le plafond de 2,00 $ US pour ce lot. Les résultats déjà enregistrés sont conservés.";
+export const INTAKE_AI_BUDGET_STOP = "Analyse interrompue car la prochaine demande dépasserait le plafond du lot. Les résultats déjà enregistrés sont conservés.";

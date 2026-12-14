@@ -776,7 +776,7 @@ export async function confirmTakeoffPreparation(input: {
     retainedPlanFileIds: snapshot.preparation.sources.filter((source) => source.kind === "plan" && source.active).map((source) => source.document_id) };
 }
 
-export async function assistTakeoffPreparation(input: { projectId: string; expectedRevision: number | null; instruction?: string; briefReview?: BriefRoleRequest }) {
+export async function assistTakeoffPreparation(input: { projectId: string; expectedRevision: number | null; instruction?: string; offerId?: string; briefReview?: BriefRoleRequest }) {
   projectIdSchema.parse(input.projectId);
   revisionSchema.nullable().parse(input.expectedRevision);
   const instruction = z.string().trim().max(2000).optional().parse(input.instruction);
@@ -803,7 +803,7 @@ export async function assistTakeoffPreparation(input: { projectId: string; expec
     owner: { tenantId: context.tenantId, userId: context.userId }, projectId: input.projectId,
     preparation: state.draft, sources: state.availableSources, revision: state.revision,
     sourceFingerprint: state.sourceFingerprint,
-    instruction, briefDocumentIds: review?.documentIds,
+    instruction, offerId: z.uuid().optional().parse(input.offerId), briefDocumentIds: review?.documentIds,
     ...(brief ? { brief: {
       summary: brief.summary,
       scope: Array.isArray(brief.scope) ? brief.scope.filter((entry): entry is string => typeof entry === "string").join("\n") : undefined,

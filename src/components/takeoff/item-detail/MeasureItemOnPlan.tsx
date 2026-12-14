@@ -17,7 +17,7 @@ import type { ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { fetchItemMeasureReadings, previewItemRemeasure, sendItemRemeasure } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_COMMAND_VERSION, type ItemMeasureReadings, type ItemRemeasureCommand, type ItemRemeasurePreview } from "@/lib/takeoff/item-table-contracts";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { TAKEOFF_NANO_USD_PER_CENT, TAKEOFF_PAYMENT_SETTINGS_CHANGED } from "@/lib/takeoff/payment-choice";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
@@ -278,7 +278,7 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
               <option value="">Automatique</option>{selected?.reasoningEfforts.map((f) => <option key={f} value={f}>{CHATGPT_REASONING_EFFORT_LABELS[f]}</option>)}
             </NativeSelect></label></>}
           {preview.reading.state === "ready" ? <p>{preview.detail?.markSchedule && "Hors repérage · "}{preview.reading.summary} {keyCeilingCents
-            ? `Plafond de cette demande · ${formatUsdCeiling(keyCeilingCents * TAKEOFF_NANO_USD_PER_CENT)}.`
+            ? `Plafond de cette demande · ${formatAiCeiling(keyCeilingCents * TAKEOFF_NANO_USD_PER_CENT)}.`
             : viaKey ? "Plafond de cette demande · celui de votre clé API OpenAI."
             : `Budget réservé · ${preview.reading.budgetTokens.toLocaleString("fr-FR")} jetons.`}</p>
             : <p role="alert">{preview.reading.reason}</p>}

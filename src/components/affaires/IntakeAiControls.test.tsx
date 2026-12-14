@@ -55,7 +55,7 @@ it("discloses the transcription model and shared ceiling before a first key-paid
   const submit = vi.fn();
   render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={2} firstAnalysis
     isRelaunch={false} onClose={vi.fn()} onSubmit={submit} />);
-  expect(await screen.findByText(/nécessite GPT‑6\.3 Astra.*Plafond de 2,00 \$ US pour tout le lot/)).toBeVisible();
+  expect(await screen.findByText(/nécessite GPT‑6\.3 Astra.*Plafond de 5,00 € \(5,41 \$ US\) pour tout le lot/)).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
 });
 
@@ -95,7 +95,7 @@ it("shows one selection for the entire retry and explains the independent Decisi
   expect(dialog.getByText(/classement des pièces utilise l’API Decisions/)).toBeVisible();
   expect(dialog.getByText(/sont transcrits avec cette source, sur GPT‑6\.3 Astra avec un effort élevé/)).toBeVisible();
   await user.selectOptions(source, "personal_api_key");
-  expect(source).toHaveAccessibleDescription(/2,00 \$ US/);
+  expect(source).toHaveAccessibleDescription(/5,00 € \(5,41 \$ US\)/);
   expect(dialog.getByText(/nécessite GPT‑6\.3 Astra avec un effort élevé/)).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
   await user.click(dialog.getByRole("button", { name: "Démarrer la relance" }));

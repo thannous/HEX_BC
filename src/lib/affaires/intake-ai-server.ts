@@ -10,7 +10,7 @@ import { callLocalChatGptStructured, LocalChatGptOverrideUnavailableError, readL
 import { chatGptPreferencesSchema, supportsReasoningEffort, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { ChatGptSignInError, LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-errors";
 import type { ChatGptConnection, ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling, NANO_USD_PER_CENT } from "@/lib/ai/request-ceilings";
 import { readAiRequestOptions, readStoredAiRequestDefaultSource, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import type { StructuredCallOptions } from "@/lib/ai/structured-call";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
@@ -32,16 +32,18 @@ const transcriptionSchema = z.object({
 const selectionSchema = z.discriminatedUnion("source", [
   z.object({ source: z.literal("rules_only") }),
   z.object({ source: z.literal("chatgpt_plan"), preferences: chatGptPreferencesSchema, transcription: transcriptionSchema, connection: connectionSchema }),
-  z.object({ source: z.literal("personal_api_key"), preferences: chatGptPreferencesSchema, transcription: transcriptionSchema,
+  z.object({ source: z.literal("personal_api_key"), ceilingNanoUsd: z.number().int().positive().multipleOf(NANO_USD_PER_CENT).optional(), preferences: chatGptPreferencesSchema, transcription: transcriptionSchema,
     connection: z.object({ id: z.string().min(1), version: z.number().int().positive() }) }),
 ]);
 const batchSchema = z.object({
   id: z.uuid(), launch_id: z.uuid().nullable(), project_id: z.uuid(), tenant_id: z.uuid(), payer_id: z.uuid(),
   selection: selectionSchema.and(z.object({ phase: intakeLaunchPhaseSchema.optional() })),
   budget_stop_message: z.string().nullable(), finished_at: z.string().nullable(),
-  ceiling_nano_usd: z.union([z.literal(0), z.literal(AI_REQUEST_CEILINGS_NANO_USD.documentBatch)]),
+  ceiling_nano_usd: z.number().int().nonnegative(),
   remaining_nano_usd: z.number().int().nonnegative(),
-});
+}).refine(batch => batch.remaining_nano_usd <= batch.ceiling_nano_usd &&
+  batch.ceiling_nano_usd === (batch.selection.source === "personal_api_key"
+    ? batch.selection.ceilingNanoUsd ?? 2_000_000_000 : 0), "Le plafond du lot ne correspond pas au montant autorisé.");
 
 export type IntakeAiSelection = z.infer<typeof selectionSchema>;
 export type IntakeAiBatch = z.infer<typeof batchSchema>;
@@ -70,7 +72,7 @@ export async function readIntakeAiOptions(owner: ChatGptOwner): Promise<IntakeAi
         ? { available: true, message: planOption.message, models: planOption.models, preferences: planOption.preferences }
         : { available: false, message: planOption?.ok ? "Reconnectez votre forfait ChatGPT dans Mon profil." : planOption?.message ?? "" },
       personal_api_key: key?.ok
-        ? { available: true, message: key.message, models: key.models, preferences: key.preferences }
+        ? { available: true, message: key.message, models: key.models, ...(key.connection?.ceilings && { ceilings: key.connection.ceilings }), preferences: key.preferences }
         : { available: false, message: key?.message ?? "" },
     },
     planConnectionId: planOption?.ok && plan ? planGrantId(plan) : null,
@@ -93,6 +95,7 @@ export async function resolveIntakeAiSelection(owner: ChatGptOwner, choice: Inta
   if (!resolved.ok) throw badRequest(resolved.message);
   const connection = resolved.source === "personal_api_key" ? resolved.connection : planConnection;
   return selectionSchema.parse({ source: resolved.source, preferences: resolved.preferences, connection,
+    ...(resolved.connection && { ceilingNanoUsd: aiCeiling("documentBatch", resolved.connection) }),
     transcription: { model: INTAKE_TRANSCRIPTION_MODEL, reasoningEffort: INTAKE_TRANSCRIPTION_REASONING_EFFORT } });
 }
 

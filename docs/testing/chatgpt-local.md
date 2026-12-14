@@ -33,11 +33,9 @@ lors d’une déconnexion, retirer aussi l’application dans les paramètres Ch
 
 ## Clé API OpenAI
 
-Saisir la clé depuis la boucle locale du Mac. L’adresse affichée par le
-navigateur et l’en-tête `Host` reçu par le serveur peuvent diverger derrière
-un proxy ou une redirection de port. L’interface de saisie garde la clé hors
-du réseau quand le navigateur accède directement à la boucle locale.
+Pour que la clé reste sur le Mac, la saisir en boucle locale. Derrière un
+proxy ou une redirection de port, l’en-tête `Host` peut différer de l’adresse affichée. **Tester le modèle** est facturable, sans document client. **Retirer**
+coupe l’accès local. Révoquer la clé chez OpenAI.
 
-**Tester le modèle** effectue un appel facturable sans document client.
-**Retirer** désactive l’accès local. Révoquer la clé chez OpenAI depuis le
-compte du fournisseur.
+Dans **Mon profil › Accès IA**, chaque plafond vaut 5 € par défaut. Avant
+l’envoi, vérifier la conversion en dollars. Un lot déjà lancé garde son budget.

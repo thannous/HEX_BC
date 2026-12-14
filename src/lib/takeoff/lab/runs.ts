@@ -1,4 +1,5 @@
 import "server-only";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -6,7 +7,7 @@ import { z } from "zod";
 import { ApiKeyError, apiKeyErrorMessage, isApiKeyError, type ApiKeyCallUsage, type ApiKeyErrorCode } from "@/lib/ai/access/api-key-errors";
 import { openAiApiKeyAccess, type PreparedApiKeyCall } from "@/lib/ai/access/openai-api";
 import {
-  formatUsd, formatUsdCeiling, LAB_API_KEY_CEILING_NANO_USD, LAB_MIN_USEFUL_OUTPUT_TOKENS, labMaxOutputTokens, OPENAI_PRICE_TABLE,
+  formatUsd, formatUsdCeiling, LAB_MIN_USEFUL_OUTPUT_TOKENS, labMaxOutputTokens, OPENAI_PRICE_TABLE,
   openAiQualifiedModel,
 } from "@/lib/ai/access/openai-pricing";
 import { getLocalChatGptCredential } from "@/lib/ai/chatgpt-local-auth";
@@ -55,7 +56,7 @@ import type { TakeoffExchange } from "@/lib/takeoff/types";
 // paid by them. Before the first generation of the essai: each model must have
 // a known price and be one the key listed; the key the page showed must still
 // be the one in service (its version, checked before the Keychain is opened);
-// each key configuration gets an equal share of the 1,00 $ US ceiling, and is
+// each key configuration gets an equal share of the saved ceiling, and is
 // prepared: OpenAI counts its exact request (the document is sent for that,
 // which launching agreed to), and its output budget is what its share leaves
 // once that input is priced at its worst rate. One that cannot hold a useful
@@ -268,7 +269,7 @@ async function preflightChatGpt(owner: ChatGptOwner, configs: readonly Extract<L
 }
 
 type ApiKeyConfig = Extract<LabConfigInput, { provider: "api_key" }>;
-type LabApiKeyPreflight = { version: number; prepared: Map<string, PreparedApiKeyCall> };
+type LabApiKeyPreflight = { ceiling: number; version: number; prepared: Map<string, PreparedApiKeyCall> };
 
 function apiKeyConfigKey(config: ApiKeyConfig) {
   return `${config.apiProvider}\u0000${config.model}\u0000${config.reasoningEffort ?? "auto"}`;
@@ -293,23 +294,24 @@ async function preflightApiKey(access: LabAccess, configs: readonly ApiKeyConfig
   // MergeOne's own record: neither the Keychain nor OpenAI is reached before the version and the models are checked.
   const state = await keyAccess.state(access.owner).catch(apiKeyConflict);
   if (state.status !== "saved") apiKeyConflict(new ApiKeyError(state.status === "unavailable" ? "AI_KEY_KEYCHAIN_UNAVAILABLE" : "AI_KEY_MISSING"));
-  if (configs.some((config) => config.connectionId !== state.connection.connectionId)) apiKeyConflict(new ApiKeyError("AI_KEY_PAGE_STALE"));
+  if (configs.some((config) => config.connectionId !== (state.connection.offerId ?? state.connection.connectionId))) apiKeyConflict(new ApiKeyError("AI_KEY_PAGE_STALE"));
   for (const config of configs) {
     const model = state.connection.offeredModels.find((entry) => entry.id === config.model);
     if (!model || (config.reasoningEffort !== null && !model.reasoningEfforts.includes(config.reasoningEffort))) {
       apiKeyConflict(new ApiKeyError("AI_KEY_MODEL_NOT_OFFERED"));
     }
   }
-  const allotment = Math.floor(LAB_API_KEY_CEILING_NANO_USD / configs.length);
+  const ceiling = aiCeiling("lab", state);
+  const allotment = Math.floor(ceiling / configs.length);
   const prepared = new Map<string, PreparedApiKeyCall>();
   for (const config of configs) {
     prepared.set(apiKeyConfigKey(config), await keyAccess.prepare(access.owner, {
-      expectedVersion: state.connection.version, model: config.model, reasoningEffort: config.reasoningEffort, prompt, schema: TakeoffExchangeSchema,
+      expectedVersion: state.connection.version, expectedConnectionId: state.connection.connectionId, model: config.model, reasoningEffort: config.reasoningEffort, prompt, schema: TakeoffExchangeSchema,
       files: [{ data: pdfBase64, mimeType: "application/pdf" }], allotmentNanoUsd: allotment, outputCap: labMaxOutputTokens(config.reasoningEffort),
       minOutputTokens: LAB_MIN_USEFUL_OUTPUT_TOKENS,
     }).catch(apiKeyConflict));
   }
-  return { version: state.connection.version, prepared };
+  return { version: state.connection.version, ceiling, prepared };
 }
 
 /** Failures of this configuration only: the next one may run. Every other failure stops the essai. */
@@ -457,9 +459,10 @@ async function runEssai(paths: LabPaths, access: LabAccess, request: LabRunReque
     }
     if (input.provider === "api_key") {
       const prepared = apiKeyPreflight!.prepared.get(apiKeyConfigKey(input))!;
-      const ceiling = formatUsdCeiling(LAB_API_KEY_CEILING_NANO_USD);
+      const limit = apiKeyPreflight!.ceiling;
+      const ceiling = formatUsdCeiling(limit);
       // Sent only if its whole reservation fits in the ceiling less what OpenAI verifiably announced so far.
-      if (apiKeyAnnounced + prepared.boundNanoUsd > LAB_API_KEY_CEILING_NANO_USD) {
+      if (apiKeyAnnounced + prepared.boundNanoUsd > limit) {
         const refused = new ApiKeyError("AI_KEY_RESERVATION_EXCEEDS", { detail: { cost: formatUsd(apiKeyAnnounced),
           bound: formatUsdCeiling(prepared.boundNanoUsd), ceiling } });
         run.configs.push({ ...base, message: refused.message, error_code: refused.code });
@@ -467,7 +470,7 @@ async function runEssai(paths: LabPaths, access: LabAccess, request: LabRunReque
         continue;
       }
       const result = await runApiKeyConfig(access, base, input, prepared, {
-        runId, configId: id, clock, score: (items) => scoreLabExtraction(document.summary.id, truth, items),
+        runId, configId: id, clock, limit, score: (items) => scoreLabExtraction(document.summary.id, truth, items),
       });
       const cost = result.config.billing?.cost_nano_usd ?? null;
       if (cost === null) {
@@ -477,7 +480,7 @@ async function runEssai(paths: LabPaths, access: LabAccess, request: LabRunReque
         continue;
       }
       apiKeyAnnounced += cost ?? 0;
-      if (apiKeyAnnounced > LAB_API_KEY_CEILING_NANO_USD) {
+      if (apiKeyAnnounced > limit) {
         // Past the ceiling despite the bound: said in plain words, and nothing more is sent.
         const exceeded = new ApiKeyError("AI_KEY_CEILING_EXCEEDED", { detail: { cost: formatUsd(apiKeyAnnounced), ceiling } });
         run.configs.push({ ...result.config, error_code: exceeded.code, message: exceeded.message });
@@ -541,11 +544,12 @@ async function runEssai(paths: LabPaths, access: LabAccess, request: LabRunReque
 
 /** One prepared extraction on the member's key: priced, stored in US dollars, never resent, never on the subscription. */
 async function runApiKeyConfig(access: LabAccess, base: LabConfigResult, input: ApiKeyConfig, prepared: PreparedApiKeyCall, essai: {
+  limit: number;
   runId: string; configId: string; clock: () => number; score: (items: TakeoffExchange["items"]) => LabConfigResult["score"];
 }): Promise<{ config: LabConfigResult; stop: string | null }> {
   const billing: LabBilling = {
     source: "personal_api_key", provider: input.apiProvider, place: "local", currency: "USD", price_table: OPENAI_PRICE_TABLE.id, model_used: null,
-    service_tier: null, ceiling_nano_usd: LAB_API_KEY_CEILING_NANO_USD, allotment_nano_usd: prepared.allotmentNanoUsd,
+    service_tier: null, ceiling_nano_usd: essai.limit, allotment_nano_usd: prepared.allotmentNanoUsd,
     input_tokens_counted: prepared.inputTokens, max_output_tokens: prepared.maxOutputTokens, bound_nano_usd: prepared.boundNanoUsd,
     cost_nano_usd: null, usage: null, request_id: null, connection_version: prepared.connectionVersion,
   };

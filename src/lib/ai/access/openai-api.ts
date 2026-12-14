@@ -1,7 +1,8 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { AI_EXCHANGE_RATE, DEFAULT_AI_CEILINGS, aiCeiling, aiCeilingsSchema, type AiCeilings } from "@/lib/ai/request-ceilings";
 
 import { openAiUsageSchema, usageOf } from "@/lib/ai/access/openai-usage";
 import { ApiKeyError, isApiKeyError, type ApiKeyCallUsage, type ApiKeyErrorCode } from "@/lib/ai/access/api-key-errors";
@@ -528,7 +529,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     return { service: SERVICE, account: `${installation}:${owner.userId}:${owner.tenantId}:openai:v${version}` };
   }
 
-  function view(store: SecretStore, connection: StoredApiKeyConnection): ApiKeyAccessState {
+  function view(store: SecretStore, connection: StoredApiKeyConnection): Extract<ApiKeyAccessState, { status: "saved" }> {
     return { status: "saved", connection: {
       provider: "openai", place: "local", placeLabel: store.placeLabel, suffix: connection.suffix, verification: connection.verification,
       connectionId: connection.connection_id, version: connection.version, savedAt: connection.saved_at, lastTest: connection.last_test, lastUsedAt: connection.last_used_at,
@@ -536,15 +537,30 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     } };
   }
 
+  // Bind even a profile with no key to the authenticated member and tenant. A stable key id
+  // remains available for authorized work after the displayed ceilings or reference rate change.
+  function ceilingOffer(owner: AiAccessOwner, file: AiAccessFile) {
+    const hash = createHash("sha256").update(JSON.stringify([owner.tenantId, owner.userId,
+      file.connections.openai?.connection_id ?? null, AI_EXCHANGE_RATE, file.ceiling_euro_cents ?? DEFAULT_AI_CEILINGS])).digest("hex");
+    return [hash.slice(0, 8), hash.slice(8, 12), "8" + hash.slice(13, 16), "a" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
+  }
+
   /** From MergeOne's own record only: the Keychain is not opened, OpenAI not called. */
   async function state(owner: AiAccessOwner): Promise<ApiKeyAccessState> {
     const store = deps.secretStore();
     const file = await readAiAccessFile(deps.directory(), owner);
-    const preferences = file.analysis_preferences || file.photo_preferences ? { analysisPreferences: readAnalysisPreferences(file) } : {};
+    const preferences = {
+      ...(file.analysis_preferences || file.photo_preferences ? { analysisPreferences: readAnalysisPreferences(file) } : {}),
+      ...(file.ceiling_euro_cents ? { ceilings: file.ceiling_euro_cents } : {}),
+    };
     const recordNotice = wasUnreadable(file) ? { notice: UNREADABLE_RECORD } : {};
     if (!store) return { status: "unavailable", message: new ApiKeyError("AI_KEY_KEYCHAIN_UNAVAILABLE").message, ...preferences, ...recordNotice };
-    if (file.connections.openai) return { ...view(store, file.connections.openai), ...preferences };
-    return { status: "empty", placeLabel: store.placeLabel, ...preferences, ...recordNotice };
+    const offerId = ceilingOffer(owner, file);
+    if (file.connections.openai) {
+      const current = view(store, file.connections.openai);
+      return { ...current, connection: { ...current.connection, offerId }, ...preferences };
+    }
+    return { status: "empty", offerId, placeLabel: store.placeLabel, ...preferences, ...recordNotice };
   }
 
   /** Deletes items left by an interrupted replacement or removal (under the lock); one still locked waits for the next time. */
@@ -603,11 +619,12 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     return { secret, connection };
   }
 
-  async function testCall(secret: ApiKeySecret, model: string) {
+  async function testCall(owner: AiAccessOwner, secret: ApiKeySecret, model: string) {
     const bound = boundModelTest(model);
     if (bound.status !== "priced") throw new ApiKeyError("AI_KEY_PRICE_UNKNOWN");
-    if (bound.nanoUsd > MODEL_TEST_CEILING_NANO_USD) {
-      throw new ApiKeyError("AI_KEY_CEILING", { detail: { ceiling: formatUsdCeiling(MODEL_TEST_CEILING_NANO_USD), bound: formatUsdCeiling(bound.nanoUsd) } });
+    const ceiling = Math.min(MODEL_TEST_CEILING_NANO_USD, aiCeiling("shortQuestion", await state(owner)));
+    if (bound.nanoUsd > ceiling) {
+      throw new ApiKeyError("AI_KEY_CEILING", { detail: { ceiling: formatUsdCeiling(ceiling), bound: formatUsdCeiling(bound.nanoUsd) } });
     }
     const request = serializeRequest({ model, reasoningEffort: lowestEffort(model), prompt: MODEL_TEST_PROMPT,
       schema: MODEL_TEST_SCHEMA, schemaName: "mergeone_model_test", files: [] });
@@ -695,6 +712,19 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
       return { result, spentBoundNanoUsd: reservedNanoUsd };
     }, options.signal),
 
+    saveCeilings: (owner: AiAccessOwner, input: { ceilings: AiCeilings; offerId: string }) => guarded(async () => {
+      const directory = deps.directory();
+      await withAiAccessLock(directory, owner, async () => {
+        const file = await readAiAccessFile(directory, owner);
+        if (wasUnreadable(file) || ceilingOffer(owner, file) !== input.offerId) {
+          throw new ApiKeyError("AI_KEY_PAGE_STALE");
+        }
+        file.ceiling_euro_cents = aiCeilingsSchema.parse(input.ceilings);
+        await deps.writeMetadata(directory, owner, file);
+      });
+      return state(owner);
+    }),
+
     saveAnalysisPreferences: (owner: AiAccessOwner, preferences: AiAnalysisPreferences, connectionId: string | null) => guarded(async () => {
       const directory = deps.directory();
       await withAiAccessLock(directory, owner, async () => {
@@ -744,7 +774,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
       let testCostNanoUsd: number | null = null;
       if (listed === "permission") {
         if (!input.testModel) return { outcome: "needs_model_test", models: offeredOpenAiModels(null) };
-        testCostNanoUsd = (await testCall(candidate, input.testModel)).costNanoUsd;
+        testCostNanoUsd = (await testCall(owner, candidate, input.testModel)).costNanoUsd;
         verification = "model_tested";
         lastTest = { at: deps.now().toISOString(), model: input.testModel };
       }
@@ -803,7 +833,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     /** « Tester le modèle »: one small billable call, no customer document. */
     test: (owner: AiAccessOwner, model: string): Promise<ApiKeyTestResult> => guarded(async () => {
       const { secret, connection } = await resolveKey(owner);
-      const { costNanoUsd } = await testCall(secret, model);
+      const { costNanoUsd } = await testCall(owner, secret, model);
       const at = deps.now().toISOString();
       const directory = deps.directory();
       await withAiAccessLock(directory, owner, async () => {

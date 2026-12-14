@@ -51,7 +51,7 @@ const url = `${ORIGIN}/api/ai-access/api-key`;
 const json = { origin: ORIGIN, "content-type": "application/json" };
 
 const as = (userId: string, tenantId: string) => { session.userId = userId; session.tenantId = tenantId; };
-const body = async (response: Response) => (await response.json()) as { ok: boolean; data?: { status?: string }; error?: { code: string } };
+const body = async (response: Response) => (await response.json()) as { ok: boolean; data?: { status?: string; offerId?: string }; error?: { code: string } };
 
 beforeEach(async () => {
   vi.stubEnv("NODE_ENV", "development");
@@ -66,6 +66,33 @@ afterEach(async () => {
 });
 
 describe("key routes, by member and tenant", () => {
+  it("saves only the authenticated member’s ceilings without a key, resists stale tabs and never calls OpenAI", async () => {
+    const { DEFAULT_AI_CEILINGS } = await import("@/lib/ai/request-ceilings");
+    const ceilings = { ...DEFAULT_AI_CEILINGS, assistantMessage: 90 };
+    const patch = (data: unknown) => keyRoute.PATCH(new Request(url, { method: "PATCH", headers: json, body: JSON.stringify(data) }));
+    const current = async () => (await body(await keyRoute.GET(new Request(url)))).data;
+    as(ALICE, TENANT_1);
+    const changes = { offerId: (await current())?.offerId, ceilings };
+    as(BOB, TENANT_1);
+    expect((await patch(changes)).status).toBe(409);
+    as(ALICE, TENANT_2);
+    expect((await patch(changes)).status).toBe(409);
+    as(ALICE, TENANT_1);
+    expect((await patch({ ...changes, userId: BOB })).status).toBe(400);
+    expect((await patch({ ...changes, ceilings: { ...ceilings, lab: 0 } })).status).toBe(400);
+    expect((await patch(changes)).status).toBe(200);
+    expect((await patch({ ...changes, ceilings: DEFAULT_AI_CEILINGS })).status).toBe(409);
+    expect(await current()).toMatchObject({ status: "empty", ceilings });
+    as(BOB, TENANT_1);
+    expect(await current()).toEqual(expect.objectContaining({ status: "empty" }));
+    expect(await current()).not.toHaveProperty("ceilings");
+    as(ALICE, TENANT_2);
+    expect(await current()).not.toHaveProperty("ceilings");
+    as(ALICE, TENANT_1);
+    expect(await current()).toMatchObject({ ceilings });
+    expect(fixture.sent).toEqual([]);
+  });
+
   it("refreshes the catalog when Next exposes the empty PATCH body as a stream", async () => {
     const key = `sk-proj-${randomBytes(30).toString("base64url")}`;
     as(ALICE, TENANT_1);
@@ -92,11 +119,11 @@ describe("key routes, by member and tenant", () => {
 
     for (const [userId, tenantId] of [[BOB, TENANT_1], [ALICE, TENANT_2]]) {
       as(userId, tenantId);
-      expect((await body(await keyRoute.GET(new Request(url)))).data).toEqual({ status: "empty", placeLabel: "Sur ce Mac" });
+      expect((await body(await keyRoute.GET(new Request(url)))).data).toEqual({ status: "empty", offerId: expect.any(String), placeLabel: "Sur ce Mac" });
       const tested = await testRoute.POST(new Request(`${url}/test`, { method: "POST", headers: json, body: JSON.stringify({ provider: "openai", model: "gpt-6.1-terra" }) }));
       expect([tested.status, (await body(tested)).error?.code]).toEqual([409, "AI_KEY_MISSING"]);
       const removed = await keyRoute.DELETE(new Request(url, { method: "DELETE", headers: { origin: ORIGIN } }));
-      expect((await body(removed)).data).toEqual({ status: "empty", placeLabel: "Sur ce Mac" });
+      expect((await body(removed)).data).toEqual({ status: "empty", offerId: expect.any(String), placeLabel: "Sur ce Mac" });
     }
     // No request reached OpenAI on Alice's key, and her key is still hers.
     expect(fixture.sent).toHaveLength(sentAfterSave);

@@ -13,7 +13,7 @@ import {
   OPENAI_DECISIONS_MODEL,
   type OpenAiDecisionQuestion,
 } from "@/lib/ai/decisions";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling, formatAiCeiling, AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
 import { aiRequestKeyCeilingMessage } from "@/lib/ai/request-settings";
 import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
@@ -79,7 +79,7 @@ export const CHOICE_REQUEST_LIMITS: Record<ChoiceProvider, { questions: number; 
 export const CHOICE_MAX_CHOICES = 255;
 
 /**
- * 0,10 $ US per HTTP request on the personal API key, shared by all its chunks.
+ * The short question limit per HTTP request on the personal API key, shared by all its chunks.
  * A provider request whose announced cost is unknown or above the remaining budget is refused.
  */
 export const CHOICE_API_KEY_CEILING_NANO_USD = AI_REQUEST_CEILINGS_NANO_USD.shortQuestion;
@@ -145,14 +145,16 @@ function decisionsAvailability(): Availability {
 export async function readChoiceProviderOptions(owner: ChoiceOwner) {
   const { defaultSource, options } = await readAiRequestOptions(owner, REQUEST_POLICY);
   const asProvider = (option: NonNullable<typeof options.chatgpt_plan> | undefined, message = option?.message ?? "") => ({
-    available: option?.ok === true, message, models: option?.ok ? option.models : [], preferences: option?.ok ? option.preferences : null,
+    available: option?.ok === true, message, models: option?.ok ? option.models : [],
+    ...(option?.ok && option.connection?.id && { offerId: option.connection.id }),
+    ...(option?.ok && option.connection?.ceilings && { ceilings: option.connection.ceilings }), preferences: option?.ok ? option.preferences : null,
   });
   return {
     defaultProvider: defaultSource,
     providers: {
       chatgpt_plan: asProvider(options.chatgpt_plan),
       personal_api_key: asProvider(options.personal_api_key, options.personal_api_key?.ok
-        ? aiRequestKeyCeilingMessage(formatUsdCeiling(CHOICE_API_KEY_CEILING_NANO_USD))
+        ? aiRequestKeyCeilingMessage(formatAiCeiling(aiCeiling("shortQuestion", options.personal_api_key.connection)))
         : options.personal_api_key?.message),
       decisions: decisionsAvailability(),
     },
@@ -287,10 +289,10 @@ function planSender(owner: ChoiceOwner, task: Task, preferences: ChatGptPreferen
 }
 
 function apiKeySender(owner: ChoiceOwner, task: Task, call: ChatGptPreferences & {
-  expectedVersion: number; expectedConnectionId?: string;
+  expectedVersion: number; expectedConnectionId?: string; ceiling: number;
 }): Sender {
   const api = openAiApiKeyAccess();
-  let remaining = CHOICE_API_KEY_CEILING_NANO_USD;
+  let remaining = call.ceiling;
   return async (chunk, timeoutMs) => {
     if (remaining <= 0) return { status: "partial", model: null, message: MESSAGES.outOfBudget };
     const deadline = Date.now() + timeoutMs;
@@ -384,7 +386,8 @@ async function openSender(provider: ChoiceProvider, owner: ChoiceOwner, task: Ta
     return result.message;
   }
   return result.connection
-    ? apiKeySender(owner, task, { ...result.preferences, expectedVersion: result.connection.version, expectedConnectionId })
+    ? apiKeySender(owner, task, { ...result.preferences, expectedVersion: result.connection.version,
+      expectedConnectionId: result.connection.id, ceiling: aiCeiling("shortQuestion", result.connection) })
     : planSender(owner, task, result.preferences);
 }
 

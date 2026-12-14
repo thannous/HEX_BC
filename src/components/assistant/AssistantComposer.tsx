@@ -49,7 +49,7 @@ export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onR
   onStop(): void;
   /** Whether a file dropped now would be taken: not while an answer is written. */
   droppable(): boolean;
-  /** The source and its cost (« Forfait ChatGPT », « Clé API · 0,50 $ US au plus par message »), once usable. */
+  /** The source and its cost (« Forfait ChatGPT », « Clé API · 5,00 € (5,41 $ US) au plus par message »), once usable. */
   source: string | null;
   /** Why nothing can be asked yet, or a direct filter, said in the status line. */
   problem: string | null;

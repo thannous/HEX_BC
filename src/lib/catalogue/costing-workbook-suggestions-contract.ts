@@ -1,3 +1,4 @@
+import { aiCeilingsSchema } from "@/lib/ai/request-ceilings";
 import { z } from "zod";
 
 // Types only: the arbiter is a server module, and this contract is read by the screen.
@@ -55,6 +56,7 @@ const COLUMNS: readonly CostingWorkbookColumn[] = [...COSTING_WORKBOOK_REQUIRED_
 
 const providerSchema = z.enum(COSTING_WORKBOOK_SUGGESTION_PROVIDERS);
 const aiSelection = {
+  offerId: z.uuid().optional(),
   provider: providerSchema.optional(),
   model: z.string().min(1).max(200).optional().describe("Modèle proposé par la source choisie."),
   reasoning_effort: z.string().min(1).max(20).nullable().optional()
@@ -237,6 +239,8 @@ const personalSource = availability.extend({
     defaultReasoningEffort: chatGptReasoningEffortSchema.nullable(),
   })),
   preferences: chatGptPreferencesSchema.nullable(),
+  ceilings: aiCeilingsSchema.optional(),
+  offerId: z.uuid().optional(),
 });
 
 /** Answer of GET /api/catalogue/workbook-import/suggestions (the `data` of the envelope). */

@@ -55,7 +55,7 @@ const fixture = vi.hoisted(() => {
   });
   const context = { tenantId: id(1), userId: id(2), tenantRole: "engineer",
     supabase: { auth: { getClaims: async () => ({ data: { claims: {} } }) } } };
-  return { id, context, rpc, from, state, costCents: 2500, connectionId: id(8), readBriefPlans: vi.fn(),
+  return { id, context, rpc, from, state, costCents: 500, connectionId: id(8), readBriefPlans: vi.fn(),
     preparationRecord: vi.fn() };
 });
 
@@ -130,7 +130,7 @@ vi.mock("@/lib/ai/chatgpt-takeoff", async (original) => ({
   readLocalChatGptSubscription: async () => ({ issue: "CHATGPT_NOT_CONNECTED", selection: null }),
 }));
 vi.mock("@/lib/ai/request-settings-server", () => ({
-  readAiRequestOptions: async () => ({ defaultSource: "personal_api_key", options: {} }),
+  readAiRequestOptions: async () => ({ defaultSource: "personal_api_key", options: { personal_api_key: { ok: true, connection: { id: fixture.connectionId, version: 1 } } } }),
   resolveAiRequest: async () => ({
     ok: true, source: "personal_api_key", preferences: { model: "gpt-6.1-sol", reasoningEffort: "medium" },
     connection: { id: fixture.connectionId, version: 1 },
@@ -149,7 +149,7 @@ const planId = fixture.id(7);
 const itemId = fixture.id(9);
 const digest = "a".repeat(64);
 const choice = { source: "personal_api_key", model: "gpt-6.1-sol", effort: "medium",
-  expectedConnectionId: fixture.id(8), expectedMaxCostCents: 2500 } as const;
+  expectedConnectionId: fixture.id(8), expectedMaxCostCents: 500 } as const;
 const launch = { projectId, planSetId, preparationRevision: 3, level: "C", provider: "chatgpt", paymentChoice: choice } as const;
 const brief = { projectId, reviewedSections: [...BRIEF_REVIEW_SECTIONS], expectedUpdatedAt: "2026-11-26T10:00:00Z", plans: [{ id: planId, version: digest }],
   payerNotice: digest, paymentChoice: choice, framing: { choice: { objective: "measure_all", useSavedPreparation: true } as const, preparationRevision: 3 } };
@@ -175,7 +175,7 @@ const confirmPreparation = () => confirmTakeoffPreparationAction({ projectId, ex
   expectedExecutionFingerprint: digest });
 
 beforeEach(() => {
-  fixture.costCents = 2500;
+  fixture.costCents = 500;
   fixture.connectionId = fixture.id(8);
   Object.assign(fixture.state, { payer: true, notice: digest, mandateRevision: 7, allowedAction: "take_on", itemList: "ready" });
   fixture.rpc.mockClear();
@@ -289,7 +289,7 @@ describe("a gesture with a personal key refused after its settings were accepted
     expect(confirmed.p_selection).toMatchObject({ source: "personal_api_key", authorizationId: sealed.p_id });
     expect(sealed).toMatchObject({ p_tenant_id: fixture.context.tenantId, p_project_id: projectId, p_payer_id: fixture.context.userId,
       // The mandate seals the dollar ceiling the member saw, and no token ceiling (owner decision of 2026-11-27).
-      p_settings: { connectionId: choice.expectedConnectionId, maxNanoUsd: 25_000_000_000, maxTokens: null } });
+      p_settings: { connectionId: choice.expectedConnectionId, maxNanoUsd: 5_000_000_000, maxTokens: null } });
   });
 
   it.each([

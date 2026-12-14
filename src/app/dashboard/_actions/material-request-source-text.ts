@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { callApiKeyStructured } from "@/lib/ai/api-key-structured-call";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { readAiRequestDefaultSource, readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { getStructuredAiAvailability, callStructuredAi } from "@/lib/ai/structured-ai";
 import { MATERIAL_REQUEST_ORIGINAL_TEXT_MAX } from "@/lib/material-requests/contracts";
@@ -18,6 +18,7 @@ import {
 
 const inputSchema = z.object({
   projectId: z.uuid(),
+  offerId: z.uuid().optional(),
   texts: z.array(z.string().trim().min(1).max(MATERIAL_REQUEST_ORIGINAL_TEXT_MAX)).min(1).max(MATERIAL_REQUEST_TEXT_AI_MAX_LINES),
 }).strict();
 
@@ -42,7 +43,7 @@ export async function readMaterialRequestTextAiAvailability(projectId: string): 
   }
 }
 
-export async function suggestMaterialRequestText(input: { projectId: string; texts: string[] }) {
+export async function suggestMaterialRequestText(input: { projectId: string; texts: string[]; offerId?: string }) {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, message: "Le texte à relire dépasse la limite de l’aperçu." };
   const { projectId, texts } = parsed.data;
@@ -54,7 +55,7 @@ export async function suggestMaterialRequestText(input: { projectId: string; tex
       return [{ index, source }];
     });
     if (sources.length === 0) return { ok: true as const, drafts: texts.map(() => ({})) };
-    const selection = await resolveAiRequest(context, POLICY);
+    const selection = await resolveAiRequest(context, POLICY, { expectedConnectionId: parsed.data.offerId });
     // A refusal (no key, no model, source unavailable) keeps its own message.
     if (!selection.ok) return { ok: false as const, message: selection.message };
     const allowed = new Set(sources.map(({ index }) => index));
@@ -79,7 +80,7 @@ export async function suggestMaterialRequestText(input: { projectId: string; tex
       ? await callApiKeyStructured(context, {
         ...options, preferences: selection.preferences, connection: selection.connection,
         // A few short extracts in one answer: a short question's ceiling.
-        ceilingNanoUsd: AI_REQUEST_CEILINGS_NANO_USD.shortQuestion, outputCap: 8_192, minOutputTokens: 1_024,
+        ceilingNanoUsd: aiCeiling("shortQuestion", selection.connection), outputCap: 8_192, minOutputTokens: 1_024,
       })
       : await callStructuredAi(options, undefined, selection.preferences);
     return {

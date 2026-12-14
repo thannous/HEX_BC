@@ -18,7 +18,6 @@ import {
   MATERIAL_REQUEST_PHOTO_ANALYSIS_FAILED,
   MATERIAL_REQUEST_PHOTO_ANALYSIS_MAX_BYTES,
   MATERIAL_REQUEST_PHOTO_ANALYSIS_PROMPT_VERSION,
-  MATERIAL_REQUEST_PHOTO_API_CEILING_NANO_USD,
   MATERIAL_REQUEST_PHOTO_TOO_LARGE,
   MATERIAL_REQUEST_PHOTO_UNREADABLE,
   buildMaterialRequestPhotoPrompt,
@@ -185,7 +184,6 @@ export async function analyzeMaterialRequestPhoto(
       schema: materialRequestPhotoAnswerSchema,
       file: { mimeType, data },
       promptVersion: MATERIAL_REQUEST_PHOTO_ANALYSIS_PROMPT_VERSION,
-      ceiling: MATERIAL_REQUEST_PHOTO_API_CEILING_NANO_USD,
       signal,
     });
     return { file_id: file.id, lines: draftsFromPhotoAnswer(answer.data), model: answer.model };

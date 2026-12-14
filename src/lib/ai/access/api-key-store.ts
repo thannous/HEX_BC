@@ -5,6 +5,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
+import { aiCeilingsSchema } from "@/lib/ai/request-ceilings";
 
 import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { aiAnalysisPreferencesSchema, photoAiPreferencesSchema, DEFAULT_AI_ANALYSIS_PREFERENCES, type AiAnalysisPreferences } from "@/lib/ai/access/contracts";
@@ -44,6 +45,7 @@ const fileSchema = z.object({
   next_version: z.number().int().positive(),
   connections: z.object({ openai: connectionSchema.optional() }).strict(),
   photo_preferences: photoAiPreferencesSchema.optional(),
+  ceiling_euro_cents: aiCeilingsSchema.optional(),
   analysis_preferences: aiAnalysisPreferencesSchema.optional(),
   pending: z.array(itemRefSchema).max(100).default([]),
   retired: z.array(itemRefSchema).max(100).default([]),

@@ -1,5 +1,6 @@
 "use client";
 
+import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
 import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Maximize2, Paperc
 import { loadPhotoAnalysisModelOptions } from "@/app/dashboard/_actions/chatgpt";
 import { readMaterialRequestTextAiAvailability, suggestMaterialRequestText } from "@/app/dashboard/_actions/material-request-source-text";
 import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
 import type { ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { useToast } from "@/components/feedback/toast-provider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -38,7 +39,6 @@ import {
 } from "@/lib/material-requests/contracts";
 import {
   MATERIAL_REQUEST_PHOTO_ANALYSIS_MAX_BYTES,
-  MATERIAL_REQUEST_PHOTO_API_CEILING_NANO_USD,
 } from "@/lib/material-requests/photo-analysis";
 
 import { ConfirmButton } from "./cells";
@@ -545,8 +545,8 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
             locked={run !== null || choosing} onChange={(value) => { if (value.preferences) changePreferences(value.preferences); }}
             modelLabel="Modèle d’analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
             keyCeiling={{
-              nanoUsd: MATERIAL_REQUEST_PHOTO_API_CEILING_NANO_USD * Math.max(readableCount, 1),
-              message: (ceiling) => `Clé API OpenAI · jusqu’à ${ceiling} pour cette lecture (${formatUsdCeiling(MATERIAL_REQUEST_PHOTO_API_CEILING_NANO_USD)} par original).`,
+              nanoUsd: aiCeiling("generationOrDocument", settings), multiplier: Math.max(readableCount, 1),
+              message: (ceiling) => `Clé API OpenAI · jusqu’à ${ceiling} pour cette lecture (${formatAiCeiling(aiCeiling("generationOrDocument", settings))} par original).`,
             }} />
         ) : (
           <p role="status" className="text-sm text-muted-foreground">Aucun modèle disponible pour cette source.</p>
@@ -838,6 +838,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
   const previewText = canWrite ? (draft !== null && draft !== dismissedText ? draft : preview) : null;
 
   const checkAi = Boolean(previewText) && data.photoAnalysis?.status === "available";
+  const offer = useProfileKeyCeiling("shortQuestion", checkAi);
   useEffect(() => {
     if (!checkAi) return;
     let active = true;
@@ -990,8 +991,9 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
             if (draft !== null) setDismissedText(draft);
             else { setPreview(null); setRefocus(true); }
           }}
+          suggestionNotice={offer?.notice}
           suggest={checkAi && canSuggest
-            ? (texts) => suggestMaterialRequestText({ projectId: editor.projectId, texts })
+            ? (texts) => suggestMaterialRequestText({ projectId: editor.projectId, texts, ...(offer && { offerId: offer.offerId }) })
             : undefined}
         />
       ) : null}

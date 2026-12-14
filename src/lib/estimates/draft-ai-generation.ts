@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { ApiKeyError, isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import type { StructuredCallOptions } from "@/lib/ai/structured-call";
@@ -13,7 +13,6 @@ import { badRequest, conflict } from "@/lib/http/api-error";
 import { isRecord } from "@/lib/value-guards";
 
 const policy = { allowedSources: ["chatgpt_plan", "personal_api_key"] } as const;
-const ceiling = AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument;
 type Owner = { tenantId: string; userId: string };
 type Step = "structure" | "lots";
 const outputTokens = {
@@ -40,6 +39,7 @@ export async function readEstimateDraftAiOptions(owner: Owner) {
     available: option?.ok === true,
     message: option?.message ?? "Source indisponible.",
     models: option?.ok ? option.models : [],
+    ...(option?.ok && option.connection?.ceilings && { ceilings: option.connection.ceilings }),
     preferences: option?.ok ? option.preferences : null,
   });
   return {
@@ -62,6 +62,7 @@ export async function resolveEstimateDraftAi(owner: Owner, request: EstimateDraf
   }
 
   const { source, preferences, connection } = selection;
+  const ceiling = aiCeiling("generationOrDocument", connection);
   let spentNanoUsd = 0;
   async function generate<T>(
     step: Step,
@@ -81,7 +82,7 @@ export async function resolveEstimateDraftAi(owner: Owner, request: EstimateDraf
       const adapter = openAiApiKeyAccess();
       const prepared = await adapter.prepare(owner, {
         ...preferences,
-        expectedVersion: connection.version,
+        expectedVersion: connection.version, expectedConnectionId: connection.id,
         prompt,
         schema,
         files: [],

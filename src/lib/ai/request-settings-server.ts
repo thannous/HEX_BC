@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { CeilingSource } from "@/lib/ai/request-ceilings";
 import { headers } from "next/headers";
 
 import { apiKeyErrorMessage, isApiKeyError } from "@/lib/ai/access/api-key-errors";
@@ -42,7 +43,7 @@ type SourceOptions = {
   preferences: ChatGptPreferences;
 } & (
   | { models: ChatGptAvailableModel[]; connection: null }
-  | { models: ApiKeyOfferedModel[]; connection: { id: string; version: number } }
+  | { models: ApiKeyOfferedModel[]; connection: { id: string; version: number; offerId?: string } & CeilingSource }
 ) | Refusal;
 type Profile = { defaultSource: AiBillingSource | null; key: ApiKeyAccessState };
 type LocalAccess = "allowed" | "disabled" | "other_host";
@@ -105,7 +106,8 @@ export function aiRequestApiKeyOptions(state: ApiKeyAccessState, usage?: AiAnaly
   if (!preferences) return refusal("no_model", AI_REQUEST_KEY_MISSING);
   return {
     ok: true, message: "Clé API OpenAI enregistrée.", models, preferences,
-    connection: { id: state.connection.connectionId, version: state.connection.version },
+    connection: { id: state.connection.offerId ?? state.connection.connectionId, version: state.connection.version,
+      ...(state.ceilings && { ceilings: state.ceilings }) },
   };
 }
 
@@ -189,9 +191,12 @@ export async function resolveAiRequest(owner: Owner, policy: RequestPolicy, requ
   }
   const options = await sourceOptions(owner, access, source, policy.usage, profile);
   if (!options.ok) return options;
-  if (requested.expectedConnectionId !== undefined && options.connection?.id !== requested.expectedConnectionId) {
-    return refusal("connection_changed", "La clé ou les modèles disponibles ont changé. Rechargez la demande pour reprendre.");
+  const needsOffer = options.connection && profile?.key.status === "saved" && profile.key.connection.offerId;
+  if ((needsOffer || requested.expectedConnectionId !== undefined) && options.connection?.id !== requested.expectedConnectionId) {
+    return refusal("connection_changed", "La clé, les plafonds ou les modèles disponibles ont changé. Rechargez la demande pour reprendre.");
   }
   const selection = resolveAiRequestModel(options, requested);
-  return selection.ok ? { ...selection, source, connection: options.connection } : selection;
+  const connection = options.connection && profile?.key.status === "saved"
+    ? { ...options.connection, id: profile.key.connection.connectionId, ...(profile.key.connection.offerId && { offerId: profile.key.connection.offerId }) } : options.connection;
+  return selection.ok ? { ...selection, source, connection } : selection;
 }

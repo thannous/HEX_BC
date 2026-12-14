@@ -591,6 +591,12 @@ describe("generateOuvragesFromText", () => {
       const saved = await api.save(owner, { key: `sk-proj-${randomBytes(30).toString("base64url")}` });
       if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Missing key fixture");
       const { connectionId, version } = saved.state.connection;
+      const { DEFAULT_AI_CEILINGS } = await import("@/lib/ai/request-ceilings");
+      const limits = await api.saveCeilings(owner, {
+        offerId: saved.state.connection.offerId!, ceilings: { ...DEFAULT_AI_CEILINGS, generationOrDocument: 93 },
+      });
+      if (limits.status !== "saved" || !limits.connection.offerId) throw new Error("Missing offer");
+      const offerId = limits.connection.offerId;
       const profile = { billingSource: "personal_api_key", apiModel: model, apiReasoningEffort: "medium" } as const;
       await api.saveAnalysisPreferences(owner, profile, connectionId);
       const saveProfile = vi.spyOn(api, "saveAnalysisPreferences");
@@ -598,12 +604,12 @@ describe("generateOuvragesFromText", () => {
       const prepare = vi.spyOn(api, "prepare");
       const execute = vi.spyOn(api, "execute");
       const selection = { ...baseInput, sourceKind: "cctp_excerpt", sourceText: excerpt, ai: {
-        source: "personal_api_key", model, effort: "high", expectedConnectionId: connectionId,
+        source: "personal_api_key", model, effort: "high", expectedConnectionId: offerId,
       } } as const;
       fetch.mockClear();
 
       await expect(readGeneratedOuvrageAiOptions(VERSION_ID)).resolves.toMatchObject({ ok: true, data: {
-        defaultSource: "personal_api_key", keyConnectionId: connectionId,
+        defaultSource: "personal_api_key", keyConnectionId: offerId,
         sources: { personal_api_key: { available: true, preferences: { model, reasoningEffort: "medium" } } },
       } });
       expect(fetch).not.toHaveBeenCalled();

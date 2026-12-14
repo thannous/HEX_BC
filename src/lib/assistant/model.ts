@@ -36,7 +36,7 @@ export function assertAssistantRequest(host: string | null) {
 }
 
 /** The payer and parameters resolved for this message, before its tool loop. */
-export type AssistantAccess = { preferences: ChatGptPreferences } & (
+export type AssistantAccess = { ceilingNanoUsd?: number; preferences: ChatGptPreferences } & (
   | { source: "chatgpt_plan"; connection: ChatGptConnection }
   | { source: "personal_api_key"; connectionVersion: number; connectionId: string }
 );
@@ -69,7 +69,7 @@ export function createAssistantModel(options: {
   });
   let dispatched = false;
   const onDispatch = () => { dispatched = true; metrics.dispatch(); };
-  let remainingNanoUsd = ASSISTANT_KEY_CEILING as number;
+  let remainingNanoUsd = access.ceilingNanoUsd ?? ASSISTANT_KEY_CEILING;
   return {
     dispatched: () => dispatched,
     usage: metrics.summary,

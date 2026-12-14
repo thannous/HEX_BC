@@ -23,7 +23,7 @@ import {
   refreshEstimateLineExplanationSettings,
 } from "@/lib/estimates/explanations-client";
 import { CHATGPT_REASONING_EFFORT_LABELS, supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
 import { formatEUR } from "@/lib/money";
 import type {
@@ -327,7 +327,7 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
         locked={pending !== null || disabled}
         onRefresh={settings.canRefreshPlanModels ? () => void refreshModels() : undefined}
         keyCeiling={{
-          nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.shortQuestion,
+          nanoUsd: aiCeiling("shortQuestion", settings.sources.personal_api_key.available ? settings.sources.personal_api_key : null),
           message: (ceiling) => `${ceiling} au plus par explication, facturés sur votre compte OpenAI.`,
         }}
       />

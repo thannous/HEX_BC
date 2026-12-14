@@ -19952,7 +19952,7 @@
           "Estimate Diagnostics"
         ],
         "summary": "Générer une explication de prix",
-        "description": "Génère ou remplace l’explication pour la révision affichée, avec la source, le modèle et le niveau d’effort explicitement choisis. Un appel avec la clé API OpenAI est plafonné à 0,10 USD.",
+        "description": "Génère ou remplace l’explication pour la révision affichée, avec la source, le modèle et le niveau d’effort explicitement choisis. La clé API OpenAI utilise le plafond de question courte du profil (5 € par défaut, convertis et affichés en USD avant envoi).",
         "parameters": [
           {
             "name": "versionId",
@@ -21390,7 +21390,7 @@
           "Estimates"
         ],
         "summary": "Departager les lignes a verifier",
-        "description": "Sans ecriture. Recalcule la comparaison et n'envoie a la source choisie que les lignes encore to_review avec leurs candidats. decisions utilise le modele fixe de l'API Decisions facturee separement, seulement si MERGEONE_OPENAI_DECISIONS=1 et une cle serveur. chatgpt et personal_api_key utilisent le forfait ChatGPT et la cle OpenAI de MergeOne local avec les preferences du membre authentifie par defaut. Toute selection explicite de modele ou d'effort doit etre proposee par sa source. personal_api_key partage un plafond de 0,10 USD entre tous les lots de la demande et conserve les reponses recues en cas d'arret. Chaque reponse est une proposition (reference_line_id ou null, confiance ; no_match signale un choix explicite sans correspondance). Aucun repli entre sources. Reference modifiee depuis la comparaison : 409 PRICE_REUSE_REFERENCE_CHANGED.",
+        "description": "Sans ecriture. Recalcule la comparaison et n'envoie a la source choisie que les lignes encore to_review avec leurs candidats. decisions utilise le modele fixe de l'API Decisions facturee separement, seulement si MERGEONE_OPENAI_DECISIONS=1 et une cle serveur. chatgpt et personal_api_key utilisent le forfait ChatGPT et la cle OpenAI de MergeOne local avec les preferences du membre authentifie par defaut. Toute selection explicite de modele ou d'effort doit etre proposee par sa source. Pour personal_api_key, transmettre offerId avec la demande. Les lots partagent le plafond de question courte du profil (5 EUR par defaut, convertis et affiches en USD avant envoi). Les reponses recues sont conservees en cas d'arret. Chaque reponse est une proposition (reference_line_id ou null, confiance ; no_match signale un choix explicite sans correspondance). Aucun repli entre sources. Reference modifiee depuis la comparaison : 409 PRICE_REUSE_REFERENCE_CHANGED.",
         "parameters": [
           {
             "name": "versionId",
@@ -24678,7 +24678,7 @@
           }
         ],
         "requestBody": {
-          "description": "Stratégie et choix IA. Une génération avec la clé personnelle est plafonnée à 1 USD. Une requête autrement valide sans le champ ai reçoit un HTTP 400 avec le code ESTIMATE_DRAFT_AI_CHOICE_REQUIRED et le message « Rechargez la page pour choisir votre source IA avant de générer. ».",
+          "description": "Stratégie et choix IA. La clé personnelle utilise le plafond de génération du profil (5 € par défaut, convertis et affichés en USD avant envoi). Une requête autrement valide sans le champ ai reçoit un HTTP 400 avec le code ESTIMATE_DRAFT_AI_CHOICE_REQUIRED et le message « Rechargez la page pour choisir votre source IA avant de générer. ».",
           "required": true,
           "content": {
             "application/json": {
@@ -26113,7 +26113,7 @@
           }
         ],
         "requestBody": {
-          "description": "Brief, lots et choix IA. La structure et les lignes partagent le plafond de 1 USD avec la clé personnelle. Une requête autrement valide sans le champ ai reçoit un HTTP 400 avec le code ESTIMATE_DRAFT_AI_CHOICE_REQUIRED et le message « Rechargez la page pour choisir votre source IA avant de générer. ».",
+          "description": "Brief, lots et choix IA. Avec la clé personnelle, la structure et les lignes partagent le plafond de génération du profil (5 € par défaut, convertis et affichés en USD avant envoi). Une requête autrement valide sans le champ ai reçoit un HTTP 400 avec le code ESTIMATE_DRAFT_AI_CHOICE_REQUIRED et le message « Rechargez la page pour choisir votre source IA avant de générer. ».",
           "required": true,
           "content": {
             "application/json": {
@@ -85632,6 +85632,55 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "ceilings": {
+                        "type": "object",
+                        "properties": {
+                          "shortQuestion": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "generationOrDocument": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "assistantMessage": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "documentBatch": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "takeoff": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "lab": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          }
+                        },
+                        "required": [
+                          "shortQuestion",
+                          "generationOrDocument",
+                          "assistantMessage",
+                          "documentBatch",
+                          "takeoff",
+                          "lab"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "offerId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       }
                     },
                     "required": [
@@ -85743,6 +85792,55 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "ceilings": {
+                        "type": "object",
+                        "properties": {
+                          "shortQuestion": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "generationOrDocument": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "assistantMessage": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "documentBatch": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "takeoff": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "lab": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          }
+                        },
+                        "required": [
+                          "shortQuestion",
+                          "generationOrDocument",
+                          "assistantMessage",
+                          "documentBatch",
+                          "takeoff",
+                          "lab"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "offerId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       }
                     },
                     "required": [
@@ -85800,6 +85898,11 @@
                 "type": "string",
                 "const": "suppliers"
               },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
               "provider": {
                 "type": "string",
                 "enum": [
@@ -85850,6 +85953,11 @@
               "task": {
                 "type": "string",
                 "const": "articles"
+              },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "provider": {
                 "type": "string",
@@ -85935,6 +86043,11 @@
               "task": {
                 "type": "string",
                 "const": "supply_types"
+              },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "provider": {
                 "type": "string",
@@ -86039,6 +86152,11 @@
               "task": {
                 "type": "string",
                 "const": "columns"
+              },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "provider": {
                 "type": "string",
@@ -86148,6 +86266,11 @@
                 "type": "string",
                 "const": "supplier_codes"
               },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
               "provider": {
                 "type": "string",
                 "enum": [
@@ -86198,6 +86321,11 @@
               "task": {
                 "type": "string",
                 "const": "row_exclusions"
+              },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "provider": {
                 "type": "string",
@@ -106255,6 +106383,50 @@
                                   "additionalProperties": false
                                 }
                               },
+                              "ceilings": {
+                                "type": "object",
+                                "properties": {
+                                  "shortQuestion": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "generationOrDocument": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "assistantMessage": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "documentBatch": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "takeoff": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "lab": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  }
+                                },
+                                "required": [
+                                  "shortQuestion",
+                                  "generationOrDocument",
+                                  "assistantMessage",
+                                  "documentBatch",
+                                  "takeoff",
+                                  "lab"
+                                ],
+                                "additionalProperties": false
+                              },
                               "preferences": {
                                 "type": "object",
                                 "properties": {
@@ -106380,6 +106552,50 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "ceilings": {
+                                "type": "object",
+                                "properties": {
+                                  "shortQuestion": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "generationOrDocument": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "assistantMessage": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "documentBatch": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "takeoff": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  },
+                                  "lab": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 832458341
+                                  }
+                                },
+                                "required": [
+                                  "shortQuestion",
+                                  "generationOrDocument",
+                                  "assistantMessage",
+                                  "documentBatch",
+                                  "takeoff",
+                                  "lab"
+                                ],
+                                "additionalProperties": false
                               },
                               "preferences": {
                                 "type": "object",
@@ -107193,6 +107409,50 @@
                               "additionalProperties": false
                             }
                           },
+                          "ceilings": {
+                            "type": "object",
+                            "properties": {
+                              "shortQuestion": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "generationOrDocument": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "assistantMessage": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "documentBatch": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "takeoff": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "lab": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              }
+                            },
+                            "required": [
+                              "shortQuestion",
+                              "generationOrDocument",
+                              "assistantMessage",
+                              "documentBatch",
+                              "takeoff",
+                              "lab"
+                            ],
+                            "additionalProperties": false
+                          },
                           "preferences": {
                             "type": "object",
                             "properties": {
@@ -107318,6 +107578,50 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "ceilings": {
+                            "type": "object",
+                            "properties": {
+                              "shortQuestion": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "generationOrDocument": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "assistantMessage": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "documentBatch": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "takeoff": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              },
+                              "lab": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 832458341
+                              }
+                            },
+                            "required": [
+                              "shortQuestion",
+                              "generationOrDocument",
+                              "assistantMessage",
+                              "documentBatch",
+                              "takeoff",
+                              "lab"
+                            ],
+                            "additionalProperties": false
                           },
                           "preferences": {
                             "type": "object",
@@ -108748,6 +109052,11 @@
                 "type": "string",
                 "const": "personal_api_key"
               },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
               "line_ids": {
                 "minItems": 1,
                 "maxItems": 1000,
@@ -109259,6 +109568,55 @@
                       "message": {
                         "type": "string"
                       },
+                      "ceilings": {
+                        "type": "object",
+                        "properties": {
+                          "shortQuestion": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "generationOrDocument": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "assistantMessage": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "documentBatch": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "takeoff": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "lab": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          }
+                        },
+                        "required": [
+                          "shortQuestion",
+                          "generationOrDocument",
+                          "assistantMessage",
+                          "documentBatch",
+                          "takeoff",
+                          "lab"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "offerId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
                       "models": {
                         "type": "array",
                         "items": {
@@ -109369,6 +109727,55 @@
                       },
                       "message": {
                         "type": "string"
+                      },
+                      "ceilings": {
+                        "type": "object",
+                        "properties": {
+                          "shortQuestion": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "generationOrDocument": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "assistantMessage": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "documentBatch": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "takeoff": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          },
+                          "lab": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 832458341
+                          }
+                        },
+                        "required": [
+                          "shortQuestion",
+                          "generationOrDocument",
+                          "assistantMessage",
+                          "documentBatch",
+                          "takeoff",
+                          "lab"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "offerId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       },
                       "models": {
                         "type": "array",

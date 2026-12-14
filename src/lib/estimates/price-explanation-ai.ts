@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { ApiKeyError, isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
@@ -20,7 +20,7 @@ export async function readPriceExplanationSettings(owner: Owner, catalogue: "liv
   const { defaultSource, options } = await readAiRequestOptions(owner, POLICY, catalogue);
   function view(option: typeof options.chatgpt_plan): PriceExplanationSettings["sources"]["chatgpt_plan"] {
     return option?.ok
-      ? { available: true, message: option.message, models: option.models, preferences: option.preferences }
+      ? { available: true, message: option.message, models: option.models, ...(option.connection?.ceilings && { ceilings: option.connection.ceilings }), preferences: option.preferences }
       : { available: false, message: option?.message ?? "Source indisponible." };
   }
   return {
@@ -54,10 +54,10 @@ export async function generatePriceExplanationNarrative<T>(input: {
   try {
     signal?.throwIfAborted();
     if (selection.connection) {
-      const ceiling = AI_REQUEST_CEILINGS_NANO_USD.shortQuestion;
+      const ceiling = aiCeiling("shortQuestion", selection.connection);
       const api = openAiApiKeyAccess();
       const prepared = await api.prepare(owner, {
-        ...selection.preferences, expectedVersion: selection.connection.version, prompt, schema,
+        ...selection.preferences, expectedVersion: selection.connection.version, expectedConnectionId: selection.connection.id, prompt, schema,
         files: [], allotmentNanoUsd: ceiling, outputCap: 8_192, minOutputTokens: 1_024, signal,
       });
       const result = await api.execute<T>(owner, prepared, { timeoutMs: TIMEOUT_MS, signal });

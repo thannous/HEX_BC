@@ -1,4 +1,4 @@
-import { INTAKE_AI_BUDGET_STOP, INTAKE_AI_COST_ABOVE_HOLD } from "@/lib/affaires/intake-ai-settings";
+import { INTAKE_AI_BUDGET_STOP, INTAKE_AI_LEGACY_BUDGET_STOP, INTAKE_AI_COST_ABOVE_HOLD } from "@/lib/affaires/intake-ai-settings";
 import { readLaunchConnection } from "@/lib/affaires/intake-payer-server";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
@@ -251,7 +251,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     pendingUploadIds: pendingUploads.ids,
     launchRunning: pendingUploads.launchRunning,
     ...(connectionUnavailable ? { launchConnectionUnavailable: true } : {}),
-    ...(stopped?.last_error === INTAKE_AI_BUDGET_STOP || stopped?.last_error === INTAKE_AI_COST_ABOVE_HOLD
+    ...(stopped?.last_error === INTAKE_AI_BUDGET_STOP || stopped?.last_error === INTAKE_AI_LEGACY_BUDGET_STOP || stopped?.last_error === INTAKE_AI_COST_ABOVE_HOLD
       ? { launchBudgetNotice: stopped.last_error } : {}),
     ...(brief && (briefState === "required" || !documentsValidated) ? { briefOutdated: true } : {}),
     // Historical uploads keep polling, but the reservation only excludes another explicit launch.

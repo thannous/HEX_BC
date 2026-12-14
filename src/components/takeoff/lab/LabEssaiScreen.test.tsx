@@ -32,7 +32,7 @@ const STATE = {
   decisions: { available: true, message: "", model: "gpt-6-luna", budget: { limit: 100000, used: 0, remaining: 100000, calls_without_usage: 0 } },
   chatgpt: { connected: false, model: null, reasoning_effort: null, message: "Connectez ChatGPT." },
   api_key: { status: "empty", provider: "openai", suffix: null, place_label: "Sur ce Mac", message: "Ajoutez votre clé API OpenAI dans Mon profil.",
-    ceiling_nano_usd: 1_000_000_000 },
+    ceiling_nano_usd: 5_410_000_000 },
   campaigns: [],
   latest_campaign: null,
 } as unknown as LabState;
@@ -49,7 +49,7 @@ const WITH_KEY = {
   tasks: [{ id: "extraction-niveau-c", kind: "extraction", screen: "essai", label: "Extraction des quantités (niveau C)", description: "",
     providers: ["chatgpt", "api_key"], defaultPrompt: "Extrais les quantités.", promptMax: 50_000 }],
   chatgpt: { connected: true, model: "army-plan-model", reasoning_effort: null, message: null },
-  api_key: { status: "saved", provider: "openai", suffix: "7K2F", place_label: "Sur ce Mac", message: null, ceiling_nano_usd: 1_000_000_000,
+  api_key: { status: "saved", provider: "openai", suffix: "7K2F", place_label: "Sur ce Mac", message: null, ceiling_nano_usd: 5_410_000_000,
     connection_id: "8c3e2b1a-4d5f-4a6b-9c7d-0e1f2a3b4c5d", models: [TERRA] },
 } as unknown as LabState;
 
@@ -181,7 +181,7 @@ describe("LabEssaiScreen", () => {
     expect([...(screen.getByLabelText("Effort") as HTMLSelectElement).options].map((option) => option.textContent)).toEqual([
       "Automatique", "Sans raisonnement", "Faible", "Moyen", "Élevé", "Très élevé", "Maximum"]);
     expect(screen.getByRole("status", { name: "Plafond de la clé API" }).textContent).toBe(
-      "Clé API OpenAI · facturé sur votre compte · plafond 1,00 $ US. OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond.");
+      "Clé API OpenAI · facturé sur votre compte · plafond 5,00 € (5,41 $ US). OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond.");
     fireEvent.click(screen.getByRole("button", { name: /^Lancer/ }));
     await waitFor(() => expect(labApi.launch).toHaveBeenCalled());
     expect(vi.mocked(labApi.launch).mock.calls[0][0].configs).toEqual([
