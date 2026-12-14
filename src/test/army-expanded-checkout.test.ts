@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -71,6 +72,42 @@ describe("materializing the remaining public PR files", () => {
 });
 
 describe("public checkout workflow fallback", () => {
+  it("materializes all files after checkout removes the worktree override on a non-cone checkout", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "army-fallback-"));
+    const options = { cwd: directory, env: { NODE_ENV: "test" as const, PATH: process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } };
+    const git = (...args: string[]) => execFileSync("git", args, { ...options, encoding: "utf8" }).trim();
+    const verify = (sha: string) => spawnSync("bash", [path.resolve(".github/actions/restore-army-inputs/complete.sh")], {
+      ...options, env: { ...options.env, GITHUB_SHA: sha, GITHUB_WORKSPACE: directory },
+    }).status;
+    try {
+      git("init", "-q");
+      mkdirSync(path.join(directory, "scripts"));
+      const missing = path.join(directory, "scripts/selector.ts");
+      writeFileSync(missing, "export {}");
+      writeFileSync(path.join(directory, ".nvmrc"), "26");
+      git("add", "scripts", ".nvmrc");
+      git("-c", "user.name=CI", "-c", "user.email=ci@fixture.invalid", "commit", "-qm", "test");
+      const sha = git("rev-parse", "HEAD");
+      // actions/checkout writes the non-cone flag to the repository config.
+      git("config", "core.sparseCheckout", "true");
+      writeFileSync(path.join(directory, ".git/info/sparse-checkout"), "/.nvmrc\n");
+      git("checkout", "-q", "--detach", sha);
+      git("sparse-checkout", "disable");
+      expect(existsSync(missing)).toBe(true);
+      git("config", "--local", "--unset-all", "extensions.worktreeConfig");
+      git("checkout", "-q", "--detach", sha);
+      expect(existsSync(missing)).toBe(false);
+      expect(verify("d".repeat(40))).not.toBe(0);
+      expect(verify(sha)).toBe(0);
+      expect(readFileSync(missing, "utf8")).toBe("export {}");
+      expect(git("ls-files", "-t")).not.toContain("S ");
+      expect(verify(sha)).toBe(0);
+      writeFileSync(missing, "changed");
+      expect(verify(sha)).not.toBe(0);
+      expect(readFileSync(missing, "utf8")).toBe("changed");
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
+
   it.each([["critical", 3], ["calc-v3", 1]] as const)("limits %s to public internal Linux runners", (suite, count) => {
     const source = readFileSync(`.github/workflows/e2e-army-${suite}.yml`, "utf8");
     const guard = source.split("  ARMY_PUBLIC_PR: ")[1].split("\n")[0];
@@ -89,6 +126,12 @@ describe("public checkout workflow fallback", () => {
       expect(job).toContain(match + " && steps.parallel_cache.outputs.expanded != 'true'");
       const fallback = job.split("Complete fallback checkout")[1].split("      - name: ")[0];
       expect(fallback).toContain("uses: actions/checkout@");
+      expect(fallback).toContain("id: fallback_checkout");
+      const complete = job.split("Verify the complete checkout")[1].split("      - ")[0];
+      expect(complete).toContain("if: steps.fallback_checkout.outcome == 'success'");
+      expect(complete).toContain("run: bash .github/actions/restore-army-inputs/complete.sh");
+      expect(job.indexOf("Complete fallback checkout")).toBeLessThan(job.indexOf("Verify the complete checkout"));
+      expect(job.indexOf("Verify the complete checkout")).toBeLessThan(job.indexOf("Restore node_modules cache"));
       expect(fallback).toContain("persist-credentials: false");
       if (depth === 2) expect(fallback).toContain("fetch-depth: 2");
       expect(fallback).not.toContain("sparse-checkout");

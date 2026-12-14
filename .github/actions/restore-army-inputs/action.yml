@@ -1,5 +1,5 @@
 name: Prepare the independent TesterArmy caches
-description: Restore separate exact dependencies and services, optionally the incremental compiler cache.
+description: Restore exact dependencies alongside services or an incremental compiler cache.
 inputs:
   depth:
     description: Optional public Git checkout depth to complete during restoration
@@ -9,8 +9,21 @@ inputs:
     description: Dependency input digest
     required: true
   services:
-    description: Native application services input digest
-    required: true
+    description: Native application services input digest for TesterArmy
+    required: false
+    default: ''
+  production:
+    description: Optional production compiler cache input digest for Quality Gate
+    required: false
+    default: ''
+  pr:
+    description: Pull request number for the production compiler cache
+    required: false
+    default: ''
+  base:
+    description: Base revision for the production compiler cache
+    required: false
+    default: ''
   compiler:
     description: Optional Turbopack cache prefix digest
     required: false
@@ -24,6 +37,8 @@ outputs:
     description: Exact application services cache restored
   compiler:
     description: Matching Turbopack cache restored
+  production:
+    description: Restored the PR or main compiler cache for the production smoke
 runs:
   using: node24
   main: restore.mjs

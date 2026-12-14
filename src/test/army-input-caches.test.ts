@@ -16,6 +16,27 @@ const receipt = (primary: string, matched = primary) => stepOutput("cache-primar
 const [modules, services, compiler] = requests(env);
 
 describe("independent PR caches", () => {
+  it("keeps the production job's exact module key, distinct path and scoped PR then main fallbacks", () => {
+    const production = { ...env, INPUT_SERVICES: "", INPUT_COMPILER: "", INPUT_PRODUCTION: env.INPUT_COMPILER,
+      INPUT_PR: "42", INPUT_BASE: "e".repeat(40) };
+    const [deps, build] = requests(production);
+    expect(deps).toEqual(modules);
+    const prefix = "production-next-turbopack-pr-42-Linux-X64-" + env.INPUT_COMPILER + "-";
+    const main = "production-next-turbopack-Linux-X64-" + env.INPUT_COMPILER + "-";
+    expect(build).toEqual({ name: "production", files: ".next/cache/turbopack", key: prefix + env.GITHUB_SHA,
+      prefix, main, restoreKeys: [prefix, main + production.INPUT_BASE, main].join("\n") });
+    for (const matched of [build.key, prefix + "8".repeat(40), main + production.INPUT_BASE, main + "9".repeat(40)]) {
+      expect(restored(receipt(build.key, matched), build)).toBe(true);
+    }
+    for (const matched of [build.key.replace("pr-42-", "pr-43-"), compiler.key, main, main + "a".repeat(41)]) {
+      expect(restored(receipt(build.key, matched), build)).toBe(false);
+    }
+    for (const change of [{ INPUT_PR: "0" }, { INPUT_PR: "42\n" }, { INPUT_PRODUCTION: "bad" }, { INPUT_BASE: "0" },
+      { INPUT_SERVICES: env.INPUT_SERVICES }, { INPUT_COMPILER: env.INPUT_COMPILER }, { INPUT_DEPTH: "2" }]) {
+      expect(requests({ ...production, ...change })).toEqual([]);
+    }
+  });
+
   it("uses the paths and keys of the existing actions and reserves the prefix for the incremental compiler", () => {
     expect(requests({ ...env, INPUT_COMPILER: "" })).toEqual([modules, services]);
     expect(modules).toEqual({ name: "modules", files: "node_modules", key: "node-modules-Linux-X64-" + env.INPUT_MODULES });
@@ -48,6 +69,28 @@ describe("independent PR caches", () => {
       expect(restored(report.replace(field, ""), compiler)).toBe(false);
       expect(restored(report.replace(field, stepOutput("cache-hit", String(hit !== "true"))), compiler)).toBe(false);
     }
+  });
+
+  it("runs the PR build transfer with its exact fallback order and no service requests", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "quality-inputs-"));
+    try {
+      const action = path.join(directory, "fixture.mjs");
+      const inputs = requests({ ...env, INPUT_SERVICES: "", INPUT_COMPILER: "", INPUT_PRODUCTION: env.INPUT_COMPILER,
+        INPUT_PR: "42", INPUT_BASE: "e".repeat(40) });
+      const build = inputs[1];
+      writeFileSync(action, `
+        import { writeFileSync } from "node:fs";
+        const { INPUT_KEY: key, GITHUB_OUTPUT: file, INPUT_PATH: files } = process.env;
+        if (key === ${JSON.stringify(build.key)} && files === ".next/cache/turbopack" &&
+            process.env["INPUT_RESTORE-KEYS"] === ${JSON.stringify(build.restoreKeys)}) {
+          writeFileSync(file, ${JSON.stringify(receipt(build.key, build.main + "a".repeat(40)))});
+        } else if (files === "node_modules" && !process.env["INPUT_RESTORE-KEYS"]) {
+          writeFileSync(file, ${JSON.stringify(receipt(modules.key))});
+        } else process.exitCode = 1;
+      `);
+      expect(inputs).toHaveLength(2);
+      expect(await parallel(action, inputs, env)).toEqual(["modules=true", "production=true"]);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
   it("refuses a substituted release before writing the entry point", async () => {
