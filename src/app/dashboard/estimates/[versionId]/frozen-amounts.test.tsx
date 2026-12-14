@@ -202,6 +202,13 @@ describe("first response for a direct estimate", () => {
     }
   });
 
+  it.each([[999, false], [1000, true]])("shares the item reader's size hint: revision %i streams %s", async (revision, stream) => {
+    vi.mocked(readApprovalVersionAccess).mockResolvedValueOnce({ version: { content_revision: revision } } as never);
+    const response = await page();
+    expect(findElement(response, InitialEstimateBoundary)?.props.stream).toBe(stream);
+    await findElement(response, InitialEstimateBoundary)?.props.children;
+  });
+
   it("keeps the normal access and document checks when the size hint fails", async () => {
     vi.mocked(readApprovalVersionAccess).mockRejectedValueOnce(new Error("unavailable"));
     const response = await page();
