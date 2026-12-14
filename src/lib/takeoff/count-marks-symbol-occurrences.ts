@@ -54,8 +54,8 @@ function nearExcluded({ rows, width, height }: ExcludedOrigins, b: Box, suppress
 // smaller crop. Unrelated approximations retain their usual distance test.
 export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], anchored: T[],
   countInk: ReturnType<typeof indexRasterPage>["countInk"], page: Pick<RasterPage, "width" | "height">, expired: () => boolean,
-  excluded?: ExcludedOrigins) {
-  if (!exact.length && !anchored.length && !excluded) return (found: T[]) => found;
+  exclusions: ExcludedOrigins[] = []) {
+  if (!exact.length && !anchored.length && !exclusions.length) return (found: T[]) => found;
   const preferred: T[] = [];
   let work = 0, stopped = false;
   function interrupted() {
@@ -99,10 +99,10 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     // crop even when that alignment wasn't the best one.
     const blockers = rank === "approximate" ? complete : preferred;
     if (blockers.some(other => covers(other.box))) return true;
-    if (!excluded || (rank === "exact" && !clipped)) return false;
+    if (!exclusions.length || (rank === "exact" && !clipped)) return false;
     // Use the same priority across the selection boundary. An equally
     // good match outside the selection cannot veto an admitted copy.
-    return nearExcluded(excluded, b, (other, noisy) => {
+    return exclusions.some(excluded => nearExcluded(excluded, b, (other, noisy) => {
       if (interrupted()) return true;
       if (!covers(other)) return false;
       if (rank === "approximate") return true;
@@ -113,7 +113,7 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       if (!betterFit && hit.confidence >= 1 && excluded.width < page.width) return false;
       const score = noisy ? excluded.score?.(other.x0, other.y0) ?? 0 : 1;
       return score > hit.confidence || (score === hit.confidence && betterFit);
-    });
+    }));
   }
   // Exact matches need almost complete overlap unless one cuts a
   // continuous line. Like a noisy match, that alignment can land in

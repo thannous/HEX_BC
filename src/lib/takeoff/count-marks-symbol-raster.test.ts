@@ -93,6 +93,38 @@ describe("symbol searches on a binary page", () => {
   });
 
   it.each([
+    { turns: 1, copies: 3 }, { turns: 2, copies: 3 }, { turns: 3, copies: 3 },
+    { turns: 2, copies: 1 },
+  ])("finds a quarter-turned symbol without moving it into the selection ($turns turns, $copies copies)", ({
+    turns, copies,
+  }) => {
+    const width = 503, height = 282, ink = new Uint8Array(width * height);
+    const x0 = turns === 2 ? 371 : width - 24;
+    const y0 = turns === 2 ? 101 : height - 40;
+    const x1 = x0 + (turns === 2 ? 40 : 24), y1 = y0 + (turns === 2 ? 24 : 40);
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
+      if (x >= 4 && y >= 3) continue;
+      ink[y * width + x] = 1;
+      for (let i = 0; i < copies; i++) ink[(51 + i * 47 + y) * width + 107 + 77 * i + x] = 1;
+      const dx = turns === 1 ? 23 - y : turns === 2 ? 39 - x : y;
+      const dy = turns === 1 ? x : turns === 2 ? 23 - y : 39 - x;
+      ink[(y0 + dy) * width + x0 + dx] = 1;
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 42 / width, y1: 26 / height })!;
+    const full = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(full.limited).toBe(false);
+    expect(full.occurrences).toHaveLength(copies + 2);
+    expect(full.occurrences.map(hit => hit.box)).toContainEqual({ x0, y0, x1, y1 });
+    const filtered = matchRasterSymbol(page, symbol, {
+      ...options, drawing: false, eligible: p => p.x * width < (x0 + x1) / 2 - 1,
+    });
+    expect(filtered.limited).toBe(false);
+    expect(filtered.occurrences).toHaveLength(copies + 1);
+    expect(filtered.occurrences.every(hit => hit.box.x1 < x0)).toBe(true);
+  });
+
+  it.each([
     { teeth: 18, step: 5, top: 11, noise: 1, drawing: true, neighbour: false },
     { teeth: 15, step: 5, top: 10, noise: 0, drawing: false, neighbour: false },
     { teeth: 18, step: 5, top: 11, noise: 1, drawing: true, neighbour: true },

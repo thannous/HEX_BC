@@ -195,13 +195,13 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   let limited = false;
   let searched = false;
   const exact: typeof hits = [];
-  let excluded: ExcludedOrigins | undefined;
+  const exclusions: ExcludedOrigins[] = [];
   const withNoise: Pixel[] = [];
   let noiseTruncated = false;
   const anchored: typeof hits = [];
   let combine: ((found: typeof hits) => typeof hits) | undefined;
   function verified() {
-    return combine ??= prepareCompleteSymbols(exact, anchored, countInk, page, expired, excluded);
+    return combine ??= prepareCompleteSymbols(exact, anchored, countInk, page, expired, exclusions);
   }
 
   function expired() {
@@ -214,7 +214,9 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   // A stride-two scan can miss a perfect copy if no neighbour earns
   // refinement. Search the requested scale first, before approximate
   // hits can exhaust the page budget. Anchors only reject candidates.
-  function exactCopies(pattern: Bitmap) {
+  function exactCopies(pattern: Bitmap, rotated = false) {
+    // At most one sparse exclusion mask per distinct orientation.
+    let excluded: ExcludedOrigins | undefined;
     const maxX = page.width - pattern.width, maxY = page.height - pattern.height;
     if (maxX < 0 || maxY < 0) return;
     const foreground = offsets(pattern, page.width);
@@ -230,9 +232,13 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     // even if all the extra ink is unexplained, the score is >= 0.932.
     const pipe = options.drawing && dark < pattern.ink.length / 2
       ? Math.min(Math.max(pattern.width, pattern.height), Math.floor(dark / 4)) : 0;
-    const noiseAllowance = Math.max(Math.floor(dark / 10), pipe);
+    const noiseAllowance = rotated ? 0 : Math.max(Math.floor(dark / 10), pipe);
     const minWhite = pattern.ink.length - dark - noiseAllowance;
-    const dense = dark > pattern.ink.length / 2 && minWhite > 0;
+    const dense = !rotated && dark > pattern.ink.length / 2 && minWhite > 0;
+    // Rotated copies must match every pixel. A single white probe
+    // can discard a dense window without a vertical sum.
+    const blank = rotated ? pattern.ink.indexOf(0) : -1;
+    const white = blank < 0 ? -1 : Math.floor(blank / pattern.width) * page.width + blank % pattern.width;
     // A dark scan can pass every foreground probe. Count the white
     // pixels in a block covering all WINDOW possible starts, allowing
     // the noise anywhere. Rounding the edges out can only add white.
@@ -275,6 +281,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         }
         const row = y * page.width + left;
         let candidates = readBits(original, row + probes[0]) & 0xffffff;
+        if (white >= 0) candidates &= ~readBits(original, row + white);
         for (let i = 1; i < probes.length && candidates; i++) candidates &= readBits(original, row + probes[i]);
         if (!candidates) continue;
         check: while (candidates) {
@@ -288,13 +295,16 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
           for (const { start, expected, mask } of windows) {
             const word = readBits(original, base + start) & mask;
             if (word === expected) continue;
-            if ((word & expected) !== expected) continue check;
+            if (rotated || (word & expected) !== expected) continue check;
             extra += countBits(word ^ expected);
             if (extra > noiseAllowance) continue check;
           }
           const centre = { x: x + pattern.width / 2, y: y + pattern.height / 2 };
           if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) {
-            excluded ??= { width: pattern.width, height: pattern.height, rows: [] };
+            if (!excluded) {
+              excluded = { width: pattern.width, height: pattern.height, rows: [] };
+              exclusions.push(excluded);
+            }
             const origins = excluded.rows[y] ??= new Uint32Array(2 * Math.ceil(page.width / 32));
             origins[2 * (x >>> 5) + Number(extra > 0)] |= 1 << (x & 31);
             continue;
@@ -394,7 +404,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       // of the count that decides whether to try rotations.
       // Only rescore an excluded position if it overlaps a retained
       // noisy candidate. The excluded positions still cost two bits.
-      if (excluded && withNoise.length) excluded.score = (x, y) => inspect(x, y, "score");
+      if (exclusions.length && withNoise.length) exclusions[0].score = (x, y) => inspect(x, y, "score");
       for (const { x, y } of withNoise) {
         if (overBudget()) { limited = true; return; }
         inspect(x, y, "anchor");
@@ -433,7 +443,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     if (pattern && !limited) scan(pattern);
     if (limited) break;
   }
-  const sorted = collapseSymbolOccurrences(hits);
+  let sorted = collapseSymbolOccurrences(hits);
   const withCopies = verified();
   let occurrences = withCopies(sorted);
   if (!limited && (sorted.length < 3 || occurrences.length < 3)) {
@@ -452,7 +462,33 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     limited ||= interested.limited;
     // Keep confirmed results if the fallback runs out of time.
     if (!expired()) {
-      const updated = withCopies(collapseSymbolOccurrences(hits));
+      sorted = collapseSymbolOccurrences(hits);
+      const updated = withCopies(sorted);
+      if (!expired()) occurrences = updated;
+    }
+  }
+  // A page with several straight copies skips feature points. Check
+  // exact quarter turns too, without repeating symmetric patterns.
+  if (!limited) {
+    const distinct: Bitmap[] = [];
+    const size = exact.length, previous = exclusions.length;
+    for (const degrees of [0, 90, 180, 270]) {
+      const pattern = turn(symbol, options.scale, degrees * Math.PI / 180);
+      if (!pattern || distinct.some(other => other.width === pattern.width && other.height === pattern.height &&
+        other.ink.every((pixel, i) => pixel === pattern.ink[i]))) continue;
+      distinct.push(pattern);
+      if (degrees) exactCopies(pattern, true);
+      if (limited) break;
+    }
+    if ((size !== exact.length || previous !== exclusions.length) && !expired()) {
+      // Preserve the evidence shown for a hit already found by keypoints.
+      const key = ({ x0, y0, x1, y1 }: Box) => `${x0},${y0},${x1},${y1}`;
+      const points = new Set(occurrences.filter(hit => hit.method === "symbol_keypoints").map(hit => key(hit.box)));
+      for (let i = size; i < exact.length; i++) {
+        if (points.has(key(exact[i].box))) exact[i].method = "symbol_keypoints";
+      }
+      const combineTurns = prepareCompleteSymbols(exact, anchored, countInk, page, expired, exclusions);
+      const updated = combineTurns(sorted);
       if (!expired()) occurrences = updated;
     }
   }

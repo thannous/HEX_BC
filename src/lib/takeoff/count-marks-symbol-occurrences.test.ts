@@ -19,11 +19,11 @@ describe("choosing between complete symbol alignments", () => {
     const candidates = [0, 170].map(x => ({
       box: { x0: x, y0: 0, x1: x + 95, y1: height }, x: x + 47.5, y: 6, confidence: 0.96,
     }));
-    const selected = prepareCompleteSymbols([], candidates, countInk, page, () => ++polls > 1, excluded)([]);
+    const selected = prepareCompleteSymbols([], candidates, countInk, page, () => ++polls > 1, [excluded])([]);
     expect(scored).toBeGreaterThan(0);
     expect(scored).toBeLessThan(80);
     expect(selected).toEqual([candidates[0]]);
-    const complete = prepareCompleteSymbols([], candidates, countInk, page, () => false, excluded)([]);
+    const complete = prepareCompleteSymbols([], candidates, countInk, page, () => false, [excluded])([]);
     expect(complete).toEqual(candidates);
   });
 
