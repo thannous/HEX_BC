@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
@@ -19,22 +20,112 @@ const started = performance.now();
 const report = { trace: path.relative(root, trace), traceSha256: createHash("sha256").update(rawTrace).digest("hex"),
   copiedFiles: 0, result: "failed", elapsedMs: 0 };
 
+// Inspect paths only. A computed host file name must not expand into a
+// wildcard over local state, every repository JSON file or all of public/.
+async function readTrace(candidate) {
+  const sources = new Set();
+  const files = JSON.parse(await readFile(candidate, "utf8")).files;
+  for (const file of files) {
+    const source = path.resolve(path.dirname(candidate), file);
+    const name = path.relative(root, source).split(path.sep).join("/");
+    assert(!/^(?:\.(?:private|e2e)|outputs)(?:\/|$)|^\.env|^e2e\/\.auth/.test(name),
+      `${path.relative(root, candidate)} must not include local credentials or test artifacts`);
+    assert(name !== "package-lock.json" && !name.startsWith("public/locales/"),
+      `${path.relative(root, candidate)} unexpectedly bundles ${name}`);
+    sources.add(source);
+  }
+  return sources;
+}
+
 try {
   if (!process.argv[2]) {
+    const { OCR_MODEL_ASSETS, OCR_MODEL_DIRECTORY } = createRequire(import.meta.url)("../src/lib/imports/pdf-zone-reader-ocr-models.ts");
+    for (const name of ["next-server", "next-minimal-server"]) {
+      await readTrace(path.resolve(root, distDir, name + ".js.nft.json"));
+    }
     const appDirectory = path.resolve(root, distDir, "server/app");
+    const locator = path.join(appDirectory, "api/affaires/[projectId]/takeoff/count-marks/locate/route.js.nft.json");
+    const locatorFiles = await readTrace(locator);
+    for (const [name] of Object.values(OCR_MODEL_ASSETS)) {
+      assert(locatorFiles.has(path.join(root, "public", OCR_MODEL_DIRECTORY, name)), `Locator omits OCR model ${name}`);
+    }
+    for (const name of [
+      "src/lib/takeoff/count-mark-label-ocr-child.mjs",
+      "node_modules/onnxruntime-web/dist/ort.node.min.mjs",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+      "node_modules/ppu-ocv/index.canvas-web.js",
+      "node_modules/ppu-paddle-ocr/web/index.js",
+    ]) {
+      assert(locatorFiles.has(path.join(root, name)), `Locator omits ${path.basename(name)}`);
+    }
     const fontsDirectory = path.resolve(root, "node_modules/pdfkit/js/standard-fonts");
     const requiredFonts = (await readdir(fontsDirectory, { recursive: true })).filter(file => file.endsWith(".cjs"));
+    // The intake and plan readers run outside the bundle. Inspect each compiled
+    // chunk once so a new caller outside the current route families fails here.
+    const chunks = new Map();
+    const server = path.resolve(root, distDir, "server") + path.sep;
+    const modules = path.resolve(root, "node_modules");
+    const pdfjs = path.join(modules, "pdfjs-dist");
+    const worker = path.join(pdfjs, "legacy/build/pdf.worker.mjs");
+    const word = path.join(modules, "word-extractor/package.json");
+    const assets = [];
+    for (const folder of ["cmaps", "standard_fonts", "iccs", "wasm"]) {
+      const dir = path.join(pdfjs, folder);
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        if (entry.isFile()) assets.push(path.join(dir, entry.name));
+      }
+    }
+    const nativeFolder = path.join(modules, "@napi-rs");
+    const canvas = (await readdir(nativeFolder, { recursive: true }))
+      .filter(file => /^canvas(-[^/]+)?\//.test(file.split(path.sep).join("/")) && file.endsWith(".node"))
+      .map(file => path.join(nativeFolder, file));
+    assert(canvas.length > 0, "Missing native canvas for the PDF reader.");
+    let checkedReaders = 0;
     let checkedTraces = 0;
     for (const file of await readdir(appDirectory, { recursive: true })) {
       if (!file.endsWith(".nft.json")) continue;
       const candidate = path.join(appDirectory, file);
-      const files = JSON.parse(await readFile(candidate, "utf8")).files;
-      const sources = new Set(files.map(file => path.resolve(path.dirname(candidate), file)));
+      const sources = candidate === locator ? locatorFiles : await readTrace(candidate);
+      const route = file.split(path.sep).join("/");
+      const publicAssets = route.startsWith("assets/pdfjs/");
+      let readsPdf = false;
+      let readsWord = false;
+      for (const source of [candidate.slice(0, -".nft.json".length), ...sources]) {
+        if (!source.startsWith(server) || !source.endsWith(".js")) continue;
+        if (!chunks.has(source)) {
+          const code = await readFile(source, "utf8");
+          // The health route embeds package.json to read its version. Dependency
+          // keys followed by a semver do not load a reader.
+          chunks.set(source, {
+            pdf: /pdfjs-dist(?!["']\s*:\s*["'][~^]?\d)|@napi-rs\/canvas/.test(code),
+            word: /word-extractor(?!["']\s*:\s*["'][~^]?\d)/.test(code),
+          });
+        }
+        const { pdf, word } = chunks.get(source);
+        readsPdf ||= pdf;
+        readsWord ||= word;
+      }
+      if (readsPdf || publicAssets) {
+        for (const asset of assets) assert(sources.has(asset), `${file} omits ${path.basename(asset)}`);
+      }
+      if (readsPdf && !publicAssets) {
+        assert(sources.has(worker) && sources.has(path.join(pdfjs, "legacy/build/pdf.mjs")), `${file} omits PDF.js`);
+        for (const binding of canvas) assert(sources.has(binding), `${file} omits ${path.basename(binding)}`);
+        checkedReaders++;
+      }
+      if (readsWord) assert(sources.has(word), `${file} omits the Word reader`);
+      if (route === "api/estimates/[versionId]/route.js.nft.json" || route === "api/health/route.js.nft.json" || publicAssets) {
+        assert(!sources.has(worker) && !sources.has(word) && !canvas.some(binding => sources.has(binding)),
+          `${file} needlessly bundles document readers`);
+      }
       if (![...sources].some(file => file.includes(`${path.sep}node_modules${path.sep}pdfkit${path.sep}`))) continue;
       for (const font of requiredFonts) assert(sources.has(path.join(fontsDirectory, font)), `${file} omits PDFKit font ${font}`);
       checkedTraces++;
     }
     assert(checkedTraces > 0, "The application must trace its PDF renderer.");
+    assert(checkedReaders > 0, "The application must trace its document readers.");
+    report.checkedReaders = checkedReaders;
     report.checkedTraces = checkedTraces;
   }
   for (const file of manifest.files) {

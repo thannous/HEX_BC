@@ -31,7 +31,9 @@ async function readReservation(file: string) {
 }
 
 const reservationDirectory = async () => path.join(await localChatGptDirectory(), "voice-reservations");
-const reservationFile = (directory: string, owner: ChatGptOwner) => path.join(directory, ownerKey(owner) + ".json");
+// The reservations belong to this host. Never trace a wildcard over the build directory.
+const reservationFile = (directory: string, owner: ChatGptOwner) =>
+  path.join(/* turbopackIgnore: true */ directory, ownerKey(owner) + ".json");
 export async function voiceReservationExpiry(owner: ChatGptOwner, id: string) {
   const current = await readReservation(reservationFile(await reservationDirectory(), owner));
   return current?.id === id && current.expiresAt > Date.now() ? current.expiresAt : null;

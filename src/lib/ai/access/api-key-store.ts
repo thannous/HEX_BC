@@ -59,6 +59,11 @@ export function readAnalysisPreferences(file: AiAccessFile): AiAnalysisPreferenc
 
 export const defaultAiAccessDirectory = () => path.join(process.cwd(), ".private", "ai-access");
 
+// These host records must never be treated as a build-time JSON glob.
+function accessPath(directory: string, owner: AiAccessOwner) {
+  return path.join(/* turbopackIgnore: true */ directory, `${ownerKey(owner)}.json`);
+}
+
 const empty = (): AiAccessFile => ({ schema_version: 1, next_version: 1, connections: {}, pending: [], retired: [] });
 
 /** Records read back as empty because the stored one could not be read: the screen says so, and the next write replaces it. */
@@ -76,7 +81,7 @@ export function wasUnreadable(file: AiAccessFile) {
 export async function readAiAccessFile(directory: string, owner: AiAccessOwner): Promise<AiAccessFile> {
   let text: string;
   try {
-    text = await readFile(path.join(directory, `${ownerKey(owner)}.json`), "utf8");
+    text = await readFile(accessPath(directory, owner), "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return empty();
     throw new ApiKeyError("AI_KEY_UNEXPECTED");
@@ -93,7 +98,7 @@ export async function readAiAccessFile(directory: string, owner: AiAccessOwner):
 /** Atomic: a temporary file renamed over the previous one. */
 export async function writeAiAccessFile(directory: string, owner: AiAccessOwner, file: AiAccessFile) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  await writePrivateJson(path.join(directory, `${ownerKey(owner)}.json`), fileSchema.parse(file));
+  await writePrivateJson(accessPath(directory, owner), fileSchema.parse(file));
 }
 
 const LOCK_OWNER = "owner.json";
