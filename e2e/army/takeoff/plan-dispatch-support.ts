@@ -12,7 +12,7 @@ import { buildDeducedTakeoffPreparation } from "@/lib/takeoff/preparation-from-d
 import { toPreparationIntakeSource, toPreparationPlanSource } from "@/lib/takeoff/preparation-sources";
 
 import { querySql } from "../local/calculation-gate-support";
-import { ownedWorkerHostId, ownedWorkerSelection, type WorkerOwner, type WorkerUi } from "./worker-support";
+import { ownedWorkerHostId, ownedWorkerSelection, workerCompileCache, type WorkerOwner, type WorkerUi } from "./worker-support";
 
 // One analysis per plan (lot 3, migration 20261121231238_takeoff_plan_dispatcher.sql) on the owned worker stack: its
 // activation for the duration of a journey, a fictional dossier of plans, a member's explicit command run by the server
@@ -191,7 +191,7 @@ function childEnv(owner: WorkerOwner, extra: Record<string, string> = {}) {
     "E2E_COVERAGE_BACKEND_ORIGIN", "E2E_COVERAGE_NETWORK_LOG", "E2E_ARMY_TAKEOFF_WORKER", "TAKEOFF_MODULE_ENABLED_BY_DEFAULT"];
   return { ...Object.fromEntries(names.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]])),
     NODE_ENV: "test", MERGEONE_CHATGPT_LOCAL: "1", MERGEONE_TAKEOFF_VECTORS: "0", MERGEONE_TAKEOFF_RULES: "0",
-    E2E_LOGIN_EMAIL: owner.email, E2E_LOGIN_PASSWORD: owner.password, ...extra } as NodeJS.ProcessEnv;
+    E2E_LOGIN_EMAIL: owner.email, E2E_LOGIN_PASSWORD: owner.password, ...extra, ...workerCompileCache() } as NodeJS.ProcessEnv;
 }
 
 export type CommandAnswer = { result?: { outcome: string; requestId?: string | null; jobId?: string | null; state?: string; canceledUnits?: number;

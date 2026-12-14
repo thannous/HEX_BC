@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import nextEnv from "@next/env";
@@ -246,6 +247,7 @@ await save();
 
 let collectedOutput = "";
 let childExitCode;
+let workerCacheCleanupFailed = false;
 let runnerOutput;
 let appLogBefore;
 let setupAppLog = { reason: "runner-not-started" };
@@ -388,6 +390,7 @@ try {
     runnerOutput.bytes += retained.length;
   };
   let interrupted = false;
+  let workerCache;
   const run = (command, appSignal) => new Promise((resolve, reject) => {
     if (appSignal?.aborted) { resolve(130); return; }
     const child = spawn(process.execPath, command, {
@@ -397,6 +400,7 @@ try {
       stdio: ["inherit", "pipe", "pipe"],
       env: {
         ...process.env,
+        E2E_ARMY_WORKER_COMPILE_DIR: workerCache,
         E2E_TELEMETRY_DISABLED: "1",
         DO_NOT_TRACK: "1",
         NEXT_TELEMETRY_DISABLED: "1",
@@ -500,7 +504,19 @@ try {
       await rename(path.join(merged, "report.json"), reportPath);
     }
   } else {
-    childExitCode = await run(args);
+    // The launcher owns the empty cache and removes it even when the SDK
+    // worker crashes. Never reuse an ambient path or archive compiled code.
+    if (criticalNetworkLog && !discoveryOnly && process.env.E2E_ARMY_TAKEOFF_WORKER === "1") {
+      workerCache = await mkdtemp(path.join(tmpdir(), "army-takeoff-compile-")).catch(() => undefined);
+    }
+    try {
+      childExitCode = await run(args);
+    } finally {
+      if (workerCache) {
+        await rm(workerCache, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+          .catch(() => { workerCacheCleanupFailed = true; });
+      }
+    }
   }
 
   // Coverage sanitises its whole directory before the outcome is known. Capture that raw append now.
@@ -752,5 +768,6 @@ if (!discoveryOnly && manifest.report) {
   }
   await save();
 }
+if (workerCacheCleanupFailed) console.warn("Temporary takeoff compiler cache cleanup failed after retries.");
 console.log(`Tester Army evidence: ${relative(manifestPath)}`);
 process.exitCode = childExitCode;

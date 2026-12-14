@@ -14,7 +14,6 @@ import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from
 import { signUpDedicatedOwner, type DedicatedOwner } from "../local/dedicated-owner";
 import { prepareEstimate } from "../local/estimate-prerequisite";
 import { localTakeoffFixture, localTakeoffWorkerClient } from "./fixtures";
-import { localClient } from "./native-ui";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd } from "./vector-plan-fixture";
 
 export type WorkerUi = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
@@ -85,6 +84,13 @@ export async function ownedWorkerJobOwner() {
   return { execution_provider: "chatgpt_local" as const, execution_host_id: await ownedWorkerHostId(), processing_strategy: "sync" as const };
 }
 
+// Node shares only compiled bytecode. Each process still loads its own
+// module graph, signs in independently and claims its own job.
+export function workerCompileCache() {
+  const directory = process.env.E2E_ARMY_WORKER_COMPILE_DIR;
+  return directory ? { NODE_COMPILE_CACHE: directory } : {};
+}
+
 export function startOwnedWorker(ui: WorkerUi, ids: OwnedEstimate | { projectId: string; versionId: null }, jobId: string,
   mode: "success" | "transient" | "terminal" | "hold" | "crash-after-result" = "success",
   options: { vectors?: boolean; rules?: boolean; owner?: WorkerOwner;
@@ -103,7 +109,7 @@ export function startOwnedWorker(ui: WorkerUi, ids: OwnedEstimate | { projectId:
     "E2E_COVERAGE_BACKEND_ORIGIN", "E2E_COVERAGE_NETWORK_LOG", "E2E_ARMY_BLOCK_WORKERS", "E2E_ARMY_TAKEOFF_WORKER",
     // The e-mail it sends links to the job's page only where the takeoff is enabled, as the app decides.
     "TAKEOFF_MODULE_ENABLED_BY_DEFAULT"];
-  const env = { NODE_ENV: "test" as const, ...Object.fromEntries(names.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]!])),
+  const env = { ...workerCompileCache(), NODE_ENV: "test" as const, ...Object.fromEntries(names.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]!])),
     MERGEONE_CHATGPT_LOCAL: "1",
     MERGEONE_TAKEOFF_VECTORS: options.vectors ? "1" : "0",
     MERGEONE_TAKEOFF_RULES: options.rules ? "1" : "0",
@@ -167,8 +173,8 @@ export async function launchWorkerCsv(ui: WorkerUi, title: string, provider: "lo
   await mkdir(directory, { recursive: true });
   const filePath = path.join(directory, fileName);
   await writeFile(filePath, "designation;quantity;unit\nARMY worker pipe;12.5;m\nARMY worker valve;3;u\n");
-  const { client, tenantId } = await localTakeoffWorkerClient(ui.army, ids.versionId, owner?.email, owner?.password);
-  const userId = owner?.userId ?? (await localClient()).userId;
+  const { client, tenantId, userId } = await localTakeoffWorkerClient(ui.army, ids.versionId, owner?.email, owner?.password);
+  if (owner) expect([userId, tenantId]).toEqual([owner.userId, owner.tenantId]);
   const jobId = randomUUID();
   const sourcePath = `${tenantId}/${jobId}/${fileName}`;
   const bytes = await readFile(filePath);
@@ -194,8 +200,7 @@ export async function launchWorkerPdf(ui: WorkerUi) {
   await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} existing base`);
   const plans = await createPlanSet(ui, ui.army, ids, `${ui.army.runPrefix} plans`);
   const file = await uploadSamplePlan(ui, ui.army, plans);
-  const { client, tenantId } = await localTakeoffWorkerClient(ui.army, ids.versionId);
-  const { userId } = await localClient();
+  const { client, tenantId, userId } = await localTakeoffWorkerClient(ui.army, ids.versionId);
   const jobId = randomUUID();
   const plan = await client.from("plan_files").select("file_path").eq("id", file.id).single();
   expect(plan.error).toBeNull();
