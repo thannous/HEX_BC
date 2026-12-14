@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
+import { mobileSale } from "../estimate-editor-row/mobile-sale";
 import { Button } from "@/components/ui/button";
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { Modal } from "@/components/ui-legacy/Modal";
@@ -231,6 +232,7 @@ export function MobileEstimateList({
 
     const anomalyCount = row.qualityFlags.length;
     const quantity = item.quantity ?? 0;
+    const sale = mobileSale(item, isV3, currency);
     return (
       <button
         key={item.id}
@@ -257,6 +259,7 @@ export function MobileEstimateList({
             <span className="tabular-nums">
               {row.metaLabel ?? `${quantity.toLocaleString("fr-FR")} × ${row.unitValue || "u"}`}
             </span>
+            {!row.metaLabel && <span>{sale.price}</span>}
             {anomalyCount > 0 ? (
               <span className="estimate-mobile-line__anomaly">
                 {anomalyCount} anomalie{anomalyCount > 1 ? "s" : ""}
@@ -265,8 +268,8 @@ export function MobileEstimateList({
           </span>
         </span>
         <span className="estimate-mobile-line__total">
-          {isV3 && <span className="text-xs font-medium text-muted-foreground">Net HT</span>}
-          {formatCurrency(item.line_total_ht_cents ?? 0, currency)}
+          {isV3 && sale.total && <span className="text-xs font-medium text-muted-foreground">Net HT</span>}
+          {sale.total ?? "—"}
         </span>
 
       </button>

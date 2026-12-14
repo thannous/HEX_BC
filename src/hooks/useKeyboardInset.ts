@@ -23,6 +23,11 @@ function subscribe(onChange: () => void) {
   };
 }
 
+/** Height still visible when the browser also pans to keep the focused input in view. */
+export function useVisibleViewportHeight(): number {
+  return useSyncExternalStore(subscribe, () => Math.floor(window.visualViewport?.height ?? window.innerHeight), () => 0);
+}
+
 /** The on-screen keyboard's height, followed as it opens and closes: what a part fixed to the bottom must rise by. */
 export function useKeyboardInset(): number {
   return useSyncExternalStore(subscribe, keyboardInset, () => 0);

@@ -7,6 +7,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 
 import { EstimateChecklist } from "@/components/estimates/EstimateChecklist";
 import { EstimateEditorSkeleton } from "@/components/estimates/EstimateEditorSkeleton";
+import { EstimateSaveLabel } from "@/components/estimates/context/EstimateEditorContext";
 import { EstimateEditorTable } from "@/components/estimates/EstimateEditorTable";
 import { EstimateSettingsSummaryBar } from "@/components/estimates/EstimateSettingsSummaryBar";
 import {
@@ -501,7 +502,9 @@ export function EstimateEditorPage({
       <EstimateLineFocusContext value={lineFocus}><EstimateLinesToPriceContext value={linesToPrice}>
         <GridSelectionContext value={webMcpEnabled ? gridSelection : null}>
           <GridColumnContext value={webMcpEnabled ? gridColumns : null}>
-            <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><RetainOfferContext value={retainOffer}><PasteProposalContext value={pasteProposal}>{tableRegion}</PasteProposalContext></RetainOfferContext></GridOfferCacheContext>
+            <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><RetainOfferContext value={retainOffer}><PasteProposalContext value={pasteProposal}>
+              <EstimateSaveLabel value={toolbarProps?.autoSaveStatusLabel ?? ""}>{tableRegion}</EstimateSaveLabel>
+            </PasteProposalContext></RetainOfferContext></GridOfferCacheContext>
           </GridColumnContext>
         </GridSelectionContext>
       </EstimateLinesToPriceContext></EstimateLineFocusContext>
