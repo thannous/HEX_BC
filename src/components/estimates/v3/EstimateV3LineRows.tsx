@@ -1,5 +1,7 @@
 "use client";
 
+import { observeTableRows } from "@/components/ui/observe-table-rows";
+
 export type DraftLineText = {
   title: string;
   quantity: string;
@@ -11,25 +13,6 @@ export type DraftLineText = {
 };
 
 const BATCH_SIZE = 32;
-
-// A wrapped designation changes the average height. Sample only the first
-// three full groups, which are always laid out, and ignore isolated tall rows.
-function observeRowSize(first: HTMLTableSectionElement | null) {
-  const table = first?.closest("table");
-  if (!table || typeof ResizeObserver === "undefined") return;
-  const heights = new Map<Element, number>();
-  const observer = new ResizeObserver((entries) => {
-    for (const { target, contentRect } of entries) heights.set(target, contentRect.height);
-    if (heights.size !== 3) return;
-    const median = Array.from(heights.values()).sort((a, b) => a - b)[1];
-    if (median > 0) table.style.setProperty("--observed-row-size", `${median / BATCH_SIZE}px`);
-  });
-  for (const body of Array.from(table.tBodies).slice(0, 3)) observer.observe(body);
-  return () => {
-    observer.disconnect();
-    table.style.removeProperty("--observed-row-size");
-  };
-}
 
 /** Server-formatted text only. Keep the complete table in the initial HTML
  * for printing and find-in-page, without sending every cell twice in React. */
@@ -44,7 +27,7 @@ export function EstimateV3LineRows({
     bodies.push(
       <tbody
         key={offset}
-        ref={grouped && offset === 0 ? observeRowSize : undefined}
+        ref={grouped && offset === 0 ? observeTableRows : undefined}
         role="rowgroup"
         style={grouped ? { "--lines": group.length } as React.CSSProperties : undefined}
       >
