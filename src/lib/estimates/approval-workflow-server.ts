@@ -1,3 +1,4 @@
+import { roleAllows } from "@/lib/auth/role-policy-server";
 import type { EstimateApprovalStatus, EstimateReviewDecision, EstimateRuleRow, EstimateApprovalRow, DecideEstimateReviewCycleResult, AuthenticatedContext, EmbeddedReviewerProfile, EmbeddedApprovalProjectAccess, VersionAccessRow, EstimateApprovalDecisionCommentInput, SubmitEstimateApprovalInput, SubmitEstimateApprovalResult, EstimateApprovalCommentTarget, EstimateApprovalReviewer, EstimateApprovalSummaryCore, EstimateApprovalSummary, NormalizedDecisionComment } from "@/lib/estimates/approval-types";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
@@ -51,8 +52,8 @@ function assertRequesterRole(context: Pick<AuthenticatedContext, "tenantRole">) 
   throw forbidden("Action réservée aux demandeurs d'approbation.");
 }
 
-function assertApproverRole(context: Pick<AuthenticatedContext, "tenantRole">) {
-  if (hasEstimateApprovalRole(context.tenantRole, "approve")) {
+async function assertApproverRole(context: AuthenticatedContext) {
+  if (hasEstimateApprovalRole(context.tenantRole, "approve") && await roleAllows(context, "approve")) {
     return;
   }
   throw forbidden("Action réservée aux rôles de validation.");
@@ -709,7 +710,7 @@ async function decideOpenReviewCycle(input: {
   approvalInput: DecideReviewCycleInput;
 }): Promise<SubmitEstimateApprovalResult> {
   const { context, access, approvalInput } = input;
-  assertApproverRole(context);
+  await assertApproverRole(context);
 
   const activeCycle = await findOpenReviewCycle({
     context,
@@ -836,7 +837,7 @@ async function decidePendingApproval(input: {
   approvalInput: DecideApprovalInput;
 }): Promise<SubmitEstimateApprovalResult> {
   const { context, access, approvalInput } = input;
-  assertApproverRole(context);
+  await assertApproverRole(context);
 
   const targetApproval = await findPendingApprovalToDecide({
     context,

@@ -59,6 +59,14 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
     setCurrent(dossier);
     setExpanded(false);
   }
+  async function reloadTriage() {
+    if (!current || running.current) return;
+    // Reload decisions only, without re-reading originals or upgrading old signals.
+    const { choice, draft } = await previewDce<Pick<Dossier, "choice" | "draft">>(
+      projectId, { preview: "open", id: current.id },
+    );
+    setCurrent(previous => previous === current ? { ...current, choice, draft } : previous);
+  }
   function receive(sources: Promise<Source[]>) {
     if (view === "overview") navigate("dossier");
     setExpanded(true);
@@ -163,9 +171,10 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
       )}
       {current && (
         <DceSelection
-          key={current.id + ":" + (current.choice?.receipt ?? "")}
+          key={[current.id, current.choice?.receipt, current.draft?.revision].join(":")}
           project={projectId}
           dossier={current}
+          reloadTriage={reloadTriage}
           disabled={!!progress}
           submit={submit}
           view={view}

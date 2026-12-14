@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { mapSupabaseError } from "@/lib/http/api-response";
+import { roleAllows } from "@/lib/auth/role-policy-server";
+import { forbidden, mapSupabaseError } from "@/lib/http/api-response";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import type { Database } from "@/types/database";
@@ -51,6 +52,7 @@ export async function bulkDeleteDraftAffaires(
   });
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
+  if (!await roleAllows(context, "remove")) throw forbidden("Votre profil ne permet pas de supprimer une affaire.");
 
   const rows: BulkDeleteDraftAffairesRpcRow[] = [];
   const rpcFailures: BulkDeleteAffaireFailure[] = [];

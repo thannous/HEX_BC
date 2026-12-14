@@ -172,6 +172,7 @@ function signIn(person: Person, isArchived: boolean) {
     ],
   };
   const api = createInMemoryRestApi(tables, {
+    "rpc/read_role_policy": () => Response.json(null),
     "rpc/read_estimate_version_items": () => [],
   });
   const from = api.client.from.bind(api.client);

@@ -12,6 +12,7 @@ import {
   MessageSquareTextIcon,
   MonitorIcon,
   ShieldAlertIcon,
+  ShieldCheckIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   TagsIcon,
@@ -93,10 +94,15 @@ export default async function AdminHubPage() {
         <HubSection id="admin-system-heading" title="Système" className="animate-slide-in stagger-2">
           <HubCard
             href="/dashboard/tenants"
-            className="lg:col-span-2"
             icon={<MonitorIcon strokeWidth={1.75} />}
             title="Organisation et membres"
             description="Ajouter un membre, gérer les rôles et l’organisation par défaut"
+          />
+          <HubCard
+            href="/dashboard/admin/roles"
+            icon={<ShieldCheckIcon strokeWidth={1.75} />}
+            title="Rôles et permissions"
+            description="Nommer les quatre profils et choisir leurs droits sur les affaires"
           />
           <HubCard
             href="/dashboard/admin/currencies"

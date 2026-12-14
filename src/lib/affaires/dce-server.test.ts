@@ -83,12 +83,14 @@ vi.mock("@/lib/supabase/service-role", () => ({
     storage: {
       from: () => ({
         exists: probe,
-        list: async (prefix: string, { offset, limit }: { offset: number; limit: number }, request?: { signal?: AbortSignal }) => {
+        list: async (prefix: string, { offset, limit, sortBy }: {
+          offset: number; limit: number; sortBy?: { order: string };
+        }, request?: { signal?: AbortSignal }) => {
           listFolder(request?.signal);
           if (prefix.endsWith("/chunks")) chunkLists++;
           return { data: Array.from(objects.keys())
             .filter((k) => k.startsWith(prefix + "/"))
-            .sort()
+            .sort((a, b) => sortBy?.order === "desc" ? b.localeCompare(a) : a.localeCompare(b))
             .slice(offset, offset + limit)
             .map((k) => ({ name: k.slice(prefix.length + 1) })) };
         },
@@ -938,6 +940,91 @@ it("checks project write access before any privileged read, including downloads"
   expect(requireAffaireAccess).toHaveBeenCalledWith("p", "write");
   expect(createServiceRoleClient).not.toHaveBeenCalled();
 });
+it("keeps a partial classification on the deposit without creating an approval or copying anything", async () => {
+  const { id } = await begin();
+  const selection = { lots: ["Lot 23"], decisions: ["review", "reference"], confirmed: [] };
+  const first = { action: "draft", id, revision: 0, receipt: null, selection };
+  await expect(dceAction("p", first)).rejects.toThrow(/incomplet/);
+  await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
+  await expect(dceAction("p", first)).resolves.toEqual({ revision: 1 });
+  await expect(dceAction("p", first)).resolves.toEqual({ revision: 1 });
+  await expect(dceAction("p", { action: "open", id })).resolves.toMatchObject({
+    choice: null, draft: { ...selection, revision: 1 },
+  });
+  const next = { ...selection, decisions: ["skip", "reference"], confirmed: [0] };
+  await expect(dceAction("p", { ...first, revision: 1, selection: next })).resolves.toEqual({ revision: 2 });
+  await expect(dceAction("p", first)).rejects.toThrow(/changé/);
+  await expect(dceAction("p", { ...first, revision: 1 })).rejects.toThrow(/changé/);
+  for (const invalid of [{ decisions: ["keep"] }, { decisions: ["review", "keep"] }, { confirmed: [2] }]) {
+    await expect(dceAction("p", { ...first, revision: 2, selection: { ...next, ...invalid } })).rejects.toThrow();
+  }
+  await expect(dceAction("p", { action: "open", id })).resolves.toMatchObject({
+    choice: null, draft: { ...next, revision: 2 },
+  });
+  await expect(dceAction("p", {
+    action: "approve", id, operation: randomUUID(), selection: { lots: selection.lots, decisions: ["keep", "reference"] },
+  })).rejects.toThrow(/tri a changé/);
+  expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  expect([...objects.keys()].some(path => /\/(choices|copies|applied)\//.test(path))).toBe(false);
+  owner = "another";
+  await expect(dceAction("p", first)).rejects.toThrow();
+});
+
+it("distinguishes an interrupted addition from a newer draft and rejects stale tabs", async () => {
+  const { id } = await begin();
+  await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
+  const selection = { lots: ["Lot 23"], decisions: ["keep", "reference"] };
+  const { receipt } = await dceAction("p", {
+    action: "approve", id, selection, operation: randomUUID(),
+  }) as { receipt: string };
+  const draft = { ...selection, decisions: ["skip", "reference"], confirmed: [0] };
+  const cmd = { action: "draft", id, revision: 0, selection: draft };
+  await expect(dceAction("p", { ...cmd, receipt: null })).rejects.toThrow(/changé/);
+  await dceAction("p", { ...cmd, receipt });
+  await expect(dceAction("p", { action: "open", id })).resolves.toMatchObject({
+    choice: { ...selection, receipt, finished: false }, draft: { ...draft, revision: 1 },
+  });
+  await expect(dceAction("p", { action: "copy", id, receipt, index: 0 })).rejects.toThrow(/tri a changé/);
+  await expect(dceAction("p", { action: "finish", id, receipt })).rejects.toThrow(/tri a changé/);
+  expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it("rechecks the triage after reconstructing the file and before publishing the final receipt", async () => {
+  const { id } = await begin();
+  await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
+  const selection = { lots: ["Lot 23"], decisions: ["keep", "reference"] };
+  const { receipt } = await dceAction("p", {
+    action: "approve", id, selection, operation: randomUUID(),
+  }) as { receipt: string };
+  const change = (revision: number, decision: string) => dceAction("p", {
+    action: "draft", id, receipt, revision,
+    selection: { ...selection, decisions: [decision, "reference"], confirmed: [0] },
+  });
+  const copy = () => dceAction("p", { action: "copy", id, receipt, index: 0 });
+  vi.mocked(releaseInterruptedAndFindDuplicateIntakeDocument).mockImplementationOnce(async () => {
+    await change(0, "skip");
+    return null;
+  });
+  await expect(copy()).rejects.toThrow(/tri a changé/);
+  expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+  expect([...objects.keys()].some(path => path.includes("/copies/"))).toBe(false);
+
+  await change(1, "keep");
+  active.add("doc");
+  vi.mocked(releaseInterruptedAndFindDuplicateIntakeDocument)
+    .mockResolvedValueOnce({ documentId: "doc", message: "duplicate" });
+  await copy();
+  uploadObject.mockImplementationOnce(async (path, bytes) => {
+    expect(path).toContain("/revisions/");
+    await change(2, "skip");
+    return putObject(path, bytes);
+  });
+  await expect(dceAction("p", { action: "finish", id, receipt })).rejects.toThrow(/tri a changé/);
+  expect([...objects.keys()].some(path => path.includes("/applied/"))).toBe(false);
+});
+
 it("binds bytes to company, project, owner and position and requires explicit approval", async () => {
   const { id } = await begin();
   const part = { action: "part", id, index: 0, part: 0 };

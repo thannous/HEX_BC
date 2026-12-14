@@ -62,6 +62,7 @@ function fixture(options: {
       const table = url.pathname.split("/").at(-1)!;
       requests.push(table);
       const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (table === "read_role_policy") return Response.json(null);
       if (table === "intake_current_brief_active") return Response.json(false);
       expect(method).toBe("GET");
       let data: unknown;
@@ -194,7 +195,7 @@ describe("affaire workspace independent reads", () => {
     expect(workspace).toMatchObject({ projectId: PROJECT_ID, uploadId: null, documents: [], missingPieces: [], briefDraft: null, canManageDocuments: true,
       pendingUploadIds: [] });
     // The latest upload, then the pending batches, then the brief.
-    expect(f.requests.toSorted()).toEqual(["estimate_projects", "affaire_intake_uploads", "affaire_intake_uploads", "affaire_briefs"].toSorted());
+    expect(f.requests.toSorted()).toEqual(["read_role_policy", "estimate_projects", "affaire_intake_uploads", "affaire_intake_uploads", "affaire_briefs"].toSorted());
     expect(getIntakeAnalysisAvailability).not.toHaveBeenCalled();
     expect(hasStoredStandalonePlan).not.toHaveBeenCalled();
   });
@@ -202,7 +203,7 @@ describe("affaire workspace independent reads", () => {
   it("does not start dossier or availability reads when project access is refused", async () => {
     const f = fixture({ denied: true });
     await expect(fetchAffaireIntakeWorkspace(PROJECT_ID)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
-    expect(f.requests).toEqual(["estimate_projects"]);
+    expect(f.requests).toEqual(["read_role_policy", "estimate_projects"]);
     expect(getIntakeAnalysisAvailability).not.toHaveBeenCalled();
     expect(hasStoredStandalonePlan).not.toHaveBeenCalled();
   });

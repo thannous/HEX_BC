@@ -1,3 +1,4 @@
+import { readRolePolicy } from "@/lib/auth/role-policy-server";
 import { type TenderInsert } from "@/lib/affaires/tender-details";
 import { readFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
@@ -21,7 +22,7 @@ import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
 import { defaultEstimateDate } from "@/lib/estimates/creation-date";
 import { PARIS_DATE_TIME_FORMAT } from "@/lib/format/fr";
 import { EstimateEngineUnavailableError } from "@/lib/estimates/engine/capabilities";
-import { badRequest, internalError, mapSupabaseError } from "@/lib/http/api-response";
+import { badRequest, forbidden, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import {
   assertTemplateLaborRolesOwnedForV3,
   templateHoursWithoutQuantityMessage,
@@ -940,6 +941,18 @@ export async function persistCanonicalEstimate(
           notes: toNonEmptyString(input.project.notes),
         }
       : null;
+  // A new project can also be created from an import. Check the signed-in
+  // member before the atomic creation switches to the service client.
+  if (input.project.kind === "new") {
+    const policy = await readRolePolicy(input.supabase, input.tenantId);
+    if (policy.revision) {
+      const { data: member, error } = await input.supabase.from("tenant_memberships").select("role")
+        .eq("tenant_id", input.tenantId).eq("user_id", input.actorUserId).maybeSingle();
+      if (error || !member || !policy.roles[member.role].create) {
+        throw forbidden("Votre profil ne permet pas de créer une affaire.");
+      }
+    }
+  }
   const persistenceClient = createServiceRoleClient();
   const creation = {
     p_tenant_id: input.tenantId,

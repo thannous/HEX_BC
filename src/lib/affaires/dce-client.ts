@@ -4,23 +4,58 @@ import type { Decision, Signal } from "./dce-triage";
 
 export type Progress = (label: string, value: number, total: number) => void;
 export type Selection = { lots: string[]; decisions: Decision[] };
+export type Triage = Selection & { confirmed: number[] };
+export type SavedTriage = Triage & { revision: number };
 export type SavedChoice = Selection & {
   operation: string;
   receipt: string;
   done: string[];
   finished: boolean;
 };
-export type Dossier = { id: string; files: DceFile[]; signals: Signal[]; legacy?: boolean; choice?: SavedChoice };
+export type Dossier = {
+  id: string;
+  files: DceFile[];
+  signals: Signal[];
+  legacy?: boolean;
+  choice?: SavedChoice;
+  draft?: SavedTriage;
+};
 
 export function endpoint(project: string) {
   return `/api/affaires/${project}/intake/dce`;
 }
 
-function postDce(project: string, cmd: object, part?: Uint8Array<ArrayBuffer> | Blob) {
+function postDce(project: string, cmd: object, part?: Uint8Array<ArrayBuffer> | Blob, background = false) {
   const body = new FormData();
-  body.append("command", JSON.stringify(cmd));
+  const command = JSON.stringify(cmd);
+  body.append("command", command);
   if (part) body.append("part", part instanceof Blob ? part : new Blob([part]));
-  return fetch(endpoint(project), { method: "POST", headers: { "X-MergeOne-DCE": "1" }, body });
+  return fetch(endpoint(project), {
+    method: "POST", headers: { "X-MergeOne-DCE": "1" }, body,
+    // Leave room for the multipart headers within the browser's keepalive budget.
+    ...(background && { keepalive: new Blob([command]).size < 63 * 1024, signal: AbortSignal.timeout(30_000) }),
+  });
+}
+
+// A quick trip through Métrés can unmount and immediately reopen the dossier.
+// Wait for its pending write on return. Never cache a user's choices in the browser.
+const saving = new Map<string, Promise<number>>();
+export async function saveDceDraft(
+  project: string, id: string, receipt: string | null, revision: number, selection: Triage,
+) {
+  const key = project + "/" + id;
+  const request = postDce(project, { action: "draft", id, receipt, revision, selection }, undefined, true)
+    .then(res => readResponse<{ revision: number }>(res))
+    .then(result => {
+      if (result?.revision !== revision + 1) throw new Error("Rechargez le tri enregistré.");
+      return result.revision;
+    });
+  saving.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (saving.get(key) === request) saving.delete(key);
+  }
 }
 
 export async function callDce<T>(project: string, cmd: object, part?: Uint8Array<ArrayBuffer> | Blob): Promise<T> {
@@ -187,7 +222,11 @@ export async function openDce(
   report?: Progress,
   signal?: AbortSignal,
 ): Promise<Dossier | null> {
-  const { count, choice, cached, legacy = [] } = await previewDce<{ count: number; choice?: SavedChoice; cached: string[]; legacy?: string[] }>(
+  await saving.get(project + "/" + id);
+  signal?.throwIfAborted();
+  const { count, choice, draft, cached, legacy = [] } = await previewDce<{
+    count: number; choice?: SavedChoice; draft?: SavedTriage; cached: string[]; legacy?: string[];
+  }>(
     project,
     { preview: "open", id },
     signal,
@@ -220,7 +259,7 @@ export async function openDce(
     files.push(...batch.files);
     signals.push(...batch.signals);
   }
-  return { id, files, signals, choice, ...(!report && old.size > 0 && { legacy: true }) };
+  return { id, files, signals, choice, ...(draft && { draft }), ...(!report && old.size > 0 && { legacy: true }) };
 }
 
 export function sameSelection(selection: Selection, previous: Selection) {

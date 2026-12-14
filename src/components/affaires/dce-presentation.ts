@@ -7,7 +7,7 @@ export const decisions = ["review", "keep", "reference", "skip"] as const;
 export const formats = {
   keep: "Retenues",
   review: "À vérifier",
-  reference: "En référence",
+  reference: "Pour information",
   skip: "Écartées",
 };
 
@@ -53,7 +53,7 @@ export function presentRow(row: Row, lots: string[]) {
   const sheets = row.study?.kind === "excel" ? row.study.tables.map(t => t.name).join(" ") : "";
   return { ...row, ...file, decision, reason, group, search: searchText(file.title + " " + row.file.path + " " + sheets) };
 }
-export type PresentedRow = ReturnType<typeof presentRow> & { advice?: ReadingAdvice };
+export type PresentedRow = ReturnType<typeof presentRow> & { advice?: ReadingAdvice; retainedBy?: number };
 
 // Match the original base name, including any revision, across the full deposit.
 export function matchingPdf<T extends { name: string }>(drawing: string, inventory: T[]) {

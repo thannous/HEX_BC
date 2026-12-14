@@ -6,7 +6,12 @@ import { EstimateTypeCombobox } from "@/components/estimates/EstimateTypeCombobo
 import type { SupplyType } from "@/components/estimates/components/estimate-editor-row/shared";
 import { resolveLaborRoleHourlyRate } from "@/lib/estimates/editor-items";
 
-import { type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { useKeyboardInset, useVisibleViewportHeight } from "@/hooks/useKeyboardInset";
+import { EstimateSaveLabel } from "@/components/estimates/context/EstimateEditorContext";
+import { mobileSale } from "./mobile-sale";
+import { resolveEstimateV3MobileLineMeta } from "@/lib/estimates/v3-editor";
 import { Modal } from "@/components/ui-legacy/Modal";
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
 import { V3ImposedPuField } from "@/components/estimates/v3/V3PuCell";
@@ -18,7 +23,7 @@ import {
   V3LineStateControls,
   V3UnitField,
 } from "@/components/estimates/v3/V3LineCells";
-import { parseHoursPerUnit } from "@/lib/numeric-input/parsers";
+import { formatDecimalInput, parseHoursPerUnit } from "@/lib/numeric-input/parsers";
 import {
   formatMajorationPercentInput,
   parseAmountDraft,
@@ -30,10 +35,7 @@ import {
   type LaborRole,
 } from "@/components/estimates/components/estimate-editor-row/shared";
 import { useEstimateEditorRowActions } from "@/components/estimates/context/EstimateEditorRowActionsContext";
-import {
-  formatCurrency,
-  type SupportedEstimateCurrency,
-} from "@/lib/money";
+import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import {
   ESTIMATE_LINE_NATURE_LABELS,
   resolveEstimateLineNature,
@@ -126,37 +128,108 @@ export function MobileEstimateLineEditor({
     />
   );
 
+  const inset = useKeyboardInset();
+  const height = useVisibleViewportHeight();
+  const compact = !!height && height < 460;
+  const low = !!height && height < 220;
+  const saveLabel = useContext(EstimateSaveLabel);
+  const marker = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const meta = isV3 ? resolveEstimateV3MobileLineMeta(item) : null;
+  const unit = meta?.unitValue ?? (unitValue || "u");
+  const sale = mobileSale(item, isV3, estimateCurrency);
+  const status = isReadOnly ? "Lecture seule" : refused ? "Saisie à corriger"
+    : editing ? "Montants avant saisie" : saveLabel;
+
+  // The keyboard may pan the visual viewport as well as resize it. Keep just the field in view.
+  useEffect(() => {
+    const field = document.activeElement;
+    if (field instanceof HTMLInputElement && marker.current?.contains(field)) {
+      field.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }, [height, inset]);
+
+  function leaveLine(next: () => void) {
+    const body = marker.current;
+    const field = document.activeElement;
+    // Touch browsers do not always move focus to buttons. Keep the existing commit-on-blur contract.
+    if (field instanceof HTMLElement && body?.contains(field)) field.blur();
+    const invalid = body?.querySelector<HTMLElement>('input[aria-invalid="true"]:enabled, input:invalid, select[aria-invalid="true"]:enabled');
+    if (invalid) {
+      setRefused(true);
+      const panel = invalid.closest("details");
+      if (panel) panel.open = true;
+      invalid.focus();
+      invalid.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    setRefused(false);
+    setEditing(false);
+    next();
+  }
+
+  const navigation = (
+    <div className="flex w-full gap-2">
+      <Button variant="outline" type="button" className="min-h-11 flex-1" onClick={() => leaveLine(onGoPrevious)}
+        disabled={!canGoPrevious}>Précédente</Button>
+      <Button variant="outline" type="button" className="min-h-11 flex-1" onClick={() => leaveLine(onGoNext)}
+        disabled={!canGoNext}>Suivante</Button>
+    </div>
+  );
+
   return (
-    <Modal.Root open={open} onOpenChange={onOpenChange}>
+    <Modal.Root open={open} onOpenChange={next => next ? onOpenChange(true) : leaveLine(() => onOpenChange(false))}>
       <Modal.Content
-        containerClassName="!absolute inset-x-0 bottom-0 !w-full !max-w-none"
-        className="flex max-h-[92dvh] flex-col overflow-hidden rounded-b-none rounded-t-card border-x-0 border-b-0 p-0"
+        containerClassName="!absolute inset-x-0 bottom-0 mx-auto !w-full !max-w-3xl"
+        className="flex max-h-dvh flex-col overflow-hidden rounded-b-none rounded-t-card border-x-0 border-b-0 p-0"
+        style={{ marginBottom: inset, maxHeight: height || undefined }}
         data-testid="estimate-mobile-line-editor"
       >
-        <Modal.Header className="mb-0 shrink-0 border-b border-slate-200 px-4 py-4">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-brand-blue">
-              {itemNumber ? `Ligne ${itemNumber}` : "Ligne de chiffrage"}
-            </p>
-            <Modal.Title className="mt-1 truncate text-lg">
-              Modifier la ligne
-            </Modal.Title>
+        <Modal.Header className={low
+          ? "mb-0 shrink-0 items-center gap-2 border-b border-border px-2 py-1"
+          : "mb-0 shrink-0 flex-col gap-1 border-b border-border px-4 py-2"}>
+          <div className={low ? "contents" : "flex w-full items-center gap-2"}>
+            <div className="min-w-0 flex-1">
+              <Modal.Title className="truncate text-base font-semibold" title={lineLabel}>
+                {itemNumber && <span className="mr-2 text-muted-foreground">{itemNumber}</span>}{lineLabel}
+              </Modal.Title>
+              <p className="truncate text-xs text-muted-foreground" role="status">{status}</p>
+            </div>
+            {refused && <Button variant="ghost" type="button" onClick={() => onOpenChange(false)} aria-label="Abandonner la saisie invalide">Ignorer</Button>}
+            <Button className="order-last min-h-11 shrink-0" type="button" data-modal-autofocus="true"
+              onClick={() => leaveLine(() => onOpenChange(false))}>{isReadOnly ? "Fermer" : "Terminer"}</Button>
           </div>
-          <Modal.Close className="shrink-0">Fermer</Modal.Close>
+          <div className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm tabular-nums [overflow-wrap:anywhere] ${low ? "max-w-[65%] justify-end" : "w-full justify-between"}`}
+            data-testid="estimate-mobile-line-summary" role="group" aria-label="Valeurs de la ligne">
+            {meta?.metaLabel ? <strong>{meta.metaLabel}</strong> : <>
+              <span><span className="sr-only">Quantité </span>{formatDecimalInput(item.quantity ?? 0)} {unit}</span>
+              <span className="text-muted-foreground">{sale.price}</span>
+              {sale.total && <strong>{isV3 ? "Net HT" : "Total HT"} {sale.total}</strong>}
+            </>}
+          </div>
         </Modal.Header>
 
         <Modal.Body
           key={item.id}
-          className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4"
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 ${low ? "py-0" : "py-4"}`}
         >
+          <div ref={marker} className="space-y-4"
+            // A capture-phase render restores the old controlled value before the input's onChange.
+            onInput={event => {
+              setRefused(false);
+              setEditing(event.target instanceof HTMLInputElement && event.target.inputMode === "decimal");
+            }}
+            onBlurCapture={event => {
+              setEditing(false);
+              if (event.target.getAttribute("aria-invalid") === "true") setRefused(true);
+            }}>
           <section className="space-y-4" aria-label="Essentiel">
-            <SectionTitle>Essentiel</SectionTitle>
             <Field label="Désignation">
               <input
                 className={inputClassName}
                 value={item.title}
                 disabled={isReadOnly}
-                data-modal-autofocus="true"
                 data-testid="estimate-mobile-line-title-input"
                 onChange={(event) =>
                   onPatchItem(
@@ -174,36 +247,6 @@ export function MobileEstimateLineEditor({
                 }
               />
             </Field>
-            <Field label="Nature de ligne">
-              <select
-                className={`${inputClassName} form-select`}
-                value={resolveEstimateLineNature(item)}
-                aria-label={`Nature de ligne pour ${lineLabel}`}
-                disabled={isReadOnly}
-                onChange={(event) =>
-                  onPatchItem(
-                    item.id,
-                    {
-                      line_nature: event.currentTarget
-                        .value as EstimateLineNature,
-                    },
-                    { persist: true },
-                  )
-                }
-              >
-                {selectableEstimateLineNatures({ printsPoseOnly: isV3, current: resolveEstimateLineNature(item) }).map((nature) => (
-                  <option key={nature} value={nature}>
-                    {ESTIMATE_LINE_NATURE_LABELS[nature]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {isV3 ? (
-              <div className="min-w-0">
-                <span className="form-label mb-2 block text-xs">Statut et TVA</span>
-                <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} />
-              </div>
-            ) : null}
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
               <Field label="Quantité">
                 <DecimalDraftInput
@@ -275,6 +318,39 @@ export function MobileEstimateLineEditor({
               </Field>
             </section>
           ) : null}
+
+          <section className="space-y-4" aria-label="Nature et statut">
+            <Field label="Nature de ligne">
+              <select
+                className={`${inputClassName} form-select`}
+                value={resolveEstimateLineNature(item)}
+                aria-label={`Nature de ligne pour ${lineLabel}`}
+                disabled={isReadOnly}
+                onChange={(event) =>
+                  onPatchItem(
+                    item.id,
+                    {
+                      line_nature: event.currentTarget
+                        .value as EstimateLineNature,
+                    },
+                    { persist: true },
+                  )
+                }
+              >
+                {selectableEstimateLineNatures({ printsPoseOnly: isV3, current: resolveEstimateLineNature(item) }).map((nature) => (
+                  <option key={nature} value={nature}>
+                    {ESTIMATE_LINE_NATURE_LABELS[nature]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {isV3 ? (
+              <div className="min-w-0">
+                <span className="form-label mb-2 block text-xs">Statut et TVA</span>
+                <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} />
+              </div>
+            ) : null}
+          </section>
 
           <section className="space-y-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4" aria-label="Main d’œuvre">
             <SectionTitle>Main d’œuvre</SectionTitle>
@@ -505,45 +581,13 @@ export function MobileEstimateLineEditor({
               )}
             </div>
           </details>
+          </div>
+          {compact && <div className="mt-4">{navigation}</div>}
         </Modal.Body>
 
-        <Modal.Footer className="mt-0 shrink-0 border-t border-slate-200 bg-surface px-4 pb-[calc(var(--space-4)+env(safe-area-inset-bottom))] pt-4">
-          <div className="mr-auto grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <span className="block text-xs text-slate-500">P.U. HT</span>
-              <strong className="tabular-nums text-slate-800">
-                {formatCurrency(item.pu_ht_cents ?? 0, estimateCurrency)}
-              </strong>
-            </div>
-            <div>
-              <span className="block text-xs text-slate-500">Total HT</span>
-              <strong className="tabular-nums text-slate-900">
-                {formatCurrency(item.line_total_ht_cents ?? 0, estimateCurrency)}
-              </strong>
-            </div>
-          </div>
-          <div className="flex w-full gap-2">
-            <button
-              className="btn btn-secondary min-h-11 flex-1"
-              type="button"
-              onClick={onGoPrevious}
-              disabled={!canGoPrevious}
-            >
-              Précédente
-            </button>
-            <button
-              className="btn btn-secondary min-h-11 flex-1"
-              type="button"
-              onClick={onGoNext}
-              disabled={!canGoNext}
-            >
-              Suivante
-            </button>
-            <Modal.Close className="btn btn-primary min-h-11 flex-1 text-on-dark">
-              Terminer
-            </Modal.Close>
-          </div>
-        </Modal.Footer>
+        {!compact && <Modal.Footer className="mt-0 shrink-0 border-t border-border bg-surface px-4 pb-[calc(var(--space-2)+env(safe-area-inset-bottom))] pt-2">
+          {navigation}
+        </Modal.Footer>}
       </Modal.Content>
     </Modal.Root>
   );

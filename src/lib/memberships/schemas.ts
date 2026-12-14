@@ -21,11 +21,13 @@ export const membershipsListQuerySchema = z.object({
 });
 
 export const createMembershipSchema = z.object({
+  expected_tenant_id: z.string().uuid(UUID_ERROR_MESSAGE).optional(),
   user_id: z.string().uuid(UUID_ERROR_MESSAGE),
   role: tenantRoleSchema.default("engineer"),
 });
 
 export const updateMembershipSchema = z.object({
+  expected_tenant_id: z.string().uuid(UUID_ERROR_MESSAGE).optional(),
   role: tenantRoleSchema,
 });
 

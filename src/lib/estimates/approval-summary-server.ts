@@ -1,3 +1,4 @@
+import { roleAllows } from "@/lib/auth/role-policy-server";
 import type { EstimateReviewDecision, EstimateVersionApprovalStatus, EstimateReviewCorrectionItemRow, EstimateRiskAlertTargetRow, Supabase, AuthenticatedContext, EmbeddedApprovalProjectAccess, VersionAccessRow, EstimateReviewCycleWithProfilesRow, RulesEngineVersion, RulesEngineProject, RulesEngineItemAccess, EstimateRuleViolation, EvaluateRulesResult, EstimateApprovalCorrectionEvent, EstimateApprovalCorrectionItem, EstimateApprovalReviewComment, EstimateApprovalSubmissionSignal, EstimateApprovalSummaryCore, EstimateApprovalSummary, ApprovalAuditTrigger, EstimateRulesWithApprovals } from "@/lib/estimates/approval-types";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { buildAffaireRegisterHubHref } from "@/lib/affaires/register";
@@ -513,7 +514,7 @@ async function enrichEstimateApprovalSummary(input: {
   const canDecide =
     hasEstimateApprovalRole(input.context.tenantRole, "approve") &&
     activeCycleRow !== null &&
-    pendingApprovalCount > 0;
+    pendingApprovalCount > 0 && await roleAllows(input.context, "approve");
   const activeCycle =
     activeCycleRow !== null
       ? {

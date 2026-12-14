@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { useUiMode } from "@/hooks/useUiMode";
+import { allows } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { useIsHydrated } from "@/hooks/useIsHydrated";
 import { useIsWideViewport } from "@/hooks/useIsTablet";
@@ -119,7 +120,10 @@ export function AffairesPageClient({
   const searchParams = useSearchParams();
   const { isExpert } = useUiMode();
   // Server-given, so the meta line is the same before and after hydration.
-  const tenantName = useOptionalUserContext()?.tenantName ?? null;
+  const session = useOptionalUserContext();
+  const tenantName = session?.tenantName ?? null;
+  const canCreate = !session?.profile || allows(session.profile, "create");
+  const canDelete = !session?.profile || allows(session.profile, "remove");
   const isHydrated = useIsHydrated();
   const isWideViewport = useIsWideViewport();
   const toast = useToast();
@@ -606,7 +610,7 @@ export function AffairesPageClient({
         meta={tenantName ?? "Espace personnel"}
         title="Affaires"
         context={emptyVariant === "no-data" ? undefined : `${data.counters.totalCount} affaire${data.counters.totalCount > 1 ? "s" : ""}`}
-        actions={emptyVariant === "no-data" ? undefined : (
+        actions={!canCreate || emptyVariant === "no-data" ? undefined : (
           <Link href="/dashboard/affaires/new" className={buttonVariants({ variant: "primary", size: "lg" })}>
             <PlusIcon aria-hidden="true" />
             Nouvelle affaire
@@ -725,7 +729,7 @@ export function AffairesPageClient({
           >
             Archiver
           </Button>
-          <Button
+          {canDelete && <Button
             variant="danger"
             size="md"
             leftIcon={<TrashIcon aria-hidden="true" />}
@@ -733,7 +737,7 @@ export function AffairesPageClient({
             onClick={() => bulkDelete.requestDelete(selectedProjectIds)}
           >
             Supprimer
-          </Button>
+          </Button>}
         </div>
       ) : null}
 

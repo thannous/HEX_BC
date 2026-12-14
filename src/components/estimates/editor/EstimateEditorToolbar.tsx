@@ -2,6 +2,8 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { allows } from "@/lib/auth/role-policy";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { ProductionRibbonHeader } from "@/components/dashboard/ProductionRibbon";
@@ -583,7 +585,7 @@ export function EstimateEditorToolbar({
   isSaveNowDisabled,
   onAutoSaveEnabledChange,
   onSaveNow,
-  canSend,
+  canSend: canSendEstimate,
   canAccept,
   canArchive,
   isStatusActionsDisabled,
@@ -615,6 +617,8 @@ export function EstimateEditorToolbar({
   isImportDpgfSourceDisabled,
   versionId,
 }: EstimateEditorToolbarProps & ReviewAction) {
+  const profile = useOptionalUserContext()?.profile;
+  const canSend = canSendEstimate && (!profile || allows(profile, "send"));
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
   const pendingHint = autoSaveStatus === "pending" && !isSaveNowDisabled
     ? `${isAutoSaveEnabled ? autoSaveDelay : "Sauvegarde automatique désactivée"}. Ctrl+S pour enregistrer maintenant`

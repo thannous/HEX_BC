@@ -87,6 +87,7 @@ function affaireApi(extra: {
   }, {
     ...(extra.failFirstCurrentVersionRead ? { estimate_versions: failingFirstCurrentVersionRead() } : {}),
     ...(extra.readVersions ? { estimate_versions: extra.readVersions } : {}),
+    "rpc/read_role_policy": () => Response.json(null),
     "rpc/read_estimate_version_items": (url) => {
       const versionOf = url.searchParams.get("p_version_id");
       const itemType = url.searchParams.get("item_type")?.replace(/^eq\./, "");

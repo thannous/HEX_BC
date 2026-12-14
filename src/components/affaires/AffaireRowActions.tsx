@@ -3,6 +3,7 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { EllipsisIcon, EyeIcon, HouseIcon, SquarePenIcon, TrashIcon, UserRoundCheckIcon } from "lucide-react";
 import { useState } from "react";
+import { allows } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { AffaireAssignmentDialog } from "./AffaireAssignment";
 
@@ -66,7 +67,7 @@ export function AffaireRowActions({
   touch = false,
 }: Readonly<AffaireRowActionsProps>) {
   const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
-  const role = useOptionalUserContext()?.profile?.tenant_role;
+  const profile = useOptionalUserContext()?.profile;
   const [assigning, setAssigning] = useState(false);
   const sizeClass = touch ? "max-sm:size-11 pointer-coarse:size-11" : undefined;
   const primaryAction = hasCurrentVersion
@@ -127,13 +128,13 @@ export function AffaireRowActions({
             <HouseIcon aria-hidden="true" />
             Ouvrir l’affaire
           </DropdownMenuItem>
-          {role === "admin" ? (
+          {allows(profile, "assign") ? (
             <DropdownMenuItem className="min-h-10 px-2" onSelect={() => setAssigning(true)}>
               <UserRoundCheckIcon aria-hidden="true" />
               Affecter le chiffrage
             </DropdownMenuItem>
           ) : null}
-          {isDraftOnly ? (
+          {isDraftOnly && (!profile || allows(profile, "remove")) ? (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem

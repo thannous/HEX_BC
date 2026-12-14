@@ -34,7 +34,7 @@ function advise(row: PresentedRow, decision: Decision, group: string | undefined
       : row.revision
         ? "Indices à comparer avant toute mesure."
         : decision === "reference"
-          ? "Pièce en référence, hors du métré."
+          ? "Pour information uniquement, hors métré et chiffrage."
           : detail,
   });
   if (study?.kind === "unavailable") {

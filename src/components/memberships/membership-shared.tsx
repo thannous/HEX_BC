@@ -1,3 +1,5 @@
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { policyOf } from "@/lib/auth/role-policy";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { Database } from "@/types/database";
@@ -23,9 +25,10 @@ const TENANT_ROLE_BADGE_VARIANT: Record<TenantRole, "info" | "warning" | "succes
 };
 
 export function TenantRoleBadge({ role }: { role: TenantRole }) {
+  const policy = policyOf(useOptionalUserContext()?.profile);
   return (
     <Badge variant={TENANT_ROLE_BADGE_VARIANT[role]} size="sm">
-      {TENANT_ROLE_LABELS[role]}
+      {policy[role].name}
     </Badge>
   );
 }
@@ -39,6 +42,7 @@ type TenantRoleSelectProps = Omit<
 };
 
 export function TenantRoleSelect({ value, onValueChange, ...props }: TenantRoleSelectProps) {
+  const policy = policyOf(useOptionalUserContext()?.profile);
   return (
     <NativeSelect
       value={value}
@@ -47,7 +51,7 @@ export function TenantRoleSelect({ value, onValueChange, ...props }: TenantRoleS
     >
       {TENANT_ROLE_OPTIONS.map((role) => (
         <option key={role} value={role}>
-          {TENANT_ROLE_LABELS[role]}
+          {policy[role].name}
         </option>
       ))}
     </NativeSelect>

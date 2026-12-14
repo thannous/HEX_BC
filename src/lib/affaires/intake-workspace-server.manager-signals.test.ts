@@ -109,6 +109,7 @@ function backend(tables: Record<string, Record<string, unknown>[]>, role: "engin
   const fake = createInMemoryRestApi(tables);
   // This parity fixture covers dashboards served before the current-brief cut-over.
   vi.spyOn(fake.client, "rpc").mockImplementation((name) => {
+    if (name === "read_role_policy") return Promise.resolve({ data: null, error: null }) as never;
     if (name !== "intake_current_brief_active") throw new Error(`Unexpected RPC: ${name}`);
     return Promise.resolve({ data: false, error: null }) as never;
   });

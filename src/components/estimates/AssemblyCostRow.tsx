@@ -1,0 +1,462 @@
+import { useState } from "react";
+import { ChevronDown, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { formatEUR } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { isArticleToChooseLine, laborHoursForQuantity } from "@/lib/estimates/assembly-article-link";
+import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
+import { AssemblyCatalogueInput } from "./AssemblyCatalogueSearch";
+import { AssemblyIllustration } from "./AssemblyIllustration";
+import { formatHours, type AssemblyCostPreview } from "./assembly-cost-preview";
+import {
+  formatDraftCost,
+  formatHourlyRate,
+  linkToCatalogueItem,
+  metadataRecord,
+  readLineQuantity,
+  roundedArticleHoursNote,
+  toCountedLine,
+  UNLINKED,
+  withoutLineHoursPerUnit,
+  type AssemblyDraftItem,
+} from "./assembly-editor-draft";
+import style from "./assembly-composition.module.css";
+
+type Props = {
+  index: number;
+  item: AssemblyDraftItem;
+  cost: AssemblyCostPreview["lines"][number];
+  total: number;
+  selected: boolean;
+  disabled: boolean;
+  laborRoles: EstimateAssemblyLaborRole[];
+  supplyTypes: EstimateAssemblySupplyType[];
+  select: () => void;
+  update: (patch: Partial<AssemblyDraftItem>) => void;
+  remove: () => void;
+};
+
+const numeric = { size: "sm", type: "number", min: 0, step: "any", className: style.number } as const;
+const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
+
+export function AssemblyCostRow({
+  index,
+  item,
+  cost,
+  total,
+  selected,
+  disabled,
+  laborRoles,
+  supplyTypes,
+  select,
+  update,
+  remove,
+}: Props) {
+  const [detail, setDetail] = useState(false);
+  // Keep both drafts when switching between a supply price and a labour-only line.
+  const [otherDraft, setOtherDraft] = useState<AssemblyDraftItem>();
+  const number = index + 1;
+  const id = "assembly-item-" + index;
+  const laborOnly = item.costType === "labor";
+  const article = item.linkedArticle;
+  const manual = metadataRecord(item.sourceMetadata).k_fo_manual === true;
+  const family = cost.family;
+  const role = cost.role;
+  const counted = toCountedLine(item);
+  const hoursNote = roundedArticleHoursNote(item);
+  const foClass = cn(style.factor, "text-info");
+  const moClass = cn(style.factor, "text-warning");
+
+  return (
+    <section
+      id={id}
+      data-testid="assembly-item-row"
+      className={style.row}
+      data-selected={selected}
+      aria-labelledby={id + "-title"}
+      onFocus={select}
+    >
+      <h3 id={id + "-title"} className="sr-only">
+        Ligne {number}
+      </h3>
+      <div className={style.cells}>
+        <div className={style.item}>
+          <Button
+            variant="ghost"
+            type="button"
+            className={cn("h-auto p-0 text-foreground", style.thumb)}
+            onClick={select}
+            aria-pressed={selected}
+            aria-label={`Sélectionner la ligne ${number}`}
+          >
+            <span>{number}</span>
+            <AssemblyIllustration
+              title={item.title}
+              type={item.costType}
+              className={cn("size-auto", style.icon)}
+            />
+          </Button>
+          <div className="min-w-0 grow">
+            <FieldLabel className="sr-only" htmlFor={id + "-title-input"}>
+              Désignation *
+            </FieldLabel>
+            <AssemblyCatalogueInput
+              id={id + "-title-input"}
+              className={style.title}
+              value={item.title}
+              searchEnabled={!laborOnly}
+              onChange={(title) => update({ title })}
+              onSelect={(suggestion) => update(linkToCatalogueItem(item, suggestion, { laborRoles, supplyTypes }))}
+            />
+            <div className="flex flex-wrap items-center gap-x-2 pl-1 text-xs text-muted-foreground">
+              {item.productId ? (
+                <>
+                  <span className="font-mono wrap-anywhere">{article?.reference ?? "Article lié"}</span>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="link"
+                    disabled={disabled}
+                    onClick={() => update(UNLINKED)}
+                    aria-label={`Délier l’article de la ligne ${number}`}
+                  >
+                    Délier
+                  </Button>
+                  {article && !article.has_reference_price && (
+                    <span className="text-warning">Sans prix de référence</span>
+                  )}
+                  {article && !article.is_active && <span>Article archivé</span>}
+                </>
+              ) : (
+                <span>
+                  {laborOnly
+                    ? "Main-d’œuvre"
+                    : item.costType === "equipment"
+                      ? "Matériel"
+                      : item.costType === "subcontract"
+                        ? "Sous-traitance"
+                        : "Ligne libre"}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className={style.cell}>
+          <FieldLabel className={style.mobile} htmlFor={id + "-quantity"}>
+            Quantité par défaut
+          </FieldLabel>
+          <Input
+            {...numeric}
+            id={id + "-quantity"}
+            value={item.defaultQuantity}
+            placeholder="1"
+            onChange={(event) => {
+              const defaultQuantity = event.target.value;
+              update(
+                item.laborHoursPerUnit === null
+                  ? { defaultQuantity }
+                  : {
+                      defaultQuantity,
+                      laborHours: String(
+                        laborHoursForQuantity(item.laborHoursPerUnit, readLineQuantity({ defaultQuantity })).hours,
+                      ),
+                    },
+              );
+            }}
+          />
+          <FieldLabel className="sr-only" htmlFor={id + "-unit"}>
+            Unité
+          </FieldLabel>
+          <Input
+            id={id + "-unit"}
+            size="sm"
+            className={style.unit}
+            value={item.unit}
+            placeholder="Unité"
+            onChange={(event) => update({ unit: event.target.value })}
+          />
+        </div>
+        <div className={style.cell}>
+          {laborOnly ? (
+            <span className="text-xs text-muted-foreground">Main-d’œuvre</span>
+          ) : item.productId ? (
+            <>
+              <FieldLabel className={style.mobile} htmlFor={id + "-unit-cost"}>
+                Prix de référence
+              </FieldLabel>
+              <output
+                id={id + "-unit-cost"}
+                aria-label={`Prix de référence de la ligne ${number}`}
+                className={cn(style.value, cost.missingPrice && "text-warning")}
+              >
+                {cost.missingPrice ? "Sans prix" : formatEUR(counted.unit_cost_ht_cents)}
+              </output>
+            </>
+          ) : (
+            <>
+              <FieldLabel className={style.mobile} htmlFor={id + "-unit-cost"}>
+                Prix de revient FO (€)
+              </FieldLabel>
+              <Input
+                {...numeric}
+                id={id + "-unit-cost"}
+                value={item.unitCostEuros}
+                step="0.01"
+                onChange={(event) => update({ unitCostEuros: event.target.value })}
+              />
+            </>
+          )}
+          {!laborOnly && (
+            <>
+              <FieldLabel className="sr-only" htmlFor={id + "-supply-type"}>
+                Famille FO
+              </FieldLabel>
+              <NativeSelect
+                id={id + "-supply-type"}
+                size="sm"
+                className={cn(style.choice, !family ? "text-warning" : "text-info")}
+                title={family?.name ?? "Famille de fourniture à préciser"}
+                value={item.supplyTypeId}
+                onChange={(event) => update({ supplyTypeId: event.target.value })}
+              >
+                <option value="">Non classé</option>
+                {item.supplyTypeId && !family && <option value={item.supplyTypeId}>Indisponible</option>}
+                {supplyTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </>
+          )}
+        </div>
+        <div className={style.cell}>
+          <span className={style.mobile}>Fournitures</span>
+          <span className={cn(style.value, "text-info")}>
+            {laborOnly || cost.missingPrice ? "—" : formatDraftCost(cost.fo)}
+          </span>
+          {!laborOnly && (
+            <div className={foClass}>
+              <FieldLabel className="sr-only" htmlFor={id + "-k-fo"}>
+                Coefficient FO
+              </FieldLabel>
+              <span aria-hidden="true">K FO</span>
+              <Input
+                {...numeric}
+                id={id + "-k-fo"}
+                value={item.kFo}
+                placeholder="1"
+                title={manual ? "K FO manuel" : "K FO du modèle, automatique au devis"}
+                onChange={(event) =>
+                  update({
+                    kFo: event.target.value,
+                    sourceMetadata: {
+                      ...metadataRecord(item.sourceMetadata),
+                      k_fo_manual: event.target.value !== "",
+                    },
+                  })
+                }
+              />
+            </div>
+          )}
+        </div>
+        <div className={style.cell}>
+          <FieldLabel className={style.mobile} htmlFor={id + "-labor-role"}>
+            Rôle de main-d’œuvre
+          </FieldLabel>
+          <NativeSelect
+            id={id + "-labor-role"}
+            size="sm"
+            value={item.laborRoleId}
+            title={role?.name ?? "Choisir un métier"}
+            className={cn(style.choice, cost.missingRate && "text-warning")}
+            onChange={(event) => update({ laborRoleId: event.target.value })}
+          >
+            <option value="">Choisir un métier</option>
+            {item.laborRoleId && !role && <option value={item.laborRoleId}>Indisponible</option>}
+            {laborRoles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+                {r.id !== item.laborRoleId && " — " + formatHourlyRate(r.hourly_rate_cents)}
+              </option>
+            ))}
+          </NativeSelect>
+          <span
+            className={cn(
+              "text-xs tabular-nums",
+              cost.missingRate ? "font-semibold text-warning" : "text-muted-foreground",
+            )}
+          >
+            {role
+              ? formatHourlyRate(role.hourly_rate_cents)
+              : laborOnly && counted.unit_cost_ht_cents > 0
+                ? "Ancien taux · " + formatHourlyRate(counted.unit_cost_ht_cents)
+                : cost.missingRate
+                  ? "Taux manquant"
+                  : "—"}
+          </span>
+        </div>
+        <div className={style.cell}>
+          <FieldLabel className={style.mobile} htmlFor={id + "-labor-hours"}>
+            Temps MO (h)
+          </FieldLabel>
+          <Input
+            {...numeric}
+            id={id + "-labor-hours"}
+            value={item.laborHours}
+            title="Heures de référence pour la quantité de la ligne"
+            onChange={(event) =>
+              update({
+                laborHours: event.target.value,
+                laborHoursPerUnit: null,
+                sourceMetadata: withoutLineHoursPerUnit(item.sourceMetadata),
+              })
+            }
+          />
+          <div className={moClass}>
+            <FieldLabel className="sr-only" htmlFor={id + "-k-mo"}>
+              Coefficient MO
+            </FieldLabel>
+            <span aria-hidden="true">K MO</span>
+            <Input
+              {...numeric}
+              id={id + "-k-mo"}
+              value={item.kMo}
+              onChange={(event) => update({ kMo: event.target.value })}
+            />
+          </div>
+        </div>
+        <div className={style.cell}>
+          <span className={style.mobile}>Pose avec K MO</span>
+          <span className={cn(style.value, "text-warning")}>{formatHours(cost.adjusted)}</span>
+          <span className="text-xs tabular-nums">
+            {cost.missingRate && (!laborOnly || !counted.unit_cost_ht_cents) ? "—" : formatDraftCost(cost.mo)}
+          </span>
+        </div>
+        <div className={style.cell}>
+          <span className={style.mobile}>Coût direct HT</span>
+          <output aria-label={`Coût direct de la ligne ${number}`} className={cn(style.value, "font-semibold")}>
+            {(cost.missingPrice || cost.missingRate) && cost.cents === 0 ? "—" : formatDraftCost(cost.cents)}
+          </output>
+          {cost.missingPrice || cost.missingRate ? (
+            <span className="text-xs text-warning">À vérifier</span>
+          ) : Number.isSafeInteger(total) && total > 0 ? (
+            <span aria-hidden="true" className="flex h-1.5 w-16 max-w-full overflow-hidden rounded-full bg-muted">
+              <span className="h-full bg-info" style={{ width: (100 * cost.fo) / total + "%" }} />
+              <span className="h-full bg-warning" style={{ width: (100 * cost.mo) / total + "%" }} />
+            </span>
+          ) : null}
+        </div>
+        <div className={style.actions}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Détail de la ligne ${number}`}
+            aria-expanded={detail}
+            aria-controls={id + "-detail"}
+            onClick={() => setDetail(!detail)}
+          >
+            <ChevronDown className={detail ? "rotate-180" : ""} aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            className="hover:text-danger"
+            onClick={remove}
+            disabled={disabled}
+            aria-label={`Retirer la ligne ${number}`}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      {isArticleToChooseLine(counted) && (
+        <p className={style.notice}>
+          Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.
+        </p>
+      )}
+      {hoursNote && <p className={style.notice}>{hoursNote}</p>}
+      {item.articleRoleNotTaken && !item.laborRoleId && (
+        <p className={style.notice}>
+          Rôle de main-d’œuvre de l’article non repris. Choisissez un rôle dans votre liste.
+        </p>
+      )}
+      <div hidden={!detail} id={id + "-detail"} className={style.detail}>
+        <div>
+          <FieldLabel htmlFor={id + "-cost-type"}>Type de coût</FieldLabel>
+          <NativeSelect
+            id={id + "-cost-type"}
+            size="sm"
+            value={item.costType}
+            onChange={(event) => {
+              const costType = event.target.value as AssemblyDraftItem["costType"];
+              if (laborOnly === (costType === "labor")) {
+                update({ costType });
+                return;
+              }
+              setOtherDraft(item);
+              update(
+                otherDraft
+                  ? { ...otherDraft, costType }
+                  : {
+                      costType,
+                      ...UNLINKED,
+                      unitCostEuros: "0",
+                      supplyTypeId: "",
+                      sourceMetadata: withoutLineHoursPerUnit(item.sourceMetadata),
+                    },
+              );
+            }}
+          >
+            <option value="material">Fourniture</option>
+            <option value="labor">Main-d’œuvre</option>
+            <option value="equipment">Matériel</option>
+            <option value="subcontract">Sous-traitance</option>
+          </NativeSelect>
+        </div>
+        {!laborOnly && (
+          <div>
+            <strong className="text-info">Fourniture · {family?.name ?? "Non classé"}</strong>
+            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO du modèle.</p>
+            <p>
+              {manual
+                ? "K FO manuel conservé au devis. Effacez le coefficient pour revenir au mode automatique."
+                : "Au devis, le K FO automatique dépend du tarif et des préférences."}
+            </p>
+            {family ? (
+              <p>
+                Base entreprise × {decimal.format(family.default_fo_provision)} ou, si le transport est compris, ×{" "}
+                {decimal.format(family.transport_fo_coefficient ?? family.default_fo_provision)}.
+              </p>
+            ) : (
+              <p className="text-warning">Choisissez une famille pour le suivi des achats.</p>
+            )}
+          </div>
+        )}
+        <div>
+          <strong className="text-warning">Pose · {role?.name ?? "Métier à préciser"}</strong>
+          <p>
+            {item.laborHoursPerUnit !== null
+              ? decimal.format(item.laborHoursPerUnit) +
+                " h par unité × " +
+                QUANTITY_FORMAT.format(readLineQuantity(item)) +
+                " = "
+              : "Temps de ligne saisi · "}
+            {formatHours(cost.hours)} de référence.
+          </p>
+          <p>
+            {formatHours(cost.hours)} × {item.kMo.replace(".", ",") || "1"} = {formatHours(cost.adjusted)} avec K
+            MO{role ? " à " + formatHourlyRate(role.hourly_rate_cents) : ""}.
+          </p>
+          <p>Les taux se règlent dans « Rôles main-d’œuvre » du devis.</p>
+        </div>
+      </div>
+    </section>
+  );
+}

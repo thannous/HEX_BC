@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
-import { keyboardInset, useKeyboardInset } from "./useKeyboardInset";
+import { keyboardInset, useKeyboardInset, useVisibleViewportHeight } from "./useKeyboardInset";
 
 const original = Object.getOwnPropertyDescriptor(window, "visualViewport");
 
@@ -27,6 +27,7 @@ it("reads no keyboard without the Visual Viewport API", () => {
 it("follows the keyboard as it opens and closes", () => {
   const viewport = fakeViewport(window.innerHeight);
   const { result } = renderHook(() => useKeyboardInset());
+  const { result: height } = renderHook(() => useVisibleViewportHeight());
   expect(result.current).toBe(0);
 
   act(() => {
@@ -42,6 +43,7 @@ it("follows the keyboard as it opens and closes", () => {
     viewport.dispatchEvent(new Event("scroll"));
   });
   expect(result.current).toBe(320);
+  expect(height.current).toBe(window.innerHeight - 440);
 
   act(() => {
     viewport.offsetTop = 0;
@@ -49,4 +51,5 @@ it("follows the keyboard as it opens and closes", () => {
     viewport.dispatchEvent(new Event("resize"));
   });
   expect(result.current).toBe(0);
+  expect(height.current).toBe(window.innerHeight);
 });

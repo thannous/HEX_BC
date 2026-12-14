@@ -8,6 +8,7 @@ import { DashboardAffaires } from "@/components/dashboard/DashboardAffaires";
 import { buttonVariants } from "@/components/ui/button";
 import { parseDashboardQuery } from "@/lib/affaires/dashboard-query";
 import { fetchAffaireDashboardWorkspace } from "@/lib/affaires/server";
+import { allows } from "@/lib/auth/role-policy";
 import { getUserContext } from "@/lib/auth/server";
 
 export const metadata: Metadata = { title: "Accueil" };
@@ -18,7 +19,7 @@ export default async function DashboardPage({ searchParams }: Readonly<{
   const query = parseDashboardQuery(await searchParams);
   const [{ profile }, data] = await Promise.all([getUserContext(), fetchAffaireDashboardWorkspace(query)]);
   const role = profile?.tenant_role ?? null;
-  const canCreateAffaire = role === "admin" || role === "engineer";
+  const canCreateAffaire = allows(profile, "create");
 
   const preparation = await dashboardPreparation(data.affaires.map(item => item.projectId));
   // The rail and the sidebar lead to every space: the home page keeps only its own action and the affaires.
