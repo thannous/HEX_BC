@@ -102,7 +102,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     return !!pixel && pixel[0] > 210 && pixel[1] < 23 && pixel[2] > 110 && pixel[2] < 165 && pixel[3] === 255;
   });
   await expect.poll(magentaPatch).toBe(true);
-  await page.getByRole("button",{name:"Pièce suivante",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Fichier précédent",exact:true})).toBeDisabled();
+  await page.getByRole("button",{name:"Fichier suivant",exact:true}).click();
   await expect(page.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
   await page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
   await page.getByRole("button",{name:"Toutes (8)",exact:true}).click();
@@ -124,6 +125,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await drawing.getByRole("button",{name:"Quitter le plein écran"}).click();
   await expect(drawing.getByRole("button",{name:"Tout afficher",exact:true})).toBeVisible();
   await expect(drawing.getByText(/Tous les calques sont masqués/)).not.toBeVisible();
+  await drawing.getByRole("button",{name:"Écarter",exact:true}).click();
   await drawing.getByRole("button",{name:"Plein écran",exact:true}).click();
   await drawing.getByRole("button",{name:"Voir le PDF homonyme"}).click();
   await expect(drawing.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
@@ -132,6 +134,10 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await expect(drawing.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
   await drawing.getByRole("button",{name:"Quitter le plein écran"}).click();
   await close();
+  await drawing.getByRole("button",{name:"Valider et fermer",exact:true}).click();
+  await expect(page.getByRole("combobox",{name:/Décision pour .*Dessin\.dwg/})).toHaveValue("skip");
+  await search.fill("Dessin.pdf");
+  await expect(page.getByRole("combobox",{name:/Décision pour .*Dessin\.pdf/})).not.toHaveValue("skip");
   const model=await preview("Chaufferie.ifc");
   await expect(model.getByRole("img",{name:"Maquette Chaufferie.ifc"})).toBeVisible({timeout:45_000});
   await model.getByRole("button",{name:"Plein écran",exact:true}).click();
@@ -161,6 +167,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await grid.getByRole("combobox").selectOption({value:"1"});
   await expect(grid.getByText("Collier fictif")).toBeVisible({timeout:20000});
   await grid.getByRole("button",{name:"Écarter",exact:true}).click();
+  await grid.getByRole("button",{name:"Valider",exact:true}).click();
+  await expect(grid.getByRole("button",{name:"Validé",exact:true})).toBeVisible();
   await close();
   await expect(page.getByRole("combobox",{name:/Décision pour .*Quantites/})).toHaveValue("skip");
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);

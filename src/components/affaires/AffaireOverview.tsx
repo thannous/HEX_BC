@@ -1,6 +1,5 @@
 "use client";
 
-import { AffaireAssignment } from "./AffaireAssignment";
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
@@ -393,7 +392,6 @@ export function AffaireOverview(props: AffaireOverviewProps) {
         <TabsTrigger value="versions">Versions <span className="typo-data">{props.versions?.pagination.total_count ?? props.versionsCount}</span></TabsTrigger>
       </TabsList>
       <TabsContent value="avancement" keepMounted>
-        <AffaireAssignment projectId={projectId} />
         <div className="affaire-overview-grid">
           <RegisterCard title="Du plan au prix" className="affaire-overview-steps"
             fact={detail ? overviewStepsFact(steps) : undefined}

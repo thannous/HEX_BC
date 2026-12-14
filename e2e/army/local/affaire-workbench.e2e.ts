@@ -49,6 +49,18 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   });
   const { count, top: railTop } = await railBounds();
   expect(count).toBe(1);
+  const owner = screen.getByRole("button", /Chargé d’affaires.*Accès à l’affaire/);
+  const rights = screen.getByRole("table", "Accès à cette affaire par profil", { exact: true });
+  await expect(owner).toBeVisible();
+  await expect(rights).not.toBeVisible();
+  await expect(screen.getByRole("button", "Affecter le chiffrage", { exact: true })).not.toBeVisible();
+  await owner.focus();
+  await browser.keyboard.press("Enter");
+  await expect(rights).toBeVisible();
+  await expect(rights.getByRole("rowheader", /Ingénieur/)).toBeVisible();
+  await browser.keyboard.press("Escape");
+  await expect(rights).not.toBeVisible();
+  await expect(owner).toBeFocused();
   await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   await expect(screen.getByRole("textbox", /^Nom du projet/)).toBeVisible();
   await expect.poll(async () => {
@@ -189,6 +201,15 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(screen.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toBeVisible();
   await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).not.toBeVisible();
   expect(await sameDocument()).toBe(true);
+  await navigation.getByRole("link", "Vue d’ensemble", { exact: true }).tap();
+  await owner.tap();
+  await expect(rights).toBeVisible();
+  await expect.poll(() => browser.evaluate(() => {
+    const table = [...document.querySelectorAll("table")].find(node => node.caption?.textContent === "Accès à cette affaire par profil");
+    const bounds = table?.getBoundingClientRect();
+    return !!bounds && bounds.left >= 0 && bounds.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+  })).toBe(true);
+  await browser.keyboard.press("Escape");
 });
 
 test("affaire workbench keeps its sections in the affaire's column from 64rem and in one row on a phone", {

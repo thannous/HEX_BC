@@ -17,6 +17,7 @@ import type { AffaireHubVersionSummary } from "@/lib/affaires/server";
 
 import type { AffaireProjectDetailsValues } from "./AffaireProjectDetailsCard";
 import { AffairePersistedProjectDetails } from "./AffairePersistedProjectDetails";
+import { AffaireAssignment } from "./AffaireAssignment";
 import type { PageNavigation } from "@/components/shell/page-navigation";
 
 import { AffairePageHead, factsLine } from "./affaire-page-meta";
@@ -118,7 +119,10 @@ export function AffaireHubHeader({
             : overview.deadline ? <span key="deadline">Remise à confirmer · {longDate(overview.deadline)}</span> : "Remise à fixer",
         ])}
         actions={<>
-          {edit?.("ghost")}
+          <div className="flex min-w-0 max-w-full flex-col items-end">
+            {edit?.("ghost")}
+            <AffaireAssignment projectId={projectId} />
+          </div>
           <OverviewActions head={edit ? overview : { ...overview, onAddDocuments: undefined }} />
         </>}
         sections={sections} />
