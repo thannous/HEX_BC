@@ -146,9 +146,36 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run check:database-types
 
-      - name: Verify dependency signatures
+      # TI-791 : reçu de la dernière vérification obtenue du registre sur main pour ce
+      # verrouillage. L'audit interroge toujours le registre ; le reçu n'est lu que si
+      # toutes les tentatives restent sans réponse lisible, et moins de 24 h après sa
+      # vérification. Il vit hors du checkout : une PR ne peut pas le fournir.
+      - name: Restore signature audit receipt
+        id: signature_receipt
         if: ${{ !cancelled() }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/signature-audit
+          key: signature-audit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'scripts/audit-signature*.mjs') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            signature-audit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'scripts/audit-signature*.mjs') }}-
+
+      - name: Verify dependency signatures
+        id: signature_audit
+        if: ${{ !cancelled() }}
+        env:
+          MERGEONE_AUDIT_SIGNATURES_RECEIPT: ${{ runner.temp }}/signature-audit/receipt.json
         run: npm run audit:signatures
+
+      # Enregistré seulement sur main, et seulement quand le registre a répondu : un reçu
+      # neuf si l'audit passe, son retrait si l'audit échoue. Un passage accepté sur reçu
+      # n'enregistre rien et ne prolonge donc pas sa validité.
+      - name: Save signature audit receipt
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signature_audit.outputs.receipt != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/signature-audit
+          key: ${{ steps.signature_receipt.outputs.cache-primary-key }}
 
       - name: Enforce architecture budgets
         if: ${{ !cancelled() }}

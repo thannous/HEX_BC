@@ -80,16 +80,25 @@ describe("proportionate selection of the three development-tooling pull requests
     expect(calc(paths).phases).toEqual(CALC_V3_PHASES);
   });
 
-  it("runs the sign-in witnesses for the profile's API key entry and the proxy boundary (#1002), every phase beside a shared-core change", () => {
+  it("runs nothing for the profile's API key entry (#1002), and every phase for the AI access routes the affaire screens now call (#1463)", () => {
     const paths = ["src/components/ai/ApiKeyAccessEntry.tsx", "src/lib/ai/access/route-boundary.ts", "src/lib/http/dev-https-proxy.ts"];
-    const phases = calc(paths);
-    // The proxy boundary reaches the login page: its witnesses run; the profile and its API run nothing more.
-    expect(phases.phases).toEqual(witnesses);
-    expect(phases.notes).toEqual(expect.arrayContaining([
-      "src/app/dashboard/profile/page.tsx (profile-ai-access): no phase visits it",
-      "src/app/api/ai-access/api-key/test/route.ts (profile-ai-access): no phase visits it",
-    ]));
-    expect(calc(paths.slice(0, 1)).phases).toEqual([]);
+    // The profile page is still visited by no phase.
+    const entry = calc(paths.slice(0, 1));
+    expect(entry.phases).toEqual([]);
+    expect(entry.notes).toEqual(["src/app/dashboard/profile/page.tsx (profile-ai-access): no phase visits it"]);
+    // #1002 ran only the sign-in witnesses for the two boundaries: the routes under /api/ai-access were called by
+    // the profile alone. Since #1463 screens of an affaire read the key's state there (useProfileKeyCeiling), and the
+    // phases open those screens: the routes are no longer outside, and unproven, every phase runs.
+    for (const boundary of paths.slice(1)) {
+      expect(calc([boundary])).toMatchObject({
+        phases: CALC_V3_PHASES,
+        reason: `Impact not mapped: ${boundary} (through src/app/api/ai-access/api-key/test/route.ts)`,
+      });
+    }
+    expect(calc(["src/app/api/ai-access/api-key/route.ts"]).reason).toBe(
+      "Impact not mapped: src/app/api/ai-access/api-key/route.ts (through src/app/dashboard/affaires/[projectId]/demandes-materiel/[requestId]/page.tsx)",
+    );
+    expect(calc(paths).phases).toEqual(CALC_V3_PHASES);
     expect(critical(paths).mode).toBe("files");
     // The merged pull request also changed what the critical login setup loads: every journey and phase ran, rightly.
     expect(calc([...paths, "src/lib/ai/access/api-key-errors.ts"]).phases).toEqual(CALC_V3_PHASES);

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   closeSync,
   constants,
   fstatSync,
@@ -12,12 +13,16 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SIGNATURE_CACHE_RELATIVE_PATH = ".next/cache/audit/signatures-verified.json";
 export const SIGNATURE_CACHE_SCHEMA_VERSION = 1;
 export const SIGNATURE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+// CI never skips the audit. The workflow names a receipt file here, restored from the
+// cache that only a push to main saves; it stands in only when the registry gives no
+// readable answer (see runSignatureAudit).
+export const SIGNATURE_RECEIPT_ENV = "MERGEONE_AUDIT_SIGNATURES_RECEIPT";
 
 const MAX_RECEIPT_BYTES = 64 * 1024;
 
@@ -177,12 +182,14 @@ export function writeSignatureAuditReceipt({
   key,
   now = () => Date.now(),
   ttlMs = SIGNATURE_CACHE_TTL_MS,
+  runId = null,
 }) {
   const currentMs = now();
   const receipt = {
     ...key,
     verifiedAt: new Date(currentMs).toISOString(),
     expiresAt: new Date(currentMs + ttlMs).toISOString(),
+    ...(runId ? { runId } : {}),
   };
   mkdirSync(dirname(cacheFile), { recursive: true });
   const tempFile = `${cacheFile}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
@@ -196,11 +203,37 @@ export function writeSignatureAuditReceipt({
   return receipt;
 }
 
+// An immutable cache entry cannot be deleted by a later run. A withdrawal saved after it
+// is restored first and proves nothing, since it carries no verification date.
+function writeSignatureAuditWithdrawal({ cacheFile, key, now, runId }) {
+  mkdirSync(dirname(cacheFile), { recursive: true });
+  const withdrawal = {
+    schemaVersion: SIGNATURE_CACHE_SCHEMA_VERSION,
+    fingerprint: key.fingerprint,
+    withdrawnAt: new Date(now()).toISOString(),
+    ...(runId ? { runId } : {}),
+  };
+  writeFileSync(cacheFile, `${JSON.stringify(withdrawal, null, 2)}\n`, "utf8");
+}
+
 export function clearSignatureAuditReceipt(cacheFile) {
   try {
     rmSync(cacheFile, { force: true });
   } catch {
     // Ignore cleanup errors for missing or read-only cache directories.
+  }
+}
+
+// A file inside the checkout could be committed by the pull request under check, so
+// the CI receipt is only accepted at an absolute path outside the working tree.
+function ciReceiptFile(env, rootDirectory) {
+  const file = env[SIGNATURE_RECEIPT_ENV];
+  if (!file || !isAbsolute(file)) return null;
+  try {
+    const fromRoot = relative(realpathSync(rootDirectory), resolve(file));
+    return fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot) ? resolve(file) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -230,9 +263,10 @@ export function createSignatureAuditCache({
   now = () => Date.now(),
   ttlMs = SIGNATURE_CACHE_TTL_MS,
 }) {
-  if (Boolean(env.CI) || Boolean(env.GITHUB_ACTIONS) || npmArgs.length > 0) {
-    return null;
-  }
+  if (npmArgs.length > 0) return null;
+  const inCi = Boolean(env.CI) || Boolean(env.GITHUB_ACTIONS);
+  const ciReceipt = inCi ? ciReceiptFile(env, rootDirectory) : null;
+  if (inCi && !ciReceipt) return null;
   const key = computeSignatureAuditKey({
     rootDirectory,
     npmCli,
@@ -242,21 +276,39 @@ export function createSignatureAuditCache({
   if (!key) return null;
 
   const isFresh = fresh || env.MERGEONE_AUDIT_SIGNATURES_FRESH === "1";
-  const resolvedCacheFile = cacheFile ?? join(rootDirectory, SIGNATURE_CACHE_RELATIVE_PATH);
+  const resolvedCacheFile = ciReceipt ?? cacheFile ?? join(rootDirectory, SIGNATURE_CACHE_RELATIVE_PATH);
+  const runId = inCi && /^\d{1,20}$/u.test(env.GITHUB_RUN_ID ?? "") ? env.GITHUB_RUN_ID : null;
 
   return {
     cacheFile: resolvedCacheFile,
     key,
-    canRead: !isFresh,
-    invalidateOnFailure: isFresh,
+    canRead: !inCi && !isFresh,
+    coversRegistryOutage: inCi,
+    invalidateOnFailure: inCi || isFresh,
     read: () => readSignatureAuditReceipt({ cacheFile: resolvedCacheFile, expectedKey: key, now, ttlMs }),
     write: () => {
       try {
-        writeSignatureAuditReceipt({ cacheFile: resolvedCacheFile, key, now, ttlMs });
+        writeSignatureAuditReceipt({ cacheFile: resolvedCacheFile, key, now, ttlMs, runId });
+        // Tells the workflow that this receipt comes from the registry, not from the cache.
+        if (inCi && env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, "receipt=fresh\n");
+        return true;
       } catch {
-        // Never fail a passing signature audit when the local cache cannot be persisted.
+        // Never fail a passing signature audit when the receipt cannot be persisted.
+        return false;
       }
     },
-    clear: () => clearSignatureAuditReceipt(resolvedCacheFile),
+    // In CI a registry that stays silent leaves the receipt alone. An answer that fails the
+    // audit withdraws it, and the workflow saves that withdrawal on main.
+    clear: ({ registryAnswered = true } = {}) => {
+      if (!inCi) return clearSignatureAuditReceipt(resolvedCacheFile);
+      if (!registryAnswered) return;
+      clearSignatureAuditReceipt(resolvedCacheFile);
+      try {
+        writeSignatureAuditWithdrawal({ cacheFile: resolvedCacheFile, key, now, runId });
+        if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, "receipt=withdrawn\n");
+      } catch {
+        // The audit already fails; the local copy is gone either way.
+      }
+    },
   };
 }
