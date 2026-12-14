@@ -3,7 +3,7 @@
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 
 import dynamic from "next/dynamic";
-import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
+import { NavigationLink as Link, useEditorNavigationPending } from "@/components/navigation/NavigationFeedback";
 import { usePathname } from "next/navigation";
 import {
   useCallback,
@@ -164,6 +164,7 @@ export function DashboardShell({
   const shortcutTrigger = useRef<HTMLElement | null>(null);
   const restoreFocusOnCloseRef = useRef(true);
   const mainContentRef = useRef<HTMLElement>(null);
+  const enteringEditor = useEditorNavigationPending();
   const previousPathnameRef = useRef(pathname);
 
   const shortcutContext = useMemo(() => {
@@ -455,6 +456,9 @@ export function DashboardShell({
         <div className={styles.column}>
           <main
             ref={mainContentRef}
+            // Keep the source visible while loading the grid, without allowing
+            // another action on the old version. The shell can still navigate.
+            inert={enteringEditor}
             id="dashboard-main-content"
             tabIndex={-1}
             data-density={density}

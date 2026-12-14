@@ -1040,9 +1040,15 @@ export async function evaluateEstimateSendBlockers(input: EvaluateEstimateSendGa
 export async function evaluateEstimateSendGating(
   input: EvaluateEstimateSendGatingInput & { preview?: boolean }
 ): Promise<EstimateSendGatingResult> {
-  const projected = input.preview && canProjectGatingItems(input);
-  const sources = await loadSendGatingSources<GatingItem>(input, projected ? readEstimateGatingItems : readAllEstimateItems);
+  if (input.preview) return (await evaluateEstimateSendPreview(input)).gating;
+  const sources = await loadSendGatingSources(input, readAllEstimateItems);
   return evaluateSendGating(input, sources);
+}
+
+/** Keep the preview and its line ids on the same authorized read, including the legacy discount path. */
+export async function evaluateEstimateSendPreview(input: EvaluateEstimateSendGatingInput) {
+  const sources = await loadSendGatingSources<GatingItem>(input, canProjectGatingItems(input) ? readEstimateGatingItems : readAllEstimateItems);
+  return { gating: await evaluateSendGating(input, sources), items: sources.items };
 }
 
 /** Present the lines from the same authorized read that produced the verdict. */

@@ -16,6 +16,7 @@ import {
   type EstimateSendGatingFlag,
   type EstimateSendGatingResponse,
 } from "@/lib/estimates/version-lifecycle-client";
+import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import type { ReleaseEstimateDraftLockOptions } from "@/lib/estimates/client-locks";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
@@ -416,7 +417,10 @@ export function useEstimateEditorStatusController({
     if (!activeVersionId || !preloadRequestKey) return;
 
     let active = true;
-    void fetchEstimateSendGating(activeVersionId)
+    const read = document
+      ? fetchEstimateSendGating(activeVersionId, undefined, document.getSnapshot().confirmedItems)
+      : fetchEstimateSendGating(activeVersionId);
+    void read
       .then((result) => {
         const currentVersion = getVersionSnapshot();
         if (
@@ -429,11 +433,15 @@ export function useEstimateEditorStatusController({
         ) {
           return;
         }
+        // Even with the same line ids, another writer can have changed amounts
+        // or sent the draft before the first server read. Older servers omit these fields.
+        const currentDraft = result.draft !== false && (result.versionUpdatedAt === undefined ||
+          sameEstimateVersionToken(result.versionUpdatedAt, currentVersion.updated_at));
         updateStateForScope(controllerScopeKey, (current) => ({
           ...current,
           preloadedGatingSnapshot: {
             requestKey: preloadRequestKey,
-            value: result,
+            value: currentDraft ? result : null,
           },
         }));
       })
@@ -462,6 +470,7 @@ export function useEstimateEditorStatusController({
     activeVersionStatus,
     activeVersionUpdatedAt,
     controllerScopeKey,
+    document,
     getVersionSnapshot,
     isDocumentScopeCurrent,
     preloadRequestKey,

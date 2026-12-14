@@ -89,6 +89,11 @@ function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeo
   return { ...view, setOnView: (shown: boolean) => view.rerender(zone(shown)) };
 }
 
+async function openPreparation(user = userEvent.setup()) {
+  await user.click(screen.getByRole("button", { name: "Options du métré" }));
+  return within(await screen.findByRole("region", { name: "Vérifier et lancer" }));
+}
+
 describe("AffaireTakeoffZone", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -157,8 +162,7 @@ describe("AffaireTakeoffZone", () => {
     assume.mockResolvedValue({ ok: true, data: { requestId, state: "evaluating", reason: null, message: null, action: "none", actionLabel: null } });
     const { onChanged } = show(data);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Options du métré" }));
-    const launch = within(screen.getByRole("region", { name: "Vérifier et lancer" }));
+    const launch = await openPreparation(user);
     const resume = await launch.findByRole("button", { name: "Reprendre avec ma clé API" });
     expect(launch.getByRole("heading", { name: "Reprendre la demande existante" })).toBeVisible();
     expect(launch.getByText(/Si son périmètre a déjà été fixé/)).toBeVisible();
@@ -193,7 +197,7 @@ describe("AffaireTakeoffZone", () => {
     });
     const { onChanged } = show(waiting);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Options du métré" }));
+    await openPreparation(user);
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: expect.objectContaining({ kind: "save_only" }) }));
     await user.click(screen.getByRole("button", { name: "Annuler ce lancement" }));
     const confirm = await screen.findByRole("alertdialog", { name: "Annuler ce lancement ?" });
@@ -215,7 +219,7 @@ describe("AffaireTakeoffZone", () => {
     read.mockResolvedValue({ ok: true, data: waiting });
     const { onChanged } = show(waiting);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Options du métré" }));
+    await openPreparation(user);
     await user.click(screen.getByRole("button", { name: "Annuler ce lancement" }));
     const confirm = await screen.findByRole("alertdialog", { name: "Annuler ce lancement ?" });
     await user.click(within(confirm).getByRole("button", { name: "Annuler ce lancement" }));
@@ -225,7 +229,7 @@ describe("AffaireTakeoffZone", () => {
 
   it("offers no cancel to a member the database does not let cancel", async () => {
     show(blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none", hasPayer: true, canCancel: false }));
-    await userEvent.setup().click(screen.getByRole("button", { name: "Options du métré" }));
+    await openPreparation();
     expect(screen.queryByRole("button", { name: "Annuler ce lancement" })).not.toBeInTheDocument();
   });
 
@@ -236,8 +240,7 @@ describe("AffaireTakeoffZone", () => {
     saveRegistration.mockReturnValue(null);
     show(data);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Options du métré" }));
-    const launch = within(screen.getByRole("region", { name: "Vérifier et lancer" }));
+    const launch = await openPreparation(user);
     await user.click(await launch.findByRole("button", { name: "Reprendre avec ma clé API" }));
     expect(await launch.findByRole("alert")).toHaveTextContent("Impossible d’enregistrer les options du métré. Réessayez.");
     expect(save).not.toHaveBeenCalled();
@@ -284,7 +287,8 @@ describe("AffaireTakeoffZone", () => {
     save.mockRejectedValueOnce(new Error("Revision conflict"));
     const user = userEvent.setup();
     show(blocked());
-    await user.click(screen.getByRole("button", { name: "Options du métré" }));
+    await openPreparation(user);
+    await waitFor(() => expect(saveRegistration).toHaveReturnedWith(save));
     await user.click(screen.getByRole("button", { name: "Retour aux métrés" }));
     expect(await screen.findByText("L’enregistrement a échoué. Vos réponses restent affichées.")).toBeVisible();
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeVisible();
@@ -335,7 +339,7 @@ describe("AffaireTakeoffZone", () => {
 
   it("opens the options in the mode the zone decided, and offers a reader neither gesture nor options", async () => {
     show(blocked());
-    await userEvent.setup().click(screen.getByRole("button", { name: "Options du métré" }));
+    await openPreparation();
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, asPage: true, launchMode: expect.objectContaining({ kind: "save_only" }) }));
@@ -344,7 +348,7 @@ describe("AffaireTakeoffZone", () => {
     const waiting = blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none" });
     read.mockResolvedValue({ ok: true, data: waiting });
     show(waiting);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Options du métré" }));
+    await openPreparation();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: expect.objectContaining({ kind: "save_only",
       waiting: expect.objectContaining({ label: "Déjà lancé", itemList: true }) }) }));
     cleanup();
@@ -629,6 +633,8 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     showAs(OPERATOR, running(), new Map());
     await advance(1_000);
     act(() => screen.getByRole("button", { name: "Options du métré" }).click());
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(screen.getByRole("region", { name: "Vérifier et lancer" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
     marker.value = "m2";
     read.mockImplementation(async () => ({ ok: true, data: ended() }));

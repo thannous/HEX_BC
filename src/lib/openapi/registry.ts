@@ -1,6 +1,8 @@
 import { revisionRequestSchema, revisionResponseSchema } from "@/lib/takeoff/contribution-revision-contracts";
 import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib/takeoff/item-redistribution-contracts";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
+import { ESTIMATE_READINESS_CATEGORIES } from "@/lib/estimates/readiness";
+import { GATING_LINES_HEADER } from "@/lib/estimates/send-gating-lines";
 import { estimateSendBlockersSchema } from "@/lib/estimates/send-blocker-display";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { selectedReferencePriceSchema } from "@/lib/estimates/reference-quantity";
@@ -766,6 +768,7 @@ const estimatePurchaseOrderDraftPreparationSummarySchema = z.object({
 
 const estimateGatingFlagSchema = z.object({
   key: z.string(),
+  category: z.enum(ESTIMATE_READINESS_CATEGORIES).optional(),
   severity: z.enum(["blocking", "warning"]),
   count: z.number().int(),
   item_ids: z.array(uuidSchema),
@@ -1146,6 +1149,16 @@ const estimateEventsDataSchema = estimateEventsResponseSchema;
 
 const estimateGatingDataSchema = z.object({
   gating: estimateGatingSchema,
+});
+
+const estimateLineSetSchema = z.string().regex(/^[a-f0-9]{64}$/);
+const editorGatingFlags = z.array(z.union([
+  estimateGatingFlagSchema,
+  estimateGatingFlagSchema.omit({ item_ids: true }).extend({ lineMask: z.string().regex(/^[0-9a-f]+$/) }),
+]));
+const editorGatingDataSchema = z.object({
+  lineSet: estimateLineSetSchema,
+  byLine: estimateGatingSchema.extend({ blockingFlags: editorGatingFlags, warningFlags: editorGatingFlags }),
 });
 
 const estimateChangelogDataSchema = z.object({
@@ -1941,7 +1954,7 @@ const apiEstimateEventsSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiEstimateGatingSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateGatingResponse",
-  z.union([estimateGatingDataSchema, estimateSendBlockersSchema])
+  z.union([estimateGatingDataSchema, estimateSendBlockersSchema, editorGatingDataSchema])
 );
 const apiEstimateChangelogSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateChangelogResponse",
@@ -4831,18 +4844,24 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
   {
     method: "get",
     path: "/api/estimates/{versionId}/gating",
-    summary: "Verifier le gating d'envoi",
+    summary: "Vérifier les conditions d’envoi",
     description:
-      "Retourne les prérequis d’envoi. Sur la page d’un brouillon, la vue blockers limite chaque alerte aux trois premières lignes à corriger et au nombre restant, dans l’ordre du devis.",
+      "Retourne les prérequis d’envoi. Sur la page d’un brouillon, la vue blockers limite chaque alerte aux trois premières lignes à corriger et au nombre restant, dans l’ordre du devis. " +
+      "Hors de cette vue, si l’empreinte correspond, byLine peut remplacer les listes item_ids par lineMask. Chaque chiffre hexadécimal couvre quatre lignes triées, du bit faible au bit fort. Sans correspondance, gating reste complet.",
     tags: ["Estimate Diagnostics"],
     parameters: [versionIdPathParameter,
       queryParameter({ name: "view", description: "Alertes bloquantes du brouillon pour le panneau d’envoi.", schemaName: "EstimateGatingView", schema: z.literal("blockers"), required: false }),
+      headerParameter({
+        name: GATING_LINES_HEADER, schemaName: "EstimateLineSet", schema: estimateLineSetSchema, required: false,
+        description: "SHA-256 hexadécimal minuscule de JSON.stringify([versionId, ids]) encodé en UTF-8. Les ids sont les UUID des lignes confirmées hors sections, triés dans l’ordre lexicographique.",
+      }),
     ],
     responses: {
       "200": jsonResponse(
-        "Etat de gating retourne.",
+        "Conditions d’envoi du devis.",
         apiEstimateGatingSchemaDefinition
       ),
+      "409": jsonResponse("Le devis a changé pendant le contrôle du brouillon.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {

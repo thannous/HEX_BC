@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { reconcileProjectPlanDossier } from "@/lib/takeoff/client";
+import { reconcileProjectPlanDossier } from "@/lib/takeoff/activity-client";
 
 export function PlanDossierSyncNotice({
   projectId, automatic = false, onSynchronized,

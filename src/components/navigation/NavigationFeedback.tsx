@@ -18,17 +18,25 @@ type FeedbackAction = () => void | Promise<void>;
 type FeedbackContext = {
   router: ReturnType<typeof useRouter>;
   run: (action: FeedbackAction) => void;
+  openEditor: (method: "replace" | "push", href: string, scroll?: boolean) => void;
 };
 
 const NavigationFeedbackContext = createContext<FeedbackContext | null>(null);
+const OpeningEditor = createContext(false);
+
+export function useEditorNavigationPending() {
+  return useContext(OpeningEditor);
+}
 
 /** Own the transition above menus, which unmount as soon as an action is chosen. */
 export function NavigationFeedbackProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [isPending, run] = useTransition();
+  const [enteringEditor, openEditor] = useTransition();
   // Keep the context stable: streamed page boundaries must not client-render
   // again just because the shell's pending indicator changed.
   const feedback = useMemo<FeedbackContext>(() => ({
+    openEditor: (method, href, scroll) => openEditor(() => router[method](href, { scroll })),
     run: (action) => {
       // Start the action first: its disabled/error state must be urgent, not
       // deferred until the async transition finishes. Track its promise only.
@@ -43,12 +51,12 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
       back: () => run(() => router.back()),
       forward: () => run(() => router.forward()),
     },
-  }), [router, run]);
+  }), [router, run, openEditor]);
 
   return (
     <NavigationFeedbackContext value={feedback}>
-      {children}
-      {isPending ? (
+      <OpeningEditor value={enteringEditor}>{children}</OpeningEditor>
+      {isPending || enteringEditor ? (
         <div className="navigation-feedback no-print" role="status" aria-live="polite" aria-atomic="true">
           <div className="navigation-feedback__track" aria-hidden="true">
             <span className="navigation-feedback__bar" />
@@ -107,8 +115,9 @@ export function NavigationLink({
         if (target.pathname === window.location.pathname && target.search === window.location.search) return;
 
         event.preventDefault();
-        trackOpening?.(target);
-        feedback.router[replace ? "replace" : "push"](href, { scroll });
+        const method = replace ? "replace" : "push";
+        if (trackOpening?.(target)) feedback.openEditor(method, href, scroll);
+        else feedback.router[method](href, { scroll });
       }}
     />
   );

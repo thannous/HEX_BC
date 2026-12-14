@@ -509,6 +509,37 @@ describe("useEstimateEditorStatusController route generations", () => {
 });
 
 describe("useEstimateEditorStatusController gating preload", () => {
+  it.each([
+    { draft: false, versionUpdatedAt: "2026-03-01T10:00:00.123456Z" },
+    { draft: true, versionUpdatedAt: "2026-03-01T10:00:00.123457Z" },
+    { draft: true, versionUpdatedAt: "" },
+  ])("does not publish another revision's alerts even when the line ids still match %o", async meta => {
+    const document = new EstimateEditorDocument({ actorId: "actor-a", tenantId: "tenant-a", versionId: "version-1" });
+    const version = createVersion("draft", "version-1", "2026-03-01T10:00:00.123456Z");
+    clientMocks.fetchEstimateSendGating.mockResolvedValueOnce({ ...createGating(false), ...meta });
+    const harness = renderController(defaultProps({ version, document, preloadGating: true }));
+    await waitFor(() => expect(harness.result.current.meta.isSendGatingRefreshing).toBe(false));
+    expect(harness.result.current.state.sendGating).toBeNull();
+    expect(harness.result.current.meta.sendBlockingFlags).toEqual([]);
+    expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: null });
+    const current = { ...createGating(false), versionUpdatedAt: "2026-03-01T11:00:00.123456+01:00", draft: true };
+    clientMocks.fetchEstimateSendGating.mockResolvedValueOnce(current);
+    harness.rerender(defaultProps({ version, document, preloadGating: true, gatingReloadToken: 1 }));
+    await waitFor(() => expect(harness.result.current.state.sendGating).toEqual(current));
+  });
+
+  it("only hints at the confirmed lines during preload, never during send or confirmation", async () => {
+    const document = new EstimateEditorDocument({ actorId: "actor-a", tenantId: "tenant-a", versionId: "version-1" });
+    document.acceptItems([{ id: "stored", item_type: "line" } as never]);
+    const harness = renderController(defaultProps({ document, preloadGating: true }));
+    await waitFor(() => expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: 0 }));
+    expect(clientMocks.fetchEstimateSendGating.mock.calls[0][2]).toBe(document.getSnapshot().confirmedItems);
+    await act(async () => { await harness.result.current.actions.requestSend(); });
+    await act(async () => { await harness.result.current.actions.confirmSend(); });
+    expect(clientMocks.fetchEstimateSendGating.mock.calls.slice(1)).toEqual([["version-1"], ["version-1"]]);
+    expect(clientMocks.updateEstimateStatus).toHaveBeenCalledOnce();
+  });
+
 
   it("ignores a preload completing after the active route changes", async () => {
     const firstPreload = createDeferred<EstimateSendGatingResponse>();

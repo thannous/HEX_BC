@@ -1,12 +1,12 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon, BellIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
+import type { LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
 import { briefLaunchHold } from "@/components/affaires/brief-launch-notice";
-import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
 import { TakeoffLaunchCancelControl } from "@/components/takeoff/TakeoffLaunchCancelControl";
 import { TakeoffLaunchStopControl } from "@/components/takeoff/TakeoffLaunchStopControl";
@@ -37,6 +37,20 @@ import { takeoffRequestHold } from "@/lib/takeoff/operator-state";
 import { cn } from "@/lib/utils";
 
 import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
+
+// The status card and its focus target are immediately available.
+function LoadingPreparation() {
+  return <p role="status">Chargement des options de métré…</p>;
+}
+
+const LaunchMetreDialog = dynamic(
+  () => import("./LaunchMetreDialog").then(module => module.LaunchMetreDialog),
+  { loading: LoadingPreparation },
+);
+const BriefTakeoffPreparation = dynamic(
+  () => import("./BriefTakeoffPreparation").then(module => module.BriefTakeoffPreparation),
+  { loading: LoadingPreparation },
+);
 
 const TONE_BADGE: Record<AffaireTakeoffZoneTone, NonNullable<BadgeProps["variant"]>> = {
   neutral: "neutral", info: "info", progress: "brand", success: "success", warning: "warning", danger: "danger",

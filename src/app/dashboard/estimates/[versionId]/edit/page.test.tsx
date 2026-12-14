@@ -10,19 +10,51 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/components/estimates/editor/EstimateEditorPage", () => ({ EstimateEditorPage: () => null }));
 
+import { InitialEstimateBoundary } from "@/components/navigation/DashboardPageBoundary";
 import { EstimateEditorAgentBridge } from "@/components/estimates/editor/EstimateEditorAgentBridge";
 import EditEstimateRoutePage from "./page";
 
 // The UI SDK tools of the editor are declared for every member; their own flag turns them off, whatever WebMCP's says.
 const pageChildren = async () => {
   const element = await EditEstimateRoutePage({ params: Promise.resolve({ versionId: "7c1e0000-0000-4000-8000-000000000020" }) });
-  return Children.toArray((element as ReactElement<{ children: ReactNode }>).props.children)
+  expect(element.type).toBe(InitialEstimateBoundary);
+  expect(element.props.stream).toBe(false);
+  const content = await element.props.children as ReactElement<{ children: ReactNode }>;
+  return Children.toArray(content.props.children)
     .filter(isValidElement);
 };
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe("the quote editor's route", () => {
+  it("renders a shell after 200 ms without mounting the editor before the access read finishes", async () => {
+    vi.stubEnv("MERGEONE_WEBMCP", "1");
+    vi.useFakeTimers();
+    const pending = Promise.withResolvers<object>();
+    access.mockImplementationOnce(() => pending.promise);
+    try {
+      const ready = vi.fn();
+      const page = EditEstimateRoutePage({ params: Promise.resolve({ versionId: "7c1e0000-0000-4000-8000-000000000020" }) });
+      void page.then(ready);
+      await vi.advanceTimersByTimeAsync(199);
+      expect(ready).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ready).toHaveBeenCalledOnce();
+      const opening = await page;
+      expect(opening.type).toBe(InitialEstimateBoundary);
+      expect(opening.props.stream).toBe(true);
+      expect(opening.props.children).toBeInstanceOf(Promise);
+      pending.reject(new Error("Accès refusé"));
+      const content = await opening.props.children as ReactElement<{ children: ReactNode }>;
+      const editor = Children.toArray(content.props.children).find(child =>
+        isValidElement(child) && "canReadSendControl" in (child.props as object));
+      expect(editor).toMatchObject({ props: { canReadSendControl: false } });
+    } finally {
+      pending.resolve({});
+      vi.useRealTimers();
+    }
+  });
+
   it("active les outils métier seulement sous leur propre paramètre serveur", async () => {
     vi.stubEnv("MERGEONE_UI_AGENT", "1");
     vi.stubEnv("MERGEONE_WEBMCP", "");

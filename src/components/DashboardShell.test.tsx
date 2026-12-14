@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import postcss, { type AtRule } from "postcss";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ pathname: "/dashboard", widthRem: 90, followed: [] as string[] }));
+const state = vi.hoisted(() => ({ pathname: "/dashboard", widthRem: 90, enteringEditor: false, followed: [] as string[] }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => state.pathname,
@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
 }));
 // A plain anchor that records the links a click would follow (those its handler did not hold back), and stays.
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
+  useEditorNavigationPending: () => state.enteringEditor,
   NavigationLink: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean; onNavigate?: unknown }) => {
     const { onNavigate: _followed, ...anchor } = props;
     void _followed;
@@ -147,11 +148,24 @@ beforeEach(() => {
   localStorage.setItem("mergeone:menu-labels", "hidden");
   state.pathname = "/dashboard";
   state.followed = [];
+  state.enteringEditor = false;
 });
 afterEach(() => {
   vi.useRealTimers();
   removeRules();
   window.matchMedia = originalMatchMedia;
+});
+
+it("makes only the previous page inert until the editor is ready", () => {
+  const view = renderShell("/dashboard/affaires", SIDEBAR_FROM + 4);
+  expect(screen.getByRole("main")).not.toHaveAttribute("inert");
+  state.enteringEditor = true;
+  view.rerender(shell(<h1>Affaire</h1>));
+  expect(screen.getByRole("main")).toHaveAttribute("inert");
+  expect(screen.getByRole("navigation", { name: "Navigation globale" }).closest("[inert]")).toBeNull();
+  state.enteringEditor = false;
+  view.navigate("/dashboard/estimates/636807e5-2fa2-4efb-925a-da579a10ab72/edit");
+  expect(screen.getByRole("main")).not.toHaveAttribute("inert");
 });
 
 describe("Planning et heures", () => {

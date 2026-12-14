@@ -12,7 +12,7 @@ import type { TakeoffActivityCenterJobRow, TakeoffActivityCenterResponse } from 
 // The card reads the affaire's analyses on mount, then again only when the affaire's takeoff marker moved and its plans
 // are no longer being read, or on a return to the tab after 5 minutes. Fictional identifiers only.
 const fetchTakeoffActivityCenter = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/takeoff/client", () => ({ fetchTakeoffActivityCenter }));
+vi.mock("@/lib/takeoff/activity-client", () => ({ fetchTakeoffActivityCenter }));
 
 import { PlansMetresCard } from "./PlansMetresCard";
 

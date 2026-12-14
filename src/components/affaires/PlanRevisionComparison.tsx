@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
 
 import type { PDFPageProxy } from "pdfjs-dist";
@@ -17,8 +18,14 @@ import { alignRevision, inspectRevisionInk, revisionFrame, type ImagePoint, type
 import { IDENTITY, type Affine } from "@/lib/cad/geometry";
 import { useRevisionRegistration } from "./useRevisionRegistration";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
-import { RevisionMeasureTransfer, type TransferContext } from "./RevisionMeasureTransfer";
+import type { TransferContext } from "./RevisionMeasureTransfer";
 import type { RevisionRaster } from "@/lib/affaires/revision-transfer";
+
+// The transfer controls are used only after the two plans are aligned.
+const RevisionMeasureTransfer = dynamic(
+  () => import("./RevisionMeasureTransfer").then(module => module.RevisionMeasureTransfer),
+  { loading: () => <p role="status">Chargement du report des mesures…</p> },
+);
 
 export type ComparisonPdf = { url: string; label: string; resolveUrl?: () => Promise<PlanPdfLocation> };
 type Anchors = [ImagePoint, ImagePoint, ImagePoint, ImagePoint];

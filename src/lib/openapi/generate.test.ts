@@ -122,6 +122,33 @@ describe("published catalogue review contracts", () => {
   });
 });
 
+describe("published draft checks", () => {
+  it("describes both the ordinary read and the opt-in line mask", () => {
+    const route = published.paths["/api/estimates/{versionId}/gating"].get;
+    expect(route.parameters).toContainEqual(expect.objectContaining({
+      name: "X-Estimate-Line-Set", in: "header", required: false,
+    }));
+    expect(route.responses).toHaveProperty("409");
+    const validate = new Ajv().compile(published.components.schemas.ApiEstimateGatingResponse);
+    const flag = {
+      key: "missing_price", category: "estimate_quality", severity: "blocking", label: "Prix", description: "À corriger", count: 133,
+    };
+    const ids = Array.from({ length: 133 }, (_, i) => "77777777-7777-4777-8777-" + String(i).padStart(12, "0"));
+    const base = { draft: true, versionUpdatedAt: "2026-03-01T10:00:00Z", checkedAt: "2026-03-01T10:00:00Z",
+      canSend: false, warningFlags: [], stalePriceDays: 30 };
+    const full = { ...flag, item_ids: ids };
+    expect(validate({ ok: true, data: { gating: { ...base, blockingFlags: [full] } } })).toBe(true);
+    const packed = { ...flag, lineMask: "f".repeat(33) + "1" };
+    const compact = (entry: object, lineSet = "1".repeat(64)) => ({
+      ok: true, data: { lineSet, byLine: { ...base, blockingFlags: [entry, full] } },
+    });
+    expect(validate(compact(packed))).toBe(true);
+    expect(validate(compact({ ...packed, item_ids: ids }))).toBe(false);
+    expect(validate(compact({ ...packed, lineMask: "x" }))).toBe(false);
+    expect(validate(compact(packed, "1".repeat(63)))).toBe(false);
+  });
+});
+
 describe("published estimate batch response", () => {
   it("defines three exclusive alternatives in the batch HTTP 200 response", () => {
     const response = published.paths["/api/estimates/{versionId}/batch"].post.responses["200"];
