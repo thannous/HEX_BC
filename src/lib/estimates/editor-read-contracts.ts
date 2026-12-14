@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { unpackEditorItems } from "./editor-item-columns";
+import { lineTruthSchema } from "./editor-line-truth-schema";
 import { foPriceOriginSchema } from "@/lib/estimates/fo-price-origin";
 import { selectedReferencePriceSchema } from "./reference-quantity";
 import { ESTIMATE_LINE_NATURES } from "@/lib/estimates/line-nature";
@@ -59,22 +61,6 @@ export const estimateEditorVersionSchema = z.object({
     estimateEditorProjectSchema, z.array(estimateEditorProjectSchema),
   ]).nullable(),
 }).passthrough() satisfies z.ZodType<Database["public"]["Tables"]["estimate_versions"]["Row"]>;
-
-const lineTruthSchema = z.object({
-  source: z.object({
-    kind: z.enum(["manual", "dpgf", "plan", "brief", "cctp", "assembly", "mixed", "unknown"]),
-    label: z.string(), detail: z.string().nullable(),
-  }),
-  qtyStatus: z.object({
-    code: z.enum(["imported_unverified", "measured", "assumed", "provisional", "to_confirm", "missing",
-      "internal_provision", "hypothesis"]),
-    label: z.string(), detail: z.string().nullable(),
-  }),
-  confidence: z.object({
-    label: z.enum(["faible", "moyenne", "forte"]), score: number.nullable(), detail: z.string().nullable(),
-  }),
-  needsReview: z.boolean(),
-});
 
 export const estimateEditorItemSchema = z.object({
   ...rowIdentity,
@@ -239,7 +225,7 @@ export function parseEstimateEditorData(payload: unknown, versionId: string): Es
       ...version,
       estimate_projects: version.estimate_projects ?? (typeof projectName === "string" ? { name: projectName } : null),
     },
-    items: root.items ?? root.estimateItems ?? root.estimate_items,
+    items: unpackEditorItems(root.items ?? root.estimateItems ?? root.estimate_items, estimateEditorItemSchema),
     categories: root.categories ?? root.estimateCategories ?? root.estimate_categories,
     supply_types: root.supply_types ?? root.supplyTypes ?? root.supplyTypesList,
     labor_roles: root.labor_roles ?? root.laborRoles ?? root.roles,

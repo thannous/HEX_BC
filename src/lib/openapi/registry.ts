@@ -63,6 +63,7 @@ import {
   reviewTakeoffPriceSuggestionSchema as takeoffPriceSuggestionReviewRequestSchema,
 } from "@/lib/takeoff/schemas";
 import { estimateEditorResponseSchema } from "@/lib/estimates/editor-read-contracts";
+import { EDITOR_COLUMNS_MEDIA_TYPE, editorItemColumnsSchema } from "@/lib/estimates/editor-item-columns";
 import {
   estimateBatchCommittedResultSchema as estimateBatchCommittedSchema, estimateBatchResultSchema,
 } from "@/lib/estimates/batch-contracts";
@@ -4194,10 +4195,16 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     tags: ["Estimate Versions"],
     parameters: [versionIdPathParameter],
     responses: {
-      "200": jsonResponse(
-        "Version de chiffrage retournee.",
-        apiEstimateVersionDetailsSchemaDefinition
-      ),
+      "200": {
+        description: "Lignes complètes par défaut. L’éditeur peut accepter aussi le format columns-v1. Chaque champ de items.fields est une valeur commune ou un tableau de items.count valeurs dans l’ordre des lignes. Si items.truths est présent, fields.line_truth contient les indices de ce tableau à partir de zéro. Les petites listes et les listes hétérogènes restent en JSON ordinaire.",
+        contents: [
+          { contentType: "application/json", schema: apiEstimateVersionDetailsSchemaDefinition },
+          { contentType: EDITOR_COLUMNS_MEDIA_TYPE, schema: successResponseSchemaDefinition(
+            "ApiEstimateEditorColumnsResponse",
+            z.object({ ...estimateEditorResponseSchema.shape, items: editorItemColumnsSchema }).passthrough()
+          ) },
+        ],
+      },
       "409": jsonResponse(
         "VERSION_CONFLICT : la version a changé pendant la lecture ; rechargez le chiffrage.",
         openApiSharedSchemaDefinitions.apiFailureResponse
