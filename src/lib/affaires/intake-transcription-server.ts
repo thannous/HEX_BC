@@ -121,9 +121,8 @@ function failureCode(error: unknown) {
 type ServiceClient = ReturnType<typeof createServiceRoleClient>;
 
 /**
- * Reads on the plan selected by the launch or the individual retry, with
- * Terra at a high effort, and records what was read. A reading already done
- * for the same content is not redone. A failure is recorded on the piece and
+ * Reads on the source selected by the launch or the individual retry.
+ * A completed reading of the same content is kept. A failure is recorded on the piece and
  * never fails its analysis; only the lease's own error goes up (renewLease).
  */
 export async function transcribeIntakeDocument(input: {
@@ -144,8 +143,8 @@ export async function transcribeIntakeDocument(input: {
   if (!needsIntakeTranscription(existing, input.sourceSha256)) return { transcribed: false as const, reason: "already_read" };
   const plan = await planIntakeTranscription({ mimeType: input.mimeType, bytes: input.bytes });
   if (!plan) {
-    // A new content that needs no reading takes the previous reading away.
-    if (existing) {
+    // An unsuccessful PDF inspection must not erase a partial reading of the same bytes.
+    if (existing && existing.source_sha256 !== input.sourceSha256) {
       await input.renewLease();
       const { error } = await table().delete().eq("document_id", input.document.id).eq("tenant_id", input.document.tenantId);
       if (error) throw error;
@@ -211,10 +210,11 @@ export async function transcribeIntakeDocument(input: {
   }
 
   await input.renewLease();
-  // A later or resumed attempt may have less budget than an earlier reading.
   // Keep the more complete result for the same bytes and its original receipt.
-  if (budgetStop && existing?.source_sha256 === input.sourceSha256 &&
-      Array.isArray(existing.pages) && existing.pages.length > read.length) throw budgetStop;
+  if (existing?.source_sha256 === input.sourceSha256 && Array.isArray(existing.pages) && existing.pages.length > read.length) {
+    if (budgetStop) throw budgetStop;
+    if (errorCode) return { transcribed: false as const, reason: "more_complete_reading" };
+  }
   const outcome = summarizeIntakeTranscription({ pagesNeeded: plan.pagesNeeded, pagesSkipped: plan.pagesSkipped, read, errorCode });
   const { error } = await table().upsert({
     tenant_id: input.document.tenantId, document_id: input.document.id, source_sha256: input.sourceSha256, ...outcome,

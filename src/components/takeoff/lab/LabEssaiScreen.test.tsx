@@ -68,6 +68,21 @@ afterEach(() => {
 });
 
 describe("LabEssaiScreen", () => {
+  it("requires a manual key model if the saved one is unavailable, including after switching sources", async () => {
+    shell.state = { ...WITH_KEY, analysis_defaults: { source: "personal_api_key", chatgpt: null, apiKey: null } };
+    render(<LabEssaiScreen />);
+    const provider = await screen.findByLabelText("Fournisseur");
+    const launch = screen.getByRole("button", { name: /^Lancer/ });
+    expect(screen.getByLabelText("Modèle")).toHaveValue("");
+    expect(launch).toBeDisabled();
+    fireEvent.change(provider, { target: { value: "chatgpt" } });
+    fireEvent.change(provider, { target: { value: "api_key" } });
+    expect(screen.getByLabelText("Modèle")).toHaveValue("");
+    expect(launch).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Modèle"), { target: { value: TERRA.id } });
+    expect(launch).toBeEnabled();
+  });
+
   it("keeps « Lancer » disabled for a Decisions configuration until the plan is loaded", async () => {
     render(<LabEssaiScreen />);
     const launch = await screen.findByRole("button", { name: /^Lancer/ });

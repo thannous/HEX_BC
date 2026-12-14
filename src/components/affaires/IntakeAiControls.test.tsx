@@ -20,7 +20,10 @@ const options: IntakeAiOptions = {
     },
     chatgpt_plan: {
       available: true, message: "Disponible",
-      models: [{ id: "gpt-6.2-sol", name: "Sol", reasoningEfforts: ["medium", "high"], defaultReasoningEffort: "medium" }],
+      models: [
+        { id: "gpt-6.2-sol", name: "Sol", reasoningEfforts: ["medium", "high"], defaultReasoningEffort: "medium" },
+        { id: "gpt-6.3-astra", name: "Astra", reasoningEfforts: ["high"], defaultReasoningEffort: "high" },
+      ],
       preferences: { model: "gpt-6.2-sol", reasoningEffort: "medium" },
     },
   },
@@ -39,12 +42,21 @@ it("launches with the profile defaults", async () => {
   }} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "Préparer le brief" })).toBeEnabled());
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  expect(screen.queryByText(/GPT‑6\.3 Astra/)).not.toBeInTheDocument();
   expect(screen.queryByText(/facturés sur votre compte OpenAI/)).not.toBeInTheDocument();
   expect(launchAffaireIntakeAnalysis).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Préparer le brief" }));
   expect(launchAffaireIntakeAnalysis).toHaveBeenCalledExactlyOnceWith("affaire-fictive", {
     source: "personal_api_key", model: "gpt-6.1-terra", effort: "low", expectedConnectionId: "connexion-fictive",
   }, "brief");
+});
+
+it("discloses the transcription model and shared ceiling before a first key-paid classification", async () => {
+  const submit = vi.fn();
+  render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={2} firstAnalysis
+    isRelaunch={false} onClose={vi.fn()} onSubmit={submit} />);
+  expect(await screen.findByText(/nécessite GPT‑6\.3 Astra.*Plafond de 2,00 \$ US pour tout le lot/)).toBeVisible();
+  expect(submit).not.toHaveBeenCalled();
 });
 
 it("keeps launch disabled if the default source is unavailable and another personal source is ready", async () => {
@@ -81,8 +93,10 @@ it("shows one selection for the entire retry and explains the independent Decisi
   const source = await dialog.findByLabelText("Source de l’IA");
   expect(source).toHaveValue("chatgpt_plan");
   expect(dialog.getByText(/classement des pièces utilise l’API Decisions/)).toBeVisible();
+  expect(dialog.getByText(/sont transcrits avec cette source, sur GPT‑6\.3 Astra avec un effort élevé/)).toBeVisible();
   await user.selectOptions(source, "personal_api_key");
   expect(source).toHaveAccessibleDescription(/2,00 \$ US/);
+  expect(dialog.getByText(/nécessite GPT‑6\.3 Astra avec un effort élevé/)).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
   await user.click(dialog.getByRole("button", { name: "Démarrer la relance" }));
   expect(submit).toHaveBeenCalledExactlyOnceWith({

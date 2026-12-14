@@ -5,14 +5,19 @@ import { readAffaireIntakeAiOptions } from "@/app/dashboard/affaires/_actions/in
 import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
 import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import type { IntakeAiChoice, IntakeAiOptions } from "@/lib/affaires/intake-ai-settings";
+import { INTAKE_TRANSCRIPTION_MODEL, INTAKE_TRANSCRIPTION_REASONING_EFFORT } from "@/lib/affaires/intake-transcription";
 
-export function IntakeAiControls({ projectId, retry = false, driveOnly = false, disabled, submitLabel, onSubmit }: {
+const batchCeiling = (ceiling: string) => `Plafond de ${ceiling} pour tout le lot, facturé sur votre compte OpenAI.`;
+
+export function IntakeAiControls({ projectId, retry = false, driveOnly = false, briefOnly = false, disabled, submitLabel, onSubmit }: {
   projectId: string;
   retry?: boolean;
   driveOnly?: boolean;
+  briefOnly?: boolean;
   disabled?: boolean;
   submitLabel: string;
   onSubmit: (choice: IntakeAiChoice) => void;
@@ -49,20 +54,24 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       ? { source, model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId: data.keyConnectionId }
       : source === null && allowRules && (selection || noPersonalSourceAvailable || data.decisionsSelected || reviewByRules) ? { source: "rules_only" } : null;
 
+  const transcriptionNotice = source && data.sources[source]?.models?.some(
+    (model) => model.id === INTAKE_TRANSCRIPTION_MODEL && model.reasoningEfforts.includes(INTAKE_TRANSCRIPTION_REASONING_EFFORT),
+  ) ? "Les images et les PDF scannés sont transcrits avec cette source, sur GPT‑6.3 Astra avec un effort élevé."
+    : "La transcription des images et des PDF scannés nécessite GPT‑6.3 Astra avec un effort élevé sur cette source.";
   if (!retry) {
     return (
       <>
         <Button type="button" disabled={!choice} loading={disabled}
           onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
+        {!briefOnly && choice?.source === "personal_api_key" && <p className="basis-full text-xs text-muted-foreground">
+          {transcriptionNotice} {batchCeiling(formatUsdCeiling(AI_REQUEST_CEILINGS_NANO_USD.documentBatch))}
+        </p>}
         {!choice && <p role="status" className="text-xs text-muted-foreground">Source IA par défaut indisponible. Vérifiez vos réglages dans Mon profil.</p>}
       </>
     );
   }
 
   const personalAi = choice && choice.source !== "rules_only";
-  const hasQualifiedTranscription = Boolean(source && data.sources[source]?.models?.some(
-    (model) => model.id === "gpt-6.1-terra" && model.reasoningEfforts.includes("high"),
-  ));
   return <div className="space-y-2">
     {!(reviewByRules && noPersonalSourceAvailable) && <AiRequestSettings
       sources={data.sources}
@@ -71,8 +80,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       onChange={setSelection}
       locked={disabled}
       sourcePicker={{ label: "Source de l’IA", rulesOnlyLabel: reviewByRules ? "Règles du dossier" : allowRules ? "Sans source personnelle" : undefined }}
-      keyCeiling={{ nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.documentBatch, message: (ceiling) =>
-        `Plafond de ${ceiling} pour tout le lot, facturé sur votre compte OpenAI.` }}
+      keyCeiling={{ nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.documentBatch, message: batchCeiling }}
     />}
     {driveOnly && <p className="text-sm">MergeOne relira les fichiers actuels dans Drive et conservera les classements manuels.
       {" "}Les copies de métré et les lignes de chiffrage déjà importées resteront inchangées.</p>}
@@ -81,9 +89,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       : <p className="text-sm text-muted-foreground">
       {data.decisionsSelected ? "Le classement des pièces utilise l’API Decisions du serveur. " : personalAi ? "Le classement des pièces utilise ces réglages. " : "Le classement s’appuie sur les règles du dossier. "}
       {!driveOnly && (personalAi ? "La préparation du brief par ce lot utilise ces réglages. " : "La préparation du brief se fait sans source personnelle. ")}
-      {personalAi && (hasQualifiedTranscription
-        ? "Les images et les PDF scannés sont transcrits avec cette source, sur GPT‑6.1 Terra avec un effort élevé."
-        : "La transcription des images et des PDF scannés nécessite GPT‑6.1 Terra avec un effort élevé sur cette source.")}
+      {personalAi && transcriptionNotice}
     </p>}
     <Button type="button" disabled={disabled || !choice} onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
   </div>;

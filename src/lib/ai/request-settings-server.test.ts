@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AiAnalysisPreferences, ApiKeyAccessState } from "@/lib/ai/access/contracts";
+import { offeredOpenAiModels } from "@/lib/ai/access/openai-pricing";
 import { readCachedLocalChatGptModelOptions, readLocalChatGptModelOptions } from "@/lib/ai/chatgpt-local-inference";
 import type { ChatGptAvailableModel } from "@/lib/ai/chatgpt-model-preferences";
 import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
@@ -86,6 +87,30 @@ describe("AI request resolver", () => {
       ok: true, source: "personal_api_key", preferences: { model: OTHER.id, reasoningEffort: "low" },
       connection: { id: "connexion-fictive", version: 7 },
     });
+  });
+
+  it.each([
+    { tested: null, saved: null, model: "gpt-6.3-astra", effort: "high" },
+    { tested: "gpt-6.2-sol", saved: null, model: "gpt-6.2-sol", effort: "medium" },
+    { tested: null, saved: "gpt-6.1-terra", model: "gpt-6.1-terra", effort: "medium" },
+  ])("offers and dispatches $model with a saved choice of $saved and key test of $tested", async ({ tested, saved, model, effort }) => {
+    const state = savedKey({ billingSource: "chatgpt_plan", apiModel: saved });
+    if (state.status !== "saved") throw new Error("Missing test key");
+    state.connection.offeredModels = offeredOpenAiModels(tested ? null : new Set(["gpt-6.1-terra", "gpt-6.3-astra"]));
+    if (tested) {
+      state.connection.verification = "model_tested";
+      state.connection.lastTest = { model: tested, at: "2026-12-14" };
+    }
+    access.state.mockResolvedValue(state);
+    const { defaultSource, options } = await readAiRequestOptions(OWNER, POLICY);
+    const preferences = { model, reasoningEffort: effort };
+    expect(defaultSource).toBe("chatgpt_plan");
+    expect(options.personal_api_key).toMatchObject({ ok: true, preferences });
+    expect(await resolveAiRequest(OWNER, POLICY, { source: "personal_api_key" })).toMatchObject({ ok: true, preferences });
+    if (!tested && !saved) {
+      expect(await resolveAiRequest(OWNER, POLICY, { source: "personal_api_key", model, effort: "none" }))
+        .toMatchObject({ ok: false, reason: "effort_unavailable" });
+    }
   });
 
   it.each(["notice", "exception"] as const)("leaves the payer unset when reading the profile produces a %s", async (failure) => {

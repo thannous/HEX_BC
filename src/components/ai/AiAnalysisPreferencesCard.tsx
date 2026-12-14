@@ -13,7 +13,7 @@ import { FieldLabel } from "@/components/ui/field";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
-  AI_ANALYSIS_USAGES, DEFAULT_AI_ANALYSIS_PREFERENCES,
+  AI_ANALYSIS_USAGES, DEFAULT_AI_ANALYSIS_PREFERENCES, initialApiAnalysisModel,
   type AiAnalysisPreferences, type AiAnalysisUsage, type AiBillingSource, type ApiKeyAccessState,
 } from "@/lib/ai/access/contracts";
 import { chatGptDefaultPreferences, DEFAULT_CHATGPT_MODEL, RETIRED_OPENAI_MODEL, type ChatGptAvailableModel, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
@@ -40,11 +40,8 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
   const source = settings.billingSource;
   const keyConnection = keyState?.status === "saved" ? keyState.connection : null;
   const keyModels = keyConnection?.offeredModels ?? [];
-  // A key without listing permission offers the whole priced catalogue as unverified. Only the
-  // model that actually passed its test is known to work. A saved choice always comes first.
-  const initialId = keyConnection?.verification === "model_tested" ? keyConnection.lastTest?.model : DEFAULT_CHATGPT_MODEL;
-  const initialKey = keyModels.find((model) => model.id === initialId);
-  const keyDefault = keyModels.find((model) => model.id === settings.apiModel) ?? (settings.apiModel === null ? initialKey ?? keyModels[0] : undefined);
+  const initialKey = keyConnection ? initialApiAnalysisModel(keyConnection) : undefined;
+  const keyDefault = settings.apiModel === null ? initialKey : keyModels.find(model => model.id === settings.apiModel);
   const apiPreferences = keyDefault ? {
     model: keyDefault.id,
     reasoningEffort: settings.apiReasoningEffort === undefined ? keyDefault.defaultReasoningEffort : settings.apiReasoningEffort,
@@ -76,7 +73,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
   }
 
   function changeSource(next: AiBillingSource) {
-    const proposedModel = keyDefault ?? initialKey ?? keyModels[0];
+    const proposedModel = keyDefault ?? initialKey;
     const nextSettings = next === "personal_api_key" && proposedModel ? {
       ...settings, billingSource: next, apiModel: proposedModel.id,
       apiReasoningEffort: settings.apiModel === proposedModel.id ? settings.apiReasoningEffort : proposedModel.defaultReasoningEffort,

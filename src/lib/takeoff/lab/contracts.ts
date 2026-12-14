@@ -293,7 +293,7 @@ export type LabState = {
   decisions: { available: boolean; message: string; model: string; budget: LabDecisionsBudget };
   chatgpt: { connected: boolean; model: string | null; reasoning_effort: ChatGptReasoningEffort | null; message: string | null };
   /** The member's OpenAI key on this Mac: never the key, only whether it is there and its masked suffix. */
-  analysis_defaults?: { source: AiBillingSource; chatgpt: ChatGptPreferences | null; apiKey: ChatGptPreferences | null };
+  analysis_defaults?: { source: AiBillingSource | null; chatgpt: ChatGptPreferences | null; apiKey: ChatGptPreferences | null };
   api_key: { status: "saved" | "empty" | "unavailable"; provider: AiApiProvider; suffix: string | null; place_label: string | null;
     message: string | null; ceiling_nano_usd: number;
     /** The saved key's opaque identity, sent back with a launch: a key replaced, or another member's, is refused. */

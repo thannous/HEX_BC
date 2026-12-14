@@ -32,15 +32,16 @@ const id = "56f99d58-60b0-45f0-a9a4-d6303b834855";
 const key = { id: "fictional-key-grant", version: 4 };
 const scope = { projectId: id, payerId: owner.userId, tenantId: owner.tenantId };
 const preferences = { model: "gpt-6.2-sol", reasoningEffort: "medium" } as const;
+const transcription = { model: "gpt-6.3-astra", reasoningEffort: "high" } as const;
 const batch: IntakeAiBatch = {
   id, launch_id: id, project_id: id, tenant_id: owner.tenantId, payer_id: owner.userId,
-  selection: { source: "personal_api_key", connection: key, preferences },
+  selection: { source: "personal_api_key", connection: key, preferences, transcription },
   remaining_nano_usd: 2_000_000_000, ceiling_nano_usd: 2_000_000_000,
   budget_stop_message: null, finished_at: null,
 };
 const options = { schema: z.object({ answer: z.string() }), prompt: "Pièce fictive", beforeSend: vi.fn() };
 const originalPlan = { profileId: "original-plan", authorizationId: "original-grant" };
-const planBatch: IntakeAiBatch = { ...batch, selection: { source: "chatgpt_plan", preferences, connection: originalPlan } };
+const planBatch: IntakeAiBatch = { ...batch, selection: { source: "chatgpt_plan", preferences, transcription, connection: originalPlan } };
 const renewedPlan = { ...originalPlan, authorizationId: "new-grant" };
 const offeredModel = { id: preferences.model, reasoningEfforts: ["medium", "high"] };
 
@@ -54,6 +55,28 @@ describe("recorded intake requests", () => {
     expect(resolveRequest).toHaveBeenCalledExactlyOnceWith(owner, { allowedSources: ["chatgpt_plan", "personal_api_key"] }, choice);
     resolveRequest.mockResolvedValue({ ok: false, message: "Clé remplacée." });
     await expect(resolveIntakeAiSelection(owner, choice)).rejects.toThrow("Clé remplacée.");
+  });
+
+  it.each([
+    ["legacy", undefined, "gpt-6.1-terra"],
+    ["new", transcription, "gpt-6.3-astra"],
+  ] as const)("resumes a %s batch on its authorized transcription model for either payer", async (_kind, stored, model) => {
+    const resume = async (original: IntakeAiBatch) => {
+      const data = { ...original, selection: { ...original.selection, transcription: stored } };
+      const service = { rpc: vi.fn().mockResolvedValue({ data }) } as never;
+      return createIntakeAiRunner(service, (await readIntakeAiBatch(service, id, scope))!, "new-lease");
+    };
+    selectedPlan.mockResolvedValue(renewedPlan);
+    planCatalogue.mockResolvedValue({ models: [offeredModel] });
+    plan.mockResolvedValue({ data: { answer: "Fictif" }, model, reasoningEffort: "high" });
+    await (await resume(planBatch)).run("transcription", options);
+    expect(plan).toHaveBeenCalledWith(expect.anything(), expect.anything(), undefined,
+      { model, reasoningEffort: "high" }, { allowUnselectedModel: true });
+
+    prepare.mockRejectedValue(new ApiKeyError("AI_KEY_MODEL_NOT_OFFERED"));
+    await expect((await resume(batch)).run("transcription", options)).rejects.toMatchObject({ code: "AI_KEY_MODEL_NOT_OFFERED" });
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(owner, expect.objectContaining({ model, reasoningEffort: "high" }));
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it("reuses the stored source and one durable balance across documents, OCR, brief and a new worker", async () => {
@@ -93,12 +116,15 @@ describe("recorded intake requests", () => {
     await expect(resumed.run("classification", options)).rejects.toThrow("Lot interrompu.");
     expect(prepare.mock.calls.map(([, input]) => [input.model, input.reasoningEffort, input.allotmentNanoUsd])).toEqual([
       ["gpt-6.2-sol", "medium", 2_000_000_000], ["gpt-6.2-sol", "medium", 1_500_000_000],
-      ["gpt-6.1-terra", "high", 1_000_000_000], ["gpt-6.2-sol", "medium", 500_000_000],
+      ["gpt-6.3-astra", "high", 1_000_000_000], ["gpt-6.2-sol", "medium", 500_000_000],
     ]);
     expect(prepare).toHaveBeenNthCalledWith(1, owner, expect.objectContaining({
       expectedConnectionId: key.id, expectedVersion: key.version, prompt: expect.stringContaining("Extrait fictif"), files: [],
     }));
     expect(execute).toHaveBeenCalledTimes(3);
+    expect(rpc).toHaveBeenCalledWith("reserve_affaire_intake_ai_call", expect.objectContaining({
+      p_stage: "transcription", p_model: "gpt-6.3-astra", p_effort: "high", p_lease_token: "second", p_bound: 700_000_000,
+    }));
     expect(rpc).toHaveBeenCalledWith("reserve_affaire_intake_ai_call", expect.objectContaining({ p_stage: "brief", p_bound: null, p_lease_token: "second" }));
     expect(resolveRequest).not.toHaveBeenCalled();
     expect(plan).not.toHaveBeenCalled();
@@ -144,7 +170,7 @@ describe("recorded intake requests", () => {
       sent();
       firstSent.resolve();
       await firstAnswer.promise;
-      return { data: { answer: "Fictif" }, model: "gpt-6.1-terra", costNanoUsd: cost, schemaError: null };
+      return { data: { answer: "Fictif" }, model: "gpt-6.3-astra", costNanoUsd: cost, schemaError: null };
     });
     const service = { rpc } as never;
     const first = createIntakeAiRunner(service, batch, null).run("transcription", options);

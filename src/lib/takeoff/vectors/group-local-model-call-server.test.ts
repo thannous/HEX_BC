@@ -31,7 +31,7 @@ import { localGroupsCall, LocalGroupsRequestError, LocalGroupsStop } from "@/lib
 const OWNER = { userId: "user-fixture", tenantId: "tenant-fixture" };
 const CREDENTIAL = { accessToken: "fixture-token", model: "fixture-profile-model", reasoningEffort: null, profileId: "profile-fixture" };
 const PINNED = { profileId: "profile-fixture", model: "fixture-profile-model", reasoningEffort: null };
-const OVERRIDE = Object.freeze({ model: "gpt-6.1-sol", reasoningEffort: "low" as const });
+const OVERRIDE = Object.freeze({ model: "gpt-6.3-astra", reasoningEffort: "low" as const });
 const REQUEST = { prompt: "Classe les groupes fictifs.", images: [{ mimeType: "image/jpeg" as const, data: "AAAA", width: 1, height: 1, bytes: 3 }] };
 const answered = (data: unknown, extra: Record<string, unknown> = {}) => ({ data, tokenCount: 1200, rawText: JSON.stringify(data), schemaError: null, ...extra });
 
@@ -136,9 +136,9 @@ describe("the local plan's request (localGroupsCall, TI-704 option B)", () => {
     expect(refused).toMatchObject({ code: "AI_PROVIDER", retryable: false, details: { reason: "CHATGPT_ACCESS_REVOKED" } });
   });
 
-  it("sends the measured model with the job's pinned profile, and reads a malformed answer group by group with its tokens", async () => {
+  it("sends the configured model with the job's pinned profile, and reads a malformed answer group by group with its tokens", async () => {
     const call = await localGroupsCall(OWNER, PINNED);
-    expect(assertLocalChatGptOverride).toHaveBeenCalledWith(OWNER, CREDENTIAL, { model: "gpt-6.1-sol", reasoningEffort: "low" });
+    expect(assertLocalChatGptOverride).toHaveBeenCalledWith(OWNER, CREDENTIAL, { model: "gpt-6.3-astra", reasoningEffort: "low" });
     expect(await call(REQUEST)).toEqual({ data: { groupes: [{ groupe: "groupe_1", classe: "EU", probabilite: 0.9 }] }, totalTokens: 1200 });
     expect(callLocalChatGptStructured).toHaveBeenCalledWith(OWNER, expect.objectContaining({ prompt: REQUEST.prompt, timeoutMs: 180_000,
       files: [{ mimeType: "image/jpeg", data: "AAAA" }], context: { promptVersion: GROUP_LOCAL_MODEL_PROMPT_VERSION } }), PINNED, OVERRIDE,

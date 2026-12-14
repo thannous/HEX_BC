@@ -82,7 +82,7 @@ describe("local-mode requests (group-local-model.ts, TI-704 option B)", () => {
     const { evidence, of } = fixture();
     const groups = [of(MAGENTA), of(BEIGE)];
     const prompt = localModelPrompt(evidence, groups, 1);
-    expect(GROUP_LOCAL_MODEL).toMatchObject({ model: "gpt-6.1-sol", reasoningEffort: "low", groupsPerRequest: 8 });
+    expect(GROUP_LOCAL_MODEL).toMatchObject({ model: "gpt-6.3-astra", reasoningEffort: "low", groupsPerRequest: 8 });
     expect(prompt.startsWith(`${GROUP_DECISIONS_DEVELOPER}\n\nClasse chacun des groupes de tracés ci-dessous. Les 1 premières images sont les blocs de légende du plan ; `
       + "chaque image suivante est celle d'un groupe, dans l'ordre de la liste")).toBe(true);
     const choices = localModelChoices(evidence);

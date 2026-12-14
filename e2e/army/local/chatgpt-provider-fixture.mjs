@@ -565,20 +565,23 @@ globalThis.fetch = async (input, init) => {
   assert(secondIntakeProfile || bearer === "Bearer army-chatgpt-fixture", "Expected a fictional ChatGPT credential.");
   const profileEvidence = secondIntakeProfile ? { fixtureProfile: "second" } : {};
   // Two efforts let the takeoff lab (TI-661) compare one model at low and high.
-  // The transcription at arrival (INTOCR01) asks for Terra at a high effort: the account lists it only for that journey,
+  // The transcription at arrival (INTOCR01) asks for GPT-6.3 Astra at a high effort: the account lists it only for that journey,
   // so that every other journey keeps one listed model.
   const { transcriptionModel, materialPhotoModels } = JSON.parse(readFileSync(process.env.ARMY_DECISIONS_CONTROL, "utf8"));
   if (url.pathname === "/v1/models") return Response.json({ models: [{ slug: "army-plan-model", display_name: "ARMY plan model", visibility: "list",
     supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }] },
-  ...(transcriptionModel ? [{ slug: "gpt-6.1-terra", display_name: "Terra", visibility: "list", supported_reasoning_levels: [{ effort: "high" }] }] : []),
+  ...(transcriptionModel ? [{ slug: "gpt-6.3-astra", display_name: "GPT-6.3 Astra", visibility: "list", supported_reasoning_levels: [{ effort: "high" }] }] : []),
   ...(materialPhotoModels ? [
     { slug: "gpt-6.2-astra", display_name: "GPT-6.2 Astra", visibility: "list" },
     { slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list", supported_reasoning_levels: ["none", "medium", "high"] },
   ] : [])] });
   assert.equal(url.pathname, "/v1/responses");
-  if (body.model === "gpt-6.1-terra") {
-    assert(transcriptionModel, "Terra is listed for the transcription journey only.");
+  assert.equal(body.store, false); assert.equal(body.stream, true);
+  if (body.model === "gpt-6.3-astra") {
+    assert(transcriptionModel, "GPT-6.3 Astra is listed for the transcription journey only.");
     assert.deepEqual(body.reasoning, { effort: "high" }, "The transcription reads at a high effort.");
+    assert.equal(body.text.format.type, "json_object");
+    assert.equal(body.service_tier, undefined);
     assert(String(body.input.find(entry => entry.role === "developer")?.content).includes('"texte"'), "The transcription answers its own schema.");
     const parts = body.input.flatMap(entry => Array.isArray(entry.content) ? entry.content : []);
     const image = parts.find(part => part.type === "input_image");
@@ -603,7 +606,6 @@ globalThis.fetch = async (input, init) => {
       { type: "response.completed", response: { status: "completed", output: [], usage: { input_tokens: 30, output_tokens: 12, total_tokens: 42 } } },
     ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
   }
-  assert.equal(body.store, false); assert.equal(body.stream, true);
   const schemaText = body.input.find(entry => entry.role === "developer")?.content;
   const materialPhoto = typeof schemaText === "string" && schemaText.includes('"quantite_douteuse"');
   if (!materialPhoto) assert.equal(body.model, "army-plan-model");

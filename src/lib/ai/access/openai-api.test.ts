@@ -173,7 +173,7 @@ describe("streamed assistant requests with a personal key", () => {
     const state = await reloaded.state(OWNER);
     if (state.status !== "saved" || !state.analysisPreferences) throw new Error("Missing preferences");
     expect(state.analysisPreferences).toEqual(settings);
-    const selected = resolveApiAnalysisPreferences(state.analysisPreferences, state.connection.offeredModels);
+    const selected = resolveApiAnalysisPreferences(state.analysisPreferences, state.connection);
     if (!selected) throw new Error("Missing Astra");
     vi.spyOn(openAiApi, "openAiApiKeyAccess").mockReturnValue(reloaded);
     const adapter = createAssistantModel({ owner: OWNER, instructions: "Lire le métré.", tools: [], access: {

@@ -95,18 +95,19 @@ export function LabEssaiScreen() {
   // The models the key listed when it was saved: the lab neither opens the Keychain nor calls OpenAI before a launch.
   const apiModels = state.api_key.models;
   const analysisDefaults = state.analysis_defaults;
+  const defaultKeyModel = analysisDefaults ? analysisDefaults.apiKey?.model ?? "" : apiModels?.[0]?.id ?? "";
 
   const defaultConfig = useCallback((descriptor: LabTaskDescriptor | null): DraftConfig => {
     const providers = descriptor?.providers ?? ["chatgpt"];
-    const preferred = analysisDefaults ? (analysisDefaults.source === "personal_api_key" ? "api_key" : "chatgpt") : null;
+    const preferred = analysisDefaults?.source ? (analysisDefaults.source === "personal_api_key" ? "api_key" : "chatgpt") : null;
     const provider = preferred && providers.includes(preferred) ? preferred
       : providers.find((entry) => entry !== "decisions" || state.decisions.available) ?? providers[0];
-    if (provider === "api_key") return { provider, model: analysisDefaults?.apiKey?.model ?? apiModels[0]?.id ?? "",
+    if (provider === "api_key") return { provider, model: defaultKeyModel,
       reasoningEffort: analysisDefaults?.apiKey?.reasoningEffort ?? null };
     if (provider === "decisions") return { provider, model: state.decisions.model, reasoningEffort: null };
     return { provider, model: analysisDefaults?.chatgpt?.model ?? state.chatgpt.model ?? models?.[0]?.id ?? "",
       reasoningEffort: analysisDefaults?.chatgpt ? analysisDefaults.chatgpt.reasoningEffort : state.chatgpt.reasoning_effort };
-  }, [analysisDefaults, apiModels, models, state.chatgpt.model, state.chatgpt.reasoning_effort, state.decisions.available, state.decisions.model]);
+  }, [analysisDefaults, defaultKeyModel, models, state.chatgpt.model, state.chatgpt.reasoning_effort, state.decisions.available, state.decisions.model]);
 
   useEffect(() => {
     setConfigs((current) => (current.length > 0 ? current : [defaultConfig(task)]));
@@ -147,8 +148,8 @@ export function LabEssaiScreen() {
         if (analysisDefaults?.chatgpt) next.reasoningEffort = analysisDefaults.chatgpt.reasoningEffort;
       }
       if (patch.provider === "api_key" && config.provider !== "api_key") {
-        next.model = analysisDefaults?.apiKey?.model ?? apiModels[0]?.id ?? "";
-        if (analysisDefaults?.apiKey) next.reasoningEffort = analysisDefaults.apiKey.reasoningEffort;
+        next.model = defaultKeyModel;
+        next.reasoningEffort = analysisDefaults?.apiKey?.reasoningEffort ?? null;
       }
       if (patch.model !== undefined || patch.provider !== undefined) {
         const listed = next.provider === "api_key" ? apiModels : models;

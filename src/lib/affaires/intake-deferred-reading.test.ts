@@ -4,6 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { expect, it, vi } from "vitest";
 import { scheduleIntakeTranscriptionAfterRetry, transcribeIntakeDocument } from "./intake-transcription-server";
 import { callLocalChatGptStructured } from "@/lib/ai/chatgpt-local-inference";
+import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { IntakeAiBudgetStopped } from "./intake-ai-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readStoredAiRequestDefaultSource } from "@/lib/ai/request-settings-server";
@@ -70,7 +71,25 @@ it.each([0, 1])("a deferred retry sends exactly %i pages when its caller loses t
   expect(released).toBe(true);
 });
 
-it("keeps an earlier transcription of the same bytes when a retry cannot afford its first page", async () => {
+it.each(["same", "changed"])("handles an unreadable PDF on retry with %s content", async content => {
+  const methods: string[] = [];
+  const service = createClient("http://127.0.0.1:54321", "fictional", { global: { fetch: async (_input, init) => {
+    methods.push(init?.method ?? "GET");
+    return Response.json({ source_sha256: "same", status: "partial", error_code: "AI_QUOTA",
+      pages: [{ page: 1, text: "Lecture fictive déjà conservée", illegible: 0 }] });
+  } } });
+  const renewLease = vi.fn();
+  await expect(transcribeIntakeDocument({
+    supabase: service as ReturnType<typeof createServiceRoleClient>, owner: { userId: "retry-caller", tenantId: "tenant" },
+    document: { id: "piece", tenantId: "tenant", fileName: "scan.pdf" },
+    bytes: new TextEncoder().encode("%PDF-1.7 broken").buffer, mimeType: "application/pdf", sourceSha256: content, renewLease,
+  })).resolves.toEqual({ transcribed: false, reason: "nothing_to_read" });
+  expect(methods).toEqual(content === "same" ? ["GET"] : ["GET", "DELETE"]);
+  expect(renewLease).toHaveBeenCalledTimes(content === "same" ? 0 : 1);
+});
+
+it.each(["AI_KEY_MODEL_NOT_OFFERED", "AI_KEY_OUTPUT_LIMIT", "AI_KEY_CEILING"] as const)(
+  "keeps the existing transcription and receipt if a retry stops on %s", async code => {
   const existing = { source_sha256: "same-scan", status: "partial", error_code: "AI_KEY_CEILING",
     pages: [{ page: 1, text: "Lecture fictive déjà conservée", illegible: 0 }] };
   const requests = vi.fn(async (_input, init?: RequestInit) => {
@@ -78,13 +97,18 @@ it("keeps an earlier transcription of the same bytes when a retry cannot afford 
     return Response.json(existing);
   });
   const service = createClient("http://127.0.0.1:54321", "fictional", { global: { fetch: requests } });
-  const run = vi.fn(async () => { throw new IntakeAiBudgetStopped(); });
-  await expect(transcribeIntakeDocument({
+  const run = vi.fn(async () => {
+    if (code === "AI_KEY_CEILING") throw new IntakeAiBudgetStopped();
+    throw new ApiKeyError(code);
+  });
+  const retry = transcribeIntakeDocument({
     supabase: service as ReturnType<typeof createServiceRoleClient>,
     owner: { userId: "retry-caller", tenantId: "tenant" }, document: { id: "piece", tenantId: "tenant", fileName: "scan.png" },
     bytes: new Uint8Array([0, 1]).buffer, mimeType: "image/png", sourceSha256: "same-scan",
     ai: { source: "personal_api_key", run }, renewLease: vi.fn(),
-  })).rejects.toBeInstanceOf(IntakeAiBudgetStopped);
+  });
+  if (code === "AI_KEY_CEILING") await expect(retry).rejects.toBeInstanceOf(IntakeAiBudgetStopped);
+  else await expect(retry).resolves.toEqual({ transcribed: false, reason: "more_complete_reading" });
   expect(run).toHaveBeenCalledOnce();
   expect(requests).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { chatGptPreferencesSchema, chatGptReasoningEffortSchema, type ChatGptPreferences, type ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
+import { chatGptPreferencesSchema, chatGptReasoningEffortSchema, DEFAULT_CHATGPT_MODEL, type ChatGptPreferences, type ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 
 // « Accès IA » (lot 1): three separate questions, never one field.
 // - Who pays: the billing source. The ChatGPT subscription, or a member's own API key.
@@ -90,18 +90,26 @@ export type ApiKeyOfferedModel = {
   verified: boolean;
 };
 
+/** A key that cannot list models only attests the model that passed its test. */
+export function initialApiAnalysisModel(connection: ApiKeyConnectionView) {
+  const { offeredModels, verification, lastTest } = connection;
+  if (verification === "model_tested") return offeredModels.find(model => model.id === lastTest?.model);
+  return offeredModels.find(model => model.id === DEFAULT_CHATGPT_MODEL) ?? offeredModels[0];
+}
+
 /** A saved key’s model and effort for an analysis, with the use-specific choice applied first. */
 export function resolveApiAnalysisPreferences(
   settings: AiAnalysisPreferences,
-  models: readonly ApiKeyOfferedModel[],
+  connection: ApiKeyConnectionView,
   usage?: AiAnalysisUsage,
 ): ChatGptPreferences | null {
+  const models = connection.offeredModels;
   const override = usage && settings.overrides?.[usage]?.personal_api_key;
   const available = override && models.find((model) => model.id === override.model);
   if (override && available && (override.reasoningEffort === null || available.reasoningEfforts.includes(override.reasoningEffort))) {
     return override;
   }
-  const model = models.find((entry) => entry.id === settings.apiModel) ?? (settings.apiModel === null ? models[0] : undefined);
+  const model = settings.apiModel === null ? initialApiAnalysisModel(connection) : models.find(entry => entry.id === settings.apiModel);
   if (!model) return null;
   const effort = settings.apiReasoningEffort;
   return { model: model.id, reasoningEffort: effort === null || (effort !== undefined && model.reasoningEfforts.includes(effort))

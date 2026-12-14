@@ -2,7 +2,7 @@ import "server-only";
 
 import { headers } from "next/headers";
 
-import { resolveApiAnalysisPreferences } from "@/lib/ai/access/contracts";
+import { DEFAULT_AI_ANALYSIS_PREFERENCES, resolveApiAnalysisPreferences } from "@/lib/ai/access/contracts";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { LAB_API_KEY_CEILING_NANO_USD } from "@/lib/ai/access/openai-pricing";
 import { assertLocalChatGptHost, getLocalChatGptCredential, getLocalChatGptState } from "@/lib/ai/chatgpt-local-auth";
@@ -112,11 +112,11 @@ export async function readLabState(access: LabAccess): Promise<LabState> {
   const apiKey = await openAiApiKeyAccess().state(access.owner).catch((error: unknown) => ({
     status: "unavailable" as const, message: error instanceof Error ? error.message : null }));
   const analysisSettings = "analysisPreferences" in apiKey ? apiKey.analysisPreferences : undefined;
-  const analysisDefaults = analysisSettings ? {
-    source: analysisSettings.billingSource,
-    chatgpt: analysisSettings.overrides?.takeoff_lab?.chatgpt_plan
+  const analysisDefaults = analysisSettings || apiKey.status === "saved" ? {
+    source: analysisSettings?.billingSource ?? null,
+    chatgpt: analysisSettings?.overrides?.takeoff_lab?.chatgpt_plan
       ?? (chatgpt?.model ? { model: chatgpt.model, reasoningEffort: chatgpt.reasoningEffort } : null),
-    apiKey: apiKey.status === "saved" ? resolveApiAnalysisPreferences(analysisSettings, apiKey.connection.offeredModels, "takeoff_lab") : null,
+    apiKey: apiKey.status === "saved" ? resolveApiAnalysisPreferences(analysisSettings ?? DEFAULT_AI_ANALYSIS_PREFERENCES, apiKey.connection, "takeoff_lab") : null,
   } : undefined;
   const decisionsMessage = cap === null ? "TAKEOFF_LAB_DECISIONS_MAX_TOKENS doit être un entier positif : Decisions désactivé." : capability.message;
   return {

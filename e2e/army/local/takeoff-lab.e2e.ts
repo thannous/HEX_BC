@@ -555,7 +555,10 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(config.getByLabel("Fournisseur")).toHaveValue("chatgpt");
     expect((await readTransport()).slice(beforeLab)).toEqual([]);
     await config.getByLabel("Fournisseur").selectOption({ value: "api_key" });
-    await expect(config.getByLabel("Modèle")).toHaveValue("gpt-6.1-terra");
+    await expect(config.getByLabel("Modèle")).toHaveValue("gpt-6.3-astra");
+    await expect(config.getByLabel("Effort")).toHaveValue("high");
+    // Keep the historical Terra billing and redaction checks on an explicit selection.
+    await config.getByLabel("Modèle").selectOption({ value: "gpt-6.1-terra" });
     await config.getByLabel("Effort").selectOption({ value: "medium" });
     await expect(screen.getByRole("status", "Plafond de la clé API")).toHaveText("Clé API OpenAI · facturé sur votre compte · plafond 1,00 $ US. "
       + "OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond.");

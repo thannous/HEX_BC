@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { DEFAULT_CHATGPT_MODEL } from "@/lib/ai/chatgpt-model-preferences";
 import { NETWORKS, PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { GROUP_DECISIONS_DEVELOPER } from "@/lib/takeoff/vectors/group-decisions";
 import { groupJson, OTHER_ANSWERS, type CandidateEvidence, type PageEvidence } from "@/lib/takeoff/vectors/group-evidence";
@@ -26,7 +27,7 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // the product's bench on 13/11 (the plan's answers vary a little).
 
 export const GROUP_LOCAL_MODEL_PROMPT_VERSION = "takeoff-vector-groups-v2-local";
-export const GROUP_LOCAL_MODEL = { model: "gpt-6.1-sol", reasoningEffort: "low" as const, groupsPerRequest: 8, timeoutMs: 180_000 } as const;
+export const GROUP_LOCAL_MODEL = { model: DEFAULT_CHATGPT_MODEL, reasoningEffort: "low", groupsPerRequest: 8, timeoutMs: 180_000 } as const;
 /**
  * Requests of the local plan per document and run (the worker, and the bench alike): 320 groups, ten of the heaviest
  * pages measured (26 candidates, 4 requests); per page, 25 (200 groups, as Decisions' 10 calls of 20), which bounds the

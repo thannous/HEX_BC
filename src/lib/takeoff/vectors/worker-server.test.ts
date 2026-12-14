@@ -669,7 +669,7 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
     });
     vi.mocked(assertLocalChatGptOverride).mockImplementation(async () => {
       steps.push("listing");
-      return Object.freeze({ model: "gpt-6.1-sol", reasoningEffort: "low" as const });
+      return Object.freeze({ model: "gpt-6.3-astra", reasoningEffort: "low" as const });
     });
     vi.mocked(callLocalChatGptStructured).mockImplementation(async (_owner, options) => {
       steps.push("request");
@@ -703,7 +703,7 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
     vi.stubEnv("NODE_ENV", "development");
     const selection = { profileId: "profile-fixture", model: "fixture-profile-model", reasoningEffort: null };
     vi.mocked(getLocalChatGptCredential).mockResolvedValue({ accessToken: "fixture-token", ...selection } as never);
-    vi.mocked(assertLocalChatGptOverride).mockResolvedValue(Object.freeze({ model: "gpt-6.1-sol", reasoningEffort: "low" as const }));
+    vi.mocked(assertLocalChatGptOverride).mockResolvedValue(Object.freeze({ model: "gpt-6.3-astra", reasoningEffort: "low" as const }));
     const unrecorded = new TakeoffError({ code: TakeoffErrorCode.TAKEOFF_USAGE_UNRECORDED, retryable: false,
       message: "La consommation d’un appel n’a pas pu être enregistrée." });
     vi.mocked(callLocalChatGptStructured).mockRejectedValue(unrecorded);

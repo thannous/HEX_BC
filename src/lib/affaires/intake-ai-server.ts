@@ -24,10 +24,15 @@ import { AffaireIntakeLeaseUnavailableError } from "@/lib/workflows/affaire-inta
 
 const policy = { allowedSources: ["chatgpt_plan", "personal_api_key"] } as const;
 const connectionSchema = z.object({ profileId: z.string().min(1), authorizationId: z.string().min(1) });
+// Queued batches created before transcription settings were recorded authorized Terra only.
+const legacyTranscription = { model: "gpt-6.1-terra", reasoningEffort: "high" } as const;
+const transcriptionSchema = z.object({
+  model: z.literal(INTAKE_TRANSCRIPTION_MODEL), reasoningEffort: z.literal(INTAKE_TRANSCRIPTION_REASONING_EFFORT),
+}).optional();
 const selectionSchema = z.discriminatedUnion("source", [
   z.object({ source: z.literal("rules_only") }),
-  z.object({ source: z.literal("chatgpt_plan"), preferences: chatGptPreferencesSchema, connection: connectionSchema }),
-  z.object({ source: z.literal("personal_api_key"), preferences: chatGptPreferencesSchema,
+  z.object({ source: z.literal("chatgpt_plan"), preferences: chatGptPreferencesSchema, transcription: transcriptionSchema, connection: connectionSchema }),
+  z.object({ source: z.literal("personal_api_key"), preferences: chatGptPreferencesSchema, transcription: transcriptionSchema,
     connection: z.object({ id: z.string().min(1), version: z.number().int().positive() }) }),
 ]);
 const batchSchema = z.object({
@@ -87,7 +92,8 @@ export async function resolveIntakeAiSelection(owner: ChatGptOwner, choice: Inta
     choice.source === "personal_api_key" ? choice : settings);
   if (!resolved.ok) throw badRequest(resolved.message);
   const connection = resolved.source === "personal_api_key" ? resolved.connection : planConnection;
-  return selectionSchema.parse({ source: resolved.source, preferences: resolved.preferences, connection });
+  return selectionSchema.parse({ source: resolved.source, preferences: resolved.preferences, connection,
+    transcription: { model: INTAKE_TRANSCRIPTION_MODEL, reasoningEffort: INTAKE_TRANSCRIPTION_REASONING_EFFORT } });
 }
 
 export type IntakeAiBatchScope = { tenantId: string; projectId: string; payerId: string };
@@ -158,7 +164,7 @@ export function createIntakeAiRunner(service: Service, batch: IntakeAiBatch, lea
     async run<T>(stage: Stage, options: StructuredCallOptions<T>): Promise<{ data: T; receipt: IntakePersonalAiReceipt }> {
       if (selection.source === "rules_only") throw new Error("Ce lot utilise le classement sans source personnelle.");
       const preferences: ChatGptPreferences = stage === "transcription"
-        ? { model: INTAKE_TRANSCRIPTION_MODEL, reasoningEffort: INTAKE_TRANSCRIPTION_REASONING_EFFORT }
+        ? selection.transcription ?? legacyTranscription
         : selection.preferences;
       const { model, reasoningEffort } = preferences;
       if (selection.source === "chatgpt_plan") {
