@@ -12,7 +12,10 @@ import type { Database } from "@/types/database";
 import type { EstimateV3LineRecord } from "./v3-persistence";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import { conflict } from "@/lib/http/api-response";
-import { assertEstimateVersionUnchanged, readAllEstimateItems, readLoadedEstimateOutline, readEstimateGatingItems, readUnchangedEstimateVersion } from "./read-all-items-server";
+import {
+  assertEstimateVersionUnchanged, loadedEstimateItemsReceipt, readAllEstimateItems,
+  readLoadedEstimateOutline, readEstimateGatingItems, readUnchangedEstimateVersion,
+} from "./read-all-items-server";
 
 function fixture(options: {
   size?: number;
@@ -69,17 +72,20 @@ describe("request-local estimate outline", () => {
     id: "version", tenant_id: "tenant", project_id: "project", status: "draft" as const,
     updated_at: "2026-10-20T00:00:00Z", content_revision: 1,
   };
-  const check = { before, after: Promise.resolve({ version: before }) };
+  const verify = (scope: Parameters<typeof loadedEstimateItemsReceipt>[0]) => ({
+    before, after: Promise.resolve({ version: before, receipt: loadedEstimateItemsReceipt(scope) }),
+  });
 
   it("never starts or joins a load and never crosses a request, client, scope, revision or invalidation", async () => {
     const { input, requests } = fixture({ size: 2 });
     const scope = { ...input, projectId: before.project_id };
-    const outline = () => readLoadedEstimateOutline(scope, check);
     await runInRequestScope(async () => {
-      expect(await outline()).toBeNull();
+      expect(await readLoadedEstimateOutline(scope, verify(scope))).toBeNull();
       const pending = readAllEstimateItems({ ...input, revision: before });
-      expect(await outline()).toBeNull();
+      expect(await readLoadedEstimateOutline(scope, verify(scope))).toBeNull();
       await pending;
+      const check = verify(scope);
+      const outline = () => readLoadedEstimateOutline(scope, check);
       const rows = await outline();
       expect(rows?.map(row => row.id)).toEqual(["00000", "00001"]);
       expect(Object.keys(rows![0]).sort()).toEqual(["id", "item_type", "parent_id", "position", "source_provider", "title"]);
@@ -91,7 +97,7 @@ describe("request-local estimate outline", () => {
       }
       for (const mismatch of [{ id: "other" }, { tenant_id: "other" }, { project_id: "other" },
         { status: "accepted" as const }, { updated_at: "later" }, { content_revision: 2 }]) {
-        const after = Promise.resolve({ version: { ...before, ...mismatch } });
+        const after = Promise.resolve({ version: { ...before, ...mismatch }, receipt: loadedEstimateItemsReceipt(input) });
         expect(await readLoadedEstimateOutline(scope, { before, after })).toBeNull();
       }
       expect(await readLoadedEstimateOutline(scope, { before, after: Promise.resolve(null) })).toBeNull();
@@ -102,13 +108,31 @@ describe("request-local estimate outline", () => {
     });
   });
 
+  it.each([false, true])("rejects a read completed or replaced while the version check is in flight (replacement %s)", async replace => {
+    await runInRequestScope(async () => {
+      const { input, requests } = fixture({ size: 2 });
+      const scope = { ...input, projectId: before.project_id };
+      if (replace) await readAllEstimateItems({ ...input, revision: before });
+      const receipt = loadedEstimateItemsReceipt(input);
+      const { promise, resolve } = Promise.withResolvers<{ version: typeof before; receipt: symbol | null }>();
+      const outline = readLoadedEstimateOutline(scope, { before, after: promise });
+      if (replace) await readAllEstimateItems({ ...input, revision: { ...before, content_revision: 2 } });
+      await readAllEstimateItems({ ...input, revision: before });
+      resolve({ version: before, receipt });
+      expect(await outline).toBeNull();
+      expect(await readLoadedEstimateOutline(scope, verify(scope))).toHaveLength(2);
+      expect(requests).toHaveLength(replace ? 3 : 1);
+    });
+  });
+
   it("discards failed and superseded reads", async () => {
     await runInRequestScope(async () => {
       const { input } = fixture({ size: 1, changedAt: 0 });
       await expect(readAllEstimateItems({ ...input, revision: before })).rejects.toThrow();
-      expect(await readLoadedEstimateOutline({ ...input, projectId: "project" }, check)).toBeNull();
+      expect(await readLoadedEstimateOutline({ ...input, projectId: "project" }, verify(input))).toBeNull();
       const fresh = fixture({ size: 0 }).input;
       await readAllEstimateItems({ ...fresh, revision: before });
+      const check = verify(fresh);
       expect(await readLoadedEstimateOutline({ ...fresh, projectId: "project" }, check)).toEqual([]);
       await readAllEstimateItems({ ...fresh, revision: { ...before, content_revision: 2 } });
       expect(await readLoadedEstimateOutline({ ...fresh, projectId: "project" }, check)).toBeNull();

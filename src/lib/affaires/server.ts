@@ -1,4 +1,4 @@
-import { readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
+import { loadedEstimateItemsReceipt, readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
 import { readTender, type ProjectType } from "@/lib/affaires/tender-details";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { formatCurrency, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -2208,11 +2208,14 @@ export async function fetchAffaireHubCurrentVersion(
 export async function fetchAffaireHubCurrentVersionAfterApproval(
   projectId: string,
   expectedVersionId: string | null,
-): Promise<{ version: AffaireHubVersionRow; summary: AffaireHubVersionSummary } | null> {
+): Promise<{ version: AffaireHubVersionRow; receipt: symbol | null; summary: AffaireHubVersionSummary } | null> {
   const context = await getAuthenticatedContext();
   const project = await fetchAffaireHubProjectOrThrow(context, projectId);
   // Approval projection can write the version inside this request. Read outside
   // React cache; the explicit signal also opts out of Next fetch deduplication.
+  const receipt = expectedVersionId ? loadedEstimateItemsReceipt({
+    supabase: context.supabase, tenantId: context.tenantId, versionId: expectedVersionId,
+  }) : null;
   const result = await queryAffaireHubCurrentVersion(context, project.id)
     .abortSignal(new AbortController().signal)
     .maybeSingle();
@@ -2224,6 +2227,7 @@ export async function fetchAffaireHubCurrentVersionAfterApproval(
   }
   return result.data ? {
     version: result.data,
+    receipt,
     summary: await toAffaireHubVersionSummaryWithLiveMargin(context, project, result.data),
   } : null;
 }

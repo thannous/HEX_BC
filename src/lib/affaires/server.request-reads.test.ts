@@ -153,6 +153,26 @@ describe("affaire hub reads asked once", () => {
     });
   });
 
+  it("falls back when the last page arrives after the independent version check began", async () => {
+    const current = version(AFFAIRE, 2);
+    const { requests } = affaireApi({ versions: [current] });
+    await runInRequestScope(async () => {
+      const { supabase, tenantId } = await getAuthenticatedContext();
+      const before = await fetchAffaireHubCurrentVersion(AFFAIRE);
+      const { promise: after, resolve } = Promise.withResolvers<Awaited<ReturnType<typeof fetchAffaireHubCurrentVersionAfterApproval>>>();
+      const both = Promise.all([
+        fetchAffaireHubCoreData(AFFAIRE, after),
+        fetchAffaireRegisterScopeOptions({ projectId: AFFAIRE, versionId: current.id, check: { before, after } }),
+      ]);
+      const checked = await fetchAffaireHubCurrentVersionAfterApproval(AFFAIRE, current.id);
+      await readAllEstimateItems({ supabase, tenantId, versionId: current.id, revision: current });
+      resolve(checked);
+      const [{ summary }, options] = await both;
+      expect([summary.lineCount, options.lines.length]).toEqual([2, 2]);
+      expect(requests.filter(r => r.table === "rpc/read_estimate_version_items")).toHaveLength(3);
+    });
+  });
+
   it("rejects a replaced current version even when the previous items are available", async () => {
     const current = version(AFFAIRE, 2);
     affaireApi({ versions: [current] });
