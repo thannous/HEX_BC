@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { toErrorResponse } from "@/lib/http/api-response";
@@ -66,6 +67,36 @@ describe("symbol thread", () => {
     }
     expect(compared).toBeGreaterThanOrEqual(sheets.length);
   }, 120_000);
+
+  it("finds the same marks on successive sheets of one PDF, including a rotated sheet", async () => {
+    const pdf = await PDFDocument.create({ updateMetadata: false });
+    const first = sheets.find(sheet => sheet.support === "vector" && sheet.page === 1)!;
+    const rotated = sheets.find(sheet => sheet.support === "vector" && sheet.rotation === 90)!;
+    for (const sheet of [first, rotated, first]) {
+      const source = await PDFDocument.load(sheet.bytes);
+      const [copy] = await pdf.copyPages(source, [sheet.page - 1]);
+      pdf.addPage(copy);
+    }
+    const bytes = sharedBytes(await pdf.save());
+    const frames = await countMarkPageFrames(bytes, [1, 2, 3]);
+    const box = normalised(first, first.examples[0].box);
+    const stop = performance.now() + LONG;
+    const isolated = await makeSymbolReader({ bytes, ...frames[0] }, box, stop);
+    const shared = await openSymbolReader(thread, { bytes, key: "plan", ...frames[0], multiplePages: true }, box, stop);
+    try {
+      expect(isolated).not.toBeNull();
+      expect(shared).not.toBeNull();
+      expect(frames.map(f => f.geometry.rotation)).toEqual([0, 90, 0]);
+      for (const frame of frames) {
+        const target = { bytes, ...frame, answerId: "a", itemId: "i", fileId: "f", revision: "r" };
+        const expected = await isolated!(target, []);
+        if (frame.page !== 2) expect(expected.marks.length).toBeGreaterThan(0);
+        expect(await shared!.search({ ...target, key: "plan" }, [])).toEqual(expected);
+      }
+    } finally {
+      await shared?.close();
+    }
+  }, 60_000);
 
   it("answers « Symboles identiques » as the server's process did, asking it for the bytes once", async () => {
     const sheet = sheets[0];

@@ -82,10 +82,10 @@ export type SymbolPageLimits = { paths: number; points: number; timeoutMs: numbe
  * page is drawn rather than scanned: a drawing past the limits (too dense for the vector matcher) is drawn too.
  */
 export async function vectorPageRead(source: Source, deadline: number, limits: SymbolPageLimits = SYMBOL_PAGE_LIMITS,
-  signal?: AbortSignal) {
+  signal?: AbortSignal, extract = extractVectorPage) {
   if (performance.now() >= deadline || signal?.aborted) return { page: null, drawn: false };
   try {
-    const page = await extractVectorPage(source.bytes, source.page, {
+    const page = await extract(source.bytes, source.page, {
       includeFilledSymbols: true, timeoutMs: deadlineIn(deadline, limits.timeoutMs), signal,
     });
     if (Math.abs(page.width - source.geometry.width) > 0.02 || Math.abs(page.height - source.geometry.height) > 0.02) {
@@ -148,13 +148,18 @@ export async function rasterPage(source: Source, deadline: number, options: { ed
  * The search across sheets' reader of one example: it runs in the symbol thread, never in the server's own process
  * (symbol-thread-work.ts). `stop` ends the reading of the example; each page searched has its own.
  */
-export async function makeSymbolReader(source: Source, example: Box, deadline: number, stop?: SymbolReadStop) {
+export async function makeSymbolReader(source: Source, example: Box, deadline: number, stop?: SymbolReadStop,
+  extract = extractVectorPage) {
   const sourceDeadline = Math.min(deadline, performance.now() + SEARCH_SOURCE_TIMEOUT_MS);
-  const { page: sourceVector, drawn: sourceDrawn } = await vectorPageRead(source, sourceDeadline, SYMBOL_PAGE_LIMITS, stop?.signal);
+  const { page: sourceVector, drawn: sourceDrawn } = await vectorPageRead(source, sourceDeadline, SYMBOL_PAGE_LIMITS, stop?.signal, extract);
   const pattern = vectorPattern(sourceVector, example);
   // The example and the sheet searched are rendered at the same size: finer only when both are drawn.
   const drawnEdge = drawnRenderEdge(example, source.geometry);
   const samples = new Map<number, ReturnType<typeof cropRasterSymbol>>();
+  // When the source is itself the first sheet, its packed pixels are
+  // already the search target. Keep them only until the first search starts.
+  let initial: { edge: number; raster: ReturnType<typeof symbolBitmap> } | undefined;
+  let opening = true;
   /**
    * The example's picture at the size asked, and that size; a finer one that cannot be made (too large to render, out of
    * time) falls back to the usual size, and so does the sheet searched with it.
@@ -165,21 +170,29 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       const rendered = await rasterPage(source, pageDeadline, { edge, signal });
       // A reading stopped by its request's abort is not the example's picture: nothing is kept of it.
       if (signal?.aborted || performance.now() >= pageDeadline) return { edge, sample: null };
-      samples.set(edge, rendered ? cropRasterSymbol(rendered, example) : null);
+      const sample = rendered ? cropRasterSymbol(rendered, example) : null;
+      samples.set(edge, sample);
+      if (opening && rendered && sample) initial = { edge, raster: rendered };
     }
     const sample = samples.get(edge) ?? null;
     return !sample && edge !== RENDER_EDGE && !signal?.aborted ? rasterSample(RENDER_EDGE, pageDeadline, signal) : { edge, sample };
   }
   if (!pattern && !(await rasterSample(sourceDrawn ? drawnEdge : RENDER_EDGE, sourceDeadline, stop?.signal)).sample) return null;
 
+  opening = false;
   return async function search(target: Source & { answerId: string; itemId: string; fileId: string; revision: string },
     exclusions: readonly Box[], pageStop?: SymbolReadStop): Promise<SearchPageResult> {
-    if (pageStop?.aborted()) return { status: "limit", marks: [] };
     const { width, height } = target.geometry;
+    const samePage = source.bytes === target.bytes && source.page === target.page &&
+      width === source.geometry.width && height === source.geometry.height &&
+      target.geometry.rotation === source.geometry.rotation && target.geometry.user_unit === source.geometry.user_unit &&
+      target.geometry.view_box.every((n, i) => n === source.geometry.view_box[i]);
+    const ready = samePage ? initial : undefined;
+    initial = undefined;
+    if (pageStop?.aborted() || pageStop?.signal.aborted || performance.now() >= deadline) return { status: "limit", marks: [] };
     const pageDeadline = Math.min(deadline, performance.now() + PAGE_TIMEOUT_MS);
-    const samePage = source.bytes === target.bytes && source.page === target.page;
     const { page: vector, drawn } = samePage ? { page: sourceVector, drawn: sourceDrawn }
-      : await vectorPageRead(target, pageDeadline, SYMBOL_PAGE_LIMITS, pageStop?.signal);
+      : await vectorPageRead(target, pageDeadline, SYMBOL_PAGE_LIMITS, pageStop?.signal, extract);
     const eligible = (centre: Point) => centre.x >= 0 && centre.x <= 1 && centre.y >= 0 && centre.y <= 1
       && !exclusions.some((box) => boxContains(box, centre));
     const onInstallation = installationOf(vector, pageDeadline);
@@ -210,7 +223,10 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       : RENDER_EDGE;
     let template = sample;
     let edge = edgeFor(template, sampled);
-    let raster = template && await rasterPage(target, pageDeadline, { edge, signal: pageStop?.signal });
+    if (pageStop?.signal.aborted || performance.now() >= pageDeadline) return { status: "limit", marks: [] };
+    if (pageStop?.aborted() || pageStop?.signal.aborted || performance.now() >= pageDeadline) return { status: "limit", marks: [] };
+    let raster = template && (ready?.edge === edge ? ready.raster
+      : await rasterPage(target, pageDeadline, { edge, signal: pageStop?.signal }));
     // The sheet searched cannot be made finer: both at the usual size.
     if (template && !raster && edge !== RENDER_EDGE && !pageStop?.aborted() && !pageStop?.signal.aborted && performance.now() < pageDeadline) {
       template = (await rasterSample(RENDER_EDGE, pageDeadline, pageStop?.signal)).sample;

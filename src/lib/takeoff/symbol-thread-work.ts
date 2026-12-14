@@ -5,6 +5,7 @@ import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { makeSymbolReader, type SearchPageResult, type SymbolPageSource, type SymbolReadStop } from "./count-marks-symbol-reader-server";
 import { identicalSymbolPages } from "./identical-symbols-pages";
 import { fromInstant, type ParentMessage, type ThreadCall, type ThreadPort } from "./symbol-thread-protocol";
+import { boundedVectorDocument } from "./vectors/bounded-document";
 import type { Box } from "./vectors/geometry";
 
 /**
@@ -25,7 +26,7 @@ export type KeyedBytes = { bytes: Uint8Array; key: string };
 
 export type SymbolThreadArguments = {
   frames: { bytes: Uint8Array; pages: number[]; omitUnreadable?: boolean };
-  "reader.open": { session: string; source: KeyedBytes & Frame; example: Box; deadline: number };
+  "reader.open": { session: string; source: KeyedBytes & Frame & { multiplePages?: boolean }; example: Box; deadline: number };
   "reader.search": { session: string; target: KeyedBytes & Frame & { answerId: string; itemId: string; fileId: string; revision: string };
     exclusions: Box[] };
   "reader.close": { session: string };
@@ -43,16 +44,24 @@ export type SymbolThreadOperation = keyof SymbolThreadArguments;
 function symbolOperations() {
   // A reader keeps the example's bytes only, by their key: every other plan's bytes are the shared buffer its call brings,
   // let go once its page is read (twelve plans of 50 MiB were kept until the search ended).
-  const readers = new Map<string, { search: Reader; key: string; bytes: Uint8Array }>();
+  type Session = { search: Reader; key: string; bytes: Uint8Array; document?: ReturnType<typeof boundedVectorDocument> };
+  const readers = new Map<string, Session>();
   const identical = identicalSymbolPages();
   const operations: { [Op in SymbolThreadOperation]: (args: SymbolThreadArguments[Op], stop: Stop) => Promise<SymbolThreadResults[Op]> } = {
     frames: ({ bytes, pages, omitUnreadable }) => countMarkPageFrames(bytes, pages, { omitUnreadable }),
     async "reader.open"({ session, source, example, deadline }, stop) {
       const { bytes, key, page, geometry } = source;
-      const search = await makeSymbolReader({ bytes, page, geometry }, example, fromInstant(deadline), stop);
-      if (!search) return false;
-      readers.set(session, { search, key, bytes });
-      return true;
+      const document = source.multiplePages ? boundedVectorDocument(bytes, 4) : undefined;
+      let kept = false;
+      try {
+        const search = await makeSymbolReader({ bytes, page, geometry }, example, fromInstant(deadline), stop, document?.extract);
+        if (!search || stop.aborted()) return false;
+        readers.set(session, { search, key, bytes, document });
+        kept = true;
+        return true;
+      } finally {
+        if (!kept) await document?.close();
+      }
     },
     async "reader.search"({ session, target, exclusions }, stop) {
       const reader = readers.get(session);
@@ -62,7 +71,9 @@ function symbolOperations() {
       return reader.search({ ...page, bytes: key === reader.key ? reader.bytes : target.bytes }, exclusions, stop);
     },
     async "reader.close"({ session }) {
+      const reader = readers.get(session);
       readers.delete(session);
+      await reader?.document?.close();
       return null;
     },
     "identical.find": ({ key, request, page, deadline }, { signal, ask }) =>

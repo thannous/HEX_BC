@@ -13,7 +13,8 @@ import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
 import { sha256Hex } from "./sha256";
-import { createVectorDocumentReader, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
+import { boundedVectorDocument } from "./vectors/bounded-document";
+import { VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
 import type { PageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
 
@@ -30,8 +31,6 @@ export type CountMarkGenerationPayload = { pages: Frame[]; marks: object[] };
 export const LABEL_LOCATE_ROUTE_BUDGET_MS = 40_000;
 export const LABEL_LOCATE_JOB_BUDGET_MS = 60_000;
 const LABEL_PAGE_MINIMUM_MS = 2_000;
-// Bound the parser retained between small pages. A dense page gets its own fresh process on the next read.
-const REUSE_RSS_LIMIT_KB = 128 * 1024;
 const REUSE_PAGE_LIMIT = 2;
 
 /** The publication's bounds of one generation: 20,000 marks, 5,000 on a page, 16 MiB. */
@@ -136,24 +135,8 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   // 1. The text layer of every page.
   type PageRead = { frame: Frame; raster: boolean; keep: ReturnType<typeof labelKeep>; lines: LabelLine[] };
   const reads: PageRead[] = [];
-  // Wait for a failed process to exit before we budget another page.
-  // Never keep a dense page's parser around for the rest of the plan.
-  let document: ReturnType<typeof createVectorDocumentReader> | undefined;
-  let pagesRead = 0;
-  const extract = input.extract ?? (async (bytes, page, options) => {
-    document ??= createVectorDocumentReader(bytes);
-    let result: VectorPageExtraction | undefined;
-    try {
-      result = await document.read(page, options);
-      return result;
-    } finally {
-      if (!result || ++pagesRead >= REUSE_PAGE_LIMIT || result.memory.max_rss_kb >= REUSE_RSS_LIMIT_KB) {
-        await document.close();
-        document = undefined;
-        pagesRead = 0;
-      }
-    }
-  });
+  const document = boundedVectorDocument(input.bytes, REUSE_PAGE_LIMIT);
+  const extract = input.extract ?? document.extract;
   try {
     for (const frame of frames) {
       const left = deadline - clock();
@@ -176,7 +159,7 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
       reads.push({ frame, raster: isRasterExtraction(extraction), keep: labelKeep(extraction), lines: labelLines(extraction.texts) });
     }
   } finally {
-    await document?.close();
+    await document.close();
   }
   // 2. The images of the pages whose text misses a cited term, with the time left.
   let digest: string | null = null;
