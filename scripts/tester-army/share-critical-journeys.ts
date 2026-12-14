@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { CRITICAL_JOURNEY_FILE } from "./journey-files.mjs";
 import { planCalcV3 } from "./select-calc-v3.ts";
 import { loadImpactMap, loadShardDurations, planShards, shardMatrix, usableShardDurations, type Selection } from "./select-journeys.ts";
+import { scope } from "./pr-first-shard.ts";
 import { planSelectedScenarios } from "./scenario-shards.ts";
 import { sharedJourneyFiles } from "./shared-journeys.ts";
 
@@ -35,7 +36,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const revision = process.env.GITHUB_SHA ?? "";
   const shared = shareCriticalJourneys(selection, planCalcV3(root, process.env).phases, revision, root);
   const { durations, sha256 } = usableShardDurations(root);
-  const plan = planSelectedScenarios(shared, revision, durations, sha256);
+  const plan = planSelectedScenarios(shared, revision, durations, sha256, root, scope);
   fs.writeFileSync(file, `${JSON.stringify(plan, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT,
     `critical_shards=${JSON.stringify(shardMatrix(plan.shards))}\ntakeoff_shards=${JSON.stringify(shardMatrix(plan.takeoffShards))}\nneeds_calc_receipt=${Boolean(plan.shared?.length)}\n`);

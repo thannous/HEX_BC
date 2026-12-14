@@ -144,6 +144,49 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
     for (const file of [optima, editor]) expect(constrained.filter((s) => s.files.includes(file))).toHaveLength(2);
   });
 
+  it("borrows a paired slot for serial work with exhaustive discovery and the same fourteen runners", () => {
+    const input = partialSelection();
+    const cad = "e2e/army/local/intake-cad.e2e.ts";
+    const business = ["affaire-plan-dispatch", "affaire-plan-location", "affaire-send-outcome", "affaire-without-version",
+      "reperage-vertical-links", "vertical-exports"].map(s => `e2e/army/takeoff/${s}.e2e.ts`);
+    const plan = (suite: "critical" | "takeoff", files: string[]) => planShards({
+      suite, files: [LOGIN_SETUP, ...files], wholeSuite: false, partialSelection: true,
+      setup: LOGIN_SETUP, anonymous: [], accepts: /\.e2e\.ts$/u, durations, durationsSha256: sha256,
+    });
+    const selection = { ...input, shards: plan("critical", [hub, editor, optima, cad]),
+      takeoffShards: plan("takeoff", [worker, ...business]) };
+    const upper = () => selectFromRepository(root, { event: "pull_request", paths: ["src/lib/takeoff/reperage/detect-passages.ts"] });
+    const result = planSelectedScenarios(selection, revision, durations, sha256, root, upper);
+    const ordinary = planSelectedScenarios(selection, revision, durations, sha256, root, () => selection);
+    expect([ordinary.shards.shards.length, ordinary.takeoffShards.shards.length]).toEqual([8, 6]);
+    expect(result.takeoffShards.shards[6].scenarios).toEqual(["TKW01"]);
+    for (const suite of [result.shards, result.takeoffShards]) {
+      expect(shardMatrix(suite).map(row => [row.shard, row.total])).toEqual(Array.from({ length: 7 }, (_, i) => [i + 1, 7]));
+      expect(suite.shards.every(row => row.files.includes(LOGIN_SETUP))).toBe(true);
+    }
+    for (const [file, count] of [[hub, 1], [worker, 3], [editor, 2], [optima, 3]] as const) {
+      const rows = (file === worker ? result.takeoffShards : result.shards).shards.filter(row => row.files.includes(file));
+      expect(rows).toHaveLength(count);
+      expect(rows.every(row => row.files.length === 2)).toBe(true);
+      expect(rows.flatMap(row => row.scenarios).sort()).toEqual(Object.keys(scenarioDurations(file)!).sort());
+    }
+    expect(result.shards.shards.filter(row => !row.scenarios).map(row => row.files)).toEqual([[LOGIN_SETUP, cad]]);
+    expect(result.takeoffShards.shards.flatMap(row => row.files.filter(f => f !== LOGIN_SETUP && f !== worker)).sort())
+      .toEqual(business.slice().sort());
+    expect(Math.max(...result.takeoffShards.shards.map(row => row.seconds))).toBeLessThan(50);
+    expect(planSelectedScenarios(result, revision, durations, sha256, root, upper)).toBe(result);
+
+    const budgets = { ...durations, neverTogether: [[business[1], business[4]]] };
+    const locked = planSelectedScenarios(selection, revision, budgets, sha256, root, upper);
+    expect([locked.shards.shards.length, locked.takeoffShards.shards.length]).toEqual([8, 6]);
+    for (const alternate of [{ shared: ["from-calc"] }, { fullOnly: { ...selection.fullOnly, mode: "all" as const } },
+      { shards: { ...selection.shards, warnings: ["keep numbering"] } },
+      { shards: { ...selection.shards, durationsSha256: "stale" } }]) {
+      expect(planSelectedScenarios({ ...selection, ...alternate }, revision, durations, sha256, root, upper)
+        .takeoffShards.shards.length).toBeLessThanOrEqual(6);
+    }
+  });
+
   it("preserves full runs, shared Critical receipts, unrecognized sources, existing isolation and caps", () => {
     const selection = partialSelection();
     for (const input of [{ ...selection, event: "push" }, { ...selection, head: null },

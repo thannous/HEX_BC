@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { selectFromRepository, shardMatrix, type Selection } from "./select-journeys.ts";
+import { canReserveSlot, normalWave } from "./scenario-shards.ts";
 import { planCalcV3 } from "./select-calc-v3.ts";
 import { calcV3NeedsProductionBuild } from "./prebuilt-build.ts";
 
@@ -11,7 +12,7 @@ type Suite = "critical" | "takeoff";
 type Producer = { run: string; attempt: string; revision: string };
 type Published = Selection & { producer: Producer; prepared: Record<Suite, number> };
 // Keep room for Calc, its build and the quality jobs on the shared runner pool.
-const MAX_PREPARED = { critical: 8, takeoff: 6 };
+const MAX_PREPARED = normalWave;
 
 export function prMatrix(selection: Selection, suite: Suite) {
   const critical = suite === "critical";
@@ -24,7 +25,7 @@ export function prMatrix(selection: Selection, suite: Suite) {
 
 // Size the wave and evaluate build demand from the same unfiltered merge
 // in both, independently of any carry-over, model decision or scenario splitting.
-function scope() {
+export function scope() {
   const parent = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD^2"], { encoding: "utf8" });
   const forced = process.env.ARMY_FULL_LABEL === "true" || parent.status !== 0 || parent.stdout.trim() !== process.env.PR_HEAD_SHA;
   return selectFromRepository(process.cwd(), { event: "pull_request", base: "HEAD^1", head: "HEAD",
@@ -36,7 +37,11 @@ export function needsPrBuild(upper: Selection, calcPhases: () => readonly string
 }
 
 export function preparedSlots(upper: Selection, suite: Suite) {
-  return prMatrix(upper, suite).slice(0, MAX_PREPARED[suite]).map(row => row.shard);
+  const rows = prMatrix(upper, suite);
+  // A speculative seventh Takeoff job could still be alive when the eighth
+  // Critical job starts. Hold one slot until the selector has assigned it.
+  const limit = MAX_PREPARED[suite] - Number(suite === "critical" && canReserveSlot(upper, process.cwd()));
+  return rows.slice(0, limit).map(row => row.shard);
 }
 
 export function routeShards(upper: Selection, selection: Selection, suite: Suite) {
