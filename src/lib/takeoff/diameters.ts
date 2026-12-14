@@ -156,19 +156,24 @@ export function dnKeysOf(entry: DiameterEntry): string[] {
   return [...new Set(keys)];
 }
 
+const SERIES_MATERIALS = new Set(Object.values(DIAMETER_FAMILIES).flatMap((series) => series.materials));
+
 /** Whether the table has a series for this material (calorifuge, cordon chauffant and no material have none). */
 export function hasDiameterSeries(material: MaterialCode | null | undefined) {
-  return Boolean(material) && Object.values(DIAMETER_FAMILIES).some((family) => family.materials.includes(material as MaterialCode));
+  return !!material && SERIES_MATERIALS.has(material);
 }
 
-function entriesFor(material: MaterialCode | null | undefined) {
-  if (!material) return DIAMETER_TABLE.filter((entry) => entry.family !== "inox-evacuation");
-  const families = new Set(
-    (Object.keys(DIAMETER_FAMILIES) as DiameterFamily[])
-      .filter((family) => DIAMETER_FAMILIES[family].materials.includes(material))
-  );
-  // A material without a series (calorifuge) follows the pipe it wraps: any size.
-  return DIAMETER_TABLE.filter((entry) => entry.family !== "inox-evacuation" && (families.size === 0 || families.has(entry.family)));
+function entriesFor(
+  material: MaterialCode | null | undefined,
+  candidates: readonly DiameterEntry[] = DIAMETER_TABLE,
+  families?: readonly DiameterFamily[],
+) {
+  // Drainage is opt-in. An insulation follows the pipe it wraps unless a caller restricted the families.
+  if (families) return candidates.filter((entry) => families.includes(entry.family)
+    && (!material || DIAMETER_FAMILIES[entry.family].materials.includes(material)));
+  const unrestricted = !material || !SERIES_MATERIALS.has(material);
+  return candidates.filter((entry) => entry.family !== "inox-evacuation"
+    && (unrestricted || DIAMETER_FAMILIES[entry.family].materials.includes(material)));
 }
 
 const knownKeysCache = new Map<MaterialCode | null, ReadonlySet<string>>();
@@ -184,6 +189,10 @@ export function knownDnKeys(material: MaterialCode | null): ReadonlySet<string> 
 }
 
 const NUMBER = String.raw`(\d+(?:\.\d+)?)`;
+const NOMINAL = new RegExp(String.raw`\bdn\s*-?\s*${NUMBER}(?![\d.])`);
+const OUTER_WALL = new RegExp(String.raw`(?<![\d.])${NUMBER}x${NUMBER}`);
+const OUTER_LABEL = new RegExp(String.raw`\bo\s*${NUMBER}(?![\d.])`);
+const MILLIMETRES = new RegExp(String.raw`(?<![\d.x/])${NUMBER}\s*mm\b`);
 const OUTER_DIAMETER_TOLERANCE_MM = 0.15;
 /** The thickest wall of the table is under a fifth of its outer diameter; « AxB » with B from A/4 up is no wall. */
 const MAX_WALL_FRACTION = 0.25;
@@ -201,6 +210,31 @@ function normalize(text: string) {
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+}
+
+// Only the public table is compiled. Never keep a plan or a user-entered designation.
+const ALIAS_ENTRIES = DIAMETER_TABLE.filter((entry) => entry.aliases.length).map((entry) => ({
+  entry,
+  patterns: entry.aliases.map((alias) => new RegExp(`(?<![\\w./"])${escapeRegExp(normalize(alias))}(?![\\w./])`)),
+}));
+const ALIASES_REQUIRE_SLASH_OR_QUOTE = DIAMETER_TABLE.every((entry) =>
+  entry.aliases.every((alias) => /["/]/.test(normalize(alias))));
+
+// For whole millimetres, the tolerance is under half a millimetre. The only possible match is the rounded value.
+const BY_DN = new Map<number, DiameterEntry[]>();
+const BY_OUTER = new Map<number, DiameterEntry[]>();
+for (const entry of DIAMETER_TABLE) {
+  const rounded = Math.round(entry.od_mm);
+  BY_OUTER.set(rounded, [...(BY_OUTER.get(rounded) ?? []), entry]);
+  const keys = new Set<number>();
+  if (entry.nominal_dn !== null) keys.add(entry.nominal_dn);
+  if (DIAMETER_FAMILIES[entry.family].plan_label === "outer_diameter") keys.add(rounded);
+  for (const key of keys) BY_DN.set(key, [...(BY_DN.get(key) ?? []), entry]);
+}
+
+function outerEntries(value: number) {
+  return Number.isInteger(value) ? BY_OUTER.get(value) ?? []
+    : DIAMETER_TABLE.filter((entry) => printsOuterDiameter(entry, value));
 }
 
 /** A printed size: within the tolerance, or a size rounded to the millimetre (« 76 » for 76.1). */
@@ -245,32 +279,42 @@ export function sameSizeWithoutSeries(left: DiameterLabel, right: DiameterLabel)
  * no entry an unknown size or an unmapped notation (« 20x25 »).
  */
 export function findDiameterEntries(text: string, material?: MaterialCode | null, families?: readonly DiameterFamily[]): DiameterEntry[] {
-  // Drainage is opt-in by network: adding its OD 110 must never make an EF inox Ø 110 pass.
-  const candidates = families
-    ? DIAMETER_TABLE.filter((entry) => families.includes(entry.family) && (!material || DIAMETER_FAMILIES[entry.family].materials.includes(material)))
-    : entriesFor(material);
-  const normalized = normalize(text);
-
-  const byAlias = candidates.filter((entry) => entry.aliases.some((alias) =>
-    new RegExp(`(?<![\\w./"])${escapeRegExp(normalize(alias))}(?![\\w./])`).test(normalized)));
-  if (byAlias.length > 0) return byAlias;
-
-  const dn = new RegExp(String.raw`\bdn\s*-?\s*${NUMBER}(?![\d.])`).exec(normalized);
-  if (dn) {
-    const value = Number(dn[1]);
-    return candidates.filter((entry) => entry.nominal_dn === value
-      || (DIAMETER_FAMILIES[entry.family].plan_label === "outer_diameter" && printsOuterDiameter(entry, value)));
+  const select = (rows: readonly DiameterEntry[]) => entriesFor(material, rows, families);
+  // A dimension already read by the plan parser has no surrounding designation.
+  const plain = ALIASES_REQUIRE_SLASH_OR_QUOTE && /^(DN|Ø) (\d+)$/.exec(text);
+  if (plain) {
+    const index = plain[1] === "DN" ? BY_DN : BY_OUTER;
+    return select(index.get(Number(plain[2])) ?? []);
   }
 
-  const pair = new RegExp(String.raw`(?<![\d.])${NUMBER}x${NUMBER}`).exec(normalized);
+  const normalized = normalize(text);
+  if (!ALIASES_REQUIRE_SLASH_OR_QUOTE || /["/]/.test(normalized)) {
+    const byAlias: DiameterEntry[] = [];
+    for (const { entry, patterns } of ALIAS_ENTRIES) {
+      if (patterns.some((pattern) => pattern.test(normalized))) byAlias.push(entry);
+    }
+    // An alias outside the requested series must not mask a valid DN in the same label.
+    const aliases = select(byAlias);
+    if (aliases.length) return aliases;
+  }
+
+  const dn = NOMINAL.exec(normalized);
+  if (dn) {
+    const value = Number(dn[1]);
+    if (Number.isInteger(value)) return select(BY_DN.get(value) ?? []);
+    return select(DIAMETER_TABLE.filter((entry) => entry.nominal_dn === value
+      || (DIAMETER_FAMILIES[entry.family].plan_label === "outer_diameter" && printsOuterDiameter(entry, value))));
+  }
+
+  const pair = OUTER_WALL.exec(normalized);
   if (pair) {
     const [outer, wall] = [Number(pair[1]), Number(pair[2])];
     if (wall >= outer * MAX_WALL_FRACTION) return [];
-    return candidates.filter((entry) => printsOuterDiameter(entry, outer));
+    return select(outerEntries(outer));
   }
-  const outer = new RegExp(String.raw`\bo\s*${NUMBER}(?![\d.])`).exec(normalized)
-    ?? new RegExp(String.raw`(?<![\d.x/])${NUMBER}\s*mm\b`).exec(normalized);
+  const outer = OUTER_LABEL.exec(normalized)
+    ?? MILLIMETRES.exec(normalized);
   if (!outer) return [];
   const value = Number(outer[1]);
-  return candidates.filter((entry) => printsOuterDiameter(entry, value));
+  return select(outerEntries(value));
 }
