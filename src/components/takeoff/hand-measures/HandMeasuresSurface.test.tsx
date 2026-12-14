@@ -1188,13 +1188,13 @@ describe("filling a zone", () => {
     await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeEnabled());
     await waitFor(() => expect(screen.getByRole("button", { name: "Rétablir" })).toBeEnabled());
     // The removal's own words first, then what it changed for the zone: one announcement, said once.
-    expect(announced().textContent).toMatch(/^Tracé retiré · \d+,\d\d m² · Cette zone peut maintenant être enregistrée\.$/);
+    // The buttons update in the command's render. The zone's reason follows in an effect.
+    await waitFor(() => expect(announced().textContent).toMatch(/^Tracé retiré · \d+,\d\d m² · Cette zone peut maintenant être enregistrée\.$/));
     expect(zone()).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Rétablir" }));
     await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled());
     await waitFor(() => expect(state.reads).toBe(3));
-    await act(async () => {});
-    expect(announced()).toHaveTextContent(`Tracé rétabli · ${SAY.fillInside}`);
+    await waitFor(() => expect(announced()).toHaveTextContent(`Tracé rétabli · ${SAY.fillInside}`));
     expect(announced().textContent).not.toMatch(/Tracé retiré|maintenant/);
     expect(card()).toHaveTextContent(SAY.fillInside);
   });

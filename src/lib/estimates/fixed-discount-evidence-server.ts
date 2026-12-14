@@ -66,7 +66,8 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
 }): Promise<CanonicalFixedDiscountEvidence | null> {
   if (input.authorizedVersion.discount_amount_cents == null) return null;
   const { data, error } = await input.supabase.from("estimate_versions").select("*")
-    .eq("tenant_id", input.tenantId).eq("id", input.authorizedVersion.id).single();
+    .eq("tenant_id", input.tenantId).eq("id", input.authorizedVersion.id)
+    .abortSignal(new AbortController().signal).single();
   if (error) throw mapSupabaseError(error, "Impossible de charger la preuve de remise.");
   if (!data) throw notFound("Version de chiffrage introuvable.");
   const version = data as Version;
@@ -85,7 +86,7 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
 
   // Finalized estimates must use the actual frozen capture, never a live reconstruction.
 
-  const items = input.items ?? await readAllEstimateItems({ supabase: input.supabase, tenantId: input.tenantId, versionId: version.id });
+  const items = input.items ?? await readAllEstimateItems({ supabase: input.supabase, tenantId: input.tenantId, versionId: version.id, revision: version });
   let baseCents: number;
   let appliedCents: number;
   let source: CanonicalFixedDiscountEvidence["source"];

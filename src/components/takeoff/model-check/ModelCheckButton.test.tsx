@@ -7,6 +7,7 @@ import { REGISTERED_AXES_HEADINGS } from "@/lib/takeoff/model-check/registered-a
 import { rectangleOutline } from "@/lib/takeoff/shared-bands/geometry";
 
 import { ModelCheckButton } from "./ModelCheckButton";
+import { ModelCheckTable } from "./ModelCheckTable";
 
 const PROJECT_ID = "7c1e0000-0000-4000-8000-000000000020";
 const accepted = { kind: "accepted" as const, revision: 1, actorId: FIXTURE_MEMBER, at: "2026-11-22T09:00:00.000Z" };
@@ -26,6 +27,57 @@ const MODEL_CSV = "﻿niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("keeps all quantities, a focused note and the last partial group in a large comparison", async () => {
+  const observed: HTMLTableSectionElement[] = [];
+  const disconnect = vi.fn();
+  let deliver!: (groups: { target: HTMLTableSectionElement; borderBoxSize: { blockSize: number }[] }[]) => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: typeof deliver) { deliver = callback; }
+    observe(group: HTMLTableSectionElement) { observed.push(group); }
+    disconnect = disconnect;
+  });
+  const rows = Array.from({ length: 257 }, (_, index): comparison.ModelCheckRow => ({
+    id: String(index), levelKey: index < 128 ? "a" : "b", levelLabel: index < 128 ? "RDC" : "R+1",
+    label: `Tube ${index}`, measure: "length", unit: "m", takeoff: 1, model: 1, gap: 0, gapPercent: 0,
+    status: "ok", postes: [], partial: false, modelMissing: 0,
+  }));
+  const onNoteChange = vi.fn();
+  const view = render(<ModelCheckTable rows={rows} notes={{}} onNoteChange={onNoteChange} />);
+  const element = view.container.querySelector("table")!;
+  expect(observed).toHaveLength(3);
+  expect(observed.map((group) => group.rows.length)).toEqual([32, 32, 32]);
+  deliver(observed.map((target, index) => ({ target, borderBoxSize: [{ blockSize: index === 1 ? 6400 : 960 }] })));
+  await waitFor(() => expect(element.style.getPropertyValue("--observed-row-size")).toBe("30px"));
+  const input = screen.getByRole("textbox", { name: "Note du niveau R+1" });
+  input.focus();
+  fireEvent.input(input, { target: { value: "Vérifier" } });
+  expect(onNoteChange).toHaveBeenCalledWith("b", "Vérifier");
+  view.rerender(<ModelCheckTable rows={rows} notes={{ b: "Vérifier" }} onNoteChange={onNoteChange} />);
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("Vérifier");
+  expect(disconnect).not.toHaveBeenCalled();
+  expect(Array.from(element.querySelectorAll("tr[data-status]"), (row) => row.firstElementChild?.textContent))
+    .toEqual(rows.map((row) => row.label));
+  expect(element.tBodies[element.tBodies.length - 1].rows).toHaveLength(1);
+  // Three single-line levels are data groups too, even if a large level follows.
+  const scattered = rows.map((row, i) => ({ ...row, levelKey: i < 3 ? String(i) : "all" }));
+  view.rerender(<ModelCheckTable rows={scattered} notes={{}} onNoteChange={onNoteChange} />);
+  expect(disconnect).toHaveBeenCalledOnce();
+  expect(observed.slice(3).map((group) => group.rows.length)).toEqual([1, 1, 1]);
+  expect(observed.slice(3).every((group) => group.rows[0].hasAttribute("data-status"))).toBe(true);
+  // Keep the last screen ready even if the table ends with several tiny levels.
+  const shortTail = rows.map((row, i) => ({ ...row, levelKey: i < 254 ? "all" : String(i) }));
+  view.rerender(<ModelCheckTable rows={shortTail} notes={{}} onNoteChange={onNoteChange} />);
+  const atEnd = element.querySelectorAll("tbody[data-table-end] tr[data-status]");
+  expect(atEnd.length).toBeGreaterThanOrEqual(64);
+  expect(atEnd.length).toBeLessThan(96);
+  expect(atEnd[atEnd.length - 1].textContent).toContain("Tube 256");
+  view.rerender(<ModelCheckTable rows={rows.slice(0, 3)} notes={{}} onNoteChange={onNoteChange} />);
+  expect(disconnect).toHaveBeenCalledTimes(3);
+  expect(element.style.getPropertyValue("--observed-row-size")).toBe("");
+  expect(element.tBodies).toHaveLength(1);
 });
 
 describe("ModelCheckButton", () => {

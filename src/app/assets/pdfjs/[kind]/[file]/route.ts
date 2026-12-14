@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+
+import { ifNoneMatchHits } from "@/lib/http/entity-tag";
 
 export const runtime = "nodejs";
 
@@ -12,7 +15,7 @@ const resourceTypes: Record<string, Record<string, string>> = {
 };
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ kind: string; file: string }> },
 ) {
   const { kind, file } = await params;
@@ -28,14 +31,22 @@ export async function GET(
     const bytes = await readFile(
       path.join(process.cwd(), "node_modules/pdfjs-dist", kind, file),
     );
-    return new Response(new Uint8Array(bytes), {
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Cross-Origin-Resource-Policy": "same-origin",
-      },
-    });
+    // The worker needs the legacy paths across releases and rollbacks.
+    // Revalidate public assets by content, including when a package upgrade
+    // replaces the wasm or colour profile at the same URL.
+    const tag = `"${createHash("sha256").update(bytes).digest("base64url")}"`;
+    const headers = {
+      "Content-Type": contentType,
+      "Cache-Control": "private, no-cache",
+      ETag: `W/${tag}`,
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    };
+    const previous = request.headers.get("if-none-match");
+    if (previous?.trim() === "*" || ifNoneMatchHits(previous, tag)) {
+      return new Response(null, { status: 304, headers });
+    }
+    return new Response(bytes, { headers });
   } catch {
     return new Response(null, { status: 404 });
   }

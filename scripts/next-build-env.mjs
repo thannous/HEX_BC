@@ -90,3 +90,11 @@ export function isLocalProductionBuild(env = process.env, args = []) {
   if (ci && ci !== "false" && ci !== "0") return false;
   return !env.VERCEL?.trim();
 }
+
+// Only this command uses the root tsconfig and regenerates .next/types here.
+// Keep the CI, Vercel, local-runtime, TesterArmy and explicit overrides intact.
+export function shouldUseNativeBuildCheck(env, args) {
+  return args.length === 1 && args[0] === "--turbopack" && isLocalProductionBuild(env, args) &&
+    !env.VERCEL_ENV && env.NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME !== "1" && env.E2E_ARMY !== "1" &&
+    env.MERGEONE_SKIP_BUILD_TYPECHECK === undefined;
+}

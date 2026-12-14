@@ -268,6 +268,47 @@ describe("matchLine", () => {
     ]);
   });
 
+  it("keeps every warning on a reference even when size, material, grade and angle all differ", () => {
+    const rows = prepareCatalogue([article({
+      id: "coude-90", product_type: "Coude 90°", material: "Inox", grade: "304L", standard: "PN16",
+      dimensions: "DN32", supplier_skus: ["CD-9032"], aliases: ["Coude 45°"],
+    })]);
+    const asked = line({ product_type: "Coude 45°", material: "Cuivre", dimension: "DN20", material_precision: "316L PN16" });
+    expect(matchLine(asked, rows)).toEqual([]);
+    const [reference] = matchLine({ ...asked, reference: "CD 9032" }, rows);
+    expect(reference.via).toBe("reference");
+    expect(reference.warnings).toEqual([
+      "La référence désigne une autre dimension (DN 32) que la ligne (DN 20) : vérifiez.",
+      "La référence désigne une autre matière (Inox) que la ligne (Cuivre) : vérifiez.",
+      "La référence désigne une autre nuance (304L PN16) que la ligne (316L PN16) : vérifiez.",
+      "La référence désigne un autre angle (90°) que la ligne (45°) : vérifiez.",
+    ]);
+    const [manual] = matchLine(asked, rows, { byHand: true });
+    expect(manual.via).toBe("alias");
+    expect(manual.warnings).toHaveLength(4);
+  });
+
+  it("retains multiple grades of a kind, checks standards separately and preserves order on a tie", () => {
+    const valves = prepareCatalogue(["304L", "316L", "316L", "A4"].map((grade, index) => article({
+      id: "v" + index, product_type: "Vanne", grade, standard: index === 1 ? "EN 10217" : "EN 10255",
+    })));
+    const asked = line({ product_type: "Vanne", material_precision: "304L ou 316L EN 10255" });
+    expect(ids(matchLine(asked, valves))).toEqual(["v0", "v2"]);
+    expect(ids(matchLine(asked, valves, { limit: 1 }))).toEqual(["v0"]);
+    expect(ids(matchLine(line({ product_type: "Vanne", material_precision: "NF EN ISO" }), valves)))
+      .toEqual(["v0", "v1", "v2", "v3"]);
+  });
+
+  it("checks a grade as a whole word and keeps every grade of a shared catalogue label", () => {
+    const valves = prepareCatalogue(["316L", "304L 316", "304L 316", "316L"].map((grade, index) => article({
+      id: "v" + index, product_type: "Vanne", grade, dimensions: index === 1 ? "DN20" : "DN25",
+    })));
+    const asked = line({ product_type: "Vanne", material_precision: "316", dimension: "DN25" });
+    expect(ids(matchLine(asked, valves))).toEqual(["v2"]);
+    expect(ids(matchLine({ ...asked, material_precision: "316L" }, valves))).toEqual(["v0", "v3"]);
+    expect(ids(matchLine({ ...asked, material_precision: "304L" }, valves))).toEqual(["v2"]);
+  });
+
   it("warns when a usual name brings a size that cannot be compared with the line's", () => {
     const odOnly = prepareCatalogue([article({ id: "manchon-pvc", product_type: "Manchon", material: "PVC", dimensions: "DN32", aliases: ["manchon colle"] })]);
     const [candidate] = matchLine(line({ product_type: "manchon colle", material: "PVC", dimension: "32" }), odOnly);

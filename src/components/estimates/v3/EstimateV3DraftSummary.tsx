@@ -8,6 +8,7 @@ import {
 } from "@/lib/estimates/v3-editor";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { EstimateV3LineRows, type DraftLineText } from "./EstimateV3LineRows";
 import reading from "@/components/estimates/estimate-reading.module.css";
 
 /**
@@ -60,8 +61,44 @@ export function EstimateV3DraftSummary({
   currency,
   issued = false,
 }: Readonly<{ summary: EstimateV3SummaryView; items: readonly Line[]; currency: SupportedEstimateCurrency; issued?: boolean }>) {
-  const lines = items.filter((item) => item.item_type === "line");
   const money = (cents: number | null) => (cents === null ? "—" : formatCurrency(cents, currency));
+  const lines = items.filter((item) => item.item_type === "line").map((line): DraftLineText => ({
+    title: line.title,
+    quantity: line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity),
+    unit: line.unit_code ? { code: line.unit_code, label: formatEstimateV3UnitLabel(line.unit_code) } : null,
+    status: STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status,
+    tax: line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`,
+    price: money(line.pu_ht_cents),
+    total: money(line.line_total_ht_cents),
+  }));
+  // Widths have to agree even between rows whose layout runs independently.
+  const large = lines.length >= 256;
+  const priceLength = large ? lines.reduce((max, row) => Math.max(max, row.price.length), 0) : 0;
+  const totalLength = large ? lines.reduce((max, row) => Math.max(max, row.total.length), 0) : 0;
+  const moneyColumns = { "--price-length": priceLength, "--total-length": totalLength } as React.CSSProperties;
+  const table = lines.length > 0 ? (
+    <table
+      className={reading.estimateLines}
+      style={large ? moneyColumns : undefined}
+      role="table"
+    >
+      <caption className="sr-only">Lignes du devis</caption>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Désignation</th>
+          <th scope="col" role="columnheader">Quantité</th>
+          <th scope="col" role="columnheader">Statut</th>
+          <th scope="col" role="columnheader">TVA</th>
+          <th scope="col" role="columnheader">PU HT</th>
+          <th scope="col" role="columnheader">Net HT</th>
+        </tr>
+      </thead>
+      <EstimateV3LineRows rows={lines} grouped={large} />
+    </table>
+  ) : (
+    <p className={reading.panelHeading}>Aucune ligne dans cette version.</p>
+  );
+
   return (
     <Card className={reading.linePanel} data-testid="estimate-v3-draft-summary">
       <div className={reading.panelHeading}>
@@ -73,38 +110,16 @@ export function EstimateV3DraftSummary({
         </p>
       </div>
       <EstimateV3DraftTotals summary={summary} currency={currency} />
-      {lines.length > 0 ? (
-        <table className={reading.estimateLines} role="table">
-          <caption className="sr-only">Lignes du devis</caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">Désignation</th>
-              <th scope="col" role="columnheader">Quantité</th>
-              <th scope="col" role="columnheader">Statut</th>
-              <th scope="col" role="columnheader">TVA</th>
-              <th scope="col" role="columnheader">PU HT</th>
-              <th scope="col" role="columnheader">Net HT</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {lines.map((line) => (
-              <tr key={line.id} role="row">
-                <th scope="row" role="rowheader">{line.title}</th>
-                <td role="cell" data-label="Quantité">
-                  {line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity)}
-                  {line.unit_code ? <> <abbr title={formatEstimateV3UnitLabel(line.unit_code)}>{line.unit_code}</abbr></> : null}
-                </td>
-                <td role="cell" data-label="Statut">{STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status}</td>
-                <td role="cell" data-label="TVA">{line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`}</td>
-                <td role="cell" data-label="PU HT">{money(line.pu_ht_cents)}</td>
-                <td role="cell" data-label="Net HT">{money(line.line_total_ht_cents)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className={reading.panelHeading}>Aucune ligne dans cette version.</p>
-      )}
+      {large ? (
+        <div
+          className={priceLength + totalLength <= 15 ? `${reading.lineScroll} ${reading.shortAmounts}` : reading.lineScroll}
+          role="region"
+          aria-label="Lignes du devis"
+          tabIndex={0}
+        >
+          {table}
+        </div>
+      ) : table}
     </Card>
   );
 }

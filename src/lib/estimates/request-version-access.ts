@@ -23,10 +23,9 @@ export function recordVersionWrite(versionId: string) {
 }
 
 async function loadApprovalVersionAccess(versionId: string, writes: number) {
-  void writes;
   const context = await getAuthenticatedContext();
   return getVersionAccessOrThrow<VersionAccessRow, EmbeddedApprovalProjectAccess>(
-    context.supabase, versionId, context, APPROVAL_VERSION_ACCESS
+    context.supabase, versionId, context, { ...APPROVAL_VERSION_ACCESS, afterWrite: writes > 0 }
   );
 }
 
@@ -38,9 +37,8 @@ export function readApprovalVersionAccess(versionId: string) {
 }
 
 async function loadEditorVersionAccess(versionId: string, writes: number) {
-  void writes;
   const context = await getAuthenticatedContext();
-  return getEditorVersionAccessOrThrow(context.supabase, versionId, context);
+  return getEditorVersionAccessOrThrow(context.supabase, versionId, context, writes > 0);
 }
 
 const readRequestEditorVersionAccess = requestMemo(loadEditorVersionAccess);

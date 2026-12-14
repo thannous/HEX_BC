@@ -80,8 +80,8 @@ describe("complete estimate item transport", () => {
       expect(fields).not.toContain("source_file_name");
     }
     const full = await readAllEstimateItems(f.input);
-    expect(f.requests).toHaveLength(17);
-    expect(f.requests.slice(6).every(url => !url.searchParams.has("select") && url.searchParams.get("limit") === "500")).toBe(true);
+    expect(f.requests).toHaveLength(12);
+    expect(f.requests.slice(6).every(url => !url.searchParams.has("select") && url.searchParams.get("limit") === "1000")).toBe(true);
     expect(full[0].tenant_id).toBe("tenant");
   });
   it.each([500, 750])("covers the same lines under a configured cap of %i", async cap => {
@@ -98,16 +98,25 @@ describe("complete estimate item transport", () => {
       await expect(readEstimateGatingItems(fixture(options).input)).rejects.toThrow();
     }
   );
-  it("assembles reversed pages in position/id order with at most four requests", async () => {
+  it.each([500, 750])("respects a cap of %i while keeping full pages bounded and ordered", async cap => {
+    const f = fixture({ cap, size: 4501 });
+    const full = await readAllEstimateItems(f.input);
+    expect(full.map(item => item.id)).toEqual(f.rows.map(row => row.id));
+    expect(f.requests).toHaveLength(Math.ceil(f.rows.length / cap));
+    expect(f.peak()).toBe(Math.floor(2000 / cap));
+    expect(f.requests.slice(1).every(url => url.searchParams.get("limit") === String(cap))).toBe(true);
+  });
+
+  it("assembles reversed pages in position/id order with at most 2,000 full rows in flight", async () => {
     const f = fixture();
     expect(await readAllEstimateItems(f.input)).toEqual(f.rows.map(row => ({ ...row, fo_price_origin: null, status_reason: null, offer_choice: null })));
-    expect(f.peak()).toBe(4);
-    expect(f.completed.slice(1, 5)).toEqual([2000, 1500, 1000, 500]);
+    expect(f.peak()).toBe(2);
+    expect(f.completed).toEqual([0, 2000, 1000]);
     expect(f.requests.every(url => url.pathname === "/rest/v1/rpc/read_estimate_version_items"
       && url.searchParams.get("p_tenant_id") === "tenant"
       && url.searchParams.get("p_version_id") === "version"
       && url.searchParams.get("order") === "position.asc,id.asc"
-      && Number(url.searchParams.get("limit")) <= 500)).toBe(true);
+      && Number(url.searchParams.get("limit")) === 1000)).toBe(true);
   });
   it("normalizes an absent historical price origin to null but rejects malformed metadata", async () => {
     const historical = fixture({ size: 1 });
@@ -115,7 +124,7 @@ describe("complete estimate item transport", () => {
     const malformed = fixture({ size: 1, origin: { transport_mode: "included" } });
     await expect(readAllEstimateItems(malformed.input)).rejects.toThrow();
   });
-  it.each([{ cap: 200 }, { changedAt: 1000 }, { duplicateAt: 1500 }, { failAt: 1000 }])("rejects a partial or changing version: %j", async options => {
+  it.each([{ cap: 200 }, { changedAt: 1000 }, { duplicateAt: 2000 }, { failAt: 1000 }])("rejects a partial or changing version: %j", async options => {
     const f = fixture(options);
     await expect(readAllEstimateItems(f.input)).rejects.toThrow();
   });

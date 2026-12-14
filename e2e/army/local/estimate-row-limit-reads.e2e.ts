@@ -1,5 +1,5 @@
 import type { App } from "e2e";
-import { seedLegacyAffaire } from "./engine-v3-creators-support";
+import { seedLegacyAffaire, signUpTenantAdmin } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 
 import type { Browser } from "@e2e-dev/web";
@@ -199,11 +199,17 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
     const variantId = variant.version_id;
     expect(variantId).toMatch(UUID);
     ownEstimate(army, { projectId, versionId: variantId });
+    const empty = await createdData(await apiRequest<Envelope<Variant>>(browser, "POST", `/api/estimates/${baseId}/variants`, {}));
+    expect(empty.version_id).toMatch(UUID);
+    ownEstimate(army, { projectId, versionId: empty.version_id });
     const { ms: seedMs } = await timed(async () => {
       await seedSections(owner.tenantId, baseId, `${army.runPrefix} base`, [600]);
       await seedSections(owner.tenantId, variantId, `${army.runPrefix} variante`, [500]);
     });
-    const sql = { base: (await versionTruth(baseId)).lines, variant: (await versionTruth(variantId)).lines };
+    const sql = {
+      base: (await versionTruth(baseId)).lines, variant: (await versionTruth(variantId)).lines,
+      empty: (await versionTruth(empty.version_id)).lines,
+    };
     // The comparison table of the summary page, as the user reads it: label and line count of each row.
     const { ms: pageMs } = await timed(() => app.open(`/dashboard/estimates/${baseId}`));
     const table = await browser.evaluate(async () => {
@@ -218,11 +224,30 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
         (row as HTMLTableRowElement).cells[2]?.textContent?.trim() ?? null,
       ]);
     });
+    const documentLines = await browser.evaluate(async (label) => {
+      const area = document.querySelector<HTMLElement>('main [aria-label="Lignes du devis"][role="region"]');
+      const rows = Array.from(area?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [])
+        .filter(row => row.cells[0]?.textContent?.includes(label));
+      const last = rows.at(-1);
+      if (!area || !last) throw new Error("Missing estimate document rows.");
+      area.focus({ preventScroll: true });
+      last.scrollIntoView({ block: "center" });
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const bounds = last.getBoundingClientRect();
+      return {
+        count: rows.length, last: last.cells[0].textContent?.trim(), focused: document.activeElement === area,
+        visible: bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight,
+        readable: Array.from(last.cells).every(cell => cell.scrollWidth <= cell.clientWidth + 1),
+      };
+    }, `${army.runPrefix} base 1 ligne `);
+    expect(documentLines).toEqual({
+      count: 600, last: `${army.runPrefix} base 1 ligne 600`, visible: true, readable: true, focused: true,
+    });
     const observed = { sql, table };
-    await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, elapsedMs: { seed: seedMs, page: pageMs }, observed });
+    await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, emptyVariantId: empty.version_id, elapsedMs: { seed: seedMs, page: pageMs }, observed });
     expect(observed).toEqual({
-      sql: { base: 600, variant: 500 },
-      table: [["Version 1", "600"], ["Variante A · V2", "500"]],
+      sql: { base: 600, variant: 500, empty: 0 },
+      table: [["Version 1", "600"], ["Variante A · V2", "500"], ["Variante B · V3", "0"]],
     });
   });
 
@@ -415,4 +440,52 @@ SELECT jsonb_build_object('oldest', (SELECT v.id FROM public.estimate_versions v
       response: [200, true, null],
       offered: { count: LARGE, oldestLast: true, asSql: true },
     });
+  });
+
+// Same tenant, two versions. One version alone fills PostgREST's entire result window.
+// The latest attributed event of the other must remain visible to the administrator.
+armyTest("LR06 the versions timeline keeps the editor of an older version behind 1 001 later edits", options,
+  async ({ app, screen, browser, army }) => {
+    await app.open("/dashboard/affaires");
+    const { projectId, versionId, owner } = await legacyDraft(app, browser, army, "history");
+    const variant = await createdData(await apiRequest<Envelope<{ version_id: string }>>(
+      browser, "POST", `/api/estimates/${versionId}/variants`, {},
+    ));
+    const newer = variant.version_id;
+    expect(newer).toMatch(UUID);
+    ownEstimate(army, { projectId, versionId: newer });
+    const editor = await signUpTenantAdmin({ app, browser, screen }, army, owner);
+    if (![projectId, versionId, newer, owner.userId, editor.userId, owner.tenantId].every((id) => UUID.test(id))) {
+      throw new Error("Invalid local history fixture.");
+    }
+    const [inserted] = await querySql(`
+BEGIN;
+UPDATE public.profiles SET full_name = CASE WHEN id = '${editor.userId}' THEN 'Lou Test' ELSE 'Camille Test' END
+WHERE id IN ('${owner.userId}', '${editor.userId}') AND current_user = 'postgres';
+WITH events AS (
+INSERT INTO public.audit_logs (tenant_id, user_id, table_name, record_id, estimate_version_id, action, created_at)
+SELECT v.tenant_id, CASE WHEN n = 0 THEN '${editor.userId}'::uuid WHEN n > 1 THEN '${owner.userId}'::uuid END,
+  'estimate_versions', v.id, v.id, 'UPDATE', now() + (n + 1) * interval '1 second'
+FROM generate_series(0, ${LARGE + 1}) n JOIN public.estimate_versions v
+  ON v.id = CASE WHEN n <= 1 THEN '${versionId}'::uuid ELSE '${newer}'::uuid END
+WHERE v.project_id = '${projectId}' AND v.tenant_id = '${owner.tenantId}' AND current_user = 'postgres'
+RETURNING estimate_version_id)
+SELECT count(*) FROM events WHERE estimate_version_id = '${newer}';
+COMMIT;`);
+    expect(Number(inserted)).toBe(LARGE);
+    type Timeline = { items: { id: string; author_name: string | null }[] };
+    const history = await createdData(await apiRequest<Envelope<Timeline>>(
+      browser, "GET", `/api/affaires/${projectId}/hub/timeline`,
+    ));
+    const observed = history.items.map(({ id, author_name }) => [id, author_name]);
+    expect(observed).toEqual([[newer, "Camille Test"], [versionId, "Lou Test"]]);
+    // The director can still open the timeline, but RLS hides the audit log.
+    await querySql(`UPDATE public.tenant_memberships SET role = 'director'
+WHERE user_id = '${editor.userId}' AND tenant_id = '${owner.tenantId}' AND current_user = 'postgres';`);
+    const restricted = await createdData(await apiRequest<Envelope<Timeline>>(
+      browser, "GET", `/api/affaires/${projectId}/hub/timeline`,
+    ));
+    const fallback = restricted.items.map(({ id, author_name }) => [id, author_name]);
+    expect(fallback).toEqual([[newer, "Camille Test"], [versionId, "Camille Test"]]);
+    await recordEvidence(army, "lr06-timeline-authors", { projectId, newerEvents: LARGE, observed, fallback });
   });

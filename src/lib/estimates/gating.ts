@@ -54,7 +54,8 @@ import { mapSupabaseError } from "@/lib/http/api-response";
 import { loadCanonicalFixedDiscountEvidence } from "./fixed-discount-evidence-server";
 import { reportError } from "@/lib/observability/error-reporter";
 import { readImposedPuLines } from "./imposed-pu-review-server";
-import { readAllEstimateItems, readEstimateGatingItems } from "./read-all-items-server";
+import { readAllEstimateItems, readEstimateGatingItems, readEstimateGatingTree } from "./read-all-items-server";
+import { displaySendBlockers } from "./send-blockers";
 import { evaluateRules } from "./rule-evaluation-server";
 import type { EstimateRuleUnavailableSignal, EstimateRuleViolation } from "./approval-types";
 import { fetchVersionZeroDraftSummary } from "./version-zero-drafts";
@@ -287,7 +288,7 @@ async function loadSendGatingSources<T extends GatingItem>(
     blockingOverride,
     warningOverride,
   ] = await Promise.all([
-    readItems({ supabase, tenantId, versionId: version.id, unreadableOfferChoiceIds }),
+    readItems({ supabase, tenantId, versionId: version.id, revision: version, unreadableOfferChoiceIds }),
     readAllRows(() => supabase
       .from("margin_tiers")
       .select("id", { count: "exact" })
@@ -1022,11 +1023,24 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, source
   return gating;
 }
 
+function canProjectGatingItems({ version }: EvaluateEstimateSendGatingInput) {
+  // A fixed discount on an old engine needs the complete rows for its monetary proof.
+  return version.discount_amount_cents == null || isEngine3Version(version);
+}
+
+/** Reuse the exact rows of the preview so a title and its alert are always read together. */
+export async function evaluateEstimateSendBlockers(input: EvaluateEstimateSendGatingInput, options?: { page: true }) {
+  const sources = !options?.page && canProjectGatingItems(input)
+    ? await loadSendGatingSources(input, readEstimateGatingTree)
+    : await loadSendGatingSources(input, readAllEstimateItems);
+  const { checkedAt, blockingFlags } = await evaluateSendGating(input, sources);
+  return { checkedAt, blockers: displaySendBlockers(blockingFlags, input.version.id, sources.items) };
+}
+
 export async function evaluateEstimateSendGating(
   input: EvaluateEstimateSendGatingInput & { preview?: boolean }
 ): Promise<EstimateSendGatingResult> {
-  // A fixed discount on an old engine needs the complete rows for its monetary proof.
-  const projected = input.preview && (input.version.discount_amount_cents == null || isEngine3Version(input.version));
+  const projected = input.preview && canProjectGatingItems(input);
   const sources = await loadSendGatingSources<GatingItem>(input, projected ? readEstimateGatingItems : readAllEstimateItems);
   return evaluateSendGating(input, sources);
 }

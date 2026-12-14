@@ -83,6 +83,7 @@ function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, pa
   useEffect(() => { exposed.plan = plan; });
   return (
     <div data-workspace="">
+      <div ref={plan.attach.barSlot} data-testid="highlight-slot" />
       {rail ? <WorkspaceRail label="Outils du plan"><WorkspaceRailGroup label="Outils"><PosteHighlightToggle rail /></WorkspaceRailGroup></WorkspaceRail>
         : <WorkspaceToolbar label="Outils du plan"><PosteHighlightToggle /></WorkspaceToolbar>}
       <ItemDetailPlanFrame plan={plan} layer={(frame) => <>
@@ -209,6 +210,26 @@ describe("« Surbrillance du poste »", () => {
     rerender(<Plan />);
     expect(rings()).toHaveLength(0);
     expect(bar()).toBeNull();
+  });
+
+  it.each(["add", "move"])("keeps the bar's space without its controls during %s", async (kind) => {
+    const { rerender } = render(<Plan />);
+    await settle();
+    const slot = screen.getByTestId("highlight-slot");
+    const visible = bar()!;
+    expect(slot).toContainElement(visible);
+    tools.marks = { ...tools.marks, mode: { kind } };
+    rerender(<Plan />);
+    expect(bar()).toBeNull();
+    expect(rings()).toHaveLength(0);
+    expect(slot).toContainElement(visible);
+    expect(visible.closest("[inert]")).toHaveStyle({ visibility: "hidden" });
+
+    tools.marks = { ...tools.marks, mode: { kind: "idle" } };
+    rerender(<Plan />);
+    expect(bar()).toBe(visible);
+    expect(visible.closest("[inert]")).toBeNull();
+    expect(rings()).toHaveLength(3);
   });
 
   it("turns to the page that holds the poste's elements when the page shown has none", async () => {

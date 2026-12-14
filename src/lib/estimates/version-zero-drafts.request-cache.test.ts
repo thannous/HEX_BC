@@ -36,11 +36,11 @@ function version(id: string) {
   };
 }
 
-function versionZeroApi() {
+function versionZeroApi(items: Record<string, unknown>[] = [], failure?: Response) {
   const api = createInMemoryRestApi({
     estimate_versions: [version(VERSION_ID), version(OTHER_VERSION_ID)],
     affaire_briefs: [],
-    estimate_items: [],
+    estimate_items: items,
     // An active draft whose every line is reviewed: reading it moves its status to ready_for_version.
     estimate_version_zero_drafts: [{
       id: DRAFT_ID, tenant_id: TENANT_ID, version_id: VERSION_ID, status: "ia_a_revoir",
@@ -57,7 +57,7 @@ function versionZeroApi() {
       edited_description: null, edited_quantity: null, edited_unit: null, provenance: {}, facts: [], hypotheses: [],
       inferences: [], missing_signals: [], metadata: {}, materialized_estimate_item_id: null,
     }],
-  });
+  }, failure ? { estimate_items: () => failure } : {});
   vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
     supabase: api.client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
   } as never);
@@ -79,15 +79,48 @@ describe("fetchVersionZeroDraftSummary in one server request", () => {
 
     expect(requests.map((request) => `${request.method} ${request.table}`).sort()).toEqual([
       "GET affaire_briefs",
+      "GET estimate_items",
       "GET estimate_version_zero_drafts",
       "GET estimate_version_zero_lines",
       "GET estimate_version_zero_lots",
       "GET estimate_versions",
-      "HEAD estimate_items",
       "PATCH estimate_version_zero_drafts",
     ]);
+    expect(approvalSide.isVersionEmpty).toBe(true);
     expect(approvalSide.activeDraft).toMatchObject({ id: DRAFT_ID, status: "ready_for_version", counts: { accepted: 1 } });
     expect(gatingSide).toEqual(approvalSide);
+  });
+
+  it("asks for just one id in the version, including sections, without consulting other versions or tenants", async () => {
+    const { requests } = versionZeroApi([
+      { tenant_id: OWNER_ID, version_id: OTHER_VERSION_ID, item_type: "line", id: LOT_ID },
+      ...Array.from({ length: 1_500 }, (_, index) => ({
+        tenant_id: TENANT_ID, version_id: VERSION_ID, item_type: "section", id: String(index),
+      })),
+    ]);
+    const [populated, empty] = await runInRequestScope(() => Promise.all([
+      fetchVersionZeroDraftSummary({ versionId: VERSION_ID }),
+      fetchVersionZeroDraftSummary({ versionId: OTHER_VERSION_ID }),
+    ]));
+    expect(populated).toMatchObject({ isVersionEmpty: false, canGenerate: false });
+    expect(empty.isVersionEmpty).toBe(true);
+    const reads = requests.filter((request) => request.table === "estimate_items");
+    expect(reads).toHaveLength(2);
+    expect(reads.map(({ url }) => url.searchParams.get("version_id")).sort()).toEqual(
+      [`eq.${VERSION_ID}`, `eq.${OTHER_VERSION_ID}`].sort(),
+    );
+    for (const { method, url } of reads) {
+      expect(method).toBe("GET");
+      expect(url.searchParams.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+      expect(url.searchParams.get("select")).toBe("id");
+      expect(url.searchParams.get("limit")).toBe("1");
+    }
+  });
+
+  it.each([403, 204])("does not treat an unavailable list as an empty version (%i)", async (status) => {
+    const { requests } = versionZeroApi([], new Response(null, { status }));
+    await expect(runInRequestScope(() => fetchVersionZeroDraftSummary({ versionId: VERSION_ID }))).rejects.toThrow();
+    expect(requests.some(({ method }) => method === "PATCH")).toBe(false);
   });
 
   it("shares no V0 summary between versions or with a background client", async () => {

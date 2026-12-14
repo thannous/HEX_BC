@@ -17,6 +17,37 @@ const armyDevServer = process.env.E2E_ARMY === "1" && process.env.NODE_ENV === "
   ? process.env.E2E_ARMY_DEV_SERVER_ID : undefined;
 if (armyDevServer && !/^[a-z0-9-]{1,64}$/.test(armyDevServer)) throw new Error("Invalid Army development server ID.");
 
+// These directories hold run-time state and test evidence. Even local builds
+// must not treat a developer's files as deployment inputs.
+const LOCAL_FILES = ["./.private/**", "./.e2e/**", "./outputs/**", "./.env*", "./e2e/.auth*", "./e2e/.auth/**"];
+
+const PDF_READER_ASSETS = [
+  "./node_modules/pdfjs-dist/cmaps/**",
+  "./node_modules/pdfjs-dist/standard_fonts/**",
+  "./node_modules/pdfjs-dist/wasm/**",
+  "./node_modules/pdfjs-dist/iccs/**",
+];
+
+// Separate Node processes load these outside Next's import graph. Keep the
+// readers with the routes that can start them, including shared server actions.
+const PDF_READERS = [
+  ...PDF_READER_ASSETS,
+  "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+  "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+  "./node_modules/@napi-rs/canvas/**",
+  "./node_modules/@napi-rs/canvas-*/**",
+];
+const DOCUMENT_READERS = [
+  ...PDF_READERS,
+  "./node_modules/word-extractor/**",
+  "./node_modules/saxes/**",
+  "./node_modules/xmlchars/**",
+  "./node_modules/yauzl/**",
+  "./node_modules/fd-slicer/**",
+  "./node_modules/pend/**",
+  "./node_modules/buffer-crc32/**",
+];
+
 // What the label locator's OCR child process loads at run time (models from public/, served apart from the functions).
 const LABEL_OCR_RUNTIME_FILES = [
   "./src/lib/takeoff/count-mark-label-ocr-child.mjs",
@@ -85,29 +116,41 @@ const nextConfig: NextConfig = {
   // The local production build has its own directory: another `next build` of the checkout (npm run build,
   // verify:pr) cleans .next, which would pull the files from under a running local server.
   ...(localProductionBuild ? { distDir: ".build/local/next" } : {}),
+  outputFileTracingExcludes: {
+    "next-server": LOCAL_FILES,
+    "/**": [
+      ...LOCAL_FILES,
+      // Server readers use the legacy library and its worker. No viewer,
+      // embedded JS sandbox or second copy of the legacy worker runs there.
+      "./node_modules/pdfjs-dist/{legacy/,}{web,image_decoders}/**",
+      "./node_modules/pdfjs-dist/{legacy/,}build/pdf.{sandbox*,renderer*,min}.mjs",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs",
+    ],
+    // The browser uses its own bundled minified worker. Node APIs use
+    // legacy/build/pdf.worker.mjs, never the modern browser worker.
+    "/api/**": ["./node_modules/pdfjs-dist/build/pdf.worker.mjs"],
+    // Dynamic file names would otherwise pull in every build of the viewer.
+    "/assets/pdfjs/*/*": ["./node_modules/pdfjs-dist/{legacy,build,web,image_decoders}/**"],
+  },
   outputFileTracingIncludes: {
     // PDFKit's ESM entry loads standard fonts through createRequire. Next traces
     // the ESM font exports, but the deployed renderer needs these CJS modules.
     // Server pages also load the renderer through shared estimate actions.
-    "/**": [
-      "./node_modules/pdfkit/js/standard-fonts/**/*.cjs",
-      // The isolated Word reader resolves these runtime files from Node, outside the bundle.
-      "./node_modules/word-extractor/**",
-      "./node_modules/saxes/**",
-      "./node_modules/xmlchars/**",
-      "./node_modules/yauzl/**",
-      "./node_modules/fd-slicer/**",
-      "./node_modules/pend/**",
-      "./node_modules/buffer-crc32/**",
-      // The autonomous classifier loads PDF.js/native canvas in a separate Node process.
-      "./node_modules/pdfjs-dist/legacy/build/*.mjs",
-      "./node_modules/pdfjs-dist/standard_fonts/**",
-      "./node_modules/pdfjs-dist/cmaps/**",
-      "./node_modules/pdfjs-dist/wasm/**",
-      "./node_modules/pdfjs-dist/iccs/**",
-      "./node_modules/@napi-rs/canvas/**",
-      "./node_modules/@napi-rs/canvas-*/**",
-    ],
+    "/**": ["./node_modules/pdfkit/js/standard-fonts/**/*.cjs"],
+    "/dashboard/**": DOCUMENT_READERS,
+    "/api/admin/takeoff/**": PDF_READERS,
+    "/api/affaires/*/hub/**": PDF_READERS,
+    "/api/affaires/*/intake/**": DOCUMENT_READERS,
+    "/api/affaires/*/takeoff/{count-marks,hand-analyses,item-detail,item-list/templates,items,reperage}/**": DOCUMENT_READERS,
+    "/api/assistant/**": DOCUMENT_READERS,
+    "/api/google-drive/oauth/callback": DOCUMENT_READERS,
+    "/api/imports": PDF_READERS,
+    "/api/imports/**": PDF_READERS,
+    "/api/internal/workflows/**": DOCUMENT_READERS,
+    "/api/takeoff/{activity-center,plan-sets}/**": DOCUMENT_READERS,
+    "/api/takeoff/jobs/*/{dpgf-compare,risk-alerts,risk-radar}/**": PDF_READERS,
+    "/api/takeoff/jobs/*/{item-send,plan-locations,resubmit,room-outlines,surface-deductions,vector-pages,vector-plans}/**": DOCUMENT_READERS,
+    "/assets/pdfjs/*/*": PDF_READER_ASSETS,
     // The DWG converter loads LibreDWG's WebAssembly build in a separate Node process (src/lib/cad/dwg-conversion-server.ts).
     "/api/affaires/*/intake/files/*/drawing": [
       "./node_modules/@mlightcad/libredwg-web/package.json",
@@ -130,20 +173,6 @@ const nextConfig: NextConfig = {
     ],
     "/api/takeoff/jobs": [
       "./node_modules/pdf-lib/dist/pdf-lib.min.js",
-    ],
-    "/api/imports": [
-      "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
-      "./node_modules/pdfjs-dist/standard_fonts/**",
-    ],
-    "/api/imports/**": [
-      "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
-      "./node_modules/pdfjs-dist/standard_fonts/**",
-    ],
-    "/assets/pdfjs/*/*": [
-      "./node_modules/pdfjs-dist/cmaps/**",
-      "./node_modules/pdfjs-dist/standard_fonts/**",
-      "./node_modules/pdfjs-dist/wasm/**",
-      "./node_modules/pdfjs-dist/iccs/**",
     ],
   },
   async redirects() {

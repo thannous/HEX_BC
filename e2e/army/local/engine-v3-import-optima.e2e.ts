@@ -333,6 +333,26 @@ async function expectConsecutiveReads(browser: Browser, army: ArmyState, version
 async function expectLargeDownloads(ui: Ui, army: ArmyState, projectId: string, versionId: string) {
   const { state } = await readEstimatePatiently(ui.browser, versionId);
   const lines = lineItems(state).sort((a, b) => a.position - b.position);
+  // The detail page keeps the whole workbook searchable even while off-screen
+  // groups skip layout. Check the last group before opening the editor.
+  await ui.app.open(`/dashboard/estimates/${versionId}`);
+  await waitForHydration(ui.browser);
+  await expect(ui.screen.getByRole("table", "Lignes du devis", { exact: true })).toBeVisible();
+  const shown = await ui.browser.evaluate(async () => {
+    const table = document.querySelector<HTMLTableElement>('[data-testid="estimate-v3-draft-summary"] table');
+    if (!table) throw new Error("Tableau du devis absent.");
+    const last = table.rows[table.rows.length - 1];
+    last.scrollIntoView({ block: "center" });
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    const rect = last.getBoundingClientRect();
+    return {
+      visible: rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight
+        && getComputedStyle(last).visibility === "visible",
+      titles: Array.from(table.rows).slice(1).map((row) => row.cells[0].textContent),
+    };
+  });
+  expect(shown.titles).toEqual(lines.map((line) => line.title));
+  expect(shown.visible).toBe(true);
   await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
   await waitForDraftLease(ui);
   await ui.screen.getByRole("button", "Exporter", { exact: true }).tap();

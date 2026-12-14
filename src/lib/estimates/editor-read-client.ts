@@ -1,4 +1,5 @@
 import type { Database } from "@/types/database";
+import { EDITOR_COLUMNS_MEDIA_TYPE } from "./editor-item-columns";
 import type { EstimateLineTruth } from "@/lib/estimates/line-truth";
 import { getRootPayload, pickArray } from "@/lib/estimates/client-json";
 import { requestJsonUncoordinated as requestJson } from "@/lib/estimates/client-http";
@@ -45,6 +46,7 @@ export async function fetchEstimateEditorData(
     `/api/estimates/${versionId}`,
     {
       method: "GET",
+      headers: { Accept: `${EDITOR_COLUMNS_MEDIA_TYPE}, application/json` },
     },
     "Impossible de charger le chiffrage."
   );

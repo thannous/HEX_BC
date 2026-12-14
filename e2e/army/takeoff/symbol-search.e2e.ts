@@ -561,8 +561,24 @@ describe("Recherche de symboles par exemple", () => {
         const priority = report.getByRole("region", "Feuilles à contrôler en priorité");
         await priority.getByRole("button", /Page 7 · 0 détections/).click();
         await expect(screen.getByRole("img", `${annex}, page 7`, { exact: true })).toBeVisible();
-        await priority.getByRole("button", "Ajouter un repère manquant", { exact: true }).click();
+        const highlight = screen.getByRole("button", "Surbrillance du poste", { exact: true });
+        if ((await highlight.getAttribute("aria-pressed")) === "false") await highlight.click();
+        await expect(screen.getByRole("group", "Surbrillance du poste", { exact: true })).toBeVisible();
+        const addMissing = priority.getByRole("button", "Ajouter un repère manquant", { exact: true });
+        await expect(addMissing).toBeEnabled();
+        // Keep the point in sight when the highlight gives way to the crosshair. Two
+        // painted frames on either side also exercise the workspace's ResizeObserver.
+        const afterLayout = () => browser.evaluate(async () => {
+          await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+          return true;
+        });
+        await afterLayout();
         const location = await screenPoint(ANNEX_MISSING);
+        await addMissing.click();
+        await expect(screen.getByTestId("reperes-calque")).toHaveAttribute("data-mode", "add");
+        await afterLayout();
+        const shown = await screenPoint(ANNEX_MISSING);
+        expect(Math.hypot(shown.x - location.x, shown.y - location.y)).toBeLessThan(1);
         await browser.mouse.move(location.x, location.y);
         await browser.mouse.down();
         await browser.mouse.up();

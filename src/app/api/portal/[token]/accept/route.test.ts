@@ -21,6 +21,7 @@ const offerFixture = createPortalLegacyOfferFixture();
 function buildItemsRead() {
   const builder = {
     eq: vi.fn(),
+    abortSignal: vi.fn().mockReturnThis(),
     order: vi.fn(),
     range: vi.fn((from: number, to: number) => Promise.resolve({
       data: offerFixture.items.slice(from, to + 1),

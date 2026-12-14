@@ -1,6 +1,7 @@
 import { revisionRequestSchema, revisionResponseSchema } from "@/lib/takeoff/contribution-revision-contracts";
 import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib/takeoff/item-redistribution-contracts";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
+import { estimateSendBlockersSchema } from "@/lib/estimates/send-blocker-display";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { selectedReferencePriceSchema } from "@/lib/estimates/reference-quantity";
 import { estimateLinePriceSourcesSchema, kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
@@ -63,6 +64,7 @@ import {
   reviewTakeoffPriceSuggestionSchema as takeoffPriceSuggestionReviewRequestSchema,
 } from "@/lib/takeoff/schemas";
 import { estimateEditorResponseSchema } from "@/lib/estimates/editor-read-contracts";
+import { EDITOR_COLUMNS_MEDIA_TYPE, editorItemColumnsSchema } from "@/lib/estimates/editor-item-columns";
 import {
   estimateBatchCommittedResultSchema as estimateBatchCommittedSchema, estimateBatchResultSchema,
 } from "@/lib/estimates/batch-contracts";
@@ -1939,7 +1941,7 @@ const apiEstimateEventsSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiEstimateGatingSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateGatingResponse",
-  estimateGatingDataSchema
+  z.union([estimateGatingDataSchema, estimateSendBlockersSchema])
 );
 const apiEstimateChangelogSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateChangelogResponse",
@@ -4194,10 +4196,16 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     tags: ["Estimate Versions"],
     parameters: [versionIdPathParameter],
     responses: {
-      "200": jsonResponse(
-        "Version de chiffrage retournee.",
-        apiEstimateVersionDetailsSchemaDefinition
-      ),
+      "200": {
+        description: "Lignes complètes par défaut. L’éditeur peut accepter aussi le format columns-v1. Chaque champ de items.fields est une valeur commune ou un tableau de items.count valeurs dans l’ordre des lignes. Lorsqu’un champ figure dans items.dictionaries, son tableau dans items.fields contient les indices du dictionnaire correspondant à partir de zéro. Les petites listes et les listes hétérogènes restent en JSON ordinaire.",
+        contents: [
+          { contentType: "application/json", schema: apiEstimateVersionDetailsSchemaDefinition },
+          { contentType: EDITOR_COLUMNS_MEDIA_TYPE, schema: successResponseSchemaDefinition(
+            "ApiEstimateEditorColumnsResponse",
+            z.object({ ...estimateEditorResponseSchema.shape, items: editorItemColumnsSchema }).passthrough()
+          ) },
+        ],
+      },
       "409": jsonResponse(
         "VERSION_CONFLICT : la version a changé pendant la lecture ; rechargez le chiffrage.",
         openApiSharedSchemaDefinitions.apiFailureResponse
@@ -4825,9 +4833,11 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     path: "/api/estimates/{versionId}/gating",
     summary: "Verifier le gating d'envoi",
     description:
-      "Retourne l'etat des prerequis pour l'envoi (verrous, donnees requises, etc.).",
+      "Retourne les prérequis d’envoi. Sur la page d’un brouillon, la vue blockers limite chaque alerte aux trois premières lignes à corriger et au nombre restant, dans l’ordre du devis.",
     tags: ["Estimate Diagnostics"],
-    parameters: [versionIdPathParameter],
+    parameters: [versionIdPathParameter,
+      queryParameter({ name: "view", description: "Alertes bloquantes du brouillon pour le panneau d’envoi.", schemaName: "EstimateGatingView", schema: z.literal("blockers"), required: false }),
+    ],
     responses: {
       "200": jsonResponse(
         "Etat de gating retourne.",

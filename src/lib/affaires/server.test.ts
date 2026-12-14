@@ -204,6 +204,7 @@ function createFromMock(
       in: vi.fn(),
       order: vi.fn(),
       limit: vi.fn(),
+      abortSignal: vi.fn().mockReturnThis(),
       range: vi.fn(),
       maybeSingle: vi.fn(),
       then: undefined as

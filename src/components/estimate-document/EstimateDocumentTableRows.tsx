@@ -14,6 +14,9 @@ import {
   type SupportedEstimateCurrency,
 } from "@/lib/money";
 import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
+
+import { EstimateDocumentRows, type DocumentRowText } from "./EstimateDocumentRows";
 
 type EstimateDocumentTableRowsProps = {
   rows: EstimateDocumentRow[];
@@ -27,176 +30,14 @@ type EstimateDocumentTableRowsProps = {
   v3LinesById?: Record<string, EstimateDocumentV3Line>;
 };
 
-type EstimateDocumentSectionRowProps = {
-  item: EstimateItem;
-  depth: number;
-  numberingById: Record<string, string>;
-  sectionTotalsById: Record<string, SectionTotals>;
-  currency: SupportedEstimateCurrency;
-  layout: EstimatePdfLayoutOptions;
-};
-
-type EstimateDocumentLineRowProps = {
-  item: EstimateItem;
-  depth: number;
-  currency: SupportedEstimateCurrency;
-  split: EstimateDocumentLineSplit;
-  unitPriceHtCents: number;
-  layout: EstimatePdfLayoutOptions;
-  v3Line?: EstimateDocumentV3Line;
-};
-
-function formatQuantity(value: number | null): string {
-  if (!Number.isFinite(value ?? NaN)) return "-";
-  return new Intl.NumberFormat("fr-FR", {
-    maximumFractionDigits: 3,
-  }).format(value ?? 0);
-}
-
 function resolveTitle(item: EstimateItem) {
   const title = item.title?.trim();
   return title || "Sans titre";
 }
 
-function EstimateDocumentSectionRow({
-  item,
-  depth,
-  numberingById,
-  sectionTotalsById,
-  currency,
-  layout,
-}: EstimateDocumentSectionRowProps) {
-  const totals = sectionTotalsById[item.id] ?? EMPTY_SECTION_TOTALS;
-  const resolvedCurrency = currency;
-  const sectionRowClassName = [
-    "print-color-adjust print-avoid-break-inside",
-    depth === 0
-      ? "bg-brand-blue text-white"
-      : depth === 1
-        ? "bg-[var(--slate-200)] text-[var(--slate-800)]"
-        : depth === 2
-          ? "bg-white text-[var(--slate-800)]"
-          : "bg-[var(--slate-50)] text-[var(--slate-700)]",
-  ].join(" ");
-  const cellPadding =
-    layout.density === "compact"
-      ? "py-1.5"
-      : layout.density === "comfortable"
-        ? "py-3.5"
-        : "py-2.5";
-  const subtotal = layout.showSectionSubtotals || isKitSection(item) ? totals : null;
-
-  return (
-    <tr className={sectionRowClassName}>
-      <td
-        className={`px-4 sm:px-6 print:px-4 ${cellPadding} ${depth === 2 ? "border-l-4 border-l-brand-orange" : ""}`}
-      >
-        <div style={{ paddingLeft: `${depth * 14}px` }}>
-          <div className={`${depth === 0 ? "text-[11px]" : "text-xs"} font-bold uppercase tracking-wide`}>
-            {layout.showNumbering && numberingById[item.id] ? (
-              <span className={`mr-2 ${depth === 0 ? "text-white/80" : "text-[var(--slate-500)]"}`}>
-                {numberingById[item.id]}
-              </span>
-            ) : null}
-            <span>{resolveTitle(item)}</span>
-          </div>
-        </div>
-      </td>
-      <td className={`w-16 px-2 text-center sm:px-3 print:px-2 ${cellPadding}`}>
-        -
-      </td>
-      <td className={`w-14 px-2 text-center sm:px-3 print:px-2 ${cellPadding}`}>
-        -
-      </td>
-      {layout.priceMode === "unit_and_total" ? (
-        <td className={`w-24 px-2 text-right sm:px-3 print:px-2 ${cellPadding}`}>
-          -
-        </td>
-      ) : null}
-      {layout.priceMode === "fo_mo_and_total" ? (
-        <>
-          <td className={`w-24 px-2 text-right font-semibold sm:px-3 print:px-2 ${cellPadding}`}>
-            {subtotal ? formatCurrency(subtotal.foTotalCents, resolvedCurrency) : null}
-          </td>
-          <td className={`w-24 px-2 text-right font-semibold sm:px-3 print:px-2 ${cellPadding}`}>
-            {subtotal ? formatCurrency(subtotal.moTotalCents, resolvedCurrency) : null}
-          </td>
-        </>
-      ) : null}
-      <td className={`w-28 px-3 text-right font-bold sm:px-4 print:px-2 ${cellPadding}`}>
-        {subtotal ? formatCurrency(subtotal.totalHtCents, resolvedCurrency) : null}
-      </td>
-    </tr>
-  );
-}
-
-function EstimateDocumentLineRow({
-  item,
-  depth,
-  currency,
-  split,
-  unitPriceHtCents,
-  layout,
-  v3Line,
-}: EstimateDocumentLineRowProps) {
-  const resolvedCurrency = currency;
-  const cellPadding =
-    layout.density === "compact"
-      ? "py-1.5"
-      : layout.density === "comfortable"
-        ? "py-3.5"
-        : "py-2.5";
-  // Lot 2, sous-lot 2.7 (D7, D9) : une ligne v3 imprime l'unité du référentiel et ses montants
-  // bruts ; une ligne non chiffrée imprime son statut au lieu d'un montant.
-  const v3Priced = v3Line?.pricingStatus === "priced";
-  const amount = (cents: number) => (v3Line && !v3Priced ? "-" : formatCurrency(cents, resolvedCurrency));
-  const unit = v3Line ? (v3Line.unitLabel ?? "-") : (item.description?.trim() || "-");
-  const total = v3Line && !v3Priced
-    ? ESTIMATE_V3_STATUS_DOCUMENT_LABELS[v3Line.pricingStatus]
-    : formatCurrency(split.totalHtCents, resolvedCurrency);
-
-  return (
-    <tr className="bg-white print-color-adjust print-avoid-break-inside">
-      <td className={`px-4 font-medium text-slate-800 sm:px-6 print:px-4 print:text-slate-900 ${cellPadding}`}>
-        <div
-          style={{ paddingLeft: `${depth * 16}px` }}
-          className="flex items-center gap-2"
-        >
-          <span>
-            {/* TI-539 : même mention et même forme que la copie commerciale émise. */}
-            {isPoseOnlyLine(item) ? poseOnlyDesignation(resolveTitle(item)) : resolveTitle(item)}
-          </span>
-        </div>
-      </td>
-      <td className={`w-16 px-2 text-center font-semibold sm:px-3 print:px-2 ${cellPadding}`}>
-        {formatQuantity(item.quantity)}
-      </td>
-      <td className={`w-14 px-2 text-center sm:px-3 print:px-2 ${cellPadding}`}>
-        {unit}
-      </td>
-      {layout.priceMode === "unit_and_total" ? (
-        <td className={`w-24 px-2 text-right sm:px-3 print:px-2 ${cellPadding}`}>
-          {amount(unitPriceHtCents)}
-        </td>
-      ) : null}
-      {layout.priceMode === "fo_mo_and_total" ? (
-        <>
-          <td className={`w-24 px-2 text-right sm:px-3 print:px-2 ${cellPadding}`}>
-            {amount(split.foTotalCents)}
-          </td>
-          <td className={`w-24 px-2 text-right sm:px-3 print:px-2 ${cellPadding}`}>
-            {amount(split.moTotalCents)}
-          </td>
-        </>
-      ) : null}
-      <td className={`w-28 px-3 text-right font-bold sm:px-4 print:px-2 ${cellPadding}`}>
-        {total}
-      </td>
-    </tr>
-  );
-}
-
-export function EstimateDocumentTableRows({
+/** Resolve kits, amounts and labels before rendering. React can now stream a list
+ * of visible values instead of a second tree of every cell and its attributes. */
+export function estimateDocumentRowText({
   rows,
   numberingById,
   sectionTotalsById,
@@ -205,40 +46,86 @@ export function EstimateDocumentTableRows({
   currency,
   layout,
   v3LinesById,
-}: EstimateDocumentTableRowsProps) {
-  const hiddenKitComponents = kitComponentIds(rows.map(row => row.item));
-  return (
-    <>
-      {rows.filter(({ item }) => !hiddenKitComponents.has(item.id)).map(({ item, depth }) =>
-        item.item_type === "section" ? (
-          <EstimateDocumentSectionRow
-            key={item.id}
-            item={item}
-            depth={depth}
-            numberingById={numberingById}
-            sectionTotalsById={sectionTotalsById}
-            currency={currency}
-            layout={layout}
-          />
-        ) : (
-          <EstimateDocumentLineRow
-            key={item.id}
-            item={item}
-            depth={depth}
-            currency={currency}
-            split={lineSplitsById[item.id] ?? {
-              foTotalCents: item.line_total_ht_cents ?? 0,
-              moTotalCents: 0,
-              totalHtCents: item.line_total_ht_cents ?? 0,
-            }}
-            unitPriceHtCents={
-              lineUnitPriceHtById[item.id] ?? item.pu_ht_cents ?? 0
-            }
-            layout={layout}
-            v3Line={v3LinesById?.[item.id]}
-          />
-        )
-      )}
-    </>
-  );
+}: EstimateDocumentTableRowsProps): DocumentRowText[] {
+  const hidden = kitComponentIds(rows.map(row => row.item));
+  const result: DocumentRowText[] = [];
+  for (const { item, depth } of rows) {
+    if (hidden.has(item.id)) continue;
+    const title = resolveTitle(item);
+    if (item.item_type === "section") {
+      const subtotals = layout.showSectionSubtotals || isKitSection(item);
+      const totals = sectionTotalsById[item.id] ?? EMPTY_SECTION_TOTALS;
+      result.push({
+        kind: "section",
+        depth,
+        title,
+        number: layout.showNumbering ? numberingById[item.id] || null : null,
+        prices: layout.priceMode === "unit_and_total" ? ["-"]
+          : layout.priceMode === "fo_mo_and_total" ? [
+            subtotals ? formatCurrency(totals.foTotalCents, currency) : null,
+            subtotals ? formatCurrency(totals.moTotalCents, currency) : null,
+          ] : [],
+        total: subtotals ? formatCurrency(totals.totalHtCents, currency) : null,
+      });
+      continue;
+    }
+
+    // D7, D9: a v3 line prints the catalogue unit and gross amounts, or its
+    // status in place of the amount if the line was not priced.
+    const v3 = v3LinesById?.[item.id];
+    const unpriced = v3 && v3.pricingStatus !== "priced";
+    const split = lineSplitsById[item.id];
+    const amount = (cents: number) => unpriced ? "-" : formatCurrency(cents, currency);
+    result.push({
+      kind: "line",
+      depth,
+      title: isPoseOnlyLine(item) ? poseOnlyDesignation(title) : title,
+      quantity: item.quantity !== null && Number.isFinite(item.quantity) ? QUANTITY_FORMAT.format(item.quantity) : "-",
+      unit: v3 ? v3.unitLabel ?? "-" : item.description?.trim() || "-",
+      prices: layout.priceMode === "unit_and_total"
+        ? [amount(lineUnitPriceHtById[item.id] ?? item.pu_ht_cents ?? 0)]
+        : layout.priceMode === "fo_mo_and_total"
+          ? [amount(split?.foTotalCents ?? item.line_total_ht_cents ?? 0), amount(split?.moTotalCents ?? 0)]
+          : [],
+      total: unpriced ? ESTIMATE_V3_STATUS_DOCUMENT_LABELS[v3.pricingStatus]
+        : formatCurrency(split?.totalHtCents ?? item.line_total_ht_cents ?? 0, currency),
+    });
+  }
+  return result;
+}
+
+// Once groups render independently, an off-screen price must never change
+// the width of a visible column. Use only the formatted, visible strings.
+function documentWidths(lines: readonly DocumentRowText[]): React.CSSProperties {
+  let price = 0;
+  let total = 0;
+  let quantity = 0;
+  let unit = 0;
+  let depth = 0;
+  for (const row of lines) {
+    for (const amount of row.prices) price = Math.max(price, amount?.length ?? 0);
+    total = Math.max(total, row.total?.length ?? 0);
+    depth = Math.max(depth, row.depth);
+    if (row.kind === "line") {
+      quantity = Math.max(quantity, row.quantity.length);
+      unit = Math.max(unit, row.unit.length);
+    }
+  }
+  return {
+    "--amount-columns": lines[0]?.prices.length ?? 0,
+    "--price-length": price,
+    "--total-length": total,
+    "--quantity-length": quantity,
+    "--unit-length": Math.min(unit, 10),
+    "--indent": depth * 16 + "px",
+  } as React.CSSProperties;
+}
+
+export function prepareDocumentTable(props: EstimateDocumentTableRowsProps, deferOffscreenRows = false) {
+  const rows = estimateDocumentRowText(props);
+  const grouped = deferOffscreenRows && rows.length >= 256;
+  return {
+    style: grouped ? documentWidths(rows) : undefined,
+    body: <EstimateDocumentRows rows={rows} density={props.layout.density} grouped={grouped} />,
+  };
 }

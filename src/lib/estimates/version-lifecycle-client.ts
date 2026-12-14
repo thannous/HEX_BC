@@ -1,3 +1,6 @@
+import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
+import { estimateSendBlockersSchema, type DisplaySendBlocker } from "@/lib/estimates/send-blocker-display";
+import { displaySendBlockers, sendControlLineIds } from "@/lib/estimates/send-blockers";
 import { toNumber, toBooleanValue, getRootPayload, pickArray } from "@/lib/estimates/client-json";
 import { requestJson } from "@/lib/estimates/client-requests";
 import { parseEstimateStatusResponse } from "@/lib/estimates/write-response-contracts";
@@ -161,4 +164,31 @@ export async function fetchEstimateSendGating(
   }
 
   return parsed;
+}
+
+/** Read the page's correction links. A previous server may ignore the view and return a full verdict instead. */
+export async function fetchEstimateSendBlockers(versionId: string, updatedAt: string, signal?: AbortSignal): Promise<DisplaySendBlocker[]> {
+  const payload = await requestJson<unknown>(
+    `/api/estimates/${versionId}/gating?view=blockers`,
+    { method: "GET", signal },
+    "Impossible de vérifier les préconditions d'envoi."
+  );
+  const data = getRootPayload(payload);
+  if (isRecord(data) && "blockers" in data) {
+    const parsed = estimateSendBlockersSchema.safeParse(data);
+    if (parsed.success && parsed.data.draft && parsed.data.versionId === versionId && parsed.data.versionUpdatedAt === updatedAt) return parsed.data.blockers;
+  } else if (isRecord(data) && isRecord(data.gating) && Array.isArray(data.gating.blockingFlags)) {
+    const legacy = parseEstimateSendGatingResponse(data.gating);
+    if (legacy && legacy.draft === true && legacy.versionUpdatedAt === updatedAt && legacy.blockingFlags.length === data.gating.blockingFlags.length) {
+      const flags = legacy.blockingFlags;
+      const needsLines = flags.some(flag => sendControlLineIds(flag, versionId).length > 0);
+      signal?.throwIfAborted();
+      const editor = needsLines ? await fetchEstimateEditorData(versionId) : null;
+      if (editor && (editor.version.updated_at !== updatedAt || editor.version.status !== "draft")) {
+        throw new Error("La version du devis a changé.");
+      }
+      return displaySendBlockers(flags.map(({ itemIds, ...flag }) => ({ ...flag, item_ids: itemIds })), versionId, editor?.items ?? []);
+    }
+  }
+  throw new Error("Impossible de lire les préconditions d'envoi.");
 }

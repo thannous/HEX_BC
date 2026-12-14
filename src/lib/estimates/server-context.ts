@@ -153,6 +153,8 @@ export type VersionAccessMode =
 
 export type VersionAccessQuery = {
   mode: VersionAccessMode;
+  /** A request that just updated this version cannot reuse an earlier HTTP GET. */
+  afterWrite?: boolean;
   /** Colonnes de estimate_versions, sans l'affaire embarquée. */
   versionColumns: string;
   /** Colonnes de estimate_projects en plus de celles que la règle lit (id, tenant_id, user_id, is_archived). */
@@ -215,7 +217,8 @@ export async function getVersionAccessOrThrow(
     .select(`${query.versionColumns}, estimate_projects!inner(${projectColumns})`)
     .eq("id", versionId)
     .eq("tenant_id", context.tenantId);
-  const { data, error } = await (query.reportReadFailure ? request.maybeSingle() : request.single());
+  const read = query.afterWrite ? request.abortSignal(new AbortController().signal) : request;
+  const { data, error } = await (query.reportReadFailure ? read.maybeSingle() : read.single());
 
   if (query.reportReadFailure && error) {
     console.error("estimate_version_access_read_failed", error);
@@ -254,10 +257,11 @@ export async function getVersionAccessOrThrow(
 export function getEditorVersionAccessOrThrow(
   supabase: Supabase,
   versionId: string,
-  context: Pick<AuthenticatedContext, "tenantId" | "tenantRole" | "userId">
+  context: Pick<AuthenticatedContext, "tenantId" | "tenantRole" | "userId">,
+  afterWrite = false
 ) {
   return getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(supabase, versionId, context, {
-    ...EDITOR_VERSION_ACCESS,
+    ...EDITOR_VERSION_ACCESS, afterWrite,
     reportReadFailure: true,
   });
 }

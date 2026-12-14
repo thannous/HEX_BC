@@ -3,7 +3,7 @@ import "server-only";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
-import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
+import { evaluateEstimateSendBlockers, evaluateEstimateSendGating } from "@/lib/estimates/gating";
 import { normalizeEstimateDraftLockSessionId } from "@/lib/estimates/lock-session";
 import { loadVerifiedOfferDocument } from "@/lib/estimates/offer-document";
 import type { DocumentProof1 } from "@/lib/estimates/offer-contract";
@@ -36,32 +36,45 @@ import { getServiceRoleSupabaseClient } from "@/lib/estimates/version-workflow-c
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import type { Json } from "@/types/database";
 
-export async function getEstimateSendGating(versionId: string, options?: { rereadRevision: boolean }) {
-  const context = await getAuthenticatedContext();
-  const { supabase, tenantId } = context;
+async function readSendContext(versionId: string, detailPage = false) {
+  const { supabase, tenantId, tenantRole } = await getAuthenticatedContext();
+  // Only the roles with draft actions see titles in the delivery panel.
+  if (detailPage) assertCanWriteEstimateWorkflows(tenantRole);
   // Shared with the order readiness of the same request: both read after the approval projection.
   const { version, project } = await readEditorVersionAccess(versionId);
+  return { supabase, tenantId, version, project };
+}
 
+async function currentSendRevision({ supabase, tenantId, version }: Awaited<ReturnType<typeof readSendContext>>) {
+  const { data, error } = await supabase.from("estimate_versions")
+    .select("updated_at,status,content_revision").eq("tenant_id", tenantId).eq("id", version.id)
+    .abortSignal(new AbortController().signal).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de vérifier la version du chiffrage.");
+  if (!data) throw notFound("Version de chiffrage introuvable.");
+  return data;
+}
+
+export async function getEstimateSendGating(versionId: string, options?: { rereadRevision: boolean }) {
+  const input = await readSendContext(versionId);
   const gating = await evaluateEstimateSendGating({
-    ...(options?.rereadRevision ? { preview: true } : {}),
-    supabase,
-    tenantId,
-    version,
-    project,
+    ...input, ...(options?.rereadRevision ? { preview: true } : {}),
   });
-
-  let revision: Pick<typeof version, "updated_at" | "status"> = version;
-  if (options?.rereadRevision) {
-    const { data, error } = await supabase.from("estimate_versions")
-      .select("updated_at,status").eq("tenant_id", tenantId).eq("id", versionId)
-      .abortSignal(new AbortController().signal).maybeSingle();
-    if (error) throw mapSupabaseError(error, "Impossible de vérifier la version du chiffrage.");
-    if (!data) throw notFound("Version de chiffrage introuvable.");
-    revision = data;
-  }
+  const revision = options?.rereadRevision ? await currentSendRevision(input) : input.version;
   return {
     gating: { ...gating, versionUpdatedAt: revision.updated_at, draft: revision.status === "draft" },
   };
+}
+
+export async function getEstimateSendBlockers(versionId: string, options?: { page: true }) {
+  const input = await readSendContext(versionId, true);
+  assertDraftStatus(input.version.status);
+  const display = await evaluateEstimateSendBlockers(input, options);
+  const revision = await currentSendRevision(input);
+  if (revision.status !== "draft" || revision.updated_at !== input.version.updated_at ||
+      revision.content_revision !== input.version.content_revision) {
+    throw conflict("Le devis a été modifié pendant le contrôle. Rechargez la page.");
+  }
+  return { ...display, versionId, versionUpdatedAt: revision.updated_at, draft: revision.status === "draft" };
 }
 
 export async function freezeEstimateDocumentForSend(

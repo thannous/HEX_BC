@@ -452,7 +452,7 @@ export async function getEstimateVersionDetails(
     exportLaborSplitEnabled,
   ] =
     await Promise.all([
-      !includeItems ? Promise.resolve([]) : readAllEstimateItems({ supabase, tenantId, versionId }).catch(async (error: unknown) => {
+      !includeItems ? Promise.resolve([]) : readAllEstimateItems({ supabase, tenantId, versionId, revision: version }).catch(async (error: unknown) => {
         // A write that adds or removes items between two pages fails the read before its last check (an unequal count,
         // an item twice). Answer that the version changed, which a reader may meet by reading again, when it did.
         await assertEstimateVersionUnchanged({ supabase, version });
@@ -584,7 +584,7 @@ export async function listEstimateItemRows(versionId: string) {
   const { supabase, tenantId } = context;
   // Shared with the send gating of the same request: both read after the approval projection.
   const { version } = await readEditorVersionAccess(versionId);
-  const items = await readAllEstimateItems({ supabase, tenantId, versionId });
+  const items = await readAllEstimateItems({ supabase, tenantId, versionId, revision: version });
 
   await assertEstimateVersionUnchanged({
     supabase,
@@ -602,7 +602,7 @@ export async function listEstimateItems(versionId: string) {
     aiStructure: startConcurrentRead(readAiStructureApplicationsForVersion({ supabase, tenantId, versionId })),
     generatedOuvrage: startConcurrentRead(readGeneratedOuvrageApplicationsForVersion({ supabase, tenantId, versionId })),
   };
-  const rawItems = await readAllEstimateItems({ supabase, tenantId, versionId });
+  const rawItems = await readAllEstimateItems({ supabase, tenantId, versionId, revision: version });
 
   const items = await enrichEstimateItemsWithSourceMetadata({
     supabase,

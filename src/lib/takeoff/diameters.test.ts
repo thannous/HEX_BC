@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  DIAMETER_FAMILIES,
+  DIAMETER_TABLE,
   dnKeysOf,
+  entryId,
   findDiameterEntries,
   knownDnKeys,
 } from "@/lib/takeoff/diameters";
@@ -103,5 +106,52 @@ describe("diameter correspondence table", () => {
     expect(knownDnKeys("cuivre").has("DN 26")).toBe(false);
     expect(knownDnKeys(null).has("DN 26")).toBe(true);
     expect(knownDnKeys(null).has("DN 23")).toBe(false);
+  });
+});
+
+describe("indexed readings of the diameter table", () => {
+  it("preserves the full ordered set for each printed whole millimetre", () => {
+    const standard = DIAMETER_TABLE.filter((entry) => entry.family !== "inox-evacuation");
+    const sizes = new Set(standard.flatMap((entry) => [Math.round(entry.od_mm), entry.nominal_dn]));
+    for (const n of sizes) {
+      if (n === null) continue;
+      const outer = standard.filter((e) => Math.round(e.od_mm) === n);
+      const nominal = standard.filter((e) => e.nominal_dn === n ||
+        (DIAMETER_FAMILIES[e.family].plan_label === "outer_diameter" && Math.round(e.od_mm) === n));
+      expect(findDiameterEntries("DN " + n)).toEqual(nominal);
+      expect(findDiameterEntries("Ø " + n)).toEqual(outer);
+    }
+  });
+
+  it("keeps DN 70 before DN 75 for the same 78 mm cast iron pipe", () => {
+    expect(findDiameterEntries("Ø 78", "fonte").map((entry) => entry.nominal_dn)).toEqual([70, 75]);
+  });
+
+  it("keeps aliases ahead of DN only within the given series and at word boundaries", () => {
+    expect(findDiameterEntries("DN 22 · 1/2″", "acier").map(entryId)).toEqual(["acier:21.3"]);
+    expect(findDiameterEntries("DN 22 · 1/2″", "cuivre").map(entryId)).toEqual(["cuivre:22"]);
+    expect(findDiameterEntries("DN 28 · 120/22A", "cuivre").map(entryId)).toEqual(["cuivre:28"]);
+    expect(findDiameterEntries("20/27 · 20/22 · 3/4″").map(entryId)).toEqual(["cuivre:22", "acier:26.9"]);
+    expect(findDiameterEntries("1 pouce 1/4", "acier").map(entryId)).toEqual(["acier:42.4"]);
+  });
+
+  it("keeps provisional drainage opt-in and returns a fresh list", () => {
+    const read = () => findDiameterEntries("Ø 110", "inox", ["inox-evacuation"]);
+    expect(read().pop()?.family).toBe("inox-evacuation");
+    expect(read().map(entryId)).toEqual(["inox-evacuation:110"]);
+    expect(findDiameterEntries("Ø 110", "inox")).toEqual([]);
+    expect(findDiameterEntries("Ø 110", null, [])).toEqual([]);
+    expect(findDiameterEntries("Ø 110", "cuivre", ["inox-evacuation"])).toEqual([]);
+    expect(findDiameterEntries("Ø 110", "calorifuge")).toEqual(findDiameterEntries("Ø 110"));
+  });
+
+  it("normalizes the designation without reprocessing every table alias", () => {
+    const normalize = vi.spyOn(String.prototype, "normalize");
+    try {
+      for (let n = 1; n <= 16; n++) findDiameterEntries("Raccord " + n + " · 20/27");
+      expect(normalize.mock.calls.length).toBeLessThanOrEqual(16);
+    } finally {
+      normalize.mockRestore();
+    }
   });
 });

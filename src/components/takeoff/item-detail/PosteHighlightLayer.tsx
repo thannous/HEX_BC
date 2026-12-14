@@ -153,7 +153,9 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
   const hand = useHandMeasures();
   const shownDisplay = useIdenticalSymbolsDisplay();
   const { choice, change } = usePosteHighlight();
-  const hidden = !choice.on || symbolsEngaged || anotherPlanToolActive(marks, search, hand);
+  const pointing = Boolean(marks && marks.mode.kind !== "idle");
+  const unavailable = !choice.on || symbolsEngaged || anotherPlanToolActive(null, search, hand);
+  const hidden = unavailable || pointing;
   const page = frame.page;
   const ours = marks?.answer?.answerId === answerId;
   const ready = ours && marks?.status === "ready" && marks.page === page;
@@ -271,12 +273,15 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
   const overlay = frame.overlay;
   const announced = overlay ? createPortal(<p role="status" aria-live="polite" className="sr-only"
     data-testid="surbrillance-poste-annonce">{said.text}</p>, overlay) : null;
-  if (hidden || !status) return <>{announced}</>;
+  const slot = frame.symbols.barSlot;
+  if (unavailable || !status || (pointing && !slot)) return <>{announced}</>;
 
   const { page: pagePixels, visible, around } = highlightedPage(frame);
-  const slot = frame.symbols.barSlot;
+  // Removing the bottom bar would refit the sheet and move the target under
+  // the pointer. Keep its exact space, with no active controls or highlight.
   const bar = (
-    <div className="contents" {...keepFocus}>
+    <div className="contents" inert={pointing} aria-hidden={pointing || undefined}
+      style={pointing ? { visibility: "hidden" } : undefined} {...keepFocus}>
       <WorkspaceCanvasBar label={POSTE_HIGHLIGHT_WORDS.tool} status={status.text} area={slot ? undefined : frame.free} announce={false}>
         {groups.both ? (
           <SegmentedControl aria-label={POSTE_HIGHLIGHT_WORDS.show} value={choice.group} className={identicalStyles.choices}
@@ -310,7 +315,7 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
   return (
     <>
       {announced}
-      {chosen.length ? <IdenticalSymbolsHighlight counted={chosen} legend={NO_LEGEND} current={current} page={pagePixels} visible={visible}
+      {!pointing && chosen.length ? <IdenticalSymbolsHighlight counted={chosen} legend={NO_LEGEND} current={current} page={pagePixels} visible={visible}
         around={around} appearKey={setKey} display={shownDisplay.display} ids={IDS} /> : null}
       {slot ? createPortal(bar, slot) : overlay ? createPortal(bar, overlay) : null}
     </>

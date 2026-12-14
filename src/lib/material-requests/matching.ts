@@ -59,7 +59,7 @@ type PreparedArticle = {
   angle: number | null;
   materialWords: ReadonlySet<string>;
   /** Grade and standard words (« 304L », « EN 10255 »), compared with the line's precision. */
-  gradeWords: ReadonlySet<string>;
+  precision: Precision | null;
   gradeLabel: string | null;
   size: SizeReading | null;
   sizeLabel: string | null;
@@ -114,20 +114,11 @@ function words(text: string | null | undefined): Set<string> {
  * replaces the unit.
  */
 export function unitsDiffer(left: string | null | undefined, right: string | null | undefined): boolean {
-  if (!left?.trim() || !right?.trim()) return false;
+  if (left === right || !left?.trim() || !right?.trim()) return false;
   const leftCode = normalizeMeasurementUnit(left).unitCode;
   const rightCode = normalizeMeasurementUnit(right).unitCode;
   if (leftCode && rightCode) return leftCode !== rightCode;
   return foldText(left).trim() !== foldText(right).trim();
-}
-
-/** Words of a grade or a standard, numbers included: « 316 », « PN16 », « EN 10255 ». */
-function gradeWords(...texts: Array<string | null | undefined>): Set<string> {
-  const out = new Set<string>();
-  for (const text of texts) {
-    for (const raw of foldText(text ?? "").split(/[^a-z0-9]+/)) if (raw && !STOP_WORDS.has(raw)) out.add(raw);
-  }
-  return out;
 }
 
 function referenceKey(text: string | null | undefined) {
@@ -170,21 +161,6 @@ function found(word: string, in_: ReadonlySet<string>) {
   return false;
 }
 
-function dice(left: ReadonlySet<string>, right: ReadonlySet<string>) {
-  if (left.size === 0 || right.size === 0) return 0;
-  let shared = 0;
-  for (const word of left) if (found(word, right)) shared += 1;
-  return (2 * shared) / (left.size + right.size);
-}
-
-/** Share of the line's words found in the article: a short request names a long designation. */
-function coverage(line: ReadonlySet<string>, article: ReadonlySet<string>) {
-  if (line.size === 0) return 0;
-  let count = 0;
-  for (const word of line) if (found(word, article)) count += 1;
-  return count / line.size;
-}
-
 /**
  * How close the line's words are to the article's. A short request names a long designation (coverage),
  * and among articles that hold every word, the one with fewer extra words is closer (dice). A technician
@@ -192,22 +168,30 @@ function coverage(line: ReadonlySet<string>, article: ReadonlySet<string>) {
  * the article's, the article is at least a fair proposal, whatever the description adds.
  */
 function typeSimilarity(line: ReadonlySet<string>, article: ReadonlySet<string>) {
-  const blended = 0.6 * coverage(line, article) + 0.4 * dice(line, article);
-  const head = [...line].find((word) => !word.endsWith("deg"));
-  return head !== undefined && found(head, article) ? Math.max(blended, 0.5) : blended;
+  if (line.size === 0 || article.size === 0) return 0;
+  let shared = 0;
+  let headFound: boolean | undefined;
+  for (const word of line) {
+    const matches = found(word, article);
+    if (matches) shared += 1;
+    if (headFound === undefined && !word.endsWith("deg")) headFound = matches;
+  }
+  const coverage = shared / line.size;
+  const dice = (2 * shared) / (line.size + article.size);
+  const blended = 0.6 * coverage + 0.4 * dice;
+  return headFound ? Math.max(blended, 0.5) : blended;
 }
 
 /**
- * The piece's name in the line, as written: its first word that is neither a stop word nor a number. Null when the
- * article holds it, a typo or an abbreviation apart: a proposal that rests on the other words (the material, a
- * trade name) may be another piece, and says so.
+ * The piece's name in the line, as written: its first word that is neither a stop word nor a number. Keep both its
+ * printed name for the warning and its normalized word for the comparison.
  */
-function unnamedPiece(text: string | null | undefined, article: ReadonlySet<string>): string | null {
+function pieceName(text: string | null | undefined) {
   for (const raw of (text ?? "").split(/[^\p{L}\p{N}]+/u)) {
     const folded = foldText(raw);
     if (!folded || STOP_WORDS.has(folded) || /^\d+$/.test(folded)) continue;
     const [word] = words(raw);
-    return word !== undefined && !found(word, article) ? raw.toLowerCase() : null;
+    return word === undefined ? null : { word, name: raw.toLowerCase() };
   }
   return null;
 }
@@ -232,7 +216,11 @@ function sizeLabel(size: SizeReading | null) {
 }
 
 export function prepareCatalogue(articles: readonly MatchArticle[]): PreparedCatalogue {
+  const byGrade = new Map<string, Precision | null>();
   return articles.map((article) => {
+    // The same grade and standard recur across sizes. Share only within this catalogue.
+    const gradeLabel = [article.grade, article.standard].map((value) => value?.trim()).filter(Boolean).join(" ") || null;
+    if (gradeLabel && !byGrade.has(gradeLabel)) byGrade.set(gradeLabel, precisionOf(gradeLabel));
     // A size column that holds none (« pour profil 38/24 ») leaves the designation to tell it.
     const size = readSize(article.dimensions, article.material)
       ?? readSize(article.product_type, article.material)
@@ -242,8 +230,8 @@ export function prepareCatalogue(articles: readonly MatchArticle[]): PreparedCat
       words: new Set([...words(article.product_type), ...words(article.designation)]),
       angle: angleOf(article.product_type) ?? angleOf(article.designation),
       materialWords: words(article.material),
-      gradeWords: gradeWords(article.grade, article.standard),
-      gradeLabel: [article.grade, article.standard].map((value) => value?.trim()).filter(Boolean).join(" ") || null,
+      precision: gradeLabel ? byGrade.get(gradeLabel) ?? null : null,
+      gradeLabel,
       size,
       sizeLabel: sizeLabel(size),
       references: new Set([article.reference, ...article.supplier_skus].map(referenceKey).filter(Boolean)),
@@ -254,13 +242,41 @@ export function prepareCatalogue(articles: readonly MatchArticle[]): PreparedCat
 
 type MaterialVerdict = "same" | "family" | "unknown" | "different";
 
+const PRECISION_KINDS = ["grade", "pressure", "standard", "other"] as const;
+type PrecisionKind = (typeof PRECISION_KINDS)[number];
+
 /** What a word of a precision says: a grade (« 316L », « A4 »), a pressure class (« PN16 »), a standard number. */
-function precisionKind(word: string): "grade" | "pressure" | "standard" | "other" | null {
+function precisionKind(word: string): PrecisionKind | null {
   if (["en", "iso", "din", "nf", "norme", "classe"].includes(word)) return null;
   if (/^pn\d+$/.test(word)) return "pressure";
   if (/^\d{3}[a-z]{0,2}$/.test(word) || /^a[24]$/.test(word)) return "grade";
   if (/^\d{4,5}$/.test(word)) return "standard";
   return /^\d{1,2}$/.test(word) ? null : "other";
+}
+
+// Typically one word per kind. Keep all alternatives when the label lists several.
+type Alternatives = string | string[];
+type Precision = Partial<Record<PrecisionKind, Alternatives>>;
+
+/** Group words once per grade label and once per request line. */
+function precisionOf(text: string | null): Precision | null {
+  if (!text) return null;
+  let kinds: Precision | null = null;
+  for (const word of foldText(text).split(/[^a-z0-9]+/)) {
+    if (!word || STOP_WORDS.has(word)) continue;
+    const kind = precisionKind(word);
+    if (!kind) continue;
+    kinds ??= {};
+    const prior = kinds[kind];
+    if (!prior) kinds[kind] = word;
+    else if (typeof prior === "string") kinds[kind] = [prior, word];
+    else prior.push(word);
+  }
+  return kinds;
+}
+
+function agreesWith(word: string, offered: Alternatives) {
+  return typeof offered === "string" ? offered === word : offered.includes(word);
 }
 
 /**
@@ -269,23 +285,15 @@ function precisionKind(word: string): "grade" | "pressure" | "standard" | "other
  * conflict; agreement on one of them with no conflict is the same precision. Without a precision on the line
  * there is nothing to compare; when the article says nothing of what the line asks, it is unknown.
  */
-function comparePrecisions(line: ReadonlySet<string>, article: ReadonlySet<string>): "none" | "same" | "unknown" | "different" {
-  const byKind = (words: ReadonlySet<string>) => {
-    const kinds = new Map<string, Set<string>>();
-    for (const word of words) {
-      const kind = precisionKind(word);
-      if (kind) kinds.set(kind, (kinds.get(kind) ?? new Set()).add(word));
-    }
-    return kinds;
-  };
-  const asked = byKind(line);
-  if (asked.size === 0) return "none";
-  const offered = byKind(article);
+function comparePrecisions(asked: Precision | null, offered: Precision | null): "none" | "same" | "unknown" | "different" {
+  if (!asked) return "none";
+  if (!offered) return "unknown";
   let shared = false;
-  for (const [kind, words] of asked) {
-    const theirs = offered.get(kind);
-    if (!theirs) continue;
-    const agree = [...words].some((word) => theirs.has(word));
+  for (const kind of PRECISION_KINDS) {
+    const words = asked[kind];
+    const theirs = offered[kind];
+    if (!words || !theirs) continue;
+    const agree = typeof words === "string" ? agreesWith(words, theirs) : words.some((word) => agreesWith(word, theirs));
     if (!agree && kind !== "other") return "different";
     shared ||= agree;
   }
@@ -314,9 +322,10 @@ export function matchLine(
   const limit = options.limit ?? MAX_CANDIDATES;
   const byHand = options.byHand === true;
   const lineWords = words(line.product_type);
+  const piece = pieceName(line.product_type);
   const lineAngle = angleOf(line.product_type);
   const lineMaterial = words(line.material);
-  const linePrecision = gradeWords(line.material_precision);
+  const linePrecision = precisionOf(line.material_precision);
   const linePrecisionLabel = line.material_precision?.trim() ?? "";
   const lineSize = readSize(line.dimension, line.material);
   const lineSizeLabel = sizeLabel(lineSize);
@@ -325,17 +334,23 @@ export function matchLine(
 
   const candidates: Array<MatchCandidate & { mismatches: number }> = [];
   for (const entry of catalogue) {
+    // A reference and a manual search keep even contradictory pieces, with all their warnings.
+    const reference = lineReference.length >= 4 && entry.references.has(lineReference);
+    const strict = !byHand && !reference;
     const size = compareSizes(lineSize, entry.size);
+    if (strict && size === "different") continue;
     const material = compareMaterials(lineMaterial, entry.materialWords);
-    const precision = comparePrecisions(linePrecision, entry.gradeWords);
     const otherAngle = lineAngle !== null && entry.angle !== null && lineAngle !== entry.angle;
+    if (strict && (material === "different" || otherAngle)) continue;
+    const precision = comparePrecisions(linePrecision, entry.precision);
+    if (strict && precision === "different") continue;
     const reasons: string[] = [];
     const warnings: string[] = [];
 
     let via: MatchCandidate["via"] = "ranked";
     let score: number;
     let mismatches = 0;
-    if (lineReference.length >= 4 && entry.references.has(lineReference)) {
+    if (reference) {
       via = "reference";
       score = 100;
       reasons.push("Même référence");
@@ -353,7 +368,6 @@ export function matchLine(
         warnings.push(`La référence désigne un autre angle (${entry.angle}°) que la ligne (${lineAngle}°) : vérifiez.`);
       }
     } else {
-      if (!byHand && (size === "different" || material === "different" || precision === "different" || otherAngle)) continue;
       if (size === "different") {
         mismatches += 1;
         warnings.push(`Autre dimension (${entry.sizeLabel ?? entry.article.dimensions?.trim()}) que la ligne (${lineSizeLabel ?? line.dimension?.trim()}).`);
@@ -390,8 +404,7 @@ export function matchLine(
         const similarity = typeSimilarity(lineWords, entry.words);
         if (similarity < MIN_TYPE_SIMILARITY && !options.allowLowScore?.(entry.article)) continue;
         // Ranked on its other words: the first thing to check, before a unit or a draft.
-        const unnamed = unnamedPiece(line.product_type, entry.words);
-        if (unnamed) warnings.push(`L’article ne nomme pas « ${unnamed} » : vérifiez la pièce.`);
+        if (piece && !found(piece.word, entry.words)) warnings.push(`L’article ne nomme pas « ${piece.name} » : vérifiez la pièce.`);
         score = similarity * 45;
         score += { same: 30, unknown: 10, different: 0 }[size];
         score += { same: 20, family: 14, unknown: 6, different: 0 }[material];

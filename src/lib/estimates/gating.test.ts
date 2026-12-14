@@ -38,6 +38,7 @@ vi.mock("@/lib/estimates/fixed-discount-evidence-server", async (importOriginal)
 
 import {
   evaluateEstimateSendGating,
+  evaluateEstimateSendBlockers,
   evaluateEstimateSendGatingWithItems,
 } from "@/lib/estimates/gating";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
@@ -63,6 +64,7 @@ type QueryResult = {
 function createOrderBuilder(result: QueryResult) {
   const builder = {
     eq: vi.fn(),
+    abortSignal: vi.fn().mockReturnThis(),
     order: vi.fn(),
     range: vi.fn(),
     then: vi.fn(),
@@ -1320,6 +1322,16 @@ describe("estimate send gating", () => {
       expect(explanation.gating).toEqual({ ...full, checkedAt: expect.any(String) });
       expect(explanation.items[0].source_metadata).toEqual(items[0].source_metadata);
       expect(requests.slice(1).every(url => !url.searchParams.has("select"))).toBe(true);
+      const compact = await evaluateEstimateSendBlockers(input);
+      expect(compact.blockers.map(({ key, label, description }) => ({ key, label, description }))).toEqual(
+        full.blockingFlags.map(({ key, label, description }) => ({ key, label, description }))
+      );
+      expect(requests.at(-1)?.searchParams.get("select")?.split(",")).toContain("parent_id");
+      expect(requests[0].searchParams.get("select")?.split(",")).not.toContain("parent_id");
+      await evaluateEstimateSendBlockers({
+        ...input, version: { ...input.version, calc_engine_version: 1, discount_amount_cents: 0 },
+      });
+      expect(requests.at(-1)?.searchParams.has("select")).toBe(false);
     });
 
     it("lists the priced hypotheses nobody declared, as a warning only", async () => {
@@ -1554,7 +1566,7 @@ describe("estimate send gating", () => {
 
       expect([...log].sort()).toEqual([
         `rpc("read_estimate_version_items", {"p_tenant_id":"${TENANT_ID}","p_version_id":"${VERSION_ID}"}, {"count":"exact","get":true})`
-          + `.order("position", {"ascending":true}).order("id", {"ascending":true}).range(0, 499)`,
+          + `.order("position", {"ascending":true}).order("id", {"ascending":true}).abortSignal({}).range(0, 999)`,
         `from("margin_tiers").select("id", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}")`
           + `.order("threshold_cents", {"ascending":true}).order("position", {"ascending":true})`,
         `from("estimate_documents").select("id").eq("tenant_id", "${TENANT_ID}").eq("version_id", "${VERSION_ID}").limit(1)`,

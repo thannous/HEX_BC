@@ -149,8 +149,66 @@
   white-space: nowrap;
 }
 
-.estimateLines tbody tr:last-child > * {
+.estimateLines tbody:last-child tr:last-child > * {
   border-block-end: 0;
+}
+
+/* Keep a single accessible table, including the text outside the viewport.
+   Only skip layout on wide screens. Printing and the narrow card layout still
+   use every row at its natural size. */
+@media screen {
+  @supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 1px) {
+    .lineScroll {
+      overflow-x: auto;
+    }
+
+    /* Keep natural column sizing when large figures need more room. */
+    .shortAmounts {
+      container: line-batches / inline-size;
+    }
+
+    @container estimate-lines (width >= 44rem) {
+      .lineScroll {
+        container: line-batches / inline-size;
+      }
+    }
+
+    @container line-batches (width >= 35rem) {
+      .estimateLines {
+        display: block;
+        --row-size: calc(1lh + 2 * var(--inset-cell-y) + 1px);
+        --price-width: calc(var(--price-length) * 0.65em + 2 * var(--inset-cell-x));
+        --total-width: calc(var(--total-length) * 0.65em + var(--inset-cell-x) + var(--inset-card));
+      }
+
+      .estimateLines > :is(thead, tbody) {
+        display: block;
+        min-inline-size: calc(22rem + var(--price-width) + var(--total-width));
+      }
+
+      /* Leave the last rows ready when jumping straight to the end of the quote. */
+      .estimateLines tbody:nth-of-type(n + 4):nth-last-of-type(n + 4) {
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto calc(var(--lines) * var(--observed-row-size, var(--row-size)) - var(--last-border, 0px));
+      }
+
+      .estimateLines tbody:last-child {
+        --last-border: 1px;
+      }
+
+      .estimateLines tr {
+        display: table;
+        width: 100%;
+        table-layout: fixed;
+      }
+
+      .estimateLines :is(td, th):nth-child(2) { width: 13.5%; }
+      .estimateLines :is(td, th):nth-child(3) { width: 19%; }
+      .estimateLines :is(td, th):nth-child(4) { width: 9.5%; }
+      .estimateLines :is(td, th):nth-child(5) { width: max(12.5cqi, var(--price-width)); }
+      .estimateLines :is(td, th):nth-child(6) { width: max(15.5cqi, var(--total-width)); }
+    }
+  }
 }
 
 @media (width < 23rem) {
@@ -209,7 +267,7 @@
     grid-column: span 3;
   }
 
-  .estimateLines tbody tr:last-child {
+  .estimateLines tbody:last-child tr:last-child {
     border-block-end: 0;
   }
 

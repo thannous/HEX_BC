@@ -3,6 +3,8 @@ import packageMetadata from "../../../package.json";
 import { AssistantDock } from "@/components/assistant/AssistantDock";
 import { shownDevVersion } from "@/app/dev-version-badge";
 import { DashboardShell } from "@/components/DashboardShell";
+import { PageSkeleton } from "@/components/layout/page-skeleton";
+import { DashboardPageBoundary } from "@/components/navigation/DashboardPageBoundary";
 import { NavigationFeedbackProvider } from "@/components/navigation/NavigationFeedback";
 import { CommandPaletteLoader } from "@/components/navigation/CommandPaletteLoader";
 import { UserProvider } from "@/lib/auth/user-context";
@@ -11,6 +13,8 @@ import { WebVitalsReporterLoader } from "@/components/performance/WebVitalsRepor
 import { isAssistantEnabled } from "@/lib/assistant/model";
 import { getSupabase, getUserContext } from "@/lib/auth/server";
 import { readActiveTenantMembership } from "@/lib/auth/tenant-context";
+
+import DashboardLoading from "./DashboardLoading";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +60,12 @@ export default async function DashboardLayout({
             displayName={displayName}
             tenantName={tenantName}
           >
-            {children}
+            <DashboardPageBoundary
+              dashboard={<DashboardLoading />}
+              estimate={<PageSkeleton variant="detail" label="Chargement du chiffrage…" />}
+            >
+              {children}
+            </DashboardPageBoundary>
           </DashboardShell>
         </AssistantDock>
       </NavigationFeedbackProvider>

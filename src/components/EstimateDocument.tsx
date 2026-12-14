@@ -4,7 +4,8 @@ import {
   BusinessDocumentFrame,
   type BusinessDocumentCompany,
 } from "@/components/documents/BusinessDocumentPrimitives";
-import { EstimateDocumentTableRows } from "@/components/estimate-document/EstimateDocumentTableRows";
+import { prepareDocumentTable } from "@/components/estimate-document/EstimateDocumentTableRows";
+import styles from "@/components/estimate-document/document-rows.module.css";
 import { EstimateDocumentTotalsV3 } from "@/components/estimate-document/EstimateDocumentTotalsV3";
 import {
   buildLegacyDocumentBreakdown,
@@ -74,6 +75,8 @@ export type EstimateDocumentProps = {
   vatReverseCharge?: boolean;
   /** Version finalisee : rend uniquement ses montants contractuels persistes. */
   preserveStoredSnapshot?: boolean;
+  /** Interactive reading only. Print previews keep one natural table. */
+  deferOffscreenRows?: boolean;
   calculationVersion?: EstimateDocumentCalculationVersion;
   maxVisibleSectionLevel?: number | null;
   /**
@@ -243,6 +246,7 @@ export function EstimateDocument({
   calcEngineVersion = DOCUMENT_CALC_ENGINE_VERSION,
   vatReverseCharge = false,
   preserveStoredSnapshot = false,
+  deferOffscreenRows = false,
   calculationVersion,
   maxVisibleSectionLevel = null,
   v3Version,
@@ -317,6 +321,16 @@ export function EstimateDocument({
     issuerEmail,
     fallbackName: "Hydro Express",
   });
+  const documentTable = prepareDocumentTable({
+    rows,
+    numberingById,
+    sectionTotalsById,
+    lineSplitsById,
+    lineUnitPriceHtById,
+    currency: resolvedCurrency,
+    layout: resolvedLayout,
+    v3LinesById: v3Prepared?.v3.linesById,
+  }, deferOffscreenRows);
   const tableMinWidth =
     resolvedLayout.priceMode === "fo_mo_and_total"
       ? "min-w-[48rem]"
@@ -435,55 +449,48 @@ export function EstimateDocument({
 
 
         <div
-          className="relative mb-6 overflow-x-auto rounded-card border border-border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:mb-4 print:overflow-visible"
+          className={`${documentTable.style ? styles.readViewport : ""} relative mb-6 overflow-x-auto rounded-card border border-border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:mb-4 print:overflow-visible`}
           role="region"
           aria-label="Lignes du devis"
           tabIndex={0}
         >
-          <table className={`w-full ${tableMinWidth} md:min-w-0`}>
-            <thead>
-              <tr className="table-head bg-brand-blue text-left text-xs font-bold uppercase tracking-wide text-white print-color-adjust">
-                <th className="px-6 py-3 align-middle whitespace-nowrap print:px-4 print:py-2">
+          <table
+            className={`w-full ${tableMinWidth} md:min-w-0 ${styles.table} ${documentTable.style ? styles.grouped : ""}`}
+            role="table"
+            style={documentTable.style}
+          >
+            <thead role="rowgroup">
+              <tr role="row" className="table-head bg-brand-blue text-left text-xs font-bold uppercase tracking-wide text-white print-color-adjust">
+                <th scope="col" role="columnheader" className="px-6 py-3 align-middle whitespace-nowrap print:px-4 print:py-2">
                   Designation
                 </th>
-                <th className="w-16 px-2 py-3 text-center align-middle whitespace-nowrap print:py-2">
+                <th scope="col" role="columnheader" className="w-16 px-2 py-3 text-center align-middle whitespace-nowrap print:py-2">
                   Qte
                 </th>
-                <th className="w-14 px-2 py-3 text-center align-middle whitespace-nowrap print:py-2">
+                <th scope="col" role="columnheader" className="w-14 px-2 py-3 text-center align-middle whitespace-nowrap print:py-2">
                   U
                 </th>
                 {resolvedLayout.priceMode === "unit_and_total" ? (
-                  <th className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
+                  <th scope="col" role="columnheader" className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
                     P.U. HT
                   </th>
                 ) : null}
                 {resolvedLayout.priceMode === "fo_mo_and_total" ? (
                   <>
-                    <th className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
+                    <th scope="col" role="columnheader" className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
                       FO HT
                     </th>
-                    <th className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
+                    <th scope="col" role="columnheader" className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
                       MO HT
                     </th>
                   </>
                 ) : null}
-                <th className="w-28 px-3 py-3 text-right align-middle whitespace-nowrap print:py-2">
+                <th scope="col" role="columnheader" className="w-28 px-3 py-3 text-right align-middle whitespace-nowrap print:py-2">
                   Total HT
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--slate-300)] text-[13px] print:text-foreground">
-              <EstimateDocumentTableRows
-                rows={rows}
-                numberingById={numberingById}
-                sectionTotalsById={sectionTotalsById}
-                lineSplitsById={lineSplitsById}
-                lineUnitPriceHtById={lineUnitPriceHtById}
-                currency={resolvedCurrency}
-                layout={resolvedLayout}
-                v3LinesById={v3Prepared?.v3.linesById}
-              />
-            </tbody>
+            {documentTable.body}
           </table>
         </div>
 

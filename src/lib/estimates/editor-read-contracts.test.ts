@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { EDITOR_COLUMNS_MEDIA_TYPE, packEditorItems } from "@/lib/estimates/editor-item-columns";
 import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import { createEstimateEditorResponseFixture as editorResponse } from "@/test/fixtures/estimate-editor-response";
 
@@ -40,6 +41,20 @@ describe("estimate editor read contract", () => {
     } }] });
     const loaded = await fetchEstimateEditorData(VERSION_ID);
     expect(loaded.items[0]).toMatchObject({ line_truth: { qtyStatus: { code } } });
+  });
+
+  it("requests a compact response without losing the session header or compatibility with existing servers", async () => {
+    const data = editorResponse();
+    const items = Array.from({ length: 128 }, (_, i) => ({
+      ...data.items[0], id: `44444444-4444-4444-8444-${String(i).padStart(12, "0")}`, position: i + 1,
+    }));
+    respondWith({ ...data, items });
+    const ordinary = await fetchEstimateEditorData(VERSION_ID);
+    respondWith({ ...data, items: packEditorItems(items) });
+    expect(await fetchEstimateEditorData(VERSION_ID)).toEqual(ordinary);
+    const headers = new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers);
+    expect(headers.get("Accept")).toBe(EDITOR_COLUMNS_MEDIA_TYPE + ", application/json");
+    expect(headers.get("x-estimate-draft-lock-session-id")).toBeTruthy();
   });
 
   it("rejects an incomplete version", async () => {

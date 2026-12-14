@@ -103,7 +103,8 @@ export function campaignVerdictsDirectory(paths: LabPaths, campaign: string) {
 
 export function verdictFile(paths: LabPaths, campaign: string, elementId: string) {
   if (!ELEMENT_ID_PATTERN.test(elementId)) throw notFound("Élément introuvable.");
-  return path.join(campaignVerdictsDirectory(paths, campaign), `${elementId}.json`);
+  // Verdicts are private run-time files, looked up in the configured campaign only.
+  return path.join(/* turbopackIgnore: true */ campaignVerdictsDirectory(paths, campaign), `${elementId}.json`);
 }
 
 /** Directories 0700, files 0600, written to a temporary file then renamed (no half-written JSON). */

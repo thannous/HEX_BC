@@ -26,6 +26,13 @@ export type SizeReading = {
 };
 
 const NUMBER = String.raw`(\d+(?:[.,]\d+)?)`;
+const NOMINAL_PAIR = new RegExp(String.raw`\bdn\s*${NUMBER}\s*(?:>|x|/|-|\*)\s*(?:dn\s*)?${NUMBER}\b`);
+const NOMINAL = new RegExp(String.raw`\bdn\s*-?\s*${NUMBER}`);
+const OUTER_PAIR = new RegExp(String.raw`\bo\s*${NUMBER}\s*(?:-|x|/|>)\s*(?:o\s*)?${NUMBER}\b`);
+const OUTER = new RegExp(String.raw`\bo\s*${NUMBER}`);
+const MILLIMETRES = new RegExp(String.raw`(?<![\d.,x/])${NUMBER}\s*mm\b`);
+const BARE_PAIR = new RegExp(String.raw`^${NUMBER}\s*(?:-|x|/|>)\s*${NUMBER}$`);
+const BARE = new RegExp(String.raw`^${NUMBER}$`);
 
 function numberOf(text: string) {
   return Number(text.replace(",", "."));
@@ -116,10 +123,10 @@ export function readSize(raw: string | null | undefined, material: string | null
   const metric = /\bm\s?(\d{1,2})\b(?!\s*mm)/.exec(text);
   if (metric) return { ...empty, metric: Number(metric[1]) };
 
-  const dnPair = new RegExp(String.raw`\bdn\s*${NUMBER}\s*(?:>|x|/|-|\*)\s*(?:dn\s*)?${NUMBER}\b`).exec(text);
+  const dnPair = NOMINAL_PAIR.exec(text);
   if (dnPair) return { ...empty, dn: numberOf(dnPair[1]), reduce: numberOf(dnPair[2]) };
 
-  const dn = new RegExp(String.raw`\bdn\s*-?\s*${NUMBER}`).exec(text);
+  const dn = NOMINAL.exec(text);
   if (dn) return { ...empty, dn: numberOf(dn[1]) };
 
   // Names of the material's own series first: in copper « 16/18 » is the 18 mm tube (inner/outer
@@ -138,19 +145,19 @@ export function readSize(raw: string | null | undefined, material: string | null
   }
 
   // A reducing size marked with the diameter sign (« Ø 40 x 32 », « Ø40/Ø32 ») keeps both diameters.
-  const outerReducing = new RegExp(String.raw`\bo\s*${NUMBER}\s*(?:-|x|/|>)\s*(?:o\s*)?${NUMBER}\b`).exec(text);
+  const outerReducing = OUTER_PAIR.exec(text);
   if (outerReducing) return outerPair(numberOf(outerReducing[1]), numberOf(outerReducing[2]), material, code);
 
-  const outer = new RegExp(String.raw`\bo\s*${NUMBER}`).exec(text) ?? new RegExp(String.raw`(?<![\d.,x/])${NUMBER}\s*mm\b`).exec(text);
+  const outer = OUTER.exec(text) ?? MILLIMETRES.exec(text);
   if (outer) {
     const od = numberOf(outer[1]);
     return { ...empty, od, dn: dnOfOuterDiameter(od, material, code) };
   }
 
-  const pair = new RegExp(String.raw`^${NUMBER}\s*(?:-|x|/|>)\s*${NUMBER}$`).exec(text);
+  const pair = BARE_PAIR.exec(text);
   if (pair) return bareSizes([numberOf(pair[1]), numberOf(pair[2])], material, code);
 
-  const single = new RegExp(String.raw`^${NUMBER}$`).exec(text);
+  const single = BARE.exec(text);
   if (single) return bareSizes([numberOf(single[1])], material, code);
   return null;
 }

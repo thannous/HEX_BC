@@ -77,7 +77,9 @@ function runtime() {
     ortUrl: file("onnxruntime-web/dist/ort.node.min.mjs"),
     ocvUrl: file("ppu-ocv/index.canvas-web.js"),
     ocrUrl: file("ppu-paddle-ocr/web/index.js"),
-    modelRoot: join(process.cwd(), "public", OCR_MODEL_DIRECTORY),
+    // Only the locator bundles these models (next.config.ts). Tracing a
+    // computed folder under public would copy every locale and template.
+    modelRoot: join(/* turbopackIgnore: true */ process.cwd(), "public", OCR_MODEL_DIRECTORY),
     program: join(process.cwd(), "src/lib/takeoff/count-mark-label-ocr-child.mjs"),
   };
 }

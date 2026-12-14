@@ -32,6 +32,7 @@ type Version = Pick<Database["public"]["Tables"]["estimate_versions"]["Row"],
   "id" | "tenant_id" | "project_id" | "status" | "updated_at" | "content_revision">;
 
 type ItemsScope = { supabase: Supabase; tenantId: string; versionId: string };
+type ReadRevision = Partial<Pick<Version, "updated_at" | "content_revision">>;
 /**
  * TI-682, lot C: the lines whose stored offer choice this application cannot read are collected here when asked. Their
  * `offer_choice` is read as null everywhere (no reserve shown, never a refused read); the send gate alone must know
@@ -39,10 +40,12 @@ type ItemsScope = { supabase: Supabase; tenantId: string; versionId: string };
  */
 type UnreadableOfferChoices = { unreadableOfferChoiceIds?: Set<string>; fresh?: boolean };
 
-const PAGE_SIZE = 500;
-// The smaller send projection fits twice as many rows in a response. Keep whole editor rows at their existing size.
-const SEND_PAGE_SIZE = 1000;
+const MIN_PAGE_SIZE = 500;
+const PAGE_SIZE = 1000;
 const PAGE_CONCURRENCY = 4;
+// Each page of the RPC walks the whole version. Halve those walks on full
+// reads while keeping at most 2,000 rows of provenance in flight, as before.
+const FULL_ROW_BUDGET = 2000;
 /** Identifiers per `in` filter: about 3,7 Ko of query string. */
 const IN_FILTER_CHUNK = 100;
 /** Far above any section depth: a deeper walk means a cyclic or corrupt hierarchy. */
@@ -212,11 +215,12 @@ async function loadAllEstimateItemsOnce(
   return { items, unreadableOfferChoiceIds: [...unreadable] };
 }
 
-// React clears this memoization at the end of every server request; keyed by the
-// request's supabase client, tenantId and versionId so it never crosses requests or tenants.
+// Approval can read the items before the detail page selects the displayed version.
+// Share only within a request, client, tenant, version and observed revision. A
+// snapshot or an approval can advance the timestamp without changing the content.
 // Evicted on read failure or VERSION_CONFLICT so readUnchangedEstimateVersion retries read fresh data.
 const getRequestEstimateItemsCache = cache(
-  () => new WeakMap<object, Map<string, Promise<CachedItemsRead>>>()
+  () => new WeakMap<object, Map<string, ReadRevision & { pending: Promise<CachedItemsRead> }>>()
 );
 
 function estimateItemsCacheKey(tenantId: string, versionId: string) {
@@ -228,7 +232,7 @@ function invalidateEstimateItemsReadCache(supabase: Supabase, tenantId: string, 
 }
 
 /** Call after version authorization; never return a partially read estimate. */
-export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferChoices): Promise<Item[]> {
+export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferChoices & { revision?: ReadRevision }): Promise<Item[]> {
   let cached: CachedItemsRead;
   if (input.fresh || scopedSupabaseReadClient()) {
     cached = await loadAllEstimateItemsOnce(input.supabase, input.tenantId, input.versionId);
@@ -241,15 +245,20 @@ export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferCh
       requestCache.set(clientKey, byScope);
     }
     const key = estimateItemsCacheKey(input.tenantId, input.versionId);
-    let pending = byScope.get(key);
-    if (!pending) {
-      pending = loadAllEstimateItemsOnce(input.supabase, input.tenantId, input.versionId).catch((error) => {
-        byScope?.delete(key);
+    const { content_revision, updated_at } = input.revision ?? {};
+    const entry = byScope.get(key);
+    if (entry && entry.content_revision === content_revision && entry.updated_at === updated_at) {
+      cached = await entry.pending;
+    } else {
+      const pending = loadAllEstimateItemsOnce(input.supabase, input.tenantId, input.versionId);
+      byScope.set(key, { content_revision, updated_at, pending });
+      try {
+        cached = await pending;
+      } catch (error) {
+        if (byScope.get(key)?.pending === pending) byScope.delete(key);
         throw error;
-      });
-      byScope.set(key, pending);
+      }
     }
-    cached = await pending;
   }
   if (input.unreadableOfferChoiceIds) {
     for (const id of cached.unreadableOfferChoiceIds) {
@@ -310,26 +319,37 @@ function itemPage(input: ItemsScope, start: number, pageSize: number, filter?: I
     { p_tenant_id: input.tenantId, p_version_id: input.versionId }, { count: "exact", get: true });
   if (filter) query = query.in(filter.column, [...filter.values]);
   return query.order("position", { ascending: true }).order("id", { ascending: true })
-    .range(start, start + pageSize - 1);
+    // The request cache already joins readers of one revision. A fresh read
+    // must reach PostgREST even if Next saw the same URL before a write.
+    .abortSignal(new AbortController().signal).range(start, start + pageSize - 1);
 }
 
 /** Every item of the version, or those whose `column` is in `values`, by pages; never a partial set. */
 function readItemPages(input: ItemsScope & UnreadableOfferChoices, filter?: ItemFilter) {
-  return readCheckedPages(input, PAGE_SIZE, (start, size) => itemPage(input, start, size, filter));
+  return readCheckedPages(input, filter ? MIN_PAGE_SIZE : PAGE_SIZE,
+    (start, size) => itemPage(input, start, size, filter), FULL_ROW_BUDGET);
 }
 
-/** The HTTP send check only displays flags. This read never fills the cache of complete editor rows. */
+// Include both sort keys, even when the caller does not need the position. Never populate the full-row cache.
+const SEND_FIELDS = `
+  category_id,fo_price_origin,fo_provision,h_mo,h_mo_atelier,h_mo_atelier_per_unit,h_mo_chantier,
+  h_mo_chantier_per_unit,h_mo_majoration,h_mo_per_unit,id,imposed_pu_ht_cents,item_type,k_fo,k_mo,
+  k_mo_atelier,k_mo_chantier,labor_role_atelier_id,labor_role_chantier_id,labor_role_id,line_nature,
+  offer_choice,position,pricing_status,product_id,pu_ht_cents,quantity,selected_supplier_price_id,
+  takeoff_provision:source_metadata->takeoff_provision,status_reason,supply_type_id,tax_rate_bp,title,
+  unit_code,unit_price_ht_cents,was_not_priced
+`;
+
 export function readEstimateGatingItems(input: ItemsScope & UnreadableOfferChoices) {
-  // PostgREST must see both sort keys in the projection, including position even though the flags do not use it.
-  return readCheckedPages(input, SEND_PAGE_SIZE,
-    (start, size) => itemPage(input, start, size).select(`
-      category_id,fo_price_origin,fo_provision,h_mo,h_mo_atelier,h_mo_atelier_per_unit,h_mo_chantier,
-      h_mo_chantier_per_unit,h_mo_majoration,h_mo_per_unit,id,imposed_pu_ht_cents,item_type,k_fo,k_mo,
-      k_mo_atelier,k_mo_chantier,labor_role_atelier_id,labor_role_chantier_id,labor_role_id,line_nature,
-      offer_choice,position,pricing_status,product_id,pu_ht_cents,quantity,selected_supplier_price_id,
-      takeoff_provision:source_metadata->takeoff_provision,status_reason,supply_type_id,tax_rate_bp,title,
-      unit_code,unit_price_ht_cents,was_not_priced
-    `)
+  return readCheckedPages(input, PAGE_SIZE,
+    (start, size) => itemPage(input, start, size).select(SEND_FIELDS)
+  );
+}
+
+/** Only the summary needs parent ids, to order the correction links under their sections. */
+export function readEstimateGatingTree(input: ItemsScope & UnreadableOfferChoices) {
+  return readCheckedPages(input, PAGE_SIZE,
+    (start, size) => itemPage(input, start, size).select(`${SEND_FIELDS},parent_id`)
   );
 }
 
@@ -338,14 +358,16 @@ type CheckedFields = "fo_price_origin" | "status_reason" | "offer_choice";
 async function readCheckedPages<Row extends { id: string } & Record<CheckedFields, unknown>>(
   input: UnreadableOfferChoices,
   requestedSize: number,
-  loadPage: (start: number, size: number) => PromiseLike<PostgrestResponse<Row>>
+  loadPage: (start: number, size: number) => PromiseLike<PostgrestResponse<Row>>,
+  rowBudget = PAGE_SIZE * PAGE_CONCURRENCY
 ) {
   let pageSize = requestedSize;
   const items: Array<Omit<Row, CheckedFields> & Pick<Item, CheckedFields>> = [];
   const ids = new Set<string>();
   let expectedCount: number | null = null;
   for (let offset = 0; ;) {
-    const offsets: number[] = Array.from({ length: expectedCount === null ? 1 : PAGE_CONCURRENCY }, (_, index) => offset + index * pageSize)
+    const concurrency = Math.min(PAGE_CONCURRENCY, Math.floor(rowBudget / pageSize));
+    const offsets: number[] = Array.from({ length: expectedCount === null ? 1 : concurrency }, (_, index) => offset + index * pageSize)
       .filter(start => expectedCount === null || start < expectedCount);
     const pages = await Promise.all(offsets.map(start => loadPage(start, pageSize)));
     for (const { data, error, count } of pages) {
@@ -356,7 +378,7 @@ async function readCheckedPages<Row extends { id: string } & Record<CheckedField
       }
       const batch = data ?? [];
       // An installation may cap the response below 1000. Keep covering the exact count, in order, even there.
-      if (expectedCount === null && batch.length >= PAGE_SIZE && batch.length < pageSize && batch.length < count) {
+      if (expectedCount === null && batch.length >= MIN_PAGE_SIZE && batch.length < pageSize && batch.length < count) {
         pageSize = batch.length;
       }
       expectedCount = count;

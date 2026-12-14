@@ -1,0 +1,42 @@
+/* Every note remains a regular, focusable table row. Only the groups of
+   quantities off screen can skip layout. Keep native table layout for print. */
+.longTable > tbody + tbody {
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+@media screen {
+  @supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 1px) {
+    .longTable,
+    .longTable > :is(thead, tbody) {
+      display: block;
+    }
+
+    .longTable > .batch:nth-child(n + 4 of .batch):not([data-table-end]) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto calc(
+        var(--rows) * var(--observed-row-size, (1.25rem + 2 * var(--density-cell-py) + 1px)) - 1px
+      );
+    }
+
+    .longTable tr {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+    }
+
+    .longTable :is(td, th) { overflow-wrap: anywhere; }
+    .longTable tr > :nth-child(2) { width: 12%; }
+    .longTable tr > :nth-child(3) { width: 12%; }
+    .longTable tr > :nth-child(4) { width: 11%; }
+    .longTable tr > :nth-child(5) { width: 10%; }
+    .longTable tr > :nth-child(6) { width: 17%; }
+    .longTable tr > :nth-child(7) { width: 16%; }
+
+    .longTable td [data-slot="badge"] {
+      max-inline-size: 100%;
+      height: auto;
+      min-height: 1.25rem;
+      white-space: normal;
+    }
+  }
+}

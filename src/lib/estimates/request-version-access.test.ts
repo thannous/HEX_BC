@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react", async (importOriginal) => ({
@@ -11,12 +12,15 @@ vi.mock("@/lib/auth/tenant-context", async (importOriginal) => ({
 vi.mock("@/lib/estimates/gating", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/estimates/gating")>()),
   evaluateEstimateSendGating: vi.fn(),
+  evaluateEstimateSendBlockers: vi.fn(),
 }));
 
 import { GET as getGatingRoute } from "@/app/api/estimates/[versionId]/gating/route";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
-import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
+import { evaluateEstimateSendBlockers, evaluateEstimateSendGating } from "@/lib/estimates/gating";
+import { loadApprovalSummaryItems } from "@/lib/estimates/approval-summary-server";
+import { readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
+import { readApprovalVersionAccess, readEditorVersionAccess, recordVersionWrite } from "@/lib/estimates/request-version-access";
 import { getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
 import { listEstimateItemRows } from "@/lib/estimates/version-read-server";
 import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
@@ -74,12 +78,147 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+function repeatingGets(row: Record<string, unknown>) {
+  // Model Next's request deduplication: without an explicit signal a
+  // second GET of the same URL can still answer the pre-write prices.
+  const requests: string[] = [];
+  const repeated = new Map<string, string>();
+  const client = createClient("https://example.test", "test-anon", { global: { fetch: async (url, init) => {
+    const key = String(url);
+    const cached = !init?.signal ? repeated.get(key) : undefined;
+    if (!cached) requests.push(key);
+    const single = new Headers(init?.headers).get("accept")?.includes("vnd.pgrst.object");
+    const body = cached ?? JSON.stringify(single ? row : [row]);
+    if (!init?.signal) repeated.set(key, body);
+    return new Response(body, { headers: { "content-type": "application/json", "content-range": "0-0/1" } });
+  } } });
+  return { client, requests };
+}
+
+describe("estimate items shared between approvals and the displayed revision", () => {
+  it("rereads both access projections over HTTP after a version write, joining each later pair", async () => {
+    const row = version(VERSION_ID);
+    const { client, requests } = repeatingGets(row);
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+    } as never);
+    const access = () => Promise.all([readApprovalVersionAccess(VERSION_ID), readEditorVersionAccess(VERSION_ID)]);
+    await runInRequestScope(async () => {
+      const first = await access();
+      expect(first.map(data => data.version.updated_at)).toEqual([row.updated_at, row.updated_at]);
+      row.updated_at = "2026-03-01T10:00:00.000001Z";
+      recordVersionWrite(VERSION_ID);
+      const results = await Promise.all([access(), access()]);
+      for (const result of results) expect(result.map(data => data.version.updated_at)).toEqual([row.updated_at, row.updated_at]);
+    });
+    expect(requests).toHaveLength(4);
+  });
+
+  it.each([
+    { content_revision: 5 },
+    { updated_at: "2026-03-01T10:00:00.123456Z" },
+  ])("shares concurrent readers but reloads after a change %o", async change => {
+    const current = version(VERSION_ID);
+    const line = { id: "line", item_type: "line", title: "Avant", parent_id: null, position: 1 };
+    const { client, requests } = repeatingGets(line);
+    const input = { supabase: client as never, tenantId: TENANT_ID, versionId: VERSION_ID };
+    const read = () => readAllEstimateItems({ ...input, revision: current });
+
+    await runInRequestScope(async () => {
+      const [approval, copy] = await Promise.all([
+        loadApprovalSummaryItems({ context: input as never, version: current }), read(),
+      ]);
+      expect(requests).toHaveLength(1);
+      expect(approval[0].title).toBe("Avant");
+      copy.pop();
+      expect((await read())[0].title).toBe("Avant");
+
+      Object.assign(current, change);
+      line.title = "Après";
+      const [page, blockers] = await Promise.all([read(), read()]);
+      expect(page[0].title).toBe("Après");
+      expect(blockers[0].title).toBe("Après");
+      expect(requests).toHaveLength(2);
+      await readAllEstimateItems({ ...input, revision: current, fresh: true });
+      expect(requests).toHaveLength(3);
+      await read();
+      expect(requests).toHaveLength(3);
+    });
+
+    await runInRequestScope(read);
+    expect(requests).toHaveLength(4);
+  });
+
+  it("does not evict a newer read when a superseded request fails", async () => {
+    let attempts = 0;
+    const { client, requests } = createInMemoryRestApi({}, {
+      "rpc/read_estimate_version_items": () => ++attempts === 1
+        ? new Response(JSON.stringify({ code: "40001", message: "ancienne lecture" }), { status: 400 })
+        : [{ id: "line", title: "À jour" }],
+    });
+    const read = (content_revision: number) => readAllEstimateItems({
+      supabase: client as never, tenantId: TENANT_ID, versionId: VERSION_ID, revision: { content_revision },
+    });
+    await runInRequestScope(async () => {
+      await Promise.all([expect(read(1)).rejects.toThrow(), read(2)]);
+      expect((await read(2))[0].title).toBe("À jour");
+    });
+    expect(requests).toHaveLength(2);
+  });
+});
+
 describe("GET estimate send gating version access", () => {
-  function request() {
-    return getGatingRoute(new Request(`https://example.test/api/estimates/${VERSION_ID}/gating`), {
+  function request(query = "") {
+    return getGatingRoute(new Request(`https://example.test/api/estimates/${VERSION_ID}/gating${query}`), {
       params: Promise.resolve({ versionId: VERSION_ID }),
     });
   }
+
+  it.each(["engineer", "admin"] as const)("reads the draft panel for a permitted %s and keeps the revision check", async tenantRole => {
+    const row = version(VERSION_ID);
+    const { client, requests } = createInMemoryRestApi({ estimate_versions: [row] });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole, isTenantAdmin: tenantRole === "admin",
+    } as never);
+    vi.mocked(evaluateEstimateSendBlockers).mockResolvedValueOnce({ checkedAt: row.updated_at, blockers: [] });
+    const response = await request("?view=blockers");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, data: {
+      versionId: VERSION_ID, versionUpdatedAt: row.updated_at, draft: true, checkedAt: row.updated_at, blockers: [],
+    } });
+    expect(requests.at(-1)?.url.searchParams.get("select")).toBe("updated_at,status,content_revision");
+    expect(evaluateEstimateSendGating).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { role: "viewer", status: "draft" },
+    { role: "engineer", status: "sent" },
+  ])("does not read correction links outside the delivery panel ($role, $status)", async ({ role, status }) => {
+    const { client } = createInMemoryRestApi({ estimate_versions: [{ ...version(VERSION_ID), status }] });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: role, isTenantAdmin: false,
+    } as never);
+    expect((await request("?view=blockers")).status).toBe(403);
+    expect(evaluateEstimateSendBlockers).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { updated_at: "2026-03-01T10:00:00.123456Z" },
+    { content_revision: 5 },
+  ])("never attaches correction titles to a newer revision %o", async change => {
+    const row = version(VERSION_ID);
+    const { client } = createInMemoryRestApi({ estimate_versions: [row] });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+    } as never);
+    vi.mocked(evaluateEstimateSendBlockers).mockImplementationOnce(async () => {
+      Object.assign(row, change);
+      return { checkedAt: row.updated_at, blockers: [{ key: "missing_price", label: "Ancien", description: "Ancien", target: null }] };
+    });
+    const response = await request("?view=blockers");
+    expect(response.status).toBe(409);
+    expect(await response.text()).not.toContain("Ancien");
+  });
 
   it("returns the revision and sent status saved while gating was running", async () => {
     const row = version(VERSION_ID);
@@ -100,7 +239,7 @@ describe("GET estimate send gating version access", () => {
     expect(await response.json()).toMatchObject({ data: { gating: { versionUpdatedAt: row.updated_at, draft: false } } });
     const reread = requests.at(-1)!;
     expect([reread.table, ...["id", "tenant_id", "select"].map(key => reread.url.searchParams.get(key))])
-      .toEqual(["estimate_versions", `eq.${VERSION_ID}`, `eq.${TENANT_ID}`, "updated_at,status"]);
+      .toEqual(["estimate_versions", `eq.${VERSION_ID}`, `eq.${TENANT_ID}`, "updated_at,status,content_revision"]);
   });
 
   it.each([
@@ -117,6 +256,8 @@ describe("GET estimate send gating version access", () => {
 
     const response = await request();
     expect(response.status).toBe(404);
+    expect((await request("?view=blockers")).status).toBe(404);
+    expect(evaluateEstimateSendBlockers).not.toHaveBeenCalled();
     await expect(response.json()).resolves.toEqual({
       ok: false, error: { code: "NOT_FOUND", message: "Version de chiffrage introuvable." },
     });

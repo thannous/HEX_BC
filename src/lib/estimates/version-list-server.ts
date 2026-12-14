@@ -56,28 +56,6 @@ type EstimateProjectOwnerRow = Pick<
   "id" | "tenant_id" | "user_id"
 >;
 
-type EstimateProjectVersionTimelineRow = Pick<
-  EstimateVersionRow,
-  | "id"
-  | "project_id"
-  | "version_number"
-  | "status"
-  | "title"
-  | "updated_at"
-  | "created_at"
-  | "total_ttc_cents"
-  | "total_ht_cents"
-  | "currency"
-> & {
-  parent_version_id?: string | null;
-  variant_label?: string | null;
-};
-
-type EstimateVersionAuditActorRow = Pick<
-  Database["public"]["Tables"]["audit_logs"]["Row"],
-  "record_id" | "user_id" | "created_at"
->;
-
 type ProfileNameRow = Pick<ProfileRow, "id" | "full_name">;
 
 export type EstimateProjectVersionTimelineItem = {
@@ -99,6 +77,7 @@ export type EstimateProjectVersionTimelineItem = {
 
 type EstimateVariantComparisonRow = Pick<
   EstimateVersionRow,
+  | "content_revision"
   | "id"
   | "project_id"
   | "version_number"
@@ -319,13 +298,21 @@ export async function listEstimateProjectVersions(input: {
   const rangeStart = (safePage - 1) * pageSize;
   const rangeEnd = rangeStart + pageSize - 1;
 
+  // Keep the latest visible, attributed edit for each version, even if a
+  // newer version has more audit events than PostgREST's page limit.
   const { data: versionsData, error: versionsError } = await supabase
     .from("estimate_versions")
     .select(
-      "id, project_id, version_number, status, title, updated_at, created_at, total_ttc_cents, total_ht_cents, currency, parent_version_id, variant_label"
+      "id, project_id, version_number, status, title, updated_at, created_at, total_ttc_cents, total_ht_cents, currency, parent_version_id, variant_label, actor:audit_logs!audit_logs_estimate_version_id_fkey(record_id, user_id)"
     )
     .eq("tenant_id", tenantId)
     .eq("project_id", input.projectId)
+    .eq("actor.tenant_id", tenantId)
+    .eq("actor.table_name", "estimate_versions")
+    .not("actor.user_id", "is", null)
+    .order("created_at", { referencedTable: "actor", ascending: false })
+    .order("id", { referencedTable: "actor", ascending: false })
+    .limit(1, { referencedTable: "actor" })
     .order("version_number", { ascending: false })
     .order("updated_at", { ascending: false })
     .range(rangeStart, rangeEnd);
@@ -334,31 +321,11 @@ export async function listEstimateProjectVersions(input: {
     throw mapSupabaseError(versionsError, "Impossible de charger les versions.");
   }
 
-  const rows = (versionsData ?? []) as EstimateProjectVersionTimelineRow[];
-  const versionIds = rows.map((row) => row.id);
+  const rows = versionsData ?? [];
   const latestAuditUserByVersionId = new Map<string, string>();
-
-  if (versionIds.length > 0) {
-    const { data: auditData, error: auditError } = await supabase
-      .from("audit_logs")
-      .select("record_id, user_id, created_at")
-      .eq("tenant_id", tenantId)
-      .eq("table_name", "estimate_versions")
-      // Audit entries for live versions carry the version ID in both columns.
-      // This filter lets PostgreSQL use the existing version index.
-      .in("estimate_version_id", versionIds)
-      .in("record_id", versionIds)
-      .order("created_at", { ascending: false });
-
-    if (auditError) {
-      throw mapSupabaseError(auditError, "Impossible de charger les auteurs.");
-    }
-
-    for (const row of (auditData ?? []) as EstimateVersionAuditActorRow[]) {
-      if (!row.user_id) continue;
-      if (latestAuditUserByVersionId.has(row.record_id)) continue;
-      latestAuditUserByVersionId.set(row.record_id, row.user_id);
-    }
+  for (const row of rows) {
+    const actor = row.actor[0];
+    if (actor?.record_id === row.id && actor.user_id) latestAuditUserByVersionId.set(row.id, actor.user_id);
   }
 
   const authorIds = new Set<string>();
@@ -459,7 +426,11 @@ export async function listEstimateProjectDraftVersions(
 }
 
 export async function listEstimateVersionVariants(
-  versionId: string
+  versionId: string,
+  displayed?: {
+    version: Pick<EstimateVersionRow, "id" | "tenant_id" | "project_id" | "content_revision" | "updated_at">;
+    lineCount: number;
+  },
 ): Promise<ListEstimateVersionVariantsResult> {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
@@ -472,13 +443,14 @@ export async function listEstimateVersionVariants(
 
   const baseVersionId = version.parent_version_id ?? version.id;
 
-  const { data: versionsData, error: versionsError } = await supabase
+  const { data: versionsData, error: versionsError } = await readAllRows(() => supabase
     .from("estimate_versions")
     .select(
-      "id, project_id, version_number, status, title, currency, total_ht_cents, total_tax_cents, total_ttc_cents, updated_at, parent_version_id, variant_label"
+      "id, project_id, version_number, status, title, currency, total_ht_cents, total_tax_cents, total_ttc_cents, updated_at, content_revision, parent_version_id, variant_label",
+      { count: "exact" }
     )
     .eq("tenant_id", tenantId)
-    .eq("project_id", version.project_id);
+    .eq("project_id", version.project_id));
 
   if (versionsError) {
     throw mapSupabaseError(
@@ -532,31 +504,44 @@ export async function listEstimateVersionVariants(
   }
 
   const rows = [baseRow, ...descendantRows];
+  // The full page already counted the displayed lines. Reuse that count only
+  // if the selected version still describes the same authorized snapshot.
+  const current = allRowsById.get(version.id);
+  const known = displayed && current && displayed.version.id === current.id &&
+    displayed.version.tenant_id === tenantId && displayed.version.project_id === version.project_id &&
+    current.content_revision != null && current.updated_at != null &&
+    current.content_revision === displayed.version.content_revision && current.updated_at === displayed.version.updated_at
+    ? current.id : null;
 
-  const lineCountByVersionId = new Map<string, number>();
-  const versionIds = rows.map((row) => row.id);
-
-  if (versionIds.length > 0) {
-    const { data: lineItemsData, error: lineItemsError } = await readAllRowsInChunks(versionIds, (pageIds) => supabase
-      .from("estimate_items")
-      .select("version_id, id", { count: "exact" })
+  // Count only the visible family. Project-wide embedding would also walk every
+  // unrelated historical version when opening a single quote.
+  const { data: counts, error } = await readAllRowsInChunks(
+    rows.filter((row) => row.id !== known).map((row) => row.id),
+    (ids) => supabase
+      .from("estimate_versions")
+      .select("id, lines:estimate_items!estimate_items_version_id_fkey(count)", { count: "exact" })
       .eq("tenant_id", tenantId)
-      .eq("item_type", "line")
-      .in("version_id", pageIds));
+      .eq("project_id", version.project_id)
+      .in("id", ids)
+      .eq("lines.tenant_id", tenantId)
+      .eq("lines.item_type", "line")
+  );
+  if (error) {
+    throw mapSupabaseError(error, "Impossible de charger le nombre de lignes des variantes.");
+  }
 
-    if (lineItemsError) {
-      throw mapSupabaseError(
-        lineItemsError,
-        "Impossible de charger le nombre de lignes des variantes."
-      );
-    }
+  const lineCountByVersionId = new Map((counts ?? []).map(({ id, lines }) => [
+    id, lines?.length === 1 ? lines[0].count : undefined,
+  ]));
 
-    for (const row of (lineItemsData ?? []) as Array<{ version_id: string }>) {
-      lineCountByVersionId.set(
-        row.version_id,
-        (lineCountByVersionId.get(row.version_id) ?? 0) + 1
-      );
+  if (known && displayed) lineCountByVersionId.set(known, displayed.lineCount);
+
+  function lineCountFor(versionId: string) {
+    const count = lineCountByVersionId.get(versionId);
+    if (count == null || !Number.isSafeInteger(count) || count < 0) {
+      throw new Error("Lecture incomplète du nombre de lignes des variantes.");
     }
+    return count;
   }
 
   const items = rows
@@ -570,7 +555,7 @@ export async function listEstimateVersionVariants(
       total_ht_cents: row.total_ht_cents ?? 0,
       total_tax_cents: row.total_tax_cents ?? 0,
       total_ttc_cents: row.total_ttc_cents ?? 0,
-      line_count: lineCountByVersionId.get(row.id) ?? 0,
+      line_count: lineCountFor(row.id),
       updated_at: row.updated_at,
       parent_version_id: row.parent_version_id ?? null,
       variant_label: toNonEmptyString(row.variant_label) ?? null,
@@ -604,8 +589,9 @@ export async function listEstimateVersionVariants(
         }
       }
 
-      if (leftLabel) return -1;
-      if (rightLabel) return 1;
+      // Labels are unique per parent. Two branches can each have an A.
+      if (leftLabel && !rightLabel) return -1;
+      if (rightLabel && !leftLabel) return 1;
 
       if (left.version_number !== right.version_number) {
         return left.version_number - right.version_number;

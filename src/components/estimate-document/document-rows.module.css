@@ -1,0 +1,81 @@
+/* Share the document's cell metrics across a group instead of serializing
+   the same classes on every line of a long quote. */
+.table { --row-padding: calc(var(--spacing) * 2.5); }
+.table tbody[data-row-density="compact"] { --row-padding: calc(var(--spacing) * 1.5); }
+.table tbody[data-row-density="comfortable"] { --row-padding: calc(var(--spacing) * 3.5); }
+.table td { padding: var(--row-padding) var(--space-2); }
+.table td:first-child { padding-inline: var(--space-4); }
+.table td:nth-child(2) { width: calc(var(--spacing) * 16); text-align: center; }
+.table td:nth-child(3) { width: calc(var(--spacing) * 14); text-align: center; }
+.table td:nth-child(n + 4) { width: calc(var(--spacing) * 24); text-align: right; }
+.table td:last-child {
+  width: calc(var(--spacing) * 28);
+  padding-inline: calc(var(--spacing) * 3);
+  font-weight: var(--font-weight-bold);
+}
+
+@media screen and (width >= 40rem) {
+  .table td { padding-inline: calc(var(--spacing) * 3); }
+  .table td:first-child { padding-inline: var(--space-6); }
+  .table td:last-child { padding-inline: var(--space-4); }
+}
+
+@media print {
+  .table td:last-child { padding-inline: var(--space-2); }
+}
+
+/* On screen each row can lay out independently. Reserve enough space for
+   the widest printed amounts so a previously hidden row never moves a column. */
+.grouped > tbody + tbody { border-top: 1px solid var(--slate-300); }
+
+@media screen {
+  @supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 1px) {
+    .readViewport { container: document-rows / inline-size; }
+
+    .grouped {
+      --title-width: calc(13rem + var(--indent));
+      --price-width: max(6rem, 0.54rem * var(--price-length) + 1.5rem);
+      --total-width: max(7rem, 0.54rem * var(--total-length) + 2rem);
+      --quantity-width: max(4rem, 0.54rem * var(--quantity-length) + 1.5rem);
+      --unit-width: max(3.5rem, 0.54rem * var(--unit-length) + 1.5rem);
+      width: max(100%, var(--title-width) + var(--quantity-width) + var(--unit-width) +
+        var(--amount-columns) * var(--price-width) + var(--total-width));
+      display: block;
+    }
+
+    @container document-rows (width < 42rem) {
+      .grouped {
+        min-width: 0;
+        --title-width: max(9rem, 8rem + var(--indent));
+        --price-width: max(4.5rem, 0.54rem * var(--price-length) + 1rem);
+        --total-width: max(5.5rem, 0.54rem * var(--total-length) + 1rem);
+        --quantity-width: max(2.75rem, 0.54rem * var(--quantity-length) + 1rem);
+        --unit-width: max(2rem, 0.54rem * var(--unit-length) + 1rem);
+      }
+      .grouped :is(th, td):first-child { padding-inline: var(--space-4); }
+      .grouped :is(th, td):not(:first-child) { padding-inline: var(--space-2); }
+    }
+
+    .grouped > :is(thead, tbody) { display: block; }
+
+    /* Keep both ends laid out. Jumping straight to the end should land on
+       the last line even if later descriptions wrap over many more lines. */
+    .grouped > tbody:nth-of-type(n + 4):nth-last-of-type(n + 4) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto calc(var(--lines) * var(--observed-row-size, 49px));
+    }
+
+    .grouped tr {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+    }
+
+    .grouped :is(th, td):nth-child(2) { width: var(--quantity-width); }
+    .grouped :is(th, td):nth-child(3) { width: var(--unit-width); }
+    .grouped :is(th, td):nth-child(n + 4):not(:last-child) { width: var(--price-width); }
+    .grouped :is(th, td):last-child { width: var(--total-width); }
+    .grouped td:is(:first-child, :nth-child(3)) { overflow-wrap: anywhere; }
+    .grouped td:is(:nth-child(2), :nth-child(n + 4)) { white-space: nowrap; }
+  }
+}
