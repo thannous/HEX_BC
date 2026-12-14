@@ -1,5 +1,9 @@
-import { countBits, indexRasterPage, patternWindows, probeCandidates, readBits, WINDOW } from "./count-marks-symbol-bits";
+import * as bits from "./count-marks-symbol-bits";
 import { boxArea, type Box } from "./vectors/geometry";
+
+// Resolve the helpers once: in CommonJS workers, reading a live import
+// inside every pixel window can otherwise invoke millions of getters.
+const { countBits, indexRasterPage, patternWindows, probeCandidates, readBits, WINDOW } = bits;
 
 type Bitmap = { width: number; height: number; ink: Uint8Array };
 type Pixel = { x: number; y: number };
@@ -138,9 +142,11 @@ export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[])
     const spans = (value: Box) => Math.min(value.x1 - value.x0, value.y1 - value.y0);
     if (found.some((other) => {
       const overlapX = Math.min(box.x1, other.box.x1) - Math.max(box.x0, other.box.x0);
+      if (overlapX <= 0) return false;
       const overlapY = Math.min(box.y1, other.box.y1) - Math.max(box.y0, other.box.y0);
+      if (overlapY <= 0) return false;
       const area = Math.min(boxArea(box), boxArea(other.box));
-      return area > 0 && overlapX > 0 && overlapY > 0 && overlapX * overlapY >= area * 0.55
+      return area > 0 && overlapX * overlapY >= area * 0.55
         && Math.hypot(hit.x - other.x, hit.y - other.y) <= 0.42 * Math.min(spans(box), spans(other.box));
     })) continue;
     found.push(hit);
@@ -256,8 +262,8 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
     if (pattern) scan(pattern);
     if (limited) break;
   }
-  const direct = collapseSymbolOccurrences(hits);
-  if (!limited && direct.length < 3) {
+  let occurrences = collapseSymbolOccurrences(hits);
+  if (!limited && occurrences.length < 3) {
     const interested = keypoints(page, MAX_KEYPOINTS, options.deadline);
     for (const degrees of [90, 180, 270, -15, 15, -30, 30]) {
       for (const scale of [1, 0.82, 1.22]) {
@@ -271,8 +277,8 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
       }
     }
     limited ||= interested.limited || performance.now() >= options.deadline;
+    occurrences = collapseSymbolOccurrences(hits);
   }
-  const occurrences = collapseSymbolOccurrences(hits);
   return { searched, occurrences: occurrences.slice(0, options.maxHits),
     limited: limited || occurrences.length > options.maxHits };
 }

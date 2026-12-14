@@ -53,7 +53,7 @@ describe("packed symbol matching", () => {
       scale: 1, deadline: Infinity, maxHits: 20, drawing: true, eligible: () => true,
     });
     expect(result.limited).toBe(false);
-    expect(result.occurrences.map(hit => hit.box.y0).sort((a, b) => a - b)).toEqual([11, 31, 51]);
+    expect(result.occurrences.map(hit => hit.box.y0)).toEqual([11, 31, 51]);
   });
 
   it("counts a window across a prefix wrap and keeps the lower-right drawing", () => {
