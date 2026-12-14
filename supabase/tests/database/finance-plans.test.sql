@@ -137,14 +137,15 @@ set local role authenticated;
 select pg_temp.sign_in(1);
 select is_empty('select * from public.finance_plans','switching back to the company where the member is a director closes Finance');
 reset role;
--- A suspended company is nobody's active company: its worksheet closes for its own admin.
+-- A suspended company is nobody's active company: its worksheet closes for its own admin,
+-- who falls back on the company created at sign-up, where no worksheet exists.
 update public.tenants set is_active=false where id=pg_temp.f(10);
 set local role service_role;
 select throws_ok($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(2),pg_temp.sheet())$$,
   '42501', null, 'a suspended company refuses its admin''s submission');
 set local role authenticated;
 select pg_temp.sign_in(2);
-select results_eq('select tenant_id from public.finance_plans', array[pg_temp.f(11)],
+select is_empty('select tenant_id from public.finance_plans',
   'the worksheet of a suspended company is no longer readable by its admin');
 reset role;
 select * from finish();
