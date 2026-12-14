@@ -1014,6 +1014,24 @@ describe("TesterArmy takeoff aggregation", () => {
     return { suite: "takeoff", plan: selection, evidence, out, results, revision: REVISION, run: { id: RUN_ID, attempt: RUN_ATTEMPT } };
   }
 
+  it.each([
+    ["army-takeoff-pr-shard", "success", "success", "passed"],
+    ["army-takeoff-shard", "success", "success", "failed"],
+    ["army-takeoff-pr-first", "success", "success", "failed"],
+    ["army-takeoff-pr-shard", "skipped", "success", "failed"],
+    ["army-takeoff-pr-shard", "failure", "success", "failed"],
+    ["army-takeoff-pr-shard", "success", "failure", "failed"],
+  ])("requires the selected PR matrix and both native results (%s, %s, %s)", (job, remaining, first, wanted) => {
+    const plan = [[SETUP, T1], [SETUP, T2]];
+    const selection = { ...takeoffSelection({ mode: "all", files: [SETUP, T1, T2].sort() }, plan), prepared: { takeoff: 1 } };
+    writeTakeoffShards(plan, (index) => ({
+      ci: { runId: RUN_ID, runAttempt: RUN_ATTEMPT, job: index === 1 ? "army-takeoff-pr-first" : job },
+    }));
+    expect(problems(takeoff(selection, {
+      "army-select": "success", "army-takeoff-shard": remaining, "army-takeoff-pr-first": first,
+    })).status).toBe(wanted);
+  });
+
   it("passes when the takeoff shards ran exactly the selected full-only journeys, and fails when one left no evidence", () => {
     const plan = [[SETUP, T1, T3], [SETUP, T2]];
     const selection = takeoffSelection({ mode: "all", files: [SETUP, T1, T2, T3].sort() }, plan);
