@@ -1,3 +1,4 @@
+import { readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
 import { readTender, type ProjectType } from "@/lib/affaires/tender-details";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { formatCurrency, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -1024,10 +1025,23 @@ function latestAcceptedVersion(versions: readonly AffaireVersionListRow[]) {
     .sort((left, right) => right.version_number - left.version_number || right.updated_at.localeCompare(left.updated_at))[0] ?? null;
 }
 
+async function readHubLines(context: AffaireContext, projectId: string, versionId: string, check?: EstimateOutlineCheck) {
+  const { supabase, tenantId } = context;
+  const outline = check ? await readLoadedEstimateOutline({ supabase, tenantId, projectId, versionId }, check) : null;
+  if (outline) return { data: outline.filter(item => item.item_type === "line"), error: null };
+
+  // The exact count and unique ids checked by readAllRows also give the line count.
+  return readAllRows(() => supabase
+    .rpc("read_estimate_version_items", { p_tenant_id: tenantId, p_version_id: versionId },
+      { count: "exact", get: true })
+    .select("id, item_type, source_provider")
+    .eq("item_type", "line"), { concurrency: 4 });
+}
+
 async function fetchAffaireHubSummaryWithContext(
   context: AffaireContext,
   project: AffaireHubProjectRow,
-  options: { liveV3Margin?: boolean } = {}
+  options: { liveV3Margin?: boolean; afterApproval?: EstimateOutlineCheck["after"] } = {}
 ): Promise<AffaireHubSummaryResult> {
   const [versions, currentVersionResult] = await Promise.all([
     readAffaireProjectVersions(context, project.id),
@@ -1078,14 +1092,8 @@ async function fetchAffaireHubSummaryWithContext(
       registerGateSummaryResult,
       dpgfSource,
     ] = await Promise.all([
-      // One access check per statement, not one per item: supabase/migrations/20261024130000_read_estimate_version_items.sql.
-      // It reads every line: readAllRows returns only once it holds as many rows as the exact count, so their
-      // number is the line count the separate head count used to give.
-      readAllRows(() => context.supabase
-        .rpc("read_estimate_version_items", { p_tenant_id: context.tenantId, p_version_id: currentVersion.id },
-          { count: "exact", get: true })
-        .select("id, item_type, source_provider")
-        .eq("item_type", "line"), { concurrency: 4 }),
+      readHubLines(context, project.id, currentVersion.id, options.afterApproval
+        ? { before: currentVersion, after: options.afterApproval } : undefined),
       Promise.resolve(fetchAffaireIntakeWorkspace(project.id)).catch(() => null),
       Promise.resolve(
         fetchAffaireRegisterGateSummary({
@@ -2200,7 +2208,7 @@ export async function fetchAffaireHubCurrentVersion(
 export async function fetchAffaireHubCurrentVersionAfterApproval(
   projectId: string,
   expectedVersionId: string | null,
-): Promise<AffaireHubVersionSummary | null> {
+): Promise<{ version: AffaireHubVersionRow; summary: AffaireHubVersionSummary } | null> {
   const context = await getAuthenticatedContext();
   const project = await fetchAffaireHubProjectOrThrow(context, projectId);
   // Approval projection can write the version inside this request. Read outside
@@ -2214,7 +2222,10 @@ export async function fetchAffaireHubCurrentVersionAfterApproval(
   if ((result.data?.id ?? null) !== expectedVersionId) {
     throw conflict("La version courante de l’affaire a changé. Rechargez la page avant de préparer l’envoi.", undefined, "VERSION_CONFLICT");
   }
-  return result.data ? toAffaireHubVersionSummaryWithLiveMargin(context, project, result.data) : null;
+  return result.data ? {
+    version: result.data,
+    summary: await toAffaireHubVersionSummaryWithLiveMargin(context, project, result.data),
+  } : null;
 }
 
 export async function fetchAffaireHubSummary(
@@ -2260,10 +2271,11 @@ export const fetchAffaireHubPlansSummaryWithItemDecisions = requestCache(
 
 async function fetchAffaireHubCoreDataWithContext(
   context: AffaireContext,
-  project: AffaireHubProjectRow
+  project: AffaireHubProjectRow,
+  afterApproval?: EstimateOutlineCheck["after"]
 ): Promise<AffaireHubCoreDataResult> {
   const [summaryResult, dpgfSourceResult] = await Promise.allSettled([
-    fetchAffaireHubSummaryWithContext(context, project),
+    fetchAffaireHubSummaryWithContext(context, project, { afterApproval }),
     fetchAffaireHubDpgfSourceWithContext(context, project),
   ]);
 
@@ -2275,11 +2287,12 @@ async function fetchAffaireHubCoreDataWithContext(
 }
 
 export async function fetchAffaireHubCoreData(
-  projectId: string
+  projectId: string,
+  afterApproval?: EstimateOutlineCheck["after"]
 ): Promise<AffaireHubCoreDataResult> {
   const context = await getAuthenticatedContext();
   const project = await fetchAffaireHubProjectOrThrow(context, projectId);
-  return fetchAffaireHubCoreDataWithContext(context, project);
+  return fetchAffaireHubCoreDataWithContext(context, project, afterApproval);
 }
 
 /** The versions of « Chiffrage », page by page, behind the hub's own check of the affaire. */

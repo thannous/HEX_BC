@@ -15,8 +15,12 @@ vi.mock("@/lib/affaires/intake-workspace-server", () => ({
 vi.mock("@/lib/estimates/v3-margin-evidence-server", () => ({ loadV3MarginEvidence: vi.fn() }));
 
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
+import { fetchAffaireRegisterScopeOptions } from "./register-scope-server";
 import {
+  fetchAffaireHubCoreData,
   fetchAffaireHubCurrentVersion,
+  fetchAffaireHubCurrentVersionAfterApproval,
   fetchAffaireHubPlansSummary,
   fetchAffaireHubSummary,
   fetchAffaireQuantityReviewHeader,
@@ -49,7 +53,10 @@ function version(affaire: string, number: number) {
 }
 
 function item(id: string, versionOf: string, itemType: "line" | "section") {
-  return { id, version_id: versionOf, item_type: itemType, source_provider: null };
+  return {
+    id, version_id: versionOf, item_type: itemType, position: Number(id.at(-1)), parent_id: null,
+    title: `Poste ${id.at(-1)}`, source_provider: id.endsWith("2") ? "dpgf" : null,
+  };
 }
 
 function planSet(id: string, affaire: string, estimateVersionId: string, createdAt: string) {
@@ -83,7 +90,7 @@ function affaireApi(extra: {
     "rpc/read_estimate_version_items": (url) => {
       const versionOf = url.searchParams.get("p_version_id");
       const itemType = url.searchParams.get("item_type")?.replace(/^eq\./, "");
-      return items.filter((row) => row.version_id === versionOf && (!itemType || row.item_type === itemType));
+      return items.filter((row) => row.version_id === versionOf && (!itemType || itemType === "in.(section,line)" || row.item_type === itemType));
     },
   });
   vi.mocked(getAuthenticatedContext).mockResolvedValue({
@@ -118,6 +125,47 @@ beforeEach(() => {
 });
 
 describe("affaire hub reads asked once", () => {
+  it.each([false, true])("uses only the complete approval read for both outlines unless the version changed (%s)", async changed => {
+    const current = version(AFFAIRE, 2);
+    const { requests } = affaireApi({ versions: [current] });
+    await runInRequestScope(async () => {
+      const { supabase, tenantId } = await getAuthenticatedContext();
+      const before = await fetchAffaireHubCurrentVersion(AFFAIRE);
+      const projectId = AFFAIRE;
+      const after = readAllEstimateItems({ supabase, tenantId, versionId: current.id, revision: current }).then(() => {
+        if (changed) current.content_revision++;
+        return fetchAffaireHubCurrentVersionAfterApproval(projectId, current.id);
+      });
+      const [{ summary }, options, checked] = await Promise.all([
+        fetchAffaireHubCoreData(projectId, after),
+        fetchAffaireRegisterScopeOptions({ projectId, versionId: current.id, check: { before, after } }),
+        after,
+      ]);
+      expect(summary.lineCount).toBe(2);
+      expect(summary.structureMode).toMatchObject({ importedLineCount: 1, manualLineCount: 1 });
+      expect(options.lots.map(row => row.label)).toEqual(["01 - Poste 1"]);
+      expect(options.lines.map(row => row.label)).toEqual(["02 - Poste 2", "03 - Poste 3"]);
+      expect(currentVersionReads(requests)).toHaveLength(2);
+      const reads = requests.filter(r => r.table === "rpc/read_estimate_version_items");
+      expect(reads).toHaveLength(changed ? 3 : 1);
+      expect(checked?.summary).toEqual(summary.currentVersion);
+      expect(checked?.summary).not.toHaveProperty("tenant_id");
+    });
+  });
+
+  it("rejects a replaced current version even when the previous items are available", async () => {
+    const current = version(AFFAIRE, 2);
+    affaireApi({ versions: [current] });
+    await runInRequestScope(async () => {
+      const { supabase, tenantId } = await getAuthenticatedContext();
+      const before = await fetchAffaireHubCurrentVersion(AFFAIRE);
+      await readAllEstimateItems({ supabase, tenantId, versionId: current.id, revision: current });
+      current.id = versionId(AFFAIRE, 3);
+      await expect(fetchAffaireHubCurrentVersionAfterApproval(AFFAIRE, before!.id))
+        .rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+    });
+  });
+
   it("shows the amount in the currency of this project's latest accepted version", async () => {
     affaireApi({ versions: [
       { ...version(AFFAIRE, 1), status: "accepted", currency: "GBP" },

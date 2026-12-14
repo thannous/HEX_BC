@@ -1,11 +1,18 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
+}));
+
+import { runInRequestScope } from "@/test/react-request-cache";
+import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
 import type { Database } from "@/types/database";
 import type { EstimateV3LineRecord } from "./v3-persistence";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import { conflict } from "@/lib/http/api-response";
-import { assertEstimateVersionUnchanged, readAllEstimateItems, readEstimateGatingItems, readUnchangedEstimateVersion } from "./read-all-items-server";
+import { assertEstimateVersionUnchanged, readAllEstimateItems, readLoadedEstimateOutline, readEstimateGatingItems, readUnchangedEstimateVersion } from "./read-all-items-server";
 
 function fixture(options: {
   size?: number;
@@ -56,6 +63,58 @@ function fixture(options: {
   } } });
   return { input: { supabase, tenantId: "tenant", versionId: "version" }, rows, requests, completed, peak: () => peak };
 }
+
+describe("request-local estimate outline", () => {
+  const before = {
+    id: "version", tenant_id: "tenant", project_id: "project", status: "draft" as const,
+    updated_at: "2026-10-20T00:00:00Z", content_revision: 1,
+  };
+  const check = { before, after: Promise.resolve({ version: before }) };
+
+  it("never starts or joins a load and never crosses a request, client, scope, revision or invalidation", async () => {
+    const { input, requests } = fixture({ size: 2 });
+    const scope = { ...input, projectId: before.project_id };
+    const outline = () => readLoadedEstimateOutline(scope, check);
+    await runInRequestScope(async () => {
+      expect(await outline()).toBeNull();
+      const pending = readAllEstimateItems({ ...input, revision: before });
+      expect(await outline()).toBeNull();
+      await pending;
+      const rows = await outline();
+      expect(rows?.map(row => row.id)).toEqual(["00000", "00001"]);
+      expect(Object.keys(rows![0]).sort()).toEqual(["id", "item_type", "parent_id", "position", "source_provider", "title"]);
+      expect(await outline()).toBe(rows);
+      expect(await runInRequestScope(outline)).toBeNull();
+      expect(await withSupabaseReadClient(input.supabase, outline)).toBeNull();
+      for (const mismatch of [{ supabase: fixture().input.supabase }, { tenantId: "other" }, { projectId: "other" }, { versionId: "other" }]) {
+        expect(await readLoadedEstimateOutline({ ...scope, ...mismatch }, check)).toBeNull();
+      }
+      for (const mismatch of [{ id: "other" }, { tenant_id: "other" }, { project_id: "other" },
+        { status: "accepted" as const }, { updated_at: "later" }, { content_revision: 2 }]) {
+        const after = Promise.resolve({ version: { ...before, ...mismatch } });
+        expect(await readLoadedEstimateOutline(scope, { before, after })).toBeNull();
+      }
+      expect(await readLoadedEstimateOutline(scope, { before, after: Promise.resolve(null) })).toBeNull();
+      expect(requests).toHaveLength(1);
+      await expect(assertEstimateVersionUnchanged({ supabase: scope.supabase, version: before }))
+        .rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+      expect(await outline()).toBeNull();
+    });
+  });
+
+  it("discards failed and superseded reads", async () => {
+    await runInRequestScope(async () => {
+      const { input } = fixture({ size: 1, changedAt: 0 });
+      await expect(readAllEstimateItems({ ...input, revision: before })).rejects.toThrow();
+      expect(await readLoadedEstimateOutline({ ...input, projectId: "project" }, check)).toBeNull();
+      const fresh = fixture({ size: 0 }).input;
+      await readAllEstimateItems({ ...fresh, revision: before });
+      expect(await readLoadedEstimateOutline({ ...fresh, projectId: "project" }, check)).toEqual([]);
+      await readAllEstimateItems({ ...fresh, revision: { ...before, content_revision: 2 } });
+      expect(await readLoadedEstimateOutline({ ...fresh, projectId: "project" }, check)).toBeNull();
+    });
+  });
+});
 
 describe("complete estimate item transport", () => {
   it("uses the same authorized RPC, order and counts with wider pages without selecting the whole provenance", async () => {

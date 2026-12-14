@@ -200,6 +200,13 @@ function safeParseOfferChoiceFast(value: unknown): { success: true; data: Estima
   return fallback.success ? { success: true, data: fallback.data } : { success: false };
 }
 
+type OutlineRow = Readonly<Pick<Item, "id" | "title" | "position" | "item_type" | "parent_id" | "source_provider">>;
+
+export type EstimateOutlineCheck = {
+  before: Version | null;
+  after: Promise<{ version: Version } | null>;
+};
+
 type CachedItemsRead = {
   items: Item[];
   unreadableOfferChoiceIds: readonly string[];
@@ -219,8 +226,13 @@ async function loadAllEstimateItemsOnce(
 // Share only within a request, client, tenant, version and observed revision. A
 // snapshot or an approval can advance the timestamp without changing the content.
 // Evicted on read failure or VERSION_CONFLICT so readUnchangedEstimateVersion retries read fresh data.
+type ItemRead = ReadRevision & {
+  pending: Promise<CachedItemsRead>;
+  loaded?: CachedItemsRead;
+  outline?: readonly OutlineRow[];
+};
 const getRequestEstimateItemsCache = cache(
-  () => new WeakMap<object, Map<string, ReadRevision & { pending: Promise<CachedItemsRead> }>>()
+  () => new WeakMap<object, Map<string, ItemRead>>()
 );
 
 function estimateItemsCacheKey(tenantId: string, versionId: string) {
@@ -229,6 +241,29 @@ function estimateItemsCacheKey(tenantId: string, versionId: string) {
 
 function invalidateEstimateItemsReadCache(supabase: Supabase, tenantId: string, versionId: string) {
   getRequestEstimateItemsCache().get(supabase as object)?.delete(estimateItemsCacheKey(tenantId, versionId));
+}
+
+/** After the caller's own access check. Never initiate or join a full read here:
+ * the items must have finished loading before the independent version check. */
+export async function readLoadedEstimateOutline(
+  input: ItemsScope & { projectId: string },
+  check: EstimateOutlineCheck
+): Promise<readonly OutlineRow[] | null> {
+  const { before } = check;
+  if (!before || scopedSupabaseReadClient() || before.tenant_id !== input.tenantId ||
+    before.project_id !== input.projectId || before.id !== input.versionId ||
+    !Number.isSafeInteger(before.content_revision) || !before.updated_at) return null;
+  const after = (await check.after)?.version;
+  if (!after || after.tenant_id !== before.tenant_id || after.project_id !== before.project_id ||
+    after.id !== before.id || after.status !== before.status || after.updated_at !== before.updated_at ||
+    after.content_revision !== before.content_revision) return null;
+
+  const key = estimateItemsCacheKey(input.tenantId, input.versionId);
+  const entry = getRequestEstimateItemsCache().get(input.supabase)?.get(key);
+  if (!entry?.loaded || entry.content_revision !== before.content_revision || entry.updated_at !== before.updated_at) return null;
+  // Same position/id order as the register. Keep price and provenance out of the outline.
+  return entry.outline ??= entry.loaded.items.map(({ id, title, position, item_type, parent_id, source_provider }) =>
+    ({ id, title, position, item_type, parent_id, source_provider }));
 }
 
 /** Call after version authorization; never return a partially read estimate. */
@@ -251,9 +286,11 @@ export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferCh
       cached = await entry.pending;
     } else {
       const pending = loadAllEstimateItemsOnce(input.supabase, input.tenantId, input.versionId);
-      byScope.set(key, { content_revision, updated_at, pending });
+      const next: ItemRead = { content_revision, updated_at, pending };
+      byScope.set(key, next);
       try {
         cached = await pending;
+        next.loaded = cached;
       } catch (error) {
         if (byScope.get(key)?.pending === pending) byScope.delete(key);
         throw error;

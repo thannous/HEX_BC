@@ -93,7 +93,24 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   // The margin card shows to an expert only (in « Chiffrage »), and costs two reads inside this response.
   const readsMargin = devHubScenario !== null || profile?.ui_mode === "expert";
 
-  const initialDataPromise = fetchAffaireHubCoreData(projectId);
+  const currentVersionPromise = fetchAffaireHubCurrentVersion(projectId);
+  // Approval reads can persist a projection. They start from the current version, read behind the same check of the
+  // affaire as the core load (fetchAffaireHubProjectOrThrow): a member the page refuses writes nothing. Only the reads
+  // chained below depend on that write; the current version is read again after it, never from a memo.
+  const approvalDataPromise = currentVersionPromise.then((currentVersion) => {
+    const versionId = currentVersion?.id ?? null;
+    return Promise.allSettled([
+      versionId ? readApprovalSummaryForPage(versionId) : Promise.resolve(null),
+      versionId ? readAffaireHubJournal(versionId, query) : Promise.resolve(null),
+    ]);
+  });
+
+  const afterApproval = approvalDataPromise.then(async () => {
+    const currentVersion = await currentVersionPromise;
+    return fetchAffaireHubCurrentVersionAfterApproval(projectId, currentVersion?.id ?? null);
+  });
+  const currentVersionAfterApprovalPromise = afterApproval.then(result => result?.summary ?? null);
+  const initialDataPromise = fetchAffaireHubCoreData(projectId, afterApproval);
   const timelinePromise = readsPanel("timeline") ? fetchAffaireHubTimeline(projectId, query.timelinePage) : null;
   const marginAnalysisPromise = readsMargin ? fetchAffaireHubMarginCardData(projectId) : null;
   const takeoffEnabledPromise = isTakeoffEnabled(tenantId);
@@ -115,7 +132,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     ? getAuthenticatedContext().then((context) => readAffaireTakeoffZone(context, projectId)) : null).catch(() => null);
   const intakeWorkspacePromise = fetchAffaireIntakeWorkspace(projectId);
   const cockpitPreferencesPromise = fetchCockpitCommandPreferences(projectId);
-  const currentVersionPromise = fetchAffaireHubCurrentVersion(projectId);
   const supportingDataPromise = currentVersionPromise.then((currentVersion) => {
     const versionId = currentVersion?.id ?? null;
     return Promise.allSettled([
@@ -123,26 +139,11 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
         ? fetchDirectionProjectSignals(projectId, versionId)
         : Promise.resolve({ latestJobId: null, alerts: [] }),
       readAffaireHubRegisterPage(projectId, versionId, query),
-      fetchAffaireRegisterScopeOptions({ projectId, versionId }),
+      fetchAffaireRegisterScopeOptions({ projectId, versionId, check: { before: currentVersion, after: afterApproval } }),
       versionId && currentVersion?.status === "draft" && isEstimateAiDraftEnabled()
         ? fetchVersionZeroDraftSummary({ versionId })
         : Promise.resolve(null),
     ]);
-  });
-  // Approval reads can persist a projection. They start from the current version, read behind the same check of the
-  // affaire as the core load (fetchAffaireHubProjectOrThrow): a member the page refuses writes nothing. Only the reads
-  // chained below depend on that write; the current version is read again after it, never from a memo.
-  const approvalDataPromise = currentVersionPromise.then((currentVersion) => {
-    const versionId = currentVersion?.id ?? null;
-    return Promise.allSettled([
-      versionId ? readApprovalSummaryForPage(versionId) : Promise.resolve(null),
-      versionId ? readAffaireHubJournal(versionId, query) : Promise.resolve(null),
-    ]);
-  });
-
-  const currentVersionAfterApprovalPromise = approvalDataPromise.then(async () => {
-    const currentVersion = await currentVersionPromise;
-    return fetchAffaireHubCurrentVersionAfterApproval(projectId, currentVersion?.id ?? null);
   });
   // TI-768: a resend proposes the interlocutor frozen in the issued copy (its failure, logged, proposes nothing); a
   // draft, the affaire's own, which the hub already holds (undefined: no read).
@@ -154,11 +155,10 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
         logRecipientReadFailure("affaire_hub_send_recipient", error);
         return null;
       });
-  // Finish-line readiness only needs approvalDataPromise to have settled its projection; run
-  // it concurrently with currentVersionAfterApprovalPromise instead of chaining after it.
+  // Readiness needs the authorized version and the completed projection, not the register or the line count.
   const finishLineDataPromise = approvalDataPromise.then(async () => {
-    const { summary } = await initialDataPromise;
-    return summary.currentVersion ? fetchAffaireHubFinishLineSummary(summary.currentVersion.id) : null;
+    const version = await currentVersionPromise;
+    return version ? fetchAffaireHubFinishLineSummary(version.id) : null;
   });
 
   const [initialDataResult, takeoffEnabledResult, intakeWorkspaceResult,
