@@ -22,7 +22,6 @@ import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useVirtualList } from "@/hooks/useVirtualList";
 import { type SpreadsheetCell } from "@/hooks/useSpreadsheetNavigation";
 import {
-  buildHierarchyIndex,
   collectSubtreeMetrics,
   isAncestorOrSelf,
   resolveSectionLevel,
@@ -83,6 +82,7 @@ export type UseEstimateDndVirtualizationInput = {
   canReorder: boolean;
   maxSectionDepth: number;
   itemsByParent: Map<string, EstimateItem[]>;
+  itemById: Map<string, EstimateItem>;
   onReorder: (parentId: string | null, orderedIds: string[]) => void;
   onMoveItem: (
     itemId: string,
@@ -107,6 +107,7 @@ export function useEstimateDndVirtualization({
   canReorder,
   maxSectionDepth,
   itemsByParent,
+  itemById,
   onReorder,
   onMoveItem,
   hasVisibleRows,
@@ -203,19 +204,10 @@ export function useEstimateDndVirtualization({
     useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
 
-  const itemById = useMemo(() => {
-    const map = new Map<string, EstimateItem>();
-    itemsByParent.forEach((siblings) => {
-      siblings.forEach((item) => {
-        map.set(item.id, item);
-      });
-    });
-    return map;
-  }, [itemsByParent]);
-
+  // Both maps include even the siblings hidden by the current filters.
   const hierarchyIndex = useMemo(
-    () => buildHierarchyIndex(Array.from(itemById.values())),
-    [itemById]
+    () => ({ byId: itemById, childrenByParentId: itemsByParent }),
+    [itemById, itemsByParent]
   );
 
   const resolveDepth = useCallback(

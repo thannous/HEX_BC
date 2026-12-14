@@ -90,7 +90,7 @@ import {
   convertEstimateV3Items, ESTIMATE_V3_EDITOR_WRITER,
 } from "@/lib/estimates/v3-editor-writer";
 import {
-  buildEstimateV3ItemUpdatePayload, buildEstimateV3SummaryView, applyEstimateV3PreviewToItems,
+  buildEstimateV3ItemUpdatePayload, buildEstimateV3SummaryView,
   type EstimateV3GridModel,
 } from "@/lib/estimates/v3-editor";
 import {
@@ -743,12 +743,10 @@ export function useEstimateEditorState({
   });
 
   const deferredItems = useDeferredValue(items);
-  // La grille et les contrôles partagent les mêmes heures dérivées. Si React
-  // diffère les lignes, conserver leur ordre avec les valeurs du dernier aperçu.
-  const qualityItems = useMemo(
-    () => deferredItems === items ? editorDisplayItems : applyEstimateV3PreviewToItems(deferredItems, v3Lines),
-    [deferredItems, editorDisplayItems, items, v3Lines]
-  );
+  // La grille et les alertes V3 doivent voir les mêmes quantités, heures
+  // et prix imposés. Projeter le nouvel aperçu sur des saisies différées
+  // mélangeait deux révisions et relançait tous les contrôles une seconde fois.
+  const qualityItems = isV3 ? editorDisplayItems : deferredItems;
 
   const handleQualityVersionConflict = useCallback(
     (error: unknown) =>

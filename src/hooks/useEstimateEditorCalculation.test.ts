@@ -109,6 +109,22 @@ describe("useEstimateEditorCalculation", () => {
     rerender({ ...initialProps, title: "Révisé" });
     expect(result.current.v3Lines).toBe(v3Lines);
     expect(result.current.editorDisplayItems).toBe(editorDisplayItems);
+
+    // Recomputing unchanged values does not rebuild every row of a draft
+    // whose FO/MO snapshots are still null.
+    rerender({ ...initialProps, breakdown: preview(2) });
+    expect(result.current.editorDisplayItems[0]).toBe(editorDisplayItems[0]);
+    const repriced = preview(2);
+    const line = repriced.lines[0];
+    line.snapshot_fo_ht_cents -= 1;
+    line.snapshot_mo_ht_cents += 1;
+    line.snapshot_mo_chantier_ht_cents += 1;
+    rerender({ ...initialProps, breakdown: repriced });
+    expect(result.current.editorDisplayItems[0]).not.toBe(editorDisplayItems[0]);
+    expect(result.current.editorDisplayItems[0].snapshot_fo_ht_cents).toBe(line.snapshot_fo_ht_cents);
+    expect(result.current.editorDisplayItems[0].snapshot_mo_chantier_ht_cents).toBe(line.snapshot_mo_chantier_ht_cents);
+    expect(editorDisplayItems[0].snapshot_fo_ht_cents).toBe(2000);
+
     rerender({ ...initialProps, breakdown: preview(3) });
     expect(result.current.v3Lines.get(item.id)?.line_total_ht_cents).toBe(3000);
     expect(result.current.editorDisplayItems[0].line_total_ht_cents).toBe(3000);
@@ -116,6 +132,9 @@ describe("useEstimateEditorCalculation", () => {
     expect(result.current.v3Lines.size).toBe(0);
     expect(result.current.editorDisplayItems).toBe(items);
     expect(result.current.totals).toBeNull();
+    rerender(initialProps);
+    expect(result.current.editorDisplayItems).toEqual(editorDisplayItems);
+    expect(result.current.editorDisplayItems[0]).not.toBe(editorDisplayItems[0]);
   });
 
   it("keeps totals, editorDisplayItems and persistedTotals stable across metadata-only settings edits and populates the section totals cache", () => {

@@ -10,6 +10,12 @@ import type { Database } from "@/types/database";
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 type EditorEstimateItem = EstimateItem & { _clientKey?: string };
 
+function indexById(groups: Map<string, EstimateItem[]>) {
+  const index = new Map<string, EstimateItem>();
+  groups.forEach((items) => items.forEach((item) => index.set(item.id, item)));
+  return index;
+}
+
 const mockUseVirtualList = vi.fn();
 
 vi.mock("@/hooks/useVirtualList", () => ({
@@ -77,6 +83,7 @@ describe("useEstimateDndVirtualization", () => {
         canReorder: true,
         maxSectionDepth: 1,
         itemsByParent,
+        itemById: indexById(itemsByParent),
         onReorder,
         onMoveItem,
         hasVisibleRows: true,
@@ -116,6 +123,7 @@ describe("useEstimateDndVirtualization", () => {
         canReorder: true,
         maxSectionDepth: 2,
         itemsByParent,
+        itemById: indexById(itemsByParent),
         onReorder,
         onMoveItem,
         hasVisibleRows: true,
@@ -176,6 +184,7 @@ describe("useEstimateDndVirtualization", () => {
         canReorder: true,
         maxSectionDepth: 3,
         itemsByParent,
+        itemById: indexById(itemsByParent),
         onReorder,
         onMoveItem,
         hasVisibleRows: true,
@@ -245,6 +254,7 @@ describe("useEstimateDndVirtualization", () => {
         canReorder: true,
         maxSectionDepth: 4,
         itemsByParent,
+        itemById: indexById(itemsByParent),
         onReorder,
         onMoveItem,
         hasVisibleRows: true,
@@ -295,6 +305,7 @@ describe("useEstimateDndVirtualization", () => {
       canReorder: true,
       maxSectionDepth: 2,
       itemsByParent,
+      itemById: indexById(itemsByParent),
       onReorder: vi.fn(),
       onMoveItem: vi.fn(),
       hasVisibleRows: true,
@@ -358,6 +369,7 @@ describe("useEstimateDndVirtualization", () => {
         canReorder: true,
         maxSectionDepth: 2,
         itemsByParent,
+        itemById: indexById(itemsByParent),
         onReorder: vi.fn(),
         onMoveItem: vi.fn(),
         hasVisibleRows: true,

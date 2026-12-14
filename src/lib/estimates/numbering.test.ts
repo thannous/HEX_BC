@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import { computeEstimateItemNumbering } from "@/lib/estimates/numbering";
+import { computeEstimateItemNumbering, createEstimateItemNumberingSelector } from "@/lib/estimates/numbering";
 
 describe("computeEstimateItemNumbering", () => {
+  it("reuses numbering only while the ordered tree stays identical", () => {
+    const select = createEstimateItemNumberingSelector();
+    const rows = [
+      { id: "s", parent_id: null, position: 0, item_type: "section" as const },
+      { id: "b", parent_id: "s", position: 1, item_type: "line" as const },
+      { id: "c", parent_id: "s", position: 1, item_type: "line" as const },
+    ];
+    const initial = select(rows);
+    expect(select(rows.map((item) => ({ ...item, quantity: 3 })))).toBe(initial);
+    rows[2].position = 0;
+    expect(select(rows)).toMatchObject({ s: "01", b: "01.2", c: "01.1" });
+    rows[1].parent_id = null;
+    expect(select(rows)).toMatchObject({ s: "01", b: "02", c: "01.1" });
+    rows[1].id = "d";
+    expect(select(rows)).toEqual({ s: "01", d: "02", c: "01.1" });
+    expect(select(rows.slice(1))).toEqual(computeEstimateItemNumbering(rows.slice(1)));
+    expect(select([])).toEqual({});
+    expect(initial).toEqual({ s: "01", b: "01.1", c: "01.2" });
+  });
+
   it("computes hierarchical numbering for mixed section/line trees", () => {
     const numberingById = computeEstimateItemNumbering([
       { id: "section-1", parent_id: null, position: 1, item_type: "section" },

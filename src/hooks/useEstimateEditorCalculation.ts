@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import {
   computeEstimateBreakdown,
@@ -13,7 +13,7 @@ import {
 } from "@/lib/estimate-calculations";
 import { type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
 import type { EstimateV3Breakdown } from "@/lib/estimates/engine-v3";
-import { applyEstimateV3PreviewToItems, indexEstimateV3Lines, type EstimateV3LineIndex } from "@/lib/estimates/v3-editor";
+import { createEstimateV3Projection, indexEstimateV3Lines, type EstimateV3LineIndex } from "@/lib/estimates/v3-editor";
 import type {
   EditorEstimateItem,
   EstimateItem,
@@ -516,7 +516,8 @@ export function useEstimateEditorCalculation(
   ]);
 
   const v3Lines = useMemo(() => indexEstimateV3Lines(v3Breakdown), [v3Breakdown]);
-  const editorDisplayItems = useMemo(() => applyEstimateV3PreviewToItems(items, v3Lines), [items, v3Lines]);
+  const [projectLines] = useState(createEstimateV3Projection);
+  const editorDisplayItems = useMemo(() => projectLines(items, v3Lines), [items, projectLines, v3Lines]);
 
   const computePersistedTotals = useCallback(
     (nextItems: EditorEstimateItem[]) => {

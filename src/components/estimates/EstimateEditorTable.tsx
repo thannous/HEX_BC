@@ -127,7 +127,7 @@ import { useUiMode } from "@/hooks/useUiMode";
 import {
   type EstimateQualityFlagKey,
 } from "@/lib/estimate-quality";
-import { computeEstimateItemNumbering } from "@/lib/estimates/numbering";
+import { createEstimateItemNumberingSelector } from "@/lib/estimates/numbering";
 import {
   DEFAULT_MAX_SECTION_DEPTH,
   clampMaxSectionDepth,
@@ -885,10 +885,8 @@ export function EstimateEditorTable({
   );
   const canReorder =
     !isReadOnly && qualityFilter === "all_lines" && !hasPendingCreateItems;
-  const itemNumberById = useMemo(
-    () => computeEstimateItemNumbering(items),
-    [items]
-  );
+  const [numberItems] = useState(createEstimateItemNumberingSelector);
+  const itemNumberById = useMemo(() => numberItems(items), [items, numberItems]);
   const availableSectionDuplicateTargets = useMemo(
     () =>
       sectionDuplicateTargets.filter((target) => target.versionId !== versionId),
@@ -1656,6 +1654,7 @@ export function EstimateEditorTable({
     canReorder,
     maxSectionDepth: resolvedMaxSectionDepth,
     itemsByParent,
+    itemById,
     onReorder,
     onMoveItem,
     hasVisibleRows: hasVisibleRowsForRender,

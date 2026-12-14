@@ -119,9 +119,19 @@ function toHours(value: string | null): number | null {
  * grille somment des nets, Σ = HT) ; le brut affiché au PT vient de l'aperçu. Ces lignes ne sont
  * qu'affichées : l'état de l'éditeur et les écritures gardent les saisies.
  */
+export function createEstimateV3Projection() {
+  let previous: { items: EditorEstimateItem[]; displayed: EditorEstimateItem[] } | undefined;
+  return (items: EditorEstimateItem[], index: EstimateV3LineIndex) => {
+    const displayed = applyEstimateV3PreviewToItems(items, index, previous);
+    previous = displayed === items ? undefined : { items, displayed };
+    return displayed;
+  };
+}
+
 export function applyEstimateV3PreviewToItems(
   items: EditorEstimateItem[],
-  index: EstimateV3LineIndex
+  index: EstimateV3LineIndex,
+  previous?: { items: EditorEstimateItem[]; displayed: EditorEstimateItem[] }
 ): EditorEstimateItem[] {
   if (index.size === 0) return items;
   let projectedItems = items;
@@ -132,13 +142,20 @@ export function applyEstimateV3PreviewToItems(
     const hMo = toHours(line.h_mo);
     const hMoAtelier = toHours(line.h_mo_atelier);
     const hMoChantier = toHours(line.h_mo_chantier);
-    // The server has already persisted these derived values for unchanged
-    // lines. Keep their identities so one edit does not invalidate every row.
-    if (item.pu_ht_cents === line.pu_ht_cents && item.line_total_ht_cents === line.line_total_ht_cents &&
-      item.line_tax_cents === line.line_tax_cents && item.line_total_ttc_cents === line.line_total_ttc_cents &&
-      item.snapshot_fo_ht_cents === line.snapshot_fo_ht_cents && item.snapshot_mo_ht_cents === line.snapshot_mo_ht_cents &&
-      item.snapshot_mo_atelier_ht_cents === line.snapshot_mo_atelier_ht_cents && item.snapshot_mo_chantier_ht_cents === line.snapshot_mo_chantier_ht_cents &&
-      item.h_mo === hMo && item.h_mo_atelier === hMoAtelier && item.h_mo_chantier === hMoChantier) continue;
+    // In a draft the persisted FO/MO snapshots are null. Reuse the
+    // projection only for the same immutable input row and equal derived fields.
+    const candidate = previous?.items[i] === item ? previous.displayed[i] : item;
+    if (candidate.pu_ht_cents === line.pu_ht_cents && candidate.line_total_ht_cents === line.line_total_ht_cents &&
+      candidate.line_tax_cents === line.line_tax_cents && candidate.line_total_ttc_cents === line.line_total_ttc_cents &&
+      candidate.snapshot_fo_ht_cents === line.snapshot_fo_ht_cents && candidate.snapshot_mo_ht_cents === line.snapshot_mo_ht_cents &&
+      candidate.snapshot_mo_atelier_ht_cents === line.snapshot_mo_atelier_ht_cents && candidate.snapshot_mo_chantier_ht_cents === line.snapshot_mo_chantier_ht_cents &&
+      candidate.h_mo === hMo && candidate.h_mo_atelier === hMoAtelier && candidate.h_mo_chantier === hMoChantier) {
+      if (candidate !== item) {
+        if (projectedItems === items) projectedItems = items.slice();
+        projectedItems[i] = candidate;
+      }
+      continue;
+    }
     if (projectedItems === items) projectedItems = items.slice();
     projectedItems[i] = {
       ...item,
