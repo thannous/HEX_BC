@@ -1,3 +1,4 @@
+import { itemAuditResponse } from "./item-audit";
 import { entryScopeResultSchema, type EntryScopeCommand } from "./entry-scope-contracts";
 import { measureReviewSchema, retainedMeasureSchema, type retainCommandSchema } from "./measure-review-contracts";
 import type { TakeoffPaymentChoice } from "./payment-choice";
@@ -35,6 +36,13 @@ const READ_FAILURE = "Impossible de lire les postes du métré.";
 const WRITE_FAILURE = "Impossible d’enregistrer la décision sur les postes.";
 
 const base = (projectId: string) => `/api/affaires/${encodeURIComponent(projectId)}/takeoff/items`;
+
+export function fetchItemAudit(projectId: string, section: string | null, signal: AbortSignal) {
+  const query = new URLSearchParams({ auditMetre: "1" });
+  if (section) query.set("section", section);
+  return call(`${base(projectId)}?${query}`, { method: "GET", signal, cache: "no-store" },
+    itemAuditResponse, READ_FAILURE, TAKEOFF_READ_REQUEST_TIMEOUT_MS);
+}
 
 export function fetchItemTable(projectId: string, address: ItemTableAddress, detail = false,
   options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeProofPlanRevisions?: boolean; signal?: AbortSignal }) {

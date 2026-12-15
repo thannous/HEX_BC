@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
-import { fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
+import { summarizeItemAudit } from "@/lib/takeoff/item-audit";
+import { fetchItemAudit, fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import {
   FIXTURE_ITEM_PROJECT, fixtureAnswer, fixtureItemId, fixtureItemTable, fixturePoste, fixtureReading,
 } from "@/lib/takeoff/item-table.test-fixtures";
@@ -26,7 +27,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemLine: vi.fn(), fetchItemTable: vi.fn() }));
+vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemAudit: vi.fn(), fetchItemLine: vi.fn(), fetchItemTable: vi.fn() }));
 
 const base = `/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff`;
 const FIXTURE_TENANT = "00000000-0000-4000-8000-0000000000a1";
@@ -35,7 +36,9 @@ const detailTool = "ouvrir_preuve_ecart";
 const nextTool = "poste_suivant";
 const prepareTool = "preparer_decision_poste";
 const dpgfTool = "proposer_quantite_dpgf";
-const ALL_TOOLS = [filterTool, "lister_preuves_poste", detailTool, nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
+const contextTool = "lire_contexte_metre";
+const auditTool = "auditer_metre";
+const ALL_TOOLS = [contextTool, auditTool, filterTool, "lister_preuves_poste", detailTool, nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
 const fixture = fixtureItemTable({
   items: [
     fixturePoste(1, "Lavabo", { origin: "dpgf", referenceQuantity: 1, dpgfReference: "3.1.2" }),
@@ -104,6 +107,47 @@ async function mountTools() {
 }
 
 describe("Outils WebMCP du métré", () => {
+  it("lit le contexte et l’audit d’un lot sans déplacer la vue ni exporter les identifiants", async () => {
+    window.history.replaceState(null, "", `${base}?posteSection=Plomberie&posteGap=review`);
+    const { tools, executeTool, rerender } = await mountTools();
+    const revisionId = fixture.list!.revisionId;
+    rerender(page(<Screen table={{ query: query(), selected: 2, revisionId, page: filtered() }} />));
+    const context = await executeTool(contextTool, {});
+    expect(context).toMatchObject({ vue: "tableau", lots: ["Plomberie"], selection: 2, filtreEcarts: true,
+      totalVue: 1, premiereLigne: 1, lignesChargees: 1, feuille: null, actions: [auditTool, filterTool] });
+    const bilan = summarizeItemAudit(fixture.page.lines);
+    vi.mocked(fetchItemAudit).mockResolvedValue({ projectId: FIXTURE_ITEM_PROJECT, revisionId, section: "Plomberie", bilan });
+    const report = await executeTool(auditTool, { section: "plomberié" });
+    expect(report).toEqual({ portee: "lot", section: "Plomberie", ...bilan });
+    for (const [name, result] of [[contextTool, context], [auditTool, report]] as const) {
+      expect(z.fromJSONSchema(tools.get(name)!.outputSchema!).safeParse(result).success).toBe(true);
+      expect(JSON.stringify(result)).not.toContain(FIXTURE_ITEM_PROJECT);
+      expect(await executeTool(name, { poste: lavabo.itemId })).toHaveProperty("erreur");
+    }
+    expect(await executeTool(auditTool, { section: "Absent" })).toHaveProperty("erreur");
+    expect(fetchItemAudit).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("refuse les vues et lectures périmées, même si les postes portent le même nom", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const audit = { projectId: FIXTURE_ITEM_PROJECT, revisionId: fixture.list!.revisionId, section: null,
+      bilan: summarizeItemAudit(fixture.page.lines) };
+    rerender(page(<Screen table={{ query: query(), revisionId: "autre", page: filtered() }} />));
+    vi.mocked(fetchItemAudit).mockResolvedValueOnce(audit);
+    expect(await executeTool(auditTool, {})).toHaveProperty("erreur");
+    vi.mocked(fetchItemAudit).mockImplementationOnce(async () => {
+      window.history.replaceState(null, "", `${base}?posteSection=Plomberie`);
+      return audit;
+    });
+    expect(await executeTool(auditTool, {})).toHaveProperty("erreur");
+    expect(await executeTool(contextTool, {})).toHaveProperty("erreur");
+    window.history.replaceState(null, "", "/dashboard");
+    expect(await executeTool(auditTool, {})).toHaveProperty("erreur");
+    expect(fetchItemAudit).toHaveBeenCalledTimes(2);
+  });
+
   it("refuse les anciens outils de l’Atelier dès la sortie, avant la désinscription React", async () => {
     window.history.replaceState(null, "", `${base}?revue=affaire`);
     const model = fakeModelContext();
@@ -179,7 +223,7 @@ describe("Outils WebMCP du métré", () => {
     for (const tool of model.tools.values()) {
       expect(tool.outputSchema).toBeDefined();
       expect(z.fromJSONSchema(tool.outputSchema!).safeParse({ erreur: "Lecture interrompue" }).success).toBe(true);
-      expect(tool.annotations).toEqual(["lister_gabarits", "lire_gabarit", "lister_preuves_poste"].includes(tool.name)
+      expect(tool.annotations).toEqual([contextTool, auditTool, "lister_gabarits", "lire_gabarit", "lister_preuves_poste"].includes(tool.name)
         ? { readOnlyHint: true, untrustedContentHint: true } : { untrustedContentHint: true });
       expect(tool.description.length).toBeLessThanOrEqual(500);
     }
@@ -242,6 +286,31 @@ describe("Outils WebMCP du métré", () => {
       rerender(page(<Screen />));
       window.history.replaceState(null, "", `${base}?postePlan=plan-rdc`);
     }
+  });
+
+  it("masque les faux écarts entre unités incompatibles et donne l’unité de la mesure", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const call = executeTool(filterTool, { tri: "ecart_pct" });
+    await waitFor(() => expect(query()).toContain("posteGap=review"));
+    const line = { ...lavabo, expectedUnit: "ens", gap: { ...lavabo.gap!, unit: "u" } };
+    rerender(page(<Screen table={{ query: query(), page: { version: "a".repeat(64), total: 1, lines: [{ line }] } }} />));
+    expect(await call).toMatchObject({ lignes: [{ unite: "ens", uniteMesure: "u", mesure: 3, ecart: null, ecartPct: null }] });
+  });
+
+  it("refuse un audit sur une fiche remplacée et ignore le plan d’une autre identité", async () => {
+    window.history.replaceState(null, "", `${base}?poste=${lavabo.itemId}`);
+    const { executeTool, rerender } = await mountTools();
+    const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
+    const detail = { ...detailFacts(), query: query(), line: lavabo, planName: "RDC", planIdentity: identity, revisionId: "ancienne",
+      confirming: true, decision: { shown: true as const } };
+    rerender(page(<Screen detail={detail} plan={{ query: query(), name: "Ancien", identity: { ...identity }, painted: true, unavailable: null }} />));
+    expect(await executeTool(contextTool, {})).toMatchObject({ vue: "detail", feuille: null, actions: [auditTool] });
+    vi.mocked(fetchItemAudit).mockResolvedValueOnce({ projectId: FIXTURE_ITEM_PROJECT, revisionId: fixture.list!.revisionId,
+      section: null, bilan: summarizeItemAudit(fixture.page.lines) });
+    expect(await executeTool(auditTool, {})).toHaveProperty("erreur");
+    rerender(page(<Screen detail={{ query: query(), error: "Indisponible" }} />));
+    expect(await executeTool(auditTool, {})).toHaveProperty("erreur");
+    expect(fetchItemAudit).toHaveBeenCalledTimes(1);
   });
 
   it("renvoie les refus de section, d’absence de référence et de périmètre trop grand", async () => {

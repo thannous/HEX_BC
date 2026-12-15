@@ -26,7 +26,7 @@ async function nativeChecks(browser: NativeUi["browser"]) {
     const tools = (await api.getTools()).filter(tool => (tool.source ?? tool.window) === window);
     return {
       major: Number(/(?:Headless)?Chrome\/(\d+)/.exec(navigator.userAgent)?.[1]),
-      outputs: Object.fromEntries(tools.filter(tool => ["filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart"].includes(tool.name))
+      outputs: Object.fromEntries(tools.filter(tool => ["lire_contexte_metre", "auditer_metre", "filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart"].includes(tool.name))
         .map(tool => [tool.name, tool.outputSchema ?? null])),
     };
   });
@@ -50,15 +50,26 @@ async function checkReviewPages(browser: NativeUi["browser"]) {
     return result;
   };
   expect(await filter({ portee: "lot", section: "Plomberie" })).toMatchObject({ total: 57 });
+  const before = await browser.url();
+  expect(await call("lire_contexte_metre", {})).toMatchObject({ vue: "revue", lots: ["Plomberie"], totalVue: 57, premiereLigne: 1, lignesChargees: 50 });
+  expect(await call("auditer_metre", { section: "plomberie" })).toMatchObject({ portee: "lot", total: 57, ecartsEnAttente: 57 });
+  expect(await call("auditer_metre", {})).toMatchObject({ portee: "affaire", total: 61, ecartsEnAttente: 61,
+    preuvesIncompletes: 0, plusGrandEcartEnAttente: { libelle: "Gaine zone 61", lot: "Ventilation", ecartPct: 80 } });
+  expect(await browser.url()).toBe(before);
   const first = await filter({ portee: "affaire", tri: "ecart_pct" });
   expect(first).toMatchObject({ total: 61, tri: "ecart_pct", section: null, portee: "affaire" });
   expect(first.lignes[0]).toMatchObject({ libelle: "Gaine zone 61", ecart: 80, mesure: 180 });
   expect(first.autres + first.lignes.length).toBe(50);
+  expect(await call("auditer_metre", { section: "Lot inconnu" })).toHaveProperty("erreur");
+  expect(await call("lire_contexte_metre", {})).toMatchObject({ totalVue: 61, lots: [], filtreEcarts: true });
   const seen = new Set<string>();
   let page = first;
   for (let n = 0; n < 61; n++) {
     for (const row of page.lignes) seen.add(row.libelle);
     expect(page.restants).toBe(61 - seen.size);
+    if (!page.suivant) {
+      expect(await call("lire_contexte_metre", {})).toMatchObject({ premiereLigne: 51, lignesChargees: 11, totalVue: 61 });
+    }
     if (!page.suivant) break;
     page = await filter({ curseur: page.suivant });
   }
@@ -78,6 +89,8 @@ async function checkReviewPages(browser: NativeUi["browser"]) {
     expect(await call("ouvrir_preuve_ecart", { poste, preuve: target.preuve })).toMatchObject({
       poste, mesure: 105, plan: { nom: name, page: number, affiche: true },
     });
+    expect(await call("lire_contexte_metre", {})).toMatchObject({ vue: "atelier", selection: 1,
+      libellePoste: lignes[0].libelle, feuille: { nom: name, page: number, affiche: true } });
   }
   return { total: seen.size, maximum: first.lignes[0].ecart, pages: list.preuves.map(p => p.page) };
 }
@@ -132,6 +145,10 @@ describe("Atelier TI-772", () => {
       await accepted.press("Enter");
       await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
       const table = await nativeChecks(browser);
+      // The link opens the Atelier from the table. The image label can precede its first paint.
+      await expect.poll(() => table.call("lire_contexte_metre", {})).toMatchObject({ vue: "atelier", libellePoste: SDK_RESOLVED,
+        affaire: "Maison des Ormes · Atelier fictif", feuille: { nom: fixture.plans[0].name, page: 2, affiche: true } });
+      expect(await table.call("auditer_metre", {})).toMatchObject({ total: 3, ecarts: 2, ecartsEnAttente: 1 });
       const filtered = await table.call("filtrer_ecarts_metre", {});
       expect(filtered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
       if (!("lignes" in filtered)) throw new Error("Le tableau ne présente pas de poste.");

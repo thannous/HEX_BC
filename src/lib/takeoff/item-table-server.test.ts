@@ -9,7 +9,8 @@ vi.mock("./feature-flags", () => ({ getTakeoffLowConfidenceThresholdForTenant: v
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { freezeAffaireItemSelection, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "./item-table-server";
+import { itemAuditResponse } from "./item-audit";
+import { freezeAffaireItemSelection, readAffaireItemAudit, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "./item-table-server";
 import { readFirstMeasurePlans } from "./item-remeasure-server";
 import { ITEM_REVIEW_LIMITS } from "./item-table";
 import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemReviewCommandSchema, retainedItemPageSchema } from "./item-table-contracts";
@@ -254,6 +255,40 @@ function seedGapRows() {
   tableRows = sectionRows;
   takeoffRows = sectionRows.map((_, index) => ({ ...takeoffRows[0], id: rowId(index) }));
 }
+
+describe("readAffaireItemAudit", () => {
+  it("uses the current reader and exact section roots for a single bounded read, without row data", async () => {
+    seedGapRows();
+    const result = itemAuditResponse.parse(await readAffaireItemAudit(PROJECT, "Plomberie"));
+    expect(requireAffaireAccess).toHaveBeenCalledWith(PROJECT, "read");
+    expect(result).toMatchObject({ projectId: PROJECT, section: "Plomberie", bilan: { total: 4, sansDpgf: 1, ecarts: 2,
+      ecartsEnAttente: 2, preuvesIncompletes: 0, plusGrandEcartEnAttente: { libelle: "Poste 0", lot: "Plomberie", ecartPct: 200 } } });
+    expect(calls.filter(call => call.name === "read_takeoff_item_table")).toHaveLength(1);
+    expect((await readAffaireItemAudit(PROJECT, null)).bilan.total).toBe(5);
+    await expect(readAffaireItemAudit(PROJECT, "Absent")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("keeps the guard but ranks incompatible units after comparable pairs", async () => {
+    seedGapRows();
+    tableRows[0].expected_unit = "ens";
+    const audit = await readAffaireItemAudit(PROJECT, "Plomberie");
+    expect(audit.bilan).toMatchObject({ ecarts: 2, ecartsSansPourcentage: 1, conflitsUnites: 1,
+      plusGrandEcartEnAttente: { libelle: "Poste 4", ecartPct: -50 } });
+    const page = await readAffaireItemTable(PROJECT, { ...affaireQuery, gapOrder: "percent", filter: { gap: "review", sections: ["Plomberie"] } });
+    expect(page.page.lines.map(line => line.label)).toEqual(["Poste 4", "Poste 0"]);
+  });
+
+  it("never reports success for truncated, duplicated or oversized results, or a denied read", async () => {
+    tableRows = [tableRow(0)];
+    await expect(readAffaireItemAudit(PROJECT, null)).rejects.toMatchObject({ status: 409 });
+    tableRows.push(tableRow(0));
+    await expect(readAffaireItemAudit(PROJECT, null)).rejects.toMatchObject({ status: 409 });
+    tableRows = [tableRow(0, { matching_items: ITEM_REVIEW_LIMITS.items + 1 })];
+    await expect(readAffaireItemAudit(PROJECT, null)).rejects.toMatchObject({ status: 422, code: "TAKEOFF_ITEM_SELECTION_TOO_LARGE" });
+    vi.mocked(requireAffaireAccess).mockRejectedValueOnce(new Error("not a reader"));
+    await expect(readAffaireItemAudit(OTHER_PROJECT, null)).rejects.toThrow("not a reader");
+  });
+});
 
 describe("readRetainedItemPage", () => {
   it("uses the reader's current quantities and locations without returning observations or reviewer names", async () => {

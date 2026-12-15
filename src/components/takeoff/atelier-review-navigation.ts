@@ -144,7 +144,10 @@ export function createAtelierReviewNavigation({ projectId, lifetime, query, data
     return visits.read();
   }
 
-  return { data, query, workshop, lifetime, current, currentProof, filter, open,
+  return { data, query, workshop, lifetime, current, currentProof, filter, open, canLeavePlan,
+    selected: () => (address.get(ATELIER_COUNT_PARAM) === "1" && data.scope.kind === "plan" ? [countLine] : data.page.lines)
+      .find(line => line?.itemId === address.get("ligne")),
+    visit: visits.read,
     openCount: (proof: AtelierProof) => open(proof, false, true),
     paginate: (offset: number) => move({ posteOffset: String(offset), ligne: null, repere: null }),
     selectReceipt: (id: string | null) => move({ preuve: id }, true),

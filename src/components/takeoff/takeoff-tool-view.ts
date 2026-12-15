@@ -72,8 +72,8 @@ export type TakeoffToolViews = {
     filter: (section: string | null | undefined, signal: AbortSignal, page?: Parameters<AtelierReviewNavigation["filter"]>[2]) => Promise<string | null>;
     open: (proof: AtelierProof, signal: AbortSignal) => Promise<AtelierPlanVisit | null>;
   };
-  table: { query: string } & ({ page: { total: number; offset?: number; version?: string; lines: TakeoffToolRow[] } } | { error: unknown });
-  detail: { query: string } & ({
+  table: { query: string; selected?: number; revisionId?: string | null } & ({ page: { total: number; offset?: number; version?: string; lines: TakeoffToolRow[] } } | { error: unknown });
+  detail: { query: string; revisionId?: string | null } & ({
     line: ItemTableResponseLine; planName: string | null; planIdentity: TakeoffToolPlanIdentity; decision: TakeoffToolDecision;
     queue: TakeoffToolQueue | null;
     /** The member may decide here, and the gestures of TAKEOFF_TOOL_GESTURES the detail offers on the item now. */
