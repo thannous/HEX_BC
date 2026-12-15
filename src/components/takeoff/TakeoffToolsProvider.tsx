@@ -41,14 +41,14 @@ function PageRegistration(props: ComponentProps<Registration>) {
  * The takeoff page's views (takeoff-tool-view), its WebMCP tools (`enabled`, MERGEONE_WEBMCP), the assistant's guided
  * review of the gaps, which reads the same views, and the preview of an item template's application (TI-741).
  */
-export function TakeoffToolsProvider({ projectId, tenantId, userId, enabled, atelierMode, children }: {
-  projectId: string; tenantId: string; userId: string; enabled: boolean; atelierMode?: AtelierMode; children: ReactNode;
+export function TakeoffToolsProvider({ projectId, projectName, tenantId, userId, enabled, atelierMode, children }: {
+  projectId: string; projectName?: string; tenantId: string; userId: string; enabled: boolean; atelierMode?: AtelierMode; children: ReactNode;
 }) {
   const [store] = useState(createTakeoffToolViewStore);
   return (
     <TakeoffToolViewContext.Provider value={store}>
       <Suspense fallback={null}>
-        <PageRegistration projectId={projectId} tenantId={tenantId} userId={userId} enabled={enabled} store={store} atelierMode={atelierMode} />
+        <PageRegistration projectId={projectId} projectName={projectName} tenantId={tenantId} userId={userId} enabled={enabled} store={store} atelierMode={atelierMode} />
       </Suspense>
       <TakeoffBrowserToolsEnabledContext.Provider value={enabled}>{children}</TakeoffBrowserToolsEnabledContext.Provider>
     </TakeoffToolViewContext.Provider>

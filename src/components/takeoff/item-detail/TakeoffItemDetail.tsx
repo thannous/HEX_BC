@@ -984,16 +984,17 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const canDecide = canReview && Boolean(onGesture);
   // An entry whose outcome is unknown: the item is named, none of its quantities is, until it is read again.
   const unknownState = unconfirmed[itemId] ? `${UNKNOWN_ITEM_STATE} · ${unconfirmed[itemId] === "reading" ? READING_ITEM_STATE : "Poste à relire"}` : null;
+  const listRevisionId = fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null;
   const toolView = useMemo<TakeoffToolViews["detail"] | null>(() => {
     if (unknownState) return { query: tableQuery, error: unknownState };
     if (toolError) return { query: tableQuery, error: toolError };
     if (!line || offeredKey === null) return null;
     const offered = TAKEOFF_TOOL_GESTURES.filter((requested) => offeredKey.split(",").includes(requested)
       || (requested === "accept_measured" && retention));
-    return { query: tableQuery, line, planName: toolPlanName, planIdentity: toolPlanIdentity,
+    return { query: tableQuery, revisionId: listRevisionId, line, planName: toolPlanName, planIdentity: toolPlanIdentity,
       decision: showPosteDecision ? { shown: true } : { shown: false, pending: decisionPending, message: decisionMessage },
       queue: toolQueue, canDecide, offered, retention, confirming, actions: toolActions };
-  }, [toolError, tableQuery, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage,
+  }, [toolError, tableQuery, listRevisionId, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage,
     toolQueue, canDecide, retention, confirming, toolActions, unknownState]);
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
@@ -1372,7 +1373,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           verticalPart={verticalPart}
           measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading ? (
             <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line} ask={measureAsk}
-              plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
+              plan={view.plan} page={opening.page} listRevisionId={listRevisionId}
               onOpenComparison={(jobId, page) => go({ planKey: view.plan.key, jobId, page, answerId: null, observationId: null, source: null })}
               receipt={address.receipt} onFollow={(receipt) => go({ receipt })}
               onOpenCurrent={() => setCurrentCopy({ original: originalKey, plan: view.plan.key, revision: (current?.revision ?? 0) + 1 })}

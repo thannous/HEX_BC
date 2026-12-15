@@ -2,7 +2,8 @@ import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
 import { uuidRouteParamsOr404 } from "@/lib/http/request";
 import { runInRouteRequestScope } from "@/lib/http/route-request-scope";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
-import { readAffaireItemTable, readRetainedItemPage } from "@/lib/takeoff/item-table-server";
+import { auditInput } from "@/lib/takeoff/item-audit";
+import { readAffaireItemAudit, readAffaireItemTable, readRetainedItemPage } from "@/lib/takeoff/item-table-server";
 
 /**
  * A page of the affaire's table of items, for any of its readers: scope, filters, page and focus from the address. One
@@ -12,6 +13,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
   try {
     const { projectId } = await uuidRouteParamsOr404(params, "Affaire introuvable.", "projectId");
     const query = new URL(request.url).searchParams;
+    if (query.has("auditMetre")) {
+      const parsed = auditInput.safeParse({ section: query.get("section") ?? undefined });
+      if (!parsed.success || query.get("auditMetre") !== "1" || query.getAll("auditMetre").length !== 1 ||
+        query.getAll("section").length > 1 || [...query.keys()].some(key => key !== "auditMetre" && key !== "section")) {
+        throw badRequest("L’audit porte sur toute l’affaire ou sur un seul lot.");
+      }
+      const section = parsed.data.section ?? null;
+      return ok(await runInRouteRequestScope(() => readAffaireItemAudit(projectId, section)));
+    }
     if (query.has("retainedByLevel")) {
       const offset = query.get("offset") ?? "0";
       if (query.get("retainedByLevel") !== "1" || query.getAll("retainedByLevel").length !== 1 ||

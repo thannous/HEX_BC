@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/takeoff/item-table-server", () => ({ readRetainedItemPage: vi.fn(), readAffaireItemTable: vi.fn(), readAffaireItemLine: vi.fn() }));
+vi.mock("@/lib/takeoff/item-table-server", () => ({ readAffaireItemAudit: vi.fn(), readRetainedItemPage: vi.fn(), readAffaireItemTable: vi.fn(), readAffaireItemLine: vi.fn() }));
 
 import { GET as getItems } from "@/app/api/affaires/[projectId]/takeoff/items/route";
 import { GET as getItem } from "@/app/api/affaires/[projectId]/takeoff/items/[itemId]/route";
-import { readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "@/lib/takeoff/item-table-server";
+import { readAffaireItemAudit, readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "@/lib/takeoff/item-table-server";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
 const ITEM = "22222222-2222-4222-8222-222222222222";
@@ -59,6 +59,25 @@ describe("the takeoff item routes pass the list's origin on when asked", () => {
     await read("detail=1&listOrigin=1&gapUnit=1");
     expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, true, true, false, false);
   });
+});
+
+describe("read-only takeoff audit", () => {
+  const read = (suffix: string) => getItems(new Request(`http://localhost/api/affaires/${PROJECT}/takeoff/items?auditMetre=${suffix}`),
+    { params: Promise.resolve({ projectId: PROJECT }) });
+
+  it("accepts only the whole affaire or one explicit lot", async () => {
+    await read("1");
+    expect(readAffaireItemAudit).toHaveBeenCalledWith(PROJECT, null);
+    await read("1&section=Plomberie");
+    expect(readAffaireItemAudit).toHaveBeenCalledWith(PROJECT, "Plomberie");
+    expect(readAffaireItemTable).not.toHaveBeenCalled();
+  });
+
+  it.each(["0", "1&auditMetre=1", "1&offset=0", "1&section=+", "1&section=A&section=B", "1&retainedByLevel=1"])(
+    "rejects ambiguous requests %s", async suffix => {
+      expect((await read(suffix)).status).toBe(400);
+      expect(readAffaireItemAudit).not.toHaveBeenCalled();
+    });
 });
 
 describe("retained quantities of the whole affaire", () => {

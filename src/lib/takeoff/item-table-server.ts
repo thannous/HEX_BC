@@ -57,6 +57,7 @@ import { isTakeoffUnitState, type TakeoffUnitState } from "./launch-request-cove
 import { toPublicFailureCode } from "./request-activity";
 import { describeTakeoffJobFailure } from "./visible-status";
 import { retainedItemsOf } from "./model-check/retained-quantities";
+import { comparableGap, summarizeItemAudit } from "./item-audit";
 import { itemListOriginOf } from "./item-comparison";
 
 /**
@@ -645,6 +646,25 @@ function assertItemReadBound(rows: readonly TableRow[], gap: ItemTableFilter["ga
   }
 }
 
+/** One bounded, unpaged read. Never report a complete audit from a truncated RPC or a stale list. */
+export async function readAffaireItemAudit(projectId: string, section: string | null) {
+  const access = await requireAffaireAccess(projectId, "read");
+  const scope = { kind: "affaire" } as const;
+  const [list, facets] = await Promise.all([latestList(access), readFacets(access, scope)]);
+  const { filter, itemIds } = await sectionFilter(access, scope, list, facets, section ? { sections: [section] } : {}, true);
+  const expected = section ? facets.sections?.find(entry => entry.value === section)?.count : list?.itemCount ?? 0;
+  if (expected === undefined) throw conflict("Ce lot ne figure plus dans la liste des postes.");
+  const rows = list ? await readRows(access, { scope, filter, itemIds, offset: 0, limit: ITEM_REVIEW_LIMITS.items + 1 }) : [];
+  assertItemReadBound(rows, undefined);
+  if (rows.length !== expected || (rows[0]?.matching_items ?? 0) !== expected ||
+    new Set(rows.map(row => row.item_id)).size !== expected) {
+    throw conflict("Lecture incomplète du métré. Rechargez la liste des postes.");
+  }
+  const lines = buildItemLines(await tableRows(access, rows, scope), { scope, plans: plansOf(facets) });
+  await checkSectionRevision(access, list);
+  return { projectId: access.project.id, revisionId: list?.revisionId ?? null, section, bilan: summarizeItemAudit(lines) };
+}
+
 function buildFilteredLines(rows: readonly ItemTableRow[], scope: ItemTableScope, plans: ItemTablePlan[], filter?: ItemTableFilter) {
   const lines = buildItemLines(rows, { plans, scope });
   return filter?.gap === "review" ? lines.filter((line) => line.gap?.requiresReview) : lines;
@@ -782,7 +802,10 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
   const matching = buildFilteredLines(await tableRows(access, rows, query.scope, options?.includeDrawingPages), query.scope, plans, filter);
   // Compare across units by relative magnitude. Keep the list order for ties and unquantifiable gaps last.
   if (byGap && query.gapOrder === "percent") {
-    const magnitude = (line: ItemTableLine) => line.gap?.percent == null ? -1 : Math.abs(line.gap.percent);
+    const magnitude = (line: ItemTableLine) => {
+      const percent = comparableGap(line)?.percent;
+      return percent == null ? -1 : Math.abs(percent);
+    };
     matching.sort((a, b) => magnitude(b) - magnitude(a));
   }
   // The list revision alone does not change when a decision moves a line in or out of this queue.

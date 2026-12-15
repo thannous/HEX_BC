@@ -569,8 +569,9 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
       ? { itemId: line.itemId, label: line.label, etat: reads[line.itemId]?.state === "reading"
         ? `${UNKNOWN_ITEM_STATE} · ${READING_ITEM_STATE}` : `${UNKNOWN_ITEM_STATE} · Poste à relire` }
       : { line });
-    return { query: toolQuery, page: { total: result.page.total, offset: result.page.offset, version: result.gapVersion, lines } };
-  }, [blocked, reads, toolError, toolQuery, result, isLoading, showResults]);
+    return { query: toolQuery, selected: counts.total, revisionId: result.list?.revisionId ?? null,
+      page: { total: result.page.total, offset: result.page.offset, version: result.gapVersion, lines } };
+  }, [blocked, counts.total, reads, toolError, toolQuery, result, isLoading, showResults]);
   useTakeoffToolView("table", toolView);
 
   if (refused) {
