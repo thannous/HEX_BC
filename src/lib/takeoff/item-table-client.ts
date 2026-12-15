@@ -37,7 +37,7 @@ const WRITE_FAILURE = "Impossible d’enregistrer la décision sur les postes.";
 const base = (projectId: string) => `/api/affaires/${encodeURIComponent(projectId)}/takeoff/items`;
 
 export function fetchItemTable(projectId: string, address: ItemTableAddress, detail = false,
-  options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; signal?: AbortSignal }) {
+  options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeProofPlanRevisions?: boolean; signal?: AbortSignal }) {
   const params = withItemTableParams("", itemTableAddressParams(address));
   if (detail) params.set("detail", "1");
   // Asked for by name: a tab still running the client from before the section filter, the list's origin, the gap's unit or
@@ -47,7 +47,9 @@ export function fetchItemTable(projectId: string, address: ItemTableAddress, det
   params.set("gapUnit", "1");
   params.set("verticalPart", "1");
   params.set("drawingPages", "1");
+  if (address.filter.gap === "review") params.set("gapVersion", "1");
   if (options?.includeDpgfReference) params.set("includeDpgfReference", "1");
+  if (options?.includeProofPlanRevisions) params.set("proofPlanRevisions", "1");
   if (options?.includeProofPlanNames) params.set("proofPlanNames", "1");
   return call(`${base(projectId)}?${params.toString()}`, { method: "GET",
     ...(options?.includeDpgfReference && { cache: "no-store" }),

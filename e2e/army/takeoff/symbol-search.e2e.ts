@@ -157,6 +157,13 @@ describe("Recherche de symboles par exemple", () => {
         return result.body.data;
       };
       expect((await readPage(2)).summary).toMatchObject({ retained: 0, quantity: null });
+      const readCount = () => browser.webmcp.callTool("lire_bilan_comptage", {});
+      if (useWebMcp) {
+        await expect.poll(readCount).toMatchObject({
+          indice: "B", retenus: 0, aVerifier: 12, quantitePlan: null, quantiteRecherche: null, totalPages: 2,
+          pages: [{ page: 2, detections: 7 }, { page: 7, detections: 5 }],
+        });
+      }
       const controlStarted = performance.now();
       const decisions: Array<{ id: string; page: number; retained: boolean }> = [];
       for (const page of [2, 7]) {
@@ -197,6 +204,11 @@ describe("Recherche de symboles par exemple", () => {
       await expect(comparison).toContainText("Comptage vérifié 10 u");
       await expect(comparison).toContainText("Référence DPGF 8 u");
       await expect(comparison).toContainText("Écart +2 u");
+      if (useWebMcp) {
+        await expect.poll(readCount).toMatchObject({
+          pagesVerifiees: 2, retenus: 10, retires: 2, aVerifier: 0, quantitePlan: 10, prochainePage: null,
+        });
+      }
       const confirmed = await app.screenshot(`symbole-atelier-${slug}${mode}-dpgf`);
       await screen.getByRole("link", "Confirmer le comptage du poste sur ce plan", { exact: true }).click();
       const measure = `${api}/items/measures/${answerId}`;

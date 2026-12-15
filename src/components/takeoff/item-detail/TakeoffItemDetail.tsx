@@ -307,8 +307,10 @@ const neverRefused = () => false;
 const DETAIL_SCREEN = "detail";
 const COUNT_CONFIRMATION_TARGET = "poste-detail-preuve";
 
-function useToolPlanIdentity(itemId: string, planRequest: string, page: number, documentKey: string | null) {
-  return useMemo(() => ({ itemId, planRequest, page, documentKey }), [itemId, planRequest, page, documentKey]);
+function useToolPlanIdentity(itemId: string, planRequest: string, page: number, documentKey: string | null,
+  answerId?: string, answerRevision?: string) {
+  return useMemo(() => ({ itemId, planRequest, page, documentKey, answerId, answerRevision }),
+    [itemId, planRequest, page, documentKey, answerId, answerRevision]);
 }
 
 /** The list scoped to a plan, or over the whole affaire (`planKey` null), from its first page: no analysis's. */
@@ -970,7 +972,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       : choice.kind === "mismatch" ? "Ce lien ne désigne pas une lecture de ce poste." : null;
   const toolPlanName = choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null;
   const documentKey = itemDetailPlanPdfSource(view)?.key ?? null;
-  const toolPlanIdentity = useToolPlanIdentity(itemId, key, opening.page, documentKey);
+  // Match the selected current reading to the PDF resolved by the server, even when two plans have the same page number.
+  const proofAnswer = answer && (!view || (view.reading?.jobId === answer.jobId && view.reading.answer?.answerId === answer.answerId)) ? answer : null;
+  const toolPlanIdentity = useToolPlanIdentity(itemId, key, opening.page, documentKey, proofAnswer?.answerId, proofAnswer?.revision);
   // Its place in the list: under the gap filter, the items read again since that left it are counted as the table would.
   const gaps = useMemo(() => readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).filter.gap === "review",
     [tableQuery]);

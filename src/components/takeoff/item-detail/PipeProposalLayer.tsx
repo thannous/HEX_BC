@@ -21,6 +21,7 @@ import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { useHandMeasuresScope } from "../hand-measures/handMeasuresContext";
 import { TakeoffBrowserToolsEnabledContext } from "../takeoff-tool-view";
+import { withToolOutputs, pipeOutputs } from "@/lib/takeoff/review-tool-results";
 import { pipeProposalTool, pipeActionTool, readPipeTool, type PipeAction, type PipeReading, type PipeFeedback } from "@/lib/assistant/pipe-proposal-contract";
 import { pipeSourceKey, pipeSourceRef } from "@/lib/takeoff/plan-traces/pipe-source";
 import { samePipePoints, tracePickNet } from "@/lib/takeoff/plan-traces/trace-pick";
@@ -251,7 +252,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
     return register({ pathname, sheet, reading: feedback, run: work => work.sheet === sheet && pathname === window.location.pathname
       && (work.kind === "pipe_trace_proposal" ? Boolean(start(work.search)) : actions.current.examine(work.command)) });
   }, [active, register, sheet, start, feedback]);
-  const tools = useMemo<WebMcpTool[]>(() => [
+  const tools = useMemo<WebMcpTool[]>(() => withToolOutputs([
     { name: pipeProposalTool.name, description: pipeProposalTool.description, inputSchema: z.toJSONSchema(pipeProposalTool.input), annotations: { desktopProposalHint: true, untrustedContentHint: true },
       execute: async (args, { signal }) => {
         const input = pipeProposalTool.input.safeParse(args);
@@ -268,7 +269,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
         return live.current && !signal.aborted && input.success && actions.current.examine(input.data)
           ? { ouvert: true } : { erreur: "Vérifiez la sélection et les actions disponibles sur le plan." };
       } },
-  ], [start]);
+  ], pipeOutputs), [start]);
   useWebMcpTools(active && webmcp, tools);
 
   if (!hand || !frame.overlay) return null;

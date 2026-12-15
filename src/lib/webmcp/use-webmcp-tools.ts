@@ -14,7 +14,8 @@ export function useWebMcpTools(enabled: boolean, tools: readonly WebMcpTool[]) {
     const controller = new AbortController();
     async function register() {
       try {
-        for (const tool of tools) {
+        // Declare the whole group in this turn. Chrome can discover the first tool before the first promise settles.
+        await Promise.all(tools.map(async tool => {
           if (controller.signal.aborted) return;
           await registerTool({
             ...tool,
@@ -22,7 +23,7 @@ export function useWebMcpTools(enabled: boolean, tools: readonly WebMcpTool[]) {
               signal: context?.signal ? AbortSignal.any([context.signal, controller.signal]) : controller.signal,
             }),
           }, { signal: controller.signal });
-        }
+        }));
       } catch {
         // A browser can reject registration. Withdraw any partial list.
         controller.abort();

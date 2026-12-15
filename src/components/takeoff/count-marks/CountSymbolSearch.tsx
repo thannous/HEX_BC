@@ -290,11 +290,6 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
     && marks.planFrame.page === source?.page;
   // The tools follow the sheet, not its rendering: a zoom or a refit draws the same page again without withdrawing them.
   const toolAvailable = Boolean(source && marks?.canEdit && !marks.pointingBlocked);
-  useCountSymbolTools(toolAvailable, source && toolAvailable ? {
-    ...source, projectId, itemId, planName, frame,
-    example: selection.example && sameSymbolPage(source, selection.example) ? selection.example : null,
-  } : null, Boolean(painted));
-
   const hasOlderReading = result?.report.plans.some((plan) => plan.pages.some(({ status }) =>
     status === "vector" || status === "raster" || status === "limited")
     && readings.some(({ planKey, answer }) => planKey === plan.planKey && answer && answer.answerId !== plan.answerId));
@@ -305,6 +300,14 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
   useEffect(() => {
     onScopeRead?.(hasReadings && answerId && page ? { answerId, page, confirmed, historical: historicalCounts } : null);
   }, [answerId, page, hasReadings, confirmed, historicalCounts, onScopeRead]);
+  useCountSymbolTools(toolAvailable, source && toolAvailable ? {
+    ...source, projectId, itemId, planName, frame,
+    review: marks?.status === "ready" && marks.summary && source.answerId === answerId && source.page === page &&
+      !busy && !marks.reloading && !marks.readFailed && !marks.saving && !marks.draft?.entries.length && confirmed
+      ? { summary: marks.summary, search: result, historical: historicalCounts.includes(source.answerId) } : null,
+    example: selection.example && sameSymbolPage(source, selection.example) ? selection.example : null,
+  } : null, Boolean(painted));
+
   const verifiedTotal = previousSearch || !confirmed ? null : result?.verifiedTotal ?? null;
 
   return (

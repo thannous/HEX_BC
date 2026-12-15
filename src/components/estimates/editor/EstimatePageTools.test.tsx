@@ -626,6 +626,16 @@ it.each(["pending", "saving"] as const)("protège les contrôles et la sortie du
   expect(mocks.plan).not.toHaveBeenCalled();
 });
 
+it("ne quitte pas une révision relue pendant la résolution du métré", async () => {
+  let finish!: (value: object) => void;
+  mocks.plan.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const pending = run("ouvrir_metre_ligne", { ligne });
+  token = "2026-10-01T10:00:02Z";
+  finish({ ok: true, href: "/plan" });
+  expect(await pending).toHaveProperty("erreur");
+  expect(router.push).not.toHaveBeenCalled();
+});
+
 it("reste sur le devis modifié pendant la recherche du plan", async () => {
   let finish!: (value: object) => void;
   mocks.plan.mockReturnValue(new Promise(resolve => { finish = resolve; }));

@@ -98,7 +98,8 @@ function createSession(navigation: AtelierReviewNavigation) {
 
   return {
     owner, snapshot, query,
-    filter: (section: string | null | undefined, signal: AbortSignal) => perform("filterGaps", () => navigation.filter(true, section), signal),
+    filter: (section: string | null | undefined, signal: AbortSignal, page?: Parameters<AtelierReviewNavigation["filter"]>[2]) =>
+      perform("filterGaps", () => navigation.filter(true, section, page), signal),
     open: (proof: AtelierProof, signal: AbortSignal) => perform("openEvidence", () => navigation.open(proof, true), signal),
     act(input: unknown) {
       const parsed = callSchema.safeParse(input);

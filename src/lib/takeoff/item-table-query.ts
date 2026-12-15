@@ -15,6 +15,7 @@ const MAX_VALUES = 50;
 export type ItemTableAddress = {
   scope: ItemTableScope;
   filter: ItemTableFilter;
+  gapOrder?: "percent";
   offset: number;
   limit: (typeof ITEM_TABLE_PAGE_SIZES)[number];
   focusItemId: string | null;
@@ -51,6 +52,7 @@ export function readItemTableAddress(params: Params, prefix = ""): ItemTableAddr
       ...(locations.length ? { locations } : {}),
       ...(decisions.length ? { decisions } : {}),
     },
+    ...(gap && params.get(key("gapOrder")) === "percent" && { gapOrder: "percent" }),
     offset: Number.isSafeInteger(offset) && offset > 0 ? offset : 0,
     limit: (ITEM_TABLE_PAGE_SIZES as readonly number[]).includes(limit) ? limit as ItemTableAddress["limit"] : ITEM_TABLE_PAGE_SIZES[1],
     focusItemId: focus && UUID.test(focus) ? focus.toLowerCase() : null,
@@ -71,6 +73,7 @@ export function itemTableAddressParams(address: Partial<ItemTableAddress>, prefi
     out[key("location")] = list(address.filter?.locations);
     out[key("decision")] = list(address.filter?.decisions);
   }
+  if ("gapOrder" in address || ("filter" in address && !address.filter?.gap)) out[key("gapOrder")] = address.gapOrder ? [address.gapOrder] : null;
   if ("offset" in address) out[key("offset")] = address.offset ? [String(address.offset)] : null;
   if ("limit" in address) out[key("limit")] = address.limit && address.limit !== ITEM_TABLE_PAGE_SIZES[1] ? [String(address.limit)] : null;
   if ("focusItemId" in address) out[key("focus")] = address.focusItemId ? [address.focusItemId] : null;

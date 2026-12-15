@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Only what the two browser tools already show. A reference issued inside a review is opaque,
+// Only facts available to the page. A reference issued inside a review is opaque,
 // valid for that view alone. Neither a storage URL nor the underlying item is part of the proof.
 const error = z.strictObject({ erreur: z.string().min(1) });
 const quantity = z.number().nullable();
@@ -30,7 +30,22 @@ const sheet = z.strictObject({ nom: z.string().nullable(), page: z.int().positiv
 
 export const takeoffToolResults = {
   filtrer_ecarts_metre: z.union([
-    z.strictObject({ section: z.string().nullable(), total: z.int().nonnegative(), lignes: z.array(row).max(8), autres: z.int().nonnegative() }),
+    z.strictObject({ section: z.string().nullable(), total: z.int().nonnegative(), lignes: z.array(row).max(8), autres: z.int().nonnegative(),
+      portee: z.enum(["vue", "lot", "affaire"]), tri: z.enum(["liste", "ecart_pct"]),
+      restants: z.int().nonnegative(), suivant: z.string().nullable(), avertissement: z.string().optional(),
+    }),
+    error,
+  ]),
+  lister_preuves_poste: z.union([
+    z.strictObject({
+      poste: z.string(), mesure: quantity, unite: z.string().nullable(), partiel: z.boolean(),
+      total: z.int().nonnegative(), suivant: z.int().nonnegative().nullable(),
+      preuves: z.array(z.strictObject({
+        preuve: z.string().nullable(), plan: z.string().nullable(), indice: z.string().nullable(), page: z.int().positive().nullable(),
+        role: z.enum(["contribution", "indice", "alternative"]), quantite: z.number(), unite: z.string(),
+        exclue: z.boolean(), traceVectoriel: z.boolean(),
+      })),
+    }),
     error,
   ]),
   ouvrir_preuve_ecart: z.union([

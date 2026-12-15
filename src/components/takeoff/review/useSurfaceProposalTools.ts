@@ -11,6 +11,7 @@ import {
   type SurfaceDeductionWorkflow,
 } from "@/lib/assistant/surface-deduction-contract";
 import type { SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
+import { withToolOutputs, surfaceOutputs } from "@/lib/takeoff/review-tool-results";
 import { registerDesktopReadTools } from "@/lib/webmcp/desktop-tools";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
@@ -90,7 +91,7 @@ export function useSurfaceProposalTools(shown: ShownSurface | null) {
     });
   }, [registerSurfaceDeductionPage, activeKey]);
 
-  const [tools] = useState<readonly WebMcpTool[]>(() => [
+  const [tools] = useState<readonly WebMcpTool[]>(() => withToolOutputs([
     {
       name: surfaceDeductionReadTool.name,
       description: surfaceDeductionReadTool.description,
@@ -120,7 +121,7 @@ export function useSurfaceProposalTools(shown: ShownSurface | null) {
         return "erreur" in result ? result : { ...describeSurface(selected.view), ...result, etat: "brouillon_a_valider" };
       },
     },
-  ]);
+  ], surfaceOutputs));
 
   const active = shown !== null;
   useWebMcpTools(active && webMcpAllowed, tools);

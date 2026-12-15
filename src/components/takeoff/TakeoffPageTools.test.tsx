@@ -35,7 +35,7 @@ const detailTool = "ouvrir_preuve_ecart";
 const nextTool = "poste_suivant";
 const prepareTool = "preparer_decision_poste";
 const dpgfTool = "proposer_quantite_dpgf";
-const ALL_TOOLS = [filterTool, detailTool, nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
+const ALL_TOOLS = [filterTool, "lister_preuves_poste", detailTool, nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
 const fixture = fixtureItemTable({
   items: [
     fixturePoste(1, "Lavabo", { origin: "dpgf", referenceQuantity: 1, dpgfReference: "3.1.2" }),
@@ -153,7 +153,7 @@ describe("Outils WebMCP du métré", () => {
     const filter = z.fromJSONSchema(model.tools.get(filterTool)!.outputSchema!);
     const proof = z.fromJSONSchema(model.tools.get(detailTool)!.outputSchema!);
     const row = { ...expected, plan: true };
-    const result = { total: 1, lignes: [row], section: null, autres: 0 };
+    const result = { total: 1, lignes: [row], section: null, autres: 0, restants: 0, suivant: null, portee: "affaire", tri: "liste" };
     const sheet = { nom: "Niveau 1.pdf", page: 2, affiche: true };
     expect(filter.safeParse(result).success).toBe(true);
     expect(filter.safeParse({ ...result, lignes: Array(9).fill(row) }).success).toBe(false);
@@ -177,8 +177,9 @@ describe("Outils WebMCP du métré", () => {
     rerender(page());
     await waitFor(() => expect(model.registerTool).toHaveBeenCalledTimes(ALL_TOOLS.length));
     for (const tool of model.tools.values()) {
-      // Only the item templates' list and reads leave the screen as it is (TI-741).
-      expect(tool.annotations).toEqual(["lister_gabarits", "lire_gabarit"].includes(tool.name)
+      expect(tool.outputSchema).toBeDefined();
+      expect(z.fromJSONSchema(tool.outputSchema!).safeParse({ erreur: "Lecture interrompue" }).success).toBe(true);
+      expect(tool.annotations).toEqual(["lister_gabarits", "lire_gabarit", "lister_preuves_poste"].includes(tool.name)
         ? { readOnlyHint: true, untrustedContentHint: true } : { untrustedContentHint: true });
       expect(tool.description.length).toBeLessThanOrEqual(500);
     }
@@ -218,7 +219,7 @@ describe("Outils WebMCP du métré", () => {
     expect(result).not.toHaveBeenCalled();
     rerender(page(<Screen table={{ query: query(), page: filtered() }} />));
     await call;
-    expect(result).toHaveBeenCalledWith({ section: "Plomberie", total: 1, lignes: [{ ...expected, plan: true }], autres: 0 });
+    expect(result).toHaveBeenCalledWith({ section: "Plomberie", total: 1, lignes: [{ ...expected, plan: true }], autres: 0, restants: 0, suivant: null, portee: "lot", tri: "liste" });
     expect(registerTool).toHaveBeenCalledTimes(ALL_TOOLS.length);
   });
 
@@ -236,7 +237,8 @@ describe("Outils WebMCP du métré", () => {
       await waitFor(() => expect(query()).toBe("posteGap=review"));
       rerender(page(<Screen table={{ query: query(), page: { total: 1, lines: [{ line }] } }} />));
       await call;
-      expect(result).toHaveBeenCalledWith({ section: null, total: 1, lignes: [{ ...expected, ...extra, plan: true }], autres: 0 });
+      expect(result).toHaveBeenCalledWith({ section: null, total: 1, lignes: [{ ...expected, ...extra, plan: true }], autres: 0,
+        portee: "affaire", tri: "liste", restants: 0, suivant: null });
       rerender(page(<Screen />));
       window.history.replaceState(null, "", `${base}?postePlan=plan-rdc`);
     }
@@ -265,7 +267,7 @@ describe("Outils WebMCP du métré", () => {
     const call = executeTool(filterTool, { section: "GROS OEUVRE" });
     await waitFor(() => expect(new URLSearchParams(query()).get("posteSection")).toBe("Gros œuvre"));
     rerender(page(<Screen table={{ query: query(), page: { total: 0, lines: [] } }} />));
-    await expect(call).resolves.toEqual({ section: "Gros œuvre", total: 0, lignes: [], autres: 0 });
+    await expect(call).resolves.toEqual({ section: "Gros œuvre", total: 0, lignes: [], autres: 0, restants: 0, suivant: null, portee: "lot", tri: "liste" });
     const sections = Array.from({ length: 40 }, (_, index) => ({ value: `Section ${index} ${"x".repeat(70)}`, count: 1 }));
     vi.mocked(fetchItemTable).mockResolvedValueOnce({ ...overview(), facets: { ...fixture.facets, sections } });
     const refusal = await executeTool(filterTool, { section: "Inconnue" });
@@ -291,6 +293,97 @@ describe("Outils WebMCP du métré", () => {
     await expect(executeTool(filterTool, {})).resolves.toEqual({ erreur: "Impossible de lire les postes du métré." });
     router.push.mockImplementationOnce(() => { throw new Error("navigation failed"); });
     await expect(executeTool(detailTool, { poste: fixtureItemId(1) })).resolves.toEqual({ erreur: "Impossible de lire les postes du métré." });
+  });
+
+  it("n’annonce ni tri global ni lecture complète en l’absence de version côté serveur", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const lines = [{ line: lavabo }];
+    const first = executeTool(filterTool, { portee: "affaire", tri: "ecart_pct" });
+    await waitFor(() => expect(query()).toContain("posteGapOrder=percent"));
+    rerender(page(<Screen table={{ query: query(), page: { total: 61, lines } }} />));
+    await expect(first).resolves.toMatchObject({ erreur: expect.stringContaining("tri global") });
+    const next = executeTool(filterTool, {});
+    await waitFor(() => expect(query()).toBe("posteGap=review"));
+    rerender(page(<Screen table={{ query: query(), page: { total: 61, lines } }} />));
+    await expect(next).resolves.toMatchObject({ avertissement: expect.stringContaining("partielle"), restants: 60, suivant: null });
+  });
+
+  it("lie la suite à la version, à la vue et à la sélection et ne saute pas les libellés longs", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const read = (input: object) => executeTool(filterTool, input) as Promise<{
+      lignes: Array<{ poste: string }>; suivant: string; restants: number;
+    }>;
+    const rows = Array.from({ length: 19 }, (_, n) => ({ line: { ...lavabo, itemId: fixtureItemId(n + 1), label: "x".repeat(120) } }));
+    const show = (version: string) => rerender(page(<Screen table={{
+      query: query(), page: { version, offset: 0, total: 19, lines: rows },
+    }} />));
+    const promise = read({});
+    await waitFor(() => expect(query()).toBe("posteGap=review"));
+    show("A");
+    const first = await promise;
+    expect(first.restants).toBe(19 - first.lignes.length);
+    expect(first.suivant).toBeTruthy();
+    await expect(read({ curseur: first.suivant, portee: "lot", section: "Plomberie" })).resolves.toHaveProperty("erreur");
+    const second = await read({ curseur: first.suivant });
+    expect(second.lignes[0].poste).toBe(rows[first.lignes.length].line.itemId);
+    await expect(read({ curseur: first.suivant })).resolves.toHaveProperty("erreur");
+    show("B");
+    await expect(read({ curseur: second.suivant })).resolves.toMatchObject({ erreur: expect.stringContaining("Relancez") });
+  });
+
+  it("borne et identifie les contributions sans donner de clé interne ni additionner les alternatives", async () => {
+    const { executeTool, rerender, tools } = await mountTools();
+    const first = executeTool(filterTool, {});
+    await waitFor(() => expect(query()).toBe("posteGap=review"));
+    const answer = fixtureAnswer("measured", 3);
+    answer.observations = Array.from({ length: 20 }, (_, n) => ({
+      ...answer.observations[0], observationId: "secret-" + n, role: n ? "alternative" : "contribution", page: n || null,
+    }));
+    const line = fixtureItemTable({ items: [fixturePoste(1, "Lavabo")], readings: [fixtureReading(1, "plan-rdc", answer)] }).page.lines[0];
+    const version = "a".repeat(64);
+    rerender(page(<Screen table={{ query: query(), page: { version, lines: [{ line }], total: 1 } }} />));
+    await first;
+    vi.mocked(fetchItemTable).mockResolvedValue({ ...overview(), gapVersion: version, proofPlanNames: { [answer.answerId]: "Plomberie.pdf" },
+      proofPlanRevisions: { [answer.answerId]: "C" } });
+    const list = async (debut: number) => {
+      const facts = await executeTool("lister_preuves_poste", { poste: line.itemId, debut });
+      expect(z.fromJSONSchema(tools.get("lister_preuves_poste")!.outputSchema!).safeParse(facts).success).toBe(true);
+      expect(JSON.stringify(facts).length).toBeLessThanOrEqual(1500);
+      expect(JSON.stringify(facts)).not.toContain("secret-");
+      expect(JSON.stringify(facts)).not.toContain(answer.answerId);
+      return facts as { preuves: Array<{ page: number; preuve: string }>; suivant: number };
+    };
+    const part = await list(0);
+    expect(part.preuves[0]).toMatchObject({ role: "contribution", page: null, preuve: null, indice: "C" });
+    expect(part.preuves[1]).toMatchObject({ role: "alternative", page: 1, preuve: expect.any(String) });
+    expect(part.suivant).toBe(part.preuves.length);
+    expect((await list(part.suivant)).preuves[0].page).toBe(part.suivant);
+    await expect(executeTool(detailTool, { poste: fixtureItemId(2), preuve: part.preuves[1].preuve })).resolves.toHaveProperty("erreur");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it.each(["autre réponse", "autre révision", "même preuve"])("vérifie le PDF effectivement ouvert à page identique (%s)", async (variant) => {
+    const { executeTool, rerender } = await mountTools();
+    const result = executeTool(filterTool, {});
+    await waitFor(() => expect(query()).toBe("posteGap=review"));
+    const answer = fixtureAnswer("measured", 3);
+    answer.observations = [{ ...answer.observations[0], page: 2 }];
+    const line = fixtureItemTable({ items: [fixturePoste(1, "Lavabo")], readings: [fixtureReading(1, "plan-rdc", answer)] }).page.lines[0];
+    const version = "c".repeat(64);
+    rerender(page(<Screen table={{ query: query(), page: { version, lines: [{ line }], total: 1 } }} />));
+    await result;
+    vi.mocked(fetchItemTable).mockResolvedValue({ ...overview(), gapVersion: version });
+    const list = await executeTool("lister_preuves_poste", { poste: line.itemId }) as { preuves: Array<{ preuve: string }> };
+    const opening = executeTool(detailTool, { poste: line.itemId, preuve: list.preuves[0].preuve });
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
+    const identity = { itemId: line.itemId, planRequest: "plan", page: 2, documentKey: "pdf",
+      answerId: variant === "autre réponse" ? "autre" : answer.answerId,
+      answerRevision: variant === "autre révision" ? "périmée" : answer.revision };
+    const detail = { ...detailFacts(), query: query(), line, planName: "A.pdf", planIdentity: identity, decision: { shown: true as const } };
+    const plan = { query: query(), name: "A.pdf", identity, painted: true, unavailable: null };
+    rerender(page(<Screen detail={detail} plan={plan} />));
+    if (variant === "même preuve") await expect(opening).resolves.toMatchObject({ plan: { page: 2, affiche: true } });
+    else await expect(opening).resolves.toMatchObject({ erreur: expect.stringContaining("Relancez") });
   });
 
   it("borne les lignes renvoyées et compte seulement les autres lignes de la page", async () => {

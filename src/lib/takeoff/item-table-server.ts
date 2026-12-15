@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { drawingPageKind } from "./drawing-view";
 import { takeoffPreparationSourceSchema, type TakeoffPreparationSource } from "./preparation";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
@@ -87,6 +88,7 @@ type TableRow = {
 type FacetRow = { facet: string; value: string; label: string | null; items: number };
 
 export type ItemTableQuery = {
+  gapOrder?: "percent";
   scope: ItemTableScope;
   filter: ItemTableFilter;
   offset: number;
@@ -318,7 +320,8 @@ function rawReadings(row: TableRow) {
 }
 
 /** Labels for the visible answers, including copies superseded by a request that has not answered yet. */
-async function itemProofPlanNames(access: AffaireAccess, rows: readonly TableRow[], lines: readonly ItemTableLine[]) {
+async function itemProofPlanNames(access: AffaireAccess, rows: readonly TableRow[], lines: readonly ItemTableLine[],
+  revisions?: Record<string, string>) {
   const visibleAnswers = new Set(lines.flatMap(line => line.readings.flatMap(({ answer }) =>
     answer?.observations.some(({ page }) => page !== null) ? [answer.answerId] : [])));
   const names: Record<string, string> = {};
@@ -332,7 +335,7 @@ async function itemProofPlanNames(access: AffaireAccess, rows: readonly TableRow
       if (!id || !visibleAnswers.has(id) || !fileId || !jobId) continue;
       const name = text(reading.plan_name);
       if (reading.job_id === jobId && reading.plan_file_id === fileId && name) names[id] = name;
-      else olderCopies.set(id, { fileId, jobId });
+      if (revisions || !names[id]) olderCopies.set(id, { fileId, jobId });
     }
   }
   if (!olderCopies.size) return names;
@@ -346,20 +349,23 @@ async function itemProofPlanNames(access: AffaireAccess, rows: readonly TableRow
     readTakeoffVisibleSources({ supabase, tenantId, projectId, ids: copies.map(({ fileId }) => fileId) }),
   ]);
   if (error) readFailure(error);
-  const sourcesByJob = new Map<string, Map<string, string>>();
+  const sourcesByJob = new Map<string, Map<string, TakeoffPreparationSource>>();
   for (const job of jobs) {
     try {
       const snapshot = parsePreparationSnapshot(job.preparation_snapshot);
       const sources = snapshot?.preparation.sources.filter(source => source.kind === "plan" && source.active && source.confirmed &&
         source.plan_set_id === job.plan_set_id && source.content_hash && source.file_path) ?? [];
-      sourcesByJob.set(job.id, new Map(sources.map(source => [source.document_id, source.document_name])));
+      sourcesByJob.set(job.id, new Map(sources.map(source => [source.document_id, source])));
     } catch {
       // Earlier jobs without a readable sealed preparation cannot name this copy.
     }
   }
   for (const [id, { fileId, jobId }] of olderCopies) {
-    const name = sourcesByJob.get(jobId)?.get(fileId);
-    if (name && (visible === "all" || visible.planFiles.has(fileId))) names[id] = name;
+    const source = sourcesByJob.get(jobId)?.get(fileId);
+    if (source && (visible === "all" || visible.planFiles.has(fileId))) {
+      names[id] = source.document_name;
+      if (revisions && source.revision) revisions[id] = source.revision;
+    }
   }
   return names;
 }
@@ -749,7 +755,7 @@ export async function readRetainedItemPage(projectId: string, offset: number): P
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
   sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeListOrigin?: boolean;
-    includeGapUnit?: boolean; includeVerticalPart?: boolean; includeDrawingPages?: boolean }):
+    includeGapUnit?: boolean; includeVerticalPart?: boolean; includeDrawingPages?: boolean; includeGapVersion?: boolean; includeProofPlanRevisions?: boolean }):
   Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ list, origin: listOrigin }, facets, canReview] = await Promise.all([latestListRow(access), readFacets(access, query.scope),
@@ -774,15 +780,26 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
   if (byGap) assertItemReadBound(rows, filter.gap);
   const plans = plansOf(facets);
   const matching = buildFilteredLines(await tableRows(access, rows, query.scope, options?.includeDrawingPages), query.scope, plans, filter);
+  // Compare across units by relative magnitude. Keep the list order for ties and unquantifiable gaps last.
+  if (byGap && query.gapOrder === "percent") {
+    const magnitude = (line: ItemTableLine) => line.gap?.percent == null ? -1 : Math.abs(line.gap.percent);
+    matching.sort((a, b) => magnitude(b) - magnitude(a));
+  }
+  // The list revision alone does not change when a decision moves a line in or out of this queue.
+  const gapVersion = byGap && options?.includeGapVersion
+    ? createHash("sha256").update(JSON.stringify([list?.revisionId, query.scope, filter, query.gapOrder,
+      matching.map(line => [line.itemId, line.gap, line.observed, line.retained, line.targets])])).digest("hex")
+    : undefined;
   const focusIndex = byGap && query.focusItemId ? matching.findIndex((line) => line.itemId === query.focusItemId) : -1;
   const offset = byGap ? (focusIndex >= 0 ? Math.floor(focusIndex / query.limit) * query.limit
     : query.offset < matching.length ? query.offset : 0) : rows[0]?.page_offset ?? 0;
   const lines = byGap ? matching.slice(offset, offset + query.limit) : matching;
+  const proofPlanRevisions: Record<string, string> | undefined = gapVersion && options?.includeProofPlanRevisions ? {} : undefined;
   const [detailPlans, names, proofPlanNames, referencePresent] = await Promise.all([
     detail && canReview && list && lines.some((line) => line.coverage.answered === 0)
       ? readFirstMeasurePlans(access.context, access.project.id) : plans,
     memberNames(access.context.supabase as unknown as Client, lines),
-    options?.includeProofPlanNames ? itemProofPlanNames(access, rows, lines) : undefined,
+    (options?.includeProofPlanNames || proofPlanRevisions) ? itemProofPlanNames(access, rows, lines, proofPlanRevisions) : undefined,
     referenceRead,
   ]);
   return {
@@ -800,6 +817,7 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
       total: byGap ? matching.length : rows[0]?.matching_items ?? 0, offset, limit: query.limit,
       focusFound: byGap ? focusIndex >= 0 : rows[0]?.focus_found ?? false },
     names,
+    ...(gapVersion && { gapVersion, proofPlanRevisions }),
     ...(proofPlanNames && { proofPlanNames }),
     observedAt: new Date().toISOString(),
   };

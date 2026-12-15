@@ -94,7 +94,8 @@ describe("useCountSymbolTools: where the tools are exposed", () => {
     const { registered, registerTool } = mockModelContext();
     render(<Harness sheet={makeSheet()} painted />);
     await waitFor(() => expect(registered.has(PROPOSE)).toBe(true));
-    expect(registerTool.mock.calls.map(([tool]) => tool.name)).toEqual([READ, PROPOSE]);
+    expect(registerTool.mock.calls.map(([tool]) => tool.name)).toEqual([READ, PROPOSE, "lire_bilan_comptage"]);
+    expect(desktopReadTools().map(tool => tool.name)).not.toContain("lire_bilan_comptage");
     expect(registered.get(READ)!.tool.annotations).toMatchObject({ readOnlyHint: true });
     expect(registered.get(PROPOSE)!.tool.annotations).toMatchObject({ desktopProposalHint: true });
     expect(registered.get(PROPOSE)!.tool.annotations).not.toHaveProperty("readOnlyHint");
@@ -122,12 +123,12 @@ describe("useCountSymbolTools: where the tools are exposed", () => {
   it("registers the tools once, kept across a new sheet object of the same identity and painted toggles", async () => {
     const { registered, registerTool } = mockModelContext();
     const { rerender } = render(<Harness sheet={makeSheet()} painted />);
-    await waitFor(() => expect(registerTool).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(registerTool).toHaveBeenCalledTimes(3));
     rerender(<Harness sheet={makeSheet()} painted={false} />);
     rerender(<Harness sheet={makeSheet()} painted />);
     rerender(<Harness sheet={makeSheet({ example: { answerId: ANSWER, page: 2, box: BOX } })} painted={false} />);
     await act(async () => {});
-    expect(registerTool).toHaveBeenCalledTimes(2);
+    expect(registerTool).toHaveBeenCalledTimes(3);
     expect(registered.get(READ)!.signal.aborted).toBe(false);
     expect(registered.get(PROPOSE)!.signal.aborted).toBe(false);
     expect(desktopReadTools().filter((tool) => tool.name === PROPOSE)).toHaveLength(1);
@@ -290,6 +291,39 @@ describe("an assistant's proposal on the counting sheet", () => {
       scopePages: 1, verifiedPages: 0, quantity: null, state: "to_check", pages: [] },
     edit: { allowed: true, reason: null }, viewerId: VIEWER, names: {},
   };
+  it("signale les plans manquants, les anciennes recherches et les changements entre deux pages du bilan", async () => {
+    const numbers = [2, 3, 5, 7, 11];
+    const review = {
+      historical: false,
+      summary: { ...view.summary, scopePages: 5, verifiedPages: 5, quantity: 10, retained: 10, state: "verified" as const,
+        pages: numbers.map(page => ({ page, state: "verified" as const, retained: 2, removed: 0, proposed: 0, toAttribute: 0,
+          pending: 0, changedRevision: 3, verifiedRevision: 3, reread: 2 })) },
+      search: { stale: false, verifiedTotal: null, added: 10, answerIds: [ANSWER], report: {
+        example: { box: BOX, answerId: ANSWER, page: 2 }, elapsedMs: 100, exclusions: [],
+        plans: [{ answerId: ANSWER, planName: "RDC", revision: "B", planKey: JOB, fileId: JOB, jobId: JOB, generation: null,
+          sha256: "a".repeat(64), pages: numbers.map(page => ({ page, status: "vector" as const, matches: 2 })) }],
+        omittedPlans: 0, unreadPlans: [{ fileId: OTHER, planName: "Étage", revision: "C", pages: [9] }],
+      } },
+    };
+    const bilan = "lire_bilan_comptage";
+    const { registered } = mockModelContext();
+    const read = (input: unknown) => registered.get(bilan)!.tool.execute(input, { signal: new AbortController().signal });
+    const { rerender } = render(<Harness sheet={makeSheet({ review })} painted />);
+    await waitFor(() => expect(registered.has(bilan)).toBe(true));
+    expect(desktopReadTools().map(t => t.name)).not.toContain(bilan);
+    expect(await read({})).toMatchObject({ retenus: 10, aVerifier: 0, quantitePlan: 10, quantiteRecherche: null,
+      recherchePartielle: true, premiereLacune: { plan: "Étage", page: 9, indice: "C" }, suivant: 4 });
+    const next = { debut: 4, reponse: ANSWER, revision: 3 };
+    expect(await read(next)).toMatchObject({ pages: [{ page: 11, detections: 2 }], suivant: null });
+    expect(await read({ debut: 4 })).toHaveProperty("erreur");
+    expect(await read({ ...next, reponse: OTHER })).toHaveProperty("erreur");
+    expect(await read({ ...next, revision: 2 })).toHaveProperty("erreur");
+    rerender(<Harness sheet={makeSheet({ review: { ...review, historical: true } })} painted />);
+    expect(await read({})).toMatchObject({ historique: true, quantitePlan: null, quantiteRecherche: null });
+    rerender(<Harness sheet={makeSheet({ review: null })} painted />);
+    expect(await read({})).toHaveProperty("erreur");
+  });
+
   const reader = {
     readPage: vi.fn(async () => view),
     edit: vi.fn(),
