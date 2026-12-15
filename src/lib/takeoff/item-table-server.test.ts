@@ -470,6 +470,22 @@ describe("readAffaireItemTable", () => {
     expect(calls.at(-1)?.args).not.toHaveProperty("p_focus_item_id");
   });
 
+  it("sorts the whole selection by absolute percentage before slicing and detects a changed reading", async () => {
+    seedGapRows();
+    tableRows[4].reference_quantity = 0.5;
+    const query = { ...affaireQuery, filter: { gap: "review" as const }, gapOrder: "percent" as const, limit: 1 };
+    const read = (offset: number) => readAffaireItemTable(PROJECT, { ...query, offset }, false, false, { includeGapVersion: true });
+    const first = await read(0);
+    expect(first.page.lines[0].itemId).toBe(itemId(4));
+    expect(first.gapVersion).toMatch(/^[a-f0-9]{64}$/);
+    const second = await read(1);
+    expect(second.gapVersion).toBe(first.gapVersion);
+    expect(second.page.lines[0].itemId).toBe(itemId(0));
+    tableRows[4].reference_quantity = 2;
+    expect((await read(1)).gapVersion).not.toBe(first.gapVersion);
+    expect(await readAffaireItemTable(PROJECT, query)).not.toHaveProperty("gapVersion");
+  });
+
   it("resolves exact roots using structured sections, including a title that shares a flattened family with a nested path", async () => {
     seedGapRows();
     const nested = await readAffaireItemTable(PROJECT, { ...affaireQuery,

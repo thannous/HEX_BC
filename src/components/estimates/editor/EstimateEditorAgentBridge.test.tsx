@@ -63,10 +63,26 @@ describe("the quote editor's agent bridge", () => {
     render(<Editor />);
     await waitFor(() => expect([...declared.keys()].sort()).toEqual(["act", "query", "snapshot"]));
     const components = await declared.get("snapshot")!.tool.execute({}, { signal: new AbortController().signal }) as { component: string; label?: string }[];
-    expect(components).toContainEqual(expect.objectContaining({ component: "button", label: "Ajouter une ligne" }));
+    expect(components).toContainEqual(expect.objectContaining({ component: "button", label: "Ajouter une ligne", actions: [] }));
 
     expect(await act([{ ref: "Vues du devis", action: "setValue", args: ["synthese"] }])).toMatchObject({ ok: true });
     expect(screen.getByRole("tab", { name: "Synthèse" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("only advertises permitted actions and withdraws a pending query when the caller cancels", async () => {
+    render(<Editor />);
+    await waitFor(() => expect(declared.has("query")).toBe(true));
+    const query = declared.get("query")!.tool;
+    const controller = new AbortController();
+    const entries = await query.execute({ kind: "tabs" }, controller);
+    expect(entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Vues du devis", actions: ["setValue"] }),
+      expect.objectContaining({ label: "Détail des prix", actions: [] }),
+    ]));
+    const pending = query.execute({ kind: "tabs", closed: true }, controller);
+    controller.abort();
+    expect(await pending).toHaveProperty("error");
+    expect(screen.getByRole("tab", { name: "Lignes" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("refuses a press and a typed quantity, and leaves both as they were", async () => {

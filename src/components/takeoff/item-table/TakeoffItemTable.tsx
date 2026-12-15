@@ -108,7 +108,7 @@ type Notice = { tone: "success" | "info" | "danger"; text: string };
 
 // The list's DPGF quantities decide its DPGF columns, whatever the page in view holds.
 /** The lines an address asks for, whatever the line it returns to and the page that holds it. */
-const linesAsked = ({ scope, filter, limit }: ItemTableAddress) => JSON.stringify([scope, filter, limit]);
+const linesAsked = ({ scope, filter, limit, gapOrder }: ItemTableAddress) => JSON.stringify([scope, filter, limit, gapOrder]);
 // The answer says which lines it was read for: kept under the next read, it is known as this view's or another's.
 const fetchTable = async ([, , projectId, address]: readonly [string, string, string, ItemTableAddress]) =>
   ({ ...await fetchItemTable(projectId, address, false, { includeDpgfReference: true }), readFor: linesAsked(address) });
@@ -569,7 +569,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
       ? { itemId: line.itemId, label: line.label, etat: reads[line.itemId]?.state === "reading"
         ? `${UNKNOWN_ITEM_STATE} · ${READING_ITEM_STATE}` : `${UNKNOWN_ITEM_STATE} · Poste à relire` }
       : { line });
-    return { query: toolQuery, page: { total: result.page.total, lines } };
+    return { query: toolQuery, page: { total: result.page.total, offset: result.page.offset, version: result.gapVersion, lines } };
   }, [blocked, reads, toolError, toolQuery, result, isLoading, showResults]);
   useTakeoffToolView("table", toolView);
 

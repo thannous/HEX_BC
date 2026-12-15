@@ -116,12 +116,14 @@ export function createAtelierReviewNavigation({ projectId, lifetime, query, data
     return target;
   }
 
-  function filter(gaps: boolean, section?: string | null) {
+  function filter(gaps: boolean, section?: string | null, page?: { offset: number; byPercent: boolean; reset: boolean }) {
     if (!current() || !canLeavePlan()) return null;
     const fromItems = readAtelierOpeningItemId(address);
     return move({ ...(fromItems && { depuisPostes: null, posteDecision: null, posteFocus: null }),
       posteGap: gaps ? "review" : null, ...(section !== undefined && { posteSection: section }),
-      posteOffset: null, ligne: null, repere: null, lecture: null, feuille: null, preuve: null, surface: null, zoneDeduite: null,
+      ...(page?.reset && { postePlan: null, posteFamily: null, posteState: null, posteLocation: null, posteDecision: null, posteAnalyse: null }),
+      ...(page && { posteFocus: null }), posteGapOrder: page?.byPercent ? "percent" : null,
+      posteOffset: page?.offset ? String(page.offset) : null, ligne: null, repere: null, lecture: null, feuille: null, preuve: null, surface: null, zoneDeduite: null,
       [ATELIER_COUNT_PARAM]: null });
   }
 

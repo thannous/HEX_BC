@@ -4,7 +4,7 @@ import type { WebMcpTool } from "./model-context";
 const registrations = new Map<WebMcpTool, number>();
 
 export function isDesktopAllowedTool(tool: WebMcpTool) {
-  return tool.annotations.readOnlyHint === true || tool.annotations.desktopProposalHint === true;
+  return !tool.browserOnly && (tool.annotations.readOnlyHint === true || tool.annotations.desktopProposalHint === true);
 }
 
 export function registerDesktopReadTools(tools: readonly WebMcpTool[]) {

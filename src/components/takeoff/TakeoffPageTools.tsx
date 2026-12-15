@@ -6,16 +6,17 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { reviewOutputs, withToolOutputs } from "@/lib/takeoff/review-tool-results";
 import { takeoffToolResults } from "@/lib/takeoff/atelier-tool-results";
 import type { ItemTemplatePreviewTarget } from "@/lib/assistant/item-template-contract";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { itemTableLineDetailHref, itemTableReturnHref, ITEM_TABLE_PARAM_PREFIX } from "@/lib/takeoff/item-detail-address";
 import { chooseItemDetailPlan } from "@/lib/takeoff/item-detail";
 import { fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
-import { itemTableSectionTitleSchema, type ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
+import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
-import { UUID_PATTERN } from "@/lib/value-guards";
+import { cut, filterInput, fits, listProofs, openInput, proofInput, stale, type ProofTarget } from "./takeoff-tool-readings";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
@@ -29,20 +30,15 @@ import {
 } from "./takeoff-tool-view";
 import { createTakeoffReviewController, offeredDecisions, takeoffReviewWebMcpTools } from "./takeoff-review-controller";
 import { createItemTemplatePreviewController, itemTemplatePreviewWebMcpTool, itemTemplateReadWebMcpTools } from "./item-template-webmcp";
-import { ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierProofs } from "./atelier-review-navigation";
+import { ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierProofs, readAtelierItemTableAddress } from "./atelier-review-navigation";
 
-const SECTION_INPUT = z.strictObject({ section: z.string().trim().pipe(itemTableSectionTitleSchema).optional() });
-const POSTE_INPUT = z.strictObject({ poste: z.string().regex(UUID_PATTERN) });
 const ANNOTATIONS = { untrustedContentHint: true } as const;
-const OUTPUT_LIMIT = 1_500;
 const VIEW_TIMEOUT = 15_000;
 const CANCELLED = { erreur: "La consultation a été interrompue." };
 const OUTSIDE_AFFAIRE = { erreur: "Ouvrez le métré de cette affaire pour utiliser cet outil." };
 const MISSING_REFERENCE = { erreur: "Cette affaire ne contient aucune référence DPGF." };
 const TOO_LARGE = { erreur: "Précisez une section." };
 
-const cut = (value: string, length: number) => Array.from(value).slice(0, length).join("");
-const fits = (value: object) => JSON.stringify(value).length <= OUTPUT_LIMIT;
 const queryOf = (url: URL) => url.searchParams.toString();
 const inAtelier = (params: Pick<URLSearchParams, "get">) =>
   params.get(ATELIER_REVIEW_PARAM) === ATELIER_REVIEW_VALUE && params.get(TAKEOFF_ANALYSIS_POINT_PARAM) === null;
@@ -82,8 +78,17 @@ function reviewError(error: unknown) {
   return { erreur: TAKEOFF_TOOL_TABLE_FAILURE };
 }
 
-function reviewResult(section: string | null, page: { total: number; lines: TakeoffToolRow[] }, reference?: (line: ItemTableResponseLine) => string) {
-  const lignes = page.lines.slice(0, 8).map((row) => {
+type GapScope = "affaire" | "lot" | "vue";
+type GapOrder = "liste" | "ecart_pct";
+type GapPage = { total: number; offset?: number; version?: string; lines: TakeoffToolRow[] };
+type GapCursor = {
+  key: string; query: string; version: string; start: number; offset: number; portee: GapScope; tri: GapOrder;
+};
+
+function reviewResult(section: string | null, page: GapPage, start: number, portee: GapScope, tri: GapOrder,
+  reference?: (line: ItemTableResponseLine) => string) {
+  const skip = start - (page.offset ?? 0);
+  const lignes = page.lines.slice(skip, skip + 8).map((row) => {
     if (!("line" in row)) return {
       poste: row.itemId, libelle: cut(row.label, 60), unite: null, dpgf: null, mesure: null,
       retenu: null, ecart: null, ecartPct: null, plan: null, etat: row.etat,
@@ -94,14 +99,17 @@ function reviewResult(section: string | null, page: { total: number; lines: Take
       plan: chooseItemDetailPlan(row.line, { planKey: null, jobId: null, source: null, answerId: null, observationId: null }).kind !== "none",
     };
   });
-  const result = { section: section === null ? null : cut(section, 120), total: page.total, lignes, autres: 0 };
+  const result = { section: section === null ? null : cut(section, 120), portee, tri, total: page.total, lignes,
+    autres: 0, restants: 0, suivant: null as string | null, avertissement: undefined as string | undefined };
   do {
-    result.autres = page.lines.length - lignes.length;
+    result.autres = page.lines.length - skip - lignes.length;
+    result.restants = page.total - start - lignes.length;
+    if (!page.version && result.restants > 0) result.avertissement = "Lecture partielle. Parcourez les autres pages dans le tableau.";
+    result.suivant = result.restants > 0 && page.version ? crypto.randomUUID() : null;
     if (fits(result)) return result;
     lignes.pop();
   } while (lignes.length);
-  result.autres = page.lines.length;
-  return result;
+  return null;
 }
 
 type ToolNavigation = Pick<ReturnType<typeof useRouter>, "push" | "replace">;
@@ -132,6 +140,51 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
   }
   let issuedFor: ReturnType<typeof atelier>;
   const issued = new Map<string, string>();
+  const targets = new Map<string, ProofTarget>();
+  let cursor: GapCursor | undefined;
+  let tableFor: GapPage | undefined;
+  function answerPage(query: string, section: string | null, page: GapPage, portee: GapScope, tri: GapOrder,
+    next?: GapCursor, view?: ReturnType<typeof atelier>) {
+    cursor = undefined;
+    targets.clear();
+    issued.clear();
+    issuedFor = view;
+    tableFor = view ? undefined : page;
+    const offset = page.offset ?? 0;
+    const start = next?.start ?? 0;
+    if (tri === "ecart_pct" && !page.version) return { erreur: "Le serveur ne confirme pas le tri global. Parcourez toutes les pages du tableau." };
+    if (next && (next.version !== page.version || offset !== next.offset || start >= page.total)) return stale;
+    if (offset > start || (page.total > 0 && start >= offset + page.lines.length)) return stale;
+    const result = reviewResult(section, page, start, portee, tri, view ? line => {
+      const reference = crypto.randomUUID();
+      issued.set(reference, line.itemId);
+      return reference;
+    } : undefined);
+    if (!result) return TOO_LARGE;
+    if (result.suivant && page.version) {
+      cursor = { key: result.suivant, version: page.version, query, tri, portee, start: start + result.lignes.length,
+        offset: result.autres ? offset : offset + page.lines.length };
+    }
+    return result;
+  }
+  function tablePage(from: URL) {
+    const table = store.read().table;
+    return table && "page" in table && table.query === queryOf(from) ? table.page : undefined;
+  }
+  function hasReferences(view: NonNullable<ReturnType<typeof atelier>>) {
+    return issuedFor === view || (!!issuedFor && issuedFor.query === view.query && sameAtelierScope(issuedFor, view)
+      && !!issuedFor.data.gapVersion && issuedFor.data.gapVersion === view.data.gapVersion);
+  }
+  // Only a proof request needs the revision from the sealed copy. Never load every snapshot on ordinary table visits.
+  async function proofDetails(from: URL, version: string | undefined, signal: AbortSignal) {
+    if (!version) return null;
+    const address = atelierMode ? readAtelierItemTableAddress(from.searchParams) : readItemTableAddress(from.searchParams, ITEM_TABLE_PARAM_PREFIX);
+    const response = await fetchItemTable(projectId, address, false, {
+      includeDpgfReference: true, includeProofPlanNames: true, includeProofPlanRevisions: true, signal,
+    });
+    return !signal.aborted && current().href === from.href && response.projectId === projectId &&
+      response.gapVersion === version && response.page.offset === address.offset ? response : null;
+  }
   let active = false;
   // Chrome 158 ignores the extra dictionary member. Both versions receive the same checked plain object.
   function tool(name: keyof typeof takeoffToolResults, run: (input: unknown, signal: AbortSignal, from: URL) => Promise<object>) {
@@ -156,59 +209,75 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
 
   return [
     {
-      description: atelierMode
-        ? "Filtre les postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité à retenir (ce qu’une acceptation retiendrait) qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. Dans la revue de l’affaire, omettre la section conserve le lot. Change la vue sans modifier les données."
-        : "Filtre le tableau des postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité à retenir (ce qu’une acceptation retiendrait) qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. À utiliser pour les écarts de métré de toute l’affaire ou d’un lot. Change la vue sans modifier les données.",
-      inputSchema: {
-        type: "object", additionalProperties: false,
-        properties: { section: { type: "string", description: "Nom du lot ou de la section, par exemple « plomberie ». Omettre pour toute l’affaire." } },
-      },
+      description: "Filtre les écarts de plus de 1 % entre DPGF et quantité à retenir. Dans la revue de l’affaire, seuls les postes à vérifier sont inclus. " +
+        (atelierMode ? "Sans argument conserve la vue et le lot. " : "Sans argument revient à toute l’affaire. ") +
+        "Pour tous les lots, portee affaire. Pour les plus grands écarts relatifs, tri ecart_pct. Renvoyer suivant seul dans curseur jusqu’à null. Autres compte le solde de la page, restants celui de la sélection. Change la vue sans écrire.",
+      inputSchema: z.toJSONSchema(filterInput),
       annotations: ANNOTATIONS,
       ...tool("filtrer_ecarts_metre", async (input, signal, from) => {
-        const parsed = SECTION_INPUT.safeParse(input);
+        const parsed = filterInput.safeParse(input);
         if (!parsed.success) return { erreur: "Indiquez un nom de section valide ou omettez la section." };
+        const { curseur, section: requested } = parsed.data;
+        const next = curseur ? cursor : undefined;
+        if (curseur && (!next || curseur !== next.key || next.query !== queryOf(from))) return stale;
         const workshop = atelierMode !== undefined && inAtelier(from.searchParams);
         const ready = workshop ? await waitForAtelier(from, signal) : undefined;
         if (workshop && !ready) return signal.aborted ? CANCELLED : ATELIER_REFUSAL;
-        const overview = ready?.view.data ?? await fetchItemTable(projectId, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true, signal });
-        if (signal.aborted || current().href !== from.href) return CANCELLED;
-        const titles = (overview.facets.sections ?? []).map(({ value }) => value);
-        const requested = parsed.data.section;
-        const normalized = requested === undefined ? null : normalizeSection(requested);
-        const candidates = normalized === null ? [] : titles.filter((title) => normalizeSection(title) === normalized);
-        const section = candidates.find((title) => title === requested) ?? (candidates.length === 1 ? candidates[0] : null);
-        if (requested !== undefined && section === null) return sectionRefusal(titles, candidates.length > 1);
-        if (overview.hasDpgfReference === false) return MISSING_REFERENCE;
-        if (overview.hasDpgfReference !== true) return { erreur: TAKEOFF_TOOL_TABLE_FAILURE };
+        const here = readItemTableAddress(from.searchParams, ITEM_TABLE_PARAM_PREFIX);
+        const portee = next?.portee ?? parsed.data.portee ?? (requested ? "lot" : workshop ? "vue" : "affaire");
+        const tri = next?.tri ?? parsed.data.tri ?? "liste";
+        const offset = next?.offset ?? 0;
+        const version = ready ? ready.view.data.gapVersion : tablePage(from)?.version;
+        if (next && version !== next.version) return stale;
+        let section: string | null = null;
+        if (next || portee === "vue") {
+          if ((here.filter.sections?.length ?? 0) > 1) return { erreur: "Précisez un seul lot ou choisissez toute l’affaire." };
+          section = here.filter.sections?.[0] ?? null;
+        }
+        if (!next) {
+          const overview = (ready && !(requested && here.scope.kind === "plan") ? ready.view.data : null) ?? await fetchItemTable(projectId, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true, signal });
+          if (signal.aborted || current().href !== from.href) return CANCELLED;
+          if (requested !== undefined) {
+            const titles = (overview.facets.sections ?? []).map(({ value }) => value);
+            const candidates = titles.filter(title => normalizeSection(title) === normalizeSection(requested));
+            section = candidates.find(title => title === requested) ?? (candidates.length === 1 ? candidates[0] : null);
+            if (section === null) return sectionRefusal(titles, candidates.length > 1);
+          }
+          if (overview.hasDpgfReference === false) return MISSING_REFERENCE;
+          if (overview.hasDpgfReference !== true) return { erreur: TAKEOFF_TOOL_TABLE_FAILURE };
+        }
 
         if (ready) {
           const { view, sdk } = ready;
-          const lot = requested === undefined ? undefined : section;
-          const query = sdk ? await sdk.filter(lot, signal) : view.filter(true, lot);
+          const page = { offset, byPercent: tri === "ecart_pct", reset: portee !== "vue" };
+          const query = sdk ? await sdk.filter(section, signal, page) : view.filter(true, section, page);
           if (!query) return ATELIER_REFUSAL;
           const shown = await store.wait(() => {
             const result = atelier();
-            if (result?.query === query && sameAtelierScope(view, result) && result.data.filter.gap === "review") return result;
+            if (result?.query === query && result.data.filter.gap === "review") return result;
           }, atelierWaitSignal(view, signal));
           if (signal.aborted) return CANCELLED;
-          issued.clear();
-          issuedFor = shown;
-          return shown ? reviewResult(section ?? shown.data.filter.sections?.[0] ?? null, {
-            total: shown.data.page.total, lines: shown.data.page.lines.map(line => ({ line })),
-          }, line => {
-            const reference = crypto.randomUUID();
-            issued.set(reference, line.itemId);
-            return reference;
-          }) : ATELIER_REFUSAL;
+          if (!shown) return ATELIER_REFUSAL;
+          if (!sameAtelierScope(view, shown)) {
+            cursor = undefined;
+            issuedFor = undefined;
+            targets.clear();
+            return stale;
+          }
+          const { data } = shown;
+          return answerPage(query, section, {
+            offset: data.page.offset, total: data.page.total, version: data.gapVersion,
+            lines: data.page.lines.map(line => ({ line })),
+          }, portee, tri, next, shown);
         }
 
-        // The requested lot (or whole affaire) is independent of previous plan, state and other filters.
         const tableQuery = queryOf(new URL(itemTableReturnHref(projectId, from.searchParams, null), from.origin));
         const query = withItemTableParams(tableQuery, itemTableAddressParams({
-          scope: { kind: "affaire" }, filter: { gap: "review", sections: section === null ? undefined : [section] },
-          offset: 0, focusItemId: null,
+          scope: portee === "vue" ? here.scope : { kind: "affaire" },
+          filter: portee === "vue" ? { ...here.filter, gap: "review" } : { gap: "review", sections: section === null ? undefined : [section] },
+          gapOrder: tri === "ecart_pct" ? "percent" : undefined, offset, focusItemId: null,
         }, ITEM_TABLE_PARAM_PREFIX)).toString();
-        router.replace(`${pathname}?${query}`, { scroll: false });
+        if (!showsQuery(query)) router.replace(`${pathname}?${query}`, { scroll: false });
         const shown = await store.wait(() => {
           const table = store.read().table;
           return table?.query === query && showsQuery(query) ? table : undefined;
@@ -216,36 +285,67 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         if (signal.aborted) return CANCELLED;
         if (!shown) return { erreur: "Le tableau des écarts ne s’est pas affiché à temps." };
         if ("error" in shown) return reviewError(shown.error);
-        return reviewResult(section, shown.page);
+        return answerPage(query, section, shown.page, portee, tri, next);
+      }),
+    },
+    {
+      description: "Liste les contributions à la mesure, les indices et les alternatives du poste du dernier filtre. Dans la revue de l’affaire comme dans le tableau, seul le rôle contribution explique la mesure brute. Un PDF affiché ne garantit aucun tracé. Passer suivant dans debut pour poursuivre.",
+      inputSchema: z.toJSONSchema(proofInput),
+      annotations: { ...ANNOTATIONS, readOnlyHint: true },
+      browserOnly: true,
+      ...tool("lister_preuves_poste", async (input, signal, from) => {
+        const parsed = proofInput.safeParse(input);
+        if (!parsed.success) return { erreur: "Indiquez le poste et, si nécessaire, la position de départ." };
+        const { poste, debut = 0 } = parsed.data;
+        if (atelierMode) {
+          const view = (await waitForAtelier(from, signal))?.view;
+          const line = view && hasReferences(view) && view.data.page.lines.find(row => row.itemId === issued.get(poste));
+          if (!view || !line) return stale;
+          const plans = await proofDetails(from, view.data.gapVersion, signal);
+          const shown = atelier();
+          if (!plans || !shown || !hasReferences(shown)) return stale;
+          return listProofs(poste, line, plans, debut, targets);
+        }
+        const page = tablePage(from);
+        const row = page?.lines.find(row => "line" in row && row.line.itemId === poste);
+        if (!page || page !== tableFor || !row || !("line" in row)) return stale;
+        const plans = await proofDetails(from, page.version, signal);
+        if (!plans || tablePage(from)?.version !== page.version) return stale;
+        return listProofs(poste, row.line, plans, debut, targets);
       }),
     },
     {
       description: atelierMode
         ? "Ouvre la preuve d’un poste de métré sur la feuille où il a été mesuré et renvoie ses quantités DPGF, mesurée sur plan et retenue, et l’écart de la quantité à retenir à la DPGF. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Dans la revue de l’affaire, ouvre la feuille dans l’Atelier. Change la vue sans modifier les données."
         : "Ouvre le détail d’un poste de métré sur la page du plan où il a été mesuré et renvoie ses quantités DPGF, mesurée sur plan et retenue, et l’écart de la quantité à retenir à la DPGF. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Change la vue sans modifier les données.",
-      inputSchema: {
-        type: "object", additionalProperties: false, required: ["poste"],
-        properties: { poste: { type: "string", description: "Identifiant du poste renvoyé par filtrer_ecarts_metre." } },
-      },
+      inputSchema: z.toJSONSchema(openInput),
       annotations: ANNOTATIONS,
       ...tool("ouvrir_preuve_ecart", async (input, signal, from) => {
-        const parsed = POSTE_INPUT.safeParse(input);
+        const parsed = openInput.safeParse(input);
         if (!parsed.success) return { erreur: "L’identifiant du poste est invalide." };
         const itemId = parsed.data.poste.toLowerCase();
+        const target = parsed.data.preuve ? targets.get(parsed.data.preuve) : undefined;
+        if (parsed.data.preuve && !target) return stale;
         if (atelierMode !== undefined && inAtelier(from.searchParams)) {
           const ready = await waitForAtelier(from, signal);
           if (!ready) return signal.aborted ? CANCELLED : ATELIER_REFUSAL;
           const { view, sdk } = ready;
-          const currentItem = view === issuedFor ? issued.get(itemId) : undefined;
+          const currentItem = hasReferences(view) ? issued.get(itemId) : undefined;
           const line = view.data.page.lines.find(row => row.itemId === currentItem);
-          if (!line) return { erreur: TAKEOFF_TOOL_NOT_FOUND };
+          if (!line) return stale;
           const proofs = atelierProofs(line);
-          const proof = proofs.find(view.currentProof) ?? proofs[0];
+          const proof = target ? proofs.find(p => p.itemId === target.itemId && p.answerId === target.answerId &&
+            p.answerRevision === target.answerRevision && p.page === target.page) : proofs.find(view.currentProof) ?? proofs[0];
+          if (target && !proof) return stale;
           const visit = proof && (sdk ? await sdk.open(proof, signal) : view.open(proof, true));
           if (!proof || !visit) return { erreur: "Aucune preuve ne peut être ouverte pour ce poste dans cette revue." };
           const shown = await waitForAtelierPlan(store, view, visit, proof, signal);
           if (signal.aborted) return CANCELLED;
           if (!shown) return ATELIER_REFUSAL;
+          const opened = atelier();
+          if (!opened || !sameAtelierScope(view, opened) || view.data.gapVersion !== opened.data.gapVersion) return stale;
+          // Follow only the tool's own verified transition. A manual change of view still invalidates the handles.
+          issuedFor = opened;
           return shown.unavailable
             ? { ...lineFacts(line), poste: itemId, plan: null, planIndisponible: shown.unavailable }
             : { ...lineFacts(line), poste: itemId, plan: { nom: shown.name ? cut(shown.name, 70) : null, page: proof.page, affiche: shown.painted } };
@@ -257,7 +357,12 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
           && readItemTableAddress(from.searchParams, ITEM_TABLE_PARAM_PREFIX).scope.kind === "affaire"
           && table.page.lines.some((row) => "line" in row && row.line.itemId === itemId);
         let href: string;
-        if (visible) {
+        if (target) {
+          const page = tablePage(from);
+          if (!page || tableFor !== page || target.itemId !== itemId) return stale;
+          href = takeoffItemDetailHref({ projectId, itemId, from: from.searchParams, planKey: target.planKey,
+            jobId: target.jobId, answerId: target.answerId, page: target.page });
+        } else if (visible) {
           href = takeoffItemDetailHref({ projectId, itemId, from: from.searchParams });
         } else {
           const item = await fetchItemLine(projectId, itemId, false, { signal }).catch((error: unknown) => {
@@ -290,6 +395,8 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         const { detail, plan } = shown;
         if ("error" in detail) return { erreur: detail.error };
         const line = detail.line;
+        if (target && (target.page !== detail.planIdentity.page || target.answerId !== detail.planIdentity.answerId ||
+          target.answerRevision !== detail.planIdentity.answerRevision)) return stale;
         const reference = line.reference?.dpgfReference;
         const facts = {
           ...lineFacts(line),
@@ -332,7 +439,9 @@ export default function TakeoffPageTools({ projectId, tenantId, userId, enabled,
   const tools = useMemo(() => [
     ...makeTools(projectId, router, store, mode, scoped, scope),
     // The review's and the item templates' tools (TI-741) are WebMCP's, never the atelier pilot's alone.
-    ...(enabled ? [...takeoffReviewWebMcpTools(review), ...itemTemplateReadWebMcpTools(tenantId, userId), itemTemplatePreviewWebMcpTool(templates)] : []),
+    ...(enabled ? withToolOutputs([
+      ...takeoffReviewWebMcpTools(review), ...itemTemplateReadWebMcpTools(tenantId, userId), itemTemplatePreviewWebMcpTool(templates),
+    ], reviewOutputs) : []),
   ], [projectId, tenantId, userId, router, store, review, templates, mode, enabled, scoped, scope]);
   const onPage = pathname === review.pathname && !params.has(EARLIER_ANALYSIS_PARAM);
   useWebMcpTools((enabled || sdkPilot) && onPage && (!mode || scope !== null), tools);

@@ -26,6 +26,10 @@ export function memberIsTyping() {
  * member types in a field either: a view that opens takes the keyboard, and a quote cell left that way saves what
  * it holds.
  */
+export function allowsViewAction(entry: { component: string; confirm?: string; offPage?: boolean }, action: string) {
+  return !entry.confirm && !entry.offPage && !memberIsTyping() && (VIEW_ACTIONS.get(entry.component)?.includes(action) ?? false);
+}
+
 export function allowsViewStep(step: UiAgentStep) {
-  return !step.confirm && !memberIsTyping() && (VIEW_ACTIONS.get(step.component)?.includes(step.action) ?? false);
+  return allowsViewAction(step, step.action);
 }

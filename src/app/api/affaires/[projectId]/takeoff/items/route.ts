@@ -30,6 +30,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
     const includeVerticalPart = query.get("verticalPart") === "1";
     return ok(await runInRouteRequestScope(() => readAffaireItemTable(projectId, readItemTableAddress(query),
       query.get("detail") === "1", query.get("sectionFacet") === "1", { includeDpgfReference,
+        ...(query.get("proofPlanRevisions") === "1" && { includeProofPlanRevisions: true }),
+        ...(query.get("gapVersion") === "1" && { includeGapVersion: true }),
         ...(includeProofPlanNames && { includeProofPlanNames }), ...(includeListOrigin && { includeListOrigin }),
         ...(includeDrawingPages && { includeDrawingPages }), ...(includeGapUnit && { includeGapUnit }), ...(includeVerticalPart && { includeVerticalPart }) })));
   } catch (error) {

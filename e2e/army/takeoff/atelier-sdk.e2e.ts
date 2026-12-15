@@ -6,13 +6,13 @@ import { takeoffToolResults } from "@/lib/takeoff/atelier-tool-results";
 import { ownEstimate, recordEvidence } from "../critical/fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest, type NativeUi } from "./native-ui";
-import { countOwnedReceipts, readOwnedLines, readOwnedVersions } from "./poste-send-support";
+import { countOwnedReceipts, readOwnedLines, readOwnedVersions, fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
 import { SDK_BOUNDARY, SDK_LOT, SDK_RESOLVED, SDK_UNRESOLVED, seedAtelierSdk } from "./atelier-sdk-fixture";
 
 const transport = "[data-atelier-pilot-transport]";
 type Tool = keyof typeof takeoffToolResults;
 
-// The runner's tools() exposes inputs only. Inspect the two outputs Chromium itself advertises, then
+// The runner's tools() exposes inputs only. Inspect the outputs Chromium itself advertises, then
 // validate real calls against those JSON schemas, including each refusal. Older browsers ignore outputSchema.
 async function nativeChecks(browser: NativeUi["browser"]) {
   const names = Object.keys(takeoffToolResults) as Tool[];
@@ -21,12 +21,12 @@ async function nativeChecks(browser: NativeUi["browser"]) {
     return names.every(name => tools.some(tool => tool.name === name && tool.description?.includes("Dans la revue de l’affaire")));
   }).toBe(true);
   const advertised = await browser.evaluate(async () => {
-    type Listed = { window?: Window; name: string; outputSchema?: Record<string, JsonValue> };
+    type Listed = { source?: Window; window?: Window; name: string; outputSchema?: Record<string, JsonValue> };
     const api = (document as Document & { modelContext: { getTools(): Promise<Listed[]> } }).modelContext;
-    const tools = (await api.getTools()).filter(tool => !tool.window || tool.window === window);
+    const tools = (await api.getTools()).filter(tool => (tool.source ?? tool.window) === window);
     return {
       major: Number(/(?:Headless)?Chrome\/(\d+)/.exec(navigator.userAgent)?.[1]),
-      outputs: Object.fromEntries(tools.filter(tool => ["filtrer_ecarts_metre", "ouvrir_preuve_ecart"].includes(tool.name))
+      outputs: Object.fromEntries(tools.filter(tool => ["filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart"].includes(tool.name))
         .map(tool => [tool.name, tool.outputSchema ?? null])),
     };
   });
@@ -42,6 +42,61 @@ async function nativeChecks(browser: NativeUi["browser"]) {
   };
   return { call, schemas: names.filter(name => advertised.outputs[name] !== null) };
 }
+async function checkReviewPages(browser: NativeUi["browser"]) {
+  const { call } = await nativeChecks(browser);
+  const filter = async (query: Record<string, string>) => {
+    const result = await call("filtrer_ecarts_metre", query);
+    if (!("lignes" in result)) throw new Error("La suite des écarts est indisponible.");
+    return result;
+  };
+  expect(await filter({ portee: "lot", section: "Plomberie" })).toMatchObject({ total: 57 });
+  const first = await filter({ portee: "affaire", tri: "ecart_pct" });
+  expect(first).toMatchObject({ total: 61, tri: "ecart_pct", section: null, portee: "affaire" });
+  expect(first.lignes[0]).toMatchObject({ libelle: "Gaine zone 61", ecart: 80, mesure: 180 });
+  expect(first.autres + first.lignes.length).toBe(50);
+  const seen = new Set<string>();
+  let page = first;
+  for (let n = 0; n < 61; n++) {
+    for (const row of page.lignes) seen.add(row.libelle);
+    expect(page.restants).toBe(61 - seen.size);
+    if (!page.suivant) break;
+    page = await filter({ curseur: page.suivant });
+  }
+  expect(seen.size).toBe(61);
+  expect(page.suivant).toBe(null);
+  expect(await call("filtrer_ecarts_metre", { curseur: first.suivant! })).toHaveProperty("erreur");
+  const { lignes } = await filter({ portee: "affaire" });
+  const poste = lignes[0].poste;
+  expect(lignes[0]).toMatchObject({ mesure: 105 });
+  const list = await call("lister_preuves_poste", { poste });
+  if (!("preuves" in list)) throw new Error("Preuves manquantes.");
+  expect(list.total).toBe(2);
+  for (const [name, number, value] of [["A-RDC-B.pdf", 2, 60], ["B-Etage-B.pdf", 7, 45]] as const) {
+    const target = list.preuves.find(proof => proof.page === number);
+    expect(target).toMatchObject({ plan: name, indice: "B", role: "contribution", quantite: value, traceVectoriel: false });
+    if (!target?.preuve) throw new Error("Aucune feuille à ouvrir.");
+    expect(await call("ouvrir_preuve_ecart", { poste, preuve: target.preuve })).toMatchObject({
+      poste, mesure: 105, plan: { nom: name, page: number, affiche: true },
+    });
+  }
+  return { total: seen.size, maximum: first.lignes[0].ecart, pages: list.preuves.map(p => p.page) };
+}
+
+async function checkQuoteNavigation(browser: NativeUi["browser"], versionId: string, lineId: string) {
+  await expect.poll(async () => (await browser.webmcp.tools()).map(tool => tool.name)).toEqual(
+    expect.arrayContaining(["snapshot", "query", "act", "ouvrir_metre_ligne", "filtrer_lignes_devis"]));
+  const matches = await browser.webmcp.callTool("filtrer_lignes_devis", { texte: SDK_RESOLVED });
+  expect(matches).toMatchObject({ lignes: [{ ligne: lineId }] });
+  const menu = z.array(z.object({ ref: z.string(), label: z.string().optional(), actions: z.array(z.string()) }))
+    .parse(await browser.webmcp.callTool("query", { kind: "menu" })).find(entry => entry.label?.includes(SDK_RESOLVED));
+  expect(menu?.actions).toEqual(["setOpen"]);
+  if (!menu) throw new Error("Menu de ligne indisponible.");
+  const denied = await browser.webmcp.callTool("act", { steps: [{ ref: menu.ref, action: "press", args: ["Ouvrir le métré de cette ligne"] }] });
+  expect(denied).toMatchObject({ ok: false });
+  expect(await browser.url()).toContain("/estimates/" + versionId + "/edit");
+  expect(await browser.webmcp.callTool("ouvrir_metre_ligne", { ligne: lineId })).toMatchObject({ ligne: lineId });
+}
+
 type RecipeResponse = null | { ref?: string; ok?: boolean; proofs?: Array<{ ref: string; label: string; plan: string; page: number }> };
 
 describe("Atelier TI-772", () => {
@@ -77,8 +132,15 @@ describe("Atelier TI-772", () => {
       await accepted.press("Enter");
       await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
       const table = await nativeChecks(browser);
-      expect(await table.call("filtrer_ecarts_metre", {})).toMatchObject({
-        total: 1, lignes: [{ libelle: SDK_UNRESOLVED }],
+      const filtered = await table.call("filtrer_ecarts_metre", {});
+      expect(filtered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
+      if (!("lignes" in filtered)) throw new Error("Le tableau ne présente pas de poste.");
+      const item = filtered.lignes[0].poste;
+      const readings = await table.call("lister_preuves_poste", { poste: item });
+      const selected = "preuves" in readings && readings.preuves.find(p => p.page === 2);
+      if (!selected || !selected.preuve) throw new Error("La preuve du tableau est introuvable.");
+      expect(await table.call("ouvrir_preuve_ecart", { poste: item, preuve: selected.preuve })).toMatchObject({
+        poste: item, mesure: 105, plan: { nom: fixture.plans[0].name, page: 2, affiche: true },
       });
     }
 
@@ -164,6 +226,30 @@ describe("Atelier TI-772", () => {
     expect([await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)]).toEqual(initial);
     if (useWebMcp) {
       if (!poste) throw new Error("La première affaire n’a pas émis de référence native.");
+      await app.open(`/dashboard/estimates/${fixture.quote.version}/edit`);
+      await checkQuoteNavigation(browser, fixture.quote.version, fixture.quote.line);
+      await expect(screen.getByRole("heading", SDK_RESOLVED, { exact: true })).toBeVisible();
+      await expect(screen.getByRole("img", `${fixture.plans[0].name}, page 2`, { exact: true })).toBeVisible();
+      expect([await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)]).toEqual(initial);
+
+      const labels = Array.from({ length: 61 }, (_, i) => (i < 57 ? "Conduite zone " : "Gaine zone ") + (i + 1));
+      const multi = await seedItemSendAffaire(owner, {
+        name: army.runPrefix + "-deux-lots", unit: "m", labels, dpgfLabels: labels,
+        referenceQuantities: Object.fromEntries(labels.map(label => [label, 100])),
+        sectionPaths: Object.fromEntries(labels.map((label, i) => [label, [i < 57 ? "Plomberie" : "Ventilation"]])),
+        plans: [
+          { name: "A-RDC-B.pdf", revision: "B", pdf: await fictionalSendPlanPdf("RDC"),
+            measures: Object.fromEntries(labels.map((label, i) => [label, { page: 2, quantity: i === 60 ? 135 : 60 }])) },
+          { name: "B-Etage-B.pdf", revision: "B", pdf: await fictionalSendPlanPdf("Étage"),
+            measures: Object.fromEntries(labels.map(label => [label, { page: 7, quantity: 45 }])) },
+        ],
+      });
+      (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: multi.planSetId, projectId: multi.projectId });
+      await app.open(`/dashboard/affaires/${multi.projectId}/takeoff?revue=affaire`);
+      const checked = await checkReviewPages(browser);
+      await expect(screen.getByRole("img", "B-Etage-B.pdf, page 7", { exact: true })).toBeVisible();
+      await recordEvidence(army, "ATELIER-PAGES", { ...checked, screenshot: await app.screenshot("atelier-preuves-etage") });
+
       // Re-enter the same review. Even with the very same owner and rows, an old reference cannot open the plan.
       await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff`);
       await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();

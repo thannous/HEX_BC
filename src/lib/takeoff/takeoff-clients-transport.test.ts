@@ -61,7 +61,15 @@ const cases: Case[] = [
   {
     name: "fetchItemTable with gap and sections",
     run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams("posteGap=review&posteSection=A&posteSection=B"), "poste")),
-    path: `${ITEMS}?section=A&section=B&gap=review&sectionFacet=1&listOrigin=1&gapUnit=1&verticalPart=1&drawingPages=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?section=A&section=B&gap=review&sectionFacet=1&listOrigin=1&gapUnit=1&verticalPart=1&drawingPages=1&gapVersion=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+  },
+  {
+    name: "fetchItemTable with a ranked gap page and proof details",
+    run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams("posteGap=review&posteGapOrder=percent&posteOffset=50"), "poste"),
+      false, { includeDpgfReference: true, includeProofPlanNames: true, includeProofPlanRevisions: true }),
+    path: `${ITEMS}?gap=review&gapOrder=percent&offset=50&sectionFacet=1&listOrigin=1&gapUnit=1&verticalPart=1&drawingPages=1` +
+      "&gapVersion=1&includeDpgfReference=1&proofPlanRevisions=1&proofPlanNames=1",
+    init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchItemTable without parameters", run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams(""))),

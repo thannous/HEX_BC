@@ -8334,6 +8334,33 @@
             }
           },
           {
+            "name": "proofPlanRevisions",
+            "in": "query",
+            "description": "Avec gap=review et gapVersion=1, joindre les indices connus des plans des réponses affichées, issus de la préparation confirmée. Les indices inconnus sont omis.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsProofPlanRevisionsParameter"
+            }
+          },
+          {
+            "name": "gapVersion",
+            "in": "query",
+            "description": "Sous le filtre gap, joindre une empreinte des postes comparés et de leurs quantités avant pagination. Si elle change, reprendre à la première page.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsGapVersionParameter"
+            }
+          },
+          {
+            "name": "gapOrder",
+            "in": "query",
+            "description": "Sous le filtre gap, trier toute la sélection par écart en pourcentage décroissant en valeur absolue, avant pagination. Les écarts sans pourcentage viennent en dernier.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsGapOrderParameter"
+            }
+          },
+          {
             "name": "proofPlanNames",
             "in": "query",
             "description": "Joindre les noms des plans des réponses affichées pour les choix de l’Atelier.",
@@ -60925,6 +60952,18 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemsProofPlanRevisionsParameter": {
+        "type": "string",
+        "const": "1"
+      },
+      "GetAffaireTakeoffItemsGapVersionParameter": {
+        "type": "string",
+        "const": "1"
+      },
+      "GetAffaireTakeoffItemsGapOrderParameter": {
+        "type": "string",
+        "const": "percent"
+      },
       "GetAffaireTakeoffItemsProofPlanNamesParameter": {
         "type": "string",
         "const": "1"
@@ -63252,6 +63291,19 @@
                       "type": "string"
                     },
                     "description": "Noms des membres auteurs des décisions et des saisies affichées."
+                  },
+                  "gapVersion": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "proofPlanRevisions": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
                   },
                   "proofPlanNames": {
                     "description": "Nom du plan de la réponse, indexé par identifiant de réponse.",

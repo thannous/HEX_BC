@@ -18,7 +18,8 @@ export type TakeoffToolTemplateRequest = { target: ItemTemplatePreviewTarget; si
 export const UNKNOWN_ITEM_STATE = "État inconnu";
 export const READING_ITEM_STATE = "Relecture en cours…";
 
-export type TakeoffToolPlanIdentity = { itemId: string; planRequest: string; page: number; documentKey: string | null };
+export type TakeoffToolPlanIdentity = { itemId: string; planRequest: string; page: number; documentKey: string | null;
+  answerId?: string; answerRevision?: string };
 export type TakeoffToolRow = { line: ItemTableResponseLine } | { itemId: string; label: string; etat: string };
 export type TakeoffToolDecision = { shown: true } | { shown: false; pending: boolean; message: string };
 
@@ -68,10 +69,10 @@ export type TakeoffToolViews = {
   atelierPlan: { name: string | null; query: string; visitId: number; answerRevision: string; painted: boolean; unavailable: string | null };
   atelierSdk: {
     navigation: AtelierReviewNavigation;
-    filter: (section: string | null | undefined, signal: AbortSignal) => Promise<string | null>;
+    filter: (section: string | null | undefined, signal: AbortSignal, page?: Parameters<AtelierReviewNavigation["filter"]>[2]) => Promise<string | null>;
     open: (proof: AtelierProof, signal: AbortSignal) => Promise<AtelierPlanVisit | null>;
   };
-  table: { query: string } & ({ page: { total: number; lines: TakeoffToolRow[] } } | { error: unknown });
+  table: { query: string } & ({ page: { total: number; offset?: number; version?: string; lines: TakeoffToolRow[] } } | { error: unknown });
   detail: { query: string } & ({
     line: ItemTableResponseLine; planName: string | null; planIdentity: TakeoffToolPlanIdentity; decision: TakeoffToolDecision;
     queue: TakeoffToolQueue | null;

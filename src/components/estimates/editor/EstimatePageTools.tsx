@@ -454,10 +454,15 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
           changement: change.changeType.slice(0, 30), type: change.entityType.slice(0, 20),
         }))), { version_precedente: payload.data.previousVersionId, libelle_version: payload.data.previousVersionLabel.slice(0, 100), ecart_ht: money(payload.data.changelog.summary.deltaHtCents), ecart_ttc: money(payload.data.changelog.summary.deltaTtcCents) });
       }),
-    lineTool("ouvrir_metre_ligne", "Ouvrir le plan du poste rapproché de cette ligne DPGF.", false, async ({ id: ligne }, signal, stillSelected) => {
-      if (editorHasPendingChanges(read().meta)) return awaitingSave;
+    lineTool("ouvrir_metre_ligne", "Naviguer vers le métré de cette ligne DPGF en lecture seule. Utiliser son identifiant ligne rendu par filtrer_lignes_devis.", false, async ({ id: ligne }, signal, stillSelected) => {
+      const token = read().meta.getVersionToken();
+      const pending = () => editorHasPendingChanges(read().meta) || read().meta.toolbarProps.autoSaveStatus === "error";
+      if (pending() || active.current) return awaitingSave;
       const result = await untilAbort(readEstimateLineTakeoffPlan(versionId, ligne), signal);
-      if (editorHasPendingChanges(read().meta)) return awaitingSave;
+      if (pending() || active.current) return awaitingSave;
+      if (read().versionId !== versionId || token !== read().meta.getVersionToken() || !lines().some(row => row.id === ligne)) {
+        return { erreur: "Le devis a changé. Relisez la ligne avant d’ouvrir son métré." };
+      }
       if (!result.ok) return { erreur: result.error.slice(0, 200) };
       if (!stillSelected() || signal.aborted || editing() || location.pathname !== `/dashboard/estimates/${versionId}/edit`) return { erreur: "Navigation interrompue." };
       navigate(result.href);

@@ -11,7 +11,14 @@ import { registerDesktopReadTools } from "@/lib/webmcp/desktop-tools";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
+import { withToolOutputs } from "@/lib/takeoff/review-tool-results";
+import { countOutputs, countReview, type CountReview } from "./count-review-tools";
+
+const reviewInput = z.strictObject({
+  debut: z.int().nonnegative().optional(), reponse: z.uuid().optional(), revision: z.int().nonnegative().optional(),
+});
 export type VisibleCountSheet = {
+  review?: CountReview | null;
   projectId: string;
   itemId: string;
   answerId: string;
@@ -76,10 +83,10 @@ export function useCountSymbolTools(available: boolean, sheet: VisibleCountSheet
     });
   }, [registerCountSymbolPage, activeKey]);
 
-  const [tools] = useState<readonly WebMcpTool[]>(() => [
+  const [tools] = useState<readonly WebMcpTool[]>(() => withToolOutputs([
     {
       name: countSymbolSheetReadTool.name,
-      description: countSymbolSheetReadTool.description,
+      description: countSymbolSheetReadTool.description + " Pour les résultats, utilisez lire_bilan_comptage.",
       inputSchema: z.toJSONSchema(countSymbolSheetReadTool.input),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
@@ -107,7 +114,27 @@ export function useCountSymbolTools(available: boolean, sheet: VisibleCountSheet
           etat: "exemple_a_verifier", message: NEXT_STEP };
       },
     },
-  ]);
+    {
+      name: "lire_bilan_comptage",
+      browserOnly: true,
+      description: "Lit les détections, repères à vérifier, retenus et retirés par page du plan ouvert, et la quantité vérifiée de la recherche. Null signifie inconnu. Pour poursuivre, passer suivant dans debut avec reponse et revision. Ne valide rien.",
+      inputSchema: z.toJSONSchema(reviewInput),
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      async execute(input, { signal }) {
+        const args = reviewInput.safeParse(input ?? {});
+        if (!args.success) return { erreur: "Indiquez une position de départ entière et positive ou nulle." };
+        const shown = visibleSheet(current, signal);
+        if (!shown) return missing;
+        if (!shown.review) return { erreur: "Le comptage est en attente de relecture. Terminez les corrections ou attendez le chargement." };
+        if ((args.data.debut && (!args.data.reponse || args.data.revision === undefined)) ||
+          (args.data.reponse && args.data.reponse !== shown.answerId) ||
+          (args.data.revision !== undefined && args.data.revision !== shown.review.summary.revision)) return missing;
+        const review = countReview(shown.review, shown.answerId, args.data.debut ?? 0);
+        if ("erreur" in review) return review;
+        return { poste: shown.itemId, reponse: shown.answerId, page: shown.page, plan: shown.planName?.slice(0, 120) ?? null, ...review };
+      },
+    },
+  ], countOutputs));
 
   useWebMcpTools(available && webMcpAllowed, tools);
   useEffect(() => {
