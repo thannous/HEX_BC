@@ -451,8 +451,12 @@ describe("Dossier de consultation", () => {
     const open = vi.spyOn(client, "openDce").mockResolvedValue(dossier);
     try {
       const props = { integrated: true, emptyStep: <p>Premier import</p>, view: "dossier" as const, navigate: vi.fn(), onReload: vi.fn() };
-      const view = render(<DceWorkspace key="empty" projectId="empty" {...props} />);
-      expect(await screen.findByText("Premier import")).toBeVisible();
+      const view = render(<DceWorkspace key="empty" projectId="empty" deferPreview {...props} />);
+      const initial = screen.getByText("Premier import");
+      expect(listing).not.toHaveBeenCalled();
+      view.rerender(<DceWorkspace key="empty" projectId="empty" {...props} />);
+      expect(listing).toHaveBeenCalledOnce();
+      expect(screen.getByText("Premier import")).toBe(initial);
       view.rerender(<DceWorkspace key="many" projectId="many" {...props} />);
       await userEvent.click(await screen.findByRole("button", { name: "Gérer les dépôts" }));
       expect(screen.queryByText("Premier import")).toBeNull();

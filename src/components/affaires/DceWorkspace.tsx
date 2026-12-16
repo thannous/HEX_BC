@@ -20,12 +20,19 @@ export type DceNavigation = {
   navigate: (view: "overview" | "dossier") => void;
 };
 export type DceInput = { open: () => void; drop: (data: DataTransfer) => void };
-type Props = DceNavigation & { inputRef?: Ref<DceInput>; integrated?: boolean; emptyStep?: ReactNode; projectId: string; onReload: () => Promise<unknown> };
+type Props = DceNavigation & {
+  inputRef?: Ref<DceInput>;
+  integrated?: boolean;
+  emptyStep?: ReactNode;
+  deferPreview?: boolean;
+  projectId: string;
+  onReload: () => Promise<unknown>;
+};
 type Progress = { label: string; value: number; total: number };
 
-export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, integrated, emptyStep }: Props) {
+export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview }: Props) {
   const [expanded, setExpanded] = useState(false);
-  const [ids, setIds] = useState<string[] | null>(null);
+  const [ids, setIds] = useState<string[]>([]);
   const sources = useAffairePieceSources(projectId);
   const [current, setCurrent] = useState<Dossier | null>(null);
   const [error, setError] = useState("");
@@ -74,11 +81,12 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
     setExpanded(true);
     void run(async () => {
       const id = await transfer(projectId, await sources, report);
-      setIds((prev) => [id, ...(prev ?? []).filter((key) => key !== id)]);
+      setIds((prev) => [id, ...prev.filter((key) => key !== id)]);
       await open(id);
     });
   }
   useEffect(() => {
+    if (deferPreview) return;
     const controller = new AbortController();
     preview.current = controller;
     const { signal } = controller;
@@ -97,7 +105,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
           setError("Dépôt indisponible. Ouvrez le panneau pour réessayer ou reprendre le transfert.");
       });
     return () => preview.current?.abort();
-  }, [projectId]);
+  }, [projectId, deferPreview]);
 
   function togglePanel() {
     setExpanded(!expanded);
@@ -152,11 +160,12 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
     },
     drop: acceptDrop,
   }));
+  // Keep the streamed first step through hydration. Only the inventory read waits for the URL.
+  if (deferPreview) return emptyStep;
   // Originals can already be in triage while the working dossier is still empty.
-  const supplement = integrated && view === "dossier" && Boolean(current || ids?.length);
-  const initial = !supplement && !progress && (ids !== null || error) ? emptyStep : null;
+  const supplement = integrated && view === "dossier" && Boolean(current || ids.length);
+  const initial = !supplement && !progress ? emptyStep : null;
   if (integrated && !current && !supplement && !expanded && !error && !progress && !notice) {
-    if (emptyStep && ids === null) return <p role="status" className="text-sm text-muted-foreground">Chargement du dossier…</p>;
     return initial;
   }
   const panel = (
@@ -254,7 +263,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
               <FileArchive aria-hidden="true" />
               Choisir un ZIP
             </Button>
-            {ids?.map((id) => (
+            {ids.map((id) => (
               <Button
                 type="button"
                 variant="outline"

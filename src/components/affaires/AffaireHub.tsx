@@ -1325,10 +1325,10 @@ export function AffaireHub({
       <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
       <AffaireWorkbench>
-        {addressRead && canUseDeposits && !showImportFlow &&
+        {canUseDeposits && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
-            view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} />}
+            view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}
         {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {!showImportFlow && activeSection === "submission" && <AffaireSubmissionSummary projectId={summary.project.id}
           pendingChecks={!journey.canShowOutput ? journey.draftChecks : undefined}
