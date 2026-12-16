@@ -1,7 +1,7 @@
 "use client";
 
-import { useImperativeHandle, type Ref, useEffect, useRef, useState } from "react";
-import { FolderOpen, FolderUp, FileArchive } from "lucide-react";
+import { useImperativeHandle, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { FolderOpen, FolderUp, FileArchive, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   applyDce,
@@ -13,18 +13,27 @@ import {
 } from "@/lib/affaires/dce-client";
 import { dropped, fromFile, zipSources, type Source } from "@/lib/affaires/dce-input";
 import { DceSelection } from "./DceSelection";
+import { useAffairePieceSources } from "./useAffairePieceSources";
 
 export type DceNavigation = {
   view: "overview" | "dossier";
   navigate: (view: "overview" | "dossier") => void;
 };
 export type DceInput = { open: () => void; drop: (data: DataTransfer) => void };
-type Props = DceNavigation & { inputRef?: Ref<DceInput>; integrated?: boolean; projectId: string; onReload: () => Promise<unknown> };
+type Props = DceNavigation & {
+  inputRef?: Ref<DceInput>;
+  integrated?: boolean;
+  emptyStep?: ReactNode;
+  deferPreview?: boolean;
+  projectId: string;
+  onReload: () => Promise<unknown>;
+};
 type Progress = { label: string; value: number; total: number };
 
-export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, integrated }: Props) {
+export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
+  const sources = useAffairePieceSources(projectId);
   const [current, setCurrent] = useState<Dossier | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -77,6 +86,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
     });
   }
   useEffect(() => {
+    if (deferPreview) return;
     const controller = new AbortController();
     preview.current = controller;
     const { signal } = controller;
@@ -95,7 +105,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
           setError("Dépôt indisponible. Ouvrez le panneau pour réessayer ou reprendre le transfert.");
       });
     return () => preview.current?.abort();
-  }, [projectId]);
+  }, [projectId, deferPreview]);
 
   function togglePanel() {
     setExpanded(!expanded);
@@ -150,8 +160,15 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
     },
     drop: acceptDrop,
   }));
-  if (integrated && !current && !expanded && !error && !progress && !notice) return null;
-  return (
+  // Keep the streamed first step through hydration. Only the inventory read waits for the URL.
+  if (deferPreview) return emptyStep;
+  // Originals can already be in triage while the working dossier is still empty.
+  const supplement = integrated && view === "dossier" && Boolean(current || ids.length);
+  const initial = !supplement && !progress ? emptyStep : null;
+  if (integrated && !current && !supplement && !expanded && !error && !progress && !notice) {
+    return initial;
+  }
+  const panel = (
     <section
       id="dce-workspace"
       aria-label="Dossier complet"
@@ -182,13 +199,23 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
         />
       )}
       {(!current || view === "dossier") && (
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2" {...(supplement && !progress ? sources.dropTarget : {})}>
+          {supplement && <>
+            <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={!!progress} onClick={sources.openFilePicker}>
+              <Plus aria-hidden="true" />Ajouter des pièces complémentaires
+            </Button>
+            <Button type="button" variant="outline" disabled={!!progress} onClick={sources.openDrive}>
+              Choisir dans Drive
+            </Button>
+          </>}
           <Button type="button" variant="outline" aria-expanded={expanded} onClick={togglePanel}>
             <FolderOpen aria-hidden="true" />
-            {current ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP · 2 Gio"}
+            {current || supplement ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP · 2 Gio"}
           </Button>
           <span className="text-xs text-muted-foreground">
-            Glissez ici un dossier ou un ZIP pour identifier les lots.
+            {supplement
+              ? sources.dragActive ? "Relâchez pour importer les pièces" : "Glissez ici des fichiers, un dossier ou un ZIP."
+              : "Glissez ici un dossier ou un ZIP pour identifier les lots."}
           </span>
         </div>
       )}
@@ -283,4 +310,5 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
       )}
     </section>
   );
+  return <>{panel}{initial}</>;
 }

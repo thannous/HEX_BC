@@ -1190,6 +1190,12 @@ export function AffaireHub({
   const intakeAnalysis = !showImportFlow && !documents.open && intakeWorkspace && activeSection === "dossier"
     ? <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />
     : null;
+  const canUseDeposits = summary.project.canManageDeposits !== false && !isReadOnlyReview && intakeWorkspace?.canManageDocuments;
+  const emptyStep = isFreshStartState ? (
+    <div hidden={activeSection !== "dossier"}>
+      <AffaireEmptyDossierStep projectId={summary.project.id} manualEstimateHref={affaireManualEstimateHref(summary.project.id, summary.currentVersion ?? null)} />
+    </div>
+  ) : null;
   const openDocument = (documentId: string) => {
     const url = new URL(window.location.href);
     url.searchParams.set("intakeDocument", documentId);
@@ -1318,13 +1324,13 @@ export function AffaireHub({
       )}
 
       <IntakeUploadFeedback feedback={uploadFeedback} />
-      <FolderInput.Provider value={summary.project.canManageDeposits !== false && isFreshStartState && !isReadOnlyReview && intakeWorkspace?.canManageDocuments
+      <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
       <AffaireWorkbench>
-        {addressRead && summary.project.canManageDeposits !== false && !isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
+        {canUseDeposits && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
-            view={activeSection} navigate={selectGuardedSection} />}
+            view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}
         {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {!showImportFlow && activeSection === "submission" && <AffaireSubmissionSummary projectId={summary.project.id}
           pendingChecks={!journey.canShowOutput ? journey.draftChecks : undefined}
@@ -1410,10 +1416,7 @@ export function AffaireHub({
             </div>
           ) : null}
           <div hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
-          {/* Without any piece, the dossier is the affaire's first step in full; the overview keeps its board, that step in small. */}
-          {isFreshStartState ? <div hidden={activeSection !== "dossier"}>
-            <AffaireEmptyDossierStep projectId={summary.project.id} manualEstimateHref={affaireManualEstimateHref(summary.project.id, summary.currentVersion ?? null)} />
-          </div> : null}
+          {!canUseDeposits && emptyStep}
           {journeyRequested ? <div hidden={isFreshStartState && activeSection !== "overview"}>
             <AffaireOverview {...journeyProps} section={!isFreshStartState && activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
               readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} canAddPieces={intakeWorkspace?.canManageDocuments === true} freshStart={isFreshStartState} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={() => dossier.reload({ itemDecisions: true })}

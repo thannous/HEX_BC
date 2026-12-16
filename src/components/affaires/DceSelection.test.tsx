@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
@@ -412,6 +412,60 @@ describe("Dossier de consultation", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("searchbox")).toHaveValue("plan");
     expect(props.submit).not.toHaveBeenCalled();
+  });
+
+  it("offers a compact supplement during triage and routes loose files separately from deposits", async () => {
+    const user = userEvent.setup();
+    const listing = vi.spyOn(client, "previewDce").mockResolvedValue({ ids: [dossier.id] });
+    const open = vi.spyOn(client, "openDce").mockResolvedValue(dossier);
+    const upload = vi.fn(), drive = vi.fn();
+    document.addEventListener("cockpit-open-surface", upload);
+    document.addEventListener("affaire-open-google-drive-import", drive);
+    try {
+      render(<DceWorkspace integrated emptyStep={<p>Premier import</p>} projectId="demo" view="dossier" navigate={vi.fn()} onReload={vi.fn()} />);
+      await screen.findByRole("button", { name: "Valider les lots" });
+      expect(screen.queryByText("Premier import")).toBeNull();
+      const add = button("Ajouter des pièces complémentaires");
+      await user.click(add);
+      expect(upload).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.objectContaining({ projectId: "demo", triggerFilePicker: true }) }));
+      const file = new File(["Exemple"], "Note.txt");
+      fireEvent.drop(add, { dataTransfer: { files: [file] } });
+      expect(upload).toHaveBeenLastCalledWith(expect.objectContaining({ detail: expect.objectContaining({ files: [file] }) }));
+      await user.click(button("Choisir dans Drive"));
+      expect(drive).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.objectContaining({ projectId: "demo" }) }));
+      await user.click(button("Gérer les dépôts"));
+      expect(button("Choisir un ZIP")).toBeVisible();
+      expect(button("Choisir un dossier")).toBeVisible();
+      expect(client.saveDceDraft).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("cockpit-open-surface", upload);
+      document.removeEventListener("affaire-open-google-drive-import", drive);
+      listing.mockRestore();
+      open.mockRestore();
+    }
+  });
+
+  it("keeps onboarding only for an empty inventory and never guesses which deposit to open", async () => {
+    const listing = vi.spyOn(client, "previewDce").mockResolvedValueOnce({ ids: [] })
+      .mockResolvedValue({ ids: [dossier.id, "b".repeat(64)] });
+    const open = vi.spyOn(client, "openDce").mockResolvedValue(dossier);
+    try {
+      const props = { integrated: true, emptyStep: <p>Premier import</p>, view: "dossier" as const, navigate: vi.fn(), onReload: vi.fn() };
+      const view = render(<DceWorkspace key="empty" projectId="empty" deferPreview {...props} />);
+      const initial = screen.getByText("Premier import");
+      expect(listing).not.toHaveBeenCalled();
+      view.rerender(<DceWorkspace key="empty" projectId="empty" {...props} />);
+      expect(listing).toHaveBeenCalledOnce();
+      expect(screen.getByText("Premier import")).toBe(initial);
+      view.rerender(<DceWorkspace key="many" projectId="many" {...props} />);
+      await userEvent.click(await screen.findByRole("button", { name: "Gérer les dépôts" }));
+      expect(screen.queryByText("Premier import")).toBeNull();
+      expect(screen.getAllByRole("button", { name: /Ouvrir le dépôt/ })).toHaveLength(2);
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      listing.mockRestore();
+      open.mockRestore();
+    }
   });
 
   it("restores the latest triage after a conflict on the only deposit without running extraction", async () => {
