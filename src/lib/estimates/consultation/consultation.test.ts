@@ -178,6 +178,7 @@ it("distingue tube extérieur, calibre et compatibilité, avec un repère commun
   const mail = await draftFile(doc).text();
   expect(mail).toContain("X-Unsent: 1");
   expect(mail).not.toMatch(/^To:|^Cc:|^Bcc:/mi);
+  await expect(workbook({ ...doc, token: undefined })).rejects.toThrow("nouvelle version");
   const blob = await workbook(doc);
   const book = XLSX.read(await blob.arrayBuffer());
   const sheet = XLSX.utils.sheet_to_json(book.Sheets.Articles, { header: 1 });

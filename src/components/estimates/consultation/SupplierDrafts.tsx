@@ -148,7 +148,8 @@ export function SupplierDrafts({ offers, batch, currency, editable, update, read
             setCopied("Brouillon copié."); }
           catch { setCopied("Copie indisponible. Sélectionnez le texte de l’aperçu."); }
         }}>Copier le brouillon</Button>
-        <Button type="button" variant="outline" disabled={!message || !editable || recipient.deadline < today}
+        {doc && !doc.token && <p role="status">Pour exporter cet ancien brouillon en Excel, ouvrez Besoins, revoyez la sélection et confirmez une nouvelle version.</p>}
+        <Button type="button" variant="outline" disabled={!doc?.token || !message || !editable || recipient.deadline < today}
           onClick={() => void excel()}>Exporter Excel</Button>
         <Button type="button" variant="outline" disabled={!doc || !editable || recipient.deadline < today}
           onClick={async () => { if (doc && await ready()) downloadBlob(draftFile(doc), "consultation.eml"); }}>Brouillon .eml</Button>

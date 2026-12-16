@@ -3,6 +3,7 @@ import { offerCents, type sellerDocument } from "@/lib/estimates/consultation/dr
 const headers = ["Repère", "Famille", "Quantité", "Unité", "Caractéristiques", "Référence", "Prix unitaire HT", "Délai"];
 
 export async function workbook(doc: NonNullable<ReturnType<typeof sellerDocument>>) {
+  if (!doc.token) throw new Error("Créez une nouvelle version avant l’export Excel.");
   const xlsx = await import("xlsx");
   const book = xlsx.utils.book_new();
   const sheet = xlsx.utils.aoa_to_sheet([
@@ -12,7 +13,7 @@ export async function workbook(doc: NonNullable<ReturnType<typeof sellerDocument
   sheet["!cols"] = [12, 24, 12, 10, 55, 22, 18, 24].map(wch => ({ wch }));
   xlsx.utils.book_append_sheet(book, sheet, "Articles");
   xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([
-    ["Demande", doc.token ?? ""], ["Devise", doc.currency],
+    ["Demande", doc.token], ["Devise", doc.currency],
   ]), "Consultation");
   const bytes = xlsx.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
   return new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
