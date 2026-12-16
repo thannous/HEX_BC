@@ -33,15 +33,15 @@ function mainCheckout(cwd: string) {
     if (!entry(link)?.isFile()) return;
     const target = /^gitdir: (.+)$/.exec(readFileSync(link, "utf8").trimEnd())?.[1];
     if (!target) return;
-    const admin = path.resolve(cwd, target);
+    const admin = path.resolve(/* turbopackIgnore: true */ cwd, target);
     const main = path.dirname(path.dirname(path.dirname(admin)));
     if (process.env.MERGEONE_LOCAL_AI_STACK !== JSON.stringify([process.env.NEXT_PUBLIC_SUPABASE_URL, cwd, main]) ||
-      path.dirname(admin) !== path.join(main, ".git", "worktrees") || realpathSync(admin) !== admin) return;
+      path.dirname(admin) !== path.join(/* turbopackIgnore: true */ main, ".git", "worktrees") || realpathSync(admin) !== admin) return;
     const back = path.join(admin, "gitdir");
     const common = path.join(admin, "commondir");
     if (!entry(back)?.isFile() || !entry(common)?.isFile() ||
-      path.resolve(admin, readFileSync(back, "utf8").trimEnd()) !== link ||
-      path.resolve(admin, readFileSync(common, "utf8").trimEnd()) !== path.join(main, ".git")) return;
+      path.resolve(/* turbopackIgnore: true */ admin, readFileSync(back, "utf8").trimEnd()) !== link ||
+      path.resolve(/* turbopackIgnore: true */ admin, readFileSync(common, "utf8").trimEnd()) !== path.join(/* turbopackIgnore: true */ main, ".git")) return;
     return main;
   } catch {
     return;
@@ -50,8 +50,8 @@ function mainCheckout(cwd: string) {
 
 function safeRoot(checkout: string) {
   const root = path.join(/* turbopackIgnore: true */ checkout, ".private");
-  const key = path.join(root, "ai-access");
-  const plan = path.join(root, "chatgpt-local");
+  const key = path.join(/* turbopackIgnore: true */ root, "ai-access");
+  const plan = path.join(/* turbopackIgnore: true */ root, "chatgpt-local");
   for (const dir of [root, key, plan]) {
     const stat = entry(dir);
     if (stat && !stat.isDirectory()) throw new Error("Dossier local des profils IA non sécurisé.");
