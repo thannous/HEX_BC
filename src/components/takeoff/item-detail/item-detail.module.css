@@ -93,6 +93,13 @@
   pointer-events: none;
 }
 
+/* After the words fold, keep Actions and every icon in reach in portrait, including with a coarse pointer. */
+.planToolbar[data-words-hidden] {
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0;
+}
+
 /* The zoom shown (« 100 % » at the fitted sheet) is a word among icons: it keeps the tools' height and reads as data. */
 .zoomReset {
   display: inline-flex;

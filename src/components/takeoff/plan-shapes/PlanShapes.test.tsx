@@ -678,6 +678,20 @@ describe("Gomme du métré", () => {
   const eraser = () => toolbar().findByRole("button", { name: "Gomme du métré" });
   const point = { pointerId: 1, pointerType: "mouse", clientX: 100, clientY: 100 };
 
+  it("shelves the last placement while erasing and brings its undo back on Escape", async () => {
+    const { state, client } = double();
+    mount(client, { rail: true });
+    fireEvent.click(await tool());
+    drag({ x: 100, y: 100 }, { x: 300, y: 200 });
+    await screen.findByTestId("formes-avis");
+    fireEvent.click(await eraser());
+    expect(screen.getByTestId("gomme-consigne")).toBeVisible();
+    expect(screen.queryByTestId("formes-avis")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(card().getByRole("button", { name: "Annuler" })).toBeVisible();
+    expect(state.commands).toHaveLength(1);
+  });
+
   it("previews the hovered outline, removes only that shape on a click and restores it without touching its counted mark", async () => {
     const { state, client } = double({ shapes: [shape(1, { itemId: ITEM, label: "Regard" }), shape(2)] });
     const marks = marksOf([{ x: 0.15, y: 0.2, state: "retained" }]);

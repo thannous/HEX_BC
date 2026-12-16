@@ -146,10 +146,12 @@ export function PlanShapesCard({ className }: { className?: string }) {
   const shapes = usePlanShapes();
   if (!shapes) return null;
   if (!shapes.tool && !shapes.erasing && !shapes.notice) return null;
-  const { notice, busy } = shapes;
+  // A new gesture must not offer to cancel the last placement over its target. Keep the notice for Escape.
+  const notice = shapes.erasing && shapes.notice?.undo ? null : shapes.notice;
+  const { busy } = shapes;
   return (
     <div role="group" aria-label={shapes.erasing ? "Gomme du métré" : "Formes sur le plan"} data-testid="formes-carte"
-      className={cn("flex-wrap", shapes.erasing && "w-72 max-w-full", className)}>
+      className={cn("flex-wrap", className)}>
       {shapes.erasing ? (
         <>
           <p role="status" className="min-w-0 px-1 text-xs text-pretty" data-testid="gomme-consigne">

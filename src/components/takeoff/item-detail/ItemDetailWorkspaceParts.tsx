@@ -284,10 +284,10 @@ const handToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
   }
   return tools.find((tool) => tool.getAttribute("aria-pressed") === "true") ?? tools[0] ?? null;
 };
-/** Anchor the flyout on the active eraser or the shape tool in the start rail. */
+/** Keep the eraser's instructions in the bottom slot so its card leaves the drawing beside the rail clear. */
 const shapeToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
-  const next = rail.querySelector("[data-plan-eraser-tool] + button[aria-pressed='true']")
-    ?? rail.querySelector("[data-plan-shapes-tool]")?.nextElementSibling;
+  if (rail.querySelector("[data-plan-eraser-tool] + button[aria-pressed='true']")) return null;
+  const next = rail.querySelector("[data-plan-shapes-tool]")?.nextElementSibling;
   return next instanceof HTMLButtonElement ? next : null;
 };
 
@@ -360,7 +360,7 @@ export function ItemDetailPlanToolbar({
         <AnnotationPalette sheetWidth={(plan.pageFrame?.size.width ?? 1) * (plan.pageFrame?.scale ?? 1)} />
       </WorkspaceToolFlyout>
       {narrow ? (
-        <WorkspaceToolbar label="Outils du plan">
+        <WorkspaceToolbar label="Outils du plan" className={styles.planToolbar}>
           <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
             <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
             <PlanZoomReset plan={plan} className={styles.zoomReset} />
