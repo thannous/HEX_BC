@@ -117,7 +117,8 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
   const followed = follows === "nothing" ? null : interaction;
   // On the takeoff page, the item whose detail is shown: the server opens a preparation on that item only.
   const takeoffReview = followed?.takeoffReview ?? null;
-  const takeoffItemId = useTakeoffReviewState(takeoffReview).itemId;
+  const { itemId: takeoffItemId, planRef } = useTakeoffReviewState(takeoffReview);
+  const takeoffPlanRef = planRef ?? undefined;
   // The page's material draft (TI-744): why it refuses a new one, and the open draft to correct, followed while the
   // session runs as it is when the member speaks. Compared as text: a new snapshot only when something changed.
   const materialOnPage = Boolean(followed?.materialDraftOnPage);
@@ -147,8 +148,8 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
     if (selectedLineId !== undefined) session.current.connection?.selectLine(selectedLineId);
   }, [selectedLineId]);
   useEffect(() => {
-    if (takeoffReview) session.current.connection?.selectTakeoffItem?.(takeoffItemId);
-  }, [takeoffReview, takeoffItemId]);
+    if (takeoffReview) session.current.connection?.selectTakeoffItem?.(takeoffItemId, takeoffPlanRef);
+  }, [takeoffReview, takeoffItemId, takeoffPlanRef]);
   useEffect(() => {
     if (materialOnPage) session.current.connection?.followMaterial?.(JSON.parse(material) as VoiceMaterialState);
   }, [materialOnPage, material]);
@@ -188,7 +189,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
       ...(materialOnPage ? { materialDraftOnPage: true } : {}),
       ...(materialOnPage && page.blocked ? { materialDraftBlocked: page.blocked } : {}),
       ...(materialOnPage && page.draft ? { materialDraft: page.draft } : {}),
-      ...(takeoffReview ? { takeoffItemId } : {}), aiSettings,
+      ...(takeoffReview ? { takeoffItemId, takeoffPlanRef } : {}), aiSettings,
     }, audio.current, (next) => {
       if (!current.started) return;
       if (next.status === "ended" || next.status === "error") {

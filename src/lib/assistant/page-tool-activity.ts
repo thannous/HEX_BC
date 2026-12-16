@@ -21,6 +21,7 @@ export const PAGE_TOOL_ACTIVITY_LABELS = {
   templatePreview: "Aperçu d’un gabarit dans l’affaire",
   templateItems: "Préparation de postes dans le gabarit",
   planSheet: "Lecture de la feuille de plan",
+  planCommand: "Demande sur la feuille affichée",
   roomOutline: "Proposition d’un contour de pièce",
   surfaceRead: "Lecture de la surface mesurée",
   surfaceDeduction: "Proposition d’une zone à déduire",

@@ -11,7 +11,7 @@ import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { sameCountPage } from "@/lib/takeoff/count-marks-view";
 import { createPlanShapesClient, type PlanShapesClient } from "@/lib/takeoff/plan-shapes/client";
 import {
-  PLAN_SHAPE_EDIT_REFUSALS, PLAN_SHAPE_READ_ONLY_LABELS, planShapeEditRefusal, visiblePlanShapes, type PlanShapeBox, type PlanShapeCommand,
+  PLAN_SHAPE_EDIT_REFUSALS, PLAN_SHAPE_READ_ONLY_LABELS, planShapeEditRefusal, visiblePlanShapes, type PlanShapeCommand,
   type PlanShapeGesture, type PlanShapeKind, type PlanShapesView, type PlanShapeView,
 } from "@/lib/takeoff/plan-shapes/contracts";
 import { planShapeBoxContains, roundPlanShapeBox } from "@/lib/takeoff/plan-shapes/geometry";
@@ -20,7 +20,7 @@ import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 
 import {
   PlanShapesContext, type PlanShapeCountState, type PlanShapesContextValue, type PlanShapesFrame, type PlanShapesNotice, type PlanShapesStatus,
-  type PlanShapesWrite,
+  type PlanShapePreview, type PlanShapesWrite,
 } from "./planShapesContext";
 
 /** The sentences of the shapes' tool, in French as the interface is. */
@@ -244,7 +244,7 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
    * once, unless a shape it changes is no longer as the gesture found it (`seen`, taken when the gesture was made).
    */
   const write = useCallback(async (pageNow: CommandPage, gestures: PlanShapeGesture[], quiet: boolean, seen: (string | null)[],
-    from: Origin): Promise<Written> => {
+    from: Origin, preview?: PlanShapePreview): Promise<Written> => {
     const copy = identityRef.current;
     const command: PlanShapeCommand = { command_version: 1, intent_key: newKey(), page: pageNow,
       seen_revision: revisions.current.get(pageNow.page) ?? 0, gestures };
@@ -253,6 +253,9 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
       if (!quiet) say({ text: PLAN_SHAPE_SENTENCES.stale, tone: "danger" }, from);
       return { ok: false as const, message: PLAN_SHAPE_SENTENCES.stale };
     };
+    // A preview was confirmed on a particular revision. Never replay it onto a newer page.
+    if (preview && (preview.revision !== command.seen_revision || copy !== from.copy || whereRef.current.page !== from.page ||
+        known.current?.viewerId !== preview.viewer || !known.current.edit.allowed)) return stale();
     // No answer (the network, a timeout, the server's failure): the same command once more, whose intention key makes it a
     // replay if it was written. A refusal (4xx) is final.
     const edit = (sent: PlanShapeCommand) => client.edit(sent).catch((error: unknown) => {
@@ -265,7 +268,7 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
         // Someone else wrote on the page meanwhile: the gesture is replayed once on what it now holds, unless a shape it
         // changes is no longer as it was.
         const fresh = await read();
-        if (!fresh || targets.some((id, index) => shapeSeen(shapeOn(fresh, pageNow.page, id)) !== seen[index])) return stale();
+        if (preview || !fresh || targets.some((id, index) => shapeSeen(shapeOn(fresh, pageNow.page, id)) !== seen[index])) return stale();
         const revision = fresh.pages.find((entry) => entry.page === pageNow.page)?.revision ?? 0;
         result = await edit({ ...command, intent_key: newKey(), seen_revision: revision });
         if (result.outcome === "stale") {
@@ -292,7 +295,7 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
    * it is written. Not written, its sentence is said on the card, or only given back (`quiet`) to the window the gesture
    * was made in.
    */
-  const send = useCallback((gestures: PlanShapeGesture[], quiet = false): Promise<Written> => {
+  const send = useCallback((gestures: PlanShapeGesture[], quiet = false, preview?: PlanShapePreview): Promise<Written> => {
     const pageNow = commandPage();
     if (!pageNow) return Promise.resolve({ ok: false, message: PLAN_SHAPE_SENTENCES.notShown });
     // The shapes the gesture changes, as it found them: a replay on a shape someone else changed would undo their work.
@@ -300,20 +303,23 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
       : [shapeSeen(shapeOn(known.current, pageNow.page, gesture.id))]));
     const from = { ...whereRef.current };
     setPending((count) => count + 1);
-    const run = () => write(pageNow, gestures, quiet, seen, from);
+    const run = () => write(pageNow, gestures, quiet, seen, from, preview);
     const done = queue.current.then(run, run);
     queue.current = done.catch(() => undefined);
     return done.finally(() => setPending((count) => count - 1));
   }, [commandPage, write]);
 
-  const pose = useCallback((box: PlanShapeBox) => {
-    if (!canEdit) return;
+  const pose = useCallback<PlanShapesContextValue["pose"]>((box, preview) => {
+    if (!canEdit || (preview && (pending || planTaken || tool || selectedId || linking ||
+        known.current?.viewerId !== preview.viewer))) return;
     const id = newKey();
     const from = { ...whereRef.current };
-    void send([{ type: "add", id, kind, box: roundPlanShapeBox(box), label: null, item_id: null }]).then((written) => {
+    const gesture = { type: "add", id, kind: preview?.kind ?? kind, box: roundPlanShapeBox(box),
+      label: preview?.label ?? null, item_id: null } as const;
+    void send([gesture], false, preview).then((written) => {
       if (written.ok) say({ text: PLAN_SHAPE_SENTENCES.posed, tone: "success", undo: id, name: id }, from);
     });
-  }, [canEdit, kind, say, send]);
+  }, [canEdit, kind, linking, pending, planTaken, say, selectedId, send, tool]);
 
   const shapeById = useCallback((id: string) => view?.pages.flatMap((entry) => entry.shapes).find((shape) => shape.id === id) ?? null, [view]);
 

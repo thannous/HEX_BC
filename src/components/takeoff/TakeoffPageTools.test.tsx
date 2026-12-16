@@ -38,7 +38,7 @@ const prepareTool = "preparer_decision_poste";
 const dpgfTool = "proposer_quantite_dpgf";
 const contextTool = "lire_contexte_metre";
 const auditTool = "auditer_metre";
-const ALL_TOOLS = [contextTool, auditTool, filterTool, "lister_preuves_poste", detailTool, "cadrer_zone_plan", "comparer_cote_plan", nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
+const ALL_TOOLS = [contextTool, auditTool, filterTool, "lister_preuves_poste", detailTool, "commander_plan_metre", "cadrer_zone_plan", "comparer_cote_plan", nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
 const fixture = fixtureItemTable({
   items: [
     fixturePoste(1, "Lavabo", { origin: "dpgf", referenceQuantity: 1, dpgfReference: "3.1.2" }),

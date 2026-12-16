@@ -1,4 +1,4 @@
-import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +8,7 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { ItemDetailPlanFrame, ItemDetailPlanPane, useItemDetailPlan, type ItemDetailPlanInsets } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import type { ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
 import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX } from "@/lib/takeoff/plan-pointer-arbitration";
 import { WHEEL_REST_MS } from "@/components/takeoff/item-detail/usePlanLiveView";
 import { planZoomWords } from "@/lib/takeoff/item-detail-labels";
@@ -92,6 +93,39 @@ describe("the plan's frame mounted again under the same hook", () => {
     const [, x, y] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(page().parentElement!.style.transform)!;
     return { x: Number(x), y: Number(y) };
   }
+
+  it("keeps a temporary mark anchored while framing the active PDF in the item detail", async () => {
+    stubPdf();
+    const tools = createTakeoffToolViewStore();
+    const identity = { itemId: "poste", planRequest: "plan", documentKey: "attested:/plan-fictif.pdf", page: 1, answerRevision: "V1" };
+    function ActiveDetail() {
+      const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.",
+        insets: { top: 0, right: 0, bottom: 0, left: 200 }, toolQuery: "poste=1", toolIdentity: identity });
+      return <ItemDetailPlanFrame plan={plan} />;
+    }
+    render(<TakeoffToolViewContext.Provider value={tools}><ActiveDetail /></TakeoffToolViewContext.Provider>);
+    await settle();
+    const { plan, planMark, atelierFrame } = tools.read();
+    expect(plan?.painted).toBe(true);
+    expect(planMark?.owner).toBe(plan);
+    expect(atelierFrame?.owner).toBe(plan);
+    const mark = { kind: "rectangle", label: "WC", box: { x0: 0.2, y0: 0.5, x1: 0.3, y1: 0.7 } } as const;
+    act(() => { expect(planMark?.preview(mark)).toBe(true); });
+    const overlay = () => screen.getByRole("img", { name: "Repère temporaire · WC" });
+    expect(overlay().parentElement).toBe(page().parentElement);
+    const fitted = shownWidth();
+    act(() => { expect(tools.read().atelierFrame?.move({ x: 25, y: 60, zoom: 3 })).toBe(true); });
+    await waitFor(() => expect(tools.read().atelierFrame?.position.zoom).toBe(3));
+    expect(tools.read().planMark?.current()).toEqual(mark);
+    expect(Number(overlay().getAttribute("width"))).toBeCloseTo(fitted * 3);
+    expect(sheetOffset().x + shownWidth() * 0.25).toBeCloseTo(600);
+    expect(sheetOffset().y + Number(overlay().getAttribute("height")) * 0.6).toBeCloseTo(350);
+    act(() => { expect(tools.read().atelierFrame?.move({ x: 50, y: 50, zoom: 1 })).toBe(true); });
+    await waitFor(() => expect(tools.read().atelierFrame?.position.zoom).toBe(1));
+    expect(Number(overlay().getAttribute("width"))).toBeCloseTo(fitted);
+    fireEvent.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(tools.read().planMark?.current()).toBeNull();
+  });
 
   it("draws its page on the new canvas and zooms with Ctrl + wheel, from the fitted view as a new frame starts", async () => {
     stubPdf();

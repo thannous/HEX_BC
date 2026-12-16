@@ -20,6 +20,7 @@ import {
 } from "./workflow-contract";
 import { prepareAssistantMaterialCorrection, prepareAssistantMaterialDraft, readAssistantCctpReview } from "./workflow-server";
 import {
+  planOccurrenceWasGiven, planPointWasGiven, takeoffPlanCommandTool,
   takeoffDpgfProposalTool, takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool, takeoffReviewReadTool, takeoffReviewStartTool,
   type TakeoffReviewAction,
 } from "./takeoff-review-contract";
@@ -94,7 +95,7 @@ export function resolveAssistantPageScope(
   materialDraft?: AssistantMaterialDraftView;
   takeoffProjectId?: string;
   /** The item the takeoff page showed when the question left. */
-  takeoffItemId?: string | null;
+  takeoffItemId?: string | null; takeoffPlanRef?: string;
   /** The retained editable vector sheet shown on the takeoff/review page. */
   pipeSheet?: string; pipeReading?: PipeFeedback;
   roomOutlineSheet?: RoomOutlineSheetRequest;
@@ -133,7 +134,7 @@ export function resolveAssistantPageScope(
     materialProjectId: material,
     materialBlocked: request.materialDraftBlocked,
     ...(material && request.materialDraft ? { materialDraft: request.materialDraft } : {}),
-    ...(takeoffProjectId ? { takeoffProjectId, takeoffItemId: request.takeoffItemId ?? null } : {}),
+    ...(takeoffProjectId ? { takeoffProjectId, takeoffItemId: request.takeoffItemId ?? null, takeoffPlanRef: request.takeoffPlanRef } : {}),
     ...(onTakeoffPage && request.pipeSheet ? { pipeSheet: request.pipeSheet, pipeReading: request.pipeReading?.sheet === request.pipeSheet ? request.pipeReading : undefined } : {}),
     ...(roomOutlineSheet ? { roomOutlineSheet } : {}),
     ...(deductionSurface ? { deductionSurface } : {}),
@@ -164,10 +165,10 @@ export async function resolveAssistantPricing(member: AssistantPageMember, selec
 }
 
 /** The takeoff page's guided review for this member: none without the takeoff module, a read refused or a failed check. */
-export async function resolveAssistantTakeoff(member: AssistantPageMember, projectId: string | undefined, itemId: string | null = null) {
+export async function resolveAssistantTakeoff(member: AssistantPageMember, projectId: string | undefined, itemId: string | null = null, planRef?: string) {
   if (!projectId) return undefined;
   const canDecide = await runForMember(member, (current) => readAssistantTakeoffRight(current, projectId)).catch(() => null);
-  return canDecide === null ? undefined : { projectId, canDecide, itemId };
+  return canDecide === null ? undefined : { projectId, canDecide, itemId, planRef };
 }
 
 /** The vector sheet's room outline proposal tools for this member: verified on the server against tenant, project, scale and revision. */
@@ -220,7 +221,7 @@ export async function resolveAssistantCountSymbol(
  */
 export async function prepareAssistantPageTools(
   scope: {
-    guidePage?: AssistantPage; takeoffProjectId?: string; takeoffItemId?: string | null;
+    guidePage?: AssistantPage; takeoffProjectId?: string; takeoffItemId?: string | null; takeoffPlanRef?: string;
     pipeSheet?: string; pipeReading?: PipeFeedback; roomOutlineSheet?: RoomOutlineSheetRequest; deductionSurface?: SurfaceDeductionSurfaceRequest; countSymbolSheet?: CountSymbolSheetRequest;
     templates?: AssistantTemplatesScope; selection?: AssistantPageSelection;
   },
@@ -228,7 +229,7 @@ export async function prepareAssistantPageTools(
     "selection" | "takeoff" | "roomOutline" | "surfaceDeduction" | "countSymbol" | "templates" | "pricing" | "guidePage">,
 ) {
   const [takeoff, roomOutline, surfaceDeduction, countSymbol, templates, pricing] = await Promise.all([
-    resolveAssistantTakeoff(options.member, scope.takeoffProjectId, scope.takeoffItemId ?? null),
+    resolveAssistantTakeoff(options.member, scope.takeoffProjectId, scope.takeoffItemId ?? null, scope.takeoffPlanRef),
     resolveAssistantRoomOutline(options.member, options.projectId, scope.roomOutlineSheet),
     resolveAssistantSurfaceDeduction(options.member, options.projectId, scope.deductionSurface),
     resolveAssistantCountSymbol(options.member, options.projectId, scope.countSymbolSheet),
@@ -275,7 +276,7 @@ export function buildAssistantPageTools(options: {
   /** The open draft the page showed when the question left (written), or when the voice heard it, to correct. */
   materialDraft?: AssistantMaterialDraftView;
   /** The takeoff page's guided review of the gaps (`resolveAssistantTakeoff`), on the conversation's affaire. */
-  takeoff?: { projectId: string; canDecide: boolean; itemId: string | null };
+  takeoff?: { projectId: string; canDecide: boolean; itemId: string | null; planRef?: string };
   /** The active sheet and snapshot shared by the reader of the verified takeoff page. */
   pipeSheet?: string; pipeReading?: PipeFeedback;
   /** The retained editable vector sheet shown on screen (`resolveAssistantRoomOutline`), to propose room outlines. */
@@ -413,6 +414,29 @@ export function buildAssistantPageTools(options: {
   if (takeoff) {
     const act = (action: TakeoffReviewAction) =>
       publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "takeoff", projectId: takeoff.projectId, action } });
+    const repere = takeoff.planRef;
+    if (repere) {
+      let requested = false;
+      tools.push({
+        ...takeoffPlanCommandTool,
+        activity: PAGE_TOOL_ACTIVITY_LABELS.planCommand,
+        run: (args, signal) => runForMember(member, async () => {
+          const input = takeoffPlanCommandTool.input.parse(args);
+          if (requested) throw new AssistantToolError("Une commande a déjà été envoyée pour cette demande. Vérifiez la feuille avant de continuer.");
+          if (input.occurrence !== undefined && !planOccurrenceWasGiven(question, input.occurrence)) {
+            throw new AssistantToolError("Pour choisir un résultat, indiquez son rang, par exemple « le deuxième WC ». Sinon, omettez le rang.");
+          }
+          if (input.x !== undefined && input.y !== undefined && !planPointWasGiven(question, input.x, input.y)) {
+            throw new AssistantToolError("Donnez les coordonnées X et Y en pourcentage de la feuille ou indiquez le libellé à rechercher.");
+          }
+          signal.throwIfAborted();
+          requested = true;
+          act({ type: "plan", repere, ...input });
+          return { message: "Demande transmise à l’écran. Seul l’écran indique le résultat ou le refus. Aucune quantité modifiée." };
+        }),
+      });
+      rules.push("Pour un geste sur le plan, utilise commander_plan_metre une fois à la demande explicite de l’utilisateur. Tu ne vois pas le dessin. Pour « entoure les toilettes », passe le libellé WC. Ne déduis jamais des coordonnées ni un rang. Si plusieurs résultats sont possibles, laisse la page les départager et demande une précision si nécessaire. Dis seulement que la demande a été transmise, jamais qu’elle a réussi. Le repère est provisoire et ne compte rien.");
+    }
     tools.push({
       ...takeoffReviewReadTool,
       activity: PAGE_TOOL_ACTIVITY_LABELS.takeoffGaps,

@@ -20,7 +20,7 @@ export const VOICE_MAX_OUTPUT_BYTES = 48 * 1024;
  * An update of the page's material draft (`assistantMaterialDraftViewSchema`, TI-744) is the largest update: 50 lines
  * `{"id":1000000,"productType":"…"}` of 31 bytes plus 200 units × 6 bytes = 1 231 bytes each, 61 655 bytes with the
  * draft's own id; with the session's id, `"blocked":"pending"` and a revision of 16 digits, 61 770 bytes. 64 KiB
- * leaves 3 766 bytes. A line selection or a takeoff item takes under 200 bytes.
+ * leaves 3 766 bytes. A line selection or the takeoff item with its sheet handle takes under 200 bytes.
  */
 export const VOICE_UPDATE_MAX_BYTES = 64 * 1024;
 /**
@@ -60,6 +60,7 @@ export type VoiceStart = {
   materialDraftBlocked?: "open" | "pending";
   materialDraft?: AssistantMaterialDraftView;
   takeoffItemId?: string | null;
+  takeoffPlanRef?: string;
   history: VoiceHistory;
   aiSettings: z.infer<typeof assistantTurnSettingsSchema>;
 };
@@ -75,10 +76,13 @@ const voiceMaterialStateSchema = z.strictObject({
 });
 export type VoiceMaterialState = z.infer<typeof voiceMaterialStateSchema>;
 
+// The item and sheet are one selection: changing the page on the same item invalidates its old handle.
+export type VoiceTakeoffState = { takeoffItemId: string | null; takeoffPlanRef?: string };
+
 export const voiceSelectionUpdateSchema = z.union([
   z.strictObject({ id: z.uuid(), versionId: z.uuid(), lineId: z.uuid().nullable(), revision: z.number().int().positive() }),
-  /** The item whose detail the takeoff page shows, for the guided review of the gaps. */
-  z.strictObject({ id: z.uuid(), takeoffItemId: z.uuid().nullable(), revision: z.number().int().positive() }),
+  /** The item and painted sheet shown together on the takeoff page. */
+  z.strictObject({ id: z.uuid(), takeoffItemId: z.uuid().nullable(), takeoffPlanRef: z.uuid().optional(), revision: z.number().int().positive() }),
   /**
    * The page's material draft (TI-744): why it would refuse a new one, and the open draft it shows to correct, as a
    * written question carries them. A draft settled or opened during the session changes what the next answer may do.

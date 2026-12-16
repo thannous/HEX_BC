@@ -282,6 +282,8 @@ it("sends the takeoff item shown when the voice starts, and each item shown next
   window.history.replaceState(null, "", `/dashboard/affaires/${projectId}/takeoff?poste=${first}`);
   const store = createTakeoffToolViewStore();
   const takeoffReview = createTakeoffReviewController(projectId, { push: vi.fn(), replace: vi.fn() }, store);
+  const planRef = crypto.randomUUID();
+  const sheet = vi.spyOn(takeoffReview, "planRef").mockReturnValue(planRef);
   const show = (itemId: string) => act(() => {
     window.history.replaceState(null, "", `/dashboard/affaires/${projectId}/takeoff?poste=${itemId}`);
     store.publish("detail", { query: `poste=${itemId}`, line: { itemId } as never, planName: null,
@@ -298,9 +300,10 @@ it("sends the takeoff item shown when the voice starts, and each item shown next
     <Conversation options={withKey} />
   </AssistantInteractionContext.Provider>);
   await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
-  expect(vi.mocked(connectAssistantVoice).mock.calls[0]![0]).toMatchObject({ takeoffItemId: first });
+  expect(vi.mocked(connectAssistantVoice).mock.calls[0]![0]).toMatchObject({ takeoffItemId: first, takeoffPlanRef: planRef });
+  sheet.mockReturnValue(null);
   show(second);
-  expect(selectTakeoffItem).toHaveBeenLastCalledWith(second);
+  expect(selectTakeoffItem).toHaveBeenLastCalledWith(second, undefined);
 });
 
 // TI-744 (corrections): the page's material draft, as the voice follows it while the session runs.

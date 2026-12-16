@@ -124,8 +124,8 @@ export type VoiceConnection = {
   stop(): void;
   setMicrophoneMuted(muted: boolean): void;
   selectLine(lineId: string | null): void;
-  /** The item the takeoff page shows, on that page only. */
-  selectTakeoffItem?(itemId: string | null): void;
+  /** The item and sheet the takeoff page shows, on that page only. */
+  selectTakeoffItem?(itemId: string | null, planRef?: string): void;
   /** The page's material draft (TI-744), on a page that drafts one: refused or not, and the open draft to correct. */
   followMaterial?(state: VoiceMaterialState): void;
 };
@@ -152,9 +152,9 @@ export function connectAssistantVoice(
   let syncedLine = desiredLine;
   let selectionRevision = 0;
   let syncingLine = false;
-  // The item shown by the takeoff page, for a page that has one (its guided review of the gaps).
+  // A change of item or painted sheet must reach the server before the next question.
   const followsItem = input.takeoffItemId !== undefined;
-  let desiredItem = input.takeoffItemId ?? null;
+  let desiredItem = { takeoffItemId: input.takeoffItemId ?? null, takeoffPlanRef: input.takeoffPlanRef };
   let syncedItem = desiredItem;
   let itemRevision = 0;
   let syncingItem = false;
@@ -265,14 +265,14 @@ export function connectAssistantVoice(
         const requested = desiredItem;
         const response = await fetch(SESSION_URL, {
           method: "PATCH", headers,
-          body: JSON.stringify({ id: session.id, takeoffItemId: requested, revision: ++itemRevision }),
+          body: JSON.stringify({ id: session.id, ...requested, revision: ++itemRevision }),
           signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8_000)]),
         });
         if (!response.ok) throw new Error("Item refused");
         syncedItem = requested;
       }
     } catch {
-      if (!stopping) void stop("Le poste affiché n’a pas pu être synchronisé. Redémarrez la voix.");
+      if (!stopping) void stop("Le métré affiché n’a pas pu être synchronisé. Redémarrez la voix.");
     } finally {
       syncingItem = false;
       if (!stopping) updateSelection();
@@ -393,9 +393,9 @@ export function connectAssistantVoice(
       updateMicrophone();
       display.setMicrophoneMuted(muted);
     },
-    selectTakeoffItem(itemId: string | null) {
-      if (!followsItem || stopping) return;
-      desiredItem = itemId;
+    selectTakeoffItem(itemId, planRef) {
+      if (!followsItem || stopping || (itemId === desiredItem.takeoffItemId && planRef === desiredItem.takeoffPlanRef)) return;
+      desiredItem = { takeoffItemId: itemId, takeoffPlanRef: planRef };
       void syncItem();
     },
     followMaterial(state: VoiceMaterialState) {

@@ -282,6 +282,29 @@ it("sends the takeoff item shown at the start and each item shown next, the micr
   fixture.stop();
 });
 
+it("updates the voice on a sheet change even on the same item, and drops the sheet when it is hidden", async () => {
+  const item = crypto.randomUUID(), first = crypto.randomUUID(), second = crypto.randomUUID();
+  const fixture = await connection(undefined, {
+    input: { ...input, takeoffItemId: item, takeoffPlanRef: first },
+    patch: vi.fn().mockResolvedValue(Response.json({ ok: true })),
+  });
+  fixture.selectTakeoffItem?.(item, first);
+  fixture.selectTakeoffItem?.(item, second);
+  expect(fixture.track.enabled).toBe(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fixture.track.enabled).toBe(true);
+  fixture.selectTakeoffItem?.(item);
+  await vi.advanceTimersByTimeAsync(0);
+  const calls = fixture.fetch.mock.calls.map(([, request]) => JSON.parse(String(request.body)));
+  expect(calls).toMatchObject([
+    { takeoffItemId: item, takeoffPlanRef: first },
+    { takeoffItemId: item, takeoffPlanRef: second, revision: 1 },
+    { takeoffItemId: item, revision: 2 },
+  ]);
+  expect(calls[2]).not.toHaveProperty("takeoffPlanRef");
+  fixture.stop();
+});
+
 it("sends the material draft the page showed at the start, then only the latest of what it shows next, the microphone on", async () => {
   const view = (productType: string) => ({ id: crypto.randomUUID(), lines: [{ id: 0, productType }] });
   const first = view("Coude"), second = view("Vanne"), third = view("Tube");

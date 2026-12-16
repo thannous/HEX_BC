@@ -14,6 +14,8 @@ import { readItemDetailAddress, itemTableLineDetailHref, itemTableReturnHref, IT
 import { chooseItemDetailPlan } from "@/lib/takeoff/item-detail";
 import { auditInput, comparableGap } from "@/lib/takeoff/item-audit";
 import { activeSheet, readTakeoffContext } from "./takeoff-tool-context";
+import { planCommandRequestSchema, takeoffPlanCommandTool } from "@/lib/assistant/takeoff-review-contract";
+import { currentPlanRef, executePlanCommand } from "./takeoff-plan-command";
 import { createPlanFraming, frameInput } from "./takeoff-plan-framing";
 import { createDimensionCheck, dimensionInput } from "./takeoff-dimension-check";
 import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
@@ -252,7 +254,9 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         const offer = { ...dimensions.offer(), ...framing.offer() };
         if (offer.cadrage) context.actions.push("cadrer_zone_plan");
         if (offer.controleCote) context.actions.push("comparer_cote_plan");
-        return { ...context, ...offer };
+        const commandePlan = currentPlanRef(store);
+        if (commandePlan) context.actions.push("commander_plan_metre");
+        return { ...context, ...offer, ...(commandePlan ? { commandePlan } : {}) };
       }),
     },
     {
@@ -492,6 +496,18 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
       }),
     },
     {
+      description: takeoffPlanCommandTool.description + " Dans la revue de l’affaire ou le détail, repere = commandePlan de lire_contexte_metre. Demander le choix avant occurrence. Scan sans texte, viser un point vu ou indiqué en % de la feuille. Relire après zoom.",
+      inputSchema: z.toJSONSchema(planCommandRequestSchema),
+      annotations: ANNOTATIONS,
+      browserOnly: true,
+      ...tool("commander_plan_metre", async (input, signal) => {
+        const parsed = planCommandRequestSchema.safeParse(input);
+        if (!parsed.success) return { erreur: "Indiquez le repère actif et un geste. Utilisez un libellé ou les deux coordonnées en pourcentage." };
+        if (!readSheet()?.sheet.affiche) return { erreur: "Ouvrez une feuille et relisez le contexte du métré." };
+        return executePlanCommand(store, { type: "plan", ...parsed.data }, signal);
+      }),
+    },
+    {
       description: "Dans la revue de l’affaire, centre l’Atelier sur un détail de la feuille affichée, même sur un scan. Utiliser cadrage.repere. x et y sont des pourcentages absolus de la page entière depuis le coin supérieur gauche, jamais de la fenêtre. Zoom 1 pour tout revoir. Observer le dessin après chaque cadrage et relire le contexte avant de comparer. N’enregistre rien.",
       inputSchema: z.toJSONSchema(frameInput),
       annotations: ANNOTATIONS,
@@ -555,6 +571,13 @@ export default function TakeoffPageTools({ projectId, projectName, tenantId, use
       return true;
     } });
   }, [registerTemplates, onPage, templates]);
+  const planNotice = useSyncExternalStore(store.subscribe, () => store.read().planNotice ?? null, () => null);
+  if (onPage && planNotice && planNotice.href === window.location.href) return <Alert variant="warning" className="mb-4">
+    <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+      <span>{planNotice.message}</span>
+      <Button type="button" variant="ghost" size="xs" onClick={() => store.publish("planNotice", null)}>Fermer</Button>
+    </AlertDescription>
+  </Alert>;
   return templatesNotice && onPage ? <Alert variant="warning" className="mb-4">
     <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
       <span>Demande de l’assistant refusée : {templatesNotice}</span>

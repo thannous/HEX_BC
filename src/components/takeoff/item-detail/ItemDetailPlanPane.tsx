@@ -7,7 +7,8 @@ import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, Shapes } from "lucid
 import { createShownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import { shownPageLabelsReader, type ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import { focusOffset, planFrame } from "@/lib/takeoff/plan-framing";
-import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
+import { usePlanMarkView } from "@/components/takeoff/plan-mark-view";
+import { useTakeoffToolView, type TakeoffToolPlanIdentity, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
 import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
 import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP, planPointer, planWheelPan, planWheelStep } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
@@ -453,6 +454,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     const element = frameElement;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-plan-mark-preview]")) return;
       const zooming = event.ctrlKey || event.metaKey;
       // Let the surrounding page scroll when the plan already fits.
       if (!zooming && (current.zoom <= 1 || event.buttons || drag.current)) return;
@@ -508,16 +510,19 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     name: planName, query: atelierQuery, answerRevision, visitId, painted: reader.painted && !message, unavailable: message,
   }, [planName, atelierQuery, answerRevision, visitId, reader.painted, message]);
   useTakeoffToolView("atelierPlan", atelierPlan);
-  useTakeoffToolView("atelierFrame", atelierPlan?.painted && !message && pageSizeAtScaleOne &&
-    workshopZoom && freeWidth > 0 && freeHeight > 0 && scale > 0 && !selecting && !symbolsState.engaged ? {
-    owner: atelierPlan, lecture: "pdf", pendingDetail: reader.pendingDetail,
+  const owner = atelierPlan ?? toolView;
+  const interacting = () => Boolean(drag.current || press.current || live.waiting() || touches.current.size ||
+    !frameElement?.isConnected || frameElement.checkVisibility?.() === false);
+  const toolFrame: TakeoffToolViews["atelierFrame"] | null = owner?.painted && !message && pageSizeAtScaleOne &&
+    contained && freeWidth > 0 && freeHeight > 0 && scale > 0 && !selecting && !symbolsState.engaged ? {
+    owner, lecture: "pdf", pendingDetail: reader.pendingDetail,
     position: planFrame(pageSizeAtScaleOne, liveBasis, offset, scale, current.zoom),
     move(target) {
-      if (drag.current || live.waiting()) return false;
+      if (interacting()) return false;
       change(() => ({ zoom: target.zoom, offset: focusOffset(pageSizeAtScaleOne, liveBasis.fit, target, "centre") }), target.zoom === 1);
       return true;
     },
-  } : null);
+  } : null;
 
   const pageSize = reader.size;
   const centre = useCallback((point: PdfPoint) => {
@@ -732,6 +737,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }
   const pointer = {
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.target instanceof Element && event.target.closest("[data-plan-mark-preview]")) return;
       if (event.pointerType === "pen") penDown.current = true;
       // A palm beside a pen moves nothing and reaches no tool: a touch while the pen is down, just after it lifted, or
       // wider than a fingertip once a pen is in use.
@@ -847,6 +853,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const fitArea = insets !== undefined ? { x: free.left, y: free.top, width: freeWidth, height: freeHeight } : null;
   return {
     resolution, view, page, pageCount, pageChoices, pagesOfInterest, previous, next, onPage, rendering, message, unavailable,
+    owner, toolFrame, interacting,
     pdfPage, optionalContent, contentHash: reader.contentHash, borrowText: reader.borrowText,
     canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea, bringOn, planAreasVerified, selecting, setSelecting,
     planAreasWrongCopy: Boolean(hashPlan && areaCheck?.hashPlan === hashPlan && areaCheck.expected === expectedAreaHash && !areaCheck.matches),
@@ -885,6 +892,8 @@ export function ItemDetailPlanFrame({ plan, layer, className, children }: {
 }) {
   const { view, page, pageFrame, fitArea, placement, outlined } = plan;
   const label = view ? `${view.plan.name}, page ${page}` : undefined;
+  const mark = usePlanMarkView(plan.owner, plan, pageFrame, plan.selecting || plan.symbolTool.engaged, plan.interacting);
+  useTakeoffToolView("atelierFrame", mark.editing ? null : plan.toolFrame);
   // Once the page is laid out where a bring put it, it moves there from where it was (planMotion.ts).
   useLayoutEffect(() => {
     const from = placement.motion.current;
@@ -915,9 +924,11 @@ export function ItemDetailPlanFrame({ plan, layer, className, children }: {
         {layer && pageFrame ? layer(pageFrame) : null}
         {outlined && pageFrame ? <PlanBroughtOutline key={outlined.serial} box={outlined.box}
           page={{ width: pageFrame.size.width * pageFrame.scale, height: pageFrame.size.height * pageFrame.scale }} /> : null}
+        {mark.drawing}
       </div>
       {/* What a layer keeps in place over the plan (pageFrame.overlay): it takes the pointer only where it draws. */}
       <div ref={plan.attach.overlay} data-plan-overlay="" className="pointer-events-none absolute inset-0 z-10" />
+      {mark.controls}
       {children}
     </div>
   );

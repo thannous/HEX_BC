@@ -408,6 +408,25 @@ it("names, in a spoken preparation, the takeoff item shown when the question was
     prefill: { reason: "duplicate" }, itemId: first } });
 });
 
+it("binds a spoken marker to the displayed sheet even if another loads while transcribing, and ignores stale updates", async () => {
+  const first = crypto.randomUUID(), second = crypto.randomUUID();
+  mocks.takeoffRight.mockResolvedValue(false);
+  expect((await open({ ...start, page: "takeoff", takeoffItemId: null, takeoffPlanRef: first,
+    scope: { ...start.scope, context: affaireOn({ screen: "takeoff_review" }) } })).response.status).toBe(201);
+  const moved = (takeoffPlanRef: string, revision: number) =>
+    PATCH(request({ id: active, takeoffItemId: null, takeoffPlanRef, revision }, undefined, "PATCH"));
+  respond = (body) => (body.input as Array<{ type?: string }>).some(({ type }) => type === "function_call_output")
+    ? stream(say("Demande transmise à l’écran.")) : stream(tool("commander_plan_metre", { geste: "entourer", texte: "WC" }));
+  await question("Entoure les toilettes.", 1, async () => {
+    expect((await moved(second, 2)).status).toBe(200);
+  });
+  expect((await moved(first, 1)).status).toBe(200);
+  await question("Entoure les toilettes sur cette feuille.", 2);
+  expect(await displayedWorkflows()).toEqual([first, second].map((repere) => ({
+    kind: "takeoff", projectId, action: { type: "plan", repere, geste: "entourer", texte: "WC" },
+  })));
+});
+
 it("refuses a takeoff item for a voice session that is not on the takeoff page", async () => {
   expect((await open()).response.status).toBe(201);
   const response = await PATCH(request({ id: active, takeoffItemId: "6a292084-7f38-47c3-9bc5-ecf3b2fb3780", revision: 1 }, undefined, "PATCH"));

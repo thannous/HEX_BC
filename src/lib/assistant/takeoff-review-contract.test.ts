@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { takeoffReviewPrepareAction, takeoffReviewWorkflowSchema } from "./takeoff-review-contract";
+import {
+  planCommandRequestSchema, planOccurrenceWasGiven, planPointWasGiven, takeoffPlanCommandTool, takeoffReviewPrepareAction, takeoffReviewWorkflowSchema,
+} from "./takeoff-review-contract";
 
 // TI-745, review: a reason or a quantity the member did not say opens no dialog filled with it. Ways it could mislead:
 // « 12,5 » read as 125, « 1 200,5 » as 1200, a reference « 5.2.1 » as 521, « pas un doublon » as a doublon, and those of
@@ -11,6 +13,61 @@ const quantity = (question: string, quantite: number) =>
   takeoffReviewPrepareAction({ geste: "saisir_quantite", quantite }, ITEM, question).prefill;
 const reason = (question: string, motif: "doublon" | "erreur_lecture" | "hors_perimetre") =>
   takeoffReviewPrepareAction({ geste: "ecarter", motif }, ITEM, question).prefill;
+
+describe("temporary plan gestures", () => {
+  const shape = { geste: "entourer", texte: "WC" };
+
+  it("keeps the sheet handle out of the model input and requires it to address the page", () => {
+    const repere = crypto.randomUUID();
+    expect(takeoffPlanCommandTool.input.safeParse({ ...shape, repere }).success).toBe(false);
+    expect(planCommandRequestSchema.safeParse(shape).success).toBe(false);
+    expect(planCommandRequestSchema.safeParse({ ...shape, repere: "page 1" }).success).toBe(false);
+    expect(planCommandRequestSchema.parse({ ...shape, repere, occurrence: 2, taille: 30 })).toEqual({ ...shape, repere, occurrence: 2, taille: 30 });
+    expect(planCommandRequestSchema.safeParse({ ...shape, repere, x: 20, y: 50 }).success).toBe(false);
+  });
+
+  it.each([
+    { geste: "centrer", texte: "Toilettes" }, { geste: "centrer", x: 0, y: 100 },
+    { geste: "losange", taille: 1 }, { geste: "encadrer" }, { geste: "effacer" },
+    { geste: "agrandir" }, { geste: "reduire" }, { geste: "ajuster" },
+  ])("accepts a bounded command %j", (args) => {
+    expect(takeoffPlanCommandTool.input.safeParse(args).success).toBe(true);
+  });
+
+  it.each([
+    { geste: "centrer" }, { geste: "effacer", texte: "WC" }, { geste: "ajuster", taille: 3 },
+    { geste: "agrandir", x: 10, y: 50 }, { geste: "enregistrer" }, { ...shape, occurrence: 0 },
+    { ...shape, occurrence: 1.5 }, { ...shape, occurrence: 1001 }, { geste: "losange", occurrence: 2 },
+    { ...shape, taille: 31 }, { ...shape, taille: 0 }, { ...shape, texte: " " }, { ...shape, texte: "a".repeat(121) },
+    { geste: "entourer", x: 10 }, { geste: "entourer", y: 50 }, { geste: "entourer", x: 120, y: -3 },
+    { ...shape, x: 20, y: 50 },
+  ])("rejects an invalid command %j", (args) => {
+    expect(takeoffPlanCommandTool.input.safeParse(args).success).toBe(false);
+  });
+
+  it.each(["Le deuxième WC.", "Choisis le 2e.", "Le n° 2.", "Centre le second.", "La deuxième.", "Occurrence 2."])(
+    "recognizes the explicit rank in %s", (text) => expect(planOccurrenceWasGiven(text, 2)).toBe(true),
+  );
+  it.each(["Entoure les WC.", "Le premier WC.", "Pas le deuxième.", "Le 1er ou le 2e.", "Entoure les WC au niveau 2."])(
+    "refuses an inferred or ambiguous rank in %s", (text) => expect(planOccurrenceWasGiven(text, 2)).toBe(false),
+  );
+
+  it.each([
+    ["Place un losange à X 20 %, Y 60 %.", 20, 60],
+    ["Entoure à Y = 40,5 et X à 5.", 5, 40.5],
+    ["Encadre à 10 pour cent et 28,5 %.", 10, 28.5],
+  ] as const)("accepts coordinates given by the user in %s", (text, x, y) => {
+    expect(planPointWasGiven(text, x, y)).toBe(true);
+  });
+
+  it.each([
+    "Entoure les toilettes.", "Entoure les WC 20 et 60.", "Centre X 20.", "Ne vise pas X 20 Y 60.",
+    "Entoure à 20 % ou 60 %.", "La façade X 20 m et le mur Y 60 m.", "Centre X 20 000 Y 60 000.",
+    "Entoure à X 60 et Y 20.", "Entoure à X 20,5 et Y 60.", "Encadre à 20 %, 60 % ou 80 %.",
+  ])("refuses an inferred or ambiguous point in %s", (text) => {
+    expect(planPointWasGiven(text, 20, 60)).toBe(false);
+  });
+});
 
 describe("the values a spoken or written request starts a confirmation with", () => {
   it.each([

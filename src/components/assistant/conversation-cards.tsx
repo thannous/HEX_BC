@@ -249,7 +249,7 @@ export function useConversationCards({ userId, tenantId, pathname, conversation,
   }
 
   return {
-    chips, run, items, rename, round, takeoff, takeoffItemId: takeoffState.itemId,
+    chips, run, items, rename, round, takeoff, takeoffItemId: takeoffState.itemId, takeoffPlanRef: takeoffState.planRef,
     busy: reading ? (reading.kind === "line" ? "explain" as const : "send_blockers" as const) : null,
     /** Changes whenever a card is drawn, moved or read: the conversation scrolls to it. */
     anchor: [shownEntries.map(({ id, result }) => id + (result ? "+" : "")).join(","), shownCctp?.id, shownTakeoff?.id, shownRound?.id].join("|"),
