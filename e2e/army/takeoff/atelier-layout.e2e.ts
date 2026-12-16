@@ -106,7 +106,7 @@ describe("Métré et longueurs des libellés", () => {
           await screen.getByRole("button", "Ouvrir le prochain poste à décider", { exact: true }).click();
           await expect(screen.getByRole("img", data.plans[0] + ", page 2", { exact: true })).toBeVisible();
           const atelier = await shot(mode + "-atelier-" + width);
-          if (width === 640) expect(atelier.planHeight).toBeGreaterThan(32);
+          if (width === 640) expect(atelier.planHeight).toBeGreaterThan(96);
           const panel = screen.getByRole("button", "Poste sélectionné", { exact: true });
           if ((await panel.getAttribute("aria-expanded")) === "false") await panel.click();
           const detail = await shot(mode + "-poste-" + width);

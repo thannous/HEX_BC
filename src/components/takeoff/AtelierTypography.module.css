@@ -123,6 +123,42 @@ div.topStart > * {
   }
 }
 
+/* In landscape, stacking the trail, tabs and strip leaves as little as 33px for the
+   drawing. Keep the way back and the current tab on one line with the actions.
+   WorkspaceTabs already scrolls the active sheet into view. */
+@media (height <= 30rem) and (30rem <= width < 64rem) {
+  .workshop [data-workspace-slot="top"] {
+    flex: 1 1 0%;
+  }
+
+  .workshop [data-workspace-slot="top-end"] {
+    max-inline-size: 46%;
+    overflow-x: auto;
+  }
+
+  div.topStart {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .compactTrail {
+    flex-shrink: 0;
+  }
+
+  .compactTrail > :not(a:last-of-type) {
+    display: none;
+  }
+
+  .compactTrail > a {
+    max-inline-size: 7rem;
+    overflow: hidden;
+  }
+
+  .fullscreen > span {
+    display: none;
+  }
+}
+
 /* ---------- the stage: the frame fills what the shell leaves ---------- */
 
 .stage,

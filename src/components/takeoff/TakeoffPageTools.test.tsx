@@ -511,6 +511,8 @@ describe("Outils WebMCP du métré", () => {
     const bounded = await executeTool(filterTool, {});
     expect(JSON.stringify(bounded).length).toBeLessThanOrEqual(1_500);
     expect(bounded).toMatchObject({ lignes: expect.arrayContaining([expect.objectContaining({ libelle: "«".repeat(39) + "…" + "«".repeat(8) + " · Étage R+2" })]) });
+    renderRows([{ ...rows[0], label: "Réseau bleu en distribution basse · longueur du collecteur horizontal" }]);
+    expect(await executeTool(filterTool, {})).toMatchObject({ lignes: [{ libelle: "Réseau bleu en distribution basse … du collecteur horizontal" }] });
   });
 
   it.each(["visible", "other query", "reloading"] as const)("uses only the current row for navigation and the reloaded detail for facts (%s)", async (source) => {

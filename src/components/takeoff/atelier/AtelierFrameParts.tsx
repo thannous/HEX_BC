@@ -192,6 +192,9 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
   const shown = useRef<HTMLSpanElement>(null);
   const shownPick = atelierPostPick(selected);
   useEffect(() => {
+    // A selection opened from the review or by WebMCP may be below the fold.
+    // Show its quantities too, without moving the member's keyboard focus.
+    shown.current?.closest("tr")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     const pick = picked?.current;
     if (!pick || pick.taken || pick.sheet !== shownPick) return;
     // Once: a list mounted again later for the same sheet (another revision, another visit) leaves the keyboard be.
