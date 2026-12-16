@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { itemTableSectionTitleSchema } from "@/lib/takeoff/item-table-contracts";
+import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
 import { UUID_PATTERN } from "@/lib/value-guards";
 
 const id = z.string().regex(UUID_PATTERN);
@@ -29,6 +30,7 @@ export type PageProofs = { proofPlanNames?: Record<string, string>; proofPlanRev
 
 /** Quantities are the raw observations behind « mesuré ». Never add a candidate, an alternative or a second copy of a page total. */
 export function listProofs(poste: string, line: ItemTableResponseLine, plans: PageProofs, start: number, targets: Map<string, ProofTarget>) {
+  const dimensions = sheetDimensions(line);
   const observations = line.readings.flatMap(({ answer, planKey, planName }) => !answer ? [] :
     answer.observations.map(observation => ({ answer, planKey, planName, observation })));
   if (start > observations.length) return { erreur: "Position de preuve inconnue." };
@@ -51,6 +53,8 @@ export function listProofs(poste: string, line: ItemTableResponseLine, plans: Pa
       role: obs.role === "contribution" ? "contribution" : obs.role === "candidate" ? "indice" : "alternative",
       quantite: obs.quantity, unite: cut(obs.unit, 32), exclue: obs.row?.isExcluded ?? false,
       traceVectoriel: Boolean(obs.vectorItemId),
+      ...(obs.role === "contribution" && !obs.row?.isExcluded &&
+        dimensions.some(d => d.answerId === answerId && d.revision === answer.revision && d.page === page) && { coteAVerifier: true }),
     });
     result.suivant = i + 1 < observations.length ? i + 1 : null;
     if (!fits(result)) {

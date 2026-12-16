@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { auditSummary } from "./item-audit";
+import { dimensionUnits } from "./sheet-dimension";
 
 // Only facts available to the page. A reference issued inside a review is opaque,
 // valid for that view alone. Neither a storage URL nor the underlying item is part of the proof.
@@ -12,7 +13,7 @@ const facts = {
   ecart: quantity, ecartPct: quantity, dontLiaisonsVerticales: z.number().optional(),
 };
 const row = z.union([
-  z.strictObject({ ...facts, plan: z.boolean() }),
+  z.strictObject({ ...facts, plan: z.boolean(), cotesAVerifier: z.int().positive().optional() }),
   // During a reload, never mix the previous figures with the current line.
   z.strictObject({
     ...identity, etat: z.string(), unite: z.null(), dpgf: z.null(), mesure: z.null(), retenu: z.null(),
@@ -28,17 +29,26 @@ const detail = {
     controles_manuels: z.array(z.string()), justification_requise: z.boolean(),
   }).optional(),
 };
+const metric = z.enum(dimensionUnits);
+const controleCote = z.strictObject({ controle: z.uuid(), mesureFeuille: z.number().positive(), unite: metric }).optional();
 const sheet = z.strictObject({ nom: z.string().nullable(), page: z.int().positive(), affiche: z.boolean() });
 
 const count = z.int().nonnegative();
 export const takeoffToolResults = {
+  comparer_cote_plan: z.union([
+    z.strictObject({
+      plan: z.string().nullable(), page: z.int().positive(), mesureFeuille: z.number().positive(), unite: metric,
+      coteLue: z.number().positive(), uniteLue: metric, ecartCote: z.number(), constat: z.enum(["concordance", "ecart"]),
+    }),
+    error,
+  ]),
   lire_contexte_metre: z.union([
     z.strictObject({
       affaire: z.string().nullable(), vue: z.enum(["tableau", "detail", "revue", "atelier"]),
       portee: z.enum(["affaire", "plan"]), lots: z.array(z.string()).max(4), autresLots: count, filtreEcarts: z.boolean(),
       totalVue: count.nullable(), premiereLigne: z.int().positive().nullable(), lignesChargees: count.nullable(),
       selection: count.nullable(), libellePoste: z.string().nullable(), lotPoste: z.string().nullable(),
-      feuille: sheet.nullable(), actions: z.array(z.string()),
+      feuille: sheet.nullable(), controleCote, actions: z.array(z.string()),
     }),
     error,
   ]),
@@ -48,6 +58,7 @@ export const takeoffToolResults = {
   ]),
   filtrer_ecarts_metre: z.union([
     z.strictObject({ section: z.string().nullable(), total: z.int().nonnegative(), lignes: z.array(row).max(8), autres: z.int().nonnegative(),
+      controlePrioritaire: z.strictObject({ poste: z.string(), outil: z.literal("lister_preuves_poste") }).optional(),
       portee: z.enum(["vue", "lot", "affaire"]), tri: z.enum(["liste", "ecart_pct"]),
       restants: z.int().nonnegative(), suivant: z.string().nullable(), avertissement: z.string().optional(),
     }),
@@ -60,13 +71,13 @@ export const takeoffToolResults = {
       preuves: z.array(z.strictObject({
         preuve: z.string().nullable(), plan: z.string().nullable(), indice: z.string().nullable(), page: z.int().positive().nullable(),
         role: z.enum(["contribution", "indice", "alternative"]), quantite: z.number(), unite: z.string(),
-        exclue: z.boolean(), traceVectoriel: z.boolean(),
+        exclue: z.boolean(), traceVectoriel: z.boolean(), coteAVerifier: z.literal(true).optional(),
       })),
     }),
     error,
   ]),
   ouvrir_preuve_ecart: z.union([
-    z.strictObject({ ...detail, plan: sheet }),
+    z.strictObject({ ...detail, plan: sheet, controleCote }),
     z.strictObject({ ...detail, plan: z.null(), planIndisponible: z.string().min(1) }),
     error,
   ]),

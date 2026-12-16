@@ -13,10 +13,34 @@ const pagination = (page: { total: number; offset?: number; lines: unknown[] }) 
 });
 const name = (value?: string | null) => value ? cut(value, 70) : null;
 
-/** Never infer a displayed sheet from the URL alone. The painter must belong to this visit and answer. */
+/** A sheet belongs to one visit and answer. Its internal identity never leaves the browser. */
+export function activeSheet(params: URLSearchParams, views: Partial<TakeoffToolViews>, atelier?: AtelierReviewNavigation) {
+  const { detail, plan, atelierPlan } = views;
+  const query = params.toString();
+  if (atelier) {
+    if (!atelier.workshop || !atelier.current() || atelier.query !== query) return;
+    const line = atelier.selected();
+    if (!line) return;
+    const visit = atelier.visit();
+    const proof = params.get("comptage") === "1"
+      ? atelierCountProof(line, params.get("lecture") ?? "", Number(params.get("feuille")))
+      : atelierProofs(line).find(atelier.currentProof);
+    if (!proof || !atelier.currentProof(proof) || visit?.query !== query || visit.controller.signal.aborted ||
+      atelierPlan?.query !== query || atelierPlan.visitId !== visit.id || atelierPlan.answerRevision !== proof.answerRevision) return;
+    return { line, owner: atelierPlan, proof,
+      sheet: { nom: name(atelierPlan.name), page: proof.page, affiche: atelierPlan.painted && !atelierPlan.unavailable } };
+  }
+  const address = readItemDetailAddress(params);
+  if (address.kind !== "detail" || detail?.query !== query || !("line" in detail) || detail.line.itemId !== address.address.itemId ||
+    plan?.query !== query || plan.identity !== detail.planIdentity || plan.identity.itemId !== detail.line.itemId) return;
+  return { line: detail.line, owner: plan, proof: plan.identity,
+    sheet: { nom: name(plan.name), page: plan.identity.page, affiche: plan.painted && !plan.unavailable } };
+}
+
 export function readTakeoffContext(projectName: string | undefined, params: URLSearchParams, views: Partial<TakeoffToolViews>,
   atelier: AtelierReviewNavigation | undefined, hasResults: boolean, enabled: boolean) {
-  const { table, detail, plan, atelierPlan } = views;
+  const { table, detail } = views;
+  const sheet = activeSheet(params, views, atelier)?.sheet ?? null;
   const query = params.toString();
   const { scope, filter } = readItemTableAddress(params, ITEM_TABLE_PARAM_PREFIX);
   const lots = filter.sections ?? [];
@@ -29,13 +53,6 @@ export function readTakeoffContext(projectName: string | undefined, params: URLS
     if (!atelier.current() || atelier.query !== query) return unavailable;
     const line = atelier.selected();
     if (atelier.workshop && !line) return unavailable;
-    const visit = atelier.visit();
-    const proof = line && (params.get("comptage") === "1"
-      ? atelierCountProof(line, params.get("lecture") ?? "", Number(params.get("feuille")))
-      : atelierProofs(line).find(atelier.currentProof));
-    const sheet = atelier.workshop && proof && atelier.currentProof(proof) && visit?.query === query && !visit.controller.signal.aborted &&
-      atelierPlan?.query === query && atelierPlan.visitId === visit.id && atelierPlan.answerRevision === proof.answerRevision
-      ? { nom: name(atelierPlan.name), page: proof.page, affiche: atelierPlan.painted && !atelierPlan.unavailable } : null;
     const canLeave = atelier.canLeavePlan();
     if (canLeave) actions.push("filtrer_ecarts_metre");
     if (hasResults) {
@@ -59,8 +76,6 @@ export function readTakeoffContext(projectName: string | undefined, params: URLS
         actions.push("proposer_quantite_dpgf");
       }
     }
-    const sheet = plan?.query === query && plan.identity === detail.planIdentity && plan.identity.itemId === line.itemId
-      ? { nom: name(plan.name), page: plan.identity.page, affiche: plan.painted && !plan.unavailable } : null;
     return { ...common, vue: "detail", totalVue: queue?.total ?? null, premiereLigne: null, lignesChargees: null, selection: 1,
       libellePoste: name(line.label), lotPoste: name(line.sectionPath[0]), feuille: sheet };
   }

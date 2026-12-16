@@ -38,7 +38,7 @@ const prepareTool = "preparer_decision_poste";
 const dpgfTool = "proposer_quantite_dpgf";
 const contextTool = "lire_contexte_metre";
 const auditTool = "auditer_metre";
-const ALL_TOOLS = [contextTool, auditTool, filterTool, "lister_preuves_poste", detailTool, nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
+const ALL_TOOLS = [contextTool, auditTool, filterTool, "lister_preuves_poste", detailTool, "comparer_cote_plan", nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
 const fixture = fixtureItemTable({
   items: [
     fixturePoste(1, "Lavabo", { origin: "dpgf", referenceQuantity: 1, dpgfReference: "3.1.2" }),
@@ -223,7 +223,7 @@ describe("Outils WebMCP du métré", () => {
     for (const tool of model.tools.values()) {
       expect(tool.outputSchema).toBeDefined();
       expect(z.fromJSONSchema(tool.outputSchema!).safeParse({ erreur: "Lecture interrompue" }).success).toBe(true);
-      expect(tool.annotations).toEqual([contextTool, auditTool, "lister_gabarits", "lire_gabarit", "lister_preuves_poste"].includes(tool.name)
+      expect(tool.annotations).toEqual([contextTool, auditTool, "lister_gabarits", "lire_gabarit", "lister_preuves_poste", "comparer_cote_plan"].includes(tool.name)
         ? { readOnlyHint: true, untrustedContentHint: true } : { untrustedContentHint: true });
       expect(tool.description.length).toBeLessThanOrEqual(500);
     }
@@ -398,6 +398,49 @@ describe("Outils WebMCP du métré", () => {
     await expect(read({ curseur: first.suivant })).resolves.toHaveProperty("erreur");
     show("B");
     await expect(read({ curseur: second.suivant })).resolves.toMatchObject({ erreur: expect.stringContaining("Relancez") });
+  });
+
+  it("lie le contrôle au rendu courant et refuse une autre page, une unité inconnue et toute écriture", async () => {
+    const { executeTool, rerender, tools } = await mountTools();
+    const answer = fixtureAnswer("measured", 12, { quantity: { quantity: 12, unit: "m" } });
+    const [observation] = answer.observations;
+    Object.assign(observation, { page: 7, unit: "m", row: { ...observation.row!, unit: "m" } });
+    const line = fixtureItemTable({
+      items: [fixturePoste(1, "Gaine", { expectedUnit: "m", referenceQuantity: 100 })],
+      readings: [fixtureReading(1, "plan-rdc", answer)],
+    }).page.lines[0];
+    const filter = executeTool(filterTool, { tri: "ecart_pct" });
+    await waitFor(() => expect(query()).toContain("posteGap=review"));
+    rerender(page(<Screen table={{ query: query(), page: { version: "v1", lines: [{ line }], total: 1 } }} />));
+    expect(await filter).toMatchObject({ controlePrioritaire: { poste: line.itemId, outil: "lister_preuves_poste" },
+      lignes: [{ cotesAVerifier: 1 }] });
+    const opening = executeTool(detailTool, { poste: line.itemId });
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
+    const identity = { itemId: line.itemId, planRequest: "plan", page: 7, documentKey: "pdf",
+      answerId: answer.answerId, answerRevision: answer.revision };
+    const detail = { ...detailFacts(), query: query(), line, planName: "A.pdf", planIdentity: identity, decision: { shown: true as const } };
+    const plan = { query: query(), name: "A.pdf", identity, painted: true, unavailable: null };
+    rerender(page(<Screen detail={detail} plan={plan} />));
+    const result = await opening as { controleCote: { controle: string } };
+    expect(result.controleCote).toMatchObject({ mesureFeuille: 12, unite: "m" });
+    const { controle } = result.controleCote;
+    const tool = "comparer_cote_plan";
+    expect(tools.get(tool)?.browserOnly).toBe(true);
+    const input = { controle, cote: 1400, unite: "cm" };
+    const comparison = await executeTool(tool, input);
+    expect(comparison).toMatchObject({ page: 7, mesureFeuille: 12, unite: "m", ecartCote: 2, constat: "ecart" });
+    expect(JSON.stringify(comparison)).not.toContain(answer.answerId);
+    expect(z.fromJSONSchema(tools.get(tool)!.outputSchema!).safeParse(comparison).success).toBe(true);
+    for (const fields of [{ unite: "m²" }, { cote: -1 }, { cote: 0 }, { cote: 0.0001 },
+      { cote: 12.000000000000002 }, { cote: 1e-20 }, { controle: fixtureItemId(1) }, { retenir: true }]) {
+      expect(await executeTool(tool, { ...input, ...fields })).toHaveProperty("erreur");
+    }
+    for (const other of [{ ...plan, painted: false }, { ...plan, unavailable: "Indisponible" }, { ...plan }, undefined]) {
+      rerender(page(<Screen detail={detail} plan={other} />));
+      expect(await executeTool(tool, input)).toHaveProperty("erreur");
+    }
+    expect(detail.actions.prepare).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledTimes(1);
   });
 
   it("borne et identifie les contributions sans donner de clé interne ni additionner les alternatives", async () => {
