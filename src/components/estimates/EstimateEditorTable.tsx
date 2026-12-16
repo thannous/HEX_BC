@@ -599,7 +599,8 @@ export function EstimateEditorTable({
   const setColumnPresetAuto = columnVisibility.setPresetAuto;
   const { mode: uiMode, isSimplified } = useUiMode();
   const isMobileViewport = useCompactEstimateViewport();
-  const [consultationOpen, setConsultationOpen] = useState(false);
+  const [consultationOpen, setConsultationOpen] = useState(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("consultation") === "1");
   const [priceGapsOpen, setPriceGapsOpen] = useState(false);
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
   const viewportVisibleColumns = useViewportColumns(columnVisibility.visibleColumns, isMobileViewport && !showFullTableOnMobile);

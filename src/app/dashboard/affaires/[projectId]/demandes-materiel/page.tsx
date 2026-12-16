@@ -1,3 +1,4 @@
+import { ConsultationEntry } from "@/components/estimates/consultation/ConsultationEntry";
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { SupplierTariffImportLink } from "@/components/affaires/SupplierDocumentsHint";
 import { AffaireSupplyCost } from "@/components/material-requests/AffaireSupplyCost";
@@ -24,6 +25,7 @@ export default async function AffaireMaterialRequestsPage({ params }: Props) {
         facts="Ce que les fournitures coûtent à l’affaire, et les demandes de matériel des techniciens, de l’original jusqu’au bon de commande." />
 
       <div className="space-y-8">
+        {project.canCreateSupplyType && <ConsultationEntry key={projectId} projectId={projectId} />}
         {/* The steering figures first: under the list, the owner did not find them. */}
         <AffaireSupplyCost projectId={projectId} />
         <MaterialRequestsList projectId={projectId} />

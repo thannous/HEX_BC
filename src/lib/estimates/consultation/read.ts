@@ -82,3 +82,17 @@ export async function readSupplyConsultation(versionId: string) {
   return { scope: [tenantId, userId, versionId].join("/"), currency, today: book.today, note: takeoff.note,
     groups: collectSupplies(items, takeoff.measures, book) };
 }
+
+export async function consultationVersions(projectId: string) {
+  const { supabase, tenantId, userId, tenantRole } = await getAuthenticatedContext();
+  assertCanWriteEstimateWorkflows(tenantRole);
+  const query = supabase.from("estimate_versions")
+    .select("id, version_number, estimate_projects!inner(user_id,is_archived)")
+    .eq("tenant_id", tenantId).eq("project_id", z.uuid().parse(projectId))
+    .eq("estimate_projects.is_archived", false).eq("status", "draft").eq("calc_engine_version", 3)
+    .order("version_number", { ascending: false });
+  if (tenantRole !== "admin") query.eq("estimate_projects.user_id", userId);
+  const { data, error } = await query;
+  if (error) throw new Error("Lecture des versions impossible.");
+  return data.map(v => ({ id: v.id, number: v.version_number }));
+}

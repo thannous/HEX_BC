@@ -1,0 +1,49 @@
+"use client";
+
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+
+export function ReplyImport({ batch, recipient, accept }: {
+  batch: Batch; recipient: Recipient; accept: (rows: Recipient["articles"]) => void;
+}) {
+  const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [candidate, setCandidate] = useState<{ basis: Recipient; rows: Recipient["articles"] }>();
+  const doc = sellerDocument(batch, recipient);
+  if (!doc?.token) return null;
+  async function load(file: File) {
+    if (!doc) return;
+    setLoading(true);
+    setCandidate(undefined);
+    try {
+      if (file.size > 5 * 1024 * 1024) throw new Error("Le classeur dépasse 5 Mo.");
+      const { readReply } = await import("./workbook");
+      const prices = await readReply(doc, await file.arrayBuffer());
+      let added = 0;
+      const rows = recipient.articles.map((a, i) => {
+        const match = prices.get(batch.lines[i].marker ?? "A" + (i + 1));
+        if (!match || a.price || a.excluded) return a;
+        added++;
+        return { ...a, price: match.price, delay: a.delay || match.delay };
+      });
+      setNotice(added + " prix à ajouter. " + (doc.rows.length - prices.size) + " sans réponse. Les saisies existantes sont conservées.");
+      if (added) setCandidate({ basis: recipient, rows });
+    } catch (e) { setNotice(e instanceof Error ? e.message : "Classeur illisible."); }
+    finally { setLoading(false); }
+  }
+  return <div className="w-full space-y-1 text-xs">
+    <label>Tableau Excel retourné par {recipient.supplier}
+      <Input type="file" accept=".xlsx" disabled={loading} onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void load(file);
+      }} />
+    </label>
+    <p role="status">{candidate && candidate.basis !== recipient ? "Saisie modifiée, relisez le fichier." : notice}</p>
+    {candidate?.basis === recipient && <Button type="button" variant="outline" onClick={() => {
+      accept(candidate.rows); setCandidate(undefined); setNotice("Prix ajoutés au comparatif uniquement.");
+    }}>Ajouter au comparatif</Button>}
+  </div>;
+}

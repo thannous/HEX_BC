@@ -1,24 +1,35 @@
 import { z } from "zod";
 import { isValidDateOnly } from "@/lib/date-only";
 import { SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
-import { buildConsultationMessage, competitionNeedsType, type ConsultationLine } from "@/lib/material-requests/consultation-message";
+import { consultationLineParts, competitionNeedsType, type ConsultationLine } from "@/lib/material-requests/consultation-message";
 import { formatDecimalInput, parseAmountCents, parseQuantity } from "@/lib/numeric-input/parsers";
-import { consultationDn, consultationMaterial } from "../price-proposal-consultation";
+
 import { type Need } from "./needs";
 
 const manualSchema = z.object({ key: z.string(), title: z.string(), unit: z.string(), lot: z.string(), quantity: z.number().positive() });
 const lineSchema = z.object({
+  marker: z.string().regex(/^A\d+$/).optional(), provisional: z.boolean().optional(),
   key: z.string(), basis: z.string(), title: z.string(), unit: z.string(), details: z.string(),
   quantity: z.number().positive(), measured: z.number().nullable(), estimate: z.number().nullable(),
   sources: z.array(z.string()), lines: z.array(z.string()), indices: z.array(z.string()),
 });
+export const requestTypes = {
+  supply: "Merci de me transmettre vos prix unitaires HT et vos délais.",
+  sizing: "Merci de dimensionner les articles suivants et de préciser vos choix, prix HT et délais.",
+  service: "Merci de détailler les prix HT de la fourniture et de la prestation, avec vos délais.",
+};
 const recipientSchema = z.object({
-  supplier: z.string(), deadline: z.string(), date: z.string(), reference: z.string(),
-  articles: z.array(z.object({ title: z.string(), details: z.string(), price: z.string() })),
+  token: z.uuid().optional(), supplier: z.string(), deadline: z.string(), date: z.string(), reference: z.string(),
+  kind: z.enum(["supply", "sizing", "service"]).optional(), intro: z.string().optional(),
+  logo: z.string().max(140000).regex(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/).optional(),
+  signature: z.string().optional(), project: z.string().optional(), conditions: z.string().optional(),
+  articles: z.array(z.object({ family: z.string().optional(), ref: z.string().optional(), excluded: z.boolean().optional(),
+    unitOnly: z.boolean().optional(), delay: z.string().optional(), title: z.string(), details: z.string(), price: z.string() })),
 });
 const batchSchema = z.object({ lines: z.array(lineSchema), recipients: z.array(recipientSchema), created: z.string(),
   currency: z.enum(SUPPORTED_ESTIMATE_CURRENCIES), knownPostes: z.array(z.string()) });
 export const workspaceSchema = z.object({
+  names: z.string().optional(), deadline: z.string().optional(), early: z.boolean().optional(),
   whole: z.array(z.string()), manual: z.array(manualSchema),
   choices: z.record(z.string(), z.object({ selected: z.boolean(), amount: z.string(), basis: z.string() })),
   batches: z.array(batchSchema),
@@ -42,7 +53,7 @@ export function quantityOf(text: string) {
 // Changes of price alone do not invalidate a quantity or rewrite a consultation.
 export function basisOf(need: Need) {
   return JSON.stringify([need.key, need.lot, need.unit, need.title, need.proposed, need.issue,
-    need.lines.map(l => [l.id, l.title, l.path, l.unit, l.quantity, l.kit, l.provisional]),
+    need.lines.map(l => [l.id, l.title, l.path, l.unit, l.quantity, l.kit, l.provisional, ...(l.dpgf ? ["dpgf"] : [])]),
     need.measures.map(m => [m.id, m.title, m.path, m.unit, m.quantity, m.revision, m.provisional, m.plans, m.vertical])]);
 }
 
@@ -58,10 +69,14 @@ function planIndices(need: Need) {
   return [...new Set(need.measures.flatMap(m => m.plans.map(p => p.name + " · indice " + (p.index || "inconnu"))))];
 }
 
+export function provisionalDpgf(need: Need) {
+  return need.lines.some(l => l.dpgf) && (need.measured == null || !!need.issue);
+}
+
 export function toDraftLine(need: Need, amount: string): DraftLine | null {
   const quantity = quantityOf(amount);
   if (!quantity || !need.unit.trim() || !need.title.trim()) return null;
-  return { key: need.key, basis: basisOf(need), title: need.title, details: need.details, unit: need.unit, quantity,
+  return { provisional: provisionalDpgf(need), key: need.key, basis: basisOf(need), title: need.title, details: need.details, unit: need.unit, quantity,
     estimate: need.estimate, measured: need.measured, lines: need.lines.map(l => l.id), indices: planIndices(need),
     sources: [...need.lines.map(l => [...l.path, l.title, formatDecimalInput(l.quantity) + " " + l.unit].join(" · ")),
       ...need.measures.flatMap(m => [m.title, ...m.plans.map(p =>
@@ -96,7 +111,16 @@ export function changesSince(batch: Batch, needs: Need[]) {
 }
 
 export function createBatch(lines: DraftLine[], suppliers: string[], deadline: string, currency: SupportedEstimateCurrency,
-  needs: Need[], previous?: Batch): Batch {
+  needs: Need[], previous?: Batch, history: Batch[] = previous ? [previous] : []): Batch {
+  const markers = new Map<string, string>();
+  let next = 1;
+  for (const batch of history) for (const line of batch.lines) {
+    if (line.marker) {
+      markers.set(line.key, line.marker);
+      next = Math.max(next, Number(line.marker.slice(1)) + 1);
+    }
+  }
+  lines = lines.map(l => ({ ...l, marker: markers.get(l.key) ?? "A" + String(next++).padStart(3, "0") }));
   const knownPostes = [...new Set(needs.flatMap(n => n.measures.map(m => m.id)))];
   const old = new Map(previous?.lines.map((l, i) => [l.key, { line: l, i }]));
   const recipients = suppliers.map(supplier => {
@@ -106,9 +130,10 @@ export function createBatch(lines: DraftLine[], suppliers: string[], deadline: s
       // Reuse a supplier's technical edits only for the same article. Never transfer an offer.
       const edit = source && source.line.title === l.title && source.line.unit === l.unit &&
         source.line.details === l.details ? last?.articles[source.i] : null;
-      return { title: edit?.title ?? l.title, details: edit?.details ?? l.details, price: "" };
+      return { family: edit?.family, ref: edit?.ref, excluded: edit?.excluded, unitOnly: edit?.unitOnly,
+        title: edit?.title ?? l.title, details: edit?.details ?? l.details, price: "" };
     });
-    return { supplier, deadline, reference: "", date: "", articles };
+    return { token: crypto.randomUUID(), supplier, deadline, kind: last?.kind, logo: last?.logo, project: last?.project, intro: last?.intro, signature: last?.signature, reference: "", date: "", articles };
   });
   return { created: new Date().toISOString(), currency, lines, knownPostes, recipients };
 }
@@ -116,21 +141,59 @@ export function createBatch(lines: DraftLine[], suppliers: string[], deadline: s
 // Only technical fields cross this boundary. In particular neither paths nor pricing, notes,
 // quote references or any competing recipient participate in the supplier message.
 const privateText = /€|\$|£|\b(?:eur|usd|gbp|marges?|prix|remises?|co[uû]ts?|offres?|concurrents?|tarifs?|p\.?\s*u\.?|ht|ttc|k[_ ]?(?:fo|mo))\b|\bp\.?\s*[av]\.?\s*[:=]?\s*\d|\d\s*%/iu;
-export function previewMessage(batch: Batch, recipient: Recipient) {
+const clean = (s = "") => s.replace(/[–—]/gu, "-").replace(/\s+/gu, " ").trim();
+
+export function commercialLabel(title: string, precision: string, unit: string) {
+  const line: ConsultationLine = { position: 1, designation: title, precision, unit, quantity: null,
+    dimension: null, material: null, originalText: null, supplierSku: null, reference: null };
+  if (competitionNeedsType(line)) return "";
+  const text = consultationLineParts(line, false).designation;
+  // Never infer a valve or meter size from the pipe's outside diameter.
+  return clean(text.replace(/\bDN\s*(\d+)\b/giu, "DN$1")
+    .replace(/\b(DN\d+)(?:[\s,;/·-]+\1\b)+/giu, "$1"));
+}
+
+export function sellerDocument(batch: Batch, recipient: Recipient) {
   if (!isValidDateOnly(recipient.deadline) || batch.lines.length !== recipient.articles.length) return null;
   const competitors = batch.recipients.filter(r => r.supplier !== recipient.supplier)
     .map(r => r.supplier.toLocaleLowerCase("fr").trim()).filter(name => name.length >= 3);
-  const lines: ConsultationLine[] = batch.lines.map((l, index) => {
-    const article = recipient.articles[index];
-    return { position: index + 1, productId: l.key, designation: article.title, precision: article.details,
-      unit: l.unit, quantity: l.quantity, dimension: consultationDn(article.title), material: consultationMaterial(article.title),
-      reference: null, originalText: null, supplierSku: null };
-  });
-  if (!lines.length || lines.some(l => competitionNeedsType(l) ||
-    [l.designation, l.precision, l.unit].some(field => field && (privateText.test(field) ||
-      competitors.some(name => field.toLocaleLowerCase("fr").includes(name)))))) return null;
-  const message = buildConsultationMessage({ affaireName: "", withReferences: false, deliveryPlace: null, lines });
-  return message.replace(/Merci !$/u, "Réponse souhaitée le " + recipient.deadline.split("-").reverse().join("/") + ". Merci !");
+  const unsafe = (s: string) => privateText.test(s) || competitors.some(name => s.toLocaleLowerCase("fr").includes(name));
+  const project = clean(recipient.project);
+  const intro = recipient.intro?.trim() || requestTypes[recipient.kind ?? "supply"];
+  const signature = recipient.signature?.trim() || "Merci.";
+  const unsafeNote = (s: string) => unsafe(s.replace(/\b(?:un prix|vos prix(?: unitaires?)?(?: HT)?)\b(?!\s*(?:[:=]|\d|interne))/giu, ""));
+  if (unsafe(project) || unsafeNote(recipient.intro ?? "") || unsafeNote(signature)) return null;
+  const rows: { marker: string; family: string; label: string; ref: string; unit: string; quantity: number | null }[] = [];
+  for (const [i, line] of batch.lines.entries()) {
+    const a = recipient.articles[i];
+    if (a.excluded) continue;
+    const label = commercialLabel(a.title, a.details, line.unit);
+    const family = clean(a.family) || "Articles";
+    const ref = clean(a.ref);
+    if (!label || [a.title, a.details, line.unit, family, ref].some(unsafe)) return null;
+    rows.push({ marker: line.marker ?? "A" + (i + 1), family, label, ref, unit: clean(line.unit),
+      quantity: a.unitOnly ? null : line.quantity });
+  }
+  if (!rows.length) return null;
+  const groups = [...new Set(rows.map(r => r.family))];
+  const subject = ["Demande de prix", project, groups.length === 1 ? groups[0] : ""].filter(Boolean).join(" - ");
+  const parts = ["Bonjour,", "", intro];
+  const headings: number[] = [];
+  for (const family of groups) {
+    parts.push("");
+    headings.push(parts.length);
+    parts.push(family);
+    for (const r of rows.filter(row => row.family === family)) {
+      const amount = r.quantity == null ? "PU/" + r.unit : formatDecimalInput(r.quantity) + " " + r.unit;
+      parts.push([amount, r.label, r.ref].filter(Boolean).join(" × ") + " [" + r.marker + "]");
+    }
+  }
+  parts.push("", "Réponse souhaitée le " + recipient.deadline.split("-").reverse().join("/") + ".", "", signature);
+  return { logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
+}
+
+export function previewMessage(batch: Batch, recipient: Recipient) {
+  return sellerDocument(batch, recipient)?.parts.join("\n") ?? null;
 }
 
 export function offerCents(price: string) {

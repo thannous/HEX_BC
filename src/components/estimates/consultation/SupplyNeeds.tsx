@@ -59,16 +59,19 @@ export function SupplyNeeds({ groups, needs, currency, today, work, change, ...l
   const [manual, setManual] = useState({ title: "", unit: "", amount: "" });
   const kits = new Map(groups.filter(g => lot === "*" || g.lot === lot)
     .flatMap(g => g.lines.flatMap(l => l.kit ? [[l.kit.id, l.kit] as const] : [])));
-  const rows = needs.filter(n => lot === "*" || n.lot === lot).map(need => {
+  const rows = needs.map(need => {
     const choice = decision(need, work.choices);
     const quantity = quantityOf(choice.amount);
     const review = needReviews(need, quantity, { currency, today });
     return { need, choice, quantity, ...review };
   });
-  const visible = rows.filter(r => !state || r.state === state || r.reviews.some(review => review.state === state));
+  const visible = rows.filter(r => (lot === "*" || r.need.lot === lot) &&
+    (!state || r.state === state || r.reviews.some(review => review.state === state)));
+  const shown = new Set(visible);
+  const hidden = rows.filter(r => r.choice.selected && !shown.has(r));
   function selectAll(selected: boolean) {
     const choices = { ...work.choices };
-    for (const { need, choice } of rows) choices[need.key] = { ...choice, selected };
+    for (const { need, choice } of visible) choices[need.key] = { ...choice, selected };
     change({ choices });
   }
   const manualQuantity = quantityOf(manual.amount);
@@ -83,11 +86,19 @@ export function SupplyNeeds({ groups, needs, currency, today, work, change, ...l
         <option value="">Tous les prix</option>
         {Object.entries(PRICE_STATES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
       </NativeSelect></label>
-      <Button type="button" variant="outline" onClick={() => selectAll(true)}>{lot === "*" ? "Tout inclure" : "Inclure tout le lot"}</Button>
-      <Button type="button" variant="ghost" onClick={() => selectAll(false)}>{lot === "*" ? "Tout décocher" : "Décocher le lot"}</Button>
+      <Button type="button" variant="outline" onClick={() => selectAll(true)}>{state ? "Inclure les résultats" : lot === "*" ? "Tout inclure" : "Inclure tout le lot"}</Button>
+      <Button type="button" variant="ghost" onClick={() => selectAll(false)}>{state ? "Décocher les résultats" : lot === "*" ? "Tout décocher" : "Décocher le lot"}</Button>
       <Button type="button" className="ml-auto" variant="outline" aria-expanded={adding}
         onClick={() => setAdding(!adding)}>{adding ? "Fermer l’ajout" : "Ajouter hors catalogue"}</Button>
     </div>
+    {!!hidden.length && <div className="rounded-control border border-warning p-4" role="status">
+      <strong>Hors filtre · {hidden.length} sélection(s) dans la demande</strong>
+      <Button type="button" variant="ghost" onClick={() => { setLot("*"); setState(""); }}>Revoir tous les besoins</Button>
+      {hidden.map(({ need, choice }) => <label key={need.key} className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [need.key]: { ...choice, selected: false } } })} />
+        {need.title} · {choice.amount} {need.unit} · {need.lot}
+      </label>)}
+    </div>}
     {adding && <div className="flex flex-wrap items-end gap-2 rounded-control border border-border p-4">
       <label className="grow text-xs">Article hors catalogue<Input maxLength={240} value={manual.title} onChange={e => setManual({ ...manual, title: e.target.value })} /></label>
       <label className="w-24 text-xs">Unité<Input maxLength={16} value={manual.unit} onChange={e => setManual({ ...manual, unit: e.target.value })} /></label>

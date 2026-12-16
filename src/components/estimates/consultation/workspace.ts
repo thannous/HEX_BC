@@ -6,7 +6,9 @@ export function openWorkspace(scope: string) {
   const key = "estimate-consultation/v1/" + scope;
   try {
     let persistent = localStorage.getItem(key);
-    const raw = persistent ?? sessionStorage.getItem(key);
+    let session = sessionStorage.getItem(key);
+    const raw = persistent ?? session;
+    const unchanged = () => localStorage.getItem(key) === persistent && sessionStorage.getItem(key) === session;
     const initial: Workspace = { whole: [], choices: {}, manual: [], batches: [] };
     if (raw !== null) {
       const envelope = JSON.parse(raw);
@@ -17,16 +19,18 @@ export function openWorkspace(scope: string) {
     }
     return {
       initial, kept: persistent !== null,
-      unchanged: () => localStorage.getItem(key) === persistent,
+      unchanged,
       save(work: Workspace, keep: boolean) {
-        if (localStorage.getItem(key) !== persistent) return false;
+        if (!unchanged()) return false;
         const value = JSON.stringify({ scope, work });
         if (keep) {
           localStorage.setItem(key, value);
           persistent = value;
           sessionStorage.removeItem(key);
+          session = null;
         } else {
           sessionStorage.setItem(key, value);
+          session = value;
           if (persistent !== null) localStorage.removeItem(key);
           persistent = null;
         }

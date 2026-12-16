@@ -155,3 +155,61 @@ describe("Prix d’achat et communication", () => {
     for (const bad of ["0", "-2", "1,0001", "1.000", ""]) expect(quantityOf(bad)).toBeNull();
   });
 });
+
+it("distingue tube extérieur, calibre et compatibilité, avec un repère commun au tableau et aux deux messages", async () => {
+  const { sellerDocument } = await import("./drafts");
+  const { workbook, readReply } = await import("@/components/estimates/consultation/workbook");
+  const XLSX = await import("xlsx");
+  const fixture = [
+    manualNeed({ key: "a", title: "Compteur DN 40", unit: "u", quantity: 4, lot: "" }),
+    manualNeed({ key: "b", title: "Compteur pour tube PVC Ø extérieur 63 mm", unit: "u", quantity: 1, lot: "" }),
+  ];
+  const batch = createBatch(fixture.map(n => toDraftLine(n, String(n.proposed))!), ["Fictif", "Autre"], "2027-01-02", "EUR", fixture);
+  const a = batch.recipients[0];
+  Object.assign(a.articles[0], { details: "DN40 compatible eau osmosée", family: "Comptage", ref: "REF45", price: "99,50" });
+  a.articles[1].unitOnly = true;
+  const doc = sellerDocument(batch, a)!;
+  const message = doc.parts.join("\n");
+  expect(message).toContain("4 u × Compteur DN40 compatible eau osmosée × REF45 [A001]");
+  expect(message).not.toMatch(/DN63|DN40 DN40|99,50/);
+  expect(previewMessage(batch, batch.recipients[1])).toContain("[A001]");
+  const { draftFile, messageHtml } = await import("@/components/estimates/consultation/mail");
+  expect(messageHtml(doc)).toContain("<u>Comptage</u>");
+  const mail = await draftFile(doc).text();
+  expect(mail).toContain("X-Unsent: 1");
+  expect(mail).not.toMatch(/^To:|^Cc:|^Bcc:/mi);
+  await expect(workbook({ ...doc, token: undefined })).rejects.toThrow("nouvelle version");
+  const blob = await workbook(doc);
+  const book = XLSX.read(await blob.arrayBuffer());
+  const sheet = XLSX.utils.sheet_to_json(book.Sheets.Articles, { header: 1 });
+  expect(sheet[1]).toEqual(["A001", "Comptage", 4, "u", "Compteur DN40 compatible eau osmosée", "REF45", "", ""]);
+  expect(book.Sheets.Articles.C3).toBeUndefined();
+  book.Sheets.Articles.G2 = { t: "n", v: 42.55 };
+  const returned = () => XLSX.write(book, { type: "array", bookType: "xlsx" });
+  expect((await readReply(doc, returned())).get("A001")?.price).toBe("42,55");
+  await expect(readReply(sellerDocument(batch, batch.recipients[1])!, returned())).rejects.toThrow("fournisseur");
+  book.Sheets.Articles.G2.z = "0%";
+  await expect(readReply(doc, returned())).rejects.toThrow("Type du prix");
+  book.Sheets.Articles.G2.z = "dd/mm/yyyy";
+  await expect(readReply(doc, returned())).rejects.toThrow("Type du prix");
+  book.Sheets.Articles.G2.z = "General";
+  book.Sheets.Articles.G1.v = "Délai";
+  await expect(readReply(doc, returned())).rejects.toThrow("colonnes");
+  book.Sheets.Articles.G1.v = "Prix unitaire HT";
+  book.Sheets.Articles.E2.v = "Autre compteur";
+  await expect(readReply(doc, returned())).rejects.toThrow("modifié");
+  const next = createBatch([...batch.lines].reverse(), ["Fictif"], a.deadline, "EUR", fixture, batch);
+  expect(next.lines[1].marker).toBe("A001");
+  expect(next.recipients[0].articles[1]).toMatchObject({ price: "", ref: "REF45" });
+  for (const intro of ["prix interne 18", "prix 18", "Autre 13", "marge 10 %"]) {
+    expect(sellerDocument(batch, { ...a, intro })).toBeNull();
+  }
+});
+
+it("marque la DPGF sans métré puis propose le métré validé", () => {
+  const dpgf = line({ source_provider: "dpgf" });
+  const [before] = needs([dpgf], []);
+  expect(toDraftLine(before, "100")?.provisional).toBe(true);
+  const [after] = needs([dpgf], [plans()]);
+  expect(toDraftLine(after, "80")).toMatchObject({ quantity: 80, provisional: false });
+});
