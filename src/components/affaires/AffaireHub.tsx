@@ -1191,9 +1191,11 @@ export function AffaireHub({
     ? <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />
     : null;
   const canUseDeposits = summary.project.canManageDeposits !== false && !isReadOnlyReview && intakeWorkspace?.canManageDocuments;
-  const emptyStep = isFreshStartState && activeSection === "dossier"
-    ? <AffaireEmptyDossierStep projectId={summary.project.id} manualEstimateHref={affaireManualEstimateHref(summary.project.id, summary.currentVersion ?? null)} />
-    : null;
+  const emptyStep = isFreshStartState ? (
+    <div hidden={activeSection !== "dossier"}>
+      <AffaireEmptyDossierStep projectId={summary.project.id} manualEstimateHref={affaireManualEstimateHref(summary.project.id, summary.currentVersion ?? null)} />
+    </div>
+  ) : null;
   const openDocument = (documentId: string) => {
     const url = new URL(window.location.href);
     url.searchParams.set("intakeDocument", documentId);
