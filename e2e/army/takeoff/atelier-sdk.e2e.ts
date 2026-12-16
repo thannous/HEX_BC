@@ -27,7 +27,7 @@ async function nativeChecks(browser: NativeUi["browser"]) {
     const tools = (await api.getTools()).filter(tool => (tool.source ?? tool.window) === window);
     return {
       major: Number(/(?:Headless)?Chrome\/(\d+)/.exec(navigator.userAgent)?.[1]),
-      outputs: Object.fromEntries(tools.filter(tool => ["lire_contexte_metre", "auditer_metre", "filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart", "comparer_cote_plan"].includes(tool.name))
+      outputs: Object.fromEntries(tools.filter(tool => ["lire_contexte_metre", "auditer_metre", "filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart", "cadrer_zone_plan", "comparer_cote_plan"].includes(tool.name))
         .map(tool => [tool.name, tool.outputSchema ?? null])),
     };
   });
@@ -132,7 +132,25 @@ async function checkDimensions({ browser, screen }: Pick<NativeUi, "browser" | "
   expect(await call("comparer_cote_plan", { controle: rdc, cote: 13500, unite: "cm" })).toMatchObject({
     page: 2, mesureFeuille: 135, constat: "concordance", ecartCote: 0,
   });
+  const source = await call("lire_contexte_metre", {});
+  if (!("cadrage" in source) || !source.cadrage) throw new Error("Feuille non cadrable.");
+  const center = () => browser.evaluate(() => {
+    const viewer = document.querySelector('[data-testid="poste-detail-plan"]');
+    const frame = viewer?.getBoundingClientRect();
+    const sheet = viewer?.querySelector('canvas[role=img]:not([hidden])')?.getBoundingClientRect();
+    if (!frame || !sheet) return [];
+    return [Math.round((frame.x + frame.width / 2 - sheet.x) * 100 / sheet.width),
+      Math.round((frame.y + frame.height / 2 - sheet.y) * 100 / sheet.height)];
+  });
+  const crop = await call("cadrer_zone_plan", { repere: source.cadrage.repere, x: 28, y: 71, zoom: 3 });
+  if (!("cadrage" in crop) || !crop.cadrage) throw new Error("Cadrage du détail refusé.");
+  expect(crop).toMatchObject({ plan: { page: 2 }, cadrage: { zoom: 3 }, centre: { x: 28, y: 71 } });
+  expect(await center()).toEqual([28, 71]);
+  const home = await call("cadrer_zone_plan", { repere: crop.cadrage.repere, x: 28, y: 71, zoom: 1 });
+  if (!("cadrage" in home) || !home.cadrage) throw new Error("Retour à la vue d’ensemble refusé.");
+  expect(await center()).toEqual([50, 50]);
   const controle = await open(7, 45);
+  expect(await call("cadrer_zone_plan", { repere: home.cadrage.repere, x: 50, y: 50, zoom: 3 })).toHaveProperty("erreur");
   const url = await browser.url();
   expect(await call("comparer_cote_plan", { controle: rdc, cote: 47, unite: "m" })).toHaveProperty("erreur");
   const compared = await call("comparer_cote_plan", { controle, cote: 47, unite: "m" });

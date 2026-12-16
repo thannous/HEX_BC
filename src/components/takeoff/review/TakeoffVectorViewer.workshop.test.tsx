@@ -673,6 +673,7 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     expect(screen.getByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeInTheDocument();
     expect(screen.getByText("Résultat 1 / 1")).toBeInTheDocument();
     expect(tools.read().atelierPlan).toBeUndefined();
+    expect(tools.read().atelierFrame).toBeUndefined();
     const mark = container.querySelector<HTMLElement>("[data-plan-search-hit]")!;
     expect(mark).not.toBeNull();
     expect(Number.parseFloat(mark.style.left)).toBeGreaterThan(0);

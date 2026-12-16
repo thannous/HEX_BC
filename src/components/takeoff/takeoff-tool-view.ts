@@ -6,6 +6,7 @@ import type { ItemTemplatePreviewTarget } from "@/lib/assistant/item-template-co
 import type { ItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import type { ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-contracts";
 import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
+import type { PlanFocus } from "@/lib/takeoff/plan-framing";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import type { AtelierPlanVisit, AtelierProof, AtelierReviewNavigation } from "./atelier-review-navigation";
 
@@ -66,6 +67,8 @@ export type TakeoffToolTemplatePreview = { preview: ItemListTemplatePreview } | 
 export type TakeoffToolViews = {
   atelierScope: AbortSignal;
   atelier: AtelierReviewNavigation;
+  atelierFrame: { owner: object; lecture: "pdf" | "vectorielle"; position: PlanFocus;
+    pendingDetail?: () => Promise<boolean> | undefined; move: (target: PlanFocus) => boolean };
   atelierPlan: { name: string | null; query: string; visitId: number; answerRevision: string; painted: boolean; unavailable: string | null };
   atelierSdk: {
     navigation: AtelierReviewNavigation;

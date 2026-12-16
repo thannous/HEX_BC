@@ -870,11 +870,14 @@ describe("usePdfPage", () => {
     act(() => state!.holdBackground(true));
     rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -2000, y: -1500 }} />);
     await wait(300);
+    const waiting = state!.pendingDetail?.();
+    expect(waiting).toBeDefined();
     // Neither the sharper page nor the tile, which the bounds recorded on the first render let go without it.
     expect(renders).toHaveLength(1);
     act(() => state!.holdBackground(false));
     await waitFor(() => expect(state?.painted).toBe(true));
-    await wait(150);
+    await expect(waiting).resolves.toBe(true);
+    expect(state!.pendingDetail?.()).toBeUndefined();
     expect(renders.filter(({ params }) => params.transform === undefined)).toHaveLength(2);
     expect(tileRenders()).toHaveLength(1);
   });

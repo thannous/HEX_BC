@@ -38,7 +38,7 @@ const prepareTool = "preparer_decision_poste";
 const dpgfTool = "proposer_quantite_dpgf";
 const contextTool = "lire_contexte_metre";
 const auditTool = "auditer_metre";
-const ALL_TOOLS = [contextTool, auditTool, filterTool, "lister_preuves_poste", detailTool, "comparer_cote_plan", nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
+const ALL_TOOLS = [contextTool, auditTool, filterTool, "lister_preuves_poste", detailTool, "cadrer_zone_plan", "comparer_cote_plan", nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
 const fixture = fixtureItemTable({
   items: [
     fixturePoste(1, "Lavabo", { origin: "dpgf", referenceQuantity: 1, dpgfReference: "3.1.2" }),
@@ -507,10 +507,10 @@ describe("Outils WebMCP du métré", () => {
       page: { lines: lines.map((line) => ({ line })), total: 20 } }} />));
     renderRows(rows);
     await expect(call).resolves.toMatchObject({ section: null, total: 20, lignes: Array(8).fill(expect.objectContaining({ libelle: "WC" })), autres: 4 });
-    renderRows(rows.map((row) => ({ ...row, label: "«".repeat(120) + "…", expectedUnit: "\u0001".repeat(50) })));
+    renderRows(rows.map((row) => ({ ...row, label: "«".repeat(120) + " · Étage R+2", expectedUnit: "\u0001".repeat(50) })));
     const bounded = await executeTool(filterTool, {});
     expect(JSON.stringify(bounded).length).toBeLessThanOrEqual(1_500);
-    expect(bounded).toMatchObject({ lignes: expect.arrayContaining([expect.objectContaining({ libelle: "«".repeat(60) })]) });
+    expect(bounded).toMatchObject({ lignes: expect.arrayContaining([expect.objectContaining({ libelle: "«".repeat(39) + "…" + "«".repeat(8) + " · Étage R+2" })]) });
   });
 
   it.each(["visible", "other query", "reloading"] as const)("uses only the current row for navigation and the reloaded detail for facts (%s)", async (source) => {

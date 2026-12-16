@@ -29,6 +29,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspacePanel,
   watchWorkspaceFreeArea, type WorkspaceArea, type WorkspaceEndResize } from "@/components/workspace";
 import { pagePosition, usePageStatus } from "@/components/shell/page-status";
+import { focusOffset, planFrame as readPlanFrame } from "@/lib/takeoff/plan-framing";
 import { ATELIER_NO_LOCATION } from "@/lib/takeoff/atelier-proof";
 import { screenPointToVisible } from "@/lib/takeoff/pdf-page-geometry";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
@@ -448,6 +449,15 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     name: sourceName ?? page.source_file_name, query: reviewQuery, answerRevision, visitId, painted: plan.painted, unavailable: planWarning || null,
   } : null, [answerRevision, visitId, page, sourceShown, sourceName, reviewQuery, plan.painted, planWarning]);
   useTakeoffToolView("atelierPlan", atelierPlan);
+  useTakeoffToolView("atelierFrame", atelierPlan?.painted && !planWarning && base && fitArea.width > 0 && fitArea.height > 0 && scale > 0 ? {
+    owner: atelierPlan, lecture: "vectorielle", pendingDetail: plan.pendingDetail,
+    position: readPlanFrame(base, { x: fitArea.x + fitArea.width / 2, y: fitArea.y + fitArea.height / 2 }, pageOffset, scale, zoom),
+    move(target) {
+      if (drag.current || trace.active || capture || editor.draft || editor.pending || roomBusy) return false;
+      changeView(view => ({ ...view, zoom: target.zoom, offset: focusOffset(base, fit, target, "corner") }));
+      return true;
+    },
+  } : null);
   const rendering = plan.rendering;
   const roomDrawMode = roomEditor.draft?.mode === "find" || roomEditor.draft?.mode === "trace";
   const drawMode = editor.draft?.mode === "find" || editor.draft?.mode === "trace" || roomDrawMode;
@@ -1205,7 +1215,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       <Workspace canvasLabel="Plan" top={workshop.top} topEnd={workshop.topEnd} endResize={workshop.endResize}
         notice={<>
           {workshop.notice}
-          {readingStatus && <WorkspaceNote tone={error && !reading ? "danger" : "neutral"}>{readingStatus}</WorkspaceNote>}
+          {readingStatus && !sourcePdf && <WorkspaceNote tone={error && !reading ? "danger" : "neutral"}>{readingStatus}</WorkspaceNote>}
           {planShown && missingLocation && <WorkspaceNote role="status">{workshop.noLocation ?? ATELIER_NO_LOCATION}</WorkspaceNote>}
           {planShown && scaleWarning && <WorkspaceNote tone="warning">{scaleWarning}</WorkspaceNote>}
           {planShown && proofStatus && <WorkspaceNote role="status">{proofStatus}</WorkspaceNote>}

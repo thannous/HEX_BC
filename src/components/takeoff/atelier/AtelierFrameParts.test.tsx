@@ -78,6 +78,26 @@ describe("the post's sheets", () => {
     expect(onSelect).toHaveBeenCalledWith("a:7");
   });
 
+  it("distinguishes adjacent drawing revisions without losing the full accessible name", () => {
+    const plan = "EXE-CVC-LOT17-DISTRIBUTION-SECONDAIRE-NIVEAU02-ZONE";
+    const sheets = ["01-A", "02-B"].map(value => ({ value, plan: `${plan}-${value}.pdf`, page: 2 }));
+    render(<AtelierSheetTabs value="01-A" onSelect={vi.fn()} sheets={sheets} />);
+    for (const sheet of sheets) {
+      const name = `${sheet.plan} · page 2`;
+      const tab = screen.getByRole("tab", { name });
+      expect(tab).toHaveAttribute("title", name);
+      expect(tab).toHaveTextContent(`${sheet.value}.pdf`);
+      expect(tab).toHaveTextContent("…");
+    }
+  });
+
+  it("distinguishes drawings of the same page that differ only in the middle on touch screens", () => {
+    const sheets = ["NORD", "SUD"].map(value => ({ value, plan: `EXE-CVC-${value}-CANALISATION-REV-A.pdf`, page: 2 }));
+    render(<AtelierSheetTabs value="NORD" onSelect={vi.fn()} sheets={sheets} />);
+    const tabs = sheets.map(({ plan }) => screen.getByRole("tab", { name: `${plan} · page 2` }));
+    expect(tabs[0].textContent).not.toEqual(tabs[1].textContent);
+  });
+
   // ATELIER02: a stale bookmark names a page the answer does not designate; selecting a neighbour opened another sheet.
   it("selects no sheet, and opens none, for a sheet the address names that is none of the post's", async () => {
     const user = userEvent.setup();

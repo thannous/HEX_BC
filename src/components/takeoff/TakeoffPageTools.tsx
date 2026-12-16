@@ -14,12 +14,14 @@ import { readItemDetailAddress, itemTableLineDetailHref, itemTableReturnHref, IT
 import { chooseItemDetailPlan } from "@/lib/takeoff/item-detail";
 import { auditInput, comparableGap } from "@/lib/takeoff/item-audit";
 import { activeSheet, readTakeoffContext } from "./takeoff-tool-context";
+import { createPlanFraming, frameInput } from "./takeoff-plan-framing";
 import { createDimensionCheck, dimensionInput } from "./takeoff-dimension-check";
 import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
 import { fetchItemAudit, fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
+import { labelExcerpt } from "@/lib/takeoff/label-excerpt";
 import { cut, filterInput, fits, listProofs, openInput, proofInput, stale, type ProofTarget } from "./takeoff-tool-readings";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
@@ -70,7 +72,7 @@ function lineFacts(line: ItemTableResponseLine) {
   const gap = comparableGap(line);
   return {
     poste: line.itemId,
-    libelle: cut(line.label, 60),
+    libelle: labelExcerpt(line.label, 60),
     unite: line.expectedUnit === null ? null : cut(line.expectedUnit, 32),
     ...(line.observed && line.observed.unit !== line.expectedUnit && { uniteMesure: cut(line.observed.unit, 32) }),
     ...(line.retained && line.retained.unit !== line.expectedUnit && { uniteRetenu: cut(line.retained.unit, 32) }),
@@ -102,7 +104,7 @@ function reviewResult(section: string | null, page: GapPage, start: number, port
   const skip = start - (page.offset ?? 0);
   const lignes = page.lines.slice(skip, skip + 8).map((row) => {
     if (!("line" in row)) return {
-      poste: row.itemId, libelle: cut(row.label, 60), unite: null, dpgf: null, mesure: null,
+      poste: row.itemId, libelle: labelExcerpt(row.label, 60), unite: null, dpgf: null, mesure: null,
       retenu: null, ecart: null, ecartPct: null, plan: null, etat: row.etat,
     };
     const cotesAVerifier = sheetDimensions(row.line).length;
@@ -203,11 +205,13 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
     return !signal.aborted && current().href === from.href && response.projectId === projectId &&
       response.gapVersion === version && response.page.offset === address.offset ? response : null;
   }
-  const dimensions = createDimensionCheck(() => {
+  const readSheet = () => {
     const view = atelierMode ? atelier() : undefined;
     if (atelierMode && !view) return;
     return activeSheet(current().searchParams, store.read(), view);
-  });
+  };
+  const dimensions = createDimensionCheck(readSheet);
+  const framing = createPlanFraming(store, readSheet);
   let active = false;
   // Chrome 158 ignores the extra dictionary member. Both versions receive the same checked plain object.
   function tool(name: keyof typeof takeoffToolResults, run: (input: unknown, signal: AbortSignal, from: URL) => Promise<object>) {
@@ -245,7 +249,8 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
           : !!tableFor && tableFor === tablePage(from) && tableFor.lines.some(row => "line" in row);
         const context = readTakeoffContext(projectName, from.searchParams, store.read(), view, hasResults, enabled);
         if (!("actions" in context) || !context.feuille?.affiche) return context;
-        const offer = dimensions.offer();
+        const offer = { ...dimensions.offer(), ...framing.offer() };
+        if (offer.cadrage) context.actions.push("cadrer_zone_plan");
         if (offer.controleCote) context.actions.push("comparer_cote_plan");
         return { ...context, ...offer };
       }),
@@ -392,7 +397,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
       }),
     },
     {
-      description: "Ouvre la feuille du poste du dernier filtre et renvoie la mesure, le retenu et l’écart à la DPGF. Dans la revue de l’affaire, ouvre l’Atelier. Si controleCote est proposé, lire sur le dessin la cote exacte du tronçon et son unité puis appeler comparer_cote_plan. Si la cote est absente, ambiguë ou illisible, le signaler sans la déduire du métré. Change la vue sans écrire.",
+      description: "Ouvre la feuille du poste du dernier filtre. Dans la revue de l’affaire, ouvre l’Atelier. Si cadrage est présent, cadrer_zone_plan agrandit le détail à examiner. La présence de controleCote ne garantit pas de cote imprimée. Lire la cote et son unité sur le dessin du même tronçon avant comparer_cote_plan. Si elle est absente, ambiguë ou illisible, le signaler sans la déduire du métré. Change la vue sans écrire.",
       inputSchema: z.toJSONSchema(openInput),
       annotations: ANNOTATIONS,
       ...tool("ouvrir_preuve_ecart", async (input, signal, from) => {
@@ -423,7 +428,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
           issuedFor = opened;
           return shown.unavailable
             ? { ...lineFacts(line), poste: itemId, plan: null, planIndisponible: shown.unavailable }
-            : { ...lineFacts(line), poste: itemId, ...dimensions.offer(), plan: { nom: shown.name ? cut(shown.name, 70) : null, page: proof.page, affiche: shown.painted } };
+            : { ...lineFacts(line), poste: itemId, ...dimensions.offer(), ...framing.offer(), plan: { nom: shown.name ? labelExcerpt(shown.name, 70) : null, page: proof.page, affiche: shown.painted } };
         }
         // A visible affaire row supplies only the poste id. Never pin a job from that snapshot:
         // the detail resolves the current reading and verifies its decision and PDF before we answer.
@@ -483,11 +488,18 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         };
         if (plan?.unavailable) return { ...facts, plan: null, planIndisponible: plan.unavailable };
         const name = plan?.name ?? detail.planName;
-        return { ...facts, ...dimensions.offer(), plan: { nom: name === null ? null : cut(name, 70), page: detail.planIdentity.page, affiche: plan?.painted ?? false } };
+        return { ...facts, ...dimensions.offer(), plan: { nom: name === null ? null : labelExcerpt(name, 70), page: detail.planIdentity.page, affiche: plan?.painted ?? false } };
       }),
     },
     {
-      description: "Compare la cote lue visuellement sur le dessin à l’unique contribution de cette feuille. Dans la revue de l’affaire et le détail, utiliser le controle de controleCote sur la feuille encore affichée. Ne jamais copier la mesure de la fiche en guise de cote. Si le dessin est ambigu ou illisible, signaler la limite sans appeler cet outil. ecartCote = cote lue convertie moins mesureFeuille, dans unite. Aucune validation ni écriture.",
+      description: "Dans la revue de l’affaire, centre l’Atelier sur un détail de la feuille affichée, même sur un scan. Utiliser cadrage.repere. x et y sont des pourcentages absolus de la page entière depuis le coin supérieur gauche, jamais de la fenêtre. Zoom 1 pour tout revoir. Observer le dessin après chaque cadrage et relire le contexte avant de comparer. N’enregistre rien.",
+      inputSchema: z.toJSONSchema(frameInput),
+      annotations: ANNOTATIONS,
+      browserOnly: true,
+      ...tool("cadrer_zone_plan", (input, signal) => framing.move(input, signal)),
+    },
+    {
+      description: "Compare la cote lue sur le même tronçon à la contribution de cette feuille. Dans la revue de l’affaire et le détail, utiliser le controle de controleCote de la feuille affichée. Ne jamais copier le métré, une barre d’échelle ou une profondeur en guise de longueur. Si le dessin est ambigu ou illisible, le signaler sans appeler cet outil. ecartCote = cote lue convertie moins mesureFeuille, dans unite. Aucune validation ni écriture.",
       inputSchema: z.toJSONSchema(dimensionInput),
       annotations: { ...ANNOTATIONS, readOnlyHint: true },
       browserOnly: true,

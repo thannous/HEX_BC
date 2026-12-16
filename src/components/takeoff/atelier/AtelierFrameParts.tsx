@@ -15,19 +15,34 @@ import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { describeItemGapFigure, describeItemReference, ITEM_COMPARISON_LABELS, itemComparison,
   type ItemListOrigin } from "@/lib/takeoff/item-comparison";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
-import { ITEM_DECISION_LABELS, itemGapToVerify } from "@/lib/takeoff/item-table-labels";
+import { formatItemQuantity, ITEM_DECISION_LABELS, itemGapToVerify } from "@/lib/takeoff/item-table-labels";
 
 import type { AtelierProof } from "../atelier-review-navigation";
 import { atelierProofs } from "../atelier-review-navigation";
 import type { AtelierPanels } from "./atelier-layout";
 
 import styles from "../AtelierTypography.module.css";
+import postRegister from "./PostRegister.module.css";
 
 // The parts of the metering workshop's frame (AffaireQuantityReview.tsx) that the Workspace kit lays out: the sheets of
 // the post along the top, the strip of the screen at the top end, and the post's panel at the top of the end column.
 
 /** A sheet of the post: a page of a plan an answer read. `value` is unique among the post's sheets. */
 export type AtelierSheet = { value: string; plan: string; page: number };
+
+// Two revisions often differ only at the end of the drawing number. Keep both ends visible,
+// and the unabridged identifier in the tab's accessible name and tooltip.
+function compactPlanName(name: string, suffix = 12) {
+  const chars = Array.from(name);
+  return chars.length <= suffix + 7 ? name : `${chars.slice(0, 5).join("")}…${chars.slice(-suffix).join("")}`;
+}
+
+// Distinguish references that differ only in the hidden middle, including on touch screens.
+function compactChoices(names: string[], suffix?: number) {
+  const labels = names.map(name => compactPlanName(name, suffix));
+  if (new Set(labels).size === labels.length) return labels;
+  return labels.map((label, index) => `${index + 1} · ${label}`);
+}
 
 /** The post's sheets, one tab each: « p. 2 » then the plan's name. Choosing one opens it as a post's row does. */
 export function AtelierSheetTabs({ sheets, value, onSelect }: {
@@ -38,8 +53,9 @@ export function AtelierSheetTabs({ sheets, value, onSelect }: {
   // A sheet the address names that is none of the post's (a stale bookmark: a page the answer does not designate) keeps
   // no tab selected: the tabs would otherwise select its neighbour, and open another sheet than the one asked for.
   const selected = value !== null && sheets.some(sheet => sheet.value === value) ? value : null;
+  const labels = compactChoices(sheets.map(sheet => sheet.plan));
   return <WorkspaceTabs label="Feuilles du poste" value={selected} onValueChange={next => { if (next !== selected) onSelect(next); }}
-    tabs={sheets.map(sheet => ({ value: sheet.value, label: sheet.plan, name: `${sheet.plan} · page ${sheet.page}`,
+    tabs={sheets.map((sheet, index) => ({ value: sheet.value, label: labels[index], name: `${sheet.plan} · page ${sheet.page}`,
       icon: <span className={`typo-data ${styles.sheetPage}`}>p. {sheet.page}</span> }))} />;
 }
 
@@ -94,8 +110,8 @@ export function AtelierPostePanel({ line, listOrigin, wholeAffaire, sheet }: {
     ...(reference ? [{ term: ITEM_COMPARISON_LABELS.reference, value: reference, mono: comparison.reference.kind === "value" }] : []),
     ...(gap && gap.quantity !== 0 ? [{ term: ITEM_COMPARISON_LABELS.gap, value: describeItemGapFigure(gap),
       tone: itemGapToVerify(line) ? "warning" as const : "default" as const }] : []),
-    // A plan's file name runs to 60 characters and more: one line, the whole name in its title.
-    ...(sheet ? [{ term: "Feuille", value: <OneLine>{sheet}</OneLine>, mono: false }] : []),
+    // Keep the sheet suffix and page visible even on a touch screen without hover.
+    ...(sheet ? [{ term: "Feuille", value: <span className="wrap-anywhere" title={sheet}>{compactPlanName(sheet, 19)}</span>, mono: false }] : []),
   ];
   return <div className={workspaceContent.body}>
     <div className={styles.posteHead}>
@@ -185,8 +201,7 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
     if (focused && focused !== document.body && focused.isConnected) return;
     shown.current?.focus({ preventScroll: true });
   }, [picked, shownPick]);
-  const quantity = (value: number, unit: string | null | undefined, partial = false) => `${value} ${unit ?? ""}${partial ? " (partiel)" : ""}`;
-  return <table aria-label="Postes affichés dans l’atelier" className={`register-table ${styles.posts}`} data-register="atelier">
+  return <div className={postRegister.frame}><table aria-label="Postes affichés dans l’atelier" className={`register-table ${styles.posts}`} data-register="atelier">
     <caption className="typo-meta">
       {sections?.join(" · ") || "Tous les lots"}{gapReview && <> · <span className={styles.gap}>Écarts à arbitrer</span></>}
     </caption>
@@ -194,19 +209,24 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
     <tbody>{rows.map(row => {
       const current = row.itemId === selected.itemId;
       const targets = atelierProofs(row, planKey);
+      const names = targets.length > 1 ? targets.map((target, index) => proofName(target.answerId, target.page, index)) : [];
+      const labels = compactChoices(names, 19);
       return <tr key={row.itemId} aria-current={current ? "true" : undefined} data-selected={current || undefined}>
-        <th scope="row">{targets.length === 0 ? row.label : targets.map((target, index) => {
+        <th scope="row">{targets.length !== 1 && row.label}{targets.map((target, index) => {
           const key = `${target.answerId}:${target.page}`;
-          const label = targets.length > 1 ? `${row.label} · ${proofName(target.answerId, target.page, index)}` : row.label;
+          const proof = names[index];
+          const full = proof ? `${row.label} · ${proof}` : undefined;
+          const label = labels[index] ?? row.label;
           return current && target.answerId === selected.answerId && target.page === selected.page
-            ? <span key={key} ref={shown} tabIndex={-1} className={styles.postLabel}>{label}</span>
-            : <Button key={key} variant="link" className={styles.postLink} onClick={() => open(target)}>{label}</Button>;
+            ? <span key={key} title={full} ref={shown} tabIndex={-1} className={styles.postLabel}>{label}</span>
+            : <Button key={key} title={full} aria-label={full} variant="link" className={styles.postLink} onClick={() => open(target)}>{label}</Button>;
         })}</th>
-        <td data-figure>{row.reference ? quantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
-        <td data-figure>{row.observed ? quantity(row.observed.quantity, row.observed.unit, row.observed.partial) : "—"}</td>
+        <td data-figure="DPGF">{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
+        <td data-figure="Observé">{row.observed ? <>{formatItemQuantity(row.observed.quantity, row.observed.unit)}
+          {row.observed.partial ? " (partiel)" : null}</> : "—"}</td>
       </tr>;
     })}</tbody>
-  </table>;
+  </table></div>;
 }
 
 /** The way to the post's detail, under the post's panel: kept while work on the plan is not saved. */

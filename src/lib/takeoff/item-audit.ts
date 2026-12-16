@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { labelExcerpt } from "./label-excerpt";
 import { sameTakeoffDpgfUnit } from "./dpgf-unit";
 import type { ItemTableLine } from "./item-table";
 import { itemTableSectionTitleSchema } from "./item-table-address-contracts";
@@ -41,7 +42,7 @@ function missingPage(line: AuditLine) {
   });
 }
 
-const label = (value: string) => Array.from(value).slice(0, 60).join("");
+const label = (value: string) => labelExcerpt(value, 60);
 
 export function summarizeItemAudit(lines: readonly AuditLine[]): z.infer<typeof auditSummary> {
   const countIf = (test: (line: AuditLine) => boolean) => lines.filter(test).length;
