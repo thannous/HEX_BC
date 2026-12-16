@@ -54,6 +54,7 @@ it("valide la réponse et l’offre selon le jour du chiffreur même si le catal
   render(<SupplyConsultationDialog versionId="version" items={[item]} numbers={{}} onPatchItem={vi.fn()} onClose={vi.fn()} />);
   await user.type(await screen.findByLabelText(/Fournisseurs séparés/), "Fictif");
   const deadline = screen.getByLabelText("Réponse souhaitée");
+  await user.click(screen.getByRole("button", { name: /Revoir la sélection/ }));
   const validate = screen.getByRole("button", { name: /Valider les quantités/ });
   expect(deadline).toHaveAttribute("min", "2026-12-14");
   await user.type(deadline, "2026-12-13");
@@ -61,6 +62,7 @@ it("valide la réponse et l’offre selon le jour du chiffreur même si le catal
   await user.clear(deadline);
   await user.type(deadline, "2026-12-14");
   await user.click(validate);
+  await user.click(await screen.findByRole("button", { name: "Réponses et comparaison" }));
   const date = await screen.findByLabelText("Date de l’offre de Fictif");
   expect(date).toHaveAttribute("max", "2026-12-14");
   await user.type(screen.getByLabelText("Prix HT de Coude DN 20 chez Fictif"), "4,25");
@@ -70,6 +72,7 @@ it("valide la réponse et l’offre selon le jour du chiffreur même si le catal
   await user.clear(date);
   await user.type(date, "2026-12-14");
   expect(check).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Brouillons" }));
   const copy = screen.getByRole("button", { name: "Copier le brouillon" });
   const write = vi.spyOn(navigator.clipboard, "writeText");
   vi.setSystemTime(new Date(2026, 11, 15, 0, 1));
@@ -98,8 +101,10 @@ async function prepare() {
   const view = render(<SupplyConsultationDialog versionId="version" items={[item]} numbers={{}} onPatchItem={patch} onClose={close} />);
   await user.type(await screen.findByLabelText(/Fournisseurs séparés/), "Fictif");
   await user.type(screen.getByLabelText("Réponse souhaitée"), "2026-12-20");
+  await user.click(screen.getByRole("button", { name: /Revoir la sélection/ }));
   await user.click(screen.getByRole("button", { name: /Valider les quantités/ }));
   expect(await screen.findByTestId("supply-consultation-preview")).toHaveTextContent("3 u");
+  await user.click(screen.getByRole("button", { name: "Réponses et comparaison" }));
   await user.type(screen.getByLabelText("Date de l’offre de Fictif"), "2026-12-02");
   await user.type(screen.getByLabelText("Prix HT de Coude DN 20 chez Fictif"), "4,25");
   const check = () => user.click(screen.getByRole("button", { name: /Vérifier la reprise/ }));
@@ -110,9 +115,12 @@ async function prepare() {
 
 it("garde le prix interne, attend la confirmation et reprend uniquement le coût de la ligne", async () => {
   const { patch, user, check } = await prepare();
-  expect(screen.getByTestId("supply-consultation-preview")).not.toHaveTextContent(/4,25|5,10|Fictif/);
+
   await user.click(screen.getByRole("button", { name: "Annuler" }));
   expect(patch).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Brouillons" }));
+  expect(screen.getByTestId("supply-consultation-preview")).not.toHaveTextContent(/4,25|5,10|Fictif/);
+  await user.click(screen.getByRole("button", { name: "Réponses et comparaison" }));
   await check();
   await user.click(await screen.findByRole("button", { name: "Enregistrer le coût chantier" }));
   await waitFor(() => expect(patch).toHaveBeenCalledExactlyOnceWith("ligne", { unit_price_ht_cents: 425,
@@ -126,4 +134,41 @@ it("refuse la reprise si la ligne change après l’ouverture de la confirmation
   await user.click(screen.getByRole("button", { name: "Enregistrer le coût chantier" }));
   await screen.findByText("Consultation à actualiser");
   expect(patch).not.toHaveBeenCalled();
+});
+
+it("conserve le destinataire et la date avant préparation et impose le choix DPGF", async () => {
+  const user = userEvent.setup();
+  const dpgf = { ...item, source_provider: "dpgf" } as Item;
+  vi.mocked(readSupplyConsultation).mockResolvedValue(snapshot(dpgf));
+  const open = () => render(<SupplyConsultationDialog versionId="version" items={[dpgf]} numbers={{}} onPatchItem={vi.fn()} onClose={vi.fn()} />);
+  const view = open();
+  await user.type(await screen.findByLabelText(/Fournisseurs séparés/), "Fictif");
+  await user.type(screen.getByLabelText("Réponse souhaitée"), "2026-12-20");
+  view.unmount();
+  open();
+  expect(await screen.findByLabelText(/Fournisseurs séparés/)).toHaveValue("Fictif");
+  expect(screen.getByLabelText("Réponse souhaitée")).toHaveValue("2026-12-20");
+  await user.click(screen.getByRole("button", { name: /Revoir la sélection/ }));
+  const validate = screen.getByRole("button", { name: /Valider les quantités/ });
+  expect(validate).toBeDisabled();
+  await user.click(screen.getByLabelText(/Consulter avant métré/));
+  await user.click(validate);
+  await user.click(await screen.findByRole("button", { name: "Réponses et comparaison" }));
+  await user.type(screen.getByLabelText("Date de l’offre de Fictif"), "2026-12-02");
+  await user.type(screen.getByLabelText("Prix HT de Coude DN 20 chez Fictif"), "4,25");
+  expect(screen.getByRole("button", { name: /Vérifier la reprise/ })).toBeDisabled();
+});
+
+it("borne la sélection groupée au filtre de prix, montre la sélection cachée et permet de la retirer", async () => {
+  const user = userEvent.setup();
+  render(<SupplyConsultationDialog versionId="version" items={[item]} numbers={{}} onPatchItem={vi.fn()} onClose={vi.fn()} />);
+  const filter = await screen.findByLabelText("Prix d’achat");
+  await user.selectOptions(filter, "current");
+  await user.click(screen.getByRole("button", { name: "Décocher les résultats" }));
+  expect(screen.getByText(/Hors filtre/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Revoir tous les besoins" }));
+  expect(screen.getByLabelText("Inclure Coude DN 20")).toBeChecked();
+  await user.selectOptions(filter, "current");
+  await user.click(screen.getByRole("checkbox", { name: /Coude DN 20/ }));
+  expect(screen.queryByText(/Hors filtre/)).toBeNull();
 });

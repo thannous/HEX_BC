@@ -82,15 +82,19 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await dialog.getByRole("button", "Ajouter l’article", { exact: true }).tap();
     await dialog.getByLabel("Fournisseurs séparés par un point-virgule", { exact: true }).fill("Négoce A ; Négoce B");
     await dialog.getByLabel("Réponse souhaitée", { exact: true }).fill("2099-12-20");
+    await dialog.getByRole("button", /Revoir la sélection/).tap();
     await dialog.getByRole("button", /Valider les quantités et préparer/).tap();
     const preview = screen.getByTestId("supply-consultation-preview");
     await expect(preview).toContainText("80 ml");
     await expect(preview).toContainText("20 u");
     await expect(preview).toContainText("Raccord spécial");
     await dialog.getByLabel("Caractéristiques de " + title, { exact: true }).fill("PN16");
+    await dialog.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
     await dialog.getByLabel("Prix HT de " + title + " chez Négoce A", { exact: true }).fill("11,92");
+    await dialog.getByRole("button", "Brouillons", { exact: true }).tap();
     await dialog.getByRole("button", "Négoce B", { exact: true }).tap();
     await expect(preview).not.toContainText(/PN16|11,92|13,85|marge|Négoce|€/);
+    await dialog.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
     await dialog.getByLabel("Prix HT de " + title + " chez Négoce B", { exact: true }).fill("12,10");
     await dialog.getByLabel("Date de l’offre de Négoce B", { exact: true }).fill("2026-01-03");
     const offers = await app.screenshot("TI834-offres");
@@ -100,6 +104,7 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await cost.getByRole("button", "Annuler", { exact: true }).tap();
 
     // A second local session publishes the next index and an updated, retained measurement.
+    await dialog.getByRole("button", "Brouillons", { exact: true }).tap();
     await confirmSource(1, "revision", "B");
     await querySql(`
       insert into public.takeoff_item_entries(tenant_id,project_id,item_id,plan_logical_id,quantity,unit,category,included,revision,actor_id,entered_at,command_id)
@@ -113,15 +118,17 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await expect(preview).toContainText("80 ml");
     await dialog.getByRole("button", /^Besoins/).tap();
     await expect(tube).toHaveValue("86");
+    await dialog.getByRole("button", /Revoir la sélection/).tap();
     await dialog.getByRole("button", /Confirmer la nouvelle version/).tap();
     await expect(preview).toContainText("86 ml");
     await expect(preview).toContainText("PN16");
+    await dialog.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
     await expect(dialog.getByLabel("Prix HT de " + title + " chez Négoce B", { exact: true })).toHaveValue("");
     await dialog.getByRole("checkbox", /Conserver les brouillons/).check();
     await browser.reload();
     await open();
     await expect(dialog.getByRole("checkbox", /Conserver les brouillons/)).toBeChecked();
-    await dialog.getByRole("button", "Brouillons et offres", { exact: true }).tap();
+    await dialog.getByRole("button", "Brouillons", { exact: true }).tap();
     await dialog.getByLabel("Historique des consultations", { exact: true }).selectOption({ value: "0" });
     await expect(preview).toContainText("80 ml");
     await expect(preview).toContainText("PN16");

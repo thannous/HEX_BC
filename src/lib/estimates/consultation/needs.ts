@@ -18,7 +18,7 @@ export type Item = Database["public"]["Tables"]["estimate_items"]["Row"];
 export type Kit = { id: string; title: string; quantity: number };
 export type Source = {
   id: string; path: string[]; title: string; unit: string; quantity: number | null;
-  identity: string; kit: Kit | null; coefficient: number | null; cost: Cost; provisional: boolean;
+  identity: string; dpgf?: boolean; kit: Kit | null; coefficient: number | null; cost: Cost; provisional: boolean;
 };
 export type Supply = {
   key: string; title: string; lot: string; unit: string; lines: Source[]; measures: Measure[]; issue: string;
@@ -94,7 +94,7 @@ export function collectSupplies(items: Item[], measures: Measure[], book: PriceB
     const key = JSON.stringify([match, kit ? "kit" : "article", item.product_id, clean(item.description ?? ""), unit && item.title.trim() ? null : item.id]);
     const group: Supply = groups.get(key) ?? { key, title: item.title, unit, lot, lines: [], measures: [], issue: "" };
     // resizeOuvrage has already applied all nested factors. Reapplying them would multiply twice.
-    group.lines.push({ identity: sourceIdentity(item), id: item.id, title: item.title, path: path(item), unit, quantity: item.quantity, kit, coefficient,
+    group.lines.push({ dpgf: item.source_provider === "dpgf", identity: sourceIdentity(item), id: item.id, title: item.title, path: path(item), unit, quantity: item.quantity, kit, coefficient,
       provisional: !!readTakeoffProvision(item.source_metadata) || item.offer_choice?.kind === "provisional_quantity",
       cost: purchaseCost(item, book) });
     groups.set(key, group);

@@ -41,7 +41,9 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await dialog.getByLabel("Inclure " + designation, { exact: true }).check();
     await dialog.getByLabel("Fournisseurs séparés par un point-virgule", { exact: true }).fill("Négoce C");
     await dialog.getByLabel("Réponse souhaitée", { exact: true }).fill("2099-12-20");
+    await dialog.getByRole("button", /Revoir la sélection/).tap();
     await dialog.getByRole("button", /Valider les quantités et préparer/).tap();
+    await dialog.getByRole("button", "Réponses et comparaison").tap();
     await dialog.getByLabel("Prix HT de " + designation + " chez Négoce C", { exact: true }).fill("12,10");
     await dialog.getByLabel("Date de l’offre de Négoce C", { exact: true }).fill(today);
     await dialog.getByRole("button", /Vérifier la reprise/).tap();

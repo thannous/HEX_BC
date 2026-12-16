@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { isValidDateOnly } from "@/lib/date-only";
 import {
-  changesSince, createBatch, decision, manualNeed, toDraftLine, type Workspace,
+  changesSince, createBatch, decision, manualNeed, provisionalDpgf, toDraftLine, type Workspace,
 } from "@/lib/estimates/consultation/drafts";
 import { consultationNeeds, sourceIdentity, type Item } from "@/lib/estimates/consultation/needs";
 import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
@@ -68,13 +68,13 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [proposal, setProposal] = useState<ProposedCost>();
-  const [tab, setTab] = useState<"needs" | "drafts">("needs");
+  const [tab, setTab] = useState<"needs" | "prepare" | "drafts" | "offers">("needs");
   const [index, setIndex] = useState(work.batches.length - 1);
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [tab, index, notice]);
   const latest = work.batches.at(-1);
-  const [names, setNames] = useState(latest?.recipients.map(r => r.supplier).join(" ; ") ?? "");
-  const [deadline, setDeadline] = useState(latest?.recipients[0].deadline ?? "");
+  const names = work.names ?? latest?.recipients.map(r => r.supplier).join(" ; ") ?? "";
+  const deadline = work.deadline ?? latest?.recipients[0].deadline ?? "";
   function change(patch: Partial<Workspace>, persist = keep) {
     const next = { ...work, ...patch };
     setWork(next);
@@ -112,10 +112,13 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
   }
   const needs = useMemo(() => [...consultationNeeds(data.groups, work.whole, data), ...work.manual.map(manualNeed)],
     [data, work.whole, work.manual]);
+  const selected = needs.filter(n => decision(n, work.choices).selected);
+  const suppliers = [...new Set(selected.flatMap(n => n.lines.flatMap(l => l.cost.supplier ?? [])))];
   const lines = needs.flatMap(need => {
     const choice = decision(need, work.choices);
     return choice.selected ? [toDraftLine(need, choice.amount)] : [];
   });
+  const requiresConsent = !work.early && selected.some(provisionalDpgf);
   const recipients = names.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
   const validRecipients = recipients.length > 0 && recipients.every(s => s.length <= 120) &&
     new Set(recipients.map(s => s.toLocaleLowerCase("fr"))).size === recipients.length;
@@ -133,9 +136,10 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
 
   async function prepare() {
     const validated = lines.filter(l => l != null);
-    if (!validated.length || validated.length !== lines.length || !validRecipients || !isValidDateOnly(deadline) ||
+    if (requiresConsent || !validated.length || validated.length !== lines.length || !validRecipients || !isValidDateOnly(deadline) ||
       deadline < today || !await ready()) return;
-    const next = createBatch(validated, recipients, deadline, data.currency, needs, latest);
+    const next = createBatch(validated,
+      recipients, deadline, data.currency, needs, latest, work.batches);
     change({ batches: [...work.batches, next] });
     setIndex(work.batches.length);
     setTab("drafts");
@@ -144,8 +148,11 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
   return <DialogBody ref={body} className="overflow-y-auto overscroll-contain">
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant={tab === "needs" ? "primary" : "outline"} onClick={() => setTab("needs")}>Besoins ({needs.length})</Button>
+      <Button type="button" variant={tab === "prepare" ? "primary" : "outline"} onClick={() => setTab("prepare")}>Préparation ({selected.length})</Button>
       <Button type="button" variant={tab === "drafts" ? "primary" : "outline"} disabled={!latest}
-        onClick={() => setTab("drafts")}>Brouillons et offres</Button>
+        onClick={() => setTab("drafts")}>Brouillons</Button>
+      <Button type="button" variant={tab === "offers" ? "primary" : "outline"} disabled={!latest}
+        onClick={() => setTab("offers")}>Réponses et comparaison</Button>
       <Button className="ml-auto" type="button" variant="ghost" disabled={pending}
         onClick={async () => { if (await ready()) setNotice("Sources à jour."); }}>Relire les sources</Button>
     </div>
@@ -165,23 +172,39 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
         {data.note && <p className="text-xs">{data.note}</p>}
         <SupplyNeeds needs={needs} groups={data.groups} numbers={numbers} today={data.today} currency={data.currency}
           work={work} change={change} focus={onFocus ? id => { onClose(); onFocus(id); } : undefined} />
+      </>}
+      {tab === "prepare" && <>
+        <h3 className="font-semibold">Tous les articles sélectionnés, filtres levés</h3>
+        {selected.map(n => {
+          const choice = decision(n, work.choices);
+          return <label key={n.key} className="flex items-center gap-2">
+            <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
+            {n.title} · {choice.amount || "À préciser"} {n.unit} · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
+          </label>;
+        })}
+        {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
+          variant="outline" disabled={recipients.includes(s)} onClick={() => change({ names: [...recipients, s].join(" ; ") })}>{s}</Button>)}</div>}
+      </>}
+      {(tab === "needs" || tab === "prepare") && <>
+        {selected.some(provisionalDpgf) && <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!work.early}
+          onChange={e => change({ early: e.target.checked })} />Consulter avant métré sur DPGF provisoire (quantités du chiffrage à rapprocher)</label>}
         <div className="bottom-0 flex flex-wrap items-end gap-2 border-t border-border bg-surface py-2 md:sticky">
           <label className="grow text-xs">Fournisseurs séparés par un point-virgule
-            <Input placeholder="Fournisseur A ; Fournisseur B" value={names} onChange={e => setNames(e.target.value)} /></label>
+            <Input placeholder="Fournisseur A ; Fournisseur B" value={names} onChange={e => change({ names: e.target.value })} /></label>
           <label className="text-xs">Réponse souhaitée
-            <Input type="date" min={today} value={deadline} onChange={e => setDeadline(e.target.value)} /></label>
-          <Button type="button" disabled={!validRecipients || !lines.length || lines.includes(null) || !isValidDateOnly(deadline) || deadline < today}
-            onClick={() => void prepare()}>{latest ? "Confirmer la nouvelle version" : "Valider les quantités et préparer"} ({lines.length})</Button>
+            <Input type="date" min={today} value={deadline} onChange={e => change({ deadline: e.target.value })} /></label>
+          <Button type="button" disabled={!lines.length || (tab === "prepare" && (requiresConsent || !validRecipients || lines.includes(null) || !isValidDateOnly(deadline) || deadline < today))}
+            onClick={() => { if (tab === "needs") setTab("prepare"); else void prepare(); }}>{tab === "needs" ? "Revoir la sélection" : latest ? "Confirmer la nouvelle version" : "Valider les quantités et préparer"} ({lines.length})</Button>
           {names && !validRecipients && <p className="w-full text-xs text-danger">Indiquez des noms distincts de 120 caractères maximum.</p>}
           {lines.includes(null) && <p className="w-full text-xs text-danger">Complétez ou décochez les besoins incomplets, y compris dans les autres lots.</p>}
         </div>
       </>}
-      {tab === "drafts" && batch && <>
+      {(tab === "drafts" || tab === "offers") && batch && <>
         <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => setIndex(Number(e.target.value))}>
           {work.batches.map((b, n) => <option key={n} value={n}>Version {n + 1} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
         </NativeSelect>
         {!editable && <p>Version en lecture seule</p>}
-        <SupplierDrafts key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
+        <SupplierDrafts offers={tab === "offers"} key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
           update={next => change({ batches: work.batches.map((b, n) => n === index ? next : b) })}
           canApply={id => data.currency === "EUR" && targets.has(id)} onOffer={setProposal} />
       </>}

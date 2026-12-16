@@ -1,5 +1,6 @@
 "use client";
 
+import { ConsultationEntry } from "@/components/estimates/consultation/ConsultationEntry";
 import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon, BellIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
@@ -346,6 +347,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="affaire-takeoff-zone-title" className="text-lg font-semibold tracking-tight text-foreground">Métré de l’affaire</h2>
+        {canOperate && <ConsultationEntry key={projectId} projectId={projectId} />}
         <Badge variant={TONE_BADGE[model.tone]}>{model.status}</Badge>
       </div>
       <div aria-live="polite" className="mt-4 space-y-4">
