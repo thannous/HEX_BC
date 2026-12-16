@@ -409,6 +409,7 @@ async function loadItems(input: {
   supabase: Supabase;
   tenantId: string;
   versionId: string;
+  sizeHint: Pick<VersionWithProject, "content_revision">;
 }) {
   return readAllEstimateItems(input);
 }
@@ -739,6 +740,7 @@ export async function generateEstimatePdfNow(
         supabase: context.supabase,
         tenantId: context.tenantId,
         versionId,
+        sizeHint: access.version,
       }),
       loadEstimateTermsTemplate({
         supabase: context.supabase,
@@ -1173,6 +1175,7 @@ export async function getEstimatePdfLayoutConfiguration(
       supabase: context.supabase,
       tenantId: context.tenantId,
       versionId,
+      sizeHint: access.version,
     }),
     loadEstimateTermsTemplate({
       supabase: context.supabase,

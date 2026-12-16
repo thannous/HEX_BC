@@ -61,7 +61,7 @@ export async function loadEstimateV3DocumentSource(input: {
     commercial_rounding_cents: row.commercial_rounding_cents ?? null,
   };
   const unreadable = new Set<string>();
-  const items = await readAllEstimateItems({ ...input, unreadableOfferChoiceIds: unreadable });
+  const items = await readAllEstimateItems({ ...input, sizeHint: data, unreadableOfferChoiceIds: unreadable });
   const unreadableOfferChoiceIds = [...unreadable];
   if (resolveEstimateAmountsSource(engine, stored) === "frozen") {
     await assertEstimateVersionUnchanged({ supabase: input.supabase, version: data });

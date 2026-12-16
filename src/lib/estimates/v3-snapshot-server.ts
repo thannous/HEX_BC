@@ -81,7 +81,7 @@ export async function prepareEstimateV3FreezeArguments(
   const project = resolveEmbeddedOne(version.estimate_projects);
   if (!project) throw badRequest("Impossible de figer le calcul de la version cible.");
 
-  const items = await readAllEstimateItems(input);
+  const items = await readAllEstimateItems({ ...input, sizeHint: versionData });
   const lines = items.filter((item) => item.item_type === "line");
   const { breakdown, projection } = await calculateEstimateV3SnapshotForItems({
     supabase: input.supabase,

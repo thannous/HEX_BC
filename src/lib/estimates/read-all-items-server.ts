@@ -36,6 +36,12 @@ type Version = Pick<Database["public"]["Tables"]["estimate_versions"]["Row"],
 type ItemsScope = { supabase: Supabase; tenantId: string; versionId: string };
 type ReadRevision = Partial<Pick<Version, "updated_at" | "content_revision">>;
 /**
+ * The version a caller has just read, to pick the reader of a large estimate. Never part of the
+ * request cache identity: a document reads its items with readers that know no revision, and a
+ * `revision` on one of them alone would read the whole estimate twice.
+ */
+type ReadSize = { sizeHint?: Pick<ReadRevision, "content_revision"> | null };
+/**
  * TI-682, lot C: the lines whose stored offer choice this application cannot read are collected here when asked. Their
  * `offer_choice` is read as null everywhere (no reserve shown, never a refused read); the send gate alone must know
  * that a declaration is there, and blocks.
@@ -214,10 +220,10 @@ type CachedItemsRead = {
   unreadableOfferChoiceIds: readonly string[];
 };
 
-async function loadAllEstimateItemsOnce(input: ItemsScope & { revision?: ReadRevision }): Promise<CachedItemsRead> {
+async function loadAllEstimateItemsOnce(input: ItemsScope & ReadSize & { revision?: ReadRevision }): Promise<CachedItemsRead> {
   const unreadable = new Set<string>();
   // A size hint only: both readers check their own exact counts, even after edits.
-  const packed = isLikelyLargeEstimate(input.revision)
+  const packed = isLikelyLargeEstimate(input.revision) || isLikelyLargeEstimate(input.sizeHint)
     ? await readEstimateItemBlocks(input, item => checkedItem(item, unreadable))
     : null;
   const items = packed ?? await readItemPages({ ...input, unreadableOfferChoiceIds: unreadable });
@@ -284,7 +290,7 @@ export async function readLoadedEstimateOutline(
 }
 
 /** Call after version authorization; never return a partially read estimate. */
-export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferChoices & { revision?: ReadRevision }): Promise<Item[]> {
+export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferChoices & ReadSize & { revision?: ReadRevision }): Promise<Item[]> {
   let cached: CachedItemsRead;
   if (input.fresh || scopedSupabaseReadClient()) {
     cached = await loadAllEstimateItemsOnce(input);
