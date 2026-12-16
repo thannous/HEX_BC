@@ -109,7 +109,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   const shapes = usePlanShapes();
   // The shape tool too: its presses pose shapes, none asks for a symbol.
   const leaveSelection = frame.leaveSelection;
-  const otherTool = Boolean(leaveSelection) || anotherPlanToolActive(marks, search, hand) || Boolean(shapes?.tool);
+  const otherTool = Boolean(leaveSelection) || anotherPlanToolActive(marks, search, hand) || Boolean(shapes?.tool || shapes?.erasing);
   const held = anotherPlanToolHolds(marks, search, hand);
   const { attested, page, listenTaps, bring } = frame;
   const place = attested ? `${attested.jobId}:${attested.planFileId}:${page}` : null;
@@ -156,6 +156,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
     if (other && searching?.error) searching.dismissError();
     if (measuring?.tool) measuring.setTool(null);
     if (shaping?.tool) shaping.setTool(false);
+    if (shaping?.erasing) shaping.setErasing(false);
     armed.current = true;
     setState({ kind: "armed", place: at });
   }, [leaveSelection]);

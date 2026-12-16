@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000" }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "example.test:8443", "x-forwarded-proto": "https" }) }));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/ai/chatgpt-takeoff", () => ({ readLocalChatGptSubscription: vi.fn() }));
 vi.mock("./launch-request-server", () => ({ readAffaireTakeoffLaunchState: vi.fn() }));
@@ -456,7 +456,7 @@ describe("remeasure of a selection", () => {
       items: [{ itemId: fixtureItemId(3), label: "Receveur de douche" }],
       running: false, skipped: [],
     });
-    expect(readLocalChatGptSubscription).toHaveBeenCalledWith({ userId: MEMBER, tenantId: TENANT }, "localhost:3000");
+    expect(readLocalChatGptSubscription).toHaveBeenCalledWith({ userId: MEMBER, tenantId: TENANT }, "example.test:8443", undefined, "https");
   });
 
   it("says in French why the subscription cannot pay, and refuses the confirmation", async () => {
@@ -501,7 +501,7 @@ describe("remeasure of a selection", () => {
       expect(planTakeoffItemRemeasure).toHaveBeenLastCalledWith(access.context, { projectId: PROJECT, planKeys: body.plan_keys,
         itemIds: [fixtureItemId(2)], selection: sealed });
       expect(launchTakeoffItemRemeasure).toHaveBeenCalledWith(access.context, { projectId: PROJECT, intentKey: INTENT, plan: PLANNED,
-        selection: sealed, targets: [{ item_id: fixtureItemId(2), answers: [answer] }], host: "localhost:3000",
+        selection: sealed, targets: [{ item_id: fixtureItemId(2), answers: [answer] }], host: "example.test:8443", protocol: "https",
         confirmation: { preview_digest: body.preview_digest, setting } });
     }
   });

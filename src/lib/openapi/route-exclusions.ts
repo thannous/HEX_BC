@@ -1,7 +1,7 @@
 import type { OpenApiRouteExclusion } from "@/lib/openapi/route-coverage";
 
 const LOCAL_AI_API_KEY =
-  "Cle API personnelle d'un membre, gardee dans le Trousseau macOS du Mac qui sert MergeOne local (127.0.0.1), hors contrat applicatif public.";
+  "Cle API personnelle d'un membre, chiffree dans son profil sur l'installation locale de MergeOne, hors contrat applicatif public.";
 
 const LOCAL_TAKEOFF_LAB =
   "Outil local du labo metre (TI-661), servi seulement par MergeOne local sur 127.0.0.1 a un administrateur, hors contrat applicatif public.";

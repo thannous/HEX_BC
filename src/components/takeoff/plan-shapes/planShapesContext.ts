@@ -59,6 +59,10 @@ export type PlanShapesContextValue = {
   setFrame: (frame: PlanShapesFrame | null) => void;
   tool: boolean;
   setTool: (on: boolean) => void;
+  /** « Gomme du métré » shares the existing targets of the shapes and the poste's tracés. */
+  erasing: boolean;
+  eraserUnavailable: string | null;
+  setErasing: (on: boolean) => void;
   /**
    * Whether another tool has the plan (a hand measure, a mark's placement, the search's rectangle, « Symboles identiques »
    * armed): the shapes then take no pointer.
@@ -73,6 +77,8 @@ export type PlanShapesContextValue = {
   selectedId: string | null;
   /** Whether the shape was selected to be named: its card takes the keyboard on its label. */
   naming: boolean;
+  /** The card keeps the text locally. A tool switch must not discard an unsaved label. */
+  setLabelChanged: (changed: boolean) => void;
   select: (id: string | null, options?: { naming?: boolean }) => void;
   remove: (id: string) => void;
   /** Gives a shape its label (null clears it); true once written. */

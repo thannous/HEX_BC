@@ -56,11 +56,12 @@ export type LocalChatGptSubscription =
  * effort, Mac and the authorization of the current connection), or why it cannot pay. It never throws and never writes.
  * `host` is the address of the member's request at a gesture; the Mac's own loop has none.
  */
-export async function readLocalChatGptSubscription(owner: ChatGptOwner, host?: string | null, frozen?: ChatGptPreferences): Promise<LocalChatGptSubscription> {
+export async function readLocalChatGptSubscription(owner: ChatGptOwner, host?: string | null, frozen?: ChatGptPreferences,
+  protocol?: string | null): Promise<LocalChatGptSubscription> {
   if (!isLocalChatGptEnabled()) return { issue: "LOCAL_RUNTIME_REQUIRED", selection: null };
   if (host !== undefined) {
     try {
-      assertLocalChatGptHost(host);
+      assertLocalChatGptHost(host, protocol);
     } catch {
       return { issue: "HOST_NOT_AUTHORISED", selection: null };
     }
@@ -111,7 +112,8 @@ export async function getTakeoffExecutionSelection(supabase: ServerSupabaseClien
   if (!isLocalChatGptEnabled()) {
     throw new TakeoffError({ status: 422, code: TakeoffErrorCode.AI_PROVIDER, retryable: false, message: SUBSCRIPTION_MESSAGES.LOCAL_RUNTIME_REQUIRED });
   }
-  assertLocalChatGptHost((await headers()).get("host"));
+  const requestHeaders = await headers();
+  assertLocalChatGptHost(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
   const subscription = await readLocalChatGptSubscription(owner, undefined, frozen);
   if (frozen && (subscription.issue === "CHATGPT_ACCESS_REVOKED" || subscription.issue === "CHATGPT_NOT_CONNECTED")) throw connectionWithdrawn();
   if (subscription.issue) {
@@ -155,7 +157,8 @@ export async function getConfirmedTakeoffExecutionOwner(supabase: ServerSupabase
   assertTakeoffWorkerConfiguration();
   const pinned = takeoffExecutionSelectionSchema.safeParse((snapshot as { execution_selection?: unknown } | null)?.execution_selection);
   if (pinned.success && pinned.data.source === "personal_api_key") {
-    assertLocalChatGptHost((await headers()).get("host"));
+    const requestHeaders = await headers();
+    assertLocalChatGptHost(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
     if (!projectId || (snapshot as { confirmed_by?: unknown }).confirmed_by !== owner.userId) {
       throw takeoffPaymentError("Confirmez à nouveau la préparation avec votre propre clé API OpenAI.");
     }

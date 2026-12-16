@@ -26,7 +26,8 @@ import { parisToday } from "@/lib/purchase-orders/lifecycle";
 
 async function workflowAction<T>(owner: AssistantWorkflowOwner, run: (member: AuthenticatedTenantContext) => Promise<T>) {
   try {
-    assertAssistantRequest((await headers()).get("host"));
+    const requestHeaders = await headers();
+    assertAssistantRequest(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
     const member = await getAuthenticatedContext();
     assertWorkflowOwner(member, owner);
     return { ok: true as const, data: await run(member) };

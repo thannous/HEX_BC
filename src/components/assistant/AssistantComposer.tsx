@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, Paperclip, Square, Undo2, X } from "lucide-react";
-import { useRef, type FormEvent, type RefObject } from "react";
+import { useRef, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { AssistantAiSettingsMenu } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
@@ -52,7 +52,7 @@ export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onR
   /** The source and its cost (« Forfait ChatGPT », « Clé API · 5,00 € (5,41 $ US) au plus par message »), once usable. */
   source: string | null;
   /** Why nothing can be asked yet, or a direct filter, said in the status line. */
-  problem: string | null;
+  problem: ReactNode;
   /** Whether the status line shows; a problem is said whatever this says. */
   statusLine?: boolean;
 }) {

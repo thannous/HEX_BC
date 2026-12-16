@@ -73,7 +73,7 @@ export type TakeoffRelaunchResult = {
  */
 export async function launchTakeoffRelaunch(input: {
   context: Context; projectId: string; planSetId: string; preparationRevision: number; intentKey: string;
-  predecessorJobId: string | null; planFileIds?: string[] | null; host?: string | null;
+  predecessorJobId: string | null; planFileIds?: string[] | null; host?: string | null; protocol?: string | null;
   paymentChoice?: TakeoffPaymentChoice;
   choices?: PlanReadingChoices;
   expectedPlanRequests?: Record<string, string | null>;
@@ -84,7 +84,7 @@ export async function launchTakeoffRelaunch(input: {
   // that cannot use the subscription must not leave an admitted request with an undispatched job.
   if (input.host !== undefined) {
     try {
-      assertLocalChatGptHost(input.host);
+      assertLocalChatGptHost(input.host, input.protocol);
     } catch {
       throw new TakeoffError({ status: 422, code: TakeoffErrorCode.AI_PROVIDER, retryable: false,
         message: describeTakeoffLaunchReason("HOST_NOT_AUTHORISED") });
@@ -164,7 +164,7 @@ export async function launchTakeoffRelaunch(input: {
   if (error) launchError(error, "Impossible de relancer le métré.");
   const row = data?.[0];
   if (!row) throw new TakeoffError({ status: 500, code: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, message: "Impossible de relancer le métré." });
-  if (row.outcome === "admitted" && row.job_id) await dispatchLaunchRequestJobs({ jobIds: [row.job_id], host: input.host ?? null });
+  if (row.outcome === "admitted" && row.job_id) await dispatchLaunchRequestJobs({ jobIds: [row.job_id], host: input.host ?? null, protocol: input.protocol });
   return { outcome: row.outcome as TakeoffRelaunchResult["outcome"], requestId: row.request_id, jobId: row.job_id };
 }
 
@@ -409,7 +409,7 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   const row = (data as Array<{ outcome: string; request_id: string; job_id: string | null }> | null)?.[0];
   if (!row) throw new TakeoffError({ status: 500, code: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, message: "Impossible de relancer le métré." });
   if (row.outcome === "admitted" && row.job_id) {
-    await dispatchLaunchRequestJobs({ jobIds: units.jobs.map((job) => job.id), host: input.host ?? null });
+    await dispatchLaunchRequestJobs({ jobIds: units.jobs.map((job) => job.id), host: input.host ?? null, protocol: input.protocol });
   }
   return { outcome: row.outcome as TakeoffRelaunchResult["outcome"], requestId: row.request_id, jobId: row.job_id };
 }

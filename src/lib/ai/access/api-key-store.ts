@@ -5,18 +5,19 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
+import { localProfileRoot } from "@/lib/ai/local-profile-root";
 import { aiCeilingsSchema } from "@/lib/ai/request-ceilings";
 
 import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { aiAnalysisPreferencesSchema, photoAiPreferencesSchema, DEFAULT_AI_ANALYSIS_PREFERENCES, type AiAnalysisPreferences } from "@/lib/ai/access/contracts";
 import { ownerKey, writePrivateJson, type ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 
-// What MergeOne remembers about a member's key, beside the Keychain: the
+// The encrypted field and its metadata. Only this profile holds the API credential. The
 // active version and its masked suffix, how it was verified, the models it
-// listed, the last test and the last use. Never the key. One private JSON per
+// listed, the last test and the last use. Never plaintext. One private JSON per
 // member and tenant (0600 in a 0700 directory under the ignored .private/).
 //
-// Each saved key is its own Keychain item, named by its version. The active
+// Each version has a random encryption key in the Keychain. The active
 // version changes only by an atomic rename of this file, after the new item was
 // written and read back. `pending` names an item written (or about to be) for a
 // candidate not yet active; `retired` an item replaced or removed and still to
@@ -30,6 +31,8 @@ const connectionSchema = z.object({
   provider: z.literal("openai"),
   /** Random, new at every save: what a page that shows this key carries back (versions start at 1 for every owner). */
   connection_id: z.uuid(),
+  // Absent for pre-encryption profiles. These require explicit re-entry, never a Keychain lookup.
+  sealed: z.string().regex(/^(?:mac1|server1-[a-f0-9]{32}|test1)\.[A-Za-z0-9_-]{68,720}$/).optional(),
   version: z.number().int().positive(),
   suffix: z.string().regex(/^[A-Za-z0-9_-]{4}$/),
   verification: z.enum(["models_listed", "model_tested"]),
@@ -43,6 +46,7 @@ const itemRefSchema = z.object({ provider: z.literal("openai"), version: z.numbe
 const fileSchema = z.object({
   schema_version: z.literal(1),
   next_version: z.number().int().positive(),
+  protection: z.string().regex(/^(?:mac1|server1-[a-f0-9]{32}|test1)$/).optional(),
   connections: z.object({ openai: connectionSchema.optional() }).strict(),
   photo_preferences: photoAiPreferencesSchema.optional(),
   ceiling_euro_cents: aiCeilingsSchema.optional(),
@@ -59,11 +63,12 @@ export function readAnalysisPreferences(file: AiAccessFile): AiAnalysisPreferenc
   return file.analysis_preferences ?? file.photo_preferences ?? DEFAULT_AI_ANALYSIS_PREFERENCES;
 }
 
-export const defaultAiAccessDirectory = () => path.join(process.cwd(), ".private", "ai-access");
+export const defaultAiAccessDirectory = () => path.join(/* turbopackIgnore: true */ localProfileRoot(), "ai-access");
 
 // These host records must never be treated as a build-time JSON glob.
-function accessPath(directory: string, owner: AiAccessOwner) {
-  return path.join(/* turbopackIgnore: true */ directory, `${ownerKey(owner)}.json`);
+function accessPath(directory: string, owner: AiAccessOwner, previous = false) {
+  // Older processes parse their own strict schema. They must never replace a newer encrypted profile.
+  return path.join(/* turbopackIgnore: true */ directory, ownerKey(owner) + (previous ? ".json" : ".profile.json"));
 }
 
 const empty = (): AiAccessFile => ({ schema_version: 1, next_version: 1, connections: {}, pending: [], retired: [] });
@@ -82,14 +87,29 @@ export function wasUnreadable(file: AiAccessFile) {
  */
 export async function readAiAccessFile(directory: string, owner: AiAccessOwner): Promise<AiAccessFile> {
   let text: string;
+  let previous = false;
   try {
-    text = await readFile(accessPath(directory, owner), "utf8");
+    try {
+      text = await readFile(accessPath(directory, owner), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      previous = true;
+      text = await readFile(accessPath(directory, owner, true), "utf8");
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return empty();
     throw new ApiKeyError("AI_KEY_UNEXPECTED");
   }
   try {
-    return fileSchema.parse(JSON.parse(text));
+    const file = fileSchema.parse(JSON.parse(text));
+    if (previous) {
+      // Retain preferences, limits and the re-entry notice. Old passwords and cleanup jobs belong to a different service.
+      if (file.connections.openai) delete file.connections.openai.sealed;
+      delete file.protection;
+      file.pending = [];
+      file.retired = [];
+    }
+    return file;
   } catch {
     const file = empty();
     unreadableRecords.add(file);

@@ -103,6 +103,31 @@ describe("the environment of the serve:local build and server", () => {
     expect(lines.join("\n")).toMatch(/on\s+Costing assistant/);
   });
 
+  it.each([
+    ["sdk", { MERGEONE_WEBMCP: "0" }],
+    ["sdk", { MERGEONE_ATELIER_UI_SDK: "1", MERGEONE_ATELIER_WEBMCP: "1" }],
+    ["native", { MERGEONE_ATELIER_WEBMCP: "1" }],
+    ["off", { MERGEONE_ATELIER_UI_SDK: "0" }],
+  ])("reports Atelier mode %s independently of the general WebMCP tools", (mode, flags) => {
+    const { lines } = serveEnvironment(defaults, flags, {});
+    expect(lines.find(line => line.includes("Atelier pilot mode"))?.trim().split(/\s+/)[0]).toBe(mode);
+    expect(lines.join("\n")).not.toContain("tools off");
+  });
+
+  it("can turn off profile sharing independently of the local assistant", () => {
+    const { env, lines } = serveEnvironment(defaults, {}, { MERGEONE_CHATGPT_LOCAL: "0" });
+    expect(env).toMatchObject({ MERGEONE_ASSISTANT: "1", MERGEONE_CHATGPT_LOCAL: "0", MERGEONE_LOCAL_AI_STACK: "" });
+    expect(lines.join("\n")).toContain("MERGEONE_CHATGPT_LOCAL=0 disables profile sharing between worktrees. Local ChatGPT remains available.");
+  });
+
+  it("keeps explicit opt-outs, native WebMCP comparison and paid features off by default", () => {
+    const { env } = serveEnvironment(defaults, { MERGEONE_ASSISTANT: "0", MERGEONE_ATELIER_WEBMCP: "1" }, { MERGEONE_CHATGPT_LOCAL: "0" });
+    expect(env).toMatchObject({ MERGEONE_ASSISTANT: "0", MERGEONE_CHATGPT_LOCAL: "0", MERGEONE_LOCAL_AI_STACK: "" });
+    expect(env).not.toHaveProperty("MERGEONE_ATELIER_UI_SDK");
+    expect(env).not.toHaveProperty("MERGEONE_OPENAI_DECISIONS");
+    expect(env).not.toHaveProperty("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI");
+  });
+
   it("declares the HTTPS origin, keeps the test accounts on loopback and adds them there only with --quick-login", () => {
     const closed = serveEnvironment({ ...defaults, origin }, {}, {}).env;
     expect(closed).toMatchObject({

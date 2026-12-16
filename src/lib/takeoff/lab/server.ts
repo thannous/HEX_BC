@@ -33,7 +33,8 @@ export type LabPageAccess = { status: "allowed"; access: LabAccess } | { status:
 
 async function resolveAccess(): Promise<LabPageAccess> {
   try {
-    assertLocalChatGptHost((await headers()).get("host"));
+    const requestHeaders = await headers();
+    assertLocalChatGptHost(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
   } catch {
     return { status: "refused", message: LAB_LOCAL_ONLY };
   }

@@ -5,6 +5,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
+import { localProfileRoot } from "@/lib/ai/local-profile-root";
 import { chatGptReasoningEffortSchema } from "@/lib/ai/chatgpt-model-preferences";
 
 export type ChatGptConnection = { profileId: string; authorizationId: string };
@@ -35,7 +36,7 @@ export type ChatGptProfile = z.infer<typeof profileSchema>;
 export type ChatGptStore = z.infer<typeof storeSchema>;
 
 // This directory is already ignored by Git. Credentials never enter Supabase.
-const root = () => path.join(process.cwd(), ".private", "chatgpt-local");
+const root = () => path.join(/* turbopackIgnore: true */ localProfileRoot(), "chatgpt-local");
 /** File name stem of an owner's private records, shared by the ChatGPT and API key stores. */
 export const ownerKey = (owner: ChatGptOwner) => createHash("sha256")
   .update(JSON.stringify([owner.userId, owner.tenantId])).digest("hex");

@@ -32,6 +32,7 @@ type RequestedSettings = {
 };
 type Refusal = {
   ok: false;
+  noticeCode?: "AI_KEY_PROFILE_REQUIRED";
   reason: "profile_unreadable" | "source_not_allowed" | "source_changed" | "source_unavailable"
     | "connection_changed" | "no_model" | "model_unavailable" | "effort_unavailable";
   message: string;
@@ -64,17 +65,23 @@ async function localAccess(): Promise<LocalAccess> {
   }
 }
 
+// Re-entering a legacy API key does not invalidate the member's saved billing choice.
+export function isAiProfileUnreadable(state: ApiKeyAccessState) {
+  return "notice" in state && Boolean(state.notice)
+    && !(state.status === "empty" && state.noticeCode === "AI_KEY_PROFILE_REQUIRED");
+}
+
 async function readProfile(owner: Owner, access: LocalAccess): Promise<Profile> {
   const initialSource = DEFAULT_AI_ANALYSIS_PREFERENCES.billingSource;
   if (access !== "allowed") {
     return {
       defaultSource: initialSource,
-      key: { status: "unavailable", message: apiKeyErrorMessage(access === "disabled" ? "AI_KEY_KEYCHAIN_UNAVAILABLE" : "AI_KEY_LOCAL_ONLY") },
+      key: { status: "unavailable", message: apiKeyErrorMessage("AI_KEY_LOCAL_ONLY") },
     };
   }
   try {
     const key = await openAiApiKeyAccess().state(owner);
-    return { key, defaultSource: "notice" in key && key.notice ? null : key.analysisPreferences?.billingSource ?? initialSource };
+    return { key, defaultSource: isAiProfileUnreadable(key) ? null : key.analysisPreferences?.billingSource ?? initialSource };
   } catch (error) {
     return {
       defaultSource: null,
@@ -100,6 +107,9 @@ function resolveAiRequestSource(
 
 export function aiRequestApiKeyOptions(state: ApiKeyAccessState, usage?: AiAnalysisUsage): SourceOptions {
   if (state.status === "unavailable") return refusal("source_unavailable", state.message);
+  if (state.status === "empty" && state.noticeCode === "AI_KEY_PROFILE_REQUIRED") {
+    return { ...refusal("source_unavailable", apiKeyErrorMessage(state.noticeCode)), noticeCode: state.noticeCode };
+  }
   if (state.status !== "saved") return refusal("source_unavailable", AI_REQUEST_KEY_MISSING);
   const models = state.connection.offeredModels;
   const preferences = resolveApiAnalysisPreferences(state.analysisPreferences ?? DEFAULT_AI_ANALYSIS_PREFERENCES, state.connection, usage);
@@ -142,7 +152,7 @@ export async function readAiRequestDefaultSource(owner: Owner): Promise<AiBillin
 }
 
 /**
- * The same payer read by a background worker of this Mac, which has no request whose host could be checked: the
+ * The same payer read by a background worker of this local installation, which has no request whose host could be checked: the
  * local metadata only, null when it cannot be read. A request screen uses readAiRequestDefaultSource.
  */
 export async function readStoredAiRequestDefaultSource(owner: Owner): Promise<AiBillingSource | null> {

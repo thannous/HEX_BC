@@ -17,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { localAiStack } from "./dev-ai-local.mjs";
 import { devFeatureEnvironment, readDevelopmentFiles } from "./dev-features.mjs";
 import { httpsOrigins, productionFiles, supabaseDevEnvironment } from "./dev-supabase-env.mjs";
 
@@ -112,7 +113,7 @@ export function serveEnvironment({ port, origin, quickLogin }, environment, file
   if (!isLocalStackOrigin(backend.NEXT_PUBLIC_SUPABASE_URL)) {
     throw new Error("L’API Supabase locale doit écouter sur http://127.0.0.1:<port> : relancer npm run supabase:local -- start, qui réécrit .env.supabase.local.");
   }
-  const features = devFeatureEnvironment({ chatgptLocal: true, environment, files });
+  const features = devFeatureEnvironment({ environment, files });
   const env = { ...environment, ...features.defaults, ...backend };
   // Next sets NODE_ENV itself (production) for build and start.
   delete env.NODE_ENV;
@@ -120,7 +121,7 @@ export function serveEnvironment({ port, origin, quickLogin }, environment, file
   if (origin) env.MERGEONE_DEV_HOSTS = new URL(origin).hostname;
   Object.assign(env, {
     MERGEONE_DEV_HTTPS_ORIGINS: origin,
-    MERGEONE_CHATGPT_LOCAL: "1",
+    MERGEONE_LOCAL_AI_STACK: localAiStack(backend, environment, files),
     MERGEONE_LOCAL_RUNTIME: "1",
     NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME: "1",
     PORT: String(port),
@@ -196,7 +197,7 @@ async function serveLocal() {
     }
   } else {
     if (lines.length) console.log(lines.join("\n"));
-    const buildEnv = { ...env, MERGEONE_SKIP_BUILD_TYPECHECK: env.MERGEONE_SKIP_BUILD_TYPECHECK ?? "1" };
+    const buildEnv = { ...env, MERGEONE_LOCAL_AI_STACK: "", MERGEONE_SKIP_BUILD_TYPECHECK: env.MERGEONE_SKIP_BUILD_TYPECHECK ?? "1" };
     built = { commit: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]) };
     // Like TesterArmy's: the build's route types stay out of the repository's tsconfig.json.
     mkdirSync(path.join(repositoryRoot, path.dirname(typeScriptConfig)), { recursive: true });

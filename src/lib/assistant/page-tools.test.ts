@@ -453,6 +453,19 @@ describe("the takeoff's guided review of the gaps", () => {
     expect(names((await reviewTools(takeoffPage, { page: "takeoff" })).tools)).toEqual([]);
   });
 
+  it.each([
+    ["Peux-tu activer la gomme ?", "gomme", true], ["Active la gomme !", "gomme", true],
+    ["Active la gomme.", "gomme", true], ["Quitte la gomme", "quitter_gomme", true],
+    ["Quitte la gomme", "gomme", false], ["N’active pas la gomme", "gomme", false],
+    ["Comment marche la gomme ?", "gomme", false], ["Ne prends jamais la gomme", "gomme", false],
+  ])("restricts the eraser command to an explicit request %s (%s)", async (question, geste, accepted) => {
+    decides(true);
+    const publish = vi.fn();
+    const { tools } = await reviewTools(takeoffPage, { page: "takeoff", takeoffPlanRef: crypto.randomUUID() }, { publish, question });
+    await run(tools, "commander_plan_metre", { geste });
+    expect(publish).toHaveBeenCalledTimes(accepted ? 1 : 0);
+  });
+
   it("offers a reader one temporary gesture on the displayed sheet, whose handle the model cannot choose", async () => {
     decides(false);
     const takeoffPlanRef = crypto.randomUUID();
@@ -466,6 +479,7 @@ describe("the takeoff's guided review of the gaps", () => {
     await run(tools, name, { ...gesture, repere: crypto.randomUUID() });
     await run(tools, name, { ...gesture, occurrence: 1 });
     await run(tools, name, { geste: "entourer", x: 30, y: 82 });
+    await run(tools, name, { geste: "gomme" });
     expect(publish).not.toHaveBeenCalled();
     const request = await run(tools, name, gesture);
     expect(JSON.parse(request.output).message).toContain("Demande transmise");

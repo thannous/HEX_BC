@@ -1,5 +1,6 @@
 import type { PlanCommand } from "@/lib/assistant/takeoff-review-contract";
 import { modalDialogOpen } from "@/lib/modal-dialog";
+import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import type { PlanBox } from "@/lib/takeoff/plan-bring";
 import { labelExcerpt } from "@/lib/takeoff/label-excerpt";
 
@@ -25,10 +26,11 @@ function surface(store: TakeoffToolViewStore) {
   if (!mark || typeof window === "undefined") return;
   const shown = shownSheet(store);
   if (!shown?.sheet.affiche || shown.owner !== mark.owner) return;
-  let repere = refs.get(mark.owner);
+  const visit = mark.visit ?? mark.owner;
+  let repere = refs.get(visit);
   if (!repere) {
     repere = crypto.randomUUID();
-    refs.set(mark.owner, repere);
+    refs.set(visit, repere);
   }
   return { mark, repere, page: shown.sheet.page };
 }
@@ -36,6 +38,16 @@ function surface(store: TakeoffToolViewStore) {
 /** A local sheet handle. Neither the file, the view's identifiers nor its text go to the voice server. */
 export function currentPlanRef(store: TakeoffToolViewStore) {
   return surface(store)?.repere ?? null;
+}
+
+/** Read only what the selected object needs. The same opaque handle guards later WebMCP commands. */
+export function readPlanAnnotation(store: TakeoffToolViewStore, visit: object) {
+  if (new URLSearchParams(window.location.search).has(EARLIER_ANALYSIS_PARAM)) return null;
+  const view = surface(store);
+  const { atelier, detail } = store.read();
+  if (!view || (view.mark.visit ?? view.mark.owner) !== visit || modalDialogOpen() || (atelier && !atelier.canLeavePlan()) ||
+    (detail && "confirming" in detail && detail.confirming)) return null;
+  return { page: view.page, repere: view.repere, mark: view.mark.current() };
 }
 
 function centre({ x0, x1, y0, y1 }: PlanBox) {
@@ -90,6 +102,15 @@ async function apply(store: TakeoffToolViewStore, action: PlanCommand, signal: A
   if (modalDialogOpen() || (views.atelier && !views.atelier.canLeavePlan()) ||
     (views.detail && "confirming" in views.detail && views.detail.confirming)) return busy;
   const result = { page: now.page, enregistre: false, compte: false } as const;
+  if (geste === "gomme" || geste === "quitter_gomme") {
+    const eraser = now.mark.eraser;
+    if (!eraser) return { erreur: "La gomme du métré est disponible dans le détail d’un poste." };
+    if (previous && geste === "gomme") return { erreur: "Enregistrez ou effacez d’abord le repère temporaire." };
+    const erreur = eraser.change(geste === "gomme");
+    if (erreur) return { erreur };
+    return { ...result, etat: geste === "gomme" ? "gomme_active" : "gomme_quittee" };
+  }
+  if (now.mark.eraser?.active) return { erreur: "Quittez la gomme avant de changer la vue ou le repère." };
   if (geste === "effacer") {
     if (!previous) return { erreur: "Aucun repère temporaire à effacer." };
     return now.mark.preview(null) ? { ...result, etat: "efface" } : busy;

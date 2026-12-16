@@ -300,7 +300,7 @@ function sealedSelectionValue(selection: TakeoffExecutionSelection) {
 
 export async function launchTakeoffItemRemeasure(context: Context, input: {
   projectId: string; intentKey: string; plan: TakeoffItemRemeasurePlan; selection: TakeoffExecutionSelection;
-  targets: TakeoffItemRemeasureTargets; confirmation: TakeoffItemRemeasureConfirmation; host?: string | null;
+  targets: TakeoffItemRemeasureTargets; confirmation: TakeoffItemRemeasureConfirmation; host?: string | null; protocol?: string | null;
   /** Runs immediately before the admission: a key's mandate is recorded there, after every refusal made here. */
   beforeAdmission?: () => Promise<void>;
 }): Promise<TakeoffItemRemeasureAdmission> {
@@ -334,7 +334,7 @@ export async function launchTakeoffItemRemeasure(context: Context, input: {
   if (!row) throw new TakeoffError({ status: 500, code: TakeoffErrorCode.INTERNAL_ERROR, retryable: false,
     message: "Impossible de lancer la nouvelle mesure." });
   if (row.outcome === "stale") return { outcome: "stale", stale: row.stale ?? [] };
-  if (row.outcome === "admitted") await dispatchLaunchRequestJobs({ jobIds: units.jobs.map((job) => job.id), host: input.host ?? null });
+  if (row.outcome === "admitted") await dispatchLaunchRequestJobs({ jobIds: units.jobs.map((job) => job.id), host: input.host ?? null, protocol: input.protocol });
   return { outcome: row.outcome as "admitted" | "replayed" | "already_running", requestId: row.request_id };
 }
 

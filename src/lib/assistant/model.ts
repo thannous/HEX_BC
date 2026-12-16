@@ -22,14 +22,14 @@ export function isAssistantEnabled() {
 }
 
 /**
- * Refuses a request that does not reach local MergeOne on 127.0.0.1, like the
- * other uses of the member's ChatGPT plan. Where the assistant is off it does
- * not exist: same answer as an unknown address.
+ * Return the local origin validated by the same host, scheme and port rules as the profile.
+ * A declared HTTPS proxy may use a different port from Next. Unknown addresses
+ * and a disabled assistant have the same response.
  */
-export function assertAssistantRequest(host: string | null) {
+export function assertAssistantRequest(host: string | null, protocol?: string | null) {
   if (!isAssistantEnabled()) throw notFound("Assistant indisponible.");
   try {
-    assertLocalChatGptHost(host);
+    return assertLocalChatGptHost(host, protocol);
   } catch {
     throw notFound("Assistant indisponible.");
   }

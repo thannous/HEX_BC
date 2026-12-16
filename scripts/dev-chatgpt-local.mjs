@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
+import { localAiStack } from "./dev-ai-local.mjs";
 import { devFeatureEnvironment, readDevelopmentFiles } from "./dev-features.mjs";
 import { parseDevArguments, supabaseDevEnvironment, warnIfDirectNextLoadsServiceKey } from "./dev-supabase-env.mjs";
 
@@ -174,14 +175,15 @@ export function createReloadLoopMonitor() {
 
 export async function startDevServer({ args = process.argv.slice(2), chatgpt = false } = {}) {
   let forwarded, hostnames, backend, informational, features;
+  let stack = "";
   try {
     ({ forwarded, hostnames } = parseDevArguments(args));
     informational = forwarded.length === 1 && ["--help", "-h", "--version", "-v"].includes(forwarded[0]);
     if (!informational) {
       backend = supabaseDevEnvironment(hostnames, process.env);
       const files = readDevelopmentFiles();
-      const chatgptLocal = (chatgpt ? "1" : process.env.MERGEONE_CHATGPT_LOCAL ?? files.MERGEONE_CHATGPT_LOCAL) === "1";
-      features = devFeatureEnvironment({ chatgptLocal, environment: process.env, files });
+      features = devFeatureEnvironment({ environment: process.env, files });
+      stack = localAiStack(backend, process.env, files);
     }
   } catch (error) {
     console.error(error.message);
@@ -221,7 +223,8 @@ export async function startDevServer({ args = process.argv.slice(2), chatgpt = f
     ...forwarded,
   ], {
     stdio: ["inherit", "pipe", "inherit"],
-    env: { ...process.env, ...features?.defaults, ...(chatgpt ? { MERGEONE_CHATGPT_LOCAL: "1" } : {}), ...backend },
+    env: { ...process.env, ...features?.defaults, ...backend, MERGEONE_LOCAL_AI_STACK: stack,
+      ...(chatgpt && process.env.E2E_ARMY === "1" ? { MERGEONE_CHATGPT_LOCAL: "1" } : {}) },
   });
 
   let stopReason;

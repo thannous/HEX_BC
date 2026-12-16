@@ -87,9 +87,9 @@ const markerShapes = new Set(["entourer", "encadrer", "losange"]);
 
 export const takeoffPlanCommandTool = {
   name: "commander_plan_metre",
-  description: "Demande sur la feuille affichée un repère temporaire (entourer, encadrer, losange), un centrage ou un zoom. Sans cible, une forme corrige seulement l’aperçu en cours. Effacer retire uniquement cet aperçu. Aucun enregistrement ni comptage.",
+  description: "Repère temporaire, centrage ou zoom. Sans cible, une forme corrige l’aperçu. Effacer retire cet aperçu. Gomme et quitter_gomme changent d’outil dans le détail. Seul un clic cible un tracé ou une forme. Aucun enregistrement ni comptage.",
   input: z.strictObject({
-    geste: z.enum(["entourer", "encadrer", "losange", "effacer", "centrer", "ajuster", "agrandir", "reduire"]),
+    geste: z.enum(["entourer", "encadrer", "losange", "effacer", "gomme", "quitter_gomme", "centrer", "ajuster", "agrandir", "reduire"]),
     texte: z.string().trim().min(1).max(120).optional().describe("Libellé à rechercher sur le plan, par exemple WC. Ne pas fournir de coordonnées avec un libellé."),
     occurrence: z.number().int().min(1).max(1000).optional().describe("Rang du libellé dans l’ordre de lecture, à partir de 1. Omettre sauf choix explicite."),
     x: z.number().min(0).max(100).optional().describe("Avec y, position horizontale en % de la feuille depuis le bord gauche."),
@@ -107,6 +107,15 @@ export const takeoffPlanCommandTool = {
 export const planCommandRequestSchema = takeoffPlanCommandTool.input.safeExtend({ repere: z.uuid() });
 const planCommandSchema = planCommandRequestSchema.safeExtend({ type: z.literal("plan") });
 export type PlanCommand = z.infer<typeof planCommandSchema>;
+
+// Arming this tool changes the next click. A mention, a question or a request to stop must never arm it.
+export function planErasingRequested(question: string) {
+  const text = prepareSentence(question).toLocaleLowerCase("fr").trim();
+  if (saysNegation(text)) return false;
+  const polite = /^(?:peux[- ]tu|pouvez[- ]vous)\s+/u;
+  if (text.endsWith("?") && !polite.test(text)) return false;
+  return /^(?:active[rz]?|sélectionne[rz]?|prends?|mets?|passe à|utilise[rz]?)\s+(?:l[’']outil\s+|la\s+)gomme(?: du métré)?(?:,? s[’']il (?:te|vous) plaît)?\s*[.!?]?$/u.test(text.replace(polite, ""));
+}
 
 // The spoken/written model has no picture of the sheet. Two explicit axes or percentages
 // let the user point at a scan, without turning a room name or a dimension into a location.

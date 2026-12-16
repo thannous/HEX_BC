@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import {
   assistantConversationRequestSchema, assistantHistoryInput, assistantTurnSettingsSchema, openAssistantConversation,
@@ -58,9 +57,7 @@ const sessionQuestion = z.object({
  */
 export async function POST(request: Request) {
   try {
-    const host = request.headers.get("host");
-    assertAssistantRequest(host);
-    const origin = assertLocalChatGptHost(host, request.headers.get("x-forwarded-proto"));
+    const origin = assertAssistantRequest(request.headers.get("host"), request.headers.get("x-forwarded-proto"));
     if (request.headers.get("origin") !== origin || !isJsonContentType(request)) {
       throw forbidden("Envoyez la question depuis une page de MergeOne.");
     }

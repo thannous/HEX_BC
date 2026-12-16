@@ -45,9 +45,9 @@ let offered: string[] = [];
 let instructions = "";
 let sentInput: unknown[] = [];
 
-function ask(body: Record<string, unknown>, signal?: AbortSignal) {
+function ask(body: Record<string, unknown>, signal?: AbortSignal, headers?: Record<string, string>) {
   return POST(new Request(`http://${host}/api/assistant/session/messages`, {
-    method: "POST", headers: { host, origin: `http://${host}`, "content-type": "application/json" }, signal,
+    method: "POST", headers: { host, origin: `http://${host}`, "content-type": "application/json", ...headers }, signal,
     body: JSON.stringify({ ...owner, history: [], aiSettings: { source: "chatgpt_plan", model: "fixture-model", effort: null }, ...body }),
   }));
 }
@@ -91,6 +91,25 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
+});
+
+it("accepts messages through the listed HTTPS proxy on its own port and verifies the exact origin and member", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+  vi.stubEnv("PORT", "3019");
+  vi.stubEnv("MERGEONE_DEV_HOSTS", "example.test");
+  vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "https://example.test:8443");
+  const proxy = { host: "example.test:8443", origin: "https://example.test:8443",
+    "x-forwarded-host": "example.test:8443", "x-forwarded-proto": "https" };
+  const question = { content: "Que dit cette ligne ?", context: { kind: "estimate", versionId }, page: "estimate" };
+  expect((await ask(question, undefined, { ...proxy, "x-forwarded-proto": "http" })).status).toBe(404);
+  expect((await ask(question, undefined, { ...proxy, origin: "https://example.test" })).status).toBe(403);
+  expect(mocks.authenticate).not.toHaveBeenCalled();
+  expect((await ask({ ...question, userId: lineId }, undefined, proxy)).status).toBe(409);
+  expect(mocks.model).not.toHaveBeenCalled();
+  script = { call: ["lire_ligne_devis", { versionId, lineId }], answer: () => "Radiateur fictif." };
+  const sent = await events(await ask(question, undefined, proxy));
+  expect(sent.at(-1)).toMatchObject({ type: "done", error: null });
 });
 
 it("opens the CCTP review read for the open estimate of the conversation's affaire, apart from the written answer", async () => {

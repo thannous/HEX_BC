@@ -240,8 +240,9 @@ export async function readAffaireBriefChoices(input: { projectId: string; paymen
   const plans = await readBriefPlanOptions(context, project.id);
   // No plan offered: said with its cause when the launch itself is off, so the member is not told to look at their plans.
   if (!plans.length) return { plans, notice: null, unavailable: await readBriefPlanLaunchUnavailable(context) };
-  const host = (await headers()).get("host");
-  const notice = await readBriefConfirmationPayerNotice(context, project, host, input.paymentChoice);
+  const requestHeaders = await headers();
+  const notice = await readBriefConfirmationPayerNotice(context, project, requestHeaders.get("host"),
+    input.paymentChoice, requestHeaders.get("x-forwarded-proto"));
   return { plans, notice, unavailable: null };
 }
 
@@ -254,8 +255,10 @@ export async function confirmAffaireBrief(input: { projectId: string; expectedUp
   const [{ confirmAffaireBriefWithTakeoff }, { headers }] = await Promise.all([
     import("@/lib/takeoff/launch-request-server"), import("next/headers"),
   ]);
+  const requestHeaders = await headers();
   const confirmed = await confirmAffaireBriefWithTakeoff({ context, projectId: project.id, expectedUpdatedAt: input.expectedUpdatedAt,
-    plans: input.plans, notice: input.payerNotice ?? null, host: (await headers()).get("host"), framing: input.framing,
+    plans: input.plans, notice: input.payerNotice ?? null, framing: input.framing,
+    host: requestHeaders.get("host"), protocol: requestHeaders.get("x-forwarded-proto"),
     ...(input.plans.length && input.paymentChoice ? { paymentChoice: input.paymentChoice } : {}) });
   if (confirmed.outcome === "choice_refused") return { ok: false, code: confirmed.code, message: confirmed.message, takeoff: null,
     ...(confirmed.code === "TAKEOFF_PAYER_NOTICE_CHANGED" && { reloadSettings: true }) } as const;

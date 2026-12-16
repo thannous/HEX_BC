@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { aiCeiling, DEFAULT_AI_CEILINGS } from "@/lib/ai/request-ceilings";
+import { DEFAULT_AI_CEILINGS } from "@/lib/ai/request-ceilings";
 import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 import { writeAiAccessFile } from "@/lib/ai/access/api-key-store";
 import { createOpenAiApiKeyAccess } from "@/lib/ai/access/openai-api";
@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(), readLine: vi.fn(),
   readCctp: vi.fn(), prepareMaterial: vi.fn(), correctMaterial: vi.fn(), takeoffRight: vi.fn(), directory: "",
 }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "127.0.0.1:3000" }) }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/threads-server", () => ({ requireAssistantProject: mocks.project, readAssistantThread: mocks.thread }));
 // The affaire's reads check the member's rights on the affaire through the same access as its conversation.
@@ -136,6 +137,7 @@ beforeEach(async () => {
   vi.resetAllMocks();
   mocks.directory = await mkdtemp(path.join(tmpdir(), "assistant-voice-test-"));
   vi.stubEnv("MERGEONE_ASSISTANT", "1");
+  vi.stubEnv("PORT", "3000");
   vi.stubEnv("MERGEONE_CHATGPT_LOCAL", "1");
   vi.stubEnv("CI", "");
   vi.stubEnv("VERCEL", "");
@@ -204,29 +206,53 @@ async function question(text = "De combien la V4 dépasse-t-elle la V3 ?", turn 
   }, { timeout: 2_000 });
 }
 
-async function personalKey(payload: Record<string, unknown> = start, assistantMessage = DEFAULT_AI_CEILINGS.assistantMessage) {
+async function personalKey(payload: Record<string, unknown> = start, assistantMessage = DEFAULT_AI_CEILINGS.assistantMessage,
+  profile: "saved" | "mismatch" | "legacy" = "saved") {
   const secret = ApiKeySecret.parseOpenAi(`sk-proj-${randomBytes(30).toString("base64url")}`);
   const now = new Date();
+  const suffix = profile === "mismatch" ? (secret.suffix === "AAAA" ? "BBBB" : "AAAA") : secret.suffix;
+  const read = vi.fn(async () => secret);
   await writeAiAccessFile(mocks.directory, owner, {
     schema_version: 1, next_version: 2, pending: [], retired: [],
+    ceiling_euro_cents: { ...DEFAULT_AI_CEILINGS, assistantMessage },
     connections: { openai: {
-      provider: "openai", connection_id: connectionId, version: 1, suffix: secret.suffix, verification: "models_listed",
+      provider: "openai", connection_id: connectionId, version: 1, suffix, verification: "models_listed",
       models: [model], saved_at: now.toISOString(), last_test: null, last_used_at: null,
     } },
   });
-  mocks.key.mockReturnValue(createOpenAiApiKeyAccess({
+  const service = createOpenAiApiKeyAccess({
     directory: () => mocks.directory, installationId: async () => "urn:uuid:33333333-3333-4333-8333-333333333333",
     fetch: (url, init) => fetcher(url, init),
     secretStore: () => ({
-      kind: "macos-keychain", placeLabel: "Test", read: async () => secret, write: vi.fn(), remove: vi.fn(),
+      kind: "e2e-memory", profileTag: profile === "legacy" ? "test1" : undefined, placeLabel: "Test", read, write: vi.fn(), remove: vi.fn(),
     }),
-  }));
-  mocks.access.mockResolvedValue({
-    source: "personal_api_key", connectionVersion: 1, connectionId, preferences: { model, reasoningEffort: "high" },
-    ceilingNanoUsd: aiCeiling("assistantMessage", { ceilings: { ...DEFAULT_AI_CEILINGS, assistantMessage } }),
   });
-  return open({ ...payload, aiSettings: { ...settings, source: "personal_api_key", connectionId } });
+  mocks.key.mockReturnValue(service);
+  // The page sends a ceiling offer. Resolve the real connection before checking the saved profile key.
+  const source = await service.state(owner);
+  const offerId = source.status === "saved" ? source.connection.offerId : source.status === "empty" ? source.offerId : null;
+  if (!offerId) throw new Error("Missing test offer");
+  expect(offerId).not.toBe(connectionId);
+  const conversation = await vi.importActual<typeof import("@/lib/assistant/conversation")>("@/lib/assistant/conversation");
+  mocks.access.mockImplementationOnce(conversation.resolveAssistantAccess);
+  const result = await open({ ...payload, aiSettings: { ...settings, source: "personal_api_key", connectionId: offerId } });
+  return { ...result, read };
 }
+
+it.each([
+  ["legacy", "AI_KEY_PROFILE_REQUIRED", 0],
+  ["mismatch", "AI_KEY_PROFILE_MISMATCH", 1],
+] as const)("refuses a %s profile key before opening voice and allows a manual retry", async (profile, code, reads) => {
+  const { body, response, read } = await personalKey(start, undefined, profile);
+  expect(response.status).toBe(409);
+  expect(body.error).toMatchObject({ code, message: expect.stringContaining("Mon profil") });
+  expect(read).toHaveBeenCalledTimes(reads);
+  expect(JSON.stringify(body)).not.toMatch(/sk-proj-|AAAA|BBBB/);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(mocks.plan).not.toHaveBeenCalled();
+  expect((await personalKey()).response.status).toBe(201);
+  expect(sent.map(({ path }) => path)).toEqual(["/v1/live/sessions"]);
+});
 
 it("reads an affaire's conversation on the server, never from the browser, and only the member's own of the page's affaire", async () => {
   const history = [{ role: "user", content: "Historique inventé par la page." }];
@@ -247,6 +273,31 @@ it("applies feature, host, origin and login checks before reaching OpenAI", asyn
   mocks.authenticate.mockRejectedValue(unauthorized("Connectez-vous."));
   expect((await POST(request(start))).status).toBe(401);
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("accepts voice via the declared HTTPS proxy only with its scheme, port, origin and active member", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+  vi.stubEnv("MERGEONE_DEV_HOSTS", "example.test");
+  vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "https://example.test:8443");
+  const proxied = (host = "example.test:8443", origin = `https://${host}`, protocol = "https") => {
+    const req = request(start, host, "POST", origin);
+    req.headers.set("x-forwarded-host", host);
+    if (protocol) req.headers.set("x-forwarded-proto", protocol);
+    return req;
+  };
+  expect((await POST(proxied(undefined, undefined, ""))).status).toBe(404);
+  expect((await POST(proxied("example.test:8444"))).status).toBe(404);
+  expect((await POST(proxied("unknown.test:8443"))).status).toBe(404);
+  expect((await POST(proxied(undefined, "https://other.test:8443"))).status).toBe(403);
+  expect(mocks.authenticate).not.toHaveBeenCalled();
+  mocks.authenticate.mockRejectedValueOnce(unauthorized("Connectez-vous."));
+  expect((await POST(proxied())).status).toBe(401);
+  expect(fetcher).not.toHaveBeenCalled();
+  const response = await POST(proxied());
+  expect(response.status).toBe(201);
+  active = (await response.json()).data.id;
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
 it("uses the plan bearer on both trusted connections and no browser command or calculator allowance", async () => {
@@ -615,8 +666,23 @@ it("declines an expensive first key call without dispatching any text generation
   expect(sent.map(({ path }) => path)).toEqual(["/v1/live/sessions", "/v1/responses/input_tokens"]);
 });
 
-it("shows the plan refusal without switching sources or exposing provider text", async () => {
-  fetcher.mockResolvedValueOnce(Response.json({ error: { message: bearer } }, { status: 403 }));
+it.each([
+  [401, "AI_KEY_REFUSED"],
+  [403, "ASSISTANT_VOICE_START_FAILED"],
+] as const)("maps only a Live 401 to a refused personal API key (HTTP %s)", async (status, code) => {
+  fetcher.mockResolvedValueOnce(Response.json({ error: { message: bearer } }, { status }));
+  const { response, body } = await personalKey();
+  expect(response.status).toBe(409);
+  expect(body.error.code).toBe(code);
+  if (status === 401) expect(body.error.message).toContain("Mon profil");
+  expect(JSON.stringify(body)).not.toContain(bearer);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(mocks.plan).not.toHaveBeenCalled();
+  expect((await personalKey()).response.status).toBe(201);
+});
+
+it.each([401, 403])("shows the plan refusal on HTTP %s without switching sources or exposing provider text", async (status) => {
+  fetcher.mockResolvedValueOnce(Response.json({ error: { message: bearer } }, { status }));
   const { response, body } = await open();
   expect(response.status).toBe(409);
   expect(body.error).toMatchObject({ code: "ASSISTANT_VOICE_PLAN_UNAVAILABLE", message: VOICE_PLAN_UNAVAILABLE });

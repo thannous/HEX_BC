@@ -1,10 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CountMarksContext, type CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import {
-  frame, GEOMETRY, ITEM, OTHER_ITEM, PLAN, pointerEvent, PROJECT, setUpHandMeasuresTests, VIEWER,
+  at, double as traceDouble, frame, GEOMETRY, ITEM, OTHER_ITEM, page, PLAN, pointerEvent, PROJECT, setUpHandMeasuresTests, tap, trace, VIEWER,
 } from "@/components/takeoff/hand-measures/HandMeasures.test-utils";
+import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
+import { HandMeasuresScope } from "@/components/takeoff/hand-measures/HandMeasuresScope";
+import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { WorkspaceToolbar } from "@/components/workspace";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
@@ -667,5 +671,256 @@ describe("a shape linked to a poste", () => {
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0].gestures).toEqual([{ type: "link", id: shapeId(1), item_id: null }]);
     expect(await screen.findByTestId("formes-avis")).toHaveTextContent("Forme détachée : elle est de nouveau à rattacher.");
+  });
+});
+
+describe("Gomme du métré", () => {
+  const eraser = () => toolbar().findByRole("button", { name: "Gomme du métré" });
+  const point = { pointerId: 1, pointerType: "mouse", clientX: 100, clientY: 100 };
+
+  it("previews the hovered outline, removes only that shape on a click and restores it without touching its counted mark", async () => {
+    const { state, client } = double({ shapes: [shape(1, { itemId: ITEM, label: "Regard" }), shape(2)] });
+    const marks = marksOf([{ x: 0.15, y: 0.2, state: "retained" }]);
+    mount(client, { rail: true, marks: marks.value });
+    const button = await eraser();
+    expect(document.querySelector("[data-plan-eraser-tool]")?.nextElementSibling).toBe(button);
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    const [first, second] = screen.getAllByTestId("formes-cible");
+    fireEvent.pointerOver(first);
+    expect(first).toHaveAttribute("stroke", "var(--color-danger)");
+    expect(second).toHaveAttribute("stroke", "transparent");
+    expect(state.commands).toHaveLength(0);
+    fireEvent.pointerOut(first);
+    expect(first).toHaveAttribute("stroke", "transparent");
+    pointerEvent(first, "pointerdown", point);
+    pointerEvent(first, "pointerup", point);
+    fireEvent.click(first, { ...point, detail: 1 });
+    const notice = await screen.findByTestId("formes-avis");
+    expect(state.commands).toHaveLength(1);
+    expect(state.commands[0].gestures).toEqual([{ type: "remove", id: shapeId(1) }]);
+    pointerEvent(second, "pointerdown", point);
+    fireEvent.click(second, { ...point, detail: 2 });
+    fireEvent.click(within(notice).getByRole("button", { name: "Rétablir" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1].gestures).toMatchObject([{ type: "add", label: "Regard", item_id: ITEM }]);
+    expect(marks.addAt).not.toHaveBeenCalled();
+    expect(marks.value.shown).toHaveLength(1);
+  });
+
+  it("never removes on a pan, a cancelled touch, a click without a press or an unrelated key", async () => {
+    const { state, client } = double({ shapes: [shape(1)] });
+    mount(client);
+    await eraser();
+    fireEvent.keyDown(document.body, { key: "g", ctrlKey: true });
+    expect(screen.queryByTestId("gomme-consigne")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "g" });
+    expect(screen.getByTestId("gomme-consigne")).toHaveTextContent("Échap");
+    const edge = screen.getByTestId("formes-cible");
+    pointerEvent(edge, "pointerdown", point);
+    pointerEvent(edge, "pointermove", { ...point, clientX: 150 });
+    fireEvent.click(edge, { ...point, detail: 1 });
+    pointerEvent(edge, "pointerdown", { ...point, pointerType: "touch" });
+    pointerEvent(edge, "pointercancel", { ...point, pointerType: "touch" });
+    fireEvent.click(edge, { ...point, detail: 1 });
+    fireEvent.click(edge, { ...point, detail: 1 });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(await eraser()).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(edge);
+    expect(screen.getByTestId("formes-forme-choisie")).toBeInTheDocument();
+    expect(state.commands).toHaveLength(0);
+  });
+
+  it("keeps the unsaved label when the eraser is requested and allows erasing again after saving", async () => {
+    const { state, client } = double({ shapes: [shape(1, { label: "Regard" })] });
+    mount(client);
+    const button = await eraser();
+    fireEvent.click(screen.getByTestId("formes-etiquette"));
+    const field = screen.getByRole("textbox", { name: "Libellé de la forme" });
+    fireEvent.change(field, { target: { value: "Regard EU" } });
+    fireEvent.click(button);
+    fireEvent.keyDown(document.body, { key: "g" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("textbox", { name: "Libellé de la forme" })).toHaveValue("Regard EU");
+    expect(state.commands).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    fireEvent.click(await eraser());
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(state.commands).toHaveLength(1);
+    expect(state.commands[0].gestures).toEqual([{ type: "label", id: shapeId(1), label: "Regard EU" }]);
+  });
+
+  it("accepts the first Enter on a label after an interrupted pointer gesture without a click", async () => {
+    const keyboard = userEvent.setup();
+    const { state, client } = double({ shapes: [shape(1, { label: "Regard" })] });
+    mount(client);
+    fireEvent.click(await eraser());
+    const label = screen.getByTestId("formes-etiquette");
+    pointerEvent(label, "pointerdown", point);
+    pointerEvent(label, "pointercancel", point);
+    expect(state.commands).toHaveLength(0);
+    act(() => label.focus());
+    await keyboard.keyboard("{Enter}");
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures).toEqual([{ type: "remove", id: shapeId(1) }]);
+  });
+
+  it("leaves ChatGPT pointing active on both G and a toolbar click, including a change since the last render", async () => {
+    const { state, client } = double({ shapes: [shape(1)] });
+    mount(client);
+    const button = await eraser();
+    const isActive = vi.fn(() => true);
+    const toggle = vi.fn();
+    Object.defineProperty(document, "oai", { configurable: true, value: { annotation: { isActive, toggle } } });
+    try {
+      expect(fireEvent.keyDown(document.body, { key: "g" })).toBe(true);
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(button);
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      expect(toggle).not.toHaveBeenCalled();
+      expect(state.commands).toHaveLength(0);
+      isActive.mockReturnValue(false);
+      fireEvent.click(button);
+      expect(button).toHaveAttribute("aria-pressed", "true");
+    } finally { Reflect.deleteProperty(document, "oai"); }
+  });
+
+  it("keeps frozen shapes locked next to an editable one and yields to another tool", async () => {
+    const { state, client } = double({ shapes: [shape(1, { itemId: ITEM }), shape(2)], sent: [ITEM] });
+    mount(client);
+    fireEvent.click(await tool());
+    fireEvent.click(await eraser());
+    expect(screen.queryByTestId("formes-surface")).toBeNull();
+    const [locked] = screen.getAllByTestId("formes-cible");
+    fireEvent.pointerOver(locked);
+    expect(locked).toHaveAttribute("stroke", "transparent");
+    fireEvent.click(locked);
+    const label = screen.getByRole("button", { name: /Retirer la forme.*rattaché au poste/ });
+    expect(label).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(label);
+    fireEvent.click(await tool());
+    expect(await eraser()).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("formes-surface")).toBeInTheDocument();
+    expect(state.commands).toHaveLength(0);
+  });
+
+  it("cannot be armed in read-only mode", async () => {
+    const { state, client } = double({ shapes: [shape(1)], edit: { allowed: false, reason: "forbidden" } });
+    mount(client);
+    const button = await toolbar().findByRole("button", { name: /^Gomme du métré · Lecture seule/ });
+    fireEvent.click(button);
+    fireEvent.keyDown(document.body, { key: "g" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(state.commands).toHaveLength(0);
+  });
+
+  function mountMeasures(options: { sent?: string[]; pinched?: boolean; shapes?: PlanShapeView[] } = {}) {
+    const line = trace(1, [at(100, 100), at(300, 100)]);
+    const surface = trace(2, [at(300, 300), at(500, 300), at(500, 400), at(300, 400)], { kind: "surface" });
+    const measures = traceDouble({ pages: [page({ traces: [line, surface] })], sent: options.sent });
+    const forms = double({ shapes: options.shapes });
+    const scene = (number: number) => {
+      const shown = frame({ page: number, pinchedSince: () => Boolean(options.pinched) });
+      const poste = { ...target, unit: "m" };
+      return (
+        <div data-workspace="">
+          <HandMeasuresScope projectId={PROJECT} target={poste} page={number} showPage={() => undefined} client={measures.client}>
+            <PlanShapesScope projectId={PROJECT} target={poste} page={number} client={forms.client}>
+              <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /><PlanShapesToolButton /></WorkspaceToolbar>
+              <PlanShapesCard />
+              <HandMeasuresStrokeCard />
+              <HandMeasuresLayer frame={shown} />
+              <PlanShapesLayer frame={shown} />
+            </PlanShapesScope>
+          </HandMeasuresScope>
+        </div>
+      );
+    };
+    const screen = render(scene(1));
+    return { line, surface, measures, forms, show: (number: number) => screen.rerender(scene(number)) };
+  }
+
+  it("previews a trace by its label and requires the same confirmation, cancellation and undo as the panel", async () => {
+    const { line, measures, forms } = mountMeasures();
+    fireEvent.click(await eraser());
+    const label = screen.getByTestId("mesures-main-etiquette");
+    fireEvent.pointerOver(label);
+    const area = screen.getByRole("button", { name: "Retirer le tracé 2" });
+    expect(area).toHaveAttribute("stroke", "var(--color-danger)");
+    fireEvent.click(label);
+    const prompt = await screen.findByRole("dialog", { name: "Retirer le tracé 2" });
+    fireEvent.click(within(prompt).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(measures.state.commands).toHaveLength(0);
+    const edge = screen.getByRole("button", { name: "Retirer le tracé 1" });
+    fireEvent.keyDown(edge, { key: "Enter" });
+    const dialog = await screen.findByRole("dialog", { name: "Retirer le tracé 1" });
+    expect(dialog).toHaveTextContent("le total du poste sur ce plan change");
+    expect(measures.state.commands).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retirer le tracé" }));
+    const restore = await screen.findByRole("button", { name: "Rétablir" });
+    expect(measures.state.commands[0].gestures).toEqual([{ type: "remove", id: line.id }]);
+    fireEvent.click(restore);
+    await waitFor(() => expect(measures.state.commands).toHaveLength(2));
+    expect(measures.state.commands[1].gestures).toMatchObject([{ type: "add", kind: "length", points: line.points }]);
+    expect(forms.state.commands).toHaveLength(0);
+  });
+
+  it("guards against a pinch and never keeps the eraser armed on another page or on returning", async () => {
+    const { measures, show } = mountMeasures({ pinched: true });
+    fireEvent.click(await eraser());
+    const edge = screen.getByRole("button", { name: "Retirer le tracé 1" });
+    pointerEvent(edge, "pointerdown", { ...point, pointerType: "touch" });
+    fireEvent.click(edge, { ...point, detail: 1 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    show(2);
+    expect(screen.queryByTestId("gomme-consigne")).toBeNull();
+    show(1);
+    expect(await eraser()).toHaveAttribute("aria-pressed", "false");
+    expect(measures.state.commands).toHaveLength(0);
+  });
+
+  it("lets a finger operate the eraser until a pen is seen, then reserves touches for navigation on both layers", async () => {
+    const { forms, measures } = mountMeasures({ shapes: [shape(1)] });
+    fireEvent.click(await eraser());
+    const edge = await screen.findByRole("button", { name: "Retirer le tracé 1" });
+    const touch = (element: Element) => {
+      pointerEvent(element, "pointerdown", { ...point, pointerType: "touch" });
+      pointerEvent(element, "pointerup", { ...point, pointerType: "touch" });
+      fireEvent.click(element, { ...point, detail: 1 });
+    };
+    touch(edge);
+    const prompt = await screen.findByRole("dialog", { name: "Retirer le tracé 1" });
+    fireEvent.click(within(prompt).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const outline = await screen.findByTestId("formes-cible");
+    pointerEvent(outline, "pointerover", { ...point, pointerType: "pen", buttons: 0 });
+    touch(edge);
+    touch(outline);
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(measures.state.commands).toHaveLength(0);
+    expect(forms.state.commands).toHaveLength(0);
+  });
+
+  it("cannot remove a sent trace when an unlinked shape remains editable", async () => {
+    const { measures } = mountMeasures({ sent: [ITEM], shapes: [shape(1)] });
+    fireEvent.click(await eraser());
+    const edges = await screen.findAllByTestId("mesures-main-cible");
+    fireEvent.click(edges[0]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(measures.state.commands).toHaveLength(0);
+  });
+
+  it("does not discard unfinished points when G is pressed", async () => {
+    const { measures } = mountMeasures();
+    await eraser();
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    tap(300, 100);
+    fireEvent.keyDown(document.body, { key: "g" });
+    expect(screen.queryByTestId("gomme-consigne")).toBeNull();
+    expect(screen.getByTestId("mesures-main-trait")).toHaveTextContent("2 points");
+    expect(measures.state.commands).toHaveLength(0);
   });
 });

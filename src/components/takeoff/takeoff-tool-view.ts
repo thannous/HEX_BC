@@ -67,6 +67,7 @@ export type TakeoffToolTemplatePreview = { preview: ItemListTemplatePreview } | 
 
 export type TakeoffToolViews = {
   planMark: PlanMarkView;
+  planAnnotation: { owner: object };
   planNotice: { message: string; repere: string } | null;
   atelierScope: AbortSignal;
   atelier: AtelierReviewNavigation;

@@ -1,4 +1,4 @@
-# Forfait ChatGPT dans MergeOne local
+# Accès IA dans MergeOne local
 
 Le fournisseur impose un retour OAuth HTTP sur `127.0.0.1` au port de Next.
 Avec un serveur distant, rendre ce port accessible depuis la boucle locale du
@@ -24,18 +24,14 @@ Les appels Decisions relèvent d’une facturation distincte.
 
 Avant toute reprise, vérifier que le Mac associé à l’analyse est réveillé, connecté et disponible. Un travail en file peut encore démarrer.
 
-## Stockage et frontières
+## Voix et clé personnelle
 
-Après un arrêt brutal, arrêter les processus MergeOne de ce checkout et
-vérifier le PID dans `.lock/pid` avant de retirer uniquement le verrou périmé.
-Conserver les fichiers JSON de connexion. Si la révocation distante échoue
-lors d’une déconnexion, retirer aussi l’application dans les paramètres ChatGPT.
+Dans **Mon profil → Accès IA**, saisir la clé OpenAI dans le champ masqué, choisir **Vérifier et enregistrer**, puis **Ma clé API OpenAI** et le modèle. Dans le [métré](metres-webmcp.md), ouvrir l’assistant et cliquer sur **Démarrer la voix**. Autoriser le micro. La voix et les réponses sont facturables. La navigation WebMCP utilise la session du membre.
 
-## Clé API OpenAI
+La clé vient du champ du profil. Les anciennes fiches demandent une nouvelle saisie. Aucune ancienne clé du Trousseau ne sert de repli. **Retirer** supprime l’accès dans MergeOne. Pour révoquer une clé, utiliser [OpenAI](https://platform.openai.com/api-keys).
 
-Pour que la clé reste sur le Mac, la saisir en boucle locale. Derrière un
-proxy ou une redirection de port, l’en-tête `Host` peut différer de l’adresse affichée. **Tester le modèle** est facturable, sans document client. **Retirer**
-coupe l’accès local. Révoquer la clé chez OpenAI.
+Sur Mac, le Trousseau protège uniquement la clé de chiffrement des nouvelles fiches. Pour un serveur local sans Mac, l’administrateur fournit au processus `MERGEONE_AI_PROFILE_ENCRYPTION_KEY`, un secret dédié de 32 octets aléatoires encodé en Base64 standard avec remplissage. Le provisionner via le gestionnaire de secrets du serveur, hors dépôt et journaux. Garder la même valeur pour tous les processus et redémarrages. Sans elle, les fiches chiffrées avec cette protection restent illisibles. L’édition hébergée reste exclue.
 
-Dans **Mon profil › Accès IA**, chaque plafond vaut 5 € par défaut. Avant
-l’envoi, vérifier la conversion en dollars. Un lot déjà lancé garde son budget.
+Utiliser la boucle locale ou le proxy HTTPS déclaré. Les worktrees du même dépôt sur la même pile locale gérée retrouvent le profil du membre et de son entreprise. Une installation autonome garde ses propres profils. TesterArmy et les sessions derrière proxy restent isolés. Avant de retirer un verrou périmé, arrêter les processus qui partagent le dossier et vérifier le PID. Préserver les fichiers du profil.
+
+Les plafonds du profil sont exprimés en euros et convertis en dollars avant envoi. Un lot déjà lancé garde son budget.

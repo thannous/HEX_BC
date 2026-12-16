@@ -111,6 +111,92 @@ async function dimensionPlan(level: string, page: number, dimension: number) {
   return Buffer.from(await pdf.save());
 }
 
+type AnnotationSurface = {
+  element: HTMLElement;
+  hitTest(pointer: { clientX: number; clientY: number; signal: AbortSignal }): {
+    id: string; role: string; metadata: { page: number; repere: string; x: number; y: number };
+  } | null;
+  renderSelection(selection: { selectedId: string | null; hoveredId: string | null }): void;
+};
+type AnnotationControls = { targets: HTMLElement; controls: { type: string; callback: string; currentValue: string | number }[] };
+type AnnotationHost = { surface?: AnnotationSurface; controls?: AnnotationControls; surfaceId?: string };
+type TestWindow = Window & { armyAnnotations?: AnnotationHost };
+
+// Only the annotation host is simulated, on the fixture document. WebMCP stays native throughout.
+function installAnnotationHost(path: string) {
+  if (top !== window || location.pathname !== path || !/Chrome\//.test(navigator.userAgent) || "oai" in document) return;
+  const host: AnnotationHost = {};
+  let active = false;
+  const annotation = {
+    isActive: () => active,
+    toggle(next = !active) {
+      if (next !== active) {
+        active = next;
+        if (!active) host.surface?.renderSelection({ selectedId: null, hoveredId: null });
+        document.dispatchEvent(new CustomEvent("oaiannotationmodechange", { detail: { active } }));
+      }
+      return { accepted: true };
+    },
+    registerSurface(surface: AnnotationSurface) {
+      host.surface = surface;
+      host.surfaceId = crypto.randomUUID();
+      return { invalidate() {}, dispose() { if (host.surface === surface) delete host.surface; } };
+    },
+    registerControls(controls: AnnotationControls) {
+      host.controls = controls;
+      return { dispose() { if (host.controls === controls) delete host.controls; } };
+    },
+  };
+  Object.defineProperty(document, "oai", { value: { annotation } });
+  Object.defineProperty(window, "armyAnnotations", { value: host });
+}
+
+async function selectAnnotation({ browser, screen }: Pick<NativeUi, "browser" | "screen">, repere: string) {
+  if (await browser.evaluate(() => "oai" in document && !(window as TestWindow).armyAnnotations)) return null;
+  const enter = screen.getByRole("button", "Pointer dans ChatGPT", { exact: true });
+  const leave = screen.getByRole("button", "Quitter le pointage", { exact: true });
+  await enter.click();
+  await expect(leave).toBeVisible();
+  const pick = await browser.evaluate(() => {
+    const host = (window as TestWindow).armyAnnotations;
+    const surface = host?.surface;
+    const frame = surface?.element.closest('[data-testid="poste-detail-plan"]')?.getBoundingClientRect();
+    if (!surface || !frame || !host?.surfaceId) throw new Error("Surface PDF indisponible.");
+    const hit = surface.hitTest({ clientX: frame.left + frame.width / 2, clientY: frame.top + frame.height / 2,
+      signal: new AbortController().signal });
+    if (!hit) throw new Error("Le centre de la vue ne pointe pas sur la feuille.");
+    surface.renderSelection({ selectedId: hit.id, hoveredId: null });
+    return { role: hit.role, ...hit.metadata, virtualTarget: { surfaceId: host.surfaceId, targetId: hit.id } };
+  });
+  expect(pick).toMatchObject({ role: "point-du-plan", page: 2, repere });
+  expect([Math.round(pick.x), Math.round(pick.y)]).toEqual([28, 71]);
+  const point = browser.locator('[data-chatgpt-point="selection"]');
+  const outline = browser.locator('[data-chatgpt-preview="entourer"]');
+  await expect(point).toBeVisible();
+  const change = (action: "preview" | "reset") => browser.evaluate(({ action, virtualTarget }) => {
+    const host = (window as TestWindow).armyAnnotations;
+    const controls = host?.controls;
+    if (!controls || controls.targets !== host?.surface?.element) throw new Error("Contrôles du plan indisponibles.");
+    for (const { type, callback, currentValue } of controls.controls) {
+      const value = action === "reset" ? currentValue : type === "select" ? "entourer" : 10;
+      controls.targets.dispatchEvent(new CustomEvent("oaiannotationcontrolchange", {
+        bubbles: true, detail: { action, virtualTarget, callback, value },
+      }));
+    }
+    return controls.controls.map(control => control.type);
+  }, { action, virtualTarget: pick.virtualTarget });
+  expect(await change("preview")).toEqual(["select", "range"]);
+  await expect(outline).toBeVisible();
+  return async () => {
+    await change("reset");
+    await expect(outline).toHaveCount(0);
+    await expect(point).toBeVisible();
+    await leave.click();
+    await expect(enter).toBeVisible();
+    await expect(point).toHaveCount(0);
+  };
+}
+
 async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser" | "screen" | "app">) {
   const { call } = await nativeChecks(browser);
   const ranked = await call("filtrer_ecarts_metre", { portee: "affaire", tri: "ecart_pct" });
@@ -145,14 +231,15 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
   const mark = await call("commander_plan_metre", { repere, geste: "entourer", texte: "WC", occurrence: 2 });
   expect(mark).toMatchObject({ page: 2, etat: "apercu", forme: "entourer", compte: false, enregistre: false });
   await expect(marker).toBeVisible();
-  const circle = () => browser.evaluate(() => {
+  const circle = (selector = 'svg[aria-label^="Repère temporaire"] ellipse') => browser.evaluate((selector: string) => {
     const viewer = document.querySelector('[data-testid="poste-detail-plan"]');
     const page = viewer?.querySelector('canvas[role=img]:not([hidden])')?.getBoundingClientRect();
-    const ring = viewer?.querySelector('svg[aria-label^="Repère temporaire"] ellipse')?.getBoundingClientRect();
+    const ring = viewer?.querySelector(selector)?.getBoundingClientRect();
     if (!page || !ring) return null;
     return { x: (ring.x + ring.width / 2 - page.x) / page.width, y: (ring.y + ring.height / 2 - page.y) / page.height,
-      round: Math.abs(ring.width - ring.height) < 1, diameter: ring.width };
-  });
+      round: Math.abs(ring.width - ring.height) < 1, diameter: ring.width,
+      size: Math.round(ring.width * 100 / Math.min(page.width, page.height)) };
+  }, selector);
   const marked = await circle();
   expect(marked?.round).toBe(true);
   expect(marked?.x).toBeGreaterThan(0.61);
@@ -185,9 +272,27 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
   if (!("commandePlan" in refreshed) || !refreshed.commandePlan) throw new Error("Repère perdu après zoom.");
   expect(await call("commander_plan_metre", { repere: refreshed.commandePlan, geste: "effacer" })).toMatchObject({ etat: "efface" });
   await expect(marker).toHaveCount(0);
+  const clearAnnotation = await selectAnnotation({ browser, screen }, refreshed.commandePlan);
+  const preview = () => circle('[data-chatgpt-preview="entourer"] ellipse');
+  const zoomed = clearAnnotation ? await preview() : null;
+  if (clearAnnotation) {
+    expect(zoomed).toMatchObject({ round: true, size: 10 });
+    expect(zoomed?.x).toBeCloseTo(0.28, 2);
+    expect(zoomed?.y).toBeCloseTo(0.71, 2);
+    await expect(marker).toHaveCount(0);
+  }
   const home = await call("cadrer_zone_plan", { repere: crop.cadrage.repere, x: 28, y: 71, zoom: 1 });
   if (!("cadrage" in home) || !home.cadrage) throw new Error("Retour à la vue d’ensemble refusé.");
   expect(await center()).toEqual([50, 50]);
+  if (clearAnnotation) {
+    const fitted = await preview();
+    expect(fitted?.x).toBeCloseTo(zoomed!.x, 3);
+    expect(fitted?.y).toBeCloseTo(zoomed!.y, 3);
+    expect(fitted?.diameter).toBeCloseTo(zoomed!.diameter / 3, 0);
+    await clearAnnotation();
+    await expect(marker).toHaveCount(0);
+    expect(await call("lire_contexte_metre", {})).toMatchObject({ feuille: { page: 2, affiche: true }, controleCote: source.controleCote });
+  }
   const controle = await open(7, 45);
   expect(await call("commander_plan_metre", { repere, geste: "entourer", x: 15, y: 65 })).toHaveProperty("erreur");
   await expect(marker).toHaveCount(0);
@@ -204,7 +309,7 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
   await expect(field).toHaveValue("");
   await field.fill("47,0");
   await expect(screen.getByText("Cote moins mesure · +2 m. Vérifiez ce tronçon.", { exact: true })).toBeVisible();
-  return compared;
+  return { cote: compared, annotation: clearAnnotation ? "Double Chrome · page 2 · zoom ×3 et ×1 · aperçu retiré" : "API hôte préservée, pointage non simulé" };
 }
 
 async function checkQuoteNavigation(browser: NativeUi["browser"], versionId: string, lineId: string) {
@@ -374,15 +479,17 @@ describe("Atelier TI-772", () => {
         ],
       });
       (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: multi.planSetId, projectId: multi.projectId });
-      await app.open(`/dashboard/affaires/${multi.projectId}/takeoff?revue=affaire`);
+      const multiPath = `/dashboard/affaires/${multi.projectId}/takeoff`;
+      await browser.addInitScript(installAnnotationHost, multiPath);
+      await app.open(multiPath + "?revue=affaire");
       const before = [await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)];
       const checked = await checkReviewPages(browser);
       await expect(screen.getByRole("img", "B-Etage-B.pdf, page 7", { exact: true })).toBeVisible();
       await recordEvidence(army, "ATELIER-PAGES", { ...checked, screenshot: await app.screenshot("atelier-preuves-etage") });
 
-      const cote = await checkDimensions({ browser, screen, app });
+      const { cote, annotation } = await checkDimensions({ browser, screen, app });
       expect([await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)]).toEqual(before);
-      await recordEvidence(army, "ATELIER-COTES", { cote, devisInchange: true, screenshot: await app.screenshot("atelier-cote-etage") });
+      await recordEvidence(army, "ATELIER-COTES", { cote, annotation, devisInchange: true, screenshot: await app.screenshot("atelier-cote-etage") });
 
       // The table already advertises the same tool names during the transition. Verify the destination
       // before filtering or checking stale references. An interrupted call is not a successful refusal.

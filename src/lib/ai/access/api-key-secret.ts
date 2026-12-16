@@ -6,7 +6,7 @@ import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 
 // An API key in server memory. Its value leaves only through `reveal`, called
 // by the OpenAI adapter for the Authorization header of a request to its fixed
-// origin, and by the Keychain store for its write. Printing it (string, JSON,
+// origin, and for authenticated encryption of the profile field. Printing it (string, JSON,
 // util.inspect, an error report) shows a placeholder.
 
 // OpenAI keys: « sk- », « sk-proj- », « sk-svcacct- »… then letters, digits, « - » and « _ ».
@@ -14,7 +14,7 @@ import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 const OPENAI_KEY = /^sk-[A-Za-z0-9_-]{20,500}$/;
 const PLACEHOLDER = "[clé API masquée]";
 
-export type ApiKeySecretUse = "openai-request" | "keychain-write";
+export type ApiKeySecretUse = "openai-request" | "profile-encryption";
 
 export class ApiKeySecret {
   readonly #value: string;
@@ -30,7 +30,7 @@ export class ApiKeySecret {
     return new ApiKeySecret(value);
   }
 
-  /** A key read back from the Keychain; anything else there is not ours. */
+  /** Only after successful authentication of the encrypted field. */
   static fromStore(value: string): ApiKeySecret | null {
     return OPENAI_KEY.test(value) ? new ApiKeySecret(value) : null;
   }

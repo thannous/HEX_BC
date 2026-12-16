@@ -3,7 +3,7 @@ import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { apiKeyOk, apiKeyRouteError, readJsonBody, requireApiKeyOwner } from "@/lib/ai/access/route-boundary";
 import { badRequest } from "@/lib/http/api-response";
 
-/** « Mon profil › Clé API »: the masked state, read from MergeOne's own record (the Keychain is not opened). */
+/** « Mon profil › Clé API »: the masked state, read without decrypting the saved profile key. */
 export async function GET(request: Request) {
   try {
     return apiKeyOk(await openAiApiKeyAccess().state(await requireApiKeyOwner(request, { write: false })));

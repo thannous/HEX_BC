@@ -236,8 +236,10 @@ export async function resolveTakeoffApiProvider(job: TakeoffJobProcessingRow, le
         throw new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, retryable: false, jobId: job.id,
           message: apiError?.message, details: { paidUsage: tokens, truncated: apiError?.code === "AI_KEY_OUTPUT_LIMIT" } });
       }
-      halted = error instanceof TakeoffError ? error : takeoffPaymentError(apiError?.code === "AI_KEY_CHANGED" || apiError?.code === "AI_KEY_MISSING"
-          ? TAKEOFF_API_CONNECTION_CHANGED : apiError?.message ?? "L’appel OpenAI du métré a été interrompu.", job.id);
+      const disconnected = apiError?.code === "AI_KEY_CHANGED" || apiError?.code === "AI_KEY_MISSING"
+        || apiError?.code === "AI_KEY_PROFILE_MISMATCH" || apiError?.code === "AI_KEY_PROFILE_REQUIRED";
+      halted = error instanceof TakeoffError ? error : takeoffPaymentError(disconnected
+        ? TAKEOFF_API_CONNECTION_CHANGED : apiError?.message ?? "L’appel OpenAI du métré a été interrompu.", job.id);
       throw halted;
     } finally {
       endCall?.();

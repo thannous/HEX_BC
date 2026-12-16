@@ -250,8 +250,9 @@ export async function readAffaireTakeoffZoneAction(input: z.input<typeof takeoff
 export async function assumeTakeoffLaunchRequestAction(input: z.input<typeof assumeTakeoffLaunchSchema>) {
   return runSafeTakeoffAction(async () => {
     const parsed = assumeTakeoffLaunchSchema.parse(input);
+    const requestHeaders = await headers();
     const result = await assumeTakeoffLaunchRequest({ context: await getAuthenticatedContext(), ...parsed,
-      host: (await headers()).get("host") });
+      host: requestHeaders.get("host"), protocol: requestHeaders.get("x-forwarded-proto") });
     revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
     return result;
   }, "Impossible de prendre en charge le métré. Rechargez l'affaire avant de réessayer.");
@@ -266,7 +267,9 @@ export async function readPlanReadingReceiptAction(projectId: string, intentKey:
 export async function relaunchTakeoffAction(input: z.input<typeof relaunchTakeoffSchema>) {
   return runSafeTakeoffAction(async () => {
     const parsed = relaunchTakeoffSchema.parse(input);
-    const result = await launchTakeoffRelaunch({ context: await getAuthenticatedContext(), ...parsed, host: (await headers()).get("host") });
+    const requestHeaders = await headers();
+    const result = await launchTakeoffRelaunch({ context: await getAuthenticatedContext(), ...parsed,
+      host: requestHeaders.get("host"), protocol: requestHeaders.get("x-forwarded-proto") });
     revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
     revalidatePath(`/dashboard/affaires/${parsed.projectId}/takeoff`);
     return result;

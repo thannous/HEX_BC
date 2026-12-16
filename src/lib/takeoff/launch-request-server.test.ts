@@ -938,7 +938,8 @@ describe("confirmAffaireBriefWithTakeoff", () => {
     const framing = { choice: { objective: "measure_all" as const }, preparationRevision: 4 };
     const result = await confirmAffaireBriefWithTakeoff({ context: member("engineer"), projectId: PROJECT,
       expectedUpdatedAt: "2026-11-21T08:00:00Z", notice: NOTICE, plans: [{ id: PLAN_FILE, version: NOTICE }],
-      host: "127.0.0.1:3000", framing });
+      host: "example.test:8443", protocol: "https", framing });
+    expect(assertLocalChatGptHost).toHaveBeenCalledWith("example.test:8443", "https");
     expect(result.outcome).toBe("replayed");
     expect(calls("confirm_framing")).toEqual([expect.objectContaining({ p_framing: framing, p_replay_only: true, p_notice: null })]);
   });
@@ -1058,8 +1059,10 @@ describe("readBriefConfirmationPayerNotice", () => {
 
   it("gives the notice for a brief to confirm, read now", async () => {
     const { calls } = gesture();
-    expect(await readBriefConfirmationPayerNotice(reader({ data: { status: "a_confirmer" }, error: null }), { id: PROJECT }, "127.0.0.1:3000"))
+    expect(await readBriefConfirmationPayerNotice(reader({ data: { status: "a_confirmer" }, error: null }), { id: PROJECT },
+      "example.test:8443", undefined, "https"))
       .toEqual({ message: "Une fois les plans prêts, le métré utilisera votre forfait ChatGPT et les réglages de Mon profil.", digest: NOTICE });
+    expect(assertLocalChatGptHost).toHaveBeenCalledWith("example.test:8443", "https");
     expect(calls("notice")).toEqual([expect.objectContaining({ p_actor: PAYER, p_project_id: PROJECT })]);
   });
 
@@ -1269,6 +1272,16 @@ describe("launchTakeoffRelaunch", () => {
       intentKey: "aaaaaaaa-0000-4000-8000-0000000000af", predecessorJobId });
     return { run, runFromDialogue, launched, launchedAll, rows, context };
   }
+
+  it("uses the same HTTPS proxy address before admission and when dispatching the admitted jobs", async () => {
+    const { context } = planCommand({ a: 3, b: 3 }, null, undefined, null);
+    await expect(launchTakeoffRelaunch({ context, projectId: PROJECT, planSetId: PLAN_SET, preparationRevision: 2,
+      intentKey: "aaaaaaaa-0000-4000-8000-0000000000af", predecessorJobId: null, host: "example.test:8443", protocol: "https" }))
+      .resolves.toMatchObject({ outcome: "admitted" });
+    expect(vi.mocked(assertLocalChatGptHost).mock.calls).toEqual([
+      ["example.test:8443", "https"], ["example.test:8443", "https"],
+    ]);
+  });
 
   // The first analysis of a confirmed dossier, launched from the affaire's zone once one analysis per plan is active: the
   // dialogue names no plan, so every plan its preparation retains is read, each as its own unit.

@@ -691,7 +691,7 @@ describe("askChoiceQuestions on the personal API key (6)", () => {
     ["no model was ever chosen", { ...SAVED_KEY, analysisPreferences: undefined }, "Configurez votre clé API OpenAI et son modèle dans Mon profil."],
     ["the chosen model is no longer offered", { ...SAVED_KEY, analysisPreferences: { billingSource: "personal_api_key", apiModel: "gpt-6.2-astra" } },
       "Configurez votre clé API OpenAI et son modèle dans Mon profil."],
-    ["this Mac has no Keychain", { status: "unavailable", message: apiKeyErrorMessage("AI_KEY_KEYCHAIN_UNAVAILABLE") }, apiKeyErrorMessage("AI_KEY_KEYCHAIN_UNAVAILABLE")],
+    ["encrypted profile storage is unavailable", { status: "unavailable", message: apiKeyErrorMessage("AI_KEY_KEYCHAIN_UNAVAILABLE") }, apiKeyErrorMessage("AI_KEY_KEYCHAIN_UNAVAILABLE")],
   ])("is unavailable when %s, without opening the key", async (_label, state, message) => {
     api.state.mockResolvedValue(state);
 
@@ -827,7 +827,7 @@ describe("availability", () => {
 
     expect((await readChoiceProviderOptions(OWNER)).providers).toEqual({
       chatgpt_plan: { available: false, message: PLAN_ELSEWHERE, models: [], preferences: null },
-      personal_api_key: { available: false, message: apiKeyErrorMessage("AI_KEY_KEYCHAIN_UNAVAILABLE"), models: [], preferences: null },
+      personal_api_key: { available: false, message: apiKeyErrorMessage("AI_KEY_LOCAL_ONLY"), models: [], preferences: null },
       decisions: { available: false, message: "L’accès API Decisions n’est pas configuré côté serveur." },
     });
     // Nothing of the member's connections is even read.
@@ -852,7 +852,7 @@ describe("availability", () => {
     ["chatgpt_plan", () => { request.host = "mergeone.example"; }, "Le forfait ChatGPT n’est utilisable que depuis MergeOne local, sur ce Mac."],
     ["chatgpt_plan", () => vi.mocked(getStructuredAiAvailability).mockResolvedValue({ available: false, message: "Connectez votre forfait ChatGPT dans Mon profil pour analyser les documents." }),
       "Connectez votre forfait ChatGPT dans Mon profil pour analyser les documents."],
-    ["personal_api_key", () => vi.stubEnv("NODE_ENV", "test"), apiKeyErrorMessage("AI_KEY_KEYCHAIN_UNAVAILABLE")],
+    ["personal_api_key", () => vi.stubEnv("NODE_ENV", "test"), apiKeyErrorMessage("AI_KEY_LOCAL_ONLY")],
     ["personal_api_key", () => { request.host = "mergeone.example"; }, apiKeyErrorMessage("AI_KEY_LOCAL_ONLY")],
     ["decisions", () => vi.mocked(getOpenAiDecisionsCapability).mockReturnValue({
       status: "disabled", model: "gpt-6-luna", billing: "separate_api", message: "Le classement Decisions est désactivé.",

@@ -62,7 +62,7 @@ export function AiSpendingLimits({ state, onSaved }: {
   }
 
   return <PageSection variant="plain" headingLevel={3} title="Plafonds de ma clé API"
-    description="Saisissez les plafonds en euros pour vos prochaines demandes sur ce Mac. Un lot partage son plafond entre toutes ses pièces. Les traitements en cours gardent leur budget initial.">
+    description="Fixez en euros les plafonds de vos prochaines demandes sur cette installation. Un lot partage son plafond entre toutes ses pièces. Les traitements en cours gardent leur budget initial.">
     <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
       {kinds.map(kind => {
         const cents = parseCeilingCents(fields[kind]);

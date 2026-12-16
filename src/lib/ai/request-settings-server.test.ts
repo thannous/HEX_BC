@@ -127,8 +127,29 @@ describe("AI request resolver", () => {
     }
   });
 
-  it.each(["notice", "exception"] as const)("leaves the payer unset when reading the profile produces a %s", async (failure) => {
+  it.each(["personal_api_key", "chatgpt_plan"] as const)("preserves the selected payer %s when a key must be entered again", async (billingSource) => {
+    access.state.mockResolvedValue({
+      ...EMPTY, noticeCode: "AI_KEY_PROFILE_REQUIRED", notice: "Nouvelle saisie nécessaire.",
+      analysisPreferences: { billingSource, apiModel: null },
+    });
+    const policy = { ...POLICY, sourcePolicy: "profile" } as const;
+    const refusal = { ok: false, reason: "source_unavailable", noticeCode: "AI_KEY_PROFILE_REQUIRED",
+      message: expect.stringContaining("Vérifier et enregistrer") };
+    if (billingSource === "personal_api_key") {
+      expect(await resolveAiRequest(OWNER, policy)).toMatchObject(refusal);
+      expect(readLocalChatGptModelOptions).not.toHaveBeenCalled();
+      expect(await resolveAiRequest(OWNER, policy, { source: "chatgpt_plan" })).toMatchObject({ reason: "source_changed" });
+    } else {
+      expect(await resolveAiRequest(OWNER, policy)).toMatchObject({ ok: true, source: "chatgpt_plan" });
+    }
+    const offered = await readAiRequestOptions(OWNER, POLICY);
+    expect(offered.defaultSource).toBe(billingSource);
+    expect(offered.options.personal_api_key).toMatchObject(refusal);
+  });
+
+  it.each(["notice", "protection", "exception"] as const)("leaves the payer unset when reading the profile produces a %s", async (failure) => {
     if (failure === "notice") access.state.mockResolvedValue({ ...EMPTY, notice: "Fichier illisible." });
+    else if (failure === "protection") access.state.mockResolvedValue({ status: "unavailable", message: "Configuration différente.", notice: "Autre protection." });
     else access.state.mockRejectedValue(new Error("private failure details"));
 
     expect((await readAiRequestOptions(OWNER, POLICY)).defaultSource).toBeNull();

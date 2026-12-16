@@ -303,6 +303,12 @@ function canonical(value: unknown): string {
     .map(([key, entry]) => JSON.stringify(key) + ":" + canonical(entry)).join(",") + "}";
 }
 
+async function measureSubscription(access: AffaireAccess) {
+  const requestHeaders = await headers();
+  return readLocalChatGptSubscription({ userId: access.context.userId, tenantId: access.context.tenantId },
+    requestHeaders.get("host"), undefined, requestHeaders.get("x-forwarded-proto"));
+}
+
 function measureHostProof(access: AffaireAccess, host: string) {
   return createHash("sha256").update(canonical([access.context.tenantId, access.context.userId, host])).digest("hex");
 }
@@ -361,7 +367,7 @@ async function remeasurePreview(input: RemeasureInput, access: AffaireAccess, pa
   const [name, subscription, launch] = await Promise.all([
     payerName(access),
     payment ? { issue: null, selection: payment.selection }
-      : readLocalChatGptSubscription({ userId: access.context.userId, tenantId: access.context.tenantId }, (await headers()).get("host")),
+      : measureSubscription(access),
     readAffaireTakeoffLaunchState(access.context, access.project.id),
   ]);
   const catalogue = !payment && input.detail && key && !subscription.issue ? await readMeasureCatalogue({ userId: access.context.userId, tenantId: access.context.tenantId }, subscription.selection) : null;
@@ -488,7 +494,7 @@ export async function runItemRemeasure(projectId: string, command: ItemRemeasure
   const confirmation = { ...(command.mark_schedule && { count_marks: command.mark_schedule }), ...(command.detail && { page: command.detail.page, shown_sha256: createHash("sha256").update(canonical(command.detail)).digest("hex") }), preview_digest: command.preview_digest, setting };
   // A lost answer sent again: compare only what the member confirmed.
   const subscription = payment ? { issue: null, selection: payment.selection }
-    : await readLocalChatGptSubscription({ userId: access.context.userId, tenantId: access.context.tenantId }, (await headers()).get("host"));
+    : await measureSubscription(access);
   if (command.detail && subscription.selection && command.host_proof !== measureHostProof(access, subscription.selection.hostId)) {
     throw conflict("Le récapitulatif a été ouvert sur un autre Mac. Relisez-le sur le Mac connecté à votre forfait.", undefined, ITEM_REVIEW_STALE);
   }
@@ -530,8 +536,10 @@ export async function runItemRemeasure(projectId: string, command: ItemRemeasure
   }
   // What is admitted is what was confirmed: a plan made since on other revisions, plans, calls or budget is stale.
   if (canonical(command.mark_schedule ?? null) !== canonical(planned.plan.markSchedule ?? null) || !samePlan(confirmed, planned.plan)) staleRefusal(items);
+  const requestHeaders = await headers();
   const answer = await launchTakeoffItemRemeasure(access.context, { projectId: access.project.id, intentKey: command.intent_key,
-    plan: planned.plan, selection: sealed, targets, confirmation, host: (await headers()).get("host"),
+    plan: planned.plan, selection: sealed, targets, confirmation,
+    host: requestHeaders.get("host"), protocol: requestHeaders.get("x-forwarded-proto"),
     // What was confirmed is what is admitted: a key's mandate is recorded only now.
     ...(payment?.apiMandate && { beforeAdmission: () => sealTakeoffPayment(payer, payment, service) }) });
   if (answer.outcome === "stale") {

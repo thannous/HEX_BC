@@ -72,6 +72,7 @@ async function connection(
   stopResponse = () => Response.json({ ok: true, data: { status: "closed" } }),
   options?: {
     input?: VoiceStart;
+    startError?: { code: string; message: string };
     patch?: () => Promise<Response>;
     showWorkflow?(workflow: AssistantWorkflow): boolean;
     beforeCapture?(voice: VoiceConnection): void;
@@ -105,6 +106,7 @@ async function connection(
   const fetch = vi.fn(async (_url: string, request: RequestInit) => {
     if (request.method === "DELETE") return stopResponse();
     if (request.method === "PATCH") return options?.patch?.() ?? Response.json({ ok: true });
+    if (options?.startError) return Response.json({ ok: false, error: options.startError }, { status: 409 });
     return Response.json({ ok: true, data: { id: "fixture-session", source: "chatgpt_plan", sdp: "v=0 answer" } });
   });
   vi.stubGlobal("fetch", fetch);
@@ -112,12 +114,21 @@ async function connection(
   const voice = connectAssistantVoice(options?.input ?? input, { srcObject: null } as HTMLAudioElement, change, options?.showWorkflow);
   options?.beforeCapture?.(voice);
   await vi.advanceTimersByTimeAsync(0);
-  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({ status: "listening" }));
+  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({ status: options?.startError ? "error" : "listening" }));
   return { ...voice, change, fetch, peerClosed, track, trackStopped, streamClosed, initialTrackStates,
     speak: (type: string) => channel.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type, delta: "Parole" }) })),
     server: (data: object) => events.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) })),
   };
 }
+
+it("keeps a local key error code for the profile link and closes the microphone without another request", async () => {
+  const startError = { code: "AI_KEY_PROFILE_MISMATCH", message: "Vérifiez votre clé dans Mon profil." };
+  const voice = await connection(undefined, { startError });
+  expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({ errorCode: startError.code, message: startError.message }));
+  expect(voice.trackStopped).toHaveBeenCalledOnce();
+  expect(voice.peerClosed).toHaveBeenCalledOnce();
+  expect(voice.fetch).toHaveBeenCalledOnce();
+});
 
 it("starts the outgoing track muted on request, keeps replies, then resumes it in the same session", async () => {
   const voice = await connection(undefined, { beforeCapture: (voice) => voice.setMicrophoneMuted(true) });

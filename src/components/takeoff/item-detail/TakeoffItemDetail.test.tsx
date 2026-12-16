@@ -3080,6 +3080,35 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it.each(["rail", "toolbar"])("keeps the eraser exclusive with selection in the plan %s and exits with Escape", async (layout) => {
+    const restore = layout === "toolbar" ? narrowWorkspace() : null;
+    try {
+      serve(true);
+      const { onGesture } = open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC, page: 1 }), { items, readings },
+        undefined, null, { analysis: await review() });
+      await settle();
+      const tools = rail("Outils du plan");
+      const select = tools.getByRole("button", { name: "Sélectionner" });
+      const erase = await tools.findByRole("button", { name: "Gomme du métré" });
+      fireEvent.click(select);
+      fireEvent.click(erase);
+      expect(select).toHaveAttribute("aria-pressed", "false");
+      expect(erase).toHaveAttribute("aria-pressed", "true");
+      fireEvent.keyDown(document.body, { key: "v" });
+      expect(onGesture).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("mesures-main-cible"));
+      const removal = await screen.findByRole("dialog", { name: "Retirer le tracé 1" });
+      fireEvent.click(within(removal).getByRole("button", { name: "Annuler" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(erase).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(erase);
+      fireEvent.click(select);
+      expect(select).toHaveAttribute("aria-pressed", "true");
+      expect(erase).toHaveAttribute("aria-pressed", "false");
+    } finally { restore?.(); }
+  });
+
   it("retains the total of the poste's tracés from its window through the review's entry, prefilled", async () => {
     serve(true);
     const { onGesture } = open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,

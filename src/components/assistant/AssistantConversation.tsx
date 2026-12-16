@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { loadAssistantThread } from "@/app/dashboard/_actions/assistant";
-import { assistantTurnSettings, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantKeyLink, assistantTurnSettings, needsKeyRepair, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -220,7 +220,7 @@ export default function AssistantConversation({ business, context, userId, tenan
   const voice = useAssistantVoice({
     enabled: shown, sessionKey: JSON.stringify([pathname, contextKey, options?.keyConnectionId, conversation]), options,
     // Held as the field is: while the page's affaire, its conversations or the conversation shown are read, or failed.
-    blocked: Boolean(shared?.pending || draft || held() !== null),
+    blocked: Boolean(shared?.pending || draft || held() !== null), writtenError: failure?.code,
     input: { userId, tenantId, scope: { context: turnContext, ...(saved ? { conversation: saved } : {}) },
       history: saved ? [] : tabHistory(), page: onPage ? routePage : undefined },
     follows: level === "selection" ? "selection" : level === "screen" ? "screen" : "nothing",
@@ -371,6 +371,7 @@ export default function AssistantConversation({ business, context, userId, tenan
       setInput("");
       setFiles([]);
     }
+    voice.dismissKeyError();
     setDraft({ of: home, text: "", activity: [], running: null });
     setError(null);
     setFailure(null);
@@ -713,8 +714,12 @@ export default function AssistantConversation({ business, context, userId, tenan
   }, [cards.anchor]);
 
   const problem = directWorkbookFilter ? "Filtre direct sur le fichier Excel."
-    : options ? ready ? null : "Choisissez une source et un modèle disponibles dans Réglages IA."
-    : shared?.error ?? "Chargement des réglages IA…";
+    : !options ? shared?.error ?? "Chargement des réglages IA…"
+    : ready ? null
+    : needsKeyRepair(failure?.code) ? null
+    : !options.sources.personal_api_key?.available && (options.defaultSource === "personal_api_key" || !options.sources.chatgpt_plan?.available)
+      ? <>Pour la voix, configurez votre clé API OpenAI.<AssistantKeyLink /></>
+      : "Choisissez une source et un modèle disponibles dans Réglages IA.";
   const source = !options || !aiChoice?.source ? null : aiChoice.source === "personal_api_key"
     ? "Clé API · " + formatAiCeiling(aiCeiling("assistantMessage", options.sources.personal_api_key)) + " au plus par message" : AI_REQUEST_SOURCE_LABELS[aiChoice.source];
   // A placeholder that fits the screen: the workbook's import excludes lines, a tool screen measures and checks, a phone
@@ -770,7 +775,7 @@ export default function AssistantConversation({ business, context, userId, tenan
             <Alert variant="danger" role="note" data-testid="assistant-error">
               <AlertDescription>
                 {failureShown.message}
-                {PROFILE_CODES.has(failureShown.code) ? (
+                {needsKeyRepair(failureShown.code) ? <AssistantKeyLink /> : PROFILE_CODES.has(failureShown.code) ? (
                   <> <Link href="/dashboard/profile" className="font-medium underline underline-offset-2">Ouvrir Mon profil</Link></>
                 ) : null}
               </AlertDescription>
