@@ -240,6 +240,8 @@ export const assistantPageRequestSchema = z.object({
   materialDraft: assistantMaterialDraftViewSchema.optional(),
   /** The item whose detail the takeoff page shows (null: none), for the guided review of the gaps. */
   takeoffItemId: z.uuid().nullable().optional(),
+  /** Ephemeral identity of the painted sheet, never a document or a storage reference. */
+  takeoffPlanRef: z.uuid().optional(),
   /** The retained editable vector sheet the takeoff viewer shows, to propose a room outline draft on it. */
   pipeSheet: pipeSheetSchema.optional(),
   pipeReading: pipeFeedbackSchema.optional(),

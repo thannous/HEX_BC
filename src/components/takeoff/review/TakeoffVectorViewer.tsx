@@ -45,6 +45,7 @@ import { COUNT_FORMAT } from "@/lib/format/fr";
 import { buildEditableRoomFromVectorItem, isExcludedVectorSurface } from "./room-outline-viewer-helpers";
 import styles from "../AtelierTypography.module.css";
 import { ATELIER_PANEL_NAMES, type AtelierPanelName, type AtelierPanels } from "../atelier/atelier-layout";
+import { usePlanMarkView } from "../plan-mark-view";
 import { useTakeoffToolView } from "../takeoff-tool-view";
 import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTool, unverifiedScaleWarning, VectorNetworkToggles,
   type WorkshopPanel, type WorkshopPanelNames } from "./AtelierVectorParts";
@@ -484,6 +485,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const element = frame.current;
     if (!element || pageId === null) return;
     const onWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-plan-mark-preview]")) return;
       const zooming = event.ctrlKey || event.metaKey;
       if (!zooming && (zoom <= 1 || event.buttons || drag.current)) return;
       event.preventDefault();
@@ -601,6 +603,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     : reading && !page ? renderSourcePdf?.("missing")
     : null;
   const planShown = Boolean(reading && !readingStatus && !sourcePdf);
+  const planMark = usePlanMarkView(planShown && workshop ? atelierPlan : null, plan,
+    base && !planWarning ? { size: base, scale, offset: pageOffset, free: fitArea } : null,
+    Boolean(trace.active || capture || editor.draft || editor.pending || roomBusy),
+    () => Boolean(drag.current || !frame.current?.isConnected || frame.current.checkVisibility?.() === false));
   const wholePageContradiction = activeCalibrationChecks(calibration?.checks).some(check => check.zone === null && !check.comparison.consistent);
   const scaleStatus = wholePageContradiction ? "unverified" : pageScale?.status ?? "unverified";
   // The shell's status bar says the plan shown in the workshop: its file, its page in it, a scale the reading stands
@@ -996,7 +1002,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         onPointKey(event);
       }}
       onKeyUp={event => { if (event.code === "Space" && pan.consumeSpaceTap()) onPointKey(event); }}
-      onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onPointerDownCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest("[data-plan-mark-preview]")) return;
+        moving.current?.cancel();
+        pan.frame.onPointerDownCapture(event);
+      }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerLeave={() => { pan.frame.onPointerLeave(); releaseDrag(); }} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode) return;
@@ -1103,7 +1113,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           toScreen={toScreen} pointAt={pointAt} clampToPage={clampToPage} />}
         {page && <RoomOutlineHandles key={"room-handles-" + page.id} editor={roomEditor}
           toScreen={toScreen} pointAt={pointAt} clampToPage={clampToPage} />}
+        {planMark.drawing}
       </div>
+      {planMark.controls}
     </div>
   );
 

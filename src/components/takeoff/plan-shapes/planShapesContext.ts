@@ -38,6 +38,8 @@ export type PlanShapesWrite = { ok: true } | { ok: false; message: string };
 
 export type PlanShapesStatus = "none" | "loading" | "ready" | "error" | "refused";
 
+export type PlanShapePreview = { kind: PlanShapeKind; label: string; revision: number; viewer: string };
+
 export type PlanShapesContextValue = {
   /** « none »: no copy of a plan on which shapes may lie is shown (the tool says why, `unavailable`). */
   status: PlanShapesStatus;
@@ -66,8 +68,8 @@ export type PlanShapesContextValue = {
   setYielding: (on: boolean) => void;
   kind: PlanShapeKind;
   setKind: (kind: PlanShapeKind) => void;
-  /** Poses a shape of the kind chosen, « à rattacher », on the page shown. */
-  pose: (box: PlanShapeBox) => void;
+  /** Poses an unlinked shape. Only the user's click on a preview supplies a kind and a pinned revision. */
+  pose: (box: PlanShapeBox, preview?: PlanShapePreview) => void;
   selectedId: string | null;
   /** Whether the shape was selected to be named: its card takes the keyboard on its label. */
   naming: boolean;

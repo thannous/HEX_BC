@@ -587,7 +587,7 @@ export default function AssistantConversation({ business, context, userId, tenan
       ...(contextVersion ? { selectedLineId: from === "selection" ? label.selection?.lineId ?? null : null } : {}),
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
       ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(open ? { materialDraft: open } : {}),
-      ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId } : {}),
+      ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId, takeoffPlanRef: cards.takeoffPlanRef ?? undefined } : {}),
       ...(pipeSheet ? { pipeSheet, pipeReading: interaction?.pipeReading ?? undefined } : {}),
       ...(roomOutlineSheet ? { roomOutlineSheet } : {}),
       ...(deductionSurface ? { deductionSurface } : {}),

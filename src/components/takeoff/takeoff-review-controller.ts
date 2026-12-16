@@ -15,6 +15,7 @@ import { fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
+import { currentPlanRef, runPlanCommand } from "./takeoff-plan-command";
 import { TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolPrefill, type TakeoffToolViewStore, type TakeoffToolViews } from "./takeoff-tool-view";
 
 const VIEW_TIMEOUT = 15_000;
@@ -154,13 +155,15 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
   }
 
   /** An action asked by the card, the written assistant or the voice; the refusal of a move or a confirmation is published. */
-  function run(action: TakeoffReviewAction): Promise<string | null> {
+  async function run(action: TakeoffReviewAction): Promise<string | null> {
     if (action.type === "start") return start(action.section);
+    // The sheet publishes its own notice. A gesture on it never opens or changes the review of gaps.
+    if (action.type === "plan") return onPage(current()) ? await runPlanCommand(store, action) : OUTSIDE;
     const refusal = action.type === "next" ? next() : prepare(action);
     const review = store.read().review;
     store.publish("review", { id: review?.id ?? crypto.randomUUID(), opening: review?.opening ?? false, message: review?.message ?? null,
       notice: refusal });
-    return Promise.resolve(refusal);
+    return refusal;
   }
 
   /** The gaps still to verify as the page shows them: under the gap filter, its list less what left it; else unknown. */
@@ -172,7 +175,8 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
     return readItemTableAddress(new URLSearchParams(table.query), ITEM_TABLE_PARAM_PREFIX).filter.gap === "review" ? table.page.total : null;
   }
 
-  return { projectId, pathname, store, start, next, prepare, run, shownDetail, gapCount };
+  const planRef = () => onPage(current()) ? currentPlanRef(store) : null;
+  return { projectId, pathname, store, start, next, prepare, run, shownDetail, gapCount, planRef };
 }
 export type TakeoffReviewController = ReturnType<typeof createTakeoffReviewController>;
 

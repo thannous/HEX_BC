@@ -30,7 +30,7 @@ import { assistantPageRequestSchema } from "./workflow-contract";
 import {
   VOICE_MAX_CALLS, VOICE_MAX_OUTPUT_BYTES, VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed,
   type voiceSelectionUpdateSchema,
-  type VoiceHistory, type VoiceMaterialState, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
+  type VoiceHistory, type VoiceMaterialState, type VoiceSessionAnswer, type VoiceStart, type VoiceTakeoffState, type VoiceTermination,
 } from "./voice-contract";
 import { claimVoiceReservation, voiceReservationExpiry } from "./voice-reservation";
 import { createVoiceRuntime, voiceDeadline } from "./voice-runtime";
@@ -91,7 +91,7 @@ async function prepareVoiceScope(scope: Scope, member: Member, readConversation:
 type Owner = Pick<Member, "userId" | "tenantId">;
 
 type VoiceSelection = AssistantPageSelection & { revision: number };
-type VoiceTakeoffItem = { itemId: string | null; revision: number };
+type VoiceTakeoffItem = { view: VoiceTakeoffState; revision: number };
 /** The page's material draft, on a page that drafts one: kept up to date by the page while the session runs (TI-744). */
 type VoiceMaterial = VoiceMaterialState & { revision: number };
 type VoiceSession = {
@@ -127,7 +127,7 @@ function prepareVoiceAnswer(options: {
   const { member, scope, access, prepared, page, pageSummary, selection, materialProjectId, takeoffProjectId } = options;
   const owner = { userId: member.userId, tenantId: member.tenantId };
   let reads = 0;
-  return async (question, spokenHistory, sessionSignal, publish, lineId, takeoffItemId, material) => {
+  return async (question, spokenHistory, sessionSignal, publish, lineId, takeoff, material) => {
     if (reads >= VOICE_MAX_CALLS) return "La limite de lectures de cette session est atteinte.";
     const documents = new AssistantDocumentLedger();
     const tools = prepared.tools.map((definition): AssistantTool => ({
@@ -146,7 +146,7 @@ function prepareVoiceAnswer(options: {
     // decide on the takeoff's items and to prepare the pricing round, too (an estimate issued during the session prepares nothing).
     const pageSelection = selection && { versionId: selection.versionId, lineId: lineId ?? null };
     const pageTools = await prepareAssistantPageTools({
-      takeoffProjectId, takeoffItemId, templates: options.templates, selection: pageSelection,
+      takeoffProjectId, ...takeoff, templates: options.templates, selection: pageSelection,
     }, {
       member, projectId: prepared.projectId,
       readLine: tools.find(({ name }) => name === "lire_ligne_devis"), materialProjectId, question, today: parisToday(), output: "voice",
@@ -205,7 +205,9 @@ export async function startAssistantVoice(
   const { page, materialProjectId, takeoffProjectId } = pageScope;
   const templates = pageScope.templates && (pageScope.templates.projectId ? { projectId: pageScope.templates.projectId } : {});
   const selection: VoiceSelection | undefined = pageScope.selection && { ...pageScope.selection, revision: 0 };
-  const takeoffItem: VoiceTakeoffItem | undefined = takeoffProjectId ? { itemId: pageScope.takeoffItemId ?? null, revision: 0 } : undefined;
+  const takeoffItem: VoiceTakeoffItem | undefined = takeoffProjectId ? {
+    view: { takeoffItemId: pageScope.takeoffItemId ?? null, takeoffPlanRef: pageScope.takeoffPlanRef }, revision: 0,
+  } : undefined;
   const material: VoiceMaterial | undefined = materialProjectId
     ? { blocked: pageScope.materialBlocked ?? null, draft: pageScope.materialDraft ?? null, revision: 0 } : undefined;
   const pageInfo = page ? assistantPageInfo(page) : null;
@@ -266,7 +268,7 @@ export async function startAssistantVoice(
   const runtime = createVoiceRuntime({
     live, deadline, reservationExpiresAt: lease.expiresAt, release, saveExpiry: lease.setExpiry,
     getSelectedLineId: selection ? () => selection.lineId : undefined,
-    getTakeoffItemId: takeoffItem ? () => takeoffItem.itemId : undefined,
+    getTakeoff: takeoffItem ? () => takeoffItem.view : undefined,
     getMaterial: material ? () => ({ blocked: material.blocked, draft: material.draft }) : undefined,
     answer: prepareVoiceAnswer({
       member, scope, access, prepared, history, page, pageSummary, selection, materialProjectId, takeoffProjectId, templates,
@@ -310,7 +312,8 @@ export function updateAssistantVoiceSelection(input: z.infer<typeof voiceSelecti
     const item = session.takeoffItem;
     if (!item) throw conflict("Cette page n’est pas celle de la session vocale.");
     if (input.revision > item.revision) {
-      item.itemId = input.takeoffItemId;
+      // Replace rather than mutate the snapshot a question still being transcribed may hold.
+      item.view = { takeoffItemId: input.takeoffItemId, takeoffPlanRef: input.takeoffPlanRef };
       item.revision = input.revision;
     }
     return;

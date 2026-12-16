@@ -36,6 +36,17 @@ const sheet = z.strictObject({ nom: z.string().nullable(), page: z.int().positiv
 const cadrage = z.strictObject({ repere: z.uuid(), lecture: z.enum(["pdf", "vectorielle"]), zoom: z.number().positive() });
 const count = z.int().nonnegative();
 export const takeoffToolResults = {
+  commander_plan_metre: z.union([
+    z.strictObject({
+      page: z.int().positive(), enregistre: z.literal(false), compte: z.literal(false),
+      etat: z.enum(["apercu", "efface", "vue"]),
+      forme: z.enum(["entourer", "encadrer", "losange"]).optional(), libelle: z.string().optional(),
+      x: z.number().optional(), y: z.number().optional(), zoom: z.number().positive().optional(),
+    }),
+    error.extend({ total: count.optional(), choix: z.array(z.strictObject({
+      occurrence: z.int().positive(), libelle: z.string(), x: z.number(), y: z.number(),
+    })).max(8).optional() }),
+  ]),
   cadrer_zone_plan: z.union([
     z.strictObject({ plan: sheet, cadrage, centre: z.strictObject({ x: z.number(), y: z.number() }) }),
     error,
@@ -53,7 +64,7 @@ export const takeoffToolResults = {
       portee: z.enum(["affaire", "plan"]), lots: z.array(z.string()).max(4), autresLots: count, filtreEcarts: z.boolean(),
       totalVue: count.nullable(), premiereLigne: z.int().positive().nullable(), lignesChargees: count.nullable(),
       selection: count.nullable(), libellePoste: z.string().nullable(), lotPoste: z.string().nullable(),
-      feuille: sheet.nullable(), controleCote, cadrage: cadrage.optional(), actions: z.array(z.string()),
+      feuille: sheet.nullable(), commandePlan: z.uuid().optional(), controleCote, cadrage: cadrage.optional(), actions: z.array(z.string()),
     }),
     error,
   ]),

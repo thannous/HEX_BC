@@ -419,7 +419,7 @@ describe("the takeoff's guided review of the gaps", () => {
     options: { question?: string; publish?: (event: AssistantWorkflowEvent) => void } = {}) {
     const { member } = setup();
     const scope = resolveAssistantPageScope(context, request, member);
-    const takeoff = await resolveAssistantTakeoff(member as never, scope.takeoffProjectId, scope.takeoffItemId);
+    const takeoff = await resolveAssistantTakeoff(member as never, scope.takeoffProjectId, scope.takeoffItemId, scope.takeoffPlanRef);
     return buildAssistantPageTools({ member: member as never, projectId: AFFAIRE, takeoff, question: options.question ?? "Une question",
       today: "2026-12-01", output: "voice", publish: options.publish ?? vi.fn() });
   }
@@ -451,6 +451,29 @@ describe("the takeoff's guided review of the gaps", () => {
     expect(names((await reviewTools({ ...takeoffPage, screen: { screen: "affaire" } }, { page: "project" })).tools)).toEqual([]);
     vi.mocked(isTakeoffEnabled).mockResolvedValue(false);
     expect(names((await reviewTools(takeoffPage, { page: "takeoff" })).tools)).toEqual([]);
+  });
+
+  it("offers a reader one temporary gesture on the displayed sheet, whose handle the model cannot choose", async () => {
+    decides(false);
+    const takeoffPlanRef = crypto.randomUUID();
+    const publish = vi.fn();
+    const { tools } = await reviewTools(takeoffPage, { page: "takeoff", takeoffPlanRef }, { publish, question: "Entoure les toilettes." });
+    const name = "commander_plan_metre";
+    expect(names(tools)).toContain(name);
+    expect(names(tools)).not.toContain("preparer_decision_poste");
+    expect(names((await reviewTools(takeoffPage, { page: "project", takeoffPlanRef })).tools)).not.toContain(name);
+    const gesture = { geste: "entourer", texte: "WC" };
+    await run(tools, name, { ...gesture, repere: crypto.randomUUID() });
+    await run(tools, name, { ...gesture, occurrence: 1 });
+    await run(tools, name, { geste: "entourer", x: 30, y: 82 });
+    expect(publish).not.toHaveBeenCalled();
+    const request = await run(tools, name, gesture);
+    expect(JSON.parse(request.output).message).toContain("Demande transmise");
+    const repeated = await run(tools, name, { geste: "effacer" });
+    expect(JSON.parse(repeated.output).erreur).toContain("déjà été envoyée");
+    expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([
+      { kind: "takeoff", projectId: AFFAIRE, action: { type: "plan", repere: takeoffPlanRef, ...gesture } },
+    ]);
   });
 
   it("gives a member who may not read the affaire no tool", async () => {

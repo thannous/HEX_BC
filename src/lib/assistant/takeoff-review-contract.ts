@@ -9,7 +9,7 @@ import { deniedBefore, prepareSentence, saidNumbers, saysNegation } from "./said
 /**
  * The guided review of the takeoff's gaps (TI-745), declared once for WebMCP, the written assistant and the voice. The
  * page acts: it filters the gaps to verify, opens an item's detail, moves to the next one or opens one of the detail's own
- * confirmations, filled. Nothing here writes: the member confirms in the dialog, as with the detail's keys.
+ * confirmations, filled. On a painted sheet it can also frame the view or preview a temporary marker. Nothing here writes.
  */
 
 const GESTURES = { accepter_mesure: "accept_measured", ecarter: "set_aside", saisir_quantite: "enter_quantity" } as const;
@@ -83,12 +83,55 @@ export const takeoffDpgfProposalTool = {
 /** The same tool in the browser (WebMCP): it reads the DPGF reference of the item shown when it is called. */
 export const TAKEOFF_DPGF_PROPOSAL_WEBMCP_DESCRIPTION = "Relit la quantité de référence DPGF du poste affiché au moment de l’appel, s’il n’a ni mesure ni saisie et n’est pas écarté, et ouvre la confirmation « Saisir une quantité » avec la source DPGF quand la fiche propose la saisie. C’est le seul moyen de reprendre une quantité DPGF : ne la passe jamais à preparer_decision_poste. Rien ne s’ouvre si une confirmation est déjà ouverte. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.";
 
+const markerShapes = new Set(["entourer", "encadrer", "losange"]);
+
+export const takeoffPlanCommandTool = {
+  name: "commander_plan_metre",
+  description: "Demande sur la feuille affichée un repère temporaire (entourer, encadrer, losange), un centrage ou un zoom. Sans cible, une forme corrige seulement l’aperçu en cours. Effacer retire uniquement cet aperçu. Aucun enregistrement ni comptage.",
+  input: z.strictObject({
+    geste: z.enum(["entourer", "encadrer", "losange", "effacer", "centrer", "ajuster", "agrandir", "reduire"]),
+    texte: z.string().trim().min(1).max(120).optional().describe("Libellé à rechercher sur le plan, par exemple WC. Ne pas fournir de coordonnées avec un libellé."),
+    occurrence: z.number().int().min(1).max(1000).optional().describe("Rang du libellé dans l’ordre de lecture, à partir de 1. Omettre sauf choix explicite."),
+    x: z.number().min(0).max(100).optional().describe("Avec y, position horizontale en % de la feuille depuis le bord gauche."),
+    y: z.number().min(0).max(100).optional().describe("Avec x, position verticale en % de la feuille depuis le haut."),
+    taille: z.number().min(1).max(30).optional().describe("Taille du repère en % du petit côté de la feuille."),
+  }).refine(({ geste, texte, occurrence, x, y, taille }) => {
+    if ((x === undefined) !== (y === undefined) || (texte && x !== undefined) || (occurrence !== undefined && !texte)) return false;
+    const target = Boolean(texte) || x !== undefined;
+    if (markerShapes.has(geste)) return true;
+    return taille === undefined && (geste === "centrer" ? target : !target);
+  }, "Indiquez un libellé ou les deux coordonnées pour cibler la feuille. Réservez la taille aux repères."),
+};
+
+// The model chooses a gesture. The session, never the model, supplies the sheet handle.
+export const planCommandRequestSchema = takeoffPlanCommandTool.input.safeExtend({ repere: z.uuid() });
+const planCommandSchema = planCommandRequestSchema.safeExtend({ type: z.literal("plan") });
+export type PlanCommand = z.infer<typeof planCommandSchema>;
+
+// The spoken/written model has no picture of the sheet. Two explicit axes or percentages
+// let the user point at a scan, without turning a room name or a dimension into a location.
+export function planPointWasGiven(question: string, x: number, y: number) {
+  const text = prepareSentence(question).toLocaleLowerCase("fr");
+  // A coordinate from the right or bottom edge would need a conversion. Ask for the left and top offsets.
+  if (/\b(?:ou|voire|soit|entre|droite|bas)\b/u.test(text)) return false;
+  const axes = [...text.matchAll(/(?<![\p{L}\d])([xy])\s*(?:[:=à]\s*)?(\d{1,3}(?:[.,]\d+)?)(?!\d|[.,]\d|\p{L}|\s+(?:\d|(?:mm|cm|m|mètres?)\b))/gu)];
+  const points = axes.length ? axes : [...text.matchAll(/(?<![\p{L}\d.,+-])(\d{1,3}(?:[.,]\d+)?)\s*(?:%|pour\s+cent\b)/gu)];
+  if (points.length !== 2 || points.some(match => deniedBefore(text, match.index))) return false;
+  const directions = [...text.matchAll(/\b(gauche|haut|horizontalement|verticalement)\b/gu)]
+    .map(match => match[1] === "gauche" || match[1] === "horizontalement" ? "x" : "y");
+  const order = axes.length ? axes.map(match => match[1]) : directions.length ? directions : ["x", "y"];
+  if (order.length !== 2 || order[0] === order[1]) return false;
+  if (directions.length && (directions.length !== 2 || directions.some((axis, i) => axis !== order[i]))) return false;
+  return points.every((match, i) => Number(match[axes.length ? 2 : 1].replace(",", ".")) === (order[i] === "x" ? x : y));
+}
+
 const prefillSchema = z.strictObject({
   dpgf: itemDpgfProposalSchema.optional(),
   reason: z.enum(ITEM_SET_ASIDE_REASONS).optional(),
   quantity: z.number().int().positive().max(TAKEOFF_REVIEW_QUANTITY_MAX).optional(),
 });
 export const takeoffReviewActionSchema = z.discriminatedUnion("type", [
+  planCommandSchema,
   z.strictObject({ type: z.literal("start"), section: sectionInput.nullable() }),
   z.strictObject({ type: z.literal("next") }),
   z.strictObject({ type: z.literal("prepare"), gesture: z.enum(Object.values(GESTURES) as [TakeoffReviewGesture, ...TakeoffReviewGesture[]]),
@@ -108,6 +151,28 @@ export type TakeoffReviewWorkflow = z.infer<typeof takeoffReviewWorkflowSchema>;
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr")
   .replace(/[’'`]/g, " ").replace(/[^\S\n]+/g, " ");
 const SENTENCE_END = /[.!?\n]/u;
+
+// A guessed occurrence would silently choose one of several rooms instead of showing the alternatives.
+const ordinalNames: Record<string, number> = {
+  premier: 1, premiere: 1, second: 2, seconde: 2, deuxieme: 2, troisieme: 3, quatrieme: 4, cinquieme: 5,
+  sixieme: 6, septieme: 7, huitieme: 8, neuvieme: 9, dixieme: 10,
+};
+export function planOccurrenceWasGiven(question: string, occurrence: number, label = "") {
+  const text = normalized(prepareSentence(question));
+  const ranks = saidNumbers(text).filter(({ kind, start }) => kind === "rank" ||
+    ((kind === "reference" || kind === "plain") && /\b(?:n°|numero|occurrence|resultat|choix) ?$/u.test(text.slice(0, start))));
+  const named = [...text.matchAll(/\b([a-z]+?)s?\b/gu)].filter(match => Object.hasOwn(ordinalNames, match[1]));
+  const choices = [...ranks, ...named.map(match => ({ value: ordinalNames[match[1]], start: match.index, end: match.index + match[0].length }))];
+  const [choice] = choices;
+  if (choices.length !== 1 || choice.value !== occurrence || deniedBefore(text, choice.start)) return false;
+
+  // « le deuxième WC » identifies the room. « les WC du deuxième étage » identifies the floor instead.
+  const before = text.slice(0, choice.start).replace(/\b(?:n°|numero) ?$/u, "").trimEnd().match(/[a-z]+$/u)?.[0];
+  const after = text.slice(choice.end).replace(/^ ?(?:e|er|re|ere|eme|ieme|nd|nde)s?\b/u, "").trimStart().match(/^[a-z]+/u)?.[0];
+  const targets = new Set(["occurrence", "resultat", "choix", "repere", "emplacement", ...(normalized(label).match(/[a-z]+/gu) ?? [])]);
+  if (!label || /\b(?:wc|toilettes?)\b/u.test(normalized(label))) ["wc", "toilette", "toilettes"].forEach(name => targets.add(name));
+  return after ? targets.has(after) : !before || /^(?:le|la|les|du|au)$/u.test(before) || targets.has(before);
+}
 
 /**
  * The quantity a request says without ambiguity: its only number, in digits, neither signed nor a rank, a bound, a part

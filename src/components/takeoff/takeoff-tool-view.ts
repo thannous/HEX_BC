@@ -8,6 +8,7 @@ import type { ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-c
 import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import type { PlanFocus } from "@/lib/takeoff/plan-framing";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
+import type { PlanMarkView } from "./plan-mark-view";
 import type { AtelierPlanVisit, AtelierProof, AtelierReviewNavigation } from "./atelier-review-navigation";
 
 export const TAKEOFF_TOOL_NOT_FOUND = "Ce poste est introuvable dans la liste de l’affaire.";
@@ -65,6 +66,8 @@ export type TakeoffToolReview = { id: string; opening: boolean; message: string 
 export type TakeoffToolTemplatePreview = { preview: ItemListTemplatePreview } | { refusal: string; silent?: true };
 
 export type TakeoffToolViews = {
+  planMark: PlanMarkView;
+  planNotice: { message: string; repere: string } | null;
   atelierScope: AbortSignal;
   atelier: AtelierReviewNavigation;
   atelierFrame: { owner: object; lecture: "pdf" | "vectorielle"; position: PlanFocus;

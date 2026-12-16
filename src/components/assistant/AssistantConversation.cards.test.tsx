@@ -795,6 +795,8 @@ it("counts the takeoff's gaps once the page shows them, reading nothing, and dra
   const store = createTakeoffToolViewStore();
   const router = { push: vi.fn(), replace: vi.fn((href: string) => window.history.replaceState(null, "", href)) };
   const controller = createTakeoffReviewController(projectId, router, store);
+  const takeoffPlanRef = crypto.randomUUID();
+  const sheet = vi.spyOn(controller, "planRef").mockReturnValue(takeoffPlanRef);
   const interaction = base({ selection: null, estimateTools: null, cctp: null, takeoffReview: controller });
   const context = { kind: "project", projectId, screen: { screen: "takeoff_review" } } as const;
   const { rerender } = render(<Panel interaction={interaction} pathname={takeoffPath} context={context} />);
@@ -819,7 +821,17 @@ it("counts the takeoff's gaps once the page shows them, reading nothing, and dra
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeEnabled());
   await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Écarte-le, doublon.{Enter}");
   await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ page: "takeoff", takeoffItemId: itemId });
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ page: "takeoff", takeoffItemId: itemId, takeoffPlanRef });
+
+  // A late gesture must neither attach its warning to another sheet nor replace the review.
+  sheet.mockRestore();
+  const review = store.read().review;
+  await act(async () => {
+    const refusal = await controller.run({ type: "plan", repere: takeoffPlanRef, geste: "entourer", texte: "WC" });
+    expect(refusal).toContain("La feuille a changé");
+    expect(store.read().planNotice).toBeUndefined();
+  });
+  expect(store.read().review).toBe(review);
 
   // Leaving the page drops the card; coming back shows none until the review is started again.
   rerender(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null })} pathname="/dashboard/affaires" context={{ kind: "affaires" }} />);

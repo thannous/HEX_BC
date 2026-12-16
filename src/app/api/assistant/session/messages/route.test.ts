@@ -155,6 +155,20 @@ it("checks takeoff rights while model access is pending and never dispatches whe
   expect(mocks.append).not.toHaveBeenCalled();
 });
 
+it("streams a written request to mark the displayed scan only at user-specified coordinates", async () => {
+  mocks.takeoffRight.mockResolvedValue(false);
+  const takeoffPlanRef = crypto.randomUUID();
+  const context = { kind: "project", projectId, screen: { screen: "takeoff_review" } };
+  script = { call: ["commander_plan_metre", { geste: "encadrer", x: 20, y: 60 }], answer: (output) => String(output.message ?? output.erreur) };
+  const sent = await events(await ask({ content: "Encadre à X 20 %, Y 60 %.", context, page: "takeoff", takeoffPlanRef }));
+  expect(offered).toContain("commander_plan_metre");
+  expect(sent.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{
+    kind: "takeoff", projectId, action: { type: "plan", geste: "encadrer", x: 20, y: 60, repere: takeoffPlanRef },
+  }]);
+  const guessed = await events(await ask({ content: "Encadre les WC.", context, page: "takeoff", takeoffPlanRef }));
+  expect(guessed.some(({ type }) => type === "workflow")).toBe(false);
+});
+
 it("asks the takeoff page to open a confirmation on the item shown when the question was written", async () => {
   const itemId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0007";
   mocks.takeoffRight.mockResolvedValue(true);

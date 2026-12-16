@@ -623,6 +623,32 @@ describe("TakeoffVectorViewer in a workshop, brought to the post picked", () => 
     }
   });
 
+  it("puts the temporary mark on the vector sheet and keeps the controls outside its zoom", async () => {
+    stubReading([page(1, 1)]);
+    const tools = createTakeoffToolViewStore();
+    const { container } = render(<TakeoffToolViewContext.Provider value={tools}>
+      <TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={1} sourceName="Plan fictif R+1.pdf"
+        workshop={workshop({ visitId: 1, answerRevision: "B" })} />
+    </TakeoffToolViewContext.Provider>);
+    await settle();
+    await waitFor(() => expect(tools.read().planMark).toBeDefined());
+    const mark = { kind: "diamond", label: "WC", box: { x0: 0.2, y0: 0.5, x1: 0.3, y1: 0.7 } } as const;
+    expect(tools.read().planMark?.owner).toBe(tools.read().atelierPlan);
+    act(() => { expect(tools.read().planMark?.preview(mark)).toBe(true); });
+    const overlay = () => screen.getByRole("img", { name: "Repère temporaire · WC" });
+    const sheet = container.querySelector("[data-workshop-sheet]")!;
+    expect(sheet).toContainElement(overlay());
+    expect(sheet).not.toContainElement(screen.getByRole("group", { name: "Aperçu du repère" }));
+    expect(screen.queryByRole("button", { name: "Enregistrer la forme" })).toBeNull();
+    const width = Number(overlay().getAttribute("width"));
+    act(() => { expect(tools.read().atelierFrame?.move({ x: 25, y: 60, zoom: 2 })).toBe(true); });
+    await waitFor(() => expect(tools.read().atelierFrame?.position.zoom).toBe(2));
+    expect(tools.read().planMark?.current()).toEqual(mark);
+    expect(Number(overlay().getAttribute("width"))).toBeCloseTo(width * 2);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(tools.read().planMark?.current()).toBeNull();
+  });
+
   it("frames a point on the vector sheet relative to the free area, then restores the whole drawing", async () => {
     stubReading([page(1, 1)]);
     const tools = createTakeoffToolViewStore();

@@ -27,7 +27,7 @@ async function nativeChecks(browser: NativeUi["browser"]) {
     const tools = (await api.getTools()).filter(tool => (tool.source ?? tool.window) === window);
     return {
       major: Number(/(?:Headless)?Chrome\/(\d+)/.exec(navigator.userAgent)?.[1]),
-      outputs: Object.fromEntries(tools.filter(tool => ["lire_contexte_metre", "auditer_metre", "filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart", "cadrer_zone_plan", "comparer_cote_plan"].includes(tool.name))
+      outputs: Object.fromEntries(tools.filter(tool => ["lire_contexte_metre", "auditer_metre", "filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart", "commander_plan_metre", "cadrer_zone_plan", "comparer_cote_plan"].includes(tool.name))
         .map(tool => [tool.name, tool.outputSchema ?? null])),
     };
   });
@@ -106,10 +106,12 @@ async function dimensionPlan(level: string, page: number, dimension: number) {
   for (const x of [60, 490]) drawing.drawLine({ start: { x, y: 548 }, end: { x, y: 582 }, thickness: 2 });
   drawing.drawText(dimension + " m", { x: 225, y: 587, size: 32 });
   drawing.drawText("Extrait fictif sans echelle", { x: 60, y: 515, size: 14 });
+  drawing.drawText("WC", { x: 80, y: 395, size: 16 });
+  drawing.drawText("WC PMR", { x: 365, y: 305, size: 16 });
   return Buffer.from(await pdf.save());
 }
 
-async function checkDimensions({ browser, screen }: Pick<NativeUi, "browser" | "screen">) {
+async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser" | "screen" | "app">) {
   const { call } = await nativeChecks(browser);
   const ranked = await call("filtrer_ecarts_metre", { portee: "affaire", tri: "ecart_pct" });
   if (!("lignes" in ranked)) throw new Error("Écarts indisponibles.");
@@ -134,6 +136,36 @@ async function checkDimensions({ browser, screen }: Pick<NativeUi, "browser" | "
   });
   const source = await call("lire_contexte_metre", {});
   if (!("cadrage" in source) || !source.cadrage) throw new Error("Feuille non cadrable.");
+  if (!("commandePlan" in source) || !source.commandePlan) throw new Error("Pas de référence de commande sur le plan.");
+  const repere = source.commandePlan;
+  const marker = screen.getByRole("img", /Repère temporaire/);
+  const candidates = await call("commander_plan_metre", { repere, geste: "entourer", texte: "toilettes" });
+  expect(candidates).toMatchObject({ erreur: expect.any(String), total: 2 });
+  await expect(marker).toHaveCount(0);
+  const mark = await call("commander_plan_metre", { repere, geste: "entourer", texte: "WC", occurrence: 2 });
+  expect(mark).toMatchObject({ page: 2, etat: "apercu", forme: "entourer", compte: false, enregistre: false });
+  await expect(marker).toBeVisible();
+  const circle = () => browser.evaluate(() => {
+    const viewer = document.querySelector('[data-testid="poste-detail-plan"]');
+    const page = viewer?.querySelector('canvas[role=img]:not([hidden])')?.getBoundingClientRect();
+    const ring = viewer?.querySelector('svg[aria-label^="Repère temporaire"] ellipse')?.getBoundingClientRect();
+    if (!page || !ring) return null;
+    return { x: (ring.x + ring.width / 2 - page.x) / page.width, y: (ring.y + ring.height / 2 - page.y) / page.height,
+      round: Math.abs(ring.width - ring.height) < 1, diameter: ring.width };
+  });
+  const marked = await circle();
+  expect(marked?.round).toBe(true);
+  expect(marked?.x).toBeGreaterThan(0.61);
+  expect(marked?.x).toBeLessThan(0.73);
+  expect(marked?.y).toBeCloseTo(0.63, 1);
+  const previewClear = () => browser.evaluate(() => {
+    const preview = document.querySelector("[data-plan-mark-preview]")?.getBoundingClientRect();
+    const toggle = document.querySelector('[data-workspace-slot="bottom"] button[aria-keyshortcuts]')?.getBoundingClientRect();
+    return !!(preview && toggle && (preview.right <= toggle.left || preview.left >= toggle.right ||
+      preview.bottom <= toggle.top || preview.top >= toggle.bottom));
+  });
+  await expect.poll(previewClear).toBe(true);
+  await app.screenshot("atelier-cercle-wc");
   const center = () => browser.evaluate(() => {
     const viewer = document.querySelector('[data-testid="poste-detail-plan"]');
     const frame = viewer?.getBoundingClientRect();
@@ -146,10 +178,19 @@ async function checkDimensions({ browser, screen }: Pick<NativeUi, "browser" | "
   if (!("cadrage" in crop) || !crop.cadrage) throw new Error("Cadrage du détail refusé.");
   expect(crop).toMatchObject({ plan: { page: 2 }, cadrage: { zoom: 3 }, centre: { x: 28, y: 71 } });
   expect(await center()).toEqual([28, 71]);
+  await expect.poll(previewClear).toBe(true);
+  expect((await circle())?.x).toBeCloseTo(marked!.x, 3);
+  expect((await circle())?.diameter).toBeCloseTo(marked!.diameter * 3, 0);
+  const refreshed = await call("lire_contexte_metre", {});
+  if (!("commandePlan" in refreshed) || !refreshed.commandePlan) throw new Error("Repère perdu après zoom.");
+  expect(await call("commander_plan_metre", { repere: refreshed.commandePlan, geste: "effacer" })).toMatchObject({ etat: "efface" });
+  await expect(marker).toHaveCount(0);
   const home = await call("cadrer_zone_plan", { repere: crop.cadrage.repere, x: 28, y: 71, zoom: 1 });
   if (!("cadrage" in home) || !home.cadrage) throw new Error("Retour à la vue d’ensemble refusé.");
   expect(await center()).toEqual([50, 50]);
   const controle = await open(7, 45);
+  expect(await call("commander_plan_metre", { repere, geste: "entourer", x: 15, y: 65 })).toHaveProperty("erreur");
+  await expect(marker).toHaveCount(0);
   expect(await call("cadrer_zone_plan", { repere: home.cadrage.repere, x: 50, y: 50, zoom: 3 })).toHaveProperty("erreur");
   const url = await browser.url();
   expect(await call("comparer_cote_plan", { controle: rdc, cote: 47, unite: "m" })).toHaveProperty("erreur");
@@ -339,7 +380,7 @@ describe("Atelier TI-772", () => {
       await expect(screen.getByRole("img", "B-Etage-B.pdf, page 7", { exact: true })).toBeVisible();
       await recordEvidence(army, "ATELIER-PAGES", { ...checked, screenshot: await app.screenshot("atelier-preuves-etage") });
 
-      const cote = await checkDimensions({ browser, screen });
+      const cote = await checkDimensions({ browser, screen, app });
       expect([await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)]).toEqual(before);
       await recordEvidence(army, "ATELIER-COTES", { cote, devisInchange: true, screenshot: await app.screenshot("atelier-cote-etage") });
 

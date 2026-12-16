@@ -30,5 +30,6 @@ export function useTakeoffReviewState(controller: TakeoffReviewController | null
     const shown = controller?.shownDetail();
     return shown && typeof shown !== "string" ? shown.line.itemId : null;
   }, () => null);
-  return { gaps, reviewId, itemId };
+  const planRef = useSyncExternalStore(subscribe, () => controller?.planRef() ?? null, () => null);
+  return { gaps, reviewId, itemId, planRef };
 }
