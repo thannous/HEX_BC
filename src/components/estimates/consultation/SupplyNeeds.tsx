@@ -91,7 +91,7 @@ export function SupplyNeeds({ groups, needs, currency, today, work, change, ...l
       <Button type="button" className="ml-auto" variant="outline" aria-expanded={adding}
         onClick={() => setAdding(!adding)}>{adding ? "Fermer l’ajout" : "Ajouter hors catalogue"}</Button>
     </div>
-    {!!hidden.length && <div className="rounded-control border border-warning p-3" role="status">
+    {!!hidden.length && <div className="rounded-control border border-warning p-4" role="status">
       <strong>Hors filtre · {hidden.length} sélection(s) dans la demande</strong>
       <Button type="button" variant="ghost" onClick={() => { setLot("*"); setState(""); }}>Revoir tous les besoins</Button>
       {hidden.map(({ need, choice }) => <label key={need.key} className="flex items-center gap-2 text-sm">
