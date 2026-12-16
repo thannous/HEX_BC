@@ -30,6 +30,9 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     "Lot 12_Plumbing/PLB-DET-019_Planning-general_Rev02.txt":Buffer.from("Planification des travaux")});
   await page.getByLabel("Archive du dossier").setInputFiles({name:"dossier.zip",mimeType:"application/zip",buffer:Buffer.from(zip)});
   await page.getByRole("checkbox",{name:/Lot 18 · Ventilation/}).uncheck();
+  await expect(page.getByRole("button", { name: "Ajouter des pièces complémentaires" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ajoutez le dossier de consultation" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Continuer en manuel" })).toHaveCount(0);
   await page.getByRole("button",{name:"Valider les lots"}).click();
   await expect(page.getByRole("button",{name:"Ajouter la sélection (1)"})).toBeDisabled();
   await page.getByRole("button",{name:"Vue d’ensemble",exact:true}).click();
