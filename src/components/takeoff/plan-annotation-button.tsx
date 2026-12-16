@@ -41,9 +41,9 @@ export function PlanAnnotationButton({ owner, tool: Tool, rail }: {
   const store = useContext(TakeoffToolViewContext);
   const surface = useSyncExternalStore(store?.subscribe ?? ignore, () => store?.read().planAnnotation?.owner ?? null, absent);
   const ready = surface !== null && (owner === undefined || surface === owner);
-  // In the inline PDF toolbar a button wrapping to the next row changes the available height.
+  // In a wrapping PDF toolbar a button on the next row changes the available height.
   // Removing it during a refit would resize the sheet again and start another render indefinitely.
-  const reserve = !Tool && owner != null && typeof document !== "undefined" &&
+  const reserve = !rail && owner != null && typeof document !== "undefined" &&
     typeof (document as Document & { oai?: { annotation?: { registerSurface?: unknown } } }).oai?.annotation?.registerSurface === "function";
   const observe = ready || reserve;
   const active = useSyncExternalStore(observe ? listen : ignore, observe ? readAnnotationMode : absent, absent);
@@ -61,7 +61,7 @@ export function PlanAnnotationButton({ owner, tool: Tool, rail }: {
   const label = active ? "Quitter le pointage" : "Pointer dans ChatGPT";
   const hint = active ? "Maintenez Espace pour cliquer ici ou quittez depuis ChatGPT." : "Choisissez un point du plan à commenter dans ChatGPT.";
   const Icon = active ? X : MousePointerClick;
-  if (Tool) return <Tool label={label} description={hint} text={rail ? undefined : label}
+  if (Tool) return <Tool label={label} description={hint} text={rail ? undefined : label} disabled={!ready}
     shortcut={active ? "Espace + clic" : undefined} icon={<Icon aria-hidden />} onClick={toggle} />;
 
   return <Button type="button" size="xs" variant="ghost" aria-label={label} aria-description={hint}

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { WorkspaceRail, WorkspaceToolButton } from "@/components/workspace";
+import { WorkspaceRail, WorkspaceToolbar, WorkspaceToolButton } from "@/components/workspace";
 
 import { PlanAnnotationButton } from "./plan-annotation-button";
 import { AtelierPlanToolbar } from "./review/AtelierVectorParts";
@@ -71,6 +71,28 @@ describe("PlanAnnotationButton", () => {
     expect(toggle).not.toHaveBeenCalled();
     act(() => { store.publish("planAnnotation", { owner: next }); });
     expect(screen.getByRole("button", { name: enter })).toBe(slot);
+  });
+
+  it("keeps the same tool in the wrapping toolbar while the sheet refits", () => {
+    const { store, owner, toggle, isActive } = host();
+    install({ toggle, isActive, registerSurface: vi.fn() });
+    render(<TakeoffToolViewContext.Provider value={store}>
+      <WorkspaceToolbar label="Outils du plan">
+        <PlanAnnotationButton owner={owner} tool={WorkspaceToolButton} />
+      </WorkspaceToolbar>
+    </TakeoffToolViewContext.Provider>);
+    const tool = screen.getByRole("button", { name: enter });
+    fireEvent.click(tool);
+    expect(toggle).not.toHaveBeenCalled();
+    let remove: () => void;
+    act(() => { remove = store.publish("planAnnotation", { owner }); });
+    expect(screen.getByRole("button", { name: enter })).toBe(tool);
+    fireEvent.click(tool);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    act(() => { remove(); });
+    expect(screen.getByRole("button", { name: enter })).toBe(tool);
+    fireEvent.click(tool);
+    expect(toggle).toHaveBeenCalledTimes(1);
   });
 
   it("stays hidden without the API, either method or a readable mode", () => {

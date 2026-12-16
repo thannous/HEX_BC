@@ -365,7 +365,9 @@ export function ItemDetailPlanToolbar({
             <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
             <PlanZoomReset plan={plan} className={styles.zoomReset} />
             <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
-            <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
+            {/* A spinner on a row of its own would resize the sheet on every render and start another refit. */}
+            <WorkspaceToolButton label="Ajuster" onClick={plan.fit}
+              icon={plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : <Maximize2 />} />
             <PlanAnnotationButton tool={WorkspaceToolButton} owner={plan.owner} />
           </ToolbarGroup>
           <PlanPointerTools plan={plan} narrow />
@@ -394,7 +396,6 @@ export function ItemDetailPlanToolbar({
           <PlanShapesToolButton onDisabledPress={onDisabledTool} />
           <CountMarksToolbarTools unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
           {actions}
-          <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
         </WorkspaceToolbar>
       ) : null}
     </div>

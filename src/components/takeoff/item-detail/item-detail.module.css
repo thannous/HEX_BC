@@ -154,15 +154,6 @@
   color: var(--muted-foreground);
 }
 
-.spinner {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 2.25rem;
-  color: var(--muted-foreground);
-}
-
 /* The notes over the plan: centred at the top of the free area (its edges set by the screen), only the notes take the
    pointer. */
 .notes {
