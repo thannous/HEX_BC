@@ -285,13 +285,21 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
   if (!("cadrage" in home) || !home.cadrage) throw new Error("Retour à la vue d’ensemble refusé.");
   expect(await center()).toEqual([50, 50]);
   if (clearAnnotation) {
+    // A zoom repaints the PDF and can renew the dimension handle. Only the annotation is cleared below.
+    const fittedContext = await call("lire_contexte_metre", {});
+    if (!("controleCote" in fittedContext) || !fittedContext.controleCote) throw new Error("Contrôle indisponible après le retour au plan.");
+    expect(fittedContext).toMatchObject({ commandePlan: repere, feuille: { page: 2, affiche: true },
+      controleCote: { mesureFeuille: 135, unite: "m" } });
     const fitted = await preview();
     expect(fitted?.x).toBeCloseTo(zoomed!.x, 3);
     expect(fitted?.y).toBeCloseTo(zoomed!.y, 3);
     expect(fitted?.diameter).toBeCloseTo(zoomed!.diameter / 3, 0);
     await clearAnnotation();
     await expect(marker).toHaveCount(0);
-    expect(await call("lire_contexte_metre", {})).toMatchObject({ feuille: { page: 2, affiche: true }, controleCote: source.controleCote });
+    expect(await call("lire_contexte_metre", {})).toMatchObject({ commandePlan: repere,
+      feuille: { page: 2, affiche: true }, controleCote: fittedContext.controleCote });
+    expect(await call("comparer_cote_plan", { controle: fittedContext.controleCote.controle, cote: 135, unite: "m" }))
+      .toMatchObject({ page: 2, mesureFeuille: 135, constat: "concordance", ecartCote: 0 });
   }
   const controle = await open(7, 45);
   expect(await call("commander_plan_metre", { repere, geste: "entourer", x: 15, y: 65 })).toHaveProperty("erreur");
