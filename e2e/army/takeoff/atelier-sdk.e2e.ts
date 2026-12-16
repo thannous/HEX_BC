@@ -325,26 +325,33 @@ describe("Atelier TI-772", () => {
       expect([await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)]).toEqual(before);
       await recordEvidence(army, "ATELIER-COTES", { cote, devisInchange: true, screenshot: await app.screenshot("atelier-cote-etage") });
 
-      // Re-enter the same review. Even with the very same owner and rows, an old reference cannot open the plan.
-      await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff`);
-      await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
-      const reopened = await nativeChecks(browser);
-      expect(await reopened.call("ouvrir_preuve_ecart", { poste })).toMatchObject({ erreur: expect.any(String) });
+      // The table already advertises the same tool names during the transition. Verify the destination
+      // before filtering or checking stale references. An interrupted call is not a successful refusal.
+      const enterReview = async (projectId: string, affaire: string) => {
+        await app.open(`/dashboard/affaires/${projectId}/takeoff`);
+        await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+        await expect(screen.getByRole("heading", "Revue de l’affaire", { exact: true })).toBeVisible();
+        await expect(screen.getByRole("row", new RegExp(SDK_UNRESOLVED))).toBeVisible();
+        const checks = await nativeChecks(browser);
+        await expect.poll(() => checks.call("lire_contexte_metre", {})).toMatchObject({ vue: "revue", affaire });
+        return checks;
+      };
+      const staleReference = { erreur: expect.stringContaining("Cette référence n’est plus valable") };
+      const reopened = await enterReview(fixture.projectId, "Maison des Ormes · Atelier fictif");
+      expect(await reopened.call("ouvrir_preuve_ecart", { poste })).toMatchObject(staleReference);
       // The old proof reference is scoped to the former affair. A second owner may
       // use the tools in their own affair but must never read the first owner's data.
       const other = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "SDK2" });
       const second = await seedAtelierSdk(other, "Maison des Tilleuls · Atelier fictif", { unreadablePlan: true });
       ownEstimate(army, { projectId: second.projectId, versionId: second.quote.version });
       (army.ownedPlanSets ??= []).push({ tenantId: other.tenantId, planSetId: second.planSetId, projectId: second.projectId });
-      await app.open(`/dashboard/affaires/${second.projectId}/takeoff`);
-      await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
-      const checks = await nativeChecks(browser);
+      const checks = await enterReview(second.projectId, "Maison des Tilleuls · Atelier fictif");
       const secondFiltered = await checks.call("filtrer_ecarts_metre", {});
       expect(secondFiltered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
       const next = "lignes" in secondFiltered ? secondFiltered.lignes[0]?.poste : undefined;
       if (!next) throw new Error("La seconde affaire n’a pas émis de référence native.");
       expect(next).not.toBe(poste);
-      expect(await checks.call("ouvrir_preuve_ecart", { poste })).toMatchObject({ erreur: expect.any(String) });
+      expect(await checks.call("ouvrir_preuve_ecart", { poste })).toMatchObject(staleReference);
       expect(await checks.call("ouvrir_preuve_ecart", { poste: next })).toMatchObject({
         poste: next, plan: null, planIndisponible: expect.any(String),
       });
