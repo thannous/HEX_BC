@@ -327,6 +327,52 @@ describe("the affaire's conversation", () => {
     expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    { code: "AI_KEY_PROFILE_MISMATCH", message: "La clé enregistrée ne correspond plus à votre profil." },
+    { code: "AI_KEY_REFUSED", message: "OpenAI a refusé cette clé. Remplacez-la dans Mon profil pour poursuivre." },
+  ])("shows a single profile link for $code on both channels and leaves the draft in this tab", async (error) => {
+    const user = userEvent.setup();
+    vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+      change({ ...IDLE_VOICE, status: "error", message: error.message, errorCode: error.code });
+      return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
+    });
+    ask.mockResolvedValueOnce(stream({ type: "done", message: null, error }));
+    render(<Conversation />);
+    const mic = await screen.findByRole("button", { name: "Démarrer la voix" });
+    await user.type(field(), "Entoure les WC");
+    await user.click(mic);
+    const link = within(screen.getByRole("alert")).getByRole("link", { name: /Accès IA/ });
+    expect(link).toHaveAttribute("href", "/dashboard/profile#section-cle-api");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(field()).toHaveValue("Entoure les WC");
+    expect(ask).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Envoyer" }));
+    const failed = await screen.findByTestId("assistant-error");
+    expect(within(failed).getByRole("link", { name: /Accès IA/ })).toHaveAttribute("href", "/dashboard/profile#section-cle-api");
+    await user.click(mic);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("link", { name: /Accès IA/ })).toHaveLength(1);
+    expect(connectAssistantVoice).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an unconfirmed voice reservation visible after a written question", async () => {
+    const user = userEvent.setup();
+    const warning = "Fin de la session vocale non confirmée.";
+    vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+      change({ ...IDLE_VOICE, status: "error", message: warning, errorCode: "CONFLICT" });
+      return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
+    });
+    render(<Conversation />);
+    const mic = await screen.findByRole("button", { name: "Démarrer la voix" });
+    await waitFor(() => expect(mic).toBeEnabled());
+    await user.click(mic);
+    await write(user, "Le total ?");
+    await within(screen.getByRole("log")).findByText("Réponse.");
+    expect(screen.getByRole("alert")).toHaveTextContent(warning);
+    expect(screen.queryByRole("link", { name: /Accès IA/ })).toBeNull();
+  });
+
   it("offers no « Réessayer » while the voice runs, keeps it for the conversation's own last answer, and sends no question then", async () => {
     const user = userEvent.setup();
     sessionStorage.setItem(lastShown, JSON.stringify({ [projectId]: first }));
@@ -397,6 +443,17 @@ describe("the tab's conversation, outside an affaire", () => {
     expect(screen.queryByText("Dans le catalogue.")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Nouvelle conversation" })).toBeVisible();
     expect(JSON.parse(sessionStorage.getItem(storageKey) ?? "[]")).toEqual([]);
+  });
+
+  it("explains how to enable voice when there is no configured source", async () => {
+    vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: {
+      defaultSource: null, keyConnectionId: null, sources: {},
+    } });
+    render(<Conversation />);
+    expect(await screen.findByText(/Pour la voix.*clé API/)).toBeVisible();
+    expect(screen.getByRole("link", { name: /Accès IA/ })).toHaveAttribute("href", "/dashboard/profile#section-cle-api");
+    expect(screen.queryByRole("button", { name: "Démarrer la voix" })).toBeNull();
+    expect(connectAssistantVoice).not.toHaveBeenCalled();
   });
 
   it("disables sending while the preferred source is unavailable", async () => {

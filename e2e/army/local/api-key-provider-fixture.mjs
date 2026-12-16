@@ -47,12 +47,22 @@ const previousFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
   const authorization = new Headers(init?.headers).get("authorization") ?? "";
-  // The subscription's fixture keeps its own requests (Bearer army-chatgpt-fixture, Decisions).
-  if (url.origin !== "https://api.openai.com" || !authorization.startsWith("Bearer sk-")) return previousFetch(input, init);
+  const voice = url.pathname === "/v1/live/sessions";
+  // Keep the subscription's requests separate. Never forward a voice session, even with missing credentials.
+  const personal = url.origin === "https://api.openai.com" && authorization.startsWith("Bearer sk-");
+  if (!voice && !personal) return previousFetch(input, init);
   const { keySha256, mode } = control();
   const sentKey = authorization.slice("Bearer ".length);
-  assert.equal(createHash("sha256").update(sentKey).digest("hex"), keySha256, "Only the journey's fictional key may reach the API fixture.");
+  assert(personal && createHash("sha256").update(sentKey).digest("hex") === keySha256, "Only the journey's fictional key may reach the API fixture.");
   assert.equal(init?.redirect, "error", "A request carrying a key never follows a redirect.");
+  if (voice) {
+    // ASSIST06 exercises the real startup path. Refuse before a provider WebSocket could be opened.
+    assert(url.href === "https://api.openai.com/v1/live/sessions" && init.method === "POST", "Unexpected voice transport.");
+    const { session, transport } = JSON.parse(init.body);
+    assert(session?.store === false && transport?.type === "webrtc" && transport?.sdp === "v=0 fake offer with candidates", "Unexpected voice session.");
+    await log({ operation: "voice", keyMatched: true, status: 401 });
+    return json({ error: { message: "Fictional session refused." } }, 401);
+  }
   if (mode === "refused") {
     await log({ operation: url.pathname === "/v1/models" ? "models" : "responses", refused: true });
     return json({ error: { message: "Incorrect API key provided.", type: "invalid_request_error", code: "invalid_api_key" } }, 401);

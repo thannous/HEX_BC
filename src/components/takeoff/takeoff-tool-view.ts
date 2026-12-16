@@ -67,6 +67,7 @@ export type TakeoffToolTemplatePreview = { preview: ItemListTemplatePreview } | 
 
 export type TakeoffToolViews = {
   planMark: PlanMarkView;
+  planAnnotation: { owner: object };
   planNotice: { message: string; repere: string } | null;
   atelierScope: AbortSignal;
   atelier: AtelierReviewNavigation;
@@ -155,14 +156,39 @@ export function sameAtelierScope(source: AtelierReviewNavigation, shown: Atelier
     source.data.list?.revisionId === shown.data.list?.revisionId && source.data.canReview === shown.data.canReview;
 }
 
-export function waitForAtelierPlan(store: TakeoffToolViewStore, source: AtelierReviewNavigation, visit: AtelierPlanVisit, proof: AtelierProof, signal?: AbortSignal) {
+// A first fit can resize the canvas again in ResizeObserver. Let a full browser frame pass before
+// telling an agent it can inspect the proof. A change of visit or a cancelled call also stops the wait.
+function afterLayout(signal: AbortSignal) {
+  if (typeof requestAnimationFrame === "undefined" || document.visibilityState === "hidden") return;
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      signal.removeEventListener("abort", finish);
+      document.removeEventListener("visibilitychange", finish);
+      resolve();
+    };
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(finish); });
+    signal.addEventListener("abort", finish, { once: true });
+    document.addEventListener("visibilitychange", finish, { once: true });
+  });
+}
+
+export async function waitForAtelierPlan(store: TakeoffToolViewStore, source: AtelierReviewNavigation, visit: AtelierPlanVisit, proof: AtelierProof, signal?: AbortSignal) {
   const { query } = visit;
-  return store.wait(() => {
+  const deadline = AbortSignal.any([atelierWaitSignal(source, signal), visit.controller.signal]);
+  const read = () => {
     const { atelier, atelierPlan } = store.read();
     if (atelier?.query === query && atelier.current() && sameAtelierScope(source, atelier) &&
         atelierPlan?.query === query && atelierPlan.visitId === visit.id && atelierPlan.answerRevision === proof.answerRevision &&
         (atelierPlan.painted || atelierPlan.unavailable)) return atelierPlan;
-  }, AbortSignal.any([atelierWaitSignal(source, signal), visit.controller.signal]));
+  };
+  while (!deadline.aborted) {
+    const plan = await store.wait(read, deadline);
+    if (!plan || deadline.aborted) return;
+    if (plan.unavailable) return plan;
+    await afterLayout(deadline);
+    if (!deadline.aborted && read() === plan) return plan;
+  }
 }
 
 export const TakeoffToolViewContext = createContext<TakeoffToolViewStore | null>(null);

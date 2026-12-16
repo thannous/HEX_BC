@@ -29,12 +29,13 @@ describe("temporary plan gestures", () => {
   it.each([
     { geste: "centrer", texte: "Toilettes" }, { geste: "centrer", x: 0, y: 100 },
     { geste: "losange", taille: 1 }, { geste: "encadrer" }, { geste: "effacer" },
-    { geste: "agrandir" }, { geste: "reduire" }, { geste: "ajuster" },
+    { geste: "agrandir" }, { geste: "reduire" }, { geste: "ajuster" }, { geste: "gomme" }, { geste: "quitter_gomme" },
   ])("accepts a bounded command %j", (args) => {
     expect(takeoffPlanCommandTool.input.safeParse(args).success).toBe(true);
   });
 
   it.each([
+    { geste: "gomme", texte: "WC" }, { geste: "quitter_gomme", x: 1, y: 1 },
     { geste: "centrer" }, { geste: "effacer", texte: "WC" }, { geste: "ajuster", taille: 3 },
     { geste: "agrandir", x: 10, y: 50 }, { geste: "enregistrer" }, { ...shape, occurrence: 0 },
     { ...shape, occurrence: 1.5 }, { ...shape, occurrence: 1001 }, { geste: "losange", occurrence: 2 },

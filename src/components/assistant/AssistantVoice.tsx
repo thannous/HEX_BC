@@ -3,7 +3,7 @@
 import { Mic, MicOff, Square } from "lucide-react";
 import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
-import { assistantTurnSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantKeyLink, assistantTurnSettings, needsKeyRepair } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { voiceMeter, voiceSubtitle } from "@/lib/assistant/dock-presentation";
@@ -37,6 +37,8 @@ export type VoiceControls = {
   bar: ReactNode;
   /** The end or error message once a session is over. */
   notice: ReactNode;
+  /** A new written turn checks the key again. Keep all notices about closing or usage. */
+  dismissKeyError(): void;
   /** The audio output and the transcript for screen readers: rendered once, anywhere in the conversation. */
   media: ReactNode;
 };
@@ -68,7 +70,7 @@ function voiceStatusLabel(view: VoiceView) {
  * session ends, the focus comes back to the microphone (or the composer field)
  * unless the member moved it out of the assistant meanwhile.
  */
-export function useAssistantVoice({ enabled, sessionKey, input, follows, options, blocked, onAnswer, root, returnFocus }: {
+export function useAssistantVoice({ enabled, sessionKey, input, follows, options, blocked, writtenError, onAnswer, root, returnFocus }: {
   enabled: boolean;
   sessionKey: string;
   input: Omit<VoiceStart, "aiSettings">;
@@ -79,6 +81,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
   follows: "selection" | "screen" | "nothing";
   options: AssistantAiOptions | null | undefined;
   blocked: boolean;
+  writtenError?: string;
   onAnswer(answer: VoiceAnswer): void;
   /** The conversation’s element, inside the assistant’s panel. */
   root: RefObject<HTMLElement | null>;
@@ -218,7 +221,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
           aria-describedby={priceId} className={FIELD_CONTROL} onClick={start} disabled={blocked} />}>
           <Mic aria-hidden="true" className="size-4" />
         </TooltipTrigger>
-        <TooltipContent className="max-w-72">{voiceKeyPrice(options?.sources.personal_api_key)}</TooltipContent>
+        <TooltipContent className="max-w-72">
+          <span><strong className="block">Démarrer la voix</strong> {voiceKeyPrice(options?.sources.personal_api_key)}</span>
+        </TooltipContent>
       </Tooltip>
       <span id={priceId} className="sr-only">{voiceKeyPrice(options?.sources.personal_api_key)}</span>
     </>
@@ -263,8 +268,11 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
       </Button>
     </div>
   ) : null;
-  const notice = !enabled ? null : view.status === "error"
-    ? <p role="alert" className="px-2 text-sm text-(--workbook-composer-text)">{view.message ?? LABELS.error}</p>
+  const keyError = view.status === "error" && needsKeyRepair(view.errorCode);
+  const notice = !enabled || (keyError && view.errorCode === writtenError) ? null : view.status === "error"
+    ? <p role="alert" className="px-2 text-sm text-(--workbook-composer-text)">
+        {view.message ?? LABELS.error}{keyError && <AssistantKeyLink />}
+      </p>
     : view.status === "ended"
       ? <p role="status" className="px-2 text-xs text-(--workbook-composer-muted)">{view.message ?? LABELS.ended}</p>
       : null;
@@ -277,5 +285,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
     </>
   );
 
-  return { active, activities: active ? view.activities : NO_READINGS, mic, bar, notice, media };
+  function dismissKeyError() {
+    if (keyError) setState({ id: sessionId, view: IDLE_VOICE });
+  }
+
+  return { active, activities: active ? view.activities : NO_READINGS, mic, bar, notice, dismissKeyError, media };
 }

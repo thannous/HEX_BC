@@ -2040,7 +2040,7 @@ describe("structure and V0 generation routes", () => {
       directory: () => dir,
       installationId: async () => "urn:uuid:33333333-3333-4333-8333-333333333333",
       secretStore: () => ({
-        kind: "macos-keychain",
+        kind: "e2e-memory",
         placeLabel: "Trousseau fictif",
         async read() { return secret; },
         async write(_item, value) { secret = value; },

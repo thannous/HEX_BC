@@ -39,7 +39,7 @@ export const takeoffToolResults = {
   commander_plan_metre: z.union([
     z.strictObject({
       page: z.int().positive(), enregistre: z.literal(false), compte: z.literal(false),
-      etat: z.enum(["apercu", "efface", "vue"]),
+      etat: z.enum(["apercu", "efface", "vue", "gomme_active", "gomme_quittee"]),
       forme: z.enum(["entourer", "encadrer", "losange"]).optional(), libelle: z.string().optional(),
       x: z.number().optional(), y: z.number().optional(), zoom: z.number().positive().optional(),
     }),

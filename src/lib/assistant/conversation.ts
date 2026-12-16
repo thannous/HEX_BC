@@ -68,7 +68,7 @@ export async function resolveAssistantAccess(
       expectedConnectionId: settings?.connectionId,
     });
   if (!resolved.ok) {
-    throw conflict(resolved.message, undefined, `ASSISTANT_AI_${resolved.reason.toUpperCase()}`);
+    throw conflict(resolved.message, undefined, resolved.noticeCode ?? `ASSISTANT_AI_${resolved.reason.toUpperCase()}`);
   }
   if (resolved.source === "personal_api_key") {
     if (!settings?.connectionId || !resolved.connection) {

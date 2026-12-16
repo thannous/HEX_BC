@@ -6,7 +6,7 @@ import { chatGptPreferencesSchema, chatGptReasoningEffortSchema, DEFAULT_CHATGPT
 // « Accès IA » (lot 1): three separate questions, never one field.
 // - Who pays: the billing source. The ChatGPT subscription, or a member's own API key.
 // - Who answers: the provider of the API key. OpenAI in this lot; Anthropic joins the same list later.
-// - Where it runs: the execution place. The local Mac in this lot; a hosted worker later.
+// - Where it runs: a protected local installation, independently of the browser’s operating system.
 // The source saved in « Mon profil » (with its model and effort) is the default of every request screen: imposed where
 // the screen uses sourcePolicy "profile", a starting choice the person may change for one request elsewhere. The
 // subscription is the initial default until a member saves another source.
@@ -62,7 +62,7 @@ export type ApiKeyVerification = "models_listed" | "model_tested";
 export type ApiKeyConnectionView = {
   provider: AiApiProvider;
   place: AiExecutionPlace;
-  /** « Sur ce Mac », or the name of the test store a journey injects. */
+  /** « Sur ce Mac », « Sur ce serveur » or the name supplied by the test fixture. */
   placeLabel: string;
   suffix: string;
   verification: ApiKeyVerification;
@@ -80,7 +80,7 @@ export type ApiKeyConnectionView = {
 
 export type ApiKeyAccessState = (
   | { status: "unavailable"; message: string; notice?: string }
-  | { status: "empty"; offerId?: string; placeLabel: string; /** Something the member should know about the last change (a deferred Keychain cleanup). */ notice?: string }
+  | { status: "empty"; noticeCode?: "AI_KEY_PROFILE_REQUIRED"; offerId?: string; placeLabel: string; /** Something the member should know about the last change (a deferred Keychain cleanup). */ notice?: string }
   | { status: "saved"; connection: ApiKeyConnectionView }
 ) & CeilingSource & { analysisPreferences?: AiAnalysisPreferences };
 

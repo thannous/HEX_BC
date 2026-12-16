@@ -25,6 +25,9 @@ export const API_KEY_ERROR_CODES = [
   "AI_KEY_KEYCHAIN_LOCKED",
   "AI_KEY_KEYCHAIN_UNAVAILABLE",
   "AI_KEY_KEYCHAIN_FAILED",
+  "AI_KEY_PROFILE_PROTECTION",
+  "AI_KEY_PROFILE_REQUIRED",
+  "AI_KEY_PROFILE_MISMATCH",
   "AI_KEY_MODEL_NOT_OFFERED",
   "AI_KEY_MODELS_PERMISSION",
   "AI_KEY_CHANGED",
@@ -77,7 +80,7 @@ export function apiKeyErrorMessage(code: ApiKeyErrorCode, detail: ApiKeyErrorDet
     case "AI_KEY_RESPONSE_LOST":
       return "La réponse n’a pas été reçue. Cet appel a pu être facturé : consommation à confirmer. MergeOne ne l’a pas renvoyé.";
     case "AI_KEY_UNREACHABLE":
-      return "OpenAI est injoignable depuis ce Mac. Aucun appel n’a été envoyé.";
+      return "Cette installation de MergeOne ne parvient pas à joindre OpenAI. Aucun appel n’a été envoyé.";
     case "AI_KEY_REQUEST_REJECTED":
       return "OpenAI a refusé la demande (format, taille ou réglage du modèle). Vérifiez le modèle et l’effort choisis.";
     case "AI_KEY_PROVIDER_FAILED":
@@ -85,21 +88,27 @@ export function apiKeyErrorMessage(code: ApiKeyErrorCode, detail: ApiKeyErrorDet
     case "AI_KEY_OUTPUT_LIMIT":
       return "La réponse a atteint la taille maximale prévue avant d’être complète. Réduisez la zone ou l’effort.";
     case "AI_KEY_MISSING":
-      return "Aucune clé API OpenAI n’est enregistrée pour votre compte sur ce Mac. Ajoutez-la dans Mon profil.";
+      return "Aucune clé API OpenAI n’est enregistrée dans votre profil local. Ajoutez-la dans Mon profil → Accès IA.";
     case "AI_KEY_FORMAT":
       return "Cette valeur ne ressemble pas à une clé API OpenAI : une clé commence par « sk- ». Copiez-la depuis la page des clés de votre projet OpenAI.";
     case "AI_KEY_KEYCHAIN_LOCKED":
       return "Déverrouillez le Trousseau de ce Mac, puis réessayez.";
     case "AI_KEY_KEYCHAIN_UNAVAILABLE":
-      return "La clé API est disponible uniquement sur l’installation Mac de MergeOne : elle est conservée dans le Trousseau macOS.";
+      return "Le stockage chiffré des profils est indisponible sur cette installation. Demandez à l’administrateur de vérifier sa configuration.";
     case "AI_KEY_KEYCHAIN_FAILED":
-      return "Le Trousseau de ce Mac n’a pas pu conserver la clé. La clé précédente, s’il y en a une, reste en service.";
+      return "MergeOne ne peut pas accéder au stockage chiffré de votre profil. Réessayez ou contactez l’administrateur de cette installation.";
     case "AI_KEY_MODELS_PERMISSION":
       return "Cette clé ne permet pas de lister les modèles. Vérifiez ses permissions dans votre projet OpenAI.";
     case "AI_KEY_MODEL_NOT_OFFERED":
       return "Ce modèle n’est pas proposé avec cette clé dans MergeOne. Choisissez un modèle de la liste.";
+    case "AI_KEY_PROFILE_PROTECTION":
+      return "Ce profil utilise une autre protection. Rouvrez l’installation d’origine ou demandez à votre administrateur de vérifier sa configuration.";
+    case "AI_KEY_PROFILE_REQUIRED":
+      return "L’ancienne clé API n’est plus utilisée. Saisissez votre clé dans le champ « Clé API OpenAI » de Mon profil → Accès IA, puis choisissez « Vérifier et enregistrer ».";
+    case "AI_KEY_PROFILE_MISMATCH":
+      return "La clé enregistrée ne correspond plus à votre profil. Réenregistrez-la dans Mon profil → Accès IA.";
     case "AI_KEY_CHANGED":
-      return "La clé attendue par cette demande a changé ou ne correspond plus au Trousseau de ce Mac. Rechargez la page. Si le problème persiste, réenregistrez votre clé dans Mon profil → Accès IA → Remplacer.";
+      return "La clé attendue par cette demande a changé. Rechargez la page et vérifiez la clé sélectionnée.";
     case "AI_KEY_CHANGED_DURING_SAVE":
       return "La clé a été remplacée ou retirée pendant la vérification de la nouvelle : rien n’a été enregistré. Rechargez la page et recommencez.";
     case "AI_KEY_PAGE_STALE":
@@ -107,9 +116,9 @@ export function apiKeyErrorMessage(code: ApiKeyErrorCode, detail: ApiKeyErrorDet
     case "AI_KEY_BUSY":
       return "La clé est en cours de modification. Réessayez dans quelques instants.";
     case "AI_KEY_LOCAL_ONLY":
-      return "La clé API se gère uniquement depuis MergeOne lancé sur ce Mac.";
+      return "La clé API personnelle est réservée aux installations locales de MergeOne.";
     case "AI_KEY_LOOPBACK_ONLY":
-      return "Pour saisir ou remplacer la clé, ouvrez MergeOne sur ce Mac à l’adresse 127.0.0.1, ou à son adresse HTTPS déclarée : la clé ne doit pas circuler en clair sur le réseau.";
+      return "Pour protéger votre clé, ouvrez MergeOne à l’adresse 127.0.0.1 depuis la machine qui l’héberge ou utilisez son adresse HTTPS déclarée.";
     case "AI_KEY_UNEXPECTED":
       return "La demande n’a pas abouti. Réessayez ; si cela persiste, relancez MergeOne.";
   }

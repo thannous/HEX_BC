@@ -29,6 +29,12 @@ function notePen() {
   for (const listener of penListeners) listener();
 }
 
+/** Existing outlines receive DOM clicks instead of drawing intents. They share the same pen session. */
+export function acceptPlanContact(pointerType: string) {
+  if (pointerType === "pen") notePen();
+  return pointerType !== "touch" || !penSeenInSession;
+}
+
 /** Forgets the pen seen in this session (a test starts from a page that never saw one). */
 export function resetPlanPenSession() {
   penSeenInSession = false;

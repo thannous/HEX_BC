@@ -71,6 +71,13 @@ function Conversation({ options, sessionKey = "page-1", enabled = true, onAnswer
   );
 }
 
+it("names the microphone action and its price on hover", async () => {
+  render(<Conversation options={withKey} />);
+  await userEvent.setup().hover(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(/Démarrer la voix.*0,05 \$ US\/min/);
+  expect(connectAssistantVoice).not.toHaveBeenCalled();
+});
+
 it("describes the price on the microphone, folds into the voice bar, adds each written answer once and stops", async () => {
   const user = userEvent.setup();
   const now = Date.now();

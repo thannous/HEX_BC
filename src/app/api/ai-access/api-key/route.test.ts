@@ -21,7 +21,7 @@ const fixture = vi.hoisted(() => ({ items: new Map<string, unknown>(), sent: [] 
 vi.mock("@/lib/ai/access/openai-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/ai/access/openai-api")>();
   const store: SecretStore = {
-    kind: "macos-keychain", placeLabel: "Sur ce Mac",
+    kind: "e2e-memory", placeLabel: "Sur ce Mac",
     read: async (item: SecretItem) => (fixture.items.get(`${item.service}|${item.account}`) as ApiKeySecret | undefined) ?? null,
     write: async (item: SecretItem, secret: ApiKeySecret) => { fixture.items.set(`${item.service}|${item.account}`, secret); },
     remove: async (item: SecretItem) => { fixture.items.delete(`${item.service}|${item.account}`); },

@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { ExternalLinkIcon } from "lucide-react";
 
-import { aiAccessApi, aiAccessErrorMessage, formatAccessDate } from "@/components/ai/ai-access-api";
+import { aiAccessApi, AiAccessApiError, aiAccessErrorMessage, formatAccessDate } from "@/components/ai/ai-access-api";
 import { currentPageUrl, isKeyEntryPage } from "@/components/ai/page-address";
 import { PageSection } from "@/components/layout/page-section";
 import { Alert } from "@/components/ui/alert";
@@ -22,8 +22,8 @@ import { isLocalRuntimeBuild } from "@/lib/local-runtime";
 // « Clé API » in « Mon profil › Accès IA ». The key is typed in a masked field,
 // sent once to the local server, and the field is emptied: the page then knows
 // only the provider, the masked suffix, the place, the dates and the models the
-// key last listed (drawing the page opens neither the Keychain nor a call
-// to OpenAI). Nothing here shows or copies a saved key. The field exists only
+// key last listed. Drawing the page neither decrypts the saved key nor calls
+// OpenAI. Nothing here shows or copies a saved key. The field exists only
 // where the key does not cross the network in clear: on the loopback address,
 // or on an HTTPS proxy origin the launcher declared (isKeyEntryPage, the same
 // rule as the server). Elsewhere the page links to the loopback address. The
@@ -65,7 +65,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
   onStateChange?: (state: ApiKeyAccessState) => void;
 }> = {}) {
   const id = useId();
-  // A hosted build has no Keychain: no request, the entry says where the key works. Inlined at build time, so the
+  // A hosted build cannot use the local profile key. Inlined at build time, so the
   // server and the browser draw the same thing; the local production build is MergeOne local, not hosted.
   const hosted = process.env.NODE_ENV === "production" && !isLocalRuntimeBuild();
   /**
@@ -79,6 +79,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
   const [loadError, setLoadError] = useState<string | null>(null);
   const [candidate, setCandidate] = useState("");
   const [replacing, setReplacing] = useState(false);
+  const [mismatchedId, setMismatchedId] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   /** A key that may not list models: its explicit model test before saving. */
   const [needsTest, setNeedsTest] = useState<ApiKeyOfferedModel[] | null>(null);
@@ -106,6 +107,9 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
     try {
       await effect();
     } catch (cause) {
+      if (state?.status === "saved" && cause instanceof AiAccessApiError && cause.code === "AI_KEY_PROFILE_MISMATCH") {
+        setMismatchedId(state.connection.connectionId);
+      }
       setError(aiAccessErrorMessage(cause));
     } finally {
       setBusy(false);
@@ -126,23 +130,28 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
       setState(result.state);
       setMessage({ text: candidateModel
         ? `Clé enregistrée : le modèle a répondu. Coût estimé du test : ${formatUsd(result.testCostNanoUsd)}.`
-        : "Clé reconnue par OpenAI et enregistrée dans le Trousseau de ce Mac." });
+        : "Clé vérifiée par OpenAI et enregistrée dans votre profil local." });
     });
   }
 
+  const placeLabel = state?.status === "saved" ? state.connection.placeLabel : state?.status === "empty" ? state.placeLabel : null;
   const help = (
     <InfoPopover label="À propos de la clé API" title="Clé API dans MergeOne">
-      <p>La clé est conservée dans le Trousseau macOS de ce Mac, pour votre compte dans cette entreprise. Elle ne quitte ce Mac que vers OpenAI.</p>
+      <p>{placeLabel}, MergeOne chiffre la clé saisie ici et l’enregistre dans votre profil pour ce compte et cette entreprise.</p>
+      {placeLabel === "Sur ce Mac" ? (
+        <p>Le Trousseau fournit uniquement la clé de chiffrement. MergeOne ne lit aucune ancienne clé API du Trousseau.</p>
+      ) : null}
+      <p>MergeOne envoie la clé de ce profil uniquement à OpenAI.</p>
       <p>La source et le modèle de vos analyses se choisissent dans les réglages IA.</p>
       <p>MergeOne n’utilise jamais la clé à la place d’un abonnement expiré, ni l’abonnement à la place d’une clé refusée.</p>
     </InfoPopover>
   );
   const title = "Clé API";
 
-  const unavailable = hosted ? apiKeyErrorMessage("AI_KEY_KEYCHAIN_UNAVAILABLE") : state?.status === "unavailable" ? state.message : null;
+  const unavailable = hosted ? apiKeyErrorMessage("AI_KEY_LOCAL_ONLY") : state?.status === "unavailable" ? state.message : null;
   if (unavailable !== null) {
     return (
-      <PageSection variant="plain" headingLevel={3} title={title} actions={<Badge variant="neutral" size="sm">Mac uniquement</Badge>}>
+      <PageSection variant="plain" headingLevel={3} title={title} actions={<Badge variant="neutral" size="sm">{hosted ? "En local uniquement" : "Indisponible"}</Badge>}>
         <p className="text-sm text-muted-foreground">{unavailable}</p>
       </PageSection>
     );
@@ -158,9 +167,12 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
   const saved = state.status === "saved" ? state.connection : null;
   const keyEntryAllowed = pageAccess?.allowed === true;
   const showForm = keyEntryAllowed && (!saved || replacing);
-  const badge = saved
-    ? <Badge variant="success" dot role="status">{saved.verification === "models_listed" ? "Clé reconnue" : "Modèle testé"}</Badge>
-    : <Badge variant="neutral" dot role="status">Aucune clé</Badge>;
+  const mismatch = saved?.connectionId === mismatchedId;
+  const badge = mismatch ? <Badge variant="warning" dot role="status">À remplacer</Badge>
+    : saved ? <Badge variant="success" dot role="status">{saved.verification === "models_listed" ? "Clé reconnue" : "Modèle testé"}</Badge>
+    : <Badge variant="neutral" dot role="status">
+        {state.status === "empty" && state.noticeCode === "AI_KEY_PROFILE_REQUIRED" ? "À configurer" : "Aucune clé"}
+      </Badge>;
 
   return (
     <PageSection variant="plain" headingLevel={3} title={title} actions={<>{badge}{help}</>}>
@@ -200,8 +212,8 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
               value={candidate} disabled={busy} aria-describedby={`${id}-key-billing`}
               onChange={(event) => { setCandidate(event.target.value); setNeedsTest(null); }} />
             <p id={`${id}-key-billing`} className="text-xs text-muted-foreground">
-              Les analyses lancées avec cette clé seront facturées sur votre compte API OpenAI. Créez de préférence une clé de projet dédiée à MergeOne.
-              {replacing ? " La clé actuelle reste en service tant que la nouvelle n’est pas vérifiée." : ""}
+              La voix utilise la clé API enregistrée ici. Les demandes avec cette clé seront facturées sur votre compte API OpenAI.
+              {replacing && !mismatch ? " La clé actuelle reste en service tant que la nouvelle n’est pas vérifiée." : ""}
             </p>
           </div>
           {needsTest ? (
@@ -232,6 +244,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
             </div>
             <Button type="button" variant="outline" disabled={busy || !canTest(selectedModel, state)} onClick={() => void run(async () => {
               const result = await aiAccessApi.test(selectedModel);
+              setMismatchedId(null);
               setState(result.state);
               setMessage({ text: `Modèle testé le ${formatAccessDate(result.at)} : ${result.model} a répondu. Coût estimé : ${formatUsd(result.costNanoUsd)}.` });
             })}>Tester le modèle</Button>
@@ -255,6 +268,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => {
                 setState(await aiAccessApi.refreshModels());
+                setMismatchedId(null);
                 setMessage({ text: "Liste des modèles actualisée." });
               })}>Actualiser les modèles</Button>
               {keyEntryAllowed ? (

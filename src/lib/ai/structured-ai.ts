@@ -80,8 +80,10 @@ export async function callStructuredAi<T>(
         "AI_OWNER_INACTIVE",
         "Le créateur de l’import n’a plus d’accès actif au tenant.",
       );
-    if (workflowOwner === undefined)
-      assertLocalChatGptHost((await headers()).get("host"));
+    if (workflowOwner === undefined) {
+      const requestHeaders = await headers();
+      assertLocalChatGptHost(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
+    }
     const owner = workflowOwner ?? (await getAuthenticatedContext());
     const availability = await getStructuredAiAvailability(owner, { allowUnselectedModel: override !== undefined });
     if (!availability.available)

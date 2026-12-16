@@ -47,6 +47,27 @@ afterEach(() => {
 });
 
 describe("Commandes sur la feuille affichée", () => {
+  it("change seulement l’outil Gomme sans offrir de suppression et respecte le refus du plan", async () => {
+    const { store, action, preview, change } = detail();
+    const enable = action({ geste: "gomme" });
+    const pause = action({ geste: "quitter_gomme" });
+    expect(await executePlanCommand(store, enable)).toHaveProperty("erreur");
+    const eraser = { active: false, change: vi.fn<() => string | null>(() => null) };
+    store.publish("planMark", { ...store.read().planMark!, eraser });
+    eraser.change.mockReturnValueOnce("Lecture seule.");
+    expect(await executePlanCommand(store, enable)).toEqual({ erreur: "Lecture seule." });
+    expect(await executePlanCommand(store, enable)).toMatchObject({ etat: "gomme_active", enregistre: false, compte: false });
+    expect(eraser.change).toHaveBeenLastCalledWith(true);
+    eraser.active = true;
+    expect(await executePlanCommand(store, action({ geste: "entourer", x: 20, y: 80 }))).toHaveProperty("erreur");
+    expect(await executePlanCommand(store, pause)).toMatchObject({ etat: "gomme_quittee" });
+    expect(eraser.change).toHaveBeenLastCalledWith(false);
+    change();
+    expect(await executePlanCommand(store, enable)).toHaveProperty("erreur");
+    expect(eraser.change).toHaveBeenCalledTimes(3);
+    expect(preview).not.toHaveBeenCalled();
+  });
+
   it("lie un avertissement au plan et le retire au succès, même depuis un autre canal", async () => {
     const { store, action, current } = detail();
     const spoken = action({ geste: "entourer", texte: "toilettes" });

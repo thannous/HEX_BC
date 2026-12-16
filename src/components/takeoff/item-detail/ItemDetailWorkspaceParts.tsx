@@ -14,6 +14,7 @@ import {
   HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable,
 } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { useSharedBands } from "@/components/takeoff/shared-bands/sharedBandsContext";
+import { PlanAnnotationButton } from "@/components/takeoff/plan-annotation-button";
 import { useAnnotations } from "@/components/takeoff/plan-annotations/AnnotationScope";
 import { AnnotationLayer } from "@/components/takeoff/plan-annotations/AnnotationLayer";
 import { AnnotationButton, AnnotationPalette } from "@/components/takeoff/plan-annotations/AnnotationTools";
@@ -283,8 +284,9 @@ const handToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
   }
   return tools.find((tool) => tool.getAttribute("aria-pressed") === "true") ?? tools[0] ?? null;
 };
-/** « Forme » in the start rail: the button right after its mark (PlanShapesToolButton), dimmed or not. */
+/** Keep the eraser's instructions in the bottom slot so its card leaves the drawing beside the rail clear. */
 const shapeToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
+  if (rail.querySelector("[data-plan-eraser-tool] + button[aria-pressed='true']")) return null;
   const next = rail.querySelector("[data-plan-shapes-tool]")?.nextElementSibling;
   return next instanceof HTMLButtonElement ? next : null;
 };
@@ -358,12 +360,15 @@ export function ItemDetailPlanToolbar({
         <AnnotationPalette sheetWidth={(plan.pageFrame?.size.width ?? 1) * (plan.pageFrame?.scale ?? 1)} />
       </WorkspaceToolFlyout>
       {narrow ? (
-        <WorkspaceToolbar label="Outils du plan">
+        <WorkspaceToolbar label="Outils du plan" className={styles.planToolbar}>
           <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
             <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
             <PlanZoomReset plan={plan} className={styles.zoomReset} />
             <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
-            <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
+            {/* A spinner on a row of its own would resize the sheet on every render and start another refit. */}
+            <WorkspaceToolButton label="Ajuster" onClick={plan.fit}
+              icon={plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : <Maximize2 />} />
+            <PlanAnnotationButton tool={WorkspaceToolButton} owner={plan.owner} />
           </ToolbarGroup>
           <PlanPointerTools plan={plan} narrow />
           <PlanAnnotationTool plan={plan} narrow unavailable={handUnavailable} inform={onDisabledTool} />
@@ -391,7 +396,6 @@ export function ItemDetailPlanToolbar({
           <PlanShapesToolButton onDisabledPress={onDisabledTool} />
           <CountMarksToolbarTools unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
           {actions}
-          <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
         </WorkspaceToolbar>
       ) : null}
     </div>
@@ -487,7 +491,7 @@ function usePlanTools(plan: ItemDetailPlan) {
   const shapes = usePlanShapes();
   const bands = useSharedBands();
   const drawing = Boolean(hand?.tool || hand?.scaleFirst);
-  const shaping = Boolean(shapes?.tool);
+  const shaping = Boolean(shapes?.tool || shapes?.erasing);
   const pointing = Boolean(marks && marks.mode.kind !== "idle");
   const framing = Boolean(search?.selecting);
   const matching = plan.symbolTool.engaged;
@@ -507,7 +511,8 @@ function usePlanTools(plan: ItemDetailPlan) {
       if (bands?.drawing) bands.cancel();
       if (drawing && next === "annotations") hand?.setTool(null, "annotations");
       else if (drawing) hand?.setTool(null);
-      if (shaping) shapes?.setTool(false);
+      if (shapes?.tool) shapes.setTool(false);
+      if (shapes?.erasing) shapes.setErasing(false);
       if (pointing) marks?.cancelMode();
       if (framing) search?.cancel();
       if (matching && next !== "select") plan.symbolTool.toggle();
@@ -611,6 +616,7 @@ export function ItemDetailPlanRail({
           <PlanZoomReset plan={plan} className={cn(styles.zoomReset, styles.railZoomReset)} />
           <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
           <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
+          <PlanAnnotationButton tool={WorkspaceToolButton} owner={plan.owner} rail />
         </WorkspaceRailGroup>
       </>
     ) : null}>

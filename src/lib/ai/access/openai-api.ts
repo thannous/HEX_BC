@@ -18,7 +18,7 @@ import {
   MODEL_TEST_MAX_OUTPUT_TOKENS, MODEL_TEST_INPUT_BYTES_MAX, offeredOpenAiModels, OPENAI_PRICE_TABLE, openAiQualifiedModel,
   openAiQualifiedModelIds,
 } from "@/lib/ai/access/openai-pricing";
-import { resolveSecretStore, SecretStoreError, type SecretItem, type SecretStore } from "@/lib/ai/access/secret-store";
+import { PROFILE_KEY_SERVICE, resolveSecretStore, SecretStoreError, type SecretItem, type SecretStore } from "@/lib/ai/access/secret-store";
 import { chatGptStreamEvents, type ChatGptStreamEvent } from "@/lib/ai/chatgpt-local-inference";
 import { SPEND_CODES } from "@/lib/ai/openai-spend-limit";
 import { getChatGptHostId } from "@/lib/ai/chatgpt-local-store";
@@ -52,7 +52,6 @@ import { containsCredential, REDACTED } from "@/lib/observability/redaction";
 // subscription.
 
 const OPENAI_ORIGIN = "https://api.openai.com";
-const SERVICE = "fr.mergeone.ai-api-key";
 const MODELS_TIMEOUT_MS = 15_000;
 const COUNT_TIMEOUT_MS = 60_000;
 const MAX_REPLY_BYTES = 8 * 1024 * 1024;
@@ -480,6 +479,7 @@ async function guarded<T>(effect: () => Promise<T>, signal?: AbortSignal): Promi
     if (signal?.aborted) throw abortReason(signal);
     if (isApiKeyError(error)) throw error;
     if (error instanceof SecretStoreError) {
+      if (error.reason === "mismatch") throw new ApiKeyError("AI_KEY_PROFILE_MISMATCH", { costNanoUsd: 0 });
       throw new ApiKeyError(error.reason === "locked" ? "AI_KEY_KEYCHAIN_LOCKED"
         : error.reason === "unavailable" ? "AI_KEY_KEYCHAIN_UNAVAILABLE" : "AI_KEY_KEYCHAIN_FAILED");
     }
@@ -526,7 +526,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
   /** Installation, member, tenant, provider and version: a colleague or another tenant never reaches this item. */
   async function itemOf(owner: AiAccessOwner, version: number): Promise<SecretItem> {
     const installation = (await deps.installationId()).replace(/^urn:uuid:/, "");
-    return { service: SERVICE, account: `${installation}:${owner.userId}:${owner.tenantId}:openai:v${version}` };
+    return { service: PROFILE_KEY_SERVICE, account: `${installation}:${owner.userId}:${owner.tenantId}:openai:v${version}` };
   }
 
   function view(store: SecretStore, connection: StoredApiKeyConnection): Extract<ApiKeyAccessState, { status: "saved" }> {
@@ -545,10 +545,32 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     return [hash.slice(0, 8), hash.slice(8, 12), "8" + hash.slice(13, 16), "a" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
   }
 
+  // The same worktree may be served with different protection settings. Refuse even a cleanup or
+  // a replacement from the wrong installation. Recheck under the write lock, before any provider call on save.
+  async function loadProfile(directory: string, owner: AiAccessOwner) {
+    const file = await readAiAccessFile(directory, owner);
+    const sealed = file.connections.openai?.sealed;
+    if (sealed || file.protection) {
+      const tag = deps.secretStore()?.profileTag;
+      if (!tag || (file.protection && file.protection !== tag) || (sealed && !sealed.startsWith(tag + "."))) {
+        throw new ApiKeyError("AI_KEY_PROFILE_PROTECTION", { costNanoUsd: 0 });
+      }
+    }
+    return file;
+  }
+
   /** From MergeOne's own record only: the Keychain is not opened, OpenAI not called. */
   async function state(owner: AiAccessOwner): Promise<ApiKeyAccessState> {
     const store = deps.secretStore();
-    const file = await readAiAccessFile(deps.directory(), owner);
+    let file: AiAccessFile;
+    try { file = await loadProfile(deps.directory(), owner); }
+    catch (error) {
+      if (isApiKeyError(error) && error.code === "AI_KEY_PROFILE_PROTECTION") {
+        // Missing protection leaves the payer unknown. Never replace a personal payer with the default plan.
+        return { status: "unavailable", message: error.message, notice: error.message };
+      }
+      throw error;
+    }
     const preferences = {
       ...(file.analysis_preferences || file.photo_preferences ? { analysisPreferences: readAnalysisPreferences(file) } : {}),
       ...(file.ceiling_euro_cents ? { ceilings: file.ceiling_euro_cents } : {}),
@@ -557,6 +579,11 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     if (!store) return { status: "unavailable", message: new ApiKeyError("AI_KEY_KEYCHAIN_UNAVAILABLE").message, ...preferences, ...recordNotice };
     const offerId = ceilingOffer(owner, file);
     if (file.connections.openai) {
+      // A legacy profile only describes a password held by the old service. Never adopt that credential.
+      if (store.profileTag && !file.connections.openai.sealed) return {
+        status: "empty", offerId, placeLabel: store.placeLabel, ...preferences, noticeCode: "AI_KEY_PROFILE_REQUIRED",
+        notice: new ApiKeyError("AI_KEY_PROFILE_REQUIRED").message,
+      };
       const current = view(store, file.connections.openai);
       return { ...current, connection: { ...current.connection, offerId }, ...preferences };
     }
@@ -580,19 +607,20 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     const keep = (refs: AiAccessItemRef[]) => refs.filter((ref) => !removed.has(ref.version) && ref.version !== file.connections.openai?.version);
     file.pending = keep(file.pending);
     file.retired = keep(file.retired);
+    if (!file.connections.openai && !file.pending.length && !file.retired.length) delete file.protection;
     await deps.writeMetadata(deps.directory(), owner, file);
   }
 
   /** Whenever the Keychain is opened anyway: items left by an interrupted replacement or removal are deleted (best effort). */
   async function sweep(store: SecretStore, owner: AiAccessOwner) {
     const directory = deps.directory();
-    const file = await readAiAccessFile(directory, owner).catch(() => null);
+    const file = await loadProfile(directory, owner).catch(() => null);
     if (!file || (file.pending.length === 0 && file.retired.length === 0)) return;
-    await withAiAccessLock(directory, owner, async () => recover(store, owner, await readAiAccessFile(directory, owner))).catch(() => undefined);
+    await withAiAccessLock(directory, owner, async () => recover(store, owner, await loadProfile(directory, owner))).catch(() => undefined);
   }
 
   async function readConnection(owner: AiAccessOwner, expectedVersion?: number, expectedConnectionId?: string) {
-    const connection = (await readAiAccessFile(deps.directory(), owner)).connections.openai;
+    const connection = (await loadProfile(deps.directory(), owner)).connections.openai;
     if (!connection) throw new ApiKeyError("AI_KEY_MISSING");
     if ((expectedVersion !== undefined && connection.version !== expectedVersion) ||
         (expectedConnectionId !== undefined && connection.connection_id !== expectedConnectionId)) {
@@ -605,21 +633,24 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
   async function readKey(owner: AiAccessOwner, expectedVersion?: number, expectedConnectionId?: string) {
     const store = requireStore();
     const connection = await readConnection(owner, expectedVersion, expectedConnectionId);
-    const secret = await store.read(await itemOf(owner, connection.version));
+    if (store.profileTag && !connection.sealed) throw new ApiKeyError("AI_KEY_PROFILE_REQUIRED", { costNanoUsd: 0 });
+    const secret = await store.read(await itemOf(owner, connection.version), connection);
     // Metadata recovery can reuse the item version while the Keychain read is in progress.
-    if (expectedConnectionId !== undefined) await readConnection(owner, expectedVersion, expectedConnectionId);
-    if (!secret) throw new ApiKeyError("AI_KEY_MISSING");
-    if (secret.suffix !== connection.suffix) throw new ApiKeyError("AI_KEY_CHANGED");
+    if (expectedConnectionId !== undefined) await readConnection(owner, connection.version, connection.connection_id);
+    if (!secret) throw new ApiKeyError(store.profileTag ? "AI_KEY_PROFILE_MISMATCH" : "AI_KEY_MISSING", { costNanoUsd: 0 });
+    if (secret.suffix !== connection.suffix) throw new ApiKeyError("AI_KEY_PROFILE_MISMATCH", { costNanoUsd: 0 });
     return { store, secret, connection };
   }
 
   async function resolveKey(owner: AiAccessOwner, expectedVersion?: number, expectedConnectionId?: string) {
     const { store, secret, connection } = await readKey(owner, expectedVersion, expectedConnectionId);
     await sweep(store, owner);
+    // Also cover unpinned profile actions (test and refresh) if a second tab removed the key during decryption.
+    await readConnection(owner, connection.version, connection.connection_id);
     return { secret, connection };
   }
 
-  async function testCall(owner: AiAccessOwner, secret: ApiKeySecret, model: string) {
+  async function testCall(owner: AiAccessOwner, secret: ApiKeySecret, model: string, saved?: StoredApiKeyConnection) {
     const bound = boundModelTest(model);
     if (bound.status !== "priced") throw new ApiKeyError("AI_KEY_PRICE_UNKNOWN");
     const ceiling = Math.min(MODEL_TEST_CEILING_NANO_USD, aiCeiling("shortQuestion", await state(owner)));
@@ -629,6 +660,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     const request = serializeRequest({ model, reasoningEffort: lowestEffort(model), prompt: MODEL_TEST_PROMPT,
       schema: MODEL_TEST_SCHEMA, schemaName: "mergeone_model_test", files: [] });
     if (Buffer.byteLength(request.text) > MODEL_TEST_INPUT_BYTES_MAX) throw new ApiKeyError("AI_KEY_UNEXPECTED");
+    if (saved) await readConnection(owner, saved.version, saved.connection_id);
     const answer = await generateWith(deps, secret, request, MODEL_TEST_MAX_OUTPUT_TOKENS, 60_000);
     const costNanoUsd = costOfOpenAiUsage(answer.model, answer.usage, answer.serviceTier);
     const valid = !answer.refused && MODEL_TEST_SCHEMA.safeParse(readAnswer(answer.text, secret).value).success;
@@ -639,7 +671,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
   async function markUsed(owner: AiAccessOwner, version: number) {
     const directory = deps.directory();
     await withAiAccessLock(directory, owner, async () => {
-      const file = await readAiAccessFile(directory, owner);
+      const file = await loadProfile(directory, owner);
       if (file.connections.openai?.version !== version) return;
       file.connections.openai.last_used_at = deps.now().toISOString();
       await deps.writeMetadata(directory, owner, file);
@@ -715,7 +747,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     saveCeilings: (owner: AiAccessOwner, input: { ceilings: AiCeilings; offerId: string }) => guarded(async () => {
       const directory = deps.directory();
       await withAiAccessLock(directory, owner, async () => {
-        const file = await readAiAccessFile(directory, owner);
+        const file = await loadProfile(directory, owner);
         if (wasUnreadable(file) || ceilingOffer(owner, file) !== input.offerId) {
           throw new ApiKeyError("AI_KEY_PAGE_STALE");
         }
@@ -728,8 +760,9 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     saveAnalysisPreferences: (owner: AiAccessOwner, preferences: AiAnalysisPreferences, connectionId: string | null) => guarded(async () => {
       const directory = deps.directory();
       await withAiAccessLock(directory, owner, async () => {
-        const file = await readAiAccessFile(directory, owner);
-        const active = file.connections.openai;
+        const file = await loadProfile(directory, owner);
+        const saved = file.connections.openai;
+        const active = saved && deps.secretStore()?.profileTag && !saved.sealed ? undefined : saved;
         if ((active?.connection_id ?? null) !== connectionId) throw new ApiKeyError("AI_KEY_PAGE_STALE");
         const current = readAnalysisPreferences(file);
         const apiChanged = current.apiModel !== preferences.apiModel || current.apiReasoningEffort !== preferences.apiReasoningEffort;
@@ -767,7 +800,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
       const candidate = ApiKeySecret.parseOpenAi(input.key);
       const store = requireStore();
       // The key in service when the save started: if another tab replaces or removes it during the verification, nothing is saved.
-      const startedFrom = (await readAiAccessFile(deps.directory(), owner)).connections.openai?.connection_id ?? null;
+      const startedFrom = (await loadProfile(deps.directory(), owner)).connections.openai?.connection_id ?? null;
       const listed = await listWith(deps, candidate);
       let verification: StoredApiKeyConnection["verification"] = "models_listed";
       let lastTest: StoredApiKeyConnection["last_test"] = null;
@@ -781,25 +814,32 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
       const models = listed === "permission" ? null : openAiQualifiedModelIds().filter((id) => listed.has(id));
       const directory = deps.directory();
       await withAiAccessLock(directory, owner, async () => {
-        const file = await readAiAccessFile(directory, owner);
+        const file = await loadProfile(directory, owner);
         if ((file.connections.openai?.connection_id ?? null) !== startedFrom) throw new ApiKeyError("AI_KEY_CHANGED_DURING_SAVE");
+        // Never reuse an active or outstanding encryption key, even if a restored counter lags behind.
+        const version = Math.max(file.next_version, 1 + (file.connections.openai?.version ?? 0),
+          ...file.pending.map(item => item.version + 1), ...file.retired.map(item => item.version + 1));
+        if (!Number.isSafeInteger(version + 1)) throw new ApiKeyError("AI_KEY_UNEXPECTED");
         await recover(store, owner, file);
-        const version = file.next_version;
         const item = await itemOf(owner, version);
         // Recorded before the Keychain write: an interruption leaves an item the next operation deletes.
-        file.next_version += 1;
+        file.next_version = version + 1;
+        if (store.profileTag) file.protection = store.profileTag;
         file.pending.push({ provider: "openai", version });
         await deps.writeMetadata(directory, owner, file);
         try {
-          await store.write(item, candidate);
+          const id = randomUUID();
+          const sealed = await store.write(item, candidate, id);
+          if (store.profileTag && !sealed) throw new SecretStoreError("failed");
           const previous = file.connections.openai;
           const switched: AiAccessFile = {
             ...file,
-            connections: { openai: { provider: "openai", connection_id: randomUUID(), version, suffix: candidate.suffix, verification, models,
+            connections: { openai: { provider: "openai", connection_id: id, version, suffix: candidate.suffix, verification, models,
+              ...(sealed ? { sealed } : {}),
               saved_at: deps.now().toISOString(),
               last_test: lastTest, last_used_at: null } },
             pending: file.pending.filter((ref) => ref.version !== version),
-            retired: previous ? [...file.retired, { provider: "openai", version: previous.version }] : file.retired,
+            retired: previous && (!store.profileTag || previous.sealed) ? [...file.retired, { provider: "openai", version: previous.version }] : file.retired,
           };
           // The switch: one atomic rename. Before it, the key in service is the previous one.
           await deps.writeMetadata(directory, owner, switched);
@@ -820,7 +860,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
       if (listed === "permission") throw new ApiKeyError("AI_KEY_MODELS_PERMISSION");
       const directory = deps.directory();
       await withAiAccessLock(directory, owner, async () => {
-        const file = await readAiAccessFile(directory, owner);
+        const file = await loadProfile(directory, owner);
         const active = file.connections.openai;
         if (active?.connection_id !== connection.connection_id) throw new ApiKeyError("AI_KEY_PAGE_STALE");
         active.models = openAiQualifiedModelIds().filter((id) => listed.has(id));
@@ -833,11 +873,11 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
     /** « Tester le modèle »: one small billable call, no customer document. */
     test: (owner: AiAccessOwner, model: string): Promise<ApiKeyTestResult> => guarded(async () => {
       const { secret, connection } = await resolveKey(owner);
-      const { costNanoUsd } = await testCall(owner, secret, model);
+      const { costNanoUsd } = await testCall(owner, secret, model, connection);
       const at = deps.now().toISOString();
       const directory = deps.directory();
       await withAiAccessLock(directory, owner, async () => {
-        const file = await readAiAccessFile(directory, owner);
+        const file = await loadProfile(directory, owner);
         if (file.connections.openai?.version !== connection.version) return;
         file.connections.openai.last_test = { at, model };
         await deps.writeMetadata(directory, owner, file);
@@ -851,13 +891,14 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
       const directory = deps.directory();
       let deferred = false;
       await withAiAccessLock(directory, owner, async () => {
-        const file = await readAiAccessFile(directory, owner);
+        const file = await loadProfile(directory, owner);
         const active = file.connections.openai;
         // The removal is committed first: the key is no longer active, its item marked retired. Then the item is deleted.
-        if (active) file.retired.push({ provider: "openai", version: active.version });
+        const removable = active && (!store.profileTag || active.sealed);
+        if (removable) file.retired.push({ provider: "openai", version: active.version });
         delete file.connections.openai;
         await deps.writeMetadata(directory, owner, file);
-        if (!active) return;
+        if (!active || !removable) return;
         try {
           await store.remove(await itemOf(owner, active.version));
         } catch {
@@ -866,12 +907,13 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
           return;
         }
         file.retired = file.retired.filter((ref) => ref.version !== active.version);
+        if (!file.pending.length && !file.retired.length) delete file.protection;
         await deps.writeMetadata(directory, owner, file);
         await recover(store, owner, file).catch(() => undefined);
       });
       const after = await state(owner);
       return deferred && after.status === "empty" ? { ...after, notice: "Clé retirée de MergeOne : aucun nouvel appel ne l’utilisera. "
-        + "Son élément du Trousseau sera supprimé à la prochaine ouverture du Trousseau." } : after;
+        + "Sa clé de chiffrement sera supprimée à la prochaine ouverture du Trousseau." } : after;
     }),
 
     /**
@@ -913,10 +955,11 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
 
     /** Local credential availability for a recorded, explicitly authorized worker request. */
     hasConnection: async (owner: AiAccessOwner, connection: { id: string; version: number }) => {
-      if (!deps.secretStore()) return false;
-      const file = await readAiAccessFile(deps.directory(), owner).catch(() => null);
+      const store = deps.secretStore();
+      if (!store) return false;
+      const file = await loadProfile(deps.directory(), owner).catch(() => null);
       const current = file?.connections.openai;
-      return current?.connection_id === connection.id && current.version === connection.version;
+      return current?.connection_id === connection.id && current.version === connection.version && (!store.profileTag || !!current.sealed);
     },
 
     /** Sends a prepared call, once, with the key still in service at that version. */
@@ -944,7 +987,7 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
       }
       if (verified) {
         await unbilled(async () => {
-          const active = (await readAiAccessFile(deps.directory(), owner)).connections.openai;
+          const active = (await loadProfile(deps.directory(), owner)).connections.openai;
           if (active?.connection_id !== held.connectionId || active.version !== prepared.connectionVersion) {
             throw new ApiKeyError("AI_KEY_CHANGED");
           }

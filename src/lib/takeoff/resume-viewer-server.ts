@@ -25,7 +25,8 @@ export async function readTakeoffExecution(member: Pick<Member, "userId" | "tena
   if (!isLocalChatGptEnabled()) return { hostId: null, planStatus: null };
   let hostId: string | null;
   try {
-    assertLocalChatGptHost((await headers()).get("host"));
+    const requestHeaders = await headers();
+    assertLocalChatGptHost(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
     // Never created by a read: a Mac without its identifier has run no local analysis, so none of its jobs is here.
     hostId = await readChatGptHostId();
   } catch {

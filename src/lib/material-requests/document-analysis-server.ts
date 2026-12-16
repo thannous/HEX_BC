@@ -11,7 +11,7 @@ import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { LocalChatGptOverrideUnavailableError } from "@/lib/ai/chatgpt-local-inference";
 import { RETIRED_OPENAI_MODEL, type ChatGptAvailableModel, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { AI_REQUEST_PROFILE_UNREADABLE } from "@/lib/ai/request-settings";
-import { AI_REQUEST_KEY_MISSING, aiRequestApiKeyOptions, readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
+import { AI_REQUEST_KEY_MISSING, aiRequestApiKeyOptions, isAiProfileUnreadable, readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi, getStructuredAiAvailability } from "@/lib/ai/structured-ai";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { conflict, unprocessableEntity } from "@/lib/http/api-response";
@@ -65,11 +65,12 @@ export async function getMaterialRequestPhotoAnalysisAvailability(
   if (!isLocalChatGptEnabled()) return MATERIAL_REQUEST_ANALYSIS_DISABLED;
   try {
     const state = await openAiApiKeyAccess().state(context);
-    if ("notice" in state && state.notice) return { status: "unavailable", message: AI_REQUEST_PROFILE_UNREADABLE };
+    if (isAiProfileUnreadable(state)) return { status: "unavailable", message: AI_REQUEST_PROFILE_UNREADABLE };
     if (state.analysisPreferences?.billingSource === "personal_api_key") {
-      return aiRequestApiKeyOptions(state, REQUEST_POLICY.usage).ok
+      const option = aiRequestApiKeyOptions(state, REQUEST_POLICY.usage);
+      return option.ok
         ? { status: "available", message: "Clé API OpenAI sélectionnée pour les analyses photo." }
-        : { status: "unavailable", message: AI_REQUEST_KEY_MISSING };
+        : { status: "unavailable", message: option.noticeCode ? option.message : AI_REQUEST_KEY_MISSING };
     }
     const availability = await getStructuredAiAvailability(context, { allowUnselectedModel: true });
     return { status: availability.available ? "available" : "unavailable", message: availability.message };

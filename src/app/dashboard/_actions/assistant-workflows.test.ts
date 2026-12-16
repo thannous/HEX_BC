@@ -1,12 +1,13 @@
 import { expect, it, vi } from "vitest";
 
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3001" }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "example.test:8443", "x-forwarded-proto": "https" }) }));
 vi.mock("@/lib/assistant/model", async (original) => ({ ...await original<object>(), assertAssistantRequest: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => {
   const current = vi.fn();
   return { getAuthenticatedContext: current, getAuthenticatedTenantContext: current };
 });
 
+import { assertAssistantRequest } from "@/lib/assistant/model";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
 
@@ -27,6 +28,7 @@ it("prepares a WebMCP draft whose figures all stay to check: the server knows no
   const result = await prepareAssistantMaterialFromPage({ userId: USER, tenantId: TENANT }, AFFAIRE, {
     intention: "nouvelle_demande", lines: [{ productType: "Coude 12 DN 50", quantity: 12, unit: "u", dimension: "DN 50" }],
   });
+  expect(assertAssistantRequest).toHaveBeenCalledWith("example.test:8443", "https");
   expect(result).toEqual({ ok: true, data: { draft: {
     lines: [{
       productType: "Coude 12 DN 50", quantity: 12, unit: "u", dimension: "DN 50", check: { quantity: "not_found", dimension: "not_found" },

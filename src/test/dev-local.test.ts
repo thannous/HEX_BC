@@ -89,11 +89,12 @@ describe("features of a development server", () => {
       await writeFile(join(cwd, ".env.local"), `${production}\nMERGEONE_ATELIER_UI_SDK=`);
       const result = await start(["--port", "3001"]);
       expect(childFeatures(result.stdout)).toEqual({
-        TAKEOFF_MODULE_FORCE_ENABLED: "1", MERGEONE_ATELIER_UI_SDK: "1", MERGEONE_WEBMCP: "1",
+        TAKEOFF_MODULE_FORCE_ENABLED: "1", MERGEONE_ATELIER_UI_SDK: "1", MERGEONE_WEBMCP: "1", MERGEONE_ASSISTANT: "1",
       });
       const lines = result.stdout.split("\n").map((line) => line.trim().split(/\s{2,}/));
-      expect(lines).toContainEqual(["on", "WebMCP tools of the takeoff and quote pages", "MERGEONE_WEBMCP=1 (local default)"]);
-      expect(lines).toContainEqual(["off", "Costing assistant", "MERGEONE_ASSISTANT=1, with npm run dev:chatgpt"]);
+      expect(lines).toContainEqual(["sdk", "Atelier pilot mode", "MERGEONE_ATELIER_UI_SDK=1 (local default)"]);
+      expect(lines).toContainEqual(["on", "WebMCP tools for takeoff and quotes (except the Atelier SDK)", "MERGEONE_WEBMCP=1 (local default)"]);
+      expect(lines).toContainEqual(["on", "Costing assistant", "MERGEONE_ASSISTANT=1 (local default)"]);
       expect(lines).toContainEqual(["off", "AI suggestions (intake, preparation, cockpit)",
         "MERGEONE_OPENAI_DECISIONS=1 to turn on (billed OpenAI API, with OPENAI_DECISIONS_API_KEY)"]);
       expect(lines).toContainEqual(["on", "UI SDK tools of the quote editor", "MERGEONE_UI_AGENT=0 to turn off"]);
@@ -103,20 +104,23 @@ describe("features of a development server", () => {
   it("leaves a feature the shell or .env.local already sets, and the Atelier mode a developer chose", async () => {
     await withDevFixture(async (start, cwd) => {
       await writeFile(join(cwd, ".env.supabase.local"), local);
-      await writeFile(join(cwd, ".env.local"), `${production}\nTAKEOFF_MODULE_FORCE_ENABLED=0`);
+      await writeFile(join(cwd, ".env.local"), `${production}\nTAKEOFF_MODULE_FORCE_ENABLED=0\nMERGEONE_ASSISTANT=0`);
       const result = await start(["--port", "3001"], { env: { MERGEONE_WEBMCP: "0", MERGEONE_ATELIER_WEBMCP: "1" } });
       // Next reads .env.local itself: the launcher passes nothing for a variable set there.
       expect(childFeatures(result.stdout)).toEqual({ MERGEONE_WEBMCP: "0" });
       const lines = result.stdout.split("\n").map((line) => line.trim().split(/\s{2,}/));
+      expect(lines).toContainEqual(["off", "Costing assistant", "MERGEONE_ASSISTANT=0"]);
       expect(lines).toContainEqual(["off", "Takeoff module", "TAKEOFF_MODULE_FORCE_ENABLED=0"]);
-      expect(lines).toContainEqual(["off", "WebMCP tools of the takeoff and quote pages", "MERGEONE_WEBMCP=0"]);
+      expect(lines).toContainEqual(["native", "Atelier pilot mode", "MERGEONE_ATELIER_WEBMCP=1 (tools off, needs MERGEONE_WEBMCP=1)"]);
+      expect(lines).toContainEqual(["off", "WebMCP tools for takeoff and quotes (except the Atelier SDK)", "MERGEONE_WEBMCP=0"]);
     });
   });
 
-  it("adds the assistant where the launch links the local ChatGPT plan", async () => {
+  it("uses the same assistant defaults on dev and dev:chatgpt", async () => {
     await withDevFixture(async (start, cwd) => {
       await writeFile(join(cwd, ".env.supabase.local"), local);
       const result = await start(["--port", "3001"], { script: chatgpt });
+      expect(childFeatures(result.stdout)).toEqual(childFeatures((await start(["--port", "3018"])).stdout));
       expect(childFeatures(result.stdout)).toMatchObject({ MERGEONE_ASSISTANT: "1" });
       expect(result.stdout).toMatch(/on\s+Costing assistant\s+MERGEONE_ASSISTANT=1 \(local default\)/);
     });
@@ -200,6 +204,7 @@ describe("development Supabase target", () => {
         publicKey: "fixture-public-local",
         serviceKey: "",
         target: "local",
+        chatgpt: "1",
       });
     });
   });

@@ -5,6 +5,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
+import { localProfileRoot } from "@/lib/ai/local-profile-root";
 import { chatGptReasoningEffortSchema } from "@/lib/ai/chatgpt-model-preferences";
 
 export type ChatGptConnection = { profileId: string; authorizationId: string };
@@ -35,7 +36,9 @@ export type ChatGptProfile = z.infer<typeof profileSchema>;
 export type ChatGptStore = z.infer<typeof storeSchema>;
 
 // This directory is already ignored by Git. Credentials never enter Supabase.
-const root = () => path.join(process.cwd(), ".private", "chatgpt-local");
+const root = () => path.join(/* turbopackIgnore: true */ localProfileRoot(), "chatgpt-local");
+// Private JSON records are local runtime data, never a build-time glob.
+const hostPath = (directory: string, name: string) => path.join(/* turbopackIgnore: true */ directory, name);
 /** File name stem of an owner's private records, shared by the ChatGPT and API key stores. */
 export const ownerKey = (owner: ChatGptOwner) => createHash("sha256")
   .update(JSON.stringify([owner.userId, owner.tenantId])).digest("hex");
@@ -59,7 +62,7 @@ export async function localChatGptDirectory() {
 // The Mac's identifier never changes once written: read once per directory, then kept.
 const hostIds = new Map<string, Promise<string>>();
 export async function getChatGptHostId() {
-  const file = path.join(await localChatGptDirectory(), "host.json");
+  const file = hostPath(await localChatGptDirectory(), "host.json");
   let hostId = hostIds.get(file);
   if (!hostId) {
     hostId = (async () => {
@@ -81,7 +84,7 @@ export async function getChatGptHostId() {
  * private directory or `host.json`. Null on a Mac that has never run a local analysis (no Mac here for this read).
  */
 export async function readChatGptHostId(): Promise<string | null> {
-  const file = path.join(root(), "host.json");
+  const file = hostPath(root(), "host.json");
   const known = hostIds.get(file);
   if (known) return known;
   try {
@@ -95,7 +98,7 @@ export async function readChatGptHostId(): Promise<string | null> {
 /** A disconnected profile still has a store on the Mac that received the launch. */
 export async function hasLocalChatGptStore(owner: ChatGptOwner) {
   try {
-    return (await stat(path.join(root(), `${ownerKey(owner)}.json`))).isFile();
+    return (await stat(hostPath(root(), `${ownerKey(owner)}.json`))).isFile();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
@@ -104,7 +107,7 @@ export async function hasLocalChatGptStore(owner: ChatGptOwner) {
 
 export async function readChatGptStore(owner: ChatGptOwner): Promise<ChatGptStore> {
   try {
-    const content = await readFile(path.join(root(), `${ownerKey(owner)}.json`), "utf8");
+    const content = await readFile(hostPath(root(), `${ownerKey(owner)}.json`), "utf8");
     const store = storeSchema.parse(JSON.parse(content));
     // A connection made before authorizations existed gets one when the store loads, from what it was signed in with:
     // its identity token, or else its registration and account (a refresh keeps it, a new sign-in replaces it with its
@@ -123,13 +126,13 @@ export async function readChatGptStore(owner: ChatGptOwner): Promise<ChatGptStor
 }
 
 export async function saveChatGptStore(owner: ChatGptOwner, store: ChatGptStore) {
-  await writePrivateJson(path.join(await localChatGptDirectory(), `${ownerKey(owner)}.json`), storeSchema.parse(store));
+  await writePrivateJson(hostPath(await localChatGptDirectory(), `${ownerKey(owner)}.json`), storeSchema.parse(store));
 }
 
 // Serialize rotating refresh tokens and account changes across Next.js processes.
 // A lock is never stolen: a crashed process requires explicit local recovery.
 export async function withChatGptLock<T>(owner: ChatGptOwner, effect: () => Promise<T>): Promise<T> {
-  const lock = path.join(await localChatGptDirectory(), `${ownerKey(owner)}.lock`);
+  const lock = hostPath(await localChatGptDirectory(), `${ownerKey(owner)}.lock`);
   const deadline = Date.now() + 20_000;
   for (;;) {
     try {

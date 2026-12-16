@@ -64,7 +64,7 @@ export async function isTakeoffLaunchActive(service: Service = createServiceRole
  * gesture. A replay, or the identical submission of a confirmation whose answer was lost, returns the request as it is.
  */
 export async function confirmAffaireBriefWithTakeoff(input: {
-  context: Context; projectId: string; expectedUpdatedAt: string; plans: BriefPlanSelection; notice: string | null; host: string | null;
+  context: Context; projectId: string; expectedUpdatedAt: string; plans: BriefPlanSelection; notice: string | null; host: string | null; protocol?: string | null;
   paymentChoice?: TakeoffPaymentChoice;
   framing?: { choice: BriefTakeoffChoice; preparationRevision: number | null };
 }) {
@@ -74,7 +74,7 @@ export async function confirmAffaireBriefWithTakeoff(input: {
   const payment = input.plans.length && input.paymentChoice ? resolveTakeoffPayment(payer, input.paymentChoice, service) : null;
   const [subscription, session] = await Promise.all([
     input.plans.length ? payment?.then(({ selection }) => ({ issue: null, selection }))
-      ?? readPayerSubscription(service, context, input.projectId, input.host) : null,
+      ?? readPayerSubscription(service, context, input.projectId, input.host, input.protocol) : null,
     // The member's verified session claims: the database evaluates the released brief policy under them (none refuses).
     context.supabase.auth.getClaims().then(({ data, error }) => (error ? null : data?.claims ?? null), () => null),
   ]);
@@ -162,7 +162,7 @@ export async function confirmAffaireBriefWithTakeoff(input: {
  * when either moved, it is refused. A blocked mandate is never lifted by a later connection alone.
  */
 export async function assumeTakeoffLaunchRequest(input: {
-  context: Context; projectId: string; requestId: string; seenRevision: number; action: "take_on" | "resume"; host: string | null;
+  context: Context; projectId: string; requestId: string; seenRevision: number; action: "take_on" | "resume"; host: string | null; protocol?: string | null;
   paymentChoice?: TakeoffPaymentChoice;
 }) {
   const { context, projectId } = input;
@@ -178,7 +178,7 @@ export async function assumeTakeoffLaunchRequest(input: {
   }
   const payment = input.paymentChoice ? await resolveTakeoffPayment({ ...context, projectId }, input.paymentChoice, service) : null;
   const subscription = payment ? { issue: null, selection: payment.selection }
-    : await readLocalChatGptSubscription({ userId: context.userId, tenantId: context.tenantId }, input.host);
+    : await readLocalChatGptSubscription({ userId: context.userId, tenantId: context.tenantId }, input.host, undefined, input.protocol);
   if (subscription.issue) {
     throw new TakeoffError({ status: 422, code: TakeoffErrorCode.AI_PROVIDER, retryable: false,
       message: describeTakeoffLaunchReason(subscription.issue) });

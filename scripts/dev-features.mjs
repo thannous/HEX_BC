@@ -21,17 +21,17 @@ export const devFeatures = [
     unset: "tenant",
   },
   {
-    variable: "MERGEONE_ATELIER_UI_SDK", name: "Atelier driven by the browser's agent", local: "1", value: "1",
+    variable: "MERGEONE_ATELIER_UI_SDK", name: "Atelier pilot mode", local: "1", value: "1",
     enabled: one, unless: "MERGEONE_ATELIER_WEBMCP",
   },
   { variable: "NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", name: "Proposed pipe traces with PDF evidence", local: "1", value: "1", enabled: one },
-  { variable: "MERGEONE_WEBMCP", name: "WebMCP tools of the takeoff and quote pages", local: "1", value: "1", enabled: one },
+  { variable: "MERGEONE_WEBMCP", name: "WebMCP tools for takeoff and quotes (except the Atelier SDK)", local: "1", value: "1", enabled: one },
   {
     variable: "MERGEONE_UI_AGENT", name: "UI SDK tools of the quote editor", value: "0",
     enabled: (value) => value !== "0",
   },
   {
-    variable: "MERGEONE_ASSISTANT", name: "Costing assistant", local: "1", value: "1", enabled: one, chatgpt: true,
+    variable: "MERGEONE_ASSISTANT", name: "Costing assistant", local: "1", value: "1", enabled: one,
   },
   {
     variable: "MERGEONE_OPENAI_DECISIONS", name: "AI suggestions (intake, preparation, cockpit)", value: "1",
@@ -46,8 +46,7 @@ export const devFeatures = [
     enabled: one, needs: "billed, with MERGEONE_OPENAI_DECISIONS=1",
   },
   {
-    // Runs on the job's own plan or key, never Decisions: reachable only beside the local ChatGPT plan.
-    variable: "MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", name: "AI classification of vector groups", value: "1", enabled: one, chatgpt: true,
+    variable: "MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", name: "AI classification of vector groups", value: "1", enabled: one,
     needs: "spends the job's ChatGPT plan or API key, with MERGEONE_TAKEOFF_VECTORS on",
   },
   {
@@ -76,34 +75,42 @@ export function readDevelopmentFiles(files = developmentFiles) {
 /**
  * The feature variables a launch adds to Next's environment, and the lines that tell the developer what this server
  * shows. `environment` is the shell's, `files` what the .env files define; both win over a local default.
- * `chatgptLocal` says whether this launch links the local ChatGPT plan, without which the assistant stays off.
  */
-export function devFeatureEnvironment({ chatgptLocal, environment, files }) {
+export function devFeatureEnvironment({ environment, files }) {
   // A TesterArmy run sets each variable its journeys rely on: nothing is added to it.
   if (environment.E2E_ARMY === "1") return { defaults: {}, lines: [] };
   // An empty value, as .env.example writes it, sets nothing.
   const set = (variable) => [environment[variable], files[variable]].find((value) => value !== undefined && value !== "");
-  const defaults = {};
+  const defaults = { MERGEONE_CHATGPT_LOCAL: set("MERGEONE_CHATGPT_LOCAL") ?? "1" };
   for (const feature of devFeatures) {
     if (feature.local === undefined || set(feature.variable) !== undefined) continue;
     if (feature.unless && set(feature.unless) !== undefined) continue;
-    if (feature.chatgpt && !chatgptLocal) continue;
     defaults[feature.variable] = feature.local;
   }
   const width = Math.max(...devFeatures.map((feature) => feature.name.length));
   const lines = devFeatures.map((feature) => {
     const { variable } = feature;
     const value = defaults[variable] ?? set(variable);
-    const reachable = !feature.chatgpt || chatgptLocal;
-    const on = reachable && feature.enabled(value);
+    const on = feature.enabled(value);
     let detail;
-    if (feature.chatgpt && !chatgptLocal) detail = `${variable}=${feature.value}, with npm run dev:chatgpt`;
-    else if (variable in defaults) detail = `${variable}=${value} (local default)`;
+    if (variable in defaults) detail = `${variable}=${value} (local default)`;
     else if (value !== undefined) detail = `${variable}=${value}`;
     else detail = `${variable}=${feature.value} to turn ${on ? "off" : "on"}${feature.needs ? ` (${feature.needs})` : ""}`;
-    const state = value === undefined && reachable && feature.unset ? feature.unset : on ? "on" : "off";
+    let state = value === undefined && feature.unset ? feature.unset : on ? "on" : "off";
+    if (variable === "MERGEONE_ATELIER_UI_SDK") {
+      // atelierPilotMode gives the SDK priority. Native registration also needs the general WebMCP switch.
+      if (on) state = "sdk";
+      else if (set("MERGEONE_ATELIER_WEBMCP") === "1") {
+        state = "native";
+        detail = "MERGEONE_ATELIER_WEBMCP=1";
+        if ((defaults.MERGEONE_WEBMCP ?? set("MERGEONE_WEBMCP")) !== "1") detail += " (tools off, needs MERGEONE_WEBMCP=1)";
+      }
+    }
     return `  ${state.padEnd(6)}  ${feature.name.padEnd(width)}  ${detail}`;
   });
+  if (defaults.MERGEONE_CHATGPT_LOCAL === "0") {
+    lines.push("  MERGEONE_CHATGPT_LOCAL=0 disables profile sharing between worktrees. Local ChatGPT remains available. MERGEONE_ASSISTANT controls the assistant.");
+  }
   return {
     defaults,
     lines: ["Features of this server (set NAME=value in .env.local or the shell to change one):", ...lines],

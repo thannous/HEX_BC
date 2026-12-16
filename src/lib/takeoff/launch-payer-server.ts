@@ -29,12 +29,13 @@ export function selectionParameters(subscription: LocalChatGptSubscription | { i
 }
 
 /** The member's subscription on this Mac when the one payer rule lets them pay on the affaire; never read otherwise. */
-export async function readPayerSubscription(service: Service, context: Context, projectId: string, host: string | null | undefined) {
+export async function readPayerSubscription(service: Service, context: Context, projectId: string, host: string | null | undefined,
+  protocol?: string | null) {
   const { data: mayPay, error } = await service.rpc("takeoff_payer_may_launch", {
     p_tenant_id: context.tenantId, p_project_id: projectId, p_user_id: context.userId });
   if (error) databaseError(error, "Impossible de vérifier qui peut payer le métré de cette affaire.");
   if (mayPay !== true) return { issue: "MANDATE_REQUIRED" as const, selection: null };
-  return readLocalChatGptSubscription({ userId: context.userId, tenantId: context.tenantId }, host);
+  return readLocalChatGptSubscription({ userId: context.userId, tenantId: context.tenantId }, host, undefined, protocol);
 }
 
 /** The refusal of a gesture on a request that moved since the member read it: its mandate, or the gesture it offers. */
@@ -96,12 +97,12 @@ export function payerNoticeDigest(service: Service, scope: { tenantId: string; p
 }
 
 export async function readAutomaticTakeoffPayerNotice(context: Context, project: { id: string }, host?: string | null,
-  paymentChoice?: TakeoffPaymentChoice) {
+  paymentChoice?: TakeoffPaymentChoice, protocol?: string | null) {
   const service = createServiceRoleClient();
   const scope = { ...context, projectId: project.id };
   const explicit = paymentChoice ? await resolveTakeoffPayment(scope, paymentChoice, service) : null;
   const subscription = explicit ? { issue: null, selection: explicit.selection }
-    : await readPayerSubscription(service, context, project.id, host);
+    : await readPayerSubscription(service, context, project.id, host, protocol);
   if (subscription.issue === "MANDATE_REQUIRED") return null;
   const { data, error } = await payerNoticeDigest(service, scope, subscription.selection);
   if (error) databaseError(error, "Impossible de vérifier qui paiera les appels du métré.");
@@ -118,10 +119,11 @@ export async function readAutomaticTakeoffPayerNotice(context: Context, project:
  * under the member's own session, then as readAutomaticTakeoffPayerNotice gives it. The dialog sends back the digest of
  * what it showed; a brief that reached the page after its render is read here, not taken from that render.
  */
-export async function readBriefConfirmationPayerNotice(context: Context, project: { id: string }, host?: string | null, paymentChoice?: TakeoffPaymentChoice) {
+export async function readBriefConfirmationPayerNotice(context: Context, project: { id: string }, host?: string | null,
+  paymentChoice?: TakeoffPaymentChoice, protocol?: string | null) {
   const { data, error } = await context.supabase.from("affaire_briefs").select("status")
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).maybeSingle();
   if (error) databaseError(error, "Impossible de lire le brief de l’affaire.");
   if ((data as { status?: string } | null)?.status !== "a_confirmer") return null;
-  return readAutomaticTakeoffPayerNotice(context, project, host, paymentChoice);
+  return readAutomaticTakeoffPayerNotice(context, project, host, paymentChoice, protocol);
 }

@@ -581,7 +581,7 @@ describe("generateOuvragesFromText", () => {
         directory: () => directory,
         installationId: async () => "urn:uuid:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         secretStore: () => ({
-          kind: "macos-keychain", placeLabel: "Trousseau de test",
+          kind: "e2e-memory", placeLabel: "Trousseau de test",
           async read() { return secret; },
           async write(_item, value) { secret = value; },
           async remove() { secret = null; },

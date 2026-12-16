@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from "react";
 import { ChevronLeft, ChevronRight, Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, SquareDashed, X } from "lucide-react";
 
 import { uiString } from "@/components/i18n/ui-copy";
+import { PlanAnnotationButton } from "@/components/takeoff/plan-annotation-button";
 import { Button } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
 import {
@@ -252,6 +253,7 @@ export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, 
     <WorkspaceToolButton label={`${zoom} · Rétablir le zoom à 100 %`} icon={<span className={styles.zoomValue}>{zoom}</span>} onClick={resetZoom} />
     <WorkspaceToolButton label="Zoom avant" icon={<Plus aria-hidden />} onClick={() => zoomBy(1.25)} />
     <WorkspaceToolButton label="Ajuster" icon={<Maximize2 aria-hidden />} onClick={fit} />
+    <PlanAnnotationButton tool={WorkspaceToolButton} />
     {extra}
     {rendering ? <LoaderCircle aria-label="Rendu du plan" className={`${styles.rendering} animate-spin`} /> : null}
   </WorkspaceToolbar>;

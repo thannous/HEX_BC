@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, Shapes } from "lucid
 import { createShownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import { shownPageLabelsReader, type ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import { focusOffset, planFrame } from "@/lib/takeoff/plan-framing";
+import { PlanAnnotationButton } from "@/components/takeoff/plan-annotation-button";
 import { usePlanMarkView } from "@/components/takeoff/plan-mark-view";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
 import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
@@ -1015,6 +1016,7 @@ export function ItemDetailPlanPane({ tools, layer, frameClassName, requestedMiss
             <Plus className="size-4" />
           </Button>
           <Button size="xs" variant="ghost" onClick={plan.fit}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
+          <PlanAnnotationButton owner={plan.owner} />
           {plan.symbolTool.available ? <Button size="xs" variant={plan.symbolTool.engaged ? "primary" : "ghost"}
             className="pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-pressed={plan.symbolTool.engaged}
             aria-keyshortcuts={SYMBOL_TOOL_KEY} onClick={plan.symbolTool.toggle}>

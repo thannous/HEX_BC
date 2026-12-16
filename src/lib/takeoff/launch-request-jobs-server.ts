@@ -47,8 +47,8 @@ export async function planUnitJobs(service: Service, input: {
  * job is recorded either way (the activity shows it). A request of plans hands its units to the Mac's dispatcher, which
  * reads them one at a time in their recorded order.
  */
-export async function dispatchLaunchRequestJobs(input: { jobIds: string[]; host?: string | null }) {
-  if (input.host !== undefined) assertLocalChatGptHost(input.host);
+export async function dispatchLaunchRequestJobs(input: { jobIds: string[]; host?: string | null; protocol?: string | null }) {
+  if (input.host !== undefined) assertLocalChatGptHost(input.host, input.protocol);
   const correlationId = randomUUID();
   const run = () => runLocalTakeoffAttempts({ jobId: input.jobIds[0], correlationId, trigger: "create" });
   // Each receipt updates the job row. The dispatcher skips locked rows, so finish these writes before waking it.

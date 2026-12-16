@@ -92,6 +92,8 @@ it.each([
   ["AI_KEY_RATE_LIMITED", "groups"],
   ["AI_KEY_REFUSED", "job"],
   ["AI_KEY_CHANGED", "job"],
+  ["AI_KEY_PROFILE_MISMATCH", "job"],
+  ["AI_KEY_PROFILE_REQUIRED", "job"],
   ["AI_KEY_MODEL_FORBIDDEN", "job"],
   ["AI_KEY_SPEND_LIMIT", "job"],
 ] as const)("settles %s at zero and stops the appropriate scope", async (code, scope) => {

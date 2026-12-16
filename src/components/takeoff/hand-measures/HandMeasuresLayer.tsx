@@ -1,16 +1,18 @@
 "use client";
 
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+  type PointerEvent as ReactPointerEvent } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { PlanTracesLayer, type PlanTraceDraft } from "@/components/plan-traces/PlanTracesLayer";
 import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
 import { onPlanPage, planSheetPoint, type ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
+import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
+import { usePlanTargetPress } from "@/components/takeoff/usePlanTargetPress";
 import { Button } from "@/components/ui/button";
 import { nudgeCountPoint, visibleCountRegion } from "@/lib/takeoff/count-marks-view";
-import { isCoarsePointer, PLAN_HIT_WIDTH, PLAN_POINTER_SLOP, planPointer, type PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
+import { isCoarsePointer, PLAN_HIT_WIDTH, PLAN_POINTER_SLOP, type PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import { areaInSquarePoints, halfwayAlong, surfaceCentre } from "@/lib/takeoff/plan-traces/geometry";
@@ -59,6 +61,8 @@ function CaughtMarker({ kind, x, y }: { kind: DrawnSnapKind; x: number; y: numbe
 export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   // Whatever the poste's unit: « Tracer puis choisir » draws here too (its tracés are empty where the unit is not served).
   const hand = useHandMeasuresScope();
+  const shapes = usePlanShapes();
+  const erasing = Boolean(shapes?.erasing);
   const tip = useHandTip();
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
@@ -260,7 +264,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const caught = tip.caught;
   return (
     <div ref={setRootElement} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="mesures-main-calque"
-      data-tool={tool ?? "aucun"}>
+      data-tool={erasing ? "gomme" : tool ?? "aucun"}>
       <PlanTracesLayer sheet={{ width, height }} page={frame.size} traces={traces} draft={draft}
         selected={selectedIds} label="Tracés du poste sur le plan" />
       <svg className="absolute inset-0 overflow-visible" width={width} height={height} aria-hidden="true">
@@ -314,7 +318,8 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         ) : null}
       </svg>
       {!tool ? <TraceTargets traces={hand.traces} size={frame.size} hitWidth={hitWidth}
-        selectedId={hand.selectedId} select={hand.select} /> : null}
+        selectedId={hand.selectedId} select={hand.select} erasing={erasing} pinchedSince={frame.pinchedSince}
+        askRemove={hand.canEdit && !hand.settling && !shapes?.eraserUnavailable ? hand.askRemove : undefined} /> : null}
       {selected && selectedAt ? (
         <div role="group" aria-label={uiFill(uiText("Tracé {number} sélectionné"), { number: hand.traces.indexOf(selected) + 1 })}
           data-testid="mesures-main-trace-choisi"
@@ -349,42 +354,48 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
 }
 
 /** Hit areas share the page's viewBox. Panning and zooming change neither the points nor the screen tolerance. */
-const TraceTargets = memo(function TraceTargets({ traces, size, hitWidth, selectedId, select }:
-  Pick<HandMeasuresContextValue, "traces" | "selectedId" | "select"> & { size: ItemDetailPageFrame["size"]; hitWidth: number }) {
+const TraceTargets = memo(function TraceTargets({ traces, size, hitWidth, selectedId, select, erasing, askRemove, pinchedSince }:
+  Pick<HandMeasuresContextValue, "traces" | "selectedId" | "select"> & {
+    size: ItemDetailPageFrame["size"]; hitWidth: number; erasing: boolean;
+    askRemove?: (id: string) => void; pinchedSince?: ItemDetailPageFrame["pinchedSince"];
+  }) {
   const { text: uiText } = useUiLanguage();
-  /** Where a tracé was pressed, to tell the tap that selects it from a press that moved the plan. */
-  const targetDown = useRef<{ x: number; y: number; slop: number } | null>(null);
+  const { press, over } = usePlanTargetPress(erasing, pinchedSince);
 
   // The targets of a tap, in the order drawn (PlanTracesLayer): surfaces under lines, a larger surface under a smaller
   // one, so a run drawn along a room's wall and a room traced inside another stay reachable.
   const area = (trace: (typeof traces)[number]) => (trace.shape.kind === "surface" ? areaInSquarePoints(trace.shape.points, size) : -1);
   const targets = traces.filter((trace) => trace.shape.kind === "length" || trace.shape.kind === "surface")
     .map((trace, order) => ({ trace, order, area: area(trace) })).sort((left, right) => right.area - left.area || left.order - right.order);
-  /** A tap on a tracé's target selects it and goes no further; a press that slid is the plan's (it was moved). */
-  const press = (id: string) => ({
-    onPointerDown: (event: ReactPointerEvent) => {
-      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[planPointer(event.pointerType)] };
-    },
-    onClick: (event: ReactMouseEvent) => {
-      const down = targetDown.current;
-      targetDown.current = null;
-      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) >= down.slop) return;
-      event.stopPropagation();
-      select(id === selectedId ? null : id);
-    },
+  const locked = erasing && !askRemove;
+  const target = (trace: (typeof traces)[number]) => press(trace, () => {
+    if (erasing) askRemove?.(trace.id);
+    else select(trace.id === selectedId ? null : trace.id);
+  }, !locked);
+  /** Only the wide stroke takes a tap. Each trace also has one keyboard target, regardless of its label. */
+  const edge = (trace: (typeof traces)[number], order: number) => ({
+    "data-testid": "mesures-main-cible", "data-trace": trace.id, className: locked ? "cursor-not-allowed" : "cursor-pointer", fill: "none",
+    stroke: over === trace.id ? "var(--color-danger)" : "transparent", strokeOpacity: 0.45, strokeWidth: hitWidth,
+    vectorEffect: "non-scaling-stroke" as const, strokeLinejoin: "round" as const, pointerEvents: "stroke" as const, ...target(trace),
+    ...(erasing && askRemove ? {
+      role: "button", tabIndex: 0, "aria-label": uiFill(uiText("Retirer le tracé {number}"), { number: order + 1 }),
+      onKeyDown: (event: ReactKeyboardEvent) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) askRemove(trace.id);
+      },
+    } : {}),
   });
-  /** A line as wide as a tap's tolerance, a finger's on a touch screen: only its stroke takes the pointer, never an inside. */
-  const edge = (id: string) => ({ "data-testid": "mesures-main-cible", "data-trace": id, className: "cursor-pointer", fill: "none",
-    stroke: "transparent", strokeWidth: hitWidth, vectorEffect: "non-scaling-stroke" as const, strokeLinejoin: "round" as const, pointerEvents: "stroke" as const, ...press(id) });
 
   return (
     <>
-      <svg className="absolute inset-0 overflow-visible" width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true">
+      <svg className="absolute inset-0 overflow-visible" width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden={!erasing || locked}>
         {/* The poste's tracés take a tap where no tool is on: a wide invisible line along a length, along a surface's edge. */}
-        {targets.map(({ trace }) => (trace.shape.kind === "surface" ? (
-          <polygon key={trace.id} {...edge(trace.id)} points={svgPointsOf(trace.shape.points, size.width, size.height)} />
+        {targets.map(({ trace, order }) => (trace.shape.kind === "surface" ? (
+          <polygon key={trace.id} {...edge(trace, order)} points={svgPointsOf(trace.shape.points, size.width, size.height)} />
         ) : trace.shape.kind === "length" ? (
-          <polyline key={trace.id} {...edge(trace.id)} points={svgPointsOf(trace.shape.points, size.width, size.height)} strokeLinecap="round" />
+          <polyline key={trace.id} {...edge(trace, order)} points={svgPointsOf(trace.shape.points, size.width, size.height)} strokeLinecap="round" />
         ) : null))}
       </svg>
       {/* A surface is chosen by the label of its value too, at its centre of area: the same words in the same type as the
@@ -395,9 +406,9 @@ const TraceTargets = memo(function TraceTargets({ traces, size, hitWidth, select
         const centre = surfaceCentre(shape.points);
         const note = "refused" in value ? null : planTraceChipScaleNote(value.scale);
         return (
-          <span key={trace.id} aria-hidden="true" data-testid="mesures-main-etiquette" data-trace={trace.id} {...press(trace.id)}
+          <span key={trace.id} aria-hidden="true" data-testid="mesures-main-etiquette" data-trace={trace.id} {...target(trace)}
             className={cn("pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer select-none whitespace-nowrap border",
-              "border-transparent px-1 text-transparent pointer-coarse:p-4")}
+              "border-transparent px-1 text-transparent pointer-coarse:p-4", locked && "cursor-not-allowed", over === trace.id && "ring-2 ring-danger")}
             style={{ left: `${centre.x * 100}%`, top: `${centre.y * 100}%`, fontFamily: "var(--font-mono-family)", fontSize: "var(--font-size-2xs)",
               lineHeight: "var(--line-height-normal)", fontVariantNumeric: "tabular-nums" }}>
             {"refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value)}{note ? ` · ${note}` : ""}

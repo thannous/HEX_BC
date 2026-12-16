@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SVGAttributes } from "react";
+  type PointerEvent as ReactPointerEvent, type SVGAttributes } from "react";
 
+import { acceptPlanContact } from "@/components/plan-traces/usePlanPointers";
 import { useHandStrokes } from "@/components/takeoff/hand-measures/HandStrokeMenu";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { usePlanTargetPress } from "@/components/takeoff/usePlanTargetPress";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { nudgeCountPoint, visibleCountRegion } from "@/lib/takeoff/count-marks-view";
-import { isCoarsePointer, PLAN_HIT_WIDTH, PLAN_POINTER_SLOP, planPointer, sheetPointIn } from "@/lib/takeoff/plan-pointer-arbitration";
+import { isCoarsePointer, PLAN_HIT_WIDTH, sheetPointIn } from "@/lib/takeoff/plan-pointer-arbitration";
 import { PLAN_SHAPE_LIMITS, type PlanShapeBox, type PlanShapeKind, type PlanShapeView } from "@/lib/takeoff/plan-shapes/contracts";
 import { planShapeBoxAround, planShapeBoxFromDrag, planShapeOutline, type PlanShapePoint } from "@/lib/takeoff/plan-shapes/geometry";
 import { planTraceDash, type PlanTraceStroke } from "@/lib/takeoff/plan-traces/hand-stroke-style";
@@ -79,6 +81,13 @@ function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string |
   const [draft, setDraft] = useState(shape.label ?? "");
   const input = useRef<HTMLInputElement>(null);
   const naming = Boolean(shapes?.naming);
+  const changed = (draft.trim() || null) !== shape.label;
+  const setLabelChanged = shapes?.setLabelChanged;
+  useLayoutEffect(() => {
+    if (!changed || !setLabelChanged) return;
+    setLabelChanged(true);
+    return () => setLabelChanged(false);
+  }, [changed, setLabelChanged]);
   useEffect(() => {
     if (naming) input.current?.focus({ preventScroll: true });
   }, [naming]);
@@ -86,7 +95,6 @@ function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string |
   const frozen = shapes.frozen(shape);
   const editable = shapes.canEdit && !frozen;
   const counting = shapes.countState(shape);
-  const changed = (draft.trim() || null) !== shape.label;
   const save = () => {
     if (!changed || shapes.busy) return;
     void shapes.rename(shape.id, draft);
@@ -154,8 +162,8 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const helpId = useId();
   const surface = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; x: number; y: number; point: PlanShapePoint; at: number } | null>(null);
-  const penSeen = useRef(false);
-  const targetDown = useRef<{ x: number; y: number; slop: number } | null>(null);
+  const erasing = Boolean(shapes?.erasing);
+  const { press, over } = usePlanTargetPress(erasing, frame.pinchedSince);
   const [preview, setPreview] = useState<{ from: PlanShapePoint; to: PlanShapePoint } | null>(null);
   const [pointer, setPointer] = useState<PlanShapePoint | null>(null);
   const setFrame = shapes?.setFrame;
@@ -174,7 +182,7 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const tool = Boolean(shapes?.tool);
   const selectedId = shapes?.selectedId ?? null;
   // The plan stays where it is when the tool turns on or a card appears: a folding panel no longer re-fits it under the hand.
-  const cardShown = tool || Boolean(shapes?.notice) || selectedId !== null;
+  const cardShown = tool || erasing || Boolean(shapes?.notice) || selectedId !== null;
   const hold = frame.hold;
   useEffect(() => {
     if (cardShown) hold?.();
@@ -203,7 +211,6 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const poseAt = (point: PlanShapePoint) => shapes.pose(planShapeBoxAround(point, frame.size));
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === "pen") penSeen.current = true;
     // A second finger: the shape being drawn was a pinch's start, not a shape.
     if (!event.isPrimary) {
       drag.current = null;
@@ -211,7 +218,7 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
       return;
     }
     // Once a pen is in use a finger only moves the plan; a button other than the main one is the plan's too.
-    if (event.button !== 0 || (event.pointerType === "touch" && penSeen.current)) return;
+    if (event.button !== 0 || !acceptPlanContact(event.pointerType)) return;
     event.stopPropagation();
     const point = pointAt(event);
     drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, point, at: event.timeStamp };
@@ -270,29 +277,21 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
     frame.centre(next);
   };
 
-  // The shapes take a tap only where no tool has the plan: a wide invisible line along their outline, their label.
-  const targetsOn = !tool && !shapes.planTaken;
+  // The eraser reuses the visible outlines and labels, never an entire bounding box.
+  const targetsOn = erasing || (!tool && !shapes.planTaken);
   const hitWidth = isCoarsePointer() ? PLAN_HIT_WIDTH.coarse : PLAN_HIT_WIDTH.fine;
-  /** A tap on a shape selects it and goes no further; a press that slid is the plan's (it was moved). */
-  const press = (id: string) => ({
-    onPointerDown: (event: ReactPointerEvent) => {
-      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[planPointer(event.pointerType)] };
-    },
-    onClick: (event: ReactMouseEvent) => {
-      const down = targetDown.current;
-      targetDown.current = null;
-      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) >= down.slop) return;
-      event.stopPropagation();
-      shapes.select(id === shapes.selectedId ? null : id);
-    },
-  });
+  const editable = (shape: PlanShapeView) => shapes.canEdit && !shapes.eraserUnavailable && !shapes.frozen(shape);
+  const target = (shape: PlanShapeView) => press(shape, () => {
+    if (erasing) shapes.remove(shape.id);
+    else shapes.select(shape.id === shapes.selectedId ? null : shape.id);
+  }, !erasing || editable(shape));
 
   const selected = selectedId ? shapes.shapes.find((shape) => shape.id === selectedId) ?? null : null;
   const previewBox = preview ? planShapeBoxFromDrag(preview.from, preview.to, shapes.kind, frame.size, 0) : null;
   const kindName = PLAN_SHAPE_KIND_NAMES[shapes.kind];
 
   return (
-    <div className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="formes-calque" data-tool={tool ? "forme" : "aucun"}>
+    <div className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="formes-calque" data-tool={erasing ? "gomme" : tool ? "forme" : "aucun"}>
       <svg className="absolute inset-0 overflow-visible" width={width} height={height} role="img"
         aria-label={shapes.shapes.length ? `Formes du plan : ${shapes.shapes.map((shape) => describePlanShape(shape, posteOf(shape))).join(" ; ")}`
           : "Aucune forme sur cette page"}>
@@ -305,14 +304,17 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
         ) : null}
         {targetsOn ? shapes.shapes.map((shape) => (
           <Outline key={shape.id} kind={shape.kind} box={shape.box} width={width} height={height} data-testid="formes-cible" data-shape={shape.id}
-            className="cursor-pointer" fill="none" stroke="transparent" strokeWidth={hitWidth} strokeLinejoin="round" pointerEvents="stroke"
-            aria-hidden="true" {...press(shape.id)} />
+            className={erasing && !editable(shape) ? "cursor-not-allowed" : "cursor-pointer"} fill="none"
+            stroke={over === shape.id ? "var(--color-danger)" : "transparent"} strokeOpacity={0.45}
+            strokeWidth={hitWidth} strokeLinejoin="round" pointerEvents="stroke" aria-hidden="true" {...target(shape)} />
         )) : null}
       </svg>
       {/* Each shape's label above it, at its top's middle: a button that selects the shape where no tool has the plan, so
           the keyboard reaches every shape too (a shape without a label shows its button only when it has the focus). */}
       {shapes.shapes.map((shape) => {
         const at = { left: ((shape.box[0] + shape.box[2]) / 2) * width, top: shape.box[1] * height };
+        const locked = erasing && !editable(shape);
+        const description = describePlanShape(shape, posteOf(shape));
         const chip = "absolute -translate-x-1/2 -translate-y-full -mt-1 max-w-48 truncate whitespace-nowrap rounded-control border px-1 text-xs";
         if (!targetsOn) {
           return shape.label ? (
@@ -322,11 +324,15 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
         return (
           // eslint-disable-next-line mergeone/no-raw-primitive -- a label laid on the plan's sheet at its shape, sized to its words: no house button sits there.
           <button key={shape.id} type="button" data-testid="formes-etiquette" data-shape={shape.id}
-            aria-label={describePlanShape(shape, posteOf(shape))} aria-pressed={shape.id === selectedId}
-            className={cn(chip, "pointer-events-auto cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2",
-              shape.label ? "border-border bg-surface/90" : "size-5 border-transparent p-0 opacity-0 focus-visible:opacity-100 focus-visible:bg-surface")}
-            style={at} {...press(shape.id)}>
-            {shape.label ?? ""}
+            aria-label={erasing ? `Retirer la forme · ${description}` : description} aria-pressed={erasing ? undefined : shape.id === selectedId}
+            aria-disabled={locked || undefined}
+            className={cn(chip, "pointer-events-auto outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2",
+              locked ? "cursor-not-allowed" : "cursor-pointer", over === shape.id && "ring-2 ring-danger",
+              shape.label ? "border-border bg-surface/90" : erasing
+                ? "pointer-events-none bg-surface opacity-0 focus-visible:opacity-100"
+                : "size-5 border-transparent p-0 opacity-0 focus-visible:opacity-100 focus-visible:bg-surface")}
+            style={at} {...target(shape)}>
+            {shape.label ?? (erasing ? PLAN_SHAPE_KIND_NAMES[shape.kind] : "")}
           </button>
         );
       })}

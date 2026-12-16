@@ -61,7 +61,7 @@ let directory: string;
 vi.mock("@/lib/ai/access/openai-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/ai/access/openai-api")>();
   const store: SecretStore = {
-    kind: "macos-keychain", placeLabel: "Sur ce Mac",
+    kind: "e2e-memory", placeLabel: "Sur ce Mac",
     read: async (item: SecretItem) => { keychain.reads += 1; return (keychain.items.get(`${item.service}|${item.account}`) as ApiKeySecret | undefined) ?? null; },
     write: async (item: SecretItem, secret: ApiKeySecret) => { keychain.items.set(`${item.service}|${item.account}`, secret); },
     remove: async (item: SecretItem) => { keychain.items.delete(`${item.service}|${item.account}`); },

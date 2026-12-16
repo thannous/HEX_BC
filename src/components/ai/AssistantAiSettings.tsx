@@ -88,6 +88,16 @@ export function assistantTurnSettings(choice: AiRequestSettingsValue | undefined
   return null;
 }
 
+export function needsKeyRepair(code?: string) {
+  return code === "AI_KEY_PROFILE_MISMATCH" || code === "AI_KEY_PROFILE_REQUIRED" || code === "AI_KEY_MISSING" || code === "AI_KEY_REFUSED";
+}
+
+/** Let the member correct their key without closing the plan or losing the question in this tab. */
+export function AssistantKeyLink() {
+  return <> <Link href="/dashboard/profile#section-cle-api" target="_blank" rel="noopener noreferrer"
+    className="font-medium underline underline-offset-2">Ouvrir Accès IA<span className="sr-only"> dans un nouvel onglet</span></Link></>;
+}
+
 const NO_CHOICE: AiRequestSettingsValue = { source: null, preferences: null };
 
 /** A source imposed by a workflow stays authoritative. A rejected optional choice requires explicit correction. */
@@ -155,6 +165,9 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
             locked={locked} keyCeiling={{ nanoUsd: keyCeiling ?? aiCeiling("assistantMessage", sources.personal_api_key), multiplier: keyMultiplier }} />
         ) : <p role="status" className="text-sm text-muted-foreground">{shared.error ?? "Chargement des sources IA…"}</p>}
         {invalid ? <p role="status" className="text-xs text-muted-foreground">Le réglage choisi est indisponible. Choisissez une source ou un modèle disponible.</p> : null}
+        {docked && sources?.chatgpt_plan?.available && !sources.personal_api_key?.available ? (
+          <p className="text-xs text-muted-foreground">Pour la voix, configurez votre clé API OpenAI dans Accès IA.</p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Link href="/dashboard/profile#section-cle-api" className="py-2 text-sm font-medium text-primary underline underline-offset-2">Accès IA dans Mon profil</Link>
           {!scopeChoices || onRefresh ? (

@@ -731,6 +731,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
   }));
   let stops = 0;
+  let verifyProfileKey = true;
   const sources: string[] = [];
   await browser.route(endpoint, async (route) => {
     if (route.request.method === "DELETE") {
@@ -743,6 +744,11 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     expect(request.page).toBe("home");
     expect(request.scope).toEqual({ context: { kind: "home" } });
     expect(request.aiSettings?.connectionId).toMatch(/^[a-f0-9-]{36}$/i);
+    if (verifyProfileKey) {
+      expect(request.aiSettings?.source).toBe("personal_api_key");
+      await route.fallback();
+      return;
+    }
     sources.push(request.aiSettings?.source);
     await route.fulfill({ status: 201, json: { ok: true, data: {
       id: "68608032-1822-4d7d-b561-c5f01bec7ae1", source: "personal_api_key", sdp: "v=0 fake answer",
@@ -774,6 +780,17 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await screen.getByTestId("assistant-toggle").click();
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(start).toBeEnabled(DEV_SERVER_WORK);
+    // First click reaches the application server. The provider fixture compares the bearer with the registered
+    // fictional key's digest and rejects the session before a sideband connection. Then use the simulated peer.
+    const verifiedStarts = async () => (await readFile(transportLog, "utf8")).split("\n").filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((entry) => entry.provider === "api-key-fixture" && entry.operation === "voice" && entry.keyMatched === true && entry.status === 401).length;
+    const before = await verifiedStarts();
+    await start.click();
+    await expect(assistant.getByRole("alert")).toContainText("OpenAI a refusé cette clé.", DEV_SERVER_WORK);
+    expect(await verifiedStarts()).toBe(before + 1);
+    await expect(start).toBeEnabled(DEV_SERVER_WORK);
+    verifyProfileKey = false;
     await start.click();
     await expect(assistant.getByRole("region", "Transcription de la réponse vocale", { exact: true }))
       .toHaveText("L’écart est de 2 140 euros HT.");

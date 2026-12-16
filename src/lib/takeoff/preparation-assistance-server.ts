@@ -76,7 +76,8 @@ function keyRefusal(reason: string, message: string) {
  */
 async function resolveWriting(owner: ChatGptOwner, request?: { offerId?: string }): Promise<{ writing: Writing; route: WritingRoute | null }> {
   if (!isLocalChatGptEnabled()) return unavailable(NO_AI_HERE);
-  assertLocalChatGptHost((await headers()).get("host"));
+  const requestHeaders = await headers();
+  assertLocalChatGptHost(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
   const source = await readAiRequestDefaultSource(owner);
   if (!source) return unavailable(AI_REQUEST_PROFILE_UNREADABLE);
   if (source === "personal_api_key") {

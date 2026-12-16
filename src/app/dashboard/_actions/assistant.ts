@@ -27,7 +27,8 @@ const id = z.string().uuid();
 /** A refusal worded for the member is passed on; anything else gets one fixed sentence. */
 async function result<T>(read: () => Promise<T>): Promise<Result<T>> {
   try {
-    assertAssistantRequest((await headers()).get("host"));
+    const requestHeaders = await headers();
+    assertAssistantRequest(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
     return { ok: true, data: await read() };
   } catch (error) {
     if (!(error instanceof ApiError) && !(error instanceof z.ZodError)) {

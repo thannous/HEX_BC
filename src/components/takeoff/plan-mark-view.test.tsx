@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { WorkspaceToolbar } from "@/components/workspace";
 import type { PlanShapeEditResult, PlanShapesView } from "@/lib/takeoff/plan-shapes/contracts";
 
 import { frame, ITEM, PLAN, PROJECT, setUpHandMeasuresTests, VIEWER } from "./hand-measures/HandMeasures.test-utils";
 import { usePlanMarkView, type PlanMark } from "./plan-mark-view";
+import { PlanShapesToolButton } from "./plan-shapes/PlanShapesTools";
 import { PlanShapesLayer } from "./plan-shapes/PlanShapesLayer";
 import { PLAN_SHAPE_SENTENCES, PlanShapesScope } from "./plan-shapes/PlanShapesScope";
 import { usePlanShapes } from "./plan-shapes/planShapesContext";
@@ -101,7 +103,7 @@ function ShapesState() {
   </>;
 }
 
-async function mountDetail(allowed = true, outcome: "applied" | "stale" = "applied") {
+async function mountDetail(allowed = true, outcome: "applied" | "stale" = "applied", toolbar = false) {
   const store = createTakeoffToolViewStore();
   const view: PlanShapesView = {
     planLogicalId: PLAN.logicalId, planContentSha256: PLAN.contentSha256, itemId: ITEM,
@@ -119,6 +121,7 @@ async function mountDetail(allowed = true, outcome: "applied" | "stale" = "appli
         <PlanShapesLayer frame={sheet} />
         <Surface owner={detail} {...placement} />
         <ShapesState />
+        {toolbar && <WorkspaceToolbar label="Outils du plan"><PlanShapesToolButton /></WorkspaceToolbar>}
       </PlanShapesScope>
     </TakeoffToolViewContext.Provider>
   );
@@ -130,6 +133,17 @@ async function mountDetail(allowed = true, outcome: "applied" | "stale" = "appli
 }
 
 describe("Confirmation d’une forme dans le détail", () => {
+  it("refuse la gomme tant que l’aperçu attend une décision, même au clavier", async () => {
+    const { client, store } = await mountDetail(true, "applied", true);
+    const button = screen.getByRole("button", { name: /Gomme du métré.*repère temporaire/ });
+    fireEvent.click(button);
+    fireEvent.keyDown(document, { key: "g" });
+    expect(store.read().planMark?.current()).toBe(mark);
+    expect(client.edit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(screen.queryByRole("button", { name: /Gomme du métré.*repère temporaire/ })).toBeNull();
+  });
+
   it("pose une seule forme à rattacher après le clic, sans changer l’outil courant", async () => {
     const { client, store } = await mountDetail();
     fireEvent.click(screen.getByRole("button", { name: save }));

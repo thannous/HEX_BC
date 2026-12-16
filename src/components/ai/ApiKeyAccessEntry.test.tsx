@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
 import type { ApiKeyAccessState, ApiKeyOfferedModel } from "@/lib/ai/access/contracts";
 
 // « Mon profil › Clé API » against a fake of its local routes. Failure modes,
@@ -16,7 +17,7 @@ const KEY = fictionalKey("0", "7K2F");
 const MODELS: ApiKeyOfferedModel[] = [
   { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", reasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "medium", verified: true },
 ];
-const saved = (suffix: string, version = 1): ApiKeyAccessState => ({ status: "saved", connection: { provider: "openai", place: "local", placeLabel: "Sur ce Mac",
+const saved = (suffix: string, version = 1, placeLabel = "Sur ce Mac"): ApiKeyAccessState => ({ status: "saved", connection: { provider: "openai", place: "local", placeLabel,
   suffix, verification: "models_listed", connectionId: `8c3e2b1a-4d5f-4a6b-9c7d-0e1f2a3b4c${String(version).padStart(2, "0")}`, version, savedAt: "2026-11-18T13:00:00.000Z", lastTest: null, lastUsedAt: null, offeredModels: MODELS } });
 
 type Route = { method: string; path: string; body: Record<string, unknown> | null };
@@ -44,7 +45,9 @@ beforeEach(() => {
       const key = String(route.body?.key);
       if (refuse.has(key)) return reply({ code: "AI_KEY_REFUSED", message: "OpenAI a refusé cette clé. Remplacez-la dans Mon profil pour poursuivre." }, 409);
       if (listingForbidden && !route.body?.testModel) return reply({ outcome: "needs_model_test", models: MODELS.map((model) => ({ ...model, verified: false })) });
-      state = saved(key.slice(-4), state.status === "saved" ? state.connection.version + 1 : 1);
+      if (state.status === "unavailable") throw new Error("Cannot save without secure storage");
+      state = saved(key.slice(-4), state.status === "saved" ? state.connection.version + 1 : 1,
+        state.status === "saved" ? state.connection.placeLabel : state.placeLabel);
       return reply({ outcome: "saved", state, models: MODELS, testCostNanoUsd: route.body?.testModel ? 3_000_000 : null });
     }
     if (route.path === "/api/ai-access/api-key" && route.method === "DELETE") {
@@ -88,12 +91,62 @@ describe("ApiKeyAccessEntry", () => {
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
     expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
     expect(screen.getByText("Clé reconnue")).toBeTruthy();
+    expect(screen.getByText(/Clé vérifiée par OpenAI et enregistrée dans votre profil local/)).toBeVisible();
     expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
     expect(requests.filter((request) => JSON.stringify(request.body ?? "").includes(KEY))).toHaveLength(1);
     expect(document.body.innerHTML).not.toContain(KEY);
     expect(screen.queryByRole("button", { name: /afficher|révéler|copier/i })).toBeNull();
     for (const name of ["Tester le modèle", "Remplacer", "Retirer"]) expect(screen.getByRole("button", { name })).toBeTruthy();
     expect(await screen.findByText(/petit appel facturable sur votre compte API OpenAI, au plus 0,02 \$ US, sans aucun document client/)).toBeTruthy();
+  });
+
+  it("uses the same single masked field on a local server with encrypted profiles", async () => {
+    state = { status: "empty", placeLabel: "Sur ce serveur" };
+    render(<ApiKeyAccessEntry />);
+    const field = await screen.findByLabelText("Clé API OpenAI");
+    expect(field).toHaveAccessibleDescription(/voix.*clé.*ici/);
+    expect(document.querySelectorAll("input")).toHaveLength(1);
+    const help = screen.getByRole("button", { name: "À propos de la clé API" });
+    fireEvent.click(help);
+    expect(await screen.findByText(/Sur ce serveur, MergeOne chiffre la clé.*profil/)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/Mac|Trousseau|variable d’environnement/);
+    expect(requests.map(({ method }) => method)).toEqual(["GET"]);
+    fireEvent.click(help);
+    await typeKey(KEY);
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce serveur")).toBeVisible();
+    expect(screen.getByText(/Clé vérifiée par OpenAI et enregistrée dans votre profil local/)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/Mac|Trousseau/);
+    expect(document.body.innerHTML).not.toContain(KEY);
+    expect(requests.map(({ method }) => method)).toEqual(["GET", "PUT"]);
+  });
+
+  it("offers an empty field for a previous installation and uses only the key entered here", async () => {
+    const notice = apiKeyErrorMessage("AI_KEY_PROFILE_REQUIRED");
+    state = { status: "empty", placeLabel: "Sur ce Mac", noticeCode: "AI_KEY_PROFILE_REQUIRED", notice };
+    render(<ApiKeyAccessEntry />);
+    const field = await screen.findByLabelText("Clé API OpenAI");
+    expect(field).toHaveValue("");
+    expect(screen.getByText(notice)).toBeVisible();
+    expect(screen.getByText("À configurer")).toBeVisible();
+    expect(field).toHaveAccessibleDescription(/voix.*clé.*ici/);
+    expect(screen.queryByRole("button", { name: /Tester|Actualiser|Remplacer|Retirer/ })).toBeNull();
+    expect(requests.map(({ method }) => method)).toEqual(["GET"]);
+    await typeKey(KEY);
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeVisible();
+    expect(requests.map(({ method }) => method)).toEqual(["GET", "PUT"]);
+    expect(requests[1].body).toMatchObject({ provider: "openai", key: KEY });
+    expect(screen.queryByText(notice)).toBeNull();
+    expect(document.body.innerHTML).not.toContain(KEY);
+  });
+
+  it("explains what encrypts the saved profile key without offering a second source of API keys", async () => {
+    render(<ApiKeyAccessEntry />);
+    fireEvent.click(await screen.findByRole("button", { name: "À propos de la clé API" }));
+    expect(await screen.findByText(/Le Trousseau.*clé de chiffrement/)).toBeVisible();
+    expect(screen.getByText(/ancienne clé API du Trousseau/)).toBeVisible();
+    expect(requests).toHaveLength(1);
   });
 
   it("offers an explicit model test to a key that may not list models, instead of calling it invalid", async () => {
@@ -134,6 +187,23 @@ describe("ApiKeyAccessEntry", () => {
     await waitFor(() => expect(screen.getByLabelText("Clé API OpenAI")).toBeTruthy());
   });
 
+  it("stops showing a positive status for a key the local profile cannot verify", async () => {
+    state = saved("7K2F");
+    render(<ApiKeyAccessEntry />);
+    const button = await screen.findByRole("button", { name: "Actualiser les modèles" });
+    const code = "AI_KEY_PROFILE_MISMATCH";
+    vi.mocked(fetch).mockResolvedValueOnce(reply({ code, message: apiKeyErrorMessage(code) }, 409));
+    fireEvent.click(button);
+    expect(await screen.findByText("À remplacer")).toBeVisible();
+    expect(screen.queryByText("Clé reconnue")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remplacer" }));
+    expect(screen.queryByText(/reste en service/)).toBeNull();
+    await typeKey(fictionalKey("2", "NEW2"));
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    expect(await screen.findByText("OpenAI · •••• NEW2 · Sur ce Mac")).toBeVisible();
+    expect(screen.getByText("Clé reconnue")).toBeVisible();
+  });
+
   it("draws the saved key and its models without asking for the model list", async () => {
     state = saved("7K2F");
     render(<ApiKeyAccessEntry />);
@@ -154,7 +224,7 @@ describe("ApiKeyAccessEntry", () => {
       fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
       expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
       expect(requests.filter((request) => request.method === "PUT" && request.body?.key === KEY)).toHaveLength(1);
-      expect(screen.queryByText(/ouvrez MergeOne sur ce Mac/)).toBeNull();
+      expect(screen.queryByText(apiKeyErrorMessage("AI_KEY_LOOPBACK_ONLY"))).toBeNull();
     });
 
     it("replaces a saved key from that origin", async () => {
@@ -175,7 +245,7 @@ describe("ApiKeyAccessEntry", () => {
     ])("offers no field on %s: the key would travel in clear", async (_case, url, link) => {
       page.url = url;
       render(<ApiKeyAccessEntry />);
-      expect(await screen.findByText(/ouvrez MergeOne sur ce Mac à l’adresse 127\.0\.0\.1, ou à son adresse HTTPS déclarée : la clé ne doit pas circuler en clair sur le réseau/)).toBeTruthy();
+      expect(await screen.findByText(/127\.0\.0\.1.*HTTPS déclarée/)).toBeTruthy();
       expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
       // The loopback link only where Next's own port is known: an http page with an explicit port.
       expect(screen.queryByRole("link", { name: /127\.0\.0\.1/ })?.getAttribute("href") ?? null).toBe(link);
@@ -185,7 +255,7 @@ describe("ApiKeyAccessEntry", () => {
   it("offers the field on the loopback address only when no proxy is declared", async () => {
     page.url = "http://atelier-mac.local:3000/dashboard/profile";
     render(<ApiKeyAccessEntry />);
-    expect(await screen.findByText(/ouvrez MergeOne sur ce Mac à l’adresse 127\.0\.0\.1, ou à son adresse HTTPS déclarée : la clé ne doit pas circuler en clair sur le réseau/)).toBeTruthy();
+    expect(await screen.findByText(/127\.0\.0\.1.*HTTPS déclarée/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "http://127.0.0.1:3000/dashboard/profile" }).getAttribute("href")).toBe("http://127.0.0.1:3000/dashboard/profile");
     expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
     // A saved key stays visible, testable and removable from there: none of these sends the key.
@@ -197,18 +267,22 @@ describe("ApiKeyAccessEntry", () => {
     expect(screen.getByRole("button", { name: "Retirer" })).toBeTruthy();
   });
 
-  it("offers no field in a hosted build: the key lives in the Mac's Keychain only", async () => {
+  it("offers no field in a hosted build: the API key belongs to a local profile", async () => {
     vi.stubEnv("NODE_ENV", "production");
     render(<ApiKeyAccessEntry />);
-    expect(await screen.findByText(/disponible uniquement sur l’installation Mac de MergeOne/)).toBeTruthy();
+    expect(await screen.findByText(/réservée aux installations locales de MergeOne/)).toBeVisible();
+    expect(screen.getByText("En local uniquement")).toBeVisible();
     expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
     expect(requests).toEqual([]);
   });
 
-  it("says the same on a local server without a Keychain", async () => {
-    state = { status: "unavailable", message: "La clé API est disponible uniquement sur l’installation Mac de MergeOne : elle est conservée dans le Trousseau macOS." };
+  it("explains missing local encrypted storage without requesting another secret", async () => {
+    state = { status: "unavailable", message: apiKeyErrorMessage("AI_KEY_KEYCHAIN_UNAVAILABLE") };
     render(<ApiKeyAccessEntry />);
-    expect(await screen.findByText(/disponible uniquement sur l’installation Mac/)).toBeTruthy();
+    expect(await screen.findByText(/stockage chiffré.*administrateur/)).toBeVisible();
+    expect(screen.getByText("Indisponible")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/Mac|Trousseau|variable d’environnement/);
+    expect(requests.map(({ method }) => method)).toEqual(["GET"]);
     expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
   });
 });

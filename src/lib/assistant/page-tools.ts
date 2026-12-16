@@ -20,7 +20,7 @@ import {
 } from "./workflow-contract";
 import { prepareAssistantMaterialCorrection, prepareAssistantMaterialDraft, readAssistantCctpReview } from "./workflow-server";
 import {
-  planOccurrenceWasGiven, planPointWasGiven, takeoffPlanCommandTool,
+  planErasingRequested, planOccurrenceWasGiven, planPointWasGiven, takeoffPlanCommandTool,
   takeoffDpgfProposalTool, takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool, takeoffReviewReadTool, takeoffReviewStartTool,
   type TakeoffReviewAction,
 } from "./takeoff-review-contract";
@@ -423,6 +423,9 @@ export function buildAssistantPageTools(options: {
         run: (args, signal) => runForMember(member, async () => {
           const input = takeoffPlanCommandTool.input.parse(args);
           if (requested) throw new AssistantToolError("Une commande a déjà été envoyée pour cette demande. Vérifiez la feuille avant de continuer.");
+          if (input.geste === "gomme" && !planErasingRequested(question)) {
+            throw new AssistantToolError("Pour activer la gomme du métré, demandez explicitement la gomme.");
+          }
           if (input.occurrence !== undefined && !planOccurrenceWasGiven(question, input.occurrence, input.texte)) {
             throw new AssistantToolError("Pour choisir un résultat, indiquez son rang, par exemple « le deuxième WC ». Sinon, omettez le rang.");
           }
@@ -435,7 +438,7 @@ export function buildAssistantPageTools(options: {
           return { message: "Demande transmise à l’écran. Seul l’écran indique le résultat ou le refus. Aucune quantité modifiée." };
         }),
       });
-      rules.push("Pour un geste sur le plan, utilise commander_plan_metre une fois à la demande explicite de l’utilisateur. Tu ne vois pas le dessin. Pour « entoure les toilettes », passe le libellé WC. Ne déduis jamais des coordonnées ni un rang. Si plusieurs résultats sont possibles, laisse la page les départager et demande une précision si nécessaire. Dis seulement que la demande a été transmise, jamais qu’elle a réussi. Le repère est provisoire et ne compte rien.");
+      rules.push("Pour un geste sur le plan, utilise commander_plan_metre une fois à la demande explicite de l’utilisateur. Tu ne vois pas le dessin. Pour « entoure les toilettes », passe le libellé WC. Ne déduis jamais des coordonnées ni un rang. Si plusieurs résultats sont possibles, laisse la page les départager et demande une précision si nécessaire. Dis seulement que la demande a été transmise, jamais qu’elle a réussi. Le repère est provisoire et ne compte rien. Pour « active la gomme » ou « quitte la gomme », change uniquement d’outil. Le métreur choisit la cible par un clic.");
     }
     tools.push({
       ...takeoffReviewReadTool,

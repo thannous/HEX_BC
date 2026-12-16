@@ -6,6 +6,7 @@ import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope"
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { useHandMeasuresScope, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
+import { useSharedBands } from "@/components/takeoff/shared-bands/sharedBandsContext";
 import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { sameCountPage } from "@/lib/takeoff/count-marks-view";
@@ -116,9 +117,11 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
   const [status, setStatus] = useState<PlanShapesStatus>(identity ? "loading" : "none");
   const [frame, setFrame] = useState<PlanShapesFrame | null>(null);
   const [tool, setToolState] = useState(false);
+  const [eraser, setEraser] = useState<{ identity: string | null; itemId: string | null; page: number } | null>(null);
   const [kind, setKind] = useState<PlanShapeKind>("circle");
   const [selection, setSelection] = useState<{ id: string; naming: boolean } | null>(null);
   const selectedId = selection?.id ?? null;
+  const [labelChanged, setLabelChanged] = useState(false);
   const setSelectedId = useCallback((id: string | null) => setSelection(id ? { id, naming: false } : null), []);
   const [pending, setPending] = useState(0);
   const [held, setHeld] = useState<(PlanShapesNotice & Origin) | null>(null);
@@ -203,14 +206,15 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
   const hand = useHandMeasuresScope();
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
+  const bands = useSharedBands();
   const handTool = Boolean(hand?.tool || hand?.scaleFirst);
   const marking = Boolean(marks && marks.mode.kind !== "idle");
   const framing = Boolean(search?.selecting);
   const [yielding, setYielding] = useState(false);
-  const planTaken = handTool || marking || framing || yielding;
+  const anotherTool = handTool || marking || framing || yielding;
   useEffect(() => {
-    if (planTaken) setToolState(false);
-  }, [planTaken]);
+    if (anotherTool) setToolState(false);
+  }, [anotherTool]);
 
   const pageView = view?.pages.find((entry) => entry.page === page) ?? null;
   const pointingBlocked = !frame ? null : pageView && !sameCountPage(pageView.geometry, frame.size) ? PLAN_SHAPE_SENTENCES.pageChanged
@@ -234,6 +238,39 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
   const unlinked = useCallback((shape: PlanShapeView) => !shape.itemId || Boolean(removedItems?.includes(shape.itemId)), [removedItems]);
   const shapes = useMemo(() => (pageView ? visiblePlanShapes(pageView.shapes, itemId, view?.removedItemIds ?? []) : []),
     [itemId, pageView, view?.removedItemIds]);
+
+  // The eraser never abandons a draft or acts on a new sheet. A transient write pauses it until the view is fresh.
+  const hasTrace = Boolean(hand?.canEdit && hand.page === page && hand.traces.length);
+  const hasShape = canEdit && shapes.some(shape => !frozen(shape));
+  const draft = hand?.laid || hand?.pausedTrace || hand?.pick.picked || hand?.overlap || hand?.follow.shown ||
+    hand?.fill.shown || (hand?.tool === "scale" && hand.scaleDraft.from) || bands?.drawing || bands?.drawn;
+  const eraserUnavailable = pending || hand?.settling || linking ? "Une opération est en cours."
+    : labelChanged ? "Enregistrez le libellé de la forme ou fermez sa fiche."
+    : draft ? "Terminez ou annulez le dessin en cours."
+    : hasTrace || hasShape ? null
+    : shapes.length && canEdit ? PLAN_SHAPE_SENTENCES.frozen
+    : hand?.traces.length && !hand.canEdit ? hand.readOnly ?? hand.pointingBlocked ?? "Tracés en lecture seule."
+    : reason ?? "Aucune forme ni aucun tracé à retirer sur cette page.";
+  const erasing = Boolean(eraser && eraser.identity === identity && eraser.itemId === itemId && eraser.page === page &&
+    !tool && !handTool && !marking && !framing && !bands?.drawing && !linking && !selectedId && (hasShape || hasTrace));
+  const planTaken = anotherTool || erasing;
+  useEffect(() => {
+    if (!erasing) setEraser(null);
+  }, [erasing]);
+
+  const setErasing = useCallback((on: boolean) => {
+    if (!on) { setEraser(null); return; }
+    if (eraserUnavailable) return;
+    if (handTool) hand?.setTool(null);
+    if (hand?.selectedId) hand.select(null);
+    if (marking) marks?.cancelMode();
+    if (marks?.activeId) marks.select(null);
+    if (search?.selecting) search.cancel();
+    if (bands?.selectedId) bands.select(null);
+    setSelectedId(null);
+    setToolState(false);
+    setEraser({ identity, itemId, page });
+  }, [bands, eraserUnavailable, hand, handTool, identity, itemId, marking, marks, page, search, setSelectedId]);
 
   const commandPage = useCallback(() => (target && frame ? handMeasureCommandPage({ plan: target.plan, page,
     registered: pageView?.geometry ?? null, frameGeometry: frame.geometry }) : null), [frame, page, pageView, target]);
@@ -419,6 +456,7 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
   const setTool = useCallback((on: boolean) => {
     if (on) {
       if (!canEdit) return;
+      setEraser(null);
       // The plan is the shape tool's: a hand measure, a mark's placement or the search's rectangle under way leaves.
       hand?.setTool(null);
       marks?.cancelMode();
@@ -430,12 +468,12 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
 
   const value = useMemo<PlanShapesContextValue>(() => ({
     status, itemId, page, view, shapes, unavailable: reason, canEdit, frozen, unlinked, frame, setFrame,
-    tool, setTool, planTaken, setYielding, kind, setKind, pose, selectedId, naming: Boolean(selection?.naming),
-    select: (id, options) => setSelection(id ? { id, naming: Boolean(options?.naming) } : null), remove, rename, linking, askLink: setLinking,
+    tool, setTool, erasing, eraserUnavailable, setErasing, planTaken, setYielding, kind, setKind, pose, selectedId, naming: Boolean(selection?.naming),
+    setLabelChanged, select: (id, options) => setSelection(id ? { id, naming: Boolean(options?.naming) } : null), remove, rename, linking, askLink: setLinking,
     attach, countState, count, busy: pending > 0, notice,
     inform: (text) => say({ text, tone: "neutral" }), dismissNotice: () => setHeld(null), undoNotice,
     retry: () => setAttempt((count) => count + 1),
-  }), [attach, canEdit, count, countState, frame, frozen, itemId, kind, linking, notice, page, pending, planTaken, pose, reason, remove, rename, say,
+  }), [attach, canEdit, count, countState, eraserUnavailable, erasing, setErasing, frame, frozen, itemId, kind, linking, notice, page, pending, planTaken, pose, reason, remove, rename, say,
     selectedId, selection?.naming, setTool, shapes, status, tool, undoNotice, unlinked, view]);
 
   return <PlanShapesContext.Provider value={value}>{children}</PlanShapesContext.Provider>;

@@ -2,11 +2,10 @@ import "server-only";
 
 import { z } from "zod";
 
-import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
+import { apiKeyErrorMessage, isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { createOpenAiLiveSession, OpenAiLiveError } from "@/lib/ai/access/openai-live";
 import { OPENAI_LIVE_PRICING } from "@/lib/ai/access/openai-pricing";
-import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/http/api-response";
@@ -53,10 +52,8 @@ export const voiceStartSchema = z.object({
 }).strict();
 
 export async function voiceMember(request: Request) {
-  const host = request.headers.get("host");
-  assertAssistantRequest(host);
+  const origin = assertAssistantRequest(request.headers.get("host"), request.headers.get("x-forwarded-proto"));
   if (request.method !== "GET") {
-    const origin = assertLocalChatGptHost(host, request.headers.get("x-forwarded-proto"));
     if (request.headers.get("origin") !== origin || !isJsonContentType(request)) {
       throw forbidden("Démarrez la voix depuis une page de MergeOne.");
     }
@@ -257,6 +254,10 @@ export async function startAssistantVoice(
     // A network error after dispatch may mean OpenAI already created a session.
     // The durable reservation remains until an authenticated provider confirmation or expiry.
     if (!(error instanceof OpenAiLiveError) || error.rejected) await release();
+    if (access.source === "personal_api_key" && error instanceof OpenAiLiveError && error.status === 401) {
+      const code = "AI_KEY_REFUSED";
+      throw conflict(apiKeyErrorMessage(code), undefined, code);
+    }
     if (access.source === "chatgpt_plan" && error instanceof OpenAiLiveError && [401, 403, 404].includes(error.status ?? 0)) {
       throw conflict(VOICE_PLAN_UNAVAILABLE, undefined, "ASSISTANT_VOICE_PLAN_UNAVAILABLE");
     }

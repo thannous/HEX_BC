@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
@@ -8,11 +8,11 @@ import { z } from "zod";
 
 import { ApiKeyError, apiKeyErrorMessage, type ApiKeyErrorCode } from "@/lib/ai/access/api-key-errors";
 import type { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
-import { writeAiAccessFile } from "@/lib/ai/access/api-key-store";
+import { writeAiAccessFile, type AiAccessFile } from "@/lib/ai/access/api-key-store";
 import { resolveApiAnalysisPreferences } from "@/lib/ai/access/contracts";
 import * as openAiApi from "@/lib/ai/access/openai-api";
 import { createOpenAiApiKeyAccess, strictOpenAiSchema, type OpenAiApiKeyDeps } from "@/lib/ai/access/openai-api";
-import { SecretStoreError, type SecretItem, type SecretStore } from "@/lib/ai/access/secret-store";
+import { createMacosProfileStore, resolveSecretStore, SecretStoreError, type SecurityRun, type SecretItem, type SecretStore } from "@/lib/ai/access/secret-store";
 import { ownerKey } from "@/lib/ai/chatgpt-local-store";
 import { prepareBusinessHandoff } from "@/lib/assistant/business-handoff";
 import { runAssistantLoop, type AssistantEvent, type AssistantTool } from "@/lib/assistant/loop";
@@ -40,7 +40,7 @@ const OWNER = { userId: "11111111-1111-4111-8111-111111111111", tenantId: "22222
 const INSTALLATION = "urn:uuid:33333333-3333-4333-8333-333333333333";
 const NOW = new Date("2026-11-18T13:00:00.000Z");
 const fictionalKey = () => `sk-proj-${randomBytes(30).toString("base64url")}`;
-const itemName = (version: number) => `fr.mergeone.ai-api-key\u0000${INSTALLATION.slice(9)}:${OWNER.userId}:${OWNER.tenantId}:openai:v${version}`;
+const itemName = (version: number) => `fr.mergeone.ai-profile-encryption\u0000${INSTALLATION.slice(9)}:${OWNER.userId}:${OWNER.tenantId}:openai:v${version}`;
 
 type Sent = { url: string; method: string; authorization: string | null; body: Record<string, unknown> | null };
 type Reply = Response | (() => Response) | Error;
@@ -84,7 +84,7 @@ function memoryKeychain() {
   const id = (item: SecretItem) => `${item.service}\u0000${item.account}`;
   const state = { locked: false, failWrite: false, reads: 0 };
   const store: SecretStore = {
-    kind: "macos-keychain", placeLabel: "Sur ce Mac",
+    kind: "e2e-memory", placeLabel: "Sur ce Mac",
     async read(item) { state.reads += 1; if (state.locked) throw new SecretStoreError("locked"); return items.get(id(item)) ?? null; },
     async write(item, secret) {
       if (state.locked) throw new SecretStoreError("locked");
@@ -137,8 +137,7 @@ async function storedFiles() {
 
 async function metadata() {
   const [file] = await storedFiles();
-  return JSON.parse(file) as { next_version: number; pending: Array<{ version: number }>; retired: Array<{ version: number }>;
-    connections: { openai?: { version: number; suffix: string } } };
+  return JSON.parse(file) as AiAccessFile;
 }
 
 async function failure(promise: Promise<unknown>): Promise<ApiKeyError> {
@@ -248,7 +247,121 @@ describe("streamed assistant requests with a personal key", () => {
     expect(JSON.stringify(stats)).not.toMatch(/Atelier Azur|vanne DN|132,75|call_1|sk-proj-/);
   });
 
-  it("rejects a mismatched Keychain item even during a model refresh, before calling OpenAI", async () => {
+  it.each(["linux", "win32"] as const)("uses only the encrypted field on %s for voice and text and fails closed on tampering", async platform => {
+    const master = randomBytes(32).toString("base64");
+    const required = () => {
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:10242");
+      for (const name of ["VERCEL", "VERCEL_URL", "VERCEL_ENV", "VERCEL_TARGET_ENV", "NEXT_PUBLIC_VERCEL_ENV", "CI", "E2E_ARMY"]) vi.stubEnv(name, undefined);
+      vi.stubEnv("MERGEONE_AI_PROFILE_ENCRYPTION_KEY", master);
+    };
+    required();
+    try {
+      const field = fictionalKey();
+      const provider = fakeOpenAi((key, route) => route === "/v1/live/sessions" ?
+        Response.json({ session: { id: "local" }, transport: { type: "webrtc", sdp: "v=0 local" } }, { status: 201 }) :
+        usual(JSON.stringify({ connexion: "ok" }))(key, route));
+      const reopen = () => access(provider.fetch, undefined, { secretStore: () => resolveSecretStore({ platform }) }).service;
+      const file = path.join(directory, ownerKey(OWNER) + ".profile.json");
+      const saved = await reopen().save(OWNER, { key: field });
+      if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Expected a saved field");
+      const { connectionId, version, placeLabel } = saved.state.connection;
+      expect(placeLabel).toBe("Sur ce serveur");
+      const data = await readFile(file, "utf8");
+      const record = JSON.parse(data) as AiAccessFile;
+      const active = record.connections.openai!;
+      expect(active.sealed).toMatch(/^server1-[a-f0-9]{32}\./);
+      expect(JSON.stringify(saved)).not.toContain(active.sealed);
+      for (const value of [field, master]) {
+        expect(data.includes(value)).toBe(false);
+        expect(JSON.stringify(saved).includes(value)).toBe(false);
+      }
+      const live = () => reopen().startLiveSession(OWNER, { expectedConnectionId: connectionId,
+        expectedVersion: version, session: {}, sdp: "v=0 test" });
+      await expect(live()).resolves.toMatchObject({ sessionId: "local" });
+      await reopen().test(OWNER, "gpt-6.1-terra");
+      expect(provider.sent.some(call => call.url.endsWith("/responses"))).toBe(true);
+      expect(provider.sent.every(call => call.authorization === "Bearer " + field)).toBe(true);
+      const n = provider.sent.length;
+      vi.stubEnv("MERGEONE_AI_PROFILE_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+      expect(await reopen().state(OWNER)).toMatchObject({ status: "unavailable", notice: expect.stringContaining("autre protection") });
+      await expect(live()).rejects.toMatchObject({ code: "AI_KEY_PROFILE_PROTECTION" });
+      await expect(reopen().remove(OWNER)).rejects.toMatchObject({ code: "AI_KEY_PROFILE_PROTECTION" });
+      await expect(reopen().save(OWNER, { key: fictionalKey() })).rejects.toMatchObject({ code: "AI_KEY_PROFILE_PROTECTION" });
+      const os = vi.fn<SecurityRun>();
+      const other = access(provider.fetch, undefined, { secretStore: () => createMacosProfileStore(os) }).service;
+      expect((await other.state(OWNER)).status).toBe("unavailable");
+      await expect(other.remove(OWNER)).rejects.toMatchObject({ code: "AI_KEY_PROFILE_PROTECTION" });
+      expect(os).not.toHaveBeenCalled();
+      vi.stubEnv("MERGEONE_AI_PROFILE_ENCRYPTION_KEY", master);
+      active.sealed = active.sealed!.replace(/\.(.)/, (_, c) => "." + (c === "B" ? "A" : "B"));
+      await writeFile(file, JSON.stringify(record));
+      await expect(live()).rejects.toMatchObject({ code: "AI_KEY_PROFILE_MISMATCH" });
+      expect(provider.sent).toHaveLength(n);
+      vi.stubEnv("MERGEONE_AI_PROFILE_ENCRYPTION_KEY", "");
+      expect(resolveSecretStore({ platform })).toBeNull();
+      vi.stubEnv("MERGEONE_AI_PROFILE_ENCRYPTION_KEY", field);
+      expect(resolveSecretStore({ platform })).toBeNull();
+      required();
+      vi.stubEnv("VERCEL", "1");
+      expect(resolveSecretStore({ platform })).toBeNull();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("does not adopt the old password or overwrite a legacy profile, and keeps the existing key after a corrupted replacement", async () => {
+    const fields = [fictionalKey(), fictionalKey(), fictionalKey()];
+    const provider = fakeOpenAi(usual("{}"));
+    const legacy = access(provider.fetch).service;
+    await legacy.save(OWNER, { key: fields[0] });
+    const main = path.join(directory, ownerKey(OWNER) + ".profile.json");
+    const old = path.join(directory, ownerKey(OWNER) + ".json");
+    await rename(main, old);
+    const original = await readFile(old, "utf8");
+    let corrupt = false;
+    const items = new Map<string, string>();
+    const run = vi.fn<SecurityRun>(async (args, stdin) => {
+      const id = args[0] === "-i" ? stdin!.split(" -a ")[1].split(" ")[0] : args[4];
+      if (args[0] === "-i") items.set(id, Buffer.from(stdin!.split(" -X ")[1].trim(), "hex").toString("utf8"));
+      if (args[0] === "delete-generic-password") items.delete(id);
+      return { code: 0, stdout: corrupt ? fields[0] : items.get(id) ?? "", timedOut: false, spawnFailed: false };
+    });
+    const service = access(provider.fetch, undefined, { secretStore: () => createMacosProfileStore(run) }).service;
+    expect(await service.state(OWNER)).toMatchObject({ status: "empty", noticeCode: "AI_KEY_PROFILE_REQUIRED" });
+    const former = (JSON.parse(original) as AiAccessFile).connections.openai!;
+    expect(await service.hasConnection(OWNER, { id: former.connection_id, version: former.version })).toBe(false);
+    await expect(service.refreshModels(OWNER)).rejects.toMatchObject({ code: "AI_KEY_PROFILE_REQUIRED" });
+    expect(run).not.toHaveBeenCalled();
+    expect(provider.sent).toHaveLength(1);
+    await service.save(OWNER, { key: fields[1] });
+    const recovered = JSON.parse(await readFile(main, "utf8")) as AiAccessFile;
+    recovered.next_version = recovered.connections.openai!.version;
+    await writeFile(main, JSON.stringify(recovered));
+    corrupt = true;
+    await expect(service.save(OWNER, { key: fields[2] })).rejects.toMatchObject({ code: "AI_KEY_KEYCHAIN_FAILED" });
+    corrupt = false;
+    await service.refreshModels(OWNER);
+    expect(provider.sent.at(-1)?.authorization === "Bearer " + fields[1]).toBe(true);
+    expect(await readFile(old, "utf8")).toEqual(original);
+    expect(JSON.stringify(run.mock.calls)).not.toContain("fr.mergeone.ai-api-key");
+    expect(items.size).toBe(1);
+  });
+
+  it.each(["refresh", "test"])("stops a %s if another tab removes the field during the read", async mode => {
+    const provider = fakeOpenAi(usual("{}"));
+    const { service, keychain } = access(provider.fetch);
+    await service.save(OWNER, { key: fictionalKey() });
+    const original = keychain.store.read;
+    vi.spyOn(keychain.store, "read").mockImplementationOnce(async (...args) => {
+      const current = await original(...args);
+      await service.remove(OWNER);
+      return current;
+    });
+    const request = mode === "test" ? service.test(OWNER, "gpt-6.1-terra") : service.refreshModels(OWNER);
+    await expect(request).rejects.toMatchObject({ code: "AI_KEY_MISSING" });
+    expect(provider.sent).toHaveLength(1);
+  });
+
+  it("distinguishes a mismatched Keychain item from a stale offer before refresh and written dispatch", async () => {
     const provider = fakeOpenAi(usual("{}"));
     const { service, keychain } = access(provider.fetch);
     await service.save(OWNER, { key: fictionalKey() });
@@ -257,9 +370,16 @@ describe("streamed assistant requests with a personal key", () => {
     const connection = record.connections.openai!;
     connection.suffix = connection.suffix === "AAAA" ? "BBBB" : "AAAA";
     await writeFile(path.join(directory, file), JSON.stringify(record));
-    await expect(service.refreshModels(OWNER)).rejects.toMatchObject({
-      code: "AI_KEY_CHANGED", message: expect.stringContaining("Mon profil"),
-    });
+    const mismatch = { code: "AI_KEY_PROFILE_MISMATCH", message: expect.stringContaining("profil") };
+    await expect(service.refreshModels(OWNER)).rejects.toMatchObject(mismatch);
+    vi.spyOn(openAiApi, "openAiApiKeyAccess").mockReturnValue(service);
+    const adapter = createAssistantModel({ owner: OWNER, instructions: "Lire le plan.", tools: [], access: {
+      source: "personal_api_key", connectionVersion: connection.version, connectionId: connection.connection_id, preferences,
+    } });
+    await expect(runAssistantLoop({ input: [{ role: "user", content: "Entoure les WC" }], tools: [],
+      callModel: adapter.callModel, emit: vi.fn(), signal: new AbortController().signal,
+    })).rejects.toMatchObject(mismatch);
+    expect(adapter.dispatched()).toBe(false);
     expect(provider.sent).toHaveLength(1);
     expect(keychain.items.size).toBe(1);
   });
@@ -350,7 +470,7 @@ describe("streamed assistant requests with a personal key", () => {
     if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Expected a saved key");
     const { connectionId, version: connectionVersion } = saved.state.connection;
     const read: AssistantTool = { ...tool, run: async () => {
-      await writeFile(path.join(directory, `${ownerKey(OWNER)}.json`), "{ unreadable");
+      await writeFile(path.join(directory, `${ownerKey(OWNER)}.profile.json`), "{ unreadable");
       const recovered = await service.save(OWNER, { key: replacement });
       expect(recovered).toMatchObject({ outcome: "saved", state: {
         connection: { version: connectionVersion, connectionId: expect.not.stringMatching(connectionId) },
@@ -601,7 +721,7 @@ describe("replace and remove", () => {
     const remove = keychain.store.remove;
     keychain.store.remove = async () => { throw new SecretStoreError("locked"); };
     expect(await service.remove(OWNER)).toEqual({ status: "empty", offerId: expect.any(String), placeLabel: "Sur ce Mac",
-      notice: "Clé retirée de MergeOne : aucun nouvel appel ne l’utilisera. Son élément du Trousseau sera supprimé à la prochaine ouverture du Trousseau." });
+      notice: "Clé retirée de MergeOne : aucun nouvel appel ne l’utilisera. Sa clé de chiffrement sera supprimée à la prochaine ouverture du Trousseau." });
     expect(await metadata()).toMatchObject({ connections: {}, retired: [{ version: 1 }] });
     expect(keysIn(keychain)).toEqual([[itemName(1), key]]);
     keychain.store.remove = remove;
@@ -656,7 +776,7 @@ describe("replace and remove", () => {
     const { writeFile, mkdir } = await import("node:fs/promises");
     const { createHash } = await import("node:crypto");
     await mkdir(directory, { recursive: true });
-    const record = path.join(directory, `${createHash("sha256").update(JSON.stringify([OWNER.userId, OWNER.tenantId])).digest("hex")}.json`);
+    const record = path.join(directory, `${createHash("sha256").update(JSON.stringify([OWNER.userId, OWNER.tenantId])).digest("hex")}.profile.json`);
     await writeFile(record, "{ not a record");
     const { service } = access(fakeOpenAi(() => listed()).fetch);
     const notice = "Le descriptif local de la clé était illisible : aucune clé n’est considérée comme enregistrée. Enregistrez-la de nouveau.";
@@ -754,7 +874,7 @@ describe("failures of a paid call", () => {
       "OpenAI a refusé la demande (format, taille ou réglage du modèle). Vérifiez le modèle et l’effort choisis."],
     ["500", providerError(500, { type: "server_error" }), "AI_KEY_PROVIDER_FAILED", "OpenAI n’a pas terminé la demande. Réessayez plus tard."],
     ["not sent", Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) }),
-      "AI_KEY_UNREACHABLE", "OpenAI est injoignable depuis ce Mac. Aucun appel n’a été envoyé."],
+      "AI_KEY_UNREACHABLE", "Cette installation de MergeOne ne parvient pas à joindre OpenAI. Aucun appel n’a été envoyé."],
     ["lost after sending", new DOMException("The operation was aborted due to timeout", "TimeoutError"), "AI_KEY_RESPONSE_LOST",
       "La réponse n’a pas été reçue. Cet appel a pu être facturé : consommation à confirmer. MergeOne ne l’a pas renvoyé."],
     ["cut at its output limit", answered("{\"connexion\":", { status: "incomplete" }), "AI_KEY_OUTPUT_LIMIT",
@@ -1015,7 +1135,7 @@ describe("a structured call for the lab", () => {
         controller.abort();
         return;
       }
-      const record = path.join(directory, `${ownerKey(OWNER)}.json`);
+      const record = path.join(directory, `${ownerKey(OWNER)}.profile.json`);
       await rm(record);
       await mkdir(record);
     });

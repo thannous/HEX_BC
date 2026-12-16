@@ -491,7 +491,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
   const suffix = key.slice(-4);
   const control = (mode: "normal" | "echo" | "catalog-updated" | "assistant") => writeFile(apiKeyControl, JSON.stringify({ keySha256: createHash("sha256").update(key).digest("hex"), mode }));
   await control("normal");
-  const metadata = path.resolve(".private/ai-access", `${createHash("sha256").update(JSON.stringify([memberOwner.userId, memberOwner.tenantId])).digest("hex")}.json`);
+  const metadata = path.resolve(".private/ai-access", `${createHash("sha256").update(JSON.stringify([memberOwner.userId, memberOwner.tenantId])).digest("hex")}.profile.json`);
   const transportStart = (await readTransport()).length;
   let heldHistory: Awaited<ReturnType<typeof holdLabHistoryUntilLaunch>> | undefined;
   try {

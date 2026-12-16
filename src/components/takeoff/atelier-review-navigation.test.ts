@@ -69,6 +69,41 @@ describe("Atelier proof navigation", () => {
     await expect(resumed).resolves.toEqual({ ...painted, visitId: second.id });
   }, 1_000);
 
+  it("waits for the final paint if layout changes the first canvas, and cancels while settling", async () => {
+    const { controller, controllerAt, proof } = review();
+    const store = createTakeoffToolViewStore();
+    const visit = controller.open(proof)!;
+    store.publish("atelier", controllerAt(visit.query));
+    const first = { name: "Essai.pdf", query: visit.query, answerRevision: proof.answerRevision,
+      painted: true, unavailable: null, visitId: visit.id };
+    store.publish("atelierPlan", first);
+    let next = () => {};
+    const cancel = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", (paint: () => void) => { next = paint; return 42; });
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    try {
+      const shown = waitForAtelierPlan(store, controller, visit, proof);
+      await Promise.resolve();
+      next();
+      store.publish("atelierPlan", { ...first, painted: false });
+      next();
+      await Promise.resolve();
+      const last = { ...first };
+      store.publish("atelierPlan", last);
+      await Promise.resolve();
+      await Promise.resolve();
+      next();
+      next();
+      await expect(shown).resolves.toBe(last);
+      const stop = new AbortController();
+      const interrupted = waitForAtelierPlan(store, controller, visit, proof, stop.signal);
+      await Promise.resolve();
+      stop.abort();
+      await expect(interrupted).resolves.toBeUndefined();
+      expect(cancel).toHaveBeenLastCalledWith(42);
+    } finally { vi.unstubAllGlobals(); }
+  }, 1_000);
+
   it("refuses remote navigation while the plan is in use, then returns to the same lot when filtering", () => {
     let busy = true;
     const { controller, proof, navigate, url } = review(`${query}&lecture=active&feuille=2`, () => !busy);

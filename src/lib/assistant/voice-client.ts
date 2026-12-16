@@ -12,6 +12,8 @@ export type VoiceView = {
   activities: string[];
   microphoneMuted: boolean;
   message?: string;
+  /** A rejected session start, before a provider session exists. */
+  errorCode?: string;
   closing?: boolean;
   selectingLine?: boolean;
   /** When the session's duration limit started (epoch ms): the voice bar counts from it. */
@@ -110,11 +112,11 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
       clearTimeout(speaking);
       update({ closing: true });
     },
-    finish(status: "ended" | "error", message?: string) {
+    finish(status: "ended" | "error", message?: string, errorCode?: string) {
       if (finished) return;
       finished = true;
       clearTimeout(speaking);
-      update({ status, message, closing: false });
+      update({ status, message, errorCode, closing: false });
     },
   };
 }
@@ -211,14 +213,14 @@ export function connectAssistantVoice(
     window.removeEventListener("pagehide", pageHide);
     document.removeEventListener("visibilitychange", checkLimits);
   }
-  async function stop(message?: string, status: "ended" | "error" = message ? "error" : "ended") {
+  async function stop(message?: string, status: "ended" | "error" = message ? "error" : "ended", errorCode?: string) {
     if (stopping) return;
     stopping = true;
     dispose();
     display.closing();
     const reply = session ? await requestStop(session.id) : null;
     const note = [message, reply?.message].filter(Boolean).join(" ");
-    display.finish(status, reply?.status === "unconfirmed" ? `La voix est arrêtée. ${note}` : note || undefined);
+    display.finish(status, reply?.status === "unconfirmed" ? `La voix est arrêtée. ${note}` : note || undefined, errorCode);
   }
 
   function updateMicrophone() {
@@ -350,8 +352,12 @@ export function connectAssistantVoice(
           ...(followsMaterial ? { materialDraftBlocked: started.blocked, materialDraft: started.draft } : {}),
         }),
       });
-      const payload = await response.json() as { ok: boolean; data?: VoiceSessionAnswer; error?: { message?: string } };
-      if (!response.ok || !payload.ok || !payload.data) throw new VoiceStartError(payload.error?.message ?? CONNECTION_ERROR);
+      const payload = await response.json() as { ok: boolean; data?: VoiceSessionAnswer; error?: { message?: string; code?: string } };
+      if (!response.ok || !payload.ok || !payload.data) {
+        const { message, code } = payload.error ?? {};
+        await stop(typeof message === "string" ? message : CONNECTION_ERROR, "error", typeof code === "string" ? code : undefined);
+        return;
+      }
       session = payload.data;
       if (stopping) { void requestStop(session.id); return; }
       displayEvents = new EventSource(SESSION_URL + "?id=" + encodeURIComponent(session.id));

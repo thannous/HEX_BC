@@ -7,7 +7,7 @@ export function currentPageUrl(): URL {
   return new URL(window.location.href);
 }
 
-/** Whether the page was opened on this Mac's loopback address. */
+/** Whether the page was opened on the local server’s loopback address. */
 export function isLoopbackPage(url: URL = currentPageUrl()) {
   return isLoopbackHostname(url.hostname);
 }

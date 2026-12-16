@@ -35,7 +35,8 @@ export async function runLocalTakeoffAttempts(input: { jobId: string; correlatio
 }
 
 export async function dispatchLocalTakeoff(input: TriggerTakeoffJobProcessingInput & { correlationId: string }): Promise<TriggerTakeoffJobProcessingResult> {
-  assertLocalChatGptHost((await headers()).get("host"));
+  const requestHeaders = await headers();
+  assertLocalChatGptHost(requestHeaders.get("host"), requestHeaders.get("x-forwarded-proto"));
   after(() => runLocalTakeoffAttempts(input));
   return { triggered: true, correlationId: input.correlationId, statusCode: 202, outcome: "accepted" };
 }

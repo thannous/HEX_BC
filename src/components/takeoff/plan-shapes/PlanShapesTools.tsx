@@ -1,8 +1,8 @@
 "use client";
 
 import { MenuRadioItem } from "@ui-sdk/react/menu";
-import { Circle, Diamond, Square } from "lucide-react";
-import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Circle, Diamond, Eraser, Square } from "lucide-react";
+import { useContext, useEffectEvent, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { HAND_STROKE_MENU_HINT, HandStrokeMenuContent } from "@/components/takeoff/hand-measures/HandStrokeMenu";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ import { bareKeyMayDecide, WorkspaceToolbarSeparator, WorkspaceToolButton } from
 import { PLAN_SHAPE_KINDS, type PlanShapeKind } from "@/lib/takeoff/plan-shapes/contracts";
 import { cn } from "@/lib/utils";
 
+import { TakeoffToolViewContext } from "../takeoff-tool-view";
+import { readAnnotationMode } from "../plan-annotation-button";
 import { PLAN_SHAPE_KIND_NAMES } from "./PlanShapesLayer";
 import { usePlanShapes } from "./planShapesContext";
 
@@ -22,6 +24,8 @@ import { usePlanShapes } from "./planShapesContext";
  */
 
 export const PLAN_SHAPES_KEY = "f";
+const ERASER_KEY = "g";
+const ERASER_HINT = "Touchez le contour ou le libellé d’une forme ou d’un tracé à retirer.";
 
 export const PLAN_SHAPE_ICONS: Record<PlanShapeKind, ReactNode> = {
   circle: <Circle aria-hidden="true" />, diamond: <Diamond aria-hidden="true" />, rectangle: <Square aria-hidden="true" />,
@@ -63,9 +67,21 @@ function ShapeKindChoice() {
  * that press reads the shapes again. Its icon is the
  * kind of shape chosen. The keys are bound by whichever of the two is shown.
  */
+const noSubscription = () => () => {};
+const noPreview = () => false;
+
 export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?: boolean; onDisabledPress?: (reason: string) => void }) {
   const shapes = usePlanShapes();
   const anchor = useRef<HTMLSpanElement>(null);
+  const store = useContext(TakeoffToolViewContext);
+  const preview = () => Boolean(store?.read().planMark?.current());
+  const hasPreview = useSyncExternalStore(store?.subscribe ?? noSubscription, preview, noPreview);
+  function toggleEraser() {
+    // The host can begin pointing between render and activation. Keep its surface mounted.
+    if (!shapes || (!shapes.erasing && (readAnnotationMode() || preview() || shapes.eraserUnavailable))) return false;
+    shapes.setErasing(!shapes.erasing);
+    return true;
+  }
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (!shapes || event.repeat || event.shiftKey) return;
     const root = anchor.current?.closest("[data-workspace]") ?? null;
@@ -74,6 +90,11 @@ export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?:
       if (!shapes.canEdit) return;
       event.preventDefault();
       shapes.setTool(!shapes.tool);
+    } else if (event.key.toLowerCase() === ERASER_KEY) {
+      if (toggleEraser()) event.preventDefault();
+    } else if (event.key === "Escape" && shapes.erasing) {
+      event.preventDefault();
+      shapes.setErasing(false);
     } else if (event.key === "Escape" && shapes.tool) {
       event.preventDefault();
       shapes.setTool(false);
@@ -86,6 +107,8 @@ export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?:
   }, []);
   if (!shapes) return null;
   const reason = shapes.unavailable;
+  const eraserReason = shapes.erasing ? null : hasPreview
+    ? "Enregistrez ou effacez d’abord le repère temporaire." : shapes.eraserUnavailable;
   const on = shapes.tool && !reason;
   // Dimmed after a failed read, a press reads the shapes again (its reason says so).
   const disabledPress = () => {
@@ -104,6 +127,12 @@ export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?:
         shortcut={reason ? undefined : PLAN_SHAPES_KEY} icon={PLAN_SHAPE_ICONS[shapes.kind]} pressed={on}
         onClick={reason ? () => {} : () => shapes.setTool(!on)}
         contextMenu={<HandStrokeMenuContent gesture="shape" tool="Forme" lead={<ShapeKindChoice />} />} description={HAND_STROKE_MENU_HINT} />
+      <span hidden data-plan-eraser-tool="" />
+      <WorkspaceToolButton icon={<Eraser />} text={rail ? undefined : "Gomme"} pressed={shapes.erasing}
+        label={eraserReason ? `Gomme du métré · ${eraserReason}` : "Gomme du métré"} description={ERASER_HINT}
+        disabled={Boolean(eraserReason)} shortcut={eraserReason ? undefined : ERASER_KEY}
+        onDisabledPress={eraserReason ? () => (onDisabledPress ?? shapes.inform)(eraserReason) : undefined}
+        onClick={toggleEraser} />
     </>
   );
 }
@@ -116,10 +145,21 @@ export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?:
 export function PlanShapesCard({ className }: { className?: string }) {
   const shapes = usePlanShapes();
   if (!shapes) return null;
-  if (!shapes.tool && !shapes.notice) return null;
-  const { notice, busy } = shapes;
+  if (!shapes.tool && !shapes.erasing && !shapes.notice) return null;
+  // A new gesture must not offer to cancel the last placement over its target. Keep the notice for Escape.
+  const notice = shapes.erasing && shapes.notice?.undo ? null : shapes.notice;
+  const { busy } = shapes;
   return (
-    <div role="group" aria-label="Formes sur le plan" data-testid="formes-carte" className={cn("flex-wrap", className)}>
+    <div role="group" aria-label={shapes.erasing ? "Gomme du métré" : "Formes sur le plan"} data-testid="formes-carte"
+      className={cn("flex-wrap", className)}>
+      {shapes.erasing ? (
+        <>
+          <p role="status" className="min-w-0 px-1 text-xs text-pretty" data-testid="gomme-consigne">
+            {ERASER_HINT} Échap quitte la gomme.
+          </p>
+          <Button size="sm" variant="ghost" className={touch} onClick={() => shapes.setErasing(false)}>Quitter la gomme</Button>
+        </>
+      ) : null}
       {shapes.tool ? (
         <>
           <div role="group" aria-label="Forme à poser" className="flex items-center gap-1">
