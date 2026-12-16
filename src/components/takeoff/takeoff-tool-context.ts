@@ -4,6 +4,7 @@ import { ITEM_TABLE_PARAM_PREFIX, readItemDetailAddress } from "@/lib/takeoff/it
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 
 import { atelierCountProof, atelierProofs, type AtelierReviewNavigation } from "./atelier-review-navigation";
+import { labelExcerpt } from "@/lib/takeoff/label-excerpt";
 import { cut } from "./takeoff-tool-readings";
 import type { TakeoffToolViews } from "./takeoff-tool-view";
 
@@ -11,7 +12,7 @@ const unavailable = { erreur: "La vue du métré n’est pas à jour. Attendez s
 const pagination = (page: { total: number; offset?: number; lines: unknown[] }) => ({
   totalVue: page.total, premiereLigne: page.lines.length ? (page.offset ?? 0) + 1 : null, lignesChargees: page.lines.length,
 });
-const name = (value?: string | null) => value ? cut(value, 70) : null;
+const name = (value?: string | null) => value ? labelExcerpt(value, 70) : null;
 
 /** A sheet belongs to one visit and answer. Its internal identity never leaves the browser. */
 export function activeSheet(params: URLSearchParams, views: Partial<TakeoffToolViews>, atelier?: AtelierReviewNavigation) {
@@ -60,7 +61,7 @@ export function readTakeoffContext(projectName: string | undefined, params: URLS
       if (canLeave) actions.push("ouvrir_preuve_ecart");
     }
     return { ...common, vue: atelier.workshop ? "atelier" : "revue", ...pagination(atelier.data.page),
-      selection: line ? 1 : 0, libellePoste: name(line?.label), lotPoste: name(line?.sectionPath[0]), feuille: sheet };
+      selection: line ? 1 : 0, libellePoste: line ? labelExcerpt(line.label, 120) : null, lotPoste: name(line?.sectionPath[0]), feuille: sheet };
   }
 
   const address = readItemDetailAddress(params);
@@ -77,7 +78,7 @@ export function readTakeoffContext(projectName: string | undefined, params: URLS
       }
     }
     return { ...common, vue: "detail", totalVue: queue?.total ?? null, premiereLigne: null, lignesChargees: null, selection: 1,
-      libellePoste: name(line.label), lotPoste: name(line.sectionPath[0]), feuille: sheet };
+      libellePoste: labelExcerpt(line.label, 120), lotPoste: name(line.sectionPath[0]), feuille: sheet };
   }
   if (table?.query !== query || !("page" in table)) return unavailable;
   actions.push("filtrer_ecarts_metre");

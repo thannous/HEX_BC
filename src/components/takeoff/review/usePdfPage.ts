@@ -67,6 +67,8 @@ export type PdfPageState = {
   rendering: boolean;
   /** The current page and scale have completed their render to the canvas. */
   painted: boolean;
+  /** A sharper tile can still be queued over an already painted page after a pan. */
+  pendingDetail?: () => Promise<boolean> | undefined;
   failure: PdfPageFailure | null;
   /** A failure attributed to the current document and page, including on the first render of a new request. */
   currentFailure: PdfPageFailure | null;
@@ -94,7 +96,7 @@ type Bound = { frame: HTMLElement | null; observer: ResizeObserver | null; tile:
   spareTile: HTMLCanvasElement | null; canvas: HTMLCanvasElement | null; spare: HTMLCanvasElement | null };
 const UNBOUND: Bound = { frame: null, observer: null, tile: null, spareTile: null, canvas: null, spare: null };
 /** A tile being drawn, which a later view may let finish when it still covers what that view shows. */
-type TileJob = { page: PDFPageProxy; detail: PdfDetail; cancel: () => void };
+type TileJob = { page: PDFPageProxy; detail: PdfDetail; ready: Promise<boolean>; cancel: () => void };
 
 /** A zoom waits this long before the sharper page is drawn: a second step of the zoom replaces it. */
 const SHARPEN_DELAY_MS = 160;
@@ -650,6 +652,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     if (job && job.page === current.page && job.detail.density + 1e-9 >= detail.density && pdfDetailCovers(job.detail, detail)) return;
     job?.cancel();
     previews.pause(baseBytes() + set.bytes);
+    const ready = Promise.withResolvers<boolean>();
     // Keep the spare intact if the gesture is reversed before any drawing starts.
     let drawing: HTMLCanvasElement | null = null;
     let task: RenderTask | undefined;
@@ -664,19 +667,22 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
         if (cancelled) return;
         tileJob.current = null;
         set.show(target, current.page, detail);
+        ready.resolve(true);
         afterTile.current();
       }, () => {
         if (cancelled) return;
         tileJob.current = null;
         clear(target);
+        ready.resolve(false);
         afterTile.current();
       });
     };
     // The tile waits for the view to rest, and for the member's gesture to end.
     const timer = setTimeout(() => { forgetStart = whenFree(start); }, TILE_DELAY_MS);
     tileJob.current = {
-      page: current.page, detail,
+      page: current.page, detail, ready: ready.promise,
       cancel: () => {
+        ready.resolve(false);
         cancelled = true;
         clearTimeout(timer);
         forgetStart();
@@ -713,6 +719,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     loading: opening || (document !== null && page !== null && current === null && pageFailure === null),
     // A failure never coexists with a render in progress.
     rendering: rendering && sourceFailure === null && pageFailure === null,
+    pendingDetail: () => tileJob.current?.ready,
     painted: painted !== null && painted.page === current && painted.scale === scale && !rendering && !pageFailure,
     failure: sourceFailure?.failure ?? pageFailure?.failure ?? null,
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,

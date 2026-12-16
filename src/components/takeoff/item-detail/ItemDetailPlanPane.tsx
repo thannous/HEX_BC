@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, Shapes } from "lucid
 
 import { createShownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import { shownPageLabelsReader, type ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
+import { focusOffset, planFrame } from "@/lib/takeoff/plan-framing";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
 import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP, planPointer, planWheelPan, planWheelStep } from "@/lib/takeoff/plan-pointer-arbitration";
@@ -507,6 +508,16 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     name: planName, query: atelierQuery, answerRevision, visitId, painted: reader.painted && !message, unavailable: message,
   }, [planName, atelierQuery, answerRevision, visitId, reader.painted, message]);
   useTakeoffToolView("atelierPlan", atelierPlan);
+  useTakeoffToolView("atelierFrame", atelierPlan?.painted && !message && pageSizeAtScaleOne &&
+    workshopZoom && freeWidth > 0 && freeHeight > 0 && scale > 0 && !selecting && !symbolsState.engaged ? {
+    owner: atelierPlan, lecture: "pdf", pendingDetail: reader.pendingDetail,
+    position: planFrame(pageSizeAtScaleOne, liveBasis, offset, scale, current.zoom),
+    move(target) {
+      if (drag.current || live.waiting()) return false;
+      change(() => ({ zoom: target.zoom, offset: focusOffset(pageSizeAtScaleOne, liveBasis.fit, target, "centre") }), target.zoom === 1);
+      return true;
+    },
+  } : null);
 
   const pageSize = reader.size;
   const centre = useCallback((point: PdfPoint) => {
@@ -978,7 +989,7 @@ export function ItemDetailPlanPane({ tools, layer, frameClassName, requestedMiss
   const { view, resolution, rendering, message } = plan;
   return (
     <section aria-label="Plan du poste" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-subtle">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2">
+      <div data-pdf-tools className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2">
         <span ref={plan.title} tabIndex={-1} className="min-w-0 truncate text-sm font-medium text-foreground" title={view?.plan.name}>
           {view?.plan.name ?? (resolution.state === "loading" ? "Plan…" : "Plan")}
         </span>

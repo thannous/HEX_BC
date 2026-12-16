@@ -123,6 +123,42 @@ div.topStart > * {
   }
 }
 
+/* In landscape, stacking the trail, tabs and strip leaves as little as 33px for the
+   drawing. Keep the way back and the current tab on one line with the actions.
+   WorkspaceTabs already scrolls the active sheet into view. */
+@media (height <= 30rem) and (30rem <= width < 64rem) {
+  .workshop [data-workspace-slot="top"] {
+    flex: 1 1 0%;
+  }
+
+  .workshop [data-workspace-slot="top-end"] {
+    max-inline-size: 46%;
+    overflow-x: auto;
+  }
+
+  div.topStart {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .compactTrail {
+    flex-shrink: 0;
+  }
+
+  .compactTrail > :not(a:last-of-type) {
+    display: none;
+  }
+
+  .compactTrail > a {
+    max-inline-size: 7rem;
+    overflow: hidden;
+  }
+
+  .fullscreen > span {
+    display: none;
+  }
+}
+
 /* ---------- the stage: the frame fills what the shell leaves ---------- */
 
 .stage,
@@ -183,6 +219,7 @@ div.topStart > * {
 }
 
 .sourcePdf {
+  container: proof-reader / size;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -194,6 +231,39 @@ div.topStart > * {
 .sourceEvidence {
   padding: var(--space-2) var(--space-4);
   color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-block-size: 25%;
+  flex-shrink: 0;
+}
+
+/* On short sheets leave the drawing visible. The file is already named on the current tab.
+   Keep the evidence scrollable and the zoom controls on one line. */
+@container proof-reader (height < 15rem) {
+  .sourceEvidence {
+    padding: 0 var(--space-2);
+    max-block-size: 1.25rem;
+  }
+
+  .sourcePdf [data-pdf-tools] {
+    padding: var(--space-1);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .sourcePdf [data-pdf-tools] > [title] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+
+  .sourcePdf [role="toolbar"] {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    min-inline-size: max-content;
+    margin-inline: auto;
+  }
 }
 
 .sourcePdf [data-testid="poste-detail-plan"] {
@@ -253,6 +323,7 @@ div.topStart > * {
 /* ---------- start column ---------- */
 
 .posts > caption {
+  overflow-wrap: anywhere;
   padding: var(--space-1) var(--space-4) var(--space-2);
   text-align: start;
 }
@@ -346,7 +417,8 @@ div.topStart > * {
   min-inline-size: 0;
 }
 
-.posteHead > :global(.typo-meta) {
+.posteHead > p {
+  overflow-wrap: anywhere;
   max-inline-size: 100%;
 }
 

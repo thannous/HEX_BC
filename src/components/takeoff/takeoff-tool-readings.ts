@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { itemTableSectionTitleSchema } from "@/lib/takeoff/item-table-contracts";
+import { labelExcerpt } from "@/lib/takeoff/label-excerpt";
 import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
 import { UUID_PATTERN } from "@/lib/value-guards";
 
@@ -49,7 +50,7 @@ export function listProofs(poste: string, line: ItemTableResponseLine, plans: Pa
       t.answerRevision === answer.revision && t.page === page);
     const proof = page === null ? null : known?.[0] ?? crypto.randomUUID();
     result.preuves.push({
-      preuve: proof, plan: name ? cut(name, 80) : null, indice: indice ? cut(indice, 32) : null, page,
+      preuve: proof, plan: name ? labelExcerpt(name, 80) : null, indice: indice ? cut(indice, 32) : null, page,
       role: obs.role === "contribution" ? "contribution" : obs.role === "candidate" ? "indice" : "alternative",
       quantite: obs.quantity, unite: cut(obs.unit, 32), exclue: obs.row?.isExcluded ?? false,
       traceVectoriel: Boolean(obs.vectorItemId),

@@ -33,8 +33,13 @@ const metric = z.enum(dimensionUnits);
 const controleCote = z.strictObject({ controle: z.uuid(), mesureFeuille: z.number().positive(), unite: metric }).optional();
 const sheet = z.strictObject({ nom: z.string().nullable(), page: z.int().positive(), affiche: z.boolean() });
 
+const cadrage = z.strictObject({ repere: z.uuid(), lecture: z.enum(["pdf", "vectorielle"]), zoom: z.number().positive() });
 const count = z.int().nonnegative();
 export const takeoffToolResults = {
+  cadrer_zone_plan: z.union([
+    z.strictObject({ plan: sheet, cadrage, centre: z.strictObject({ x: z.number(), y: z.number() }) }),
+    error,
+  ]),
   comparer_cote_plan: z.union([
     z.strictObject({
       plan: z.string().nullable(), page: z.int().positive(), mesureFeuille: z.number().positive(), unite: metric,
@@ -48,7 +53,7 @@ export const takeoffToolResults = {
       portee: z.enum(["affaire", "plan"]), lots: z.array(z.string()).max(4), autresLots: count, filtreEcarts: z.boolean(),
       totalVue: count.nullable(), premiereLigne: z.int().positive().nullable(), lignesChargees: count.nullable(),
       selection: count.nullable(), libellePoste: z.string().nullable(), lotPoste: z.string().nullable(),
-      feuille: sheet.nullable(), controleCote, actions: z.array(z.string()),
+      feuille: sheet.nullable(), controleCote, cadrage: cadrage.optional(), actions: z.array(z.string()),
     }),
     error,
   ]),
@@ -77,7 +82,7 @@ export const takeoffToolResults = {
     error,
   ]),
   ouvrir_preuve_ecart: z.union([
-    z.strictObject({ ...detail, plan: sheet, controleCote }),
+    z.strictObject({ ...detail, plan: sheet, controleCote, cadrage: cadrage.optional() }),
     z.strictObject({ ...detail, plan: z.null(), planIndisponible: z.string().min(1) }),
     error,
   ]),

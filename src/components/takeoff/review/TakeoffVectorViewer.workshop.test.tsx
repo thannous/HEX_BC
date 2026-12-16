@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createRef, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -623,6 +623,26 @@ describe("TakeoffVectorViewer in a workshop, brought to the post picked", () => 
     }
   });
 
+  it("frames a point on the vector sheet relative to the free area, then restores the whole drawing", async () => {
+    stubReading([page(1, 1)]);
+    const tools = createTakeoffToolViewStore();
+    const { container } = render(<TakeoffToolViewContext.Provider value={tools}>
+      <TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={1} sourceName="Plan fictif R+1.pdf"
+        workshop={workshop({ visitId: 1, answerRevision: "B" })} />
+    </TakeoffToolViewContext.Provider>);
+    await settle();
+    await waitFor(() => expect(tools.read().atelierFrame?.lecture).toBe("vectorielle"));
+    act(() => { expect(tools.read().atelierFrame?.move({ x: 28, y: 71, zoom: 3 })).toBe(true); });
+    await settle();
+    await waitFor(() => expect(tools.read().atelierFrame?.position.zoom).toBe(3));
+    const sheet = shown(container);
+    expect(sheet.offset.x + 0.28 * sheet.width).toBeCloseTo(750, 2);
+    expect(sheet.offset.y + 0.71 * sheet.height).toBeCloseTo(400, 2);
+    act(() => { expect(tools.read().atelierFrame?.move({ x: 50, y: 50, zoom: 1 })).toBe(true); });
+    await settle();
+    await expectFittedFrom(container, 300);
+  });
+
   it("stays fitted without a focus", async () => {
     stubReading([page(1, 1)]);
     const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
@@ -673,6 +693,7 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     expect(screen.getByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeInTheDocument();
     expect(screen.getByText("Résultat 1 / 1")).toBeInTheDocument();
     expect(tools.read().atelierPlan).toBeUndefined();
+    expect(tools.read().atelierFrame).toBeUndefined();
     const mark = container.querySelector<HTMLElement>("[data-plan-search-hit]")!;
     expect(mark).not.toBeNull();
     expect(Number.parseFloat(mark.style.left)).toBeGreaterThan(0);

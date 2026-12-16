@@ -1867,6 +1867,11 @@
         "src/components/takeoff/AffaireQuantityReview.tsx",
         "src/components/takeoff/AtelierSdkPilot.tsx",
         "src/components/takeoff/atelier-review-navigation.ts",
+        "src/components/takeoff/atelier/{AffaireReviewList,AtelierFrameParts,PostRegister}.*",
+        "src/components/takeoff/item-detail/ItemDetailPlanPane.tsx",
+        "src/components/takeoff/takeoff-plan-framing.ts",
+        "src/components/takeoff/takeoff-tool-*.ts",
+        "src/lib/takeoff/{atelier-tool-results,label-excerpt,plan-framing}.ts",
         "src/components/takeoff/TakeoffPageTools.tsx",
         "src/app/dashboard/affaires/[projectId]/takeoff/page.tsx",
         "e2e/army/takeoff/atelier-sdk-fixture.ts",
@@ -1881,6 +1886,7 @@
         "e2e/army/takeoff/fixtures/atelier-chromium-zoom/**"
       ],
       "journeys": [
+        "e2e/army/takeoff/atelier-layout.e2e.ts",
         "e2e/army/takeoff/atelier-revue-affaire.e2e.ts",
         "e2e/army/takeoff/atelier-sdk.e2e.ts"
       ]

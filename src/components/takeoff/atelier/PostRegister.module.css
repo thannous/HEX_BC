@@ -1,0 +1,69 @@
+/* The review's register and the narrower workshop list share a compact reading order.
+   Keep the column headers available to assistive technology even when the cells stack. */
+.frame {
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+.figureLabel {
+  display: none;
+}
+
+@container (width < 46rem) {
+  .frame table,
+  .frame tbody,
+  .frame caption {
+    display: block;
+  }
+
+  .frame thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .frame tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: baseline;
+    gap: var(--space-2);
+    border-block-start: var(--border-width-thin) solid var(--border-subtle);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .frame tbody tr[data-selected] {
+    background: var(--secondary);
+  }
+
+  @media (hover: hover) {
+    .frame tbody tr:not([data-selected]):hover {
+      background: var(--muted);
+    }
+  }
+
+  .frame tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    block-size: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .frame tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .frame td[data-figure] {
+    text-align: start;
+  }
+
+  /* The column header already names each cell. Keep this visual cue out of its accessible name. */
+  .figureLabel {
+    display: block;
+    font-size: var(--font-size-micro);
+    color: var(--muted-foreground);
+    text-transform: uppercase;
+  }
+}

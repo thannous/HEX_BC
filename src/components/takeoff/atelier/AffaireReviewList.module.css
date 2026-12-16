@@ -20,10 +20,6 @@
   white-space: nowrap;
 }
 
-.scroll {
-  container-type: inline-size;
-}
-
 .table {
   inline-size: 100%;
 }
@@ -49,8 +45,36 @@
   text-align: end;
 }
 
+@container (width < 46rem) {
+  .table .label {
+    min-inline-size: 0;
+    max-inline-size: none;
+  }
+
+  .label > [data-slot="one-line"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table [data-column="decision"],
+  .table .actions {
+    grid-column: 1 / -1;
+  }
+
+  .table .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .table .actions:empty {
+    display: none;
+  }
+}
+
 .pages {
   display: flex;
+  flex-wrap: wrap;
   flex: 1 1 auto;
   align-items: center;
   justify-content: space-between;
