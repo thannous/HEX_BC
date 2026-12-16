@@ -1,6 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
+}));
+
+import { runInRequestScope } from "@/test/react-request-cache";
 import type { Database } from "@/types/database";
 import { readAllEstimateItems } from "./read-all-items-server";
 
@@ -95,6 +101,37 @@ describe("packed estimate reads", () => {
     const { input, requests } = fixture(() => answer([]));
     expect(await readAllEstimateItems({ ...input, revision: { content_revision: 8 } })).toStrictEqual([row(1)]);
     expect(requests.map(r => r.pathname)).toEqual([original]);
+  });
+
+  it.each([
+    [{ content_revision: 2000 }, packed],
+    [{ content_revision: 999 }, original],
+    [null, original],
+  ] as const)("picks the reader of a document from its size hint %j", async (sizeHint, reader) => {
+    const { input: { supabase }, requests } = fixture(() => answer([block(0, [row(1)], 1)]));
+    expect(await readAllEstimateItems({ supabase, tenantId, versionId, sizeHint })).toStrictEqual([row(1)]);
+    expect(requests.map(r => r.pathname)).toEqual([reader]);
+  });
+
+  it("keeps the size hint beside a revision that carries no content revision", async () => {
+    const { input: { revision, ...scope }, requests } = fixture(() => answer([block(0, [row(1)], 1)]));
+    expect(await readAllEstimateItems({ ...scope, revision: { updated_at: revision.updated_at }, sizeHint: revision }))
+      .toStrictEqual([row(1)]);
+    expect(requests.map(r => r.pathname)).toEqual([packed]);
+  });
+
+  it("lets the later readers of a document join the read its size hint started", async () => {
+    const { input: { revision: observed, ...scope }, requests } = fixture(() => answer([block(0, [row(1), row(2)], 2)]));
+    await runInRequestScope(async () => {
+      const hinted = await readAllEstimateItems({ ...scope, sizeHint: observed });
+      expect(hinted).toStrictEqual([row(1), row(2)]);
+      // The print page verifies the issued copy and its seal with readers that know no revision.
+      expect(await readAllEstimateItems(scope)).toStrictEqual(hinted);
+      expect(requests.map(r => r.pathname)).toEqual([packed]);
+      // A hint is not an observed revision: a reader that names one still reads for itself.
+      expect(await readAllEstimateItems({ ...scope, revision: observed })).toStrictEqual(hinted);
+      expect(requests.map(r => r.pathname)).toEqual([packed, packed]);
+    });
   });
 
   it("keeps an empty authorized result and never retries a refusal with another reader", async () => {

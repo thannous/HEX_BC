@@ -41,7 +41,7 @@ export async function loadEstimateSealSource(input: {
     throw notFound("Version de chiffrage introuvable.");
   }
 
-  const items = await readAllEstimateItems(input);
+  const items = await readAllEstimateItems({ ...input, sizeHint: versionData });
   await assertEstimateVersionUnchanged({ supabase: input.supabase, version: versionData });
 
   return {

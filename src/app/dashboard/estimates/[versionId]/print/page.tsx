@@ -140,7 +140,7 @@ export default async function PrintEstimatePage({
       <EstimateV3PrintPage
         supabase={supabase}
         tenantId={version.tenant_id}
-        versionId={versionId}
+        versionId={version.id}
         project={resolveEmbeddedOne(version.estimate_projects)}
         issuer={{ name: userContext.profile?.full_name, role: userContext.profile?.job_title,
           phone: userContext.profile?.phone, email: userContext.profile?.work_email ?? userContext.userEmail }}
@@ -154,7 +154,8 @@ export default async function PrintEstimatePage({
   const items = await readAllEstimateItems({
     supabase,
     tenantId: version.tenant_id,
-    versionId,
+    versionId: version.id,
+    sizeHint: version,
   });
   const preserveStoredSnapshot = resolveEstimateAmountsSource(calcEngineVersion, version) === "frozen";
   const selectedCurrency = normalizeEstimateCurrency(version.currency) ?? "EUR";
