@@ -34,10 +34,12 @@ import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelie
   readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
 import { AtelierCompactTrail, AtelierTopStart, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
   type AtelierSheet } from "./atelier/AtelierFrameParts";
+import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
+import { VisibleSheetDimensionCheck } from "./atelier/SheetDimensionCheck";
 import { AffaireReviewList } from "./atelier/AffaireReviewList";
 import { useAtelierLayout, useAtelierPanels } from "./atelier/atelier-layout";
 import { useLeaveGuard } from "./atelier/useLeaveGuard";
-import { TakeoffToolViewContext } from "./takeoff-tool-view";
+import { createTakeoffToolViewStore, TakeoffToolViewContext } from "./takeoff-tool-view";
 import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
 
 const EMPTY_VECTOR_VIEWS: TakeoffVectorViews = new Map();
@@ -136,7 +138,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   // guard: unsaved count decisions, or on the plan a trace, a scale check or a deduction under way, hold it (F9). Its
   // note goes when what held the leave ends.
   const { guard: blocksNavigation, allowLeave, held: leaveHeld, clear: clearLeaveHeld } = useLeaveGuard();
-  const toolViews = useContext(TakeoffToolViewContext);
+  const sharedViews = useContext(TakeoffToolViewContext);
+  const toolViews = useMemo(() => sharedViews ?? createTakeoffToolViewStore(), [sharedViews]);
   const [scope, setScope] = useState<AbortController | null>(null);
   // « Mesurer une pièce » asked for by the address (the shortcut of the poste's screen), once.
   const roomAsk = useAtelierRoomAsk(params);
@@ -417,10 +420,15 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
         panels.set("poste", true);
       },
     } : undefined;
+    const dimension = selected && !countMode && selectedAnswer && workshopPlan?.planFileId
+      ? sheetDimensions(selected).find(d => d.answerId === selectedAnswer.answerId && d.revision === selectedAnswer.revision && d.page === page)
+      : null;
     const poste = selected && !fromAnalysis ? (
       <>
         <AtelierPostePanel line={selected} listOrigin={data?.listOrigin}
           wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null} />
+        {dimension && visitId !== undefined && <VisibleSheetDimensionCheck key={proofKey} sheet={dimension}
+          store={toolViews} query={query} visitId={visitId} />}
         {activeRoomNotice && (
           <div className={workspaceContent.body}>
             <p role={activeRoomNotice.tone === "danger" ? "alert" : "status"}
@@ -521,7 +529,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             }} onSaved={() => { clearLeaveHeld(); void mutate(); if (countItem) void mutateCountDetail(); }} />
           : resolution.state === "loading" ? frame(<WorkspaceNote>Chargement du plan de la réponse…</WorkspaceNote>)
           : resolution.state === "error" ? frame(<WorkspaceNote>{resolution.message}</WorkspaceNote>)
-          : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
+          : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <TakeoffToolViewContext.Provider value={toolViews}>
+            <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
             jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
             renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
               atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
@@ -540,6 +549,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             roomReportTarget={roomReportTarget}
             reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])}
             onRoomOutlineSaved={() => { void mutate(); }} roomAsked={roomAsk.asked} onRoomAskSettled={roomAsk.settle} attestedPlan fill />
+          </TakeoffToolViewContext.Provider>
           : frame(<WorkspaceNote>{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}
             {returnToItems ? "Revenez aux postes pour choisir une autre lecture." : "Revenez à la revue pour choisir la feuille."}</WorkspaceNote>)}
         </div>

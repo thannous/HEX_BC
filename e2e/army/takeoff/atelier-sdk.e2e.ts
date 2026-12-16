@@ -1,4 +1,5 @@
 import type { JsonValue } from "e2e";
+import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
 
 import { takeoffToolResults } from "@/lib/takeoff/atelier-tool-results";
@@ -26,7 +27,7 @@ async function nativeChecks(browser: NativeUi["browser"]) {
     const tools = (await api.getTools()).filter(tool => (tool.source ?? tool.window) === window);
     return {
       major: Number(/(?:Headless)?Chrome\/(\d+)/.exec(navigator.userAgent)?.[1]),
-      outputs: Object.fromEntries(tools.filter(tool => ["lire_contexte_metre", "auditer_metre", "filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart"].includes(tool.name))
+      outputs: Object.fromEntries(tools.filter(tool => ["lire_contexte_metre", "auditer_metre", "filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart", "comparer_cote_plan"].includes(tool.name))
         .map(tool => [tool.name, tool.outputSchema ?? null])),
     };
   });
@@ -34,7 +35,7 @@ async function nativeChecks(browser: NativeUi["browser"]) {
   for (const name of names) {
     expect(advertised.outputs[name]).toEqual(advertised.major >= 159 ? z.toJSONSchema(takeoffToolResults[name]) : null);
   }
-  const call = async (name: Tool, input: Record<string, string>) => {
+  const call = async (name: Tool, input: Record<string, string | number>) => {
     const answer = await browser.webmcp.callTool(name, input);
     const schema = advertised.outputs[name];
     if (schema) z.fromJSONSchema(schema).parse(answer);
@@ -93,6 +94,58 @@ async function checkReviewPages(browser: NativeUi["browser"]) {
       libellePoste: lignes[0].libelle, feuille: { nom: name, page: number, affiche: true } });
   }
   return { total: seen.size, maximum: first.lignes[0].ecart, pages: list.preuves.map(p => p.page) };
+}
+
+// The labels and the annotated drawings are synthetic. A human or an agent reads the PDF;
+// WebMCP only compares the supplied dimension with the contribution to this particular sheet.
+async function dimensionPlan(level: string, page: number, dimension: number) {
+  const pdf = await PDFDocument.load(await fictionalSendPlanPdf(level));
+  const drawing = pdf.getPage(page - 1);
+  drawing.drawText("Gaine zone 61", { x: 60, y: 680, size: 23 });
+  drawing.drawLine({ start: { x: 60, y: 565 }, end: { x: 490, y: 565 }, thickness: 4 });
+  for (const x of [60, 490]) drawing.drawLine({ start: { x, y: 548 }, end: { x, y: 582 }, thickness: 2 });
+  drawing.drawText(dimension + " m", { x: 225, y: 587, size: 32 });
+  drawing.drawText("Extrait fictif sans echelle", { x: 60, y: 515, size: 14 });
+  return Buffer.from(await pdf.save());
+}
+
+async function checkDimensions({ browser, screen }: Pick<NativeUi, "browser" | "screen">) {
+  const { call } = await nativeChecks(browser);
+  const ranked = await call("filtrer_ecarts_metre", { portee: "affaire", tri: "ecart_pct" });
+  if (!("lignes" in ranked)) throw new Error("Écarts indisponibles.");
+  const [top] = ranked.lignes;
+  expect(ranked.controlePrioritaire).toEqual({ poste: top.poste, outil: "lister_preuves_poste" });
+  expect(top).toMatchObject({ libelle: "Gaine zone 61", cotesAVerifier: 2, mesure: 180 });
+  const poste = top.poste;
+  const list = await call("lister_preuves_poste", { poste });
+  if (!("preuves" in list)) throw new Error("Feuilles indisponibles.");
+  const open = async (page: number, quantity: number) => {
+    const target = list.preuves.find(p => p.page === page && p.coteAVerifier);
+    if (!target?.preuve) throw new Error("Aucune cote à vérifier.");
+    const shown = await call("ouvrir_preuve_ecart", { poste, preuve: target.preuve });
+    if (!("controleCote" in shown) || !shown.controleCote) throw new Error("Contrôle indisponible.");
+    expect(shown.controleCote).toMatchObject({ mesureFeuille: quantity, unite: "m" });
+    expect(await call("lire_contexte_metre", {})).toMatchObject({ controleCote: shown.controleCote, feuille: { page, affiche: true } });
+    return shown.controleCote.controle;
+  };
+  const rdc = await open(2, 135);
+  expect(await call("comparer_cote_plan", { controle: rdc, cote: 13500, unite: "cm" })).toMatchObject({
+    page: 2, mesureFeuille: 135, constat: "concordance", ecartCote: 0,
+  });
+  const controle = await open(7, 45);
+  const url = await browser.url();
+  expect(await call("comparer_cote_plan", { controle: rdc, cote: 47, unite: "m" })).toHaveProperty("erreur");
+  const compared = await call("comparer_cote_plan", { controle, cote: 47, unite: "m" });
+  expect(compared).toMatchObject({ page: 7, mesureFeuille: 45, constat: "ecart", ecartCote: 2, unite: "m" });
+  expect(await browser.url()).toBe(url);
+  const panel = screen.getByRole("button", "Poste sélectionné", { exact: true });
+  if (await panel.getAttribute("aria-expanded") === "false") await panel.click();
+  await screen.getByRole("button", "Comparer la cote du plan", { exact: true }).click();
+  const field = screen.getByLabel("Cote lue sur le plan", { exact: true });
+  await expect(field).toHaveValue("");
+  await field.fill("47,0");
+  await expect(screen.getByText("Cote moins mesure · +2 m. Vérifiez ce tronçon.", { exact: true })).toBeVisible();
+  return compared;
 }
 
 async function checkQuoteNavigation(browser: NativeUi["browser"], versionId: string, lineId: string) {
@@ -255,17 +308,22 @@ describe("Atelier TI-772", () => {
         referenceQuantities: Object.fromEntries(labels.map(label => [label, 100])),
         sectionPaths: Object.fromEntries(labels.map((label, i) => [label, [i < 57 ? "Plomberie" : "Ventilation"]])),
         plans: [
-          { name: "A-RDC-B.pdf", revision: "B", pdf: await fictionalSendPlanPdf("RDC"),
+          { name: "A-RDC-B.pdf", revision: "B", pdf: await dimensionPlan("RDC", 2, 135),
             measures: Object.fromEntries(labels.map((label, i) => [label, { page: 2, quantity: i === 60 ? 135 : 60 }])) },
-          { name: "B-Etage-B.pdf", revision: "B", pdf: await fictionalSendPlanPdf("Étage"),
+          { name: "B-Etage-B.pdf", revision: "B", pdf: await dimensionPlan("Étage", 7, 47),
             measures: Object.fromEntries(labels.map(label => [label, { page: 7, quantity: 45 }])) },
         ],
       });
       (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: multi.planSetId, projectId: multi.projectId });
       await app.open(`/dashboard/affaires/${multi.projectId}/takeoff?revue=affaire`);
+      const before = [await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)];
       const checked = await checkReviewPages(browser);
       await expect(screen.getByRole("img", "B-Etage-B.pdf, page 7", { exact: true })).toBeVisible();
       await recordEvidence(army, "ATELIER-PAGES", { ...checked, screenshot: await app.screenshot("atelier-preuves-etage") });
+
+      const cote = await checkDimensions({ browser, screen });
+      expect([await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)]).toEqual(before);
+      await recordEvidence(army, "ATELIER-COTES", { cote, devisInchange: true, screenshot: await app.screenshot("atelier-cote-etage") });
 
       // Re-enter the same review. Even with the very same owner and rows, an old reference cannot open the plan.
       await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff`);

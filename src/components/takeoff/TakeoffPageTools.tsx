@@ -13,7 +13,9 @@ import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { readItemDetailAddress, itemTableLineDetailHref, itemTableReturnHref, ITEM_TABLE_PARAM_PREFIX } from "@/lib/takeoff/item-detail-address";
 import { chooseItemDetailPlan } from "@/lib/takeoff/item-detail";
 import { auditInput, comparableGap } from "@/lib/takeoff/item-audit";
-import { readTakeoffContext } from "./takeoff-tool-context";
+import { activeSheet, readTakeoffContext } from "./takeoff-tool-context";
+import { createDimensionCheck, dimensionInput } from "./takeoff-dimension-check";
+import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
 import { fetchItemAudit, fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
@@ -103,15 +105,20 @@ function reviewResult(section: string | null, page: GapPage, start: number, port
       poste: row.itemId, libelle: cut(row.label, 60), unite: null, dpgf: null, mesure: null,
       retenu: null, ecart: null, ecartPct: null, plan: null, etat: row.etat,
     };
+    const cotesAVerifier = sheetDimensions(row.line).length;
     return {
       ...lineFacts(row.line),
+      ...(cotesAVerifier && { cotesAVerifier }),
       ...(reference && { poste: reference(row.line) }),
       plan: chooseItemDetailPlan(row.line, { planKey: null, jobId: null, source: null, answerId: null, observationId: null }).kind !== "none",
     };
   });
   const result = { section: section === null ? null : cut(section, 120), portee, tri, total: page.total, lignes,
+    controlePrioritaire: undefined as { poste: string; outil: "lister_preuves_poste" } | undefined,
     autres: 0, restants: 0, suivant: null as string | null, avertissement: undefined as string | undefined };
   do {
+    const priority = tri === "ecart_pct" && lignes.find(row => row.ecartPct != null && "cotesAVerifier" in row && row.cotesAVerifier);
+    result.controlePrioritaire = priority ? { poste: priority.poste, outil: "lister_preuves_poste" } : undefined;
     result.autres = page.lines.length - skip - lignes.length;
     result.restants = page.total - start - lignes.length;
     if (!page.version && result.restants > 0) result.avertissement = "Lecture partielle. Parcourez les autres pages dans le tableau.";
@@ -196,6 +203,11 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
     return !signal.aborted && current().href === from.href && response.projectId === projectId &&
       response.gapVersion === version && response.page.offset === address.offset ? response : null;
   }
+  const dimensions = createDimensionCheck(() => {
+    const view = atelierMode ? atelier() : undefined;
+    if (atelierMode && !view) return;
+    return activeSheet(current().searchParams, store.read(), view);
+  });
   let active = false;
   // Chrome 158 ignores the extra dictionary member. Both versions receive the same checked plain object.
   function tool(name: keyof typeof takeoffToolResults, run: (input: unknown, signal: AbortSignal, from: URL) => Promise<object>) {
@@ -231,11 +243,15 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         if (atelierMode && !view) return ATELIER_REFUSAL;
         const hasResults = view ? hasReferences(view) && issued.size > 0
           : !!tableFor && tableFor === tablePage(from) && tableFor.lines.some(row => "line" in row);
-        return readTakeoffContext(projectName, from.searchParams, store.read(), view, hasResults, enabled);
+        const context = readTakeoffContext(projectName, from.searchParams, store.read(), view, hasResults, enabled);
+        if (!("actions" in context) || !context.feuille?.affiche) return context;
+        const offer = dimensions.offer();
+        if (offer.controleCote) context.actions.push("comparer_cote_plan");
+        return { ...context, ...offer };
       }),
     },
     {
-      description: "Audite tous les postes de l’affaire ou d’un lot, sans changer la vue. Dans la revue de l’affaire, ecartsEnAttente correspond aux écarts à vérifier. Plus grand écart par pourcentage absolu, signe conservé. Preuves incomplètes si une mesure manque de page ou de justificatif. Les compteurs peuvent se recouper. Pour les preuves, appeler filtrer_ecarts_metre avec la même portée et tri ecart_pct.",
+      description: "Audite une affaire ou un lot sans changer la vue. Dans la revue de l’affaire, ecartsEnAttente compte les écarts à vérifier. Les compteurs se recoupent. Le maximum conserve le signe. Preuves incomplètes si une page ou un justificatif manque. Leur présence ne valide aucune cote. Pour les plus grands écarts, proposer de lire les cotes avec filtrer_ecarts_metre, même portée et tri ecart_pct.",
       inputSchema: z.toJSONSchema(auditInput),
       annotations: { ...ANNOTATIONS, readOnlyHint: true },
       browserOnly: true,
@@ -272,7 +288,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
     {
       description: "Filtre les écarts de plus de 1 % entre DPGF et quantité à retenir. Dans la revue de l’affaire, seuls les postes à vérifier sont inclus. " +
         (atelierMode ? "Sans argument conserve la vue et le lot. " : "Sans argument revient à toute l’affaire. ") +
-        "Pour tous les lots, portee affaire. Pour les plus grands écarts relatifs, tri ecart_pct. Renvoyer suivant seul dans curseur jusqu’à null. Autres compte le solde de la page, restants celui de la sélection. Change la vue sans écrire.",
+        "Pour tous les lots, portee affaire. Tri ecart_pct pour les plus grands écarts relatifs. Proposer la lecture des cotes de controlePrioritaire, premier poste comparable du lot de résultats. Passer suivant seul dans curseur jusqu’à null. Restants compte le solde de la sélection. Change la vue sans écrire.",
       inputSchema: z.toJSONSchema(filterInput),
       annotations: ANNOTATIONS,
       ...tool("filtrer_ecarts_metre", async (input, signal, from) => {
@@ -350,7 +366,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
       }),
     },
     {
-      description: "Liste les contributions à la mesure, les indices et les alternatives du poste du dernier filtre. Dans la revue de l’affaire comme dans le tableau, seul le rôle contribution explique la mesure brute. Un PDF affiché ne garantit aucun tracé. Passer suivant dans debut pour poursuivre.",
+      description: "Liste les contributions à la mesure, les indices et les alternatives du poste du dernier filtre. Dans la revue de l’affaire comme dans le tableau, seul le rôle contribution explique la mesure brute. Pour chaque coteAVerifier, ouvrir_preuve_ecart avec poste et preuve puis lire la cote sur le dessin. Passer suivant dans debut pour poursuivre.",
       inputSchema: z.toJSONSchema(proofInput),
       annotations: { ...ANNOTATIONS, readOnlyHint: true },
       browserOnly: true,
@@ -376,9 +392,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
       }),
     },
     {
-      description: atelierMode
-        ? "Ouvre la preuve d’un poste de métré sur la feuille où il a été mesuré et renvoie ses quantités DPGF, mesurée sur plan et retenue, et l’écart de la quantité à retenir à la DPGF. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Dans la revue de l’affaire, ouvre la feuille dans l’Atelier. Change la vue sans modifier les données."
-        : "Ouvre le détail d’un poste de métré sur la page du plan où il a été mesuré et renvoie ses quantités DPGF, mesurée sur plan et retenue, et l’écart de la quantité à retenir à la DPGF. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Change la vue sans modifier les données.",
+      description: "Ouvre la feuille du poste du dernier filtre et renvoie la mesure, le retenu et l’écart à la DPGF. Dans la revue de l’affaire, ouvre l’Atelier. Si controleCote est proposé, lire sur le dessin la cote exacte du tronçon et son unité puis appeler comparer_cote_plan. Si la cote est absente, ambiguë ou illisible, le signaler sans la déduire du métré. Change la vue sans écrire.",
       inputSchema: z.toJSONSchema(openInput),
       annotations: ANNOTATIONS,
       ...tool("ouvrir_preuve_ecart", async (input, signal, from) => {
@@ -409,7 +423,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
           issuedFor = opened;
           return shown.unavailable
             ? { ...lineFacts(line), poste: itemId, plan: null, planIndisponible: shown.unavailable }
-            : { ...lineFacts(line), poste: itemId, plan: { nom: shown.name ? cut(shown.name, 70) : null, page: proof.page, affiche: shown.painted } };
+            : { ...lineFacts(line), poste: itemId, ...dimensions.offer(), plan: { nom: shown.name ? cut(shown.name, 70) : null, page: proof.page, affiche: shown.painted } };
         }
         // A visible affaire row supplies only the poste id. Never pin a job from that snapshot:
         // the detail resolves the current reading and verifies its decision and PDF before we answer.
@@ -469,8 +483,15 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         };
         if (plan?.unavailable) return { ...facts, plan: null, planIndisponible: plan.unavailable };
         const name = plan?.name ?? detail.planName;
-        return { ...facts, plan: { nom: name === null ? null : cut(name, 70), page: detail.planIdentity.page, affiche: plan?.painted ?? false } };
+        return { ...facts, ...dimensions.offer(), plan: { nom: name === null ? null : cut(name, 70), page: detail.planIdentity.page, affiche: plan?.painted ?? false } };
       }),
+    },
+    {
+      description: "Compare la cote lue visuellement sur le dessin à l’unique contribution de cette feuille. Dans la revue de l’affaire et le détail, utiliser le controle de controleCote sur la feuille encore affichée. Ne jamais copier la mesure de la fiche en guise de cote. Si le dessin est ambigu ou illisible, signaler la limite sans appeler cet outil. ecartCote = cote lue convertie moins mesureFeuille, dans unite. Aucune validation ni écriture.",
+      inputSchema: z.toJSONSchema(dimensionInput),
+      annotations: { ...ANNOTATIONS, readOnlyHint: true },
+      browserOnly: true,
+      ...tool("comparer_cote_plan", async input => dimensions.compare(input)),
     },
   ];
 }

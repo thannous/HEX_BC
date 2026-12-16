@@ -24,6 +24,7 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 import { PageStatusProvider } from "@/components/shell/page-status";
 import { useAtelierPanels } from "@/components/takeoff/atelier/atelier-layout";
 import { atelierPostPick, AtelierPostsTable, useAtelierSheetFocus } from "@/components/takeoff/atelier/AtelierFrameParts";
+import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
 import { TakeoffVectorViewer } from "@/components/takeoff/review/TakeoffVectorViewer";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
@@ -638,7 +639,11 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     const pages = [page(1, 1), page(2, 2), page(3, 3)];
     (pages[1].reading.location as { level: string | null }).level = "R+1";
     stubReading(pages);
-    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={1} sourceName="Plan fictif R+1.pdf" workshop={workshop()} />);
+    const tools = createTakeoffToolViewStore();
+    const { container } = render(<TakeoffToolViewContext.Provider value={tools}>
+      <TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={1} sourceName="Plan fictif R+1.pdf"
+        workshop={workshop({ visitId: 1, answerRevision: "B" })} />
+    </TakeoffToolViewContext.Provider>);
     await settle();
     expect(screen.getByRole("button", { name: "Rechercher dans les plans" })).toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: "Texte à trouver" })).toBeNull();
@@ -667,6 +672,7 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     await settle();
     expect(screen.getByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeInTheDocument();
     expect(screen.getByText("Résultat 1 / 1")).toBeInTheDocument();
+    expect(tools.read().atelierPlan).toBeUndefined();
     const mark = container.querySelector<HTMLElement>("[data-plan-search-hit]")!;
     expect(mark).not.toBeNull();
     expect(Number.parseFloat(mark.style.left)).toBeGreaterThan(0);
@@ -675,6 +681,7 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     await settle();
     expect(screen.queryByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeNull();
     expect(container.querySelector("[data-plan-search-hit]")).toBeNull();
+    expect(tools.read().atelierPlan).toMatchObject({ visitId: 1, answerRevision: "B" });
     fireEvent.keyDown(field, { key: "Enter" });
     await settle();
     expect(screen.getByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeInTheDocument();

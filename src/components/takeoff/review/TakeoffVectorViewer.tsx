@@ -441,9 +441,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const planWarning = planMessage(plan.failure, unavailable);
   const answerRevision = workshop?.answerRevision;
   const visitId = workshop?.visitId;
-  const atelierPlan = useMemo(() => answerRevision !== undefined && visitId !== undefined && page ? {
-    name: (search.consulting ? null : sourceName) ?? page.source_file_name, query: reviewQuery, answerRevision, visitId, painted: plan.painted, unavailable: planWarning || null,
-  } : null, [answerRevision, visitId, page, search.consulting, sourceName, reviewQuery, plan.painted, planWarning]);
+  // A search result may replace the proof without a navigation or a new visit.
+  const sourceShown = !search.consulting && page?.source_page === sourcePage &&
+    (!sourcePlanFileId || page?.plan_file_id === sourcePlanFileId);
+  const atelierPlan = useMemo(() => answerRevision !== undefined && visitId !== undefined && page && sourceShown ? {
+    name: sourceName ?? page.source_file_name, query: reviewQuery, answerRevision, visitId, painted: plan.painted, unavailable: planWarning || null,
+  } : null, [answerRevision, visitId, page, sourceShown, sourceName, reviewQuery, plan.painted, planWarning]);
   useTakeoffToolView("atelierPlan", atelierPlan);
   const rendering = plan.rendering;
   const roomDrawMode = roomEditor.draft?.mode === "find" || roomEditor.draft?.mode === "trace";
