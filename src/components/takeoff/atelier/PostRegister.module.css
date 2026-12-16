@@ -5,6 +5,10 @@
   container-type: inline-size;
 }
 
+.figureLabel {
+  display: none;
+}
+
 @container (width < 46rem) {
   .frame table,
   .frame tbody,
@@ -55,8 +59,8 @@
     text-align: start;
   }
 
-  .frame td[data-figure]::before {
-    content: attr(data-figure);
+  /* The column header already names each cell. Keep this visual cue out of its accessible name. */
+  .figureLabel {
     display: block;
     font-size: var(--font-size-micro);
     color: var(--muted-foreground);

@@ -142,8 +142,8 @@ export function AffaireReviewList({
               return <tr key={row.itemId}>
                 <th scope="row" className={styles.label}><OneLine>{row.label}</OneLine></th>
                 <td data-column="lot"><OneLine className="text-muted-foreground">{row.sectionPath.join(" › ")}</OneLine></td>
-                <td data-figure="DPGF">{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
-                <td data-figure="Observé">{row.observed ? <>{formatItemQuantity(row.observed.quantity, row.observed.unit)}
+                <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>DPGF</span>{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
+                <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>Observé</span>{row.observed ? <>{formatItemQuantity(row.observed.quantity, row.observed.unit)}
                   {row.observed.partial ? <span className="font-sans text-muted-foreground"> partiel</span> : null}</> : "—"}</td>
                 <td data-column="decision"><ReviewDecision row={row} /></td>
                 <td data-column="sheet">{sheetList ? <OneLine className="text-muted-foreground">{sheetList}</OneLine> : null}</td>

@@ -224,8 +224,8 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
             ? <span key={key} title={full} ref={shown} tabIndex={-1} className={styles.postLabel}>{label}</span>
             : <Button key={key} title={full} aria-label={full} variant="link" className={styles.postLink} onClick={() => open(target)}>{label}</Button>;
         })}</th>
-        <td data-figure="DPGF">{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
-        <td data-figure="Observé">{row.observed ? <>{formatItemQuantity(row.observed.quantity, row.observed.unit)}
+        <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>DPGF</span>{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
+        <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>Observé</span>{row.observed ? <>{formatItemQuantity(row.observed.quantity, row.observed.unit)}
           {row.observed.partial ? " (partiel)" : null}</> : "—"}</td>
       </tr>;
     })}</tbody>
