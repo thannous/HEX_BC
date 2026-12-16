@@ -423,7 +423,7 @@ export function buildAssistantPageTools(options: {
         run: (args, signal) => runForMember(member, async () => {
           const input = takeoffPlanCommandTool.input.parse(args);
           if (requested) throw new AssistantToolError("Une commande a déjà été envoyée pour cette demande. Vérifiez la feuille avant de continuer.");
-          if (input.occurrence !== undefined && !planOccurrenceWasGiven(question, input.occurrence)) {
+          if (input.occurrence !== undefined && !planOccurrenceWasGiven(question, input.occurrence, input.texte)) {
             throw new AssistantToolError("Pour choisir un résultat, indiquez son rang, par exemple « le deuxième WC ». Sinon, omettez le rang.");
           }
           if (input.x !== undefined && input.y !== undefined && !planPointWasGiven(question, input.x, input.y)) {

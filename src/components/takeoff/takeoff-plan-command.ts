@@ -124,7 +124,9 @@ export async function executePlanCommand(store: TakeoffToolViewStore, action: Pl
   running.add(store);
   try {
     const deadline = AbortSignal.timeout(15_000);
-    return await apply(store, action, signal ? AbortSignal.any([signal, deadline]) : deadline);
+    const result = await apply(store, action, signal ? AbortSignal.any([signal, deadline]) : deadline);
+    if (!("erreur" in result) && store.read().planNotice) store.publish("planNotice", null);
+    return result;
   } finally {
     running.delete(store);
   }
@@ -133,6 +135,6 @@ export async function executePlanCommand(store: TakeoffToolViewStore, action: Pl
 export async function runPlanCommand(store: TakeoffToolViewStore, action: PlanCommand): Promise<string | null> {
   const result = await executePlanCommand(store, action);
   const message = "erreur" in result ? result.erreur : null;
-  store.publish("planNotice", message ? { message, href: window.location.href } : null);
+  if (message && currentPlanRef(store) === action.repere) store.publish("planNotice", { message, repere: action.repere });
   return message;
 }

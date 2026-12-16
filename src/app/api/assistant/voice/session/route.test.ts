@@ -421,7 +421,10 @@ it("binds a spoken marker to the displayed sheet even if another loads while tra
     expect((await moved(second, 2)).status).toBe(200);
   });
   expect((await moved(first, 1)).status).toBe(200);
-  await question("Entoure les toilettes sur cette feuille.", 2);
+  // The next request begins on the new page. Switch again between its first words and the delegation.
+  sockets[0]!.receive({ type: "session.input_transcript.delta", delta: "Entoure ", end_ms: 3_500 });
+  expect((await moved(first, 3)).status).toBe(200);
+  await question("les toilettes sur cette feuille.", 2);
   expect(await displayedWorkflows()).toEqual([first, second].map((repere) => ({
     kind: "takeoff", projectId, action: { type: "plan", repere, geste: "entourer", texte: "WC" },
   })));

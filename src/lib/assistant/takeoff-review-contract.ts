@@ -112,16 +112,17 @@ export type PlanCommand = z.infer<typeof planCommandSchema>;
 // let the user point at a scan, without turning a room name or a dimension into a location.
 export function planPointWasGiven(question: string, x: number, y: number) {
   const text = prepareSentence(question).toLocaleLowerCase("fr");
-  const number = (value: string) => Number(value.replace(",", "."));
+  // A coordinate from the right or bottom edge would need a conversion. Ask for the left and top offsets.
+  if (/\b(?:ou|voire|soit|entre|droite|bas)\b/u.test(text)) return false;
   const axes = [...text.matchAll(/(?<![\p{L}\d])([xy])\s*(?:[:=à]\s*)?(\d{1,3}(?:[.,]\d+)?)(?!\d|[.,]\d|\p{L}|\s+(?:\d|(?:mm|cm|m|mètres?)\b))/gu)];
-  if (axes.length) {
-    return axes.length === 2 && axes[0][1] !== axes[1][1] && axes.every(match =>
-      number(match[2]) === (match[1] === "x" ? x : y) && !deniedBefore(text, match.index));
-  }
-  const percentages = [...text.matchAll(/(?<![\p{L}\d.,+-])(\d{1,3}(?:[.,]\d+)?)\s*(?:%|pour\s+cent\b)/gu)];
-  return percentages.length === 2 && !/\b(?:ou|voire)\b/u.test(text.slice(percentages[0].index, percentages[1].index)) &&
-    number(percentages[0][1]) === x && number(percentages[1][1]) === y &&
-    percentages.every(match => !deniedBefore(text, match.index));
+  const points = axes.length ? axes : [...text.matchAll(/(?<![\p{L}\d.,+-])(\d{1,3}(?:[.,]\d+)?)\s*(?:%|pour\s+cent\b)/gu)];
+  if (points.length !== 2 || points.some(match => deniedBefore(text, match.index))) return false;
+  const directions = [...text.matchAll(/\b(gauche|haut|horizontalement|verticalement)\b/gu)]
+    .map(match => match[1] === "gauche" || match[1] === "horizontalement" ? "x" : "y");
+  const order = axes.length ? axes.map(match => match[1]) : directions.length ? directions : ["x", "y"];
+  if (order.length !== 2 || order[0] === order[1]) return false;
+  if (directions.length && (directions.length !== 2 || directions.some((axis, i) => axis !== order[i]))) return false;
+  return points.every((match, i) => Number(match[axes.length ? 2 : 1].replace(",", ".")) === (order[i] === "x" ? x : y));
 }
 
 const prefillSchema = z.strictObject({
@@ -156,13 +157,21 @@ const ordinalNames: Record<string, number> = {
   premier: 1, premiere: 1, second: 2, seconde: 2, deuxieme: 2, troisieme: 3, quatrieme: 4, cinquieme: 5,
   sixieme: 6, septieme: 7, huitieme: 8, neuvieme: 9, dixieme: 10,
 };
-export function planOccurrenceWasGiven(question: string, occurrence: number) {
+export function planOccurrenceWasGiven(question: string, occurrence: number, label = "") {
   const text = normalized(prepareSentence(question));
   const ranks = saidNumbers(text).filter(({ kind, start }) => kind === "rank" ||
     ((kind === "reference" || kind === "plain") && /\b(?:n°|numero|occurrence|resultat|choix) ?$/u.test(text.slice(0, start))));
   const named = [...text.matchAll(/\b([a-z]+?)s?\b/gu)].filter(match => Object.hasOwn(ordinalNames, match[1]));
-  const choices = [...ranks, ...named.map(match => ({ value: ordinalNames[match[1]], start: match.index }))];
-  return choices.length === 1 && choices[0].value === occurrence && !deniedBefore(text, choices[0].start);
+  const choices = [...ranks, ...named.map(match => ({ value: ordinalNames[match[1]], start: match.index, end: match.index + match[0].length }))];
+  const [choice] = choices;
+  if (choices.length !== 1 || choice.value !== occurrence || deniedBefore(text, choice.start)) return false;
+
+  // « le deuxième WC » identifies the room. « les WC du deuxième étage » identifies the floor instead.
+  const before = text.slice(0, choice.start).replace(/\b(?:n°|numero) ?$/u, "").trimEnd().match(/[a-z]+$/u)?.[0];
+  const after = text.slice(choice.end).replace(/^ ?(?:e|er|re|ere|eme|ieme|nd|nde)s?\b/u, "").trimStart().match(/^[a-z]+/u)?.[0];
+  const targets = new Set(["occurrence", "resultat", "choix", "repere", "emplacement", ...(normalized(label).match(/[a-z]+/gu) ?? [])]);
+  if (!label || /\b(?:wc|toilettes?)\b/u.test(normalized(label))) ["wc", "toilette", "toilettes"].forEach(name => targets.add(name));
+  return after ? targets.has(after) : !before || /^(?:le|la|les|du|au)$/u.test(before) || targets.has(before);
 }
 
 /**

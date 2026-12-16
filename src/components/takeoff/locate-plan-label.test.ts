@@ -56,6 +56,47 @@ describe("repérage du libellé de la feuille affichée", () => {
     expect(await locatePlanLabel(page, "WC", signal())).toEqual({ status: "ok", hits: [], total: 0 });
   });
 
+  it("ignore les notes techniques sans masquer les noms de locaux", async () => {
+    const labels = ["WC PMR", "WC F", "WC H", "WC 1", "WC public", "WC enfants", "WC du personnel", "A12 WC", "WC visiteurs"];
+    const { page } = drawn([
+      item("Poser un extracteur WC, débit 15 m3/h", 30, 430, 260),
+      item("WC : prévoir une prise pour extracteur", 30, 380, 250),
+      item("Ventilation WC", 30, 330, 90),
+      ...labels.map((label, i) => item(label, 30 + i * 95, 250, 50)),
+    ]);
+    expect(await locatePlanLabel(page, "toilettes", signal(), labels.length)).toMatchObject({
+      total: labels.length, hits: labels.slice(0, 8).map(label => ({ label })), selected: { label: labels.at(-1) },
+    });
+  });
+
+  it.each([
+    "SÉJOUR              WC", "WC              ENTRÉE", "WC" + " ".repeat(120) + "WC", "WCWC",
+    "WC" + " abc".repeat(34) + " WC", "WC PMR WC",
+  ])("n’utilise pas le centre d’un groupe de textes dans une seule boîte (%#)", async label => {
+    const { page } = drawn([item(label, 30, 330, 140)]);
+    expect(await locatePlanLabel(page, "WC", signal())).toEqual({ status: "unavailable" });
+  });
+
+  it("une demande qualifiée ne rend pas deux libellés indissociables ciblables", async () => {
+    const { page } = drawn([item("WC PMR W.C.", 50, 150, 67)]);
+    expect(await locatePlanLabel(page, "toilettes PMR", signal())).toEqual({ status: "unavailable" });
+  });
+
+  it("refuse les boîtes disproportionnées même si le PDF n’indique que WC", async () => {
+    const { page } = drawn([item("WC", 20, 250, 400)]);
+    expect(await locatePlanLabel(page, "WC", signal())).toEqual({ status: "unavailable" });
+  });
+
+  it("un groupe ambigu empêche une fausse unicité, les choix séparables restent accessibles", async () => {
+    const group = item("WCWC Toilettes", 120, 110, 75);
+    const first = item("WC 1", 20, 310);
+    expect(await locatePlanLabel(drawn([group, first]).page, "WC", signal())).toEqual({ status: "unavailable" });
+    const { page } = drawn([group, first, item("WC 2", 150, 320)]);
+    expect(await locatePlanLabel(page, "WC", signal(), 2)).toMatchObject({
+      total: 2, hits: [{ label: "WC 2" }, { label: "WC 1" }], selected: { label: "WC 1" },
+    });
+  });
+
   it("annonce les choix non affichés et ne prend pas deux mentions dans un libellé pour une cible unique", async () => {
     const { page } = drawn(Array.from({ length: 10 }, (_, i) => item("WC", 20 + i * 75, 120)));
     expect(await locatePlanLabel(page, "WC", signal())).toMatchObject({ total: 10, hits: { length: 8 } });

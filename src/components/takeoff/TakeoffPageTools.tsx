@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -571,13 +572,16 @@ export default function TakeoffPageTools({ projectId, projectName, tenantId, use
       return true;
     } });
   }, [registerTemplates, onPage, templates]);
-  const planNotice = useSyncExternalStore(store.subscribe, () => store.read().planNotice ?? null, () => null);
-  if (onPage && planNotice && planNotice.href === window.location.href) return <Alert variant="warning" className="mb-4">
+  const planNotice = useSyncExternalStore(store.subscribe, () => {
+    const notice = store.read().planNotice;
+    return notice && notice.repere === currentPlanRef(store) ? notice : null;
+  }, () => null);
+  if (onPage && planNotice) return createPortal(<Alert variant="warning" className="fixed inset-x-2 top-2 z-50 mx-auto max-h-[45dvh] w-auto max-w-xl overflow-auto">
     <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
       <span>{planNotice.message}</span>
       <Button type="button" variant="ghost" size="xs" onClick={() => store.publish("planNotice", null)}>Fermer</Button>
     </AlertDescription>
-  </Alert>;
+  </Alert>, document.fullscreenElement ?? document.body);
   return templatesNotice && onPage ? <Alert variant="warning" className="mb-4">
     <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
       <span>Demande de l’assistant refusée : {templatesNotice}</span>

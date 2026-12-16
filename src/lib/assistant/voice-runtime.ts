@@ -39,7 +39,7 @@ export function createVoiceRuntime(options: {
   const listeners = new Set<Listener>();
   const display: VoiceDisplayEvent[] = [];
   const delegations = new Set<string>();
-  const fragments: Array<{ end: number; text: string }> = [];
+  const fragments: Array<{ end: number; text: string; takeoff?: VoiceTakeoffState }> = [];
   const history: VoiceHistory = [];
   let lastQuestionEnd = -1;
   let pending: ReturnType<typeof setTimeout> | undefined;
@@ -224,7 +224,7 @@ export function createVoiceRuntime(options: {
       if (typeof event.delta !== "string") return;
       if (event.delta.trim()) resetSilence();
       if (event.type === "session.input_transcript.delta" && Number.isFinite(event.end_ms)) {
-        const fragment = { end: Number(event.end_ms), text: event.delta.slice(0, TRANSCRIPT_MAX_CHARACTERS) };
+        const fragment = { end: Number(event.end_ms), text: event.delta.slice(0, TRANSCRIPT_MAX_CHARACTERS), takeoff: options.getTakeoff?.() };
         // Reattachment replays recent events. The working buffer keeps each fragment once.
         if (!fragments.some(({ end, text }) => end === fragment.end && text === fragment.text)) fragments.push(fragment);
         if (fragments.length > 64) fragments.shift();
@@ -250,7 +250,9 @@ export function createVoiceRuntime(options: {
     const start = lastQuestionEnd;
     // Remember the row even while the last transcript fragments are in flight.
     const lineId = options.getSelectedLineId?.();
-    const takeoff = options.getTakeoff?.();
+    // The first words may precede the delegation or arrive later. Keep the first known sheet in either case.
+    const first = fragments.find(fragment => fragment.end > start && fragment.end <= end && fragment.text.trim());
+    const takeoff = first?.takeoff ?? options.getTakeoff?.();
     // The draft as the page showed it when the member spoke: a correction aims at it, and the page checks it still does.
     const material = options.getMaterial?.();
     processing = true;

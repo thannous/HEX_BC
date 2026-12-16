@@ -45,10 +45,14 @@ describe("temporary plan gestures", () => {
     expect(takeoffPlanCommandTool.input.safeParse(args).success).toBe(false);
   });
 
-  it.each(["Le deuxième WC.", "Choisis le 2e.", "Le n° 2.", "Centre le second.", "La deuxième.", "Occurrence 2."])(
+  it.each(["Le deuxième WC.", "Choisis le 2e.", "Le n° 2.", "Centre le second.", "La deuxième.", "Occurrence 2.", "Les 2e toilettes."])(
     "recognizes the explicit rank in %s", (text) => expect(planOccurrenceWasGiven(text, 2)).toBe(true),
   );
-  it.each(["Entoure les WC.", "Le premier WC.", "Pas le deuxième.", "Le 1er ou le 2e.", "Entoure les WC au niveau 2."])(
+  it.each([
+    "Entoure les WC.", "Le premier WC.", "Pas le deuxième.", "Le 1er ou le 2e.", "Entoure les WC au niveau 2.",
+    "Entoure les toilettes du deuxième étage.", "Entoure le WC sur la 2e feuille.",
+    "Sur le plan au niveau n° 2.", "Les toilettes de la ligne 2.",
+  ])(
     "refuses an inferred or ambiguous rank in %s", (text) => expect(planOccurrenceWasGiven(text, 2)).toBe(false),
   );
 
@@ -56,6 +60,8 @@ describe("temporary plan gestures", () => {
     ["Place un losange à X 20 %, Y 60 %.", 20, 60],
     ["Entoure à Y = 40,5 et X à 5.", 5, 40.5],
     ["Encadre à 10 pour cent et 28,5 %.", 10, 28.5],
+    ["Centre à 20 % du haut et 60 % de la gauche.", 60, 20],
+    ["Cadre à X 20 % de la gauche et Y 60 % du haut.", 20, 60],
   ] as const)("accepts coordinates given by the user in %s", (text, x, y) => {
     expect(planPointWasGiven(text, x, y)).toBe(true);
   });
@@ -63,6 +69,8 @@ describe("temporary plan gestures", () => {
   it.each([
     "Entoure les toilettes.", "Entoure les WC 20 et 60.", "Centre X 20.", "Ne vise pas X 20 Y 60.",
     "Entoure à 20 % ou 60 %.", "La façade X 20 m et le mur Y 60 m.", "Centre X 20 000 Y 60 000.",
+    "Centre à 20 % du haut et 60 % de la gauche.", "Place un repère à X 20 ou Y 60.",
+    "Cadre X 20 % du haut et Y 60 % de la gauche.", "À 20 % de la droite et 60 % du bas.",
     "Entoure à X 60 et Y 20.", "Entoure à X 20,5 et Y 60.", "Encadre à 20 %, 60 % ou 80 %.",
   ])("refuses an inferred or ambiguous point in %s", (text) => {
     expect(planPointWasGiven(text, 20, 60)).toBe(false);

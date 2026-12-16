@@ -823,13 +823,13 @@ it("counts the takeoff's gaps once the page shows them, reading nothing, and dra
   await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
   expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ page: "takeoff", takeoffItemId: itemId, takeoffPlanRef });
 
-  // By the time a gesture reaches the page, the sheet has disappeared. Only the sheet's own notice changes.
+  // A late gesture must neither attach its warning to another sheet nor replace the review.
   sheet.mockRestore();
   const review = store.read().review;
   await act(async () => {
     const refusal = await controller.run({ type: "plan", repere: takeoffPlanRef, geste: "entourer", texte: "WC" });
-    expect(refusal).toBeTruthy();
-    expect(store.read().planNotice?.message).toBe(refusal);
+    expect(refusal).toContain("La feuille a changé");
+    expect(store.read().planNotice).toBeUndefined();
   });
   expect(store.read().review).toBe(review);
 

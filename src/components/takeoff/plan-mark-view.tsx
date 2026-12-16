@@ -4,7 +4,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { modalDialogOpen } from "@/lib/modal-dialog";
-import type { PlanBox } from "@/lib/takeoff/plan-bring";
+import { broughtScale, type PlanBox } from "@/lib/takeoff/plan-bring";
 import { planShapeBoxSchema, planShapeLabelSchema, type PlanShapeBox, type PlanShapeKind } from "@/lib/takeoff/plan-shapes/contracts";
 import { planShapeOutline, roundPlanShapeBox } from "@/lib/takeoff/plan-shapes/geometry";
 
@@ -27,6 +27,43 @@ export type PlanMarkView = {
 };
 
 const shapeBox = ({ x0, y0, x1, y1 }: PlanBox) => roundPlanShapeBox([x0, y0, x1, y1]);
+
+/** Check the whole outline in the area left by the panels, in screen pixels. Leave space for the confirmation itself. */
+function markPlacement(box: PlanShapeBox, { size, scale, offset, free }: Frame) {
+  const width = size.width * scale, height = size.height * scale;
+  const left = offset.x + box[0] * width - free.x;
+  const right = free.x + free.width - (offset.x + box[2] * width);
+  const top = offset.y + box[1] * height - free.y;
+  const bottom = free.y + free.height - (offset.y + box[3] * height);
+  const space = Math.max(top, bottom);
+  const inView = Math.min(left, right, top, bottom) >= -0.01 && space >= Math.min(48, free.height / 4);
+  return { above: top > bottom, inView, maxHeight: Math.max(1, (inView ? space : free.height) - 8) };
+}
+
+// The floating workspace row (including “Plan seul”) sometimes overlaps the PDF frame.
+// Only reserve the part that actually covers this frame, including after a resize or full screen.
+function useBottomOverlap(visible: boolean, free?: Frame["free"]) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [overlap, setOverlap] = useState(0);
+  const edge = free ? free.y + free.height : 0;
+  useLayoutEffect(() => {
+    const parent = panel.current?.offsetParent;
+    const row = parent?.closest("[data-workspace]")?.querySelector('[data-workspace-slot="bottom"]');
+    if (!visible || !row || !parent) return;
+    function update() {
+      const strip = row!.getBoundingClientRect();
+      const bounds = parent!.getBoundingClientRect();
+      const covered = strip.height > 0 && strip.left < bounds.right && bounds.left < strip.right;
+      setOverlap(covered ? Math.max(0, Math.ceil(bounds.top + edge - strip.top)) : 0);
+    }
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [visible, edge]);
+  return { panel, overlap };
+}
 
 function Outline({ box, kind, stroke, weight }: { box: PlanShapeBox; kind: PlanShapeKind; stroke: string; weight: number }) {
   const shape = planShapeOutline(kind, box, 1, 1);
@@ -88,16 +125,26 @@ export function usePlanMarkView(owner: Owner | null, sheet: PlanMarkView["sheet"
     return () => document.removeEventListener("keydown", escape, true);
   }, [visible]);
 
+  const { panel, overlap } = useBottomOverlap(!!visible, frame?.free);
   if (!visible || !frame) return { editing, drawing: null, controls: null };
   const { mark } = visible;
   const box = shapeBox(mark.box);
-  const { size, scale, offset, free } = frame;
-  const above = offset.y + (box[1] + box[3]) / 2 * size.height * scale > free.y + free.height / 2;
+  const { size, scale } = frame;
+  const free = { ...frame.free, height: Math.max(8, frame.free.height - overlap) };
+  const { above, inView, maxHeight } = markPlacement(box, { ...frame, free });
+  const current = () => now.current === visible && active() && window.location.href === visible.url;
+  const reveal = () => {
+    const reader = store?.read().atelierFrame;
+    if (!current() || !reader || reader.owner !== owner) return;
+    const fitted = Math.min(free.width / size.width, free.height / size.height);
+    const target = broughtScale({ box: mark.box, page: size, area: free, fitted, ceiling: fitted * 12 });
+    reader.move({ x: (box[0] + box[2]) * 50, y: (box[1] + box[3]) * 50, zoom: target / fitted });
+  };
   const parsed = planShapeLabelSchema.safeParse(mark.label);
   const label = parsed.success ? parsed.data : null;
-  const save = shapes && viewer && viewer === visible.viewer && revision !== null && revision === visible.revision && label
+  const save = inView && shapes && viewer && viewer === visible.viewer && revision !== null && revision === visible.revision && label
     ? () => {
-        if (now.current !== visible || !active() || window.location.href !== visible.url) return;
+        if (!current()) return;
         show(null);
         shapes.pose(box, { kind: mark.kind, label, revision, viewer });
       } : null;
@@ -108,14 +155,15 @@ export function usePlanMarkView(owner: Owner | null, sheet: PlanMarkView["sheet"
       <Outline box={box} kind={mark.kind} stroke="var(--trace-halo)" weight={6} />
       <Outline box={box} kind={mark.kind} stroke="var(--color-info)" weight={3} />
     </svg>,
-    controls: <div role="group" aria-label="Aperçu du repère" data-plan-mark-preview=""
+    controls: <div ref={panel} role="group" aria-label="Aperçu du repère" data-plan-mark-preview=""
       className="pointer-events-auto absolute z-10 flex w-max cursor-default flex-wrap items-center justify-center gap-1 overflow-auto rounded-control border border-border bg-surface p-1 text-xs shadow-md"
       style={{ left: free.x + free.width / 2, top: free.y + (above ? 4 : free.height - 4),
-        transform: above ? "translateX(-50%)" : "translate(-50%, -100%)", maxWidth: free.width - 8, maxHeight: free.height - 8 }}
+        transform: above ? "translateX(-50%)" : "translate(-50%, -100%)", maxWidth: free.width - 8, maxHeight }}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
       onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
-      <span role="status" className="min-w-0 max-w-48 truncate px-1" title={mark.label}>Aperçu · {mark.label}</span>
+      <span role="status" className="min-w-0 max-w-48 truncate px-1" title={mark.label}>{inView ? "Aperçu" : "À recadrer"} · {mark.label}</span>
       <Button size="sm" type="button" variant="ghost" onClick={() => show(null)}>Effacer</Button>
+      {!inView && <Button size="sm" type="button" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={reveal}>Afficher le repère</Button>}
       {save && <Button size="sm" type="button" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={save}>Enregistrer la forme</Button>}
     </div>,
   };

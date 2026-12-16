@@ -6,6 +6,8 @@ migrations, concurrency, public contracts and cross-module changes. Mark ready
 after fixes, resolve threads, enable squash auto-merge and verify green checks
 and merge into main. Report tooling gaps in the PR and handoff.
 
+If you find a bug unrelated to the changes you’re making, mention it briefly and open a new issue to track it. Don’t stop to fix it.
+
 Ask the owner before deployment, production activation, unrelated merges,
 access or key changes, widening data access, deleting or overwriting shared
 data, dropping columns or tables, new providers or spending. Apply reviewed

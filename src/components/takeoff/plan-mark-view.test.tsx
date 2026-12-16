@@ -20,10 +20,11 @@ const detail = {
 };
 const mark: PlanMark = { kind: "diamond", label: "Sanitaires", box: { x0: 0.1, y0: 0.2, x1: 0.2, y1: 0.4 } };
 const save = "Enregistrer la forme";
-type SurfaceProps = { owner: TakeoffToolViews["plan"] | TakeoffToolViews["atelierPlan"]; scale?: number; blocked?: boolean; moving?: boolean };
+type Placement = Partial<Pick<ReturnType<typeof frame>, "offset" | "free" | "scale">>;
+type SurfaceProps = Placement & { owner: TakeoffToolViews["plan"] | TakeoffToolViews["atelierPlan"]; blocked?: boolean; moving?: boolean };
 
-function Surface({ owner, scale = 1, blocked = false, moving = false }: SurfaceProps) {
-  const preview = usePlanMarkView(owner, {}, frame({ scale }), blocked, () => moving);
+function Surface({ owner, blocked = false, moving = false, ...placement }: SurfaceProps) {
+  const preview = usePlanMarkView(owner, {}, frame(placement), blocked, () => moving);
   return <>{preview.drawing}{preview.controls}</>;
 }
 
@@ -111,19 +112,21 @@ async function mountDetail(allowed = true, outcome: "applied" | "stale" = "appli
     read: vi.fn(async () => view),
     edit: vi.fn(async (): Promise<PlanShapeEditResult> => ({ outcome, revision: 1 })),
   };
-  render(
+  const sheet = frame();
+  const tree = (placement: Placement = {}) => (
     <TakeoffToolViewContext.Provider value={store}>
       <PlanShapesScope projectId={PROJECT} target={{ itemId: ITEM, unit: "u", plan: PLAN }} page={1} client={client}>
-        <PlanShapesLayer frame={frame()} />
-        <Surface owner={detail} />
+        <PlanShapesLayer frame={sheet} />
+        <Surface owner={detail} {...placement} />
         <ShapesState />
       </PlanShapesScope>
-    </TakeoffToolViewContext.Provider>,
+    </TakeoffToolViewContext.Provider>
   );
+  const { rerender } = render(tree());
   await waitFor(() => expect(screen.getByTestId("tool")).toHaveTextContent(allowed ? "circle" : "ready"));
   act(() => { store.read().planMark!.preview(mark); });
   expect(client.edit).not.toHaveBeenCalled();
-  return { client, store, view };
+  return { client, store, view, place: (placement: Placement) => rerender(tree(placement)) };
 }
 
 describe("Confirmation d’une forme dans le détail", () => {
@@ -138,6 +141,39 @@ describe("Confirmation d’une forme dans le détail", () => {
     }));
     expect(screen.getByTestId("tool")).toHaveTextContent("circle");
     expect(store.read().planMark!.current()).toBeNull();
+  });
+
+  it("attend le rendu du repère hors champ avant de proposer de l’enregistrer", async () => {
+    const { client, store, place } = await mountDetail();
+    const move = vi.fn(() => true);
+    store.publish("atelierFrame", { owner: detail, lecture: "pdf", position: { x: 90, y: 80, zoom: 4 }, move });
+    place({ scale: 4, offset: { x: -3100, y: -1350 } });
+    expect(screen.queryByRole("button", { name: save })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Afficher le repère" }));
+    expect(move).toHaveBeenCalledWith({ x: expect.closeTo(15), y: expect.closeTo(30), zoom: expect.closeTo(1.75) });
+    expect(screen.queryByRole("button", { name: save })).toBeNull();
+    place({ scale: 1.75, offset: { x: 237.5, y: -12.5 } });
+    expect(screen.queryByRole("button", { name: "Afficher le repère" })).toBeNull();
+    expect(screen.getByRole("button", { name: save })).toBeVisible();
+    expect(client.edit).not.toHaveBeenCalled();
+  });
+
+  it("refuse la pose si le centre est visible mais le contour passe sous un panneau, sans déplacer une autre feuille", async () => {
+    const { client, store, place } = await mountDetail();
+    const move = vi.fn(() => true);
+    store.publish("atelierFrame", { owner: atelier, lecture: "vectorielle", position: { x: 50, y: 50, zoom: 1 }, move });
+    place({ free: { x: 140, y: 40, width: 800, height: 420 } });
+    expect(screen.queryByRole("button", { name: save })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Afficher le repère" }));
+    expect(move).not.toHaveBeenCalled();
+    expect(client.edit).not.toHaveBeenCalled();
+  });
+
+  it("réserve la place des boutons quand le zoom fait occuper toute la hauteur au contour", async () => {
+    const { place } = await mountDetail();
+    place({ scale: 5, offset: { x: -250, y: -500 } });
+    expect(screen.queryByRole("button", { name: save })).toBeNull();
+    expect(screen.getByRole("button", { name: "Afficher le repère" })).toBeVisible();
   });
 
   it("ne rejoue jamais la confirmation sur une révision plus récente", async () => {

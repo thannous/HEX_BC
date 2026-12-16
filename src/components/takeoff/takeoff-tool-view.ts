@@ -67,7 +67,7 @@ export type TakeoffToolTemplatePreview = { preview: ItemListTemplatePreview } | 
 
 export type TakeoffToolViews = {
   planMark: PlanMarkView;
-  planNotice: { message: string; href: string } | null;
+  planNotice: { message: string; repere: string } | null;
   atelierScope: AbortSignal;
   atelier: AtelierReviewNavigation;
   atelierFrame: { owner: object; lecture: "pdf" | "vectorielle"; position: PlanFocus;

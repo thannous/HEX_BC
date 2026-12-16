@@ -158,6 +158,13 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
   expect(marked?.x).toBeGreaterThan(0.61);
   expect(marked?.x).toBeLessThan(0.73);
   expect(marked?.y).toBeCloseTo(0.63, 1);
+  const previewClear = () => browser.evaluate(() => {
+    const preview = document.querySelector("[data-plan-mark-preview]")?.getBoundingClientRect();
+    const toggle = document.querySelector('[data-workspace-slot="bottom"] button[aria-keyshortcuts]')?.getBoundingClientRect();
+    return !!(preview && toggle && (preview.right <= toggle.left || preview.left >= toggle.right ||
+      preview.bottom <= toggle.top || preview.top >= toggle.bottom));
+  });
+  await expect.poll(previewClear).toBe(true);
   await app.screenshot("atelier-cercle-wc");
   const center = () => browser.evaluate(() => {
     const viewer = document.querySelector('[data-testid="poste-detail-plan"]');
@@ -171,6 +178,7 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
   if (!("cadrage" in crop) || !crop.cadrage) throw new Error("Cadrage du détail refusé.");
   expect(crop).toMatchObject({ plan: { page: 2 }, cadrage: { zoom: 3 }, centre: { x: 28, y: 71 } });
   expect(await center()).toEqual([28, 71]);
+  await expect.poll(previewClear).toBe(true);
   expect((await circle())?.x).toBeCloseTo(marked!.x, 3);
   expect((await circle())?.diameter).toBeCloseTo(marked!.diameter * 3, 0);
   const refreshed = await call("lire_contexte_metre", {});
