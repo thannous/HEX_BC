@@ -56,8 +56,9 @@ function safeRoot(checkout: string) {
     const stat = entry(dir);
     if (stat && !stat.isDirectory()) throw new Error("Dossier local des profils IA non sécurisé.");
   }
+  // Private profile directories are provisioned at runtime and must never be traced into the server bundle.
   for (const dir of [key, plan]) {
-    if (entry(dir) && readdirSync(dir, { withFileTypes: true }).some(file => file.isSymbolicLink())) {
+    if (entry(dir) && readdirSync(/* turbopackIgnore: true */ dir, { withFileTypes: true }).some(file => file.isSymbolicLink())) {
       throw new Error("Lien interdit dans les profils IA locaux.");
     }
   }
