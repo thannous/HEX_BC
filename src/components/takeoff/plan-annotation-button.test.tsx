@@ -50,6 +50,29 @@ describe("PlanAnnotationButton", () => {
     expect(toggle).not.toHaveBeenCalled();
   });
 
+  it("reserves the inline toolbar slot during a refit without accepting a point on an unpainted PDF", () => {
+    const { store, owner, toggle, isActive } = host();
+    install({ toggle, isActive, registerSurface: vi.fn() });
+    const view = (current: object) => <TakeoffToolViewContext.Provider value={store}>
+      <PlanAnnotationButton owner={current} />
+    </TakeoffToolViewContext.Provider>;
+    const { rerender } = render(view(owner));
+    const slot = screen.getByRole("button", { hidden: true });
+    expect(slot.style.visibility).toBe("hidden");
+    expect(screen.queryByRole("button")).toBeNull();
+    act(() => { store.publish("planAnnotation", { owner }); });
+    expect(screen.getByRole("button", { name: enter })).toBe(slot);
+    expect(slot.style.visibility).toBe("");
+    const next = {};
+    rerender(view(next));
+    expect(screen.getByRole("button", { hidden: true })).toBe(slot);
+    expect(slot.style.visibility).toBe("hidden");
+    fireEvent.click(slot);
+    expect(toggle).not.toHaveBeenCalled();
+    act(() => { store.publish("planAnnotation", { owner: next }); });
+    expect(screen.getByRole("button", { name: enter })).toBe(slot);
+  });
+
   it("stays hidden without the API, either method or a readable mode", () => {
     const store = createTakeoffToolViewStore();
     store.publish("planAnnotation", { owner: {} });

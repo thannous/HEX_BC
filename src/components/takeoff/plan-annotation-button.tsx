@@ -41,11 +41,16 @@ export function PlanAnnotationButton({ owner, tool: Tool, rail }: {
   const store = useContext(TakeoffToolViewContext);
   const surface = useSyncExternalStore(store?.subscribe ?? ignore, () => store?.read().planAnnotation?.owner ?? null, absent);
   const ready = surface !== null && (owner === undefined || surface === owner);
-  const active = useSyncExternalStore(ready ? listen : ignore, ready ? readAnnotationMode : absent, absent);
+  // In the inline PDF toolbar a button wrapping to the next row changes the available height.
+  // Removing it during a refit would resize the sheet again and start another render indefinitely.
+  const reserve = !Tool && owner != null && typeof document !== "undefined" &&
+    typeof (document as Document & { oai?: { annotation?: { registerSurface?: unknown } } }).oai?.annotation?.registerSurface === "function";
+  const observe = ready || reserve;
+  const active = useSyncExternalStore(observe ? listen : ignore, observe ? readAnnotationMode : absent, absent);
   if (active === null) return null;
 
   function toggle() {
-    if (store?.read().planAnnotation?.owner !== surface || navigator.userActivation?.isActive === false) return;
+    if (!ready || store?.read().planAnnotation?.owner !== surface || navigator.userActivation?.isActive === false) return;
     try {
       // Only a live click may request the change. Acceptance alone does not confirm the new mode.
       const api = annotationMode();
@@ -60,6 +65,7 @@ export function PlanAnnotationButton({ owner, tool: Tool, rail }: {
     shortcut={active ? "Espace + clic" : undefined} icon={<Icon aria-hidden />} onClick={toggle} />;
 
   return <Button type="button" size="xs" variant="ghost" aria-label={label} aria-description={hint}
+    disabled={!ready} aria-hidden={!ready || undefined} style={ready ? undefined : { visibility: "hidden" }}
     title={active ? `${label} · Espace + clic` : label} onClick={toggle}>
     <Icon className="size-4" aria-hidden /><span className="hidden lg:inline">{label}</span>
   </Button>;
