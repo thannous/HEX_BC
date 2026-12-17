@@ -498,6 +498,16 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   quoteRows.forEach(({ y, cells }) => cells.forEach((value, j) => {
     if (value) page.drawText(value, { x: [20, 230, 315, 355, 410, 496][j], y, size: 9 });
   }));
+  const recap = quote.addPage();
+  [
+    ["Total général HT", "2 280,00 €"],
+    ["Remise commerciale", "-10,00 €"],
+    ["Total général après remise HT", "2 270,00 €"],
+  ].forEach(([label, amount], i) => {
+    const y = 700 - i * 25;
+    recap.drawText(label, { x: 20, y, size: 10 });
+    recap.drawText(amount, { x: 470, y, size: 10 });
+  });
   const file = path.join(dir, "Vente fictive.pdf");
   await writeFile(file, await quote.save());
   await app.open(`/dashboard/affaires/${projectId}?view=dossier`);
@@ -533,10 +543,15 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await expect.poll(async () => (await previewGeometry()).top).toBeGreaterThan(viewport.top);
   await expect(preview.getByRole("button", "100 %", { exact: true })).toBeVisible();
   await preview.getByRole("button", "Fermer", { exact: true }).click();
-  await screen.getByLabel("Montant HT vendu").fill("2270");
+  await screen.getByRole("button", "3 lignes importées", { exact: true }).click();
+  await expect(screen.getByText("Tube aller hors gaine avec raccords", { exact: true })).toBeVisible();
+  await expect(screen.getByLabel("Montant HT vendu")).toHaveValue("2270,00");
+  await expect(screen.getByLabel("Remise globale HT")).toHaveValue("10,00");
+  await screen.getByRole("button", "P. 2 · ligne 3", { exact: true }).click();
+  await expect(preview.getByRole("img", "Vente fictive.pdf — page 2", { exact: true })).toBeVisible();
+  await preview.getByRole("button", "Fermer", { exact: true }).click();
   const accepted = screen.getByLabel(/Je confirme que le client/);
   await expect(accepted).toBeDisabled();
-  await screen.getByLabel("Remise globale HT").fill("10");
   await screen.getByRole("button", /Écarter les 1 postes/).click();
   await expect(accepted).toBeDisabled();
   await screen.getByLabel(/^Rapprocher P\./).selectOption({ label: "Hors prestation vendue" });

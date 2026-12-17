@@ -67,7 +67,7 @@ export async function prepareQuote(projectId: string, documentId: string) {
   if (frozen) return { project: access.project, frozen, plansEnabled: await isTakeoffEnabled(access.context.tenantId) };
   const { file, sha256, updatedAt } = await readSource(access, documentId);
   const review = await extractQuote(file).catch(() => ({
-    rows: [], scope: "Lecture automatique indisponible", ignored: 0,
+    rows: [], scope: "Lecture automatique indisponible", unimported: [], totals: {},
   }));
   return { project: access.project, review: { ...review, fileName: file.name, sha256, updatedAt } };
 }

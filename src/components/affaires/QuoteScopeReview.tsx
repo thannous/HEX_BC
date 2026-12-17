@@ -4,10 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { reviewQuoteScope, type QuoteDecision, type QuoteInput, type QuoteMention } from "@/lib/affaires/accepted-quote";
-import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
-import { IntakePdfPreview } from "./IntakePdfPreview";
 
 type Row = { id: number; row: QuoteInput; excluded?: boolean };
 export type Choices = Record<string, { id: number | null; reason?: string }>;
@@ -37,11 +34,10 @@ export function resolveScope(mentions: QuoteMention[], rows: Row[], choices: Cho
   return { combined, append, decisions, mentions, positions, pending: new Set(result.pending.map(item => item.source)) };
 }
 
-export function QuoteScopeReview({ projectId, documentId, fileName, rows, scope, choices, onChange }: {
-  projectId: string; documentId: string; fileName: string; rows: Row[]; scope: ReturnType<typeof resolveScope>;
-  choices: Choices; onChange: (value: Choices) => void;
+export function QuoteScopeReview({ rows, scope, choices, onChange, openPdf }: {
+  rows: Row[]; scope: ReturnType<typeof resolveScope>;
+  choices: Choices; onChange: (value: Choices) => void; openPdf: (page: number) => void;
 }) {
-  const [preview, setPreview] = useState<number | null>(null);
   const { mentions, pending, positions } = scope;
   const [offset, setOffset] = useState(0);
   const review = mentions.filter(m => pending.has(m.source) || choices[m.source]);
@@ -49,17 +45,11 @@ export function QuoteScopeReview({ projectId, documentId, fileName, rows, scope,
   return <section aria-label="Périmètre commercial" className="grid gap-2 rounded-card border p-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       {mentions.length > 0 && <strong className={pending.size ? "text-warning" : "text-success"}>
-        {pending.size ? `${pending.size} mention(s) à rapprocher avant validation` : "Mentions du PDF rapprochées"}
+        {pending.size ? `${pending.size} extraits du PDF à vérifier` : "Extraits du PDF vérifiés"}
       </strong>}
-      <Button type="button" variant="outline" onClick={() => setPreview(1)}>Consulter l’original</Button>
+      <Button type="button" variant="outline" onClick={() => openPdf(1)}>Consulter l’original</Button>
     </div>
-    <Dialog open={preview !== null} onOpenChange={open => { if (!open) setPreview(null); }}>
-      <DialogContent size="plan" className="overflow-hidden">
-        <DialogHeader><DialogTitle>{fileName}</DialogTitle></DialogHeader>
-        {preview !== null && <IntakePdfPreview url={affaireIntakeFileUrl(projectId, documentId, "preview")}
-          name={fileName} target={{ page: preview }} />}
-      </DialogContent>
-    </Dialog>
+    {pending.size > 0 && <p className="text-muted-foreground">Vérifiez à quelle prestation vendue correspond chaque extrait.</p>}
     {review.length > 1 && <div className="flex items-center gap-2">
       <Button type="button" variant="outline" disabled={!start} onClick={() => setOffset(start - 1)}>Précédente</Button>
       <span>{start + 1} / {review.length}</span>
@@ -79,7 +69,7 @@ export function QuoteScopeReview({ projectId, documentId, fileName, rows, scope,
       return <div key={source} className="grid gap-2 border-t pt-2">
         <div className="flex flex-wrap items-center gap-2">
           <span>{option ? "Option ou poste sans quantité" : "Extrait du PDF"} · {source}</span>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setPreview(Number(source.match(/P\. (\d+)/)?.[1]) || 1)}>Voir la page</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => openPdf(Number(source.match(/^P\. (\d+)/)?.[1]) || 1)}>Voir la page</Button>
         </div>
         <blockquote className="break-words font-medium">{text}</blockquote>
         <NativeSelect aria-label={`Rapprocher ${source}`} value={choice?.id === null ? "exclude"

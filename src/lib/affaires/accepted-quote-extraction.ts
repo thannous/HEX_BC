@@ -3,6 +3,9 @@ import { parseWorkbookMatrixWithTimeout } from "@/lib/imports/parser";
 import { detectTabularPdfTablesFromLayout, extractTabularPdfSource, positionedTabularPdfPages } from "@/lib/imports/tabular-pdf-extraction";
 import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, type QuoteInput, type QuoteMention } from "./accepted-quote";
 import { readPositionedQuotePages, unquantifiedPdfItem, UNQUANTIFIED_QUOTE_NOTE } from "./accepted-quote-pdf";
+import { readPrintedQuoteTotals, type PrintedQuoteTotals } from "./accepted-quote-totals";
+
+export type UnimportedQuoteLine = { source: string; text: string; reason: string };
 
 const cell = (value: unknown) => String(value ?? "").trim();
 function findColumns(headers: string[]) {
@@ -21,10 +24,13 @@ function findColumns(headers: string[]) {
 export async function extractQuote(file: File) {
   const rows: QuoteInput[] = [];
   const mentions: QuoteMention[] = [];
-  let ignored = 0;
+  const unimported: UnimportedQuoteLine[] = [];
+  let totals: PrintedQuoteTotals = {};
   let scope = "Tableaux du PDF";
   function keep(row: QuoteInput) {
-    if (rows.length >= MAX_QUOTE_LINES) ignored++;
+    if (rows.length >= MAX_QUOTE_LINES) unimported.push({
+      source: row.source, text: row.title, reason: "Limite de postes importables atteinte",
+    });
     else rows.push(row);
   }
   function add(columns: ReturnType<typeof findColumns>, values: unknown[], source: string, pdf?: { uncertain: boolean }) {
@@ -58,6 +64,7 @@ export async function extractQuote(file: File) {
     const layout = await extractTabularPdfSource(file);
     const pages = typeof layout === "string" ? layout.split("\f").map(page => page.split("\n").map(text =>
       ({ cells: text.trim().split(/\s{2,}/u), bounds: null }))) : positionedTabularPdfPages(layout);
+    totals = readPrintedQuoteTotals(pages);
     const positioned = readPositionedQuotePages(pages, mentions);
     const tables = new Map<number, ReturnType<typeof detectTabularPdfTablesFromLayout>>();
     for (const table of detectTabularPdfTablesFromLayout(layout)) {
@@ -72,7 +79,14 @@ export async function extractQuote(file: File) {
         continue;
       }
       for (const table of tables.get(page) ?? []) {
-        if (!isDpgfHeading(table.headers)) { ignored += table.rows.length; continue; }
+        if (!isDpgfHeading(table.headers)) {
+          for (const row of table.rows) unimported.push({
+            source: `P. ${page} · tableau ${table.table_index + 1} · ligne ${row.row_index + 1}`,
+            text: row.cells.map(cell).filter(Boolean).join(" · "),
+            reason: "Colonnes de chiffrage non reconnues",
+          });
+          continue;
+        }
         const columns = findColumns(table.headers);
         for (const row of table.rows) {
           add(columns, row.cells, `P. ${page} · tableau ${table.table_index + 1} · ligne ${row.row_index + 1}`,
@@ -90,5 +104,5 @@ export async function extractQuote(file: File) {
       else if (columns) add(columns, values, `${sheetName} · ligne ${(sheetFirstRow ?? 1) + index}`);
     }
   }
-  return { rows, scope, ignored, mentions };
+  return { rows, scope, unimported, mentions, totals };
 }
