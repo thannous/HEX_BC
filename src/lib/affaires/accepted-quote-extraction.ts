@@ -4,6 +4,7 @@ import { detectTabularPdfTablesFromLayout, extractTabularPdfSource, positionedTa
 import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, type QuoteInput, type QuoteMention } from "./accepted-quote";
 import { readPositionedQuotePages, unquantifiedPdfItem, UNQUANTIFIED_QUOTE_NOTE } from "./accepted-quote-pdf";
 import { readPrintedQuoteTotals, type PrintedQuoteTotals } from "./accepted-quote-totals";
+import { isQuoteSectionTitle, quoteNoteCode, quoteTextNote, type QuoteScopeNote, type QuoteSection } from "./accepted-quote-notes";
 
 export type UnimportedQuoteLine = { source: string; text: string; reason: string };
 
@@ -25,6 +26,8 @@ export async function extractQuote(file: File) {
   const rows: QuoteInput[] = [];
   const mentions: QuoteMention[] = [];
   const unimported: UnimportedQuoteLine[] = [];
+  const notes: QuoteScopeNote[] = [];
+  let section: QuoteSection | undefined;
   let totals: PrintedQuoteTotals = {};
   let scope = "Tableaux du PDF";
   function keep(row: QuoteInput) {
@@ -38,8 +41,20 @@ export async function extractQuote(file: File) {
     const quantity = cell(values[columns.quantity]);
     const price = cell(values[columns.price]).replace(/\s*€$/, "");
     const unit = cell(values[columns.unit]);
-    if ((!quantity && !price && !unit) || (!unit && !quantity && /^(?:sous[- ]?total|total|tva|net à payer)\b/i.test(title))) return;
+    const unitNote = quoteNoteCode(unit);
+    const code = unitNote ?? quoteNoteCode(quantity) ?? quoteNoteCode(price) ?? quoteTextNote(title);
     const row = { title, unit, quantity, price, source };
+    const printedTotal = pdf || code ? quoteCents(cell(values[columns.total]).replace(/\s*(?:€|EUR)$/iu, "")) : null;
+    const priced = code ? parseQuoteLine({ ...row, unit: unit || "u" }) : null;
+    const hasLineAmount = (printedTotal ?? 0) > 0 || Boolean(priced && priced.priceCents > 0);
+    if (code && title) {
+      notes.push({ code, text: title, source, section, attachedTo: hasLineAmount ? source : undefined });
+      if (hasLineAmount) keep({ ...row, unit: unitNote ? "" : unit, price: "",
+        reviewNote: "Une mention de périmètre accompagne ce poste chiffré. Vérifiez son prix et sa portée sur la pièce." });
+      return;
+    }
+    if (!quantity && !price && !unit && isQuoteSectionTitle(title)) section = { title, source };
+    if ((!quantity && !price && !unit) || (!unit && !quantity && /^(?:sous[- ]?total|total|tva|net à payer)\b/i.test(title))) return;
     if (pdf && title && unquantifiedPdfItem(quantity, title)) {
       mentions.push({ source, text: title, attachedTo: source, option: true });
       keep({ ...row, unquantified: true, reviewNote: UNQUANTIFIED_QUOTE_NOTE,
@@ -52,8 +67,7 @@ export async function extractQuote(file: File) {
     }
     if (pdf && columns.total >= 0) {
       const parsed = parseQuoteLine({ ...row, title: title || "Poste", unit: unit || "u" });
-      const total = quoteCents(cell(values[columns.total]).replace(/\s*(?:€|EUR)$/iu, ""));
-      if (total === null || !parsed || quoteAmount(parsed) !== total) {
+      if (printedTotal === null || !parsed || quoteAmount(parsed) !== printedTotal) {
         keep({ ...row, price: "", reviewNote: "Quantité et prix non rapprochés du total imprimé. Vérifiez la ligne sur le PDF." });
         return;
       }
@@ -65,7 +79,7 @@ export async function extractQuote(file: File) {
     const pages = typeof layout === "string" ? layout.split("\f").map(page => page.split("\n").map(text =>
       ({ cells: text.trim().split(/\s{2,}/u), bounds: null }))) : positionedTabularPdfPages(layout);
     totals = readPrintedQuoteTotals(pages);
-    const positioned = readPositionedQuotePages(pages, mentions);
+    const positioned = readPositionedQuotePages(pages, mentions, notes);
     const tables = new Map<number, ReturnType<typeof detectTabularPdfTablesFromLayout>>();
     for (const table of detectTabularPdfTablesFromLayout(layout)) {
       const page = tables.get(table.source_page) ?? [];
@@ -79,6 +93,7 @@ export async function extractQuote(file: File) {
         continue;
       }
       for (const table of tables.get(page) ?? []) {
+        section = undefined;
         if (!isDpgfHeading(table.headers)) {
           for (const row of table.rows) unimported.push({
             source: `P. ${page} · tableau ${table.table_index + 1} · ligne ${row.row_index + 1}`,
@@ -104,5 +119,5 @@ export async function extractQuote(file: File) {
       else if (columns) add(columns, values, `${sheetName} · ligne ${(sheetFirstRow ?? 1) + index}`);
     }
   }
-  return { rows, scope, unimported, mentions, totals };
+  return { rows, scope, unimported, mentions, totals, notes };
 }

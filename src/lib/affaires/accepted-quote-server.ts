@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { canWriteAffaireItemList, requireAffaireAccess, type AffaireAccess } from "./access-server";
 import { confirmationSchema, frozenQuoteLines, quoteTotal, reviewQuoteScope } from "./accepted-quote";
 import { extractQuote } from "./accepted-quote-extraction";
+import { hasBilledScopeNote } from "./accepted-quote-notes";
 import { AFFAIRE_INTAKE_BUCKET, AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES, isAffaireIntakeStorageKey } from "./intake";
 import { readLinkedDriveDocument } from "./google-drive/content";
 import { DriveError } from "./google-drive/errors";
@@ -67,7 +68,7 @@ export async function prepareQuote(projectId: string, documentId: string) {
   if (frozen) return { project: access.project, frozen, plansEnabled: await isTakeoffEnabled(access.context.tenantId) };
   const { file, sha256, updatedAt } = await readSource(access, documentId);
   const review = await extractQuote(file).catch(() => ({
-    rows: [], scope: "Lecture automatique indisponible", unimported: [], totals: {},
+    rows: [], scope: "Lecture automatique indisponible", unimported: [], totals: {}, notes: [],
   }));
   return { project: access.project, review: { ...review, fileName: file.name, sha256, updatedAt } };
 }
@@ -82,9 +83,13 @@ export async function confirmQuote(projectId: string, documentId: string, input:
     throw conflict("Le devis a changé. Rouvrez la pièce pour vérifier la nouvelle version.");
   }
   // Re-read the same hashed document. A stale browser or a stripped payload cannot silently drop a clause.
-  const source = /\.pdf$/i.test(file.name) ? await extractQuote(file).catch(() => {
-    throw conflict("Le contrôle du texte du PDF a échoué. Conservez vos corrections et réessayez.");
-  }) : null;
+  const source = await extractQuote(file).catch(() => {
+    if (/\.pdf$/i.test(file.name)) throw conflict("Le contrôle du texte du PDF a échoué. Conservez vos corrections et réessayez.");
+    return null;
+  });
+  if (hasBilledScopeNote(source?.notes ?? [], payload.lines)) {
+    throw badRequest("Une note de périmètre est reprise dans le total. Rouvrez le devis avant de confirmer.");
+  }
   const { pending, reviewed } = reviewQuoteScope(source?.mentions ?? [], payload.lines, payload.decisions ?? []);
   if (pending.length || reviewed.length !== (payload.decisions?.length ?? 0)) {
     throw badRequest("Rapprochez chaque précision du PDF avant de figer la référence.");
@@ -93,7 +98,8 @@ export async function confirmQuote(projectId: string, documentId: string, input:
     project_id: access.project.id, tenant_id: access.context.tenantId, confirmed_by: access.context.userId,
     file_name: file.name, sha256, document_id: documentId, document_updated_at: updatedAt,
     total_ht_cents: payload.totalCents, currency: payload.currency, lines: payload.lines.map((item, i) => ({ ...item, id: randomUUID(),
-      ...(i === 0 && reviewed.length ? { scopeReview: reviewed } : {}) })),
+      ...(i === 0 && reviewed.length ? { scopeReview: reviewed } : {}),
+      ...(i === 0 && source?.notes?.length ? { scopeNotes: source.notes } : {}) })),
   });
   if (error?.code === "23505") throw conflict("Ce devis a déjà été repris. Rechargez la page pour consulter la référence.");
   if (error?.code === "23514") throw conflict("La pièce ou vos droits ont changé. Rouvrez le dossier.");

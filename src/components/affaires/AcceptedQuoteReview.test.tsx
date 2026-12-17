@@ -10,7 +10,7 @@ vi.mock("./IntakePdfPreview", () => ({ IntakePdfPreview: () => null }));
 it("preserves hand edits, reopens an undone attachment and gates an otherwise balanced sale", async () => {
   render(<AcceptedQuoteReview projectId="p" documentId="d" review={{
     rows: [{ source:"P. 1 · ligne 2", title:"Tube", quantity:"2", unit:"m", price:"10" }],
-    mentions: [{ source:"P. 1 · ligne 3", text:"Raccords exclus" }], scope:"PDF", unimported:[], totals:{},
+    mentions: [{ source:"P. 1 · ligne 3", text:"Raccords exclus" }], scope:"PDF", unimported:[], totals:{}, notes:[],
     fileName:"devis.pdf", sha256:"a".repeat(64), updatedAt:"date",
   }} />);
   const title = screen.getByLabelText("Poste 1");
@@ -38,7 +38,7 @@ it("réouvre la décision à la restauration d'une option précédemment écart�
   render(<AcceptedQuoteReview projectId="p" documentId="d" review={{
     rows: [{ source:"P. 1 · ligne 2", title:"Tube", quantity:"2", unit:"m", price:"10" },
       {source:"P. 1 · ligne 3",title:"Option A",quantity:"0",price:"5",unit:"u",unquantified:true}],
-    mentions: [{source:"P. 1 · ligne 3", text:"Option A", attachedTo:"P. 1 · ligne 3", option:true}], scope:"PDF", unimported:[], totals:{},
+    mentions: [{source:"P. 1 · ligne 3", text:"Option A", attachedTo:"P. 1 · ligne 3", option:true}], scope:"PDF", unimported:[], totals:{}, notes:[],
     fileName:"devis.pdf", sha256:"a".repeat(64), updatedAt:"date",
   }} />);
   fireEvent.change(screen.getByLabelText("Montant HT vendu"), {target:{value:"20"}});
@@ -62,6 +62,7 @@ it("ouvre les sources sans confirmer la référence et permet de corriger les mo
     scope: "PDF", fileName: "devis.pdf", sha256: "a".repeat(64), updatedAt: "date",
     unimported: [{ source: "P. 2 · ligne 2", text: "Forfait indicatif", reason: "Colonnes de chiffrage non reconnues" }],
     totals: { sold: { cents: 1800, source: "P. 3 · ligne 2" }, discount: { cents: 200, source: "P. 3 · ligne 1" } },
+    notes: [{ code: "HL", text: "Attentes existantes", source: "P. 4 · ligne 2", section: { title: "Plomberie", source: "P. 4 · ligne 1" } }],
   }} />);
   fireEvent.click(screen.getByRole("button", { name: "1 ligne importée" }));
   expect(screen.getByText("Tube")).toBeVisible();
@@ -74,6 +75,10 @@ it("ouvre les sources sans confirmer la référence et permet de corriger les mo
   expect(sold).toHaveValue("18,00");
   expect(screen.getByLabelText("Remise globale HT")).toHaveValue("2,00");
   expect(screen.getByRole("checkbox")).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: /Notes de périmètre/ }));
+  expect(screen.getByRole("heading", { name: "Plomberie" })).toBeVisible();
+  expect(screen.getByText(/Attentes existantes/)).toBeVisible();
+  expect(screen.getByRole("checkbox")).toBeEnabled();
   fireEvent.change(sold, { target: { value: "19" } });
   expect(screen.getByRole("checkbox")).toBeDisabled();
 });

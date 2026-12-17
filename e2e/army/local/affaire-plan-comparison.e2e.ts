@@ -486,6 +486,7 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   const page = quote.addPage();
   const quoteRows = [
     { y: 780, cells: ["Désignation", "Commentaire", "Qté", "U", "P.U.", "Prix total"] },
+    { y: 768, cells: ["Plomberie"] },
     { y: 756, cells: ["Tube aller", "", "24", "m", "45,00", "1 080,00"] },
     { y: 744, cells: ["hors gaine"] },
     { y: 732, cells: ["avec raccords"] },
@@ -493,6 +494,7 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
     { y: 686, cells: ["en gaine"] },
     { y: 674, cells: ["avec isolation"] },
     { y: 649, cells: ["Raccord optionnel", "", "0", "u", "18,00", "0,00"] },
+    { y: 624, cells: ["Collecteur existant", "", "", "PM", "", "0,00"] },
     { y: 578, cells: ["Total HT", "", "", "", "", "2 280,00"] },
   ];
   quoteRows.forEach(({ y, cells }) => cells.forEach((value, j) => {
@@ -545,6 +547,13 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await preview.getByRole("button", "Fermer", { exact: true }).click();
   await screen.getByRole("button", "3 lignes importées", { exact: true }).click();
   await expect(screen.getByText("Tube aller hors gaine avec raccords", { exact: true })).toBeVisible();
+  await screen.getByRole("button", /^Notes de périmètre hors total HT/).click();
+  await expect(screen.getByRole("heading", "Plomberie", { exact: true })).toBeVisible();
+  const note = screen.getByRole("listitem").filter({ hasText: "Collecteur existant" });
+  await expect(note).toContainText("PM");
+  await note.getByRole("button", /^P\. 1 · ligne /).click();
+  await expect(preview.getByRole("img", "Vente fictive.pdf — page 1", { exact: true })).toBeVisible();
+  await preview.getByRole("button", "Fermer", { exact: true }).click();
   await expect(screen.getByLabel("Montant HT vendu")).toHaveValue("2270,00");
   await expect(screen.getByLabel("Remise globale HT")).toHaveValue("10,00");
   await screen.getByRole("button", "P. 2 · ligne 3", { exact: true }).click();
@@ -560,9 +569,11 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await accepted.check();
   await screen.getByRole("button", "Figer la référence").click();
   await expect(screen.getByText(/Référence figée/)).toBeVisible();
+  await expect(note.getByRole("link", /^P\. 1 · ligne /)).toHaveAttribute("href", /#page=1$/);
   const frozen = async () => (await setup.from("affaire_accepted_quotes").select("lines,total_ht_cents")
     .eq("project_id", projectId).single()).data;
   const reference = await frozen();
+  expect(reference?.total_ht_cents).toBe(227000);
   await screen.getByRole("link", "Comparer les jeux de plans", { exact: true }).click();
   const referenceFile = screen.getByLabel("PDF de référence", { exact: true });
   const revisedFile = screen.getByLabel("PDF révisé", { exact: true });

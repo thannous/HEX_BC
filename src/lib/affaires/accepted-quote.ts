@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseDecimalFactor, roundCentsByParsedFactor } from "@/lib/estimate-decimal-cents";
 import { MAX_CENTS, SUPPORTED_ESTIMATE_CURRENCIES } from "@/lib/money";
+import { quoteScopeNote } from "./accepted-quote-notes";
 
 export const MAX_QUOTE_LINES = 2000;
 const cents = z.int().min(0).max(MAX_CENTS);
@@ -28,6 +29,7 @@ export const frozenQuoteLines = z.array(line.extend({
   id: z.uuid(),
   // Historical references have no decisions. Keep manual decisions next to the immutable sale.
   scopeReview: z.array(decision.extend({ text: z.string() })).optional(),
+  scopeNotes: z.array(quoteScopeNote).optional(),
 })).min(1).max(MAX_QUOTE_LINES);
 export type QuoteLine = z.infer<typeof line>;
 export type QuoteInput = Pick<QuoteLine, "title" | "source" | "unit"> & {

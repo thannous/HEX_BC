@@ -1,6 +1,7 @@
 import { dpgfColumnRole, isDpgfHeading, type DpgfColumnRole } from "@/lib/imports/dpgf-column-role";
 import { readHeadedRows, type CellBounds, type HeadedLine } from "@/lib/imports/tabular-pdf-headed-table";
 import { parseQuoteLine, quoteAmount, quoteCents, type QuoteInput, type QuoteMention } from "./accepted-quote";
+import { isQuoteSectionTitle, quoteNoteCode, quoteSourceStart, quoteTextNote, type QuoteNoteCode, type QuoteScopeNote, type QuoteSection } from "./accepted-quote-notes";
 
 type PdfLine = { cells: string[]; bounds: CellBounds[] | null };
 type Heading = {
@@ -10,6 +11,7 @@ type Heading = {
   comment: number;
 };
 type Section = { start: number; end: number; heading: Heading | null };
+type ReadRow = { row: QuoteInput; balanced: boolean; note?: QuoteNoteCode; attachedNote?: QuoteNoteCode };
 const roles = ["description", "unit", "quantity", "unit-price", "total"] as const;
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const money = (text: string) => text.replace(/\s*(?:€|EUR)\s*$/iu, "").trim();
@@ -38,7 +40,7 @@ function readHeading({ cells, bounds }: PdfLine): Heading | null {
     comment: cells.findIndex(label => /^commentaires?$/u.test(fold(label))) };
 }
 
-function readRow(line: PdfLine, heading: Heading, source: string, joinedTitle?: string): { row: QuoteInput; balanced: boolean } | null {
+function readRow(line: PdfLine, heading: Heading, source: string, joinedTitle?: string): ReadRow | null {
   const { cells, bounds } = line;
   if (!bounds || bounds.length !== cells.length || cells.length < 2) return null;
   const { positions, columns, comment } = heading;
@@ -66,6 +68,12 @@ function readRow(line: PdfLine, heading: Heading, source: string, joinedTitle?: 
   const printedTotal = quoteCents(totalText);
   const printedPrice = quoteCents(priceText);
   if ((!unit || !quantity) && closing.test(fold(title))) return null;
+  const unitNote = quoteNoteCode(unitText);
+  const note = unitNote ?? quoteNoteCode(quantityText) ?? quoteNoteCode(priceText) ?? quoteTextNote(printedTitle);
+  const hasLineAmount = (printedTotal ?? 0) > 0 || (Boolean(quantity) && !zeroQuantity.test(quantity) && (printedPrice ?? 0) > 0);
+  if (note && printedTitle && !hasLineAmount) return {
+    row: { title, unit, quantity, price: priceText, source }, balanced: false, note,
+  };
   if (printedTotal === null && printedPrice === null && !(quantity && unit)) return null;
   if (!unit && !quantity && printedPrice === null) return null;
   if (!title || !/\p{L}/u.test(title)) return printedTotal && (unit || quantity) ? {
@@ -77,6 +85,9 @@ function readRow(line: PdfLine, heading: Heading, source: string, joinedTitle?: 
   const row: QuoteInput = { title, unit, quantity, price, source };
   // Arithmetic can identify a continuing table independently of whether it prints a unit.
   const parsed = parseQuoteLine({ ...row, unit: unit || "u" });
+  if (note && hasLineAmount) return { attachedNote: note, balanced: Boolean(parsed && quoteAmount(parsed) === printedTotal),
+    row: { ...row, unit: unitNote ? "" : unit, price: "", reviewNote: "Une mention de périmètre accompagne ce poste chiffré. Vérifiez son prix et sa portée sur le PDF." },
+  };
   if (parsed && quoteAmount(parsed) === printedTotal) return {
     row: unit ? row : { ...row, reviewNote: "Unité absente ou illisible. Renseignez-la d’après le PDF." },
     balanced: true,
@@ -129,8 +140,8 @@ function joinedTitles(lines: PdfLine[], heading: Heading) {
   return titles;
 }
 
-function collectMentions(body: PdfLine[], found: { index: number; row: QuoteInput; span?: { from: number; to: number } }[],
-  heading: Heading, top: number, page: string, mentions: QuoteMention[]) {
+function collectMentions(body: PdfLine[], found: (ReadRow & { index: number; span?: { from: number; to: number } })[],
+  heading: Heading, top: number, page: string, mentions: QuoteMention[], notes: QuoteScopeNote[], section?: QuoteSection) {
   const positions = new Map(found.map(item => [item.index, item]));
   const joined = new Map<number, QuoteInput>();
   for (const { span, row } of found) {
@@ -139,28 +150,59 @@ function collectMentions(body: PdfLine[], found: { index: number; row: QuoteInpu
   const left = heading.positions[heading.columns.description][0];
   const right = heading.positions[heading.columns.description + 1][0];
   const owners = new Map<QuoteMention, QuoteInput>();
+  const noteOwners = new Map<QuoteScopeNote, QuoteInput>();
   let last: { row: QuoteInput; start: number } | undefined;
   for (const [i, line] of body.entries()) {
     const source = `${page} · ligne ${top + i + 1}`;
     const current = positions.get(i);
     if (current) {
+      const [from, to] = heading.positions[heading.comment] ?? [NaN, NaN];
+      const comment = line.cells.filter((_, n) => {
+        const bounds = line.bounds?.[n];
+        return bounds && Math.abs(bounds[0] - from) <= Math.max(4, (to - from) / 2);
+      }).join(" ").trim();
+      if (current.note) {
+        const text = comment && quoteNoteCode(comment) !== current.note
+          ? `${current.row.title} · ${comment}` : current.row.title;
+        notes.push({ code: current.note, source: current.row.source, text, section });
+        last = undefined;
+        continue;
+      }
       last = { row: current.row, start: i };
+      if (current.attachedNote) {
+        const note = { code: current.attachedNote, source, text: current.row.title, section };
+        notes.push(note);
+        noteOwners.set(note, current.row);
+      }
       if (current.row.unquantified) mentions.push({ source, text: current.row.title, attachedTo: current.row.source, option: true });
-      if (heading.comment >= 0) {
-        const [from, to] = heading.positions[heading.comment];
-        const text = line.cells.filter((_, n) => {
-          const bounds = line.bounds?.[n];
-          return bounds && Math.abs(bounds[0] - from) <= Math.max(4, (to - from) / 2);
-        }).join(" ").trim();
-        if (text && /\p{L}/u.test(text) && !/^offert(?:e|s|es)?$/u.test(fold(text))) {
-          mentions.push({ source: source + " · commentaire", text });
+      if (comment && /\p{L}/u.test(comment) && !/^offert(?:e|s|es)?$/u.test(fold(comment))) {
+        const commentSource = source + " · commentaire";
+        const code = quoteNoteCode(comment) ?? quoteTextNote(comment);
+        if (code) {
+          const note = { source: commentSource, text: comment, code, section };
+          notes.push(note);
+          noteOwners.set(note, current.row);
         }
+        else mentions.push({ source: commentSource, text: comment });
       }
       continue;
     }
     const text = line.cells.join(" ").trim();
-    if (closing.test(fold(text))) { last = undefined; continue; }
+    if (closing.test(fold(text))) { last = undefined; section = undefined; continue; }
     if (!text || !/\p{L}/u.test(text)) { last = undefined; continue; }
+    const qualifiers = line.cells.slice(1);
+    if (line.bounds?.[0] && line.bounds[0][0] < right && isQuoteSectionTitle(line.cells[0]) &&
+      qualifiers.every(value => /^(?:[-–—]|(?:ent|ss\d+|r[+−-]\d+)(?:\/(?:ent|ss\d+|r[+−-]\d+))*)$/iu.test(value))) {
+      section = { title: text, source };
+      last = undefined;
+      continue;
+    }
+    const code = quoteTextNote(text);
+    if (code) {
+      notes.push({ source, text, code, section });
+      last = undefined;
+      continue;
+    }
     const existing = joined.get(i);
     const mention: QuoteMention = { source, text };
     if (optional.test(fold(text))) {
@@ -182,16 +224,20 @@ function collectMentions(body: PdfLine[], found: { index: number; row: QuoteInpu
     mentions.push(mention);
   }
   for (const [mention, row] of owners) mention.attachedTo = row.source;
+  for (const [note, row] of noteOwners) note.attachedTo = row.source;
+  return section;
 }
 
 /** Reuse a previous heading on a continuation only when the printed columns and multiple line totals agree. */
-export function readPositionedQuotePages(pages: PdfLine[][], mentions: QuoteMention[] = []) {
+export function readPositionedQuotePages(pages: PdfLine[][], mentions: QuoteMention[] = [], notes: QuoteScopeNote[] = []) {
   const result = new Map<number, QuoteInput[]>();
   let prior: Heading | null = null;
+  let sectionTitle: QuoteSection | undefined;
   for (const [pageIndex, lines] of pages.entries()) {
     const headings = headingsOf(lines);
     if (headings.some(entry => !entry.heading)) {
       prior = null;
+      sectionTitle = undefined;
       continue; // Let the generic reader handle a different price table or layout.
     }
     const sections: Section[] = [{ start: -1, end: 0, heading: prior }, ...headings];
@@ -213,10 +259,11 @@ export function readPositionedQuotePages(pages: PdfLine[][], mentions: QuoteMent
         return [{ ...read, index, span: joined && read.row.title === joined.title ? joined : undefined }];
       });
       // A printed total only checks numbers. Reconcile text independently of the layout reader's whitespace votes.
-      if (found.length) collectMentions(body, found, heading, top, page, mentions);
+      if (found.length) sectionTitle = collectMentions(body, found, heading, top, page, mentions, notes, sectionTitle);
+      const priced = found.filter(line => !line.note);
       if (section.start < 0 && found.filter(line => line.balanced).length < 2) {
         const balanced = found.some(line => line.balanced);
-        if (balanced) rows.push(...found.map(({ row }) => ({
+        if (balanced) rows.push(...priced.map(({ row }) => ({
           ...row, price: "", unquantified: undefined,
           reviewNote: "Suite du tableau à confirmer. Vérifiez le prix sur cette page sans en-tête.",
         })));
@@ -224,18 +271,21 @@ export function readPositionedQuotePages(pages: PdfLine[][], mentions: QuoteMent
         continue;
       }
       if (section.start >= 0) prior = heading;
-      rows.push(...found.map(line => line.row));
+      rows.push(...priced.map(line => line.row));
     }
     if (rows.length) result.set(pageIndex + 1, rows);
   }
   // Conditions can also be printed after totals, on a separate page or in a table without a total column.
-  const covered = new Set(mentions.map(m => m.source));
+  const covered = new Set([...mentions, ...notes].map(item => quoteSourceStart(item.source)));
   for (const [pageIndex, lines] of pages.entries()) {
     for (const [i, line] of lines.entries()) {
       if (line.cells.length !== 1) continue;
       const text = line.cells[0].trim();
       const source = `P. ${pageIndex + 1} · ligne ${i + 1}`;
-      if (!covered.has(source) && (commitment.test(fold(text)) || optional.test(fold(text)))) mentions.push({ source, text });
+      if (covered.has(source)) continue;
+      const code = quoteTextNote(text);
+      if (code) notes.push({ source, text, code });
+      else if (!isQuoteSectionTitle(text) && (commitment.test(fold(text)) || optional.test(fold(text)))) mentions.push({ source, text });
     }
   }
   return result;

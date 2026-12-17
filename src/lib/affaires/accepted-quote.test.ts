@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import * as XLSX from "xlsx";
-import { confirmationSchema, parseQuoteLine, quoteCents, quoteTotal, reviewQuoteScope } from "./accepted-quote";
+import { confirmationSchema, frozenQuoteLines, parseQuoteLine, quoteCents, quoteTotal, reviewQuoteScope } from "./accepted-quote";
+import { groupQuoteNotes, hasBilledScopeNote } from "./accepted-quote-notes";
 import { readPositionedQuotePages } from "./accepted-quote-pdf";
 import { extractQuote } from "./accepted-quote-extraction";
 import { readPrintedQuoteTotals } from "./accepted-quote-totals";
@@ -91,6 +92,51 @@ describe("reprise de devis", () => {
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]).toEqual({ ...input, source: "P. 1 · ligne 2" });
     expect(quoteTotal(result.rows.map(row => parseQuoteLine(row)!))).toBe(7502);
+  });
+
+  it("conserve PM, NC et HL sous la rubrique ou au poste et préserve les clauses explicites", async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    const rows = [
+      ["Désignation", "Commentaire", "Qté", "U", "P.U.", "Prix total"],
+      ["Plomberie"],
+      ["Tube", "PM : passage", "2", "m", "10,00", "20,00"],
+      ["avec supports"],
+      ["Collecteur existant", "Raccordement client, non compris", "", "PM"],
+      ["Lot ventilation fourni par le client"],
+      ["Lot électricité à la charge du client"],
+      ["Réseau existant à déposer"],
+      ["Distribution horizontale uniquement"],
+      ["Commande à distance", "", "", "N/C", "", "0,00"],
+      ["Armoire", "", "", "HL"],
+      ["Vanne avec raccords (HL)", "", "1", "u", "25,00", "25,00"],
+      ["Module", "", "2", "PM", "100,00", "200,00"],
+    ];
+    rows.forEach((cells, i) => cells.forEach((value, j) => {
+      if (value) page.drawText(value, { x: [20, 230, 375, 407, 446, 495][j], y: 760 - i * 25, size: 9 });
+    }));
+    const extracted = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf"));
+    expect(extracted.rows.map(item => [item.title, item.price])).toEqual([
+      ["Tube avec supports", "10,00"], ["Vanne avec raccords (HL)", ""], ["Module", ""],
+    ]);
+    expect(extracted.rows[2].unit).toBe("");
+    expect(reviewQuoteScope(extracted.mentions, extracted.rows, []).pending.map(item => item.text)).toEqual([
+      "Lot ventilation fourni par le client", "Lot électricité à la charge du client",
+      "Réseau existant à déposer", "Distribution horizontale uniquement",
+    ]);
+    const grouped = groupQuoteNotes(extracted.notes, extracted.rows);
+    expect(grouped.byPost.get(extracted.rows[0].source)).toMatchObject([{ code: "PM", text: "PM : passage" }]);
+    expect([...grouped.bySection.values()]).toMatchObject([{ title: "Plomberie", notes: [
+      { code: "PM", text: "Collecteur existant · Raccordement client, non compris", source: "P. 1 · ligne 5" },
+      { code: "NC", text: "Commande à distance" }, { code: "HL", text: "Armoire" },
+    ] }]);
+    const priced = parseQuoteLine(extracted.rows[0])!;
+    const stored = frozenQuoteLines.parse([{ ...priced, id: crypto.randomUUID(), scopeNotes: extracted.notes }]);
+    expect(stored[0].scopeNotes).toHaveLength(6);
+    expect(quoteTotal(stored)).toBe(2000);
+    expect(hasBilledScopeNote(extracted.notes, [priced])).toBe(false);
+    expect(hasBilledScopeNote(extracted.notes, [{ source: "P. 1 · lignes 5 à 6", unit: "u" }])).toBe(true);
+    expect(hasBilledScopeNote(extracted.notes, [{ source: extracted.rows[2].source, unit: "PM" }])).toBe(true);
   });
 
   it.each([0,1,2,3,4,5,6,7])("préserve les mentions et rapproche le montant de la présentation %i", async mask => {

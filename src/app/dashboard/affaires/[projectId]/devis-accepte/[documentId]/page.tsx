@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { AcceptedQuoteReview } from "@/components/affaires/AcceptedQuoteReview";
+import { QuoteNoteList, QuoteNoteSections } from "@/components/affaires/QuoteNoteList";
 import { prepareQuote } from "@/lib/affaires/accepted-quote-server";
 import { quoteAmount } from "@/lib/affaires/accepted-quote";
+import { groupQuoteNotes } from "@/lib/affaires/accepted-quote-notes";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
 import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { affaireSectionHref } from "@/lib/affaires/sections";
@@ -27,6 +29,8 @@ export default async function AcceptedQuotePage({ params }: {
   const { project, frozen, review } = result;
   const currency = normalizeEstimateCurrency(frozen?.currency);
   const plans = `/dashboard/affaires/${projectId}/plans`;
+  const notes = groupQuoteNotes(frozen?.lines[0].scopeNotes ?? [], frozen?.lines ?? []);
+  const pdfHref = affaireIntakeFileUrl(projectId, documentId, "preview");
   return <div className="journey-page">
     <AffairePageHead projectId={projectId} projectName={project.name} title="Devis accepté"
       parents={[{ label: "Dossier", href: dossier }]} />
@@ -55,12 +59,19 @@ export default async function AcceptedQuotePage({ params }: {
       {frozen.lines[0].scopeReview?.map(item => <p key={item.source} className="break-words text-sm">
         {item.source} · {item.text} · {item.target === null ? `Hors prestation · ${item.reason}` : `Poste ${item.target + 1}`}
       </p>)}
+      {notes.bySection.size > 0 && <section className="grid gap-4 rounded-card border bg-surface p-4">
+        <h2 className="font-semibold">Notes de périmètre hors total HT</h2>
+        <QuoteNoteSections groups={notes.bySection} pdfHref={pdfHref} />
+      </section>}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm tabular-nums">
           <caption className="py-2 text-left">Postes vendus · {frozen.sha256.slice(0, 8)} · validation du {new Date(frozen.confirmed_at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}</caption>
           <thead><tr>{["Source", "Poste", "Unité", "Quantité", "PU HT", "Total HT"].map(title => <th className="p-2" key={title}>{title}</th>)}</tr></thead>
-          <tbody>{frozen.lines.map((line, index) => <tr key={line.id} className="border-t">
-            <td className="p-2 text-muted-foreground">{line.source}</td><th scope="row" className="p-2">{index + 1} · {line.title}</th>
+          <tbody>{frozen.lines.map((line, index) => <tr key={line.id} className="border-t align-top">
+            <td className="p-2 text-muted-foreground">{line.source}</td><th scope="row" className="p-2">
+              {index + 1} · {line.title}
+              {notes.byPost.has(line.source) && <QuoteNoteList notes={notes.byPost.get(line.source)!} pdfHref={pdfHref} />}
+            </th>
             <td className="p-2">{line.unit}</td><td className="p-2">{line.quantity.toLocaleString("fr-FR")}</td>
             <td className="p-2">{formatCurrency(line.priceCents, currency)}</td><td className="p-2">{formatCurrency(quoteAmount(line)!, currency)}</td>
           </tr>)}</tbody>

@@ -5,13 +5,16 @@ import { confirmQuoteAction } from "@/app/dashboard/affaires/_actions/accepted-q
 import { LeaveImportGuard } from "@/components/products/costing-workbook/LeaveImportGuard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, quoteTotal, type QuoteInput, type QuoteMention } from "@/lib/affaires/accepted-quote";
 import type { UnimportedQuoteLine } from "@/lib/affaires/accepted-quote-extraction";
 import type { PrintedQuoteTotals } from "@/lib/affaires/accepted-quote-totals";
+import { groupQuoteNotes, type QuoteScopeNote } from "@/lib/affaires/accepted-quote-notes";
 import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { IntakePdfPreview } from "./IntakePdfPreview";
+import { QuoteNoteList, QuoteNoteSections } from "./QuoteNoteList";
 import { QuoteScopeReview, resolveScope, type Choices } from "./QuoteScopeReview";
 import { euroInputFromCents, formatCurrency, SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
 
@@ -30,7 +33,7 @@ function QuoteSource({ source, openPdf }: { source: string; openPdf: (page: numb
 export function AcceptedQuoteReview({ projectId, documentId, review }: {
   projectId: string; documentId: string;
   review: { rows: QuoteInput[]; fileName: string; mentions?: QuoteMention[]; scope: string; unimported: UnimportedQuoteLine[];
-    totals: PrintedQuoteTotals; sha256: string; updatedAt: string };
+    totals: PrintedQuoteTotals; notes: QuoteScopeNote[]; sha256: string; updatedAt: string };
 }) {
   const [rows, setRows] = useState<{ id: number; row: QuoteInput; excluded?: boolean }[]>(
     () => (review.rows.length ? review.rows : [blank]).map((row, id) => ({ id, row }))
@@ -48,6 +51,7 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
   const [choices, setChoices] = useState<Choices>({});
   const scope = resolveScope(review.mentions ?? [], rows, choices);
   const { pending, decisions } = scope;
+  const { byPost, bySection } = groupQuoteNotes(review.notes, rows.filter(item => !item.excluded).map(item => item.row));
   const parsed = scope.combined.map(item => parseQuoteLine(item));
   const lines = parsed.flatMap((line, index) => line && !rows[index].excluded ? [line] : []);
   const includedCount = rows.filter(item => !item.excluded).length;
@@ -147,6 +151,10 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
     </div>
     {/\.pdf$/i.test(review.fileName) && <QuoteScopeReview {...{ rows, scope, choices }}
       openPdf={setPreview} onChange={next => { edited(); setChoices(next); }} />}
+    {bySection.size > 0 && <Disclosure label="Notes de périmètre hors total HT"
+      count={[...bySection.values()].reduce((count, section) => count + section.notes.length, 0)}>
+      <QuoteNoteSections groups={bySection} openPdf={setPreview} />
+    </Disclosure>}
     <div className="max-h-[50vh] overflow-auto rounded-card border">
       <table className="w-full text-left text-sm tabular-nums" aria-label="Postes du devis accepté">
         <thead className="sticky top-0 z-10 bg-surface-subtle"><tr>
@@ -156,6 +164,7 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
         <tbody>{rows.map(({ id, row, excluded }, index) => {
           if (excluded) return null;
           const line = parsed[index];
+          const notes = byPost.get(row.source);
           return <tr key={id} className="border-t align-top">
             {columns.map(([key, label, width]) => <td key={key} className={`p-2 ${width}`}>
               <Input size="sm" className="w-full" aria-label={`${label} ${index + 1}`} value={row[key]}
@@ -169,6 +178,7 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
                 }} />
               {key === "title" && <>
                 <small className="block pt-1 text-muted-foreground"><QuoteSource source={row.source} openPdf={setPreview} /></small>
+                {notes && <QuoteNoteList notes={notes} openPdf={setPreview} />}
                 {scope.append.get(id)?.map((text, i) => <small key={i} className="block">+ {text}</small>)}
                 {scope.combined[index].title.length > 400 && <small className="text-warning">Libellé trop long, limitez-le à 400 caractères.</small>}
                 {!line && row.reviewNote && <small className="block pt-1 text-warning">{row.reviewNote}</small>}
