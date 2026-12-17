@@ -270,7 +270,10 @@ describe("EstimateEditorTable integration", () => {
       expect(document.querySelector(".estimate-row--section")!.children.length).toBe(head.children.length);
       expect(document.querySelector('[data-estimate-item-id="pose"]')!.children.length).toBe(head.children.length);
     };
+    const picker = { name: "Vue du chiffrage", hidden: true };
+    expect(screen.queryByRole("group", picker)).toBeNull();
     await user.click(display);
+    expect(screen.getByRole("group", picker)).toBeVisible();
     await choose("Compacte");
     expect(col("k_fo")).toBeTruthy();
     expect(col(laborSplit ? "k_mo_site" : "k_mo")).toBeTruthy();
