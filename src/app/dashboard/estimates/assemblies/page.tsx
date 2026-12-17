@@ -12,7 +12,9 @@ import {
 import { AssemblyDimensionVariantsDialog } from "@/components/estimates/AssemblyDimensionVariantsDialog";
 import { AssemblyReviewDialog } from "@/components/estimates/AssemblyReviewDialog";
 import { NativeSelect } from "@/components/ui/native-select";
-import { awaitingReview, reviewLabels, type AssemblyReviewState } from "@/lib/estimates/assembly-review";
+import { awaitingReview } from "@/lib/estimates/assembly-review";
+import { ActiveColumnFilters, type ColumnFilters } from "@/components/estimates/AssemblyColumnFilter";
+import type { AssemblyLibraryBrowse } from "@/lib/estimates/schemas";
 import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
 import { LibraryNameDialog } from "@/components/estimates/LibraryNameDialog";
 import { useConfirm } from "@/components/feedback/confirm-provider";
@@ -31,7 +33,7 @@ import {
   createEstimateAssembly,
   deleteEstimateAssembly,
   duplicateEstimateAssembly,
-  fetchEstimateAssemblies,
+  fetchAssemblyLibraryPage,
   fetchEstimateAssemblyOptions,
   fetchEstimateAssembly,
   updateEstimateAssembly,
@@ -59,9 +61,16 @@ function describeDimensionVariants(outcome: DimensionVariantsCreation) {
 
 export default function EstimateAssembliesPage() {
   const confirm = useConfirm();
-  const [scope, setScope] = useState<AssemblyReviewState | "library">("library");
-  const [reviewing, setReviewing] = useState<{ rows: EstimateAssemblySummary[]; series: boolean } | null>(null);
   const [search, setSearch] = useState("");
+  const [mode, setMode] = useState<AssemblyLibraryBrowse["mode"]>("name");
+  const [filters, setFilters] = useState<ColumnFilters>({});
+  const [offset, setOffset] = useState(0);
+  const resetFilters = useCallback(() => {
+    setSearch("");
+    setFilters({});
+    setOffset(0);
+  }, []);
+  const [reviewing, setReviewing] = useState<{ rows: EstimateAssemblySummary[]; series: boolean } | null>(null);
   const [busyAssemblyId, setBusyAssemblyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -77,29 +86,16 @@ export default function EstimateAssembliesPage() {
   const [duplicatingAssembly, setDuplicatingAssembly] = useState<{ id: string; name: string } | null>(null);
   const [decliningAssembly, setDecliningAssembly] = useState<{ id: string; name: string } | null>(null);
 
-  const swrKey = useMemo(
-    () => ["estimate-assemblies", scope, search.trim().toLowerCase()],
-    [search, scope]
-  );
-
-  const fetcher = useCallback(async () => {
-    return fetchEstimateAssemblies({
-      scope,
-      search: search.trim() || undefined,
-      limit: 100,
-      order: "recent",
-    });
-  }, [search, scope]);
-
+  const browse = useMemo(() => ({ ...filters, mode, offset }), [filters, mode, offset]);
   const {
-    data: assemblies = [],
+    data: page,
     error: loadError,
     isLoading,
     isValidating,
     mutate: refreshRows,
-  } = useSWR<EstimateAssemblySummary[]>(swrKey, fetcher, {
-    revalidateOnFocus: true,
-  });
+  } = useSWR(["assembly-library", search.trim(), browse],
+    () => fetchAssemblyLibraryPage(search, browse), { revalidateOnFocus: true });
+  const assemblies = page?.rows ?? [];
   const { data: assemblyOptions, mutate: refreshOptions } = useSWR(
     "estimate-assembly-options",
     fetchEstimateAssemblyOptions,
@@ -138,8 +134,7 @@ export default function EstimateAssembliesPage() {
           setSuccessMessage(awaitingReview(savedAssembly.review) ? "Ouvrage enregistré. Contrôles à reprendre avant utilisation en devis." : "Ouvrage mis à jour.");
         } else {
           savedAssembly = await createEstimateAssembly(input);
-          setScope("library");
-          setSearch("");
+          resetFilters();
           setSuccessMessage("Brouillon enregistré. Ouvrez Fiabilité pour le contrôler avant utilisation en devis.");
         }
         setRefreshedAssemblies((previous) => ({
@@ -157,7 +152,7 @@ export default function EstimateAssembliesPage() {
         setIsModalSubmitting(false);
       }
     },
-    [editingAssembly, mutate]
+    [editingAssembly, mutate, resetFilters]
   );
 
   const handleEdit = useCallback(async (assembly: EstimateAssemblySummary) => {
@@ -227,8 +222,7 @@ export default function EstimateAssembliesPage() {
       setDuplicatingAssembly(null);
       try {
         await duplicateEstimateAssembly(duplicatingAssembly.id, { name: duplicateName });
-        setScope("library");
-        setSearch("");
+        resetFilters();
         setSuccessMessage("Copie enregistrée en brouillon.");
         await mutate();
       } catch (error) {
@@ -239,7 +233,7 @@ export default function EstimateAssembliesPage() {
         setBusyAssemblyId(null);
       }
     },
-    [duplicatingAssembly, mutate]
+    [duplicatingAssembly, mutate, resetFilters]
   );
 
   const handleDecline = useCallback((assembly: EstimateAssemblySummary) => {
@@ -252,11 +246,12 @@ export default function EstimateAssembliesPage() {
     async (outcome: DimensionVariantsCreation) => {
       setDecliningAssembly(null);
       const { created, notCreated } = describeDimensionVariants(outcome);
+      if (outcome.created.length) resetFilters();
       setSuccessMessage(created + " Les nouveaux ouvrages sont en brouillon.");
       setActionError(notCreated);
       await mutate();
     },
-    [mutate]
+    [mutate, resetFilters]
   );
 
   const handleDelete = useCallback(
@@ -302,7 +297,7 @@ export default function EstimateAssembliesPage() {
             >
               Nouvel ouvrage
             </Button>
-            <AssemblyLibraryActionsMenu search={search} onChanged={async () => { await mutate(); }} />
+            <AssemblyLibraryActionsMenu search={search} filtered={!!Object.keys(filters).length} onChanged={async () => { await mutate(); }} />
           </div>
         }
       />
@@ -317,6 +312,17 @@ export default function EstimateAssembliesPage() {
 
       <Card className={reading.libraryFrame}>
         <div className={reading.libraryToolbar}>
+          <div>
+            <FieldLabel htmlFor="assembly-mode" className="mb-2">Rechercher dans</FieldLabel>
+            <NativeSelect id="assembly-mode" value={mode} onChange={event => {
+              setMode(event.target.value as typeof mode);
+              setOffset(0);
+            }}>
+              <option value="name">Nom</option>
+              <option value="code">Nom et code</option>
+              <option value="all">Partout</option>
+            </NativeSelect>
+          </div>
           <div className={reading.librarySearch}>
             <FieldLabel htmlFor="assembly-search" className="mb-2">
               Rechercher
@@ -330,18 +336,11 @@ export default function EstimateAssembliesPage() {
                 id="assembly-search"
                 type="search"
                 className="pl-8"
-                placeholder="Nom, code ou description"
+                placeholder={mode === "name" ? "Nom de l’ouvrage" : mode === "code" ? "Nom ou code" : "Nom, code, description ou composant"}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => { setSearch(event.target.value); setOffset(0); }}
               />
             </div>
-          </div>
-          <div>
-            <FieldLabel htmlFor="assembly-scope" className="mb-2">Statut</FieldLabel>
-            <NativeSelect id="assembly-scope" value={scope} onChange={e => setScope(e.target.value as typeof scope)}>
-              <option value="library">Tous les statuts</option>
-              {Object.entries(reviewLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-            </NativeSelect>
           </div>
           <Button variant="outline" disabled={!assemblies.some(row => awaitingReview(row.review))}
             onClick={() => setReviewing({ rows: assemblies, series: true })}>Valider par série</Button>
@@ -356,12 +355,30 @@ export default function EstimateAssembliesPage() {
           </Button>
         </div>
 
-        {assemblies.length === 100 && <p className="p-2 text-xs">100 ouvrages affichés. Affinez la recherche pour retrouver les suivants.</p>}
+        {(!!Object.keys(filters).length || search.trim() || offset > 0 || page?.hasMore) && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs">
+            <ActiveColumnFilters filters={filters} onFilter={next => { setFilters(next); setOffset(0); }} />
+            {(!!Object.keys(filters).length || !!search.trim()) &&
+              <Button size="xs" variant="ghost" onClick={resetFilters}>Tout effacer</Button>}
+            <span role="status" className="ml-auto text-muted-foreground">
+              {page && (!assemblies.length ? "Aucun résultat" : offset || page.hasMore
+                ? (offset + 1) + " – " + (offset + assemblies.length)
+                : assemblies.length + (assemblies.length === 1 ? " ouvrage" : " ouvrages"))}
+            </span>
+            {(offset > 0 || page?.hasMore) && <>
+              <Button size="xs" variant="outline" disabled={!offset || isLoading} onClick={() => setOffset(n => Math.max(0, n - 100))}>Précédent</Button>
+              <Button size="xs" variant="outline" disabled={!page?.hasMore || isLoading} onClick={() => setOffset(n => n + 100)}>Suivant</Button>
+            </>}
+          </div>
+        )}
         {isLoading ? (
           <LoadingState label="Chargement des ouvrages…" />
         ) : (
           <AssemblyLibraryTable
             assemblies={assemblies}
+            filters={filters}
+            hasQuery={!!search.trim() || !!Object.keys(filters).length || offset > 0}
+            onFilter={next => { setFilters(next); setOffset(0); }}
             supplyTypes={supplyTypes}
             laborRoles={laborRoles}
             refreshedAssemblies={refreshedAssemblies}

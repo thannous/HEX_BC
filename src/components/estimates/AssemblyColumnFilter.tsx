@@ -1,0 +1,149 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { FunnelIcon, XIcon } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { reviewLabels } from "@/lib/estimates/assembly-review";
+import type { AssemblyLibraryBrowse } from "@/lib/estimates/schemas";
+
+export type ColumnFilters = Omit<AssemblyLibraryBrowse, "mode" | "offset">;
+export const columns = {
+  name: "Nom", code: "Code", states: "Statut", checks: "Fiabilité", score: "Note",
+  unit: "Unité", min: "Coût direct", content: "Contenu", description: "Description", from: "Créé le",
+};
+type Column = keyof typeof columns;
+type Props = { filters: ColumnFilters; onFilter: (next: ColumnFilters) => void };
+const keys = (column: Column): (keyof ColumnFilters)[] => {
+  if (column === "min") return ["min", "max"];
+  if (column === "from") return ["from", "until"];
+  return column === "score" ? ["score", "note"] : [column];
+};
+const labels = {
+  name: "Le nom contient", code: "Le code contient", unit: "Unité exacte", description: "La description contient",
+  note: "Le commentaire contient", min: "Minimum HT (€)", max: "Maximum HT (€)", from: "Du", until: "Au inclus",
+};
+
+function without(filters: ColumnFilters, column: Column) {
+  const next = { ...filters };
+  for (const key of keys(column)) delete next[key];
+  return next;
+}
+
+function day(instant: string, inclusive: boolean) {
+  const date = new Date(instant);
+  if (inclusive) date.setDate(date.getDate() - 1);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+function summary(column: Column, filters: ColumnFilters) {
+  return keys(column).map(key => {
+    const value = filters[key];
+    if (!value) return "";
+    if (Array.isArray(value)) return value.map(state => reviewLabels[state]).join(", ");
+    switch (key) {
+      case "checks": return value + "/3";
+      case "score": return value === "none" ? "Sans note" : value + "/10";
+      case "content": return value === "kits" ? "Avec sous-kits" : value === "empty" ? "Vide" : "Avec articles";
+      case "min": return "≥ " + value + " €";
+      case "max": return "≤ " + value + " €";
+      case "from": case "until": return (key === "from" ? "Du " : "Au ") + day(value, key === "until").split("-").reverse().join("/");
+      default: return value;
+    }
+  }).filter(Boolean).join(" · ");
+}
+
+export function ActiveColumnFilters({ filters, onFilter }: Props) {
+  return (Object.keys(columns) as Column[]).map(column => {
+    const text = summary(column, filters);
+    return text && <Button key={column} size="xs" variant="secondary" onClick={() => onFilter(without(filters, column))}
+      aria-label={"Retirer le filtre " + columns[column]}>
+      <span className="max-w-60 truncate">{columns[column]} · {text}</span><XIcon aria-hidden="true" />
+    </Button>;
+  });
+}
+
+export function AssemblyColumnFilter({ column, filters, onFilter }: Props & { column: Column }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const label = columns[column];
+  const active = !!summary(column, filters);
+
+  function apply(next: ColumnFilters) {
+    onFilter(next);
+    setOpen(false);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const next = without(filters, column);
+    for (const key of keys(column)) {
+      const value = String(data.get(key) ?? "").trim();
+      if (!value) continue;
+      if (key === "states") next.states = data.getAll(key) as ColumnFilters["states"];
+      else if (key === "from" || key === "until") {
+        const date = new Date(value + "T00:00:00");
+        if (key === "until") date.setDate(date.getDate() + 1);
+        next[key] = date.toISOString();
+      } else if (key === "min" || key === "max") {
+        next[key] = value.replace(",", ".");
+      } else Object.assign(next, { [key]: value });
+    }
+    if (next.min && next.max && Number(next.min) > Number(next.max)) return setError("Le minimum dépasse le maximum.");
+    if (next.from && next.until && next.from >= next.until) return setError("La date de fin précède le début.");
+    apply(next);
+  }
+
+  return <Popover open={open} onOpenChange={value => { setOpen(value); setError(""); }}>
+    <PopoverTrigger aria-label={"Filtrer par " + label}
+      className={"inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-control py-1 hover:text-foreground " +
+        (active ? "text-info underline underline-offset-4" : "")}>
+      {label}<FunnelIcon aria-hidden="true" className="size-3" fill={active ? "currentColor" : "none"} />
+    </PopoverTrigger>
+    <PopoverContent align="start" className="w-64 p-4">
+      <PopoverTitle>Filtrer par {label.toLocaleLowerCase("fr")}</PopoverTitle>
+      {open && <form onSubmit={submit} className="grid gap-4">
+        {keys(column).map(key => {
+          if (key === "states") return <div className="grid gap-2" key={key}>
+            {Object.entries(reviewLabels).map(([value, text]) =>
+              <label key={value} className="flex items-center gap-2">
+                <input type="checkbox" name={key} value={value} defaultChecked={filters.states?.some(s => s === value)} />
+                {text}
+              </label>)}
+          </div>;
+          if (key === "score" || key === "checks" || key === "content") {
+            return <NativeSelect aria-label={key === "checks" ? "Contrôles effectués" : label}
+              key={key} name={key} defaultValue={filters[key] ?? ""}>
+              <option value="">Tout afficher</option>
+              {key === "content" ? <>
+                <option value="articles">Avec articles</option><option value="kits">Avec sous-kits</option>
+                <option value="empty">Composition vide</option>
+              </> : <>
+                {key === "score" && <option value="none">Sans note</option>}
+                {Array.from({ length: key === "score" ? 11 : 4 }, (_, n) =>
+                  <option key={n} value={n}>{n}/{key === "score" ? 10 : 3}</option>)}
+              </>}
+            </NativeSelect>;
+          }
+          const date = key === "from" || key === "until";
+          const money = key === "min" || key === "max";
+          const value = filters[key];
+          return <label key={key} className="grid gap-1 text-xs">{labels[key]}
+            <Input type={date ? "date" : "text"} name={key} maxLength={160}
+              inputMode={money ? "decimal" : undefined} pattern={money ? "[0-9]{1,10}([.,][0-9]{1,2})?" : undefined}
+              defaultValue={value && date ? day(value, key === "until") : value} />
+          </label>;
+        })}
+        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+        <div className="flex justify-between gap-2">
+          <Button type="button" size="sm" variant="ghost" onClick={() => apply(without(filters, column))}>Effacer</Button>
+          <Button type="submit" size="sm">Appliquer</Button>
+        </div>
+      </form>}
+    </PopoverContent>
+  </Popover>;
+}

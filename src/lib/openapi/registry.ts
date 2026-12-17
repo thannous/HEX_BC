@@ -1222,6 +1222,7 @@ const estimateInstantiateTemplateDataSchema = z.object({
 });
 
 const estimateAssembliesDataSchema = z.object({
+  has_more: z.boolean().optional(),
   assemblies: z.array(estimateAssemblySummarySchema),
   labor_roles: z.array(laborRoleSchema),
   supply_types: z.array(supplyTypeSchema),
@@ -5236,6 +5237,11 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       assembliesSearchQueryParameter,
       assembliesLimitQueryParameter,
       assembliesOrderQueryParameter,
+      queryParameter({
+        name: "browse", schemaName: "AssemblyBrowseQueryParameter", required: false,
+        description: "JSON pour scope=library et order=recent. Mode de recherche mode (name, code ou all), offset, filtres de colonnes combinés (name, code, unit, description, states, checks, score, note, min et max en euros, content, from inclus et until exclu en UTC).",
+        schema: z.string().max(3000),
+      }),
       queryParameter({
         name: "scope", description: "Par défaut, seuls les ouvrages utilisables en devis sont proposés. library inclut les brouillons.",
         schemaName: "AssemblyScopeQueryParameter", schema: listEstimateAssembliesQuerySchema.shape.scope, required: false,

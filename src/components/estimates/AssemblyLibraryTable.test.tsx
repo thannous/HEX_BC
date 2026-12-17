@@ -230,6 +230,53 @@ describe("AssemblyLibraryTable", () => {
     expect(onDecline).toHaveBeenCalledWith(assembly);
   });
 
+  it("sépare les contrôles manuels des alertes et rend la note accessible au clavier et au toucher", async () => {
+    const user = userEvent.setup();
+    const onReview = vi.fn();
+    const assembly: EstimateAssemblySummary = {
+      ...createAssemblySummary(), review: {
+        state: "review", score: 0, note: "Revoir le support", at: null, composition: true,
+        prices: false, time: false, issues: ["Temps inconnu", "Prix manquant"], parents: [],
+      },
+    };
+    render(<AssemblyLibraryTable assemblies={[assembly]} laborRoles={[]} busyAssemblyId={null} onEdit={vi.fn()}
+      onRename={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onReview={onReview} loadAssembly={vi.fn()} />);
+    expect(screen.getByText("À vérifier")).toBeVisible();
+    expect(screen.getByText("2 alertes")).toBeVisible();
+    expect(screen.getByText("0/10")).toBeVisible();
+    const button = screen.getByRole("button", { name: "Fiabilité de Faux plafond" });
+    expect(button).toHaveTextContent("1/3");
+    await user.click(button);
+    expect(onReview).toHaveBeenCalledWith(assembly);
+    const bubble = screen.getByRole("button", { name: "Commentaire interne de Faux plafond" });
+    await user.hover(bubble);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Revoir le support");
+    await user.click(bubble);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Revoir le support");
+  });
+
+  it("combine les filtres entre colonnes et retire un intervalle sans effacer les autres", async () => {
+    const user = userEvent.setup();
+    const onFilter = vi.fn();
+    render(<AssemblyLibraryTable assemblies={[]} laborRoles={[]} busyAssemblyId={null} onEdit={vi.fn()}
+      onRename={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} loadAssembly={vi.fn()}
+      filters={{ states: ["review"], min: "3", max: "100" }} onFilter={onFilter} hasQuery />);
+    await user.click(screen.getByRole("button", { name: "Filtrer par Coût direct" }));
+    const min = screen.getByLabelText("Minimum HT (€)");
+    await user.clear(min);
+    await user.type(min, "110");
+    await user.click(screen.getByRole("button", { name: "Appliquer" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("minimum dépasse");
+    expect(onFilter).not.toHaveBeenCalled();
+    await user.clear(min);
+    await user.type(min, "12,80");
+    await user.click(screen.getByRole("button", { name: "Appliquer" }));
+    expect(onFilter).toHaveBeenCalledWith({ states: ["review"], min: "12.80", max: "100" });
+    await user.click(screen.getByRole("button", { name: "Filtrer par Coût direct" }));
+    await user.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(onFilter).toHaveBeenLastCalledWith({ states: ["review"] });
+  });
+
   it("montre le code, l'unité et le coût direct de chaque ouvrage", () => {
     const kit = { ...createAssemblySummary(), referenceCode: "K_Fictif_15", unit: "ml", directCostCents: 4714 };
     const bare = { ...createAssemblySummary(), id: "assembly-bare", name: "Ouvrage sans code", unit: null, directCostCents: 0 };
@@ -247,7 +294,7 @@ describe("AssemblyLibraryTable", () => {
     const [kitRow, bareRow] = screen.getAllByRole("row").slice(1);
     const text = (row: HTMLElement, label: string) => row.querySelector(`td[data-label="${label}"]`)?.textContent?.replace(/\s/g, " ");
     expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
-      ["Nom", "Code", "Unité", "Coût direct", "Description", "Contenu", "Créé le", "Actions"]
+      ["Nom", "Code", "Statut", "Fiabilité", "Note", "Unité", "Coût direct", "Contenu", "Description", "Créé le", "Actions"]
     );
     expect([text(kitRow, "Code"), text(kitRow, "Unité"), text(kitRow, "Coût direct")]).toEqual(["K_Fictif_15", "ml", "47,14 € / ml"]);
     expect([text(bareRow, "Code"), text(bareRow, "Unité"), text(bareRow, "Coût direct")]).toEqual(["-", "-", "0,00 €"]);

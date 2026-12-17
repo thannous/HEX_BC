@@ -1626,12 +1626,37 @@ export const assemblyReviewSchema = z.object({
   (validate ? entries.every(entry => Object.values(entry.checks).every(Boolean)) : entries.length === 1),
   "Vérifiez les trois contrôles de chaque ouvrage sélectionné.");
 
+const columnText = z.string().trim().min(1).max(160);
+const columnEuros = z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/);
+export const assemblyLibraryBrowseSchema = z.object({
+  mode: z.enum(["name", "code", "all"]),
+  offset: z.number().int().nonnegative().max(10_000_000).optional(),
+  name: columnText.optional(),
+  code: columnText.optional(),
+  unit: columnText.optional(),
+  description: columnText.optional(),
+  note: columnText.optional(),
+  states: z.array(z.enum(["legacy", "draft", "review", "validated"])).min(1).max(4).optional(),
+  checks: z.enum(["0", "1", "2", "3"]).optional(),
+  score: z.string().regex(/^(?:none|[0-9]|10)$/).optional(),
+  min: columnEuros.optional(),
+  max: columnEuros.optional(),
+  content: z.enum(["articles", "kits", "empty"]).optional(),
+  from: z.iso.datetime().optional(),
+  until: z.iso.datetime().optional(),
+}).strict().refine(f => !f.min || !f.max || Number(f.min) <= Number(f.max), "Intervalle de coûts invalide.")
+  .refine(f => !f.from || !f.until || Date.parse(f.from) < Date.parse(f.until), "Intervalle de dates invalide.");
+
+export type AssemblyLibraryBrowse = z.infer<typeof assemblyLibraryBrowseSchema>;
+
 export const listEstimateAssembliesQuerySchema = z.object({
+  browse: assemblyLibraryBrowseSchema.optional(),
   scope: z.enum(["library", "draft", "review", "validated", "legacy", "options"]).optional(),
   search: optionalNullableTextSchema.optional(),
   limit: positiveIntegerSchema.max(100, "Doit être <= 100.").optional().default(20),
   order: z.enum(["recent", "oldest"]).optional().default("recent"),
-});
+}).refine(q => !q.browse || (q.scope === "library" && q.order === "recent"),
+  "Les filtres sont réservés à la bibliothèque d’ouvrages.");
 
 /** Kits lot B: the article lines of an inserted kit taking a supplier tariff, one per line. */
 export const kitPriceChoicesSchema = z

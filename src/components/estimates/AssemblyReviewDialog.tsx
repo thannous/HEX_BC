@@ -69,7 +69,7 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved }: Props) 
       <DialogHeader>
         <DialogTitle>{series ? "Valider par série" : "Fiabilité de l’ouvrage"}</DialogTitle>
         <DialogDescription>{series ? "Sélection parmi les résultats affichés. Les kits incomplets restent hors devis." :
-          "Enregistrez vos contrôles à tout moment. Seule la validation autorise l’utilisation en devis."}</DialogDescription>
+          "Le compteur sur 3 indique vos contrôles manuels. Les alertes sont détectées automatiquement. Seule la validation autorise l’utilisation en devis."}</DialogDescription>
       </DialogHeader>
       <fieldset disabled={busy} className="min-h-0 space-y-4 overflow-y-auto pr-2 text-sm">
         {series && <div className="flex flex-wrap items-center justify-between gap-2">
@@ -94,12 +94,12 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved }: Props) 
             <span className="text-xs text-muted-foreground">{reviewLabels[row.review?.state ?? "legacy"]} · {formatEUR(row.directCostCents ?? 0)} HT{row.review?.issues.length ? " · à compléter" : ""}</span>
           </div>
           {awaitingReview(row.review) && !!row.review?.issues.length &&
-            <p className="mt-1 text-xs text-warning">{row.review.issues.join(" · ")}</p>}
+            <p className="mt-1 text-xs text-warning"><strong>Alertes automatiques</strong> · {row.review.issues.join(" · ")}</p>}
           {!!row.review?.parents.length && <p className="text-xs">Utilisé dans {row.review.parents.join(", ")}</p>}
           <KitContents id={row.id} expanded={!series} />
         </section>)}
         <div className="space-y-2 rounded-control bg-muted p-4">
-          <strong>{series ? "Pour chaque kit sélectionné, j’ai vérifié" : "Contrôles effectués"}</strong>
+          <strong>{series ? "Pour chaque kit sélectionné, j’ai vérifié" : "Contrôles manuels"}</strong>
           {(Object.keys(controls) as (keyof AssemblyChecks)[]).map(key => <label key={key} className="flex items-center gap-2">
             <input type="checkbox" disabled={!chosen.length} checked={checks[key]}
               onChange={e => setChecks({ ...checks, [key]: e.target.checked })} />
@@ -113,6 +113,7 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved }: Props) 
               {Array.from({ length: 11 }, (_, i) => <option key={i} value={i}>{i}/10</option>)}
             </NativeSelect>
           </label>
+          <span className="text-xs font-medium">Commentaire interne partagé avec l’équipe</span>
           <Textarea aria-label="Commentaire partagé" className="rounded-control border border-border p-2" maxLength={1000}
             placeholder="Ex. Confirmer la longueur de tige." value={note} onChange={e => setNote(e.target.value)} />
         </div>}

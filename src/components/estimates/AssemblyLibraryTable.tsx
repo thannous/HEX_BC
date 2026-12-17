@@ -7,6 +7,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   LayersIcon,
+  MessageSquareTextIcon,
   PencilIcon,
   Trash2Icon,
   TypeIcon,
@@ -39,9 +40,15 @@ import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price
 import { formatEUR, quantityAmountCents } from "@/lib/money";
 import { ComponentKind, KitContents } from "./AssemblyKitContents";
 import { awaitingReview, reviewLabels } from "@/lib/estimates/assembly-review";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AssemblyColumnFilter, columns, type ColumnFilters } from "./AssemblyColumnFilter";
 import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 
 type AssemblyLibraryTableProps = {
+  filters?: ColumnFilters;
+  hasQuery?: boolean;
+  onFilter?: (filters: ColumnFilters) => void;
   assemblies: EstimateAssemblySummary[];
   busyAssemblyId: string | null;
   laborRoles: EstimateAssemblyLaborRole[];
@@ -121,11 +128,9 @@ function formatLineCount(count: number) {
 }
 
 function formatContentCount(lineCount: number, memberCount: number) {
-  const members =
-    memberCount +
-    " " +
-    (memberCount === 1 ? "sous-ouvrage" : "sous-ouvrages");
-  return `${formatLineCount(lineCount)} · ${members}`;
+  if (!memberCount) return formatLineCount(lineCount);
+  const members = memberCount + (memberCount === 1 ? " sous-kit" : " sous-kits");
+  return lineCount ? formatLineCount(lineCount) + " · " + members : members;
 }
 
 /** The ouvrage's direct cost for one unit, « 47,14 € / ml ». */
@@ -372,6 +377,9 @@ function AssemblyContentPreview({
 
 export function AssemblyLibraryTable({
   assemblies,
+  filters = {},
+  onFilter,
+  hasQuery,
   busyAssemblyId,
   laborRoles,
   supplyTypes,
@@ -384,6 +392,7 @@ export function AssemblyLibraryTable({
   onDelete,
   loadAssembly,
 }: AssemblyLibraryTableProps) {
+  const [comment, setComment] = useState<{ name: string; text: string } | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [detailById, setDetailById] = useState<
     Record<string, EstimateAssemblyDetail>
@@ -448,7 +457,7 @@ export function AssemblyLibraryTable({
 
   return (
     <div
-      className={reading.libraryViewport}
+      className={cn(reading.libraryViewport, reading.assemblyViewport)}
       role="region"
       aria-label="Bibliothèque d'ouvrages"
       tabIndex={0}
@@ -456,13 +465,10 @@ export function AssemblyLibraryTable({
       <table className={reading.libraryTable} role="table">
         <thead role="rowgroup">
           <tr role="row">
-            <th scope="col" role="columnheader">Nom</th>
-            <th scope="col" role="columnheader">Code</th>
-            <th scope="col" role="columnheader">Unité</th>
-            <th scope="col" role="columnheader">Coût direct</th>
-            <th scope="col" role="columnheader">Description</th>
-            <th scope="col" role="columnheader">Contenu</th>
-            <th scope="col" role="columnheader">Créé le</th>
+            {(Object.keys(columns) as (keyof typeof columns)[]).map(column =>
+              <th key={column} scope="col" role="columnheader">
+                {onFilter ? <AssemblyColumnFilter column={column} filters={filters} onFilter={onFilter} /> : columns[column]}
+              </th>)}
             <th scope="col" role="columnheader">
               <span className="sr-only">Actions</span>
             </th>
@@ -471,13 +477,17 @@ export function AssemblyLibraryTable({
         <tbody role="rowgroup">
           {assemblies.length === 0 ? (
             <EmptyTableRow
-              colSpan={8}
+              colSpan={11}
               icon={<BoxesIcon />}
-              title={<UiText value="Aucun ouvrage disponible" />}
-              description={<UiText value="Créez un ouvrage pour réutiliser un groupe de lignes dans vos chiffrages." />}
+              title={hasQuery ? "Aucun ouvrage correspondant" : <UiText value="Aucun ouvrage disponible" />}
+              description={hasQuery ? "Modifiez la recherche ou retirez un filtre." :
+                <UiText value="Créez un ouvrage pour réutiliser un groupe de lignes dans vos chiffrages." />}
             />
           ) : (
             assemblies.map((assembly) => {
+              const review = assembly.review;
+              const checks = review ? [review.composition, review.prices, review.time].filter(Boolean).length : 0;
+              const description = formatLegacyGeneratedText(assembly.description?.trim() || "");
               const isBusy = busyAssemblyId === assembly.id;
               const isExpanded = expandedIds.has(assembly.id);
               const detail =
@@ -513,35 +523,44 @@ export function AssemblyLibraryTable({
                         </Button>
                         <div className="font-semibold text-foreground">
                           {assembly.name}
-                          {assembly.review && <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-normal">
-                            <Badge variant={assembly.review.state === "validated" ? "info" : assembly.review.state === "review" ? "warning" : "neutral"} size="sm" dot>
-                              {reviewLabels[assembly.review.state]}
-                            </Badge>
-                            {assembly.review.score !== null && <span>{assembly.review.score}/10</span>}
-                            {awaitingReview(assembly.review) && onReview &&
-                              <Button variant="link" size="xs" type="button" onClick={() => onReview(assembly)}
-                                aria-label={"Fiabilité de " + assembly.name}>
-                                Fiabilité · {[assembly.review.composition, assembly.review.prices, assembly.review.time].filter(Boolean).length}/3
-                              </Button>}
-                          </div>}
-                          {awaitingReview(assembly.review) && !!assembly.review?.issues.length &&
-                            <p className="mt-1 text-xs font-normal text-warning">{assembly.review.issues[0]}</p>}
-                          {assembly.review?.note && <p className="mt-1 line-clamp-2 text-xs font-normal">{assembly.review.note}</p>}
                         </div>
                       </div>
                     </td>
-                    <td role="cell" data-label="Code" className="font-mono whitespace-nowrap">
-                      {assembly.referenceCode?.trim() || "-"}
+                    <td role="cell" data-label="Code" className="font-mono text-xs">
+                      <span className="line-clamp-2" title={assembly.referenceCode ?? undefined}>{assembly.referenceCode?.trim() || "-"}</span>
+                    </td>
+                    <td role="cell" data-label="Statut">
+                      {review && <Badge variant={review.state === "validated" ? "success" : review.state === "review" ? "warning" : "neutral"} size="sm" dot>
+                        {reviewLabels[review.state]}
+                      </Badge>}
+                    </td>
+                    <td role="cell" data-label="Fiabilité">
+                      {review && (awaitingReview(review) && onReview ?
+                        <Button type="button" variant="link" size="xs" className="px-0" onClick={() => onReview(assembly)}
+                          aria-label={"Fiabilité de " + assembly.name}>
+                          {checks}/3 · Vérifier
+                        </Button> : review.state === "legacy" ? "—" : checks + "/3")}
+                      {awaitingReview(review) && !!review?.issues.length &&
+                        <p className="text-xs text-warning" title={review.issues.join("\n")}>
+                          {review.issues.length} {review.issues.length === 1 ? "alerte" : "alertes"}
+                        </p>}
+                    </td>
+                    <td role="cell" data-label="Note">
+                      <div className="flex items-center gap-1 whitespace-nowrap tabular-nums">
+                        {review?.score != null ? review.score + "/10" : "—"}
+                        {review?.note && <Tooltip>
+                          <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label={"Commentaire interne de " + assembly.name}
+                            onClick={() => setComment({ name: assembly.name, text: review.note })} />}>
+                            <MessageSquareTextIcon aria-hidden="true" className="size-4 text-info" />
+                          </TooltipTrigger>
+                          <TooltipContent><span className="line-clamp-6 whitespace-pre-wrap break-words">{review.note}</span></TooltipContent>
+                        </Tooltip>}
+                      </div>
                     </td>
                     <td role="cell" data-label="Unité">{assembly.unit?.trim() || "-"}</td>
                     <td role="cell" data-label="Coût direct" className="tabular-nums whitespace-nowrap">
                       {formatDirectCost(assembly)}
                       {awaitingReview(assembly.review) && !!assembly.review?.issues.length && <p className="text-xs text-warning">À compléter</p>}
-                    </td>
-                    <td role="cell" className="text-foreground-secondary">
-                      {assembly.description?.trim()
-                        ? formatLegacyGeneratedText(assembly.description.trim())
-                        : "-"}
                     </td>
                     <td role="cell" data-label="Contenu">
                       {formatContentCount(assembly.itemCount, assembly.memberCount ?? 0)}
@@ -550,6 +569,9 @@ export function AssemblyLibraryTable({
                           {formatLinesWithoutReferencePrice(assembly.itemsWithoutReferencePrice)}
                         </Badge>
                       ) : null}
+                    </td>
+                    <td role="cell" data-label="Description" className="text-foreground-secondary">
+                      <span className="line-clamp-1 max-w-44 text-xs" title={description}>{description || "—"}</span>
                     </td>
                     <td role="cell" data-label="Créé le" className="whitespace-nowrap">{formatDate(assembly.createdAt)}</td>
                     <td role="cell">
@@ -596,7 +618,8 @@ export function AssemblyLibraryTable({
                   </tr>
                   {isExpanded ? (
                     <tr id={previewId} className={reading.libraryExpanded} role="row">
-                      <td colSpan={8} role="cell">
+                      <td colSpan={11} role="cell">
+                        {description && <p className="mb-4 max-w-prose whitespace-pre-wrap text-sm text-muted-foreground">{description}</p>}
                         <AssemblyContentPreview
                           assembly={assembly}
                           laborRoles={laborRoles}
@@ -615,6 +638,14 @@ export function AssemblyLibraryTable({
           )}
         </tbody>
       </table>
+      {comment && <Dialog open onOpenChange={open => { if (!open) setComment(null); }}>
+        <DialogContent>
+          <DialogTitle>Commentaire interne</DialogTitle>
+          <DialogDescription>{comment.name}</DialogDescription>
+          <p className="max-h-[60dvh] overflow-auto whitespace-pre-wrap break-words text-sm">{comment.text}</p>
+          <Button variant="outline" onClick={() => setComment(null)}>Fermer</Button>
+        </DialogContent>
+      </Dialog>}
     </div>
   );
 }
