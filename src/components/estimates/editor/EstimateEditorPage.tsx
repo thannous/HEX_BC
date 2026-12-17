@@ -328,14 +328,17 @@ export function EstimateEditorPage({
   }, [scrollFocusItemId, scrollFocusTarget]);
   const drawerProps = readyMeta?.drawerProps ?? null;
   const v3Grid = readyMeta?.v3Grid ?? null;
+  const onOpenSettings = summaryBarProps?.onOpenSettings;
+  const onOpenVersionZero = toolbarProps?.isVersionZeroActionDisabled ? undefined : toolbarProps?.onOpenVersionZeroDialog;
   const alertsRegion = useMemo(
     () =>
       alertsProps ? (
         <div data-testid="estimate-editor-alerts-region">
-          <MemoizedEstimateEditorAlerts {...alertsProps} onShowLine={showLine} />
+          <MemoizedEstimateEditorAlerts {...alertsProps} onShowLine={showLine}
+            onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
         </div>
       ) : null,
-    [alertsProps, showLine]
+    [alertsProps, showLine, onOpenSettings, onOpenVersionZero]
   );
   const ribbonHeader = useMemo(
     () =>
@@ -578,6 +581,9 @@ export function EstimateEditorPage({
       <div data-testid="estimate-editor-send-gating-dialog-region">
         {readyMeta.sendGatingDialogProps.isOpen ? (
           <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} onShowLine={showLineFromDialog}
+            onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero}
+            onBeforeGeneratePdf={toolbarProps?.onBeforeGeneratePdf} onPdfPrepared={toolbarProps?.onPdfPrepared}
+            onPdfReady={toolbarProps?.onPdfReady}
             onReviewBeforeSend={reviewAllowed && projectId && profile?.tenant_id ? openBeforeSend : undefined} reviewDisabled={!reviewKey} />
         ) : null}
       </div>

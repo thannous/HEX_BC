@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { findSettingsAnchor, settingsAnchor } from "@/lib/estimates/settings-anchor";
+import { findSettingsAnchor } from "@/lib/estimates/settings-anchor";
 import type { EstimateSettingsState, SettingsSection } from "@/lib/estimates/editor-settings-state";
 
 /**
@@ -56,7 +56,6 @@ export function useEstimateEditorSettingsDrawer({
     if (!target) return;
     drawerScrollTargetRef.current = null;
     setDrawerScrollTarget(null);
-    if (!settingsAnchor(target, engine3)) return;
     const findTarget = () => findSettingsAnchor(target, engine3);
     const scrollToTarget = () => {
       const el = findTarget();

@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
 import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,8 @@ export function EstimateEditorAlerts({
   sendBlockingFlags = [],
   sendBlockerLines = [],
   onShowLine,
+  onOpenSettings,
+  onOpenVersionZero,
   versionId = null,
   projectId = null,
   onBeforeGeneratePdf,
@@ -49,7 +52,7 @@ export function EstimateEditorAlerts({
   actionNotice,
   actionError,
   batchRecovery,
-}: EstimateEditorAlertsProps) {
+}: EstimateEditorAlertsProps & SendBlockerNavigation) {
   return (
     <div data-testid="estimate-editor-alerts">
       {batchRecovery?.message ? <EstimateMutationRecoveryAlert recovery={batchRecovery} /> : null}
@@ -72,6 +75,8 @@ export function EstimateEditorAlerts({
               flags={sendBlockingFlags}
               lines={sendBlockerLines}
               onShowLine={onShowLine}
+              onOpenSettings={onOpenSettings}
+              onOpenVersionZero={onOpenVersionZero}
               versionId={versionId}
               versionStatus="draft"
               projectId={projectId}

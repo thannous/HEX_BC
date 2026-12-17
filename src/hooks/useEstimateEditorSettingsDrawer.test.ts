@@ -48,12 +48,16 @@ describe("useEstimateEditorSettingsDrawer", () => {
     expect(wrapper).toHaveBeenCalled();
   });
 
-  it.each([[false, "estimate-tax"], [true, "estimate-v3-tax-rate"]] as const)("scrolls to the mounted tax control (v3=%s)", async (engine3, taxId) => {
+  it.each([
+    [false, "tax", "estimate-tax"],
+    [true, "tax", "estimate-v3-tax-rate"],
+    [true, "margin", "estimate-v3-sale-coefficient-fo"],
+  ] as const)("scrolls to the mounted control (v3=%s, section=%s)", async (engine3, section, fieldId) => {
     const { result } = renderHook(() =>
       useEstimateEditorSettingsDrawer({ autoOpenSettingsSection: null, isLoading: false, settings: null, engine3 })
     );
 
-    act(() => result.current.open("tax"));
+    act(() => result.current.open(section));
     expect(result.current.isOpen).toBe(true);
     // The drawer chunk is still loading after the first retries would have run.
     await act(async () => {
@@ -62,7 +66,7 @@ describe("useEstimateEditorSettingsDrawer", () => {
 
     let scrollTo = vi.fn();
     await act(async () => {
-      scrollTo = mountSection(taxId);
+      scrollTo = mountSection(fieldId);
       await vi.advanceTimersByTimeAsync(400);
     });
 

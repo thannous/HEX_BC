@@ -13,6 +13,8 @@ export function settingsAnchor(section: SettingsSection, engine3: boolean) {
 export const legacyPricingInputs = { margin: "estimate-margin", discount: "estimate-discount" } as const;
 
 export function findSettingsAnchor(section: SettingsSection, engine3: boolean) {
+  // V3 has no legacy margin field. Its price controls are the sale coefficients.
+  if (engine3 && section === "margin") return document.getElementById("estimate-v3-sale-coefficient-fo");
   if (!engine3 && (section === "margin" || section === "discount")) {
     const input = document.getElementById(legacyPricingInputs[section]);
     if (input) return input;

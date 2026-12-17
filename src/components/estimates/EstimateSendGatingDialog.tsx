@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Loader2Icon, XIcon } from "lucide-react";
 
+import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
+import { EstimateSendBlockerActions, type SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
 import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
 import { UiText } from "@/components/i18n/ui-copy";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -38,7 +40,7 @@ import {
   resolveEstimateReadinessCategoryFromGatingFlagKey,
 } from "@/lib/estimates/readiness";
 import type { EstimateSendGatingLine, EstimateSendGatingReserveLine } from "@/lib/estimates/offer-choice-lines";
-import type { EstimateSendGatingDialogProps } from "@/hooks/estimate-editor-view-props";
+import type { EstimateEditorToolbarProps, EstimateSendGatingDialogProps } from "@/hooks/estimate-editor-view-props";
 
 function formatFlagCount(count: number) {
   return `${count} point${count > 1 ? "s" : ""} à traiter`;
@@ -111,8 +113,9 @@ function renderFlagDetails(flag: EstimateSendGatingFlag) {
   const totalHtCents = details.total_ht_cents;
   const budgetCeilingHtCents = details.budget_ceiling_ht_cents;
   const registerEntries = parseRegisterEntries(flag);
-  const ruleViolations = Array.isArray(details.violations)
-    ? details.violations
+  const rules = details.violations ?? details.unavailable_signals;
+  const ruleViolations = Array.isArray(rules)
+    ? rules
         .map((entry) => {
           if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
             return null;
@@ -420,9 +423,13 @@ function renderReserveEntries(
   );
 }
 
+type PdfActions = Pick<EstimateEditorToolbarProps, "onBeforeGeneratePdf" | "onPdfPrepared" | "onPdfReady">;
+
 function renderFlags(
   flags: EstimateSendGatingFlag[],
-  { onShowLine, isSubmitting, ...scope }: Parameters<typeof presentClientSendBlockerFlags>[1] & {
+  { onShowLine, isSubmitting, navigation, pdf, ...scope }: Parameters<typeof presentClientSendBlockerFlags>[1] & {
+    navigation: SendBlockerNavigation;
+    pdf: PdfActions;
     onShowLine?: (itemId: string) => boolean;
     isSubmitting: boolean;
   },
@@ -469,9 +476,16 @@ function renderFlags(
                     {ESTIMATE_READINESS_CATEGORY_LABELS[category]}
                   </Badge>
                 </div>
-                <span className="text-xs text-muted-foreground">
-                  {formatFlagCount(flag.count)}
-                </span>
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                  <span className="text-xs text-muted-foreground">{formatFlagCount(flag.count)}</span>
+                  <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
+                    disabled={isSubmitting} {...navigation} />
+                  {category === "pdf" && !isSubmitting && (
+                    <EstimatePdfDownloadButton versionId={versionId} versionStatus="draft"
+                      className="self-start" label="Générer le PDF" onBeforeGenerate={pdf.onBeforeGeneratePdf}
+                      onPrepared={pdf.onPdfPrepared} onSuccess={pdf.onPdfReady} />
+                  )}
+                </div>
               </div>
               <p className="mt-1 text-xs text-foreground-secondary">
                 <UiText value={flag.description} />
@@ -528,16 +542,29 @@ export function EstimateSendGatingDialog({
   onSaveStatusReason,
   reserveLines = [],
   onOpenLimits,
+  onOpenSettings,
+  onOpenVersionZero,
+  onBeforeGeneratePdf,
+  onPdfPrepared,
+  onPdfReady,
   onClose,
   onConfirm,
   onForceConfirm,
   onReviewBeforeSend,
   reviewDisabled,
-}: Readonly<EstimateSendGatingDialogProps & { onReviewBeforeSend?(): void; reviewDisabled?: boolean }>) {
+}: Readonly<EstimateSendGatingDialogProps & SendBlockerNavigation & PdfActions & { onReviewBeforeSend?(): void; reviewDisabled?: boolean }>) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const showingLine = useRef(false);
   const lineScope = {
     projectId, versionId, lines: sendBlockerLines, isSubmitting,
+    navigation: {
+      onOpenSettings: onOpenSettings && ((section) => { onClose(); onOpenSettings(section); }),
+      onOpenVersionZero: onOpenVersionZero && (() => { onClose(); onOpenVersionZero(); }),
+    } satisfies SendBlockerNavigation,
+    pdf: {
+      onBeforeGeneratePdf, onPdfPrepared,
+      onPdfReady: () => { onClose(); onPdfReady?.(); },
+    },
     onShowLine(itemId: string) {
       if (!onShowLine?.(itemId)) return false;
       showingLine.current = true;

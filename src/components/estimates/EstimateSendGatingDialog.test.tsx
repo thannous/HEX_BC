@@ -2,6 +2,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { EstimateApprovalSection } from "@/components/estimates/EstimateApprovalSection";
 import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
 import { EstimateSendGatingDialog } from "@/components/estimates/EstimateSendGatingDialog";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
@@ -41,6 +42,102 @@ const misplaced = "foreign-id";
 const priceFlag = {
   ...flag("missing_price", "Prix manquant"), count: 5, itemIds: ["line-1", misplaced, "line-2", "line-3", "line-4"],
 };
+
+describe("traiter les points avant envoi", () => {
+  const approval = {
+    ...flag("rule_violation", "Règles métier non respectées"), itemIds: [],
+    details: { violations: [{ rule_type: "require_approval", message: "Seuil dépassé" }] },
+  };
+  const props = {
+    versionId, isOpen: true, sendBlockerLines: orderedLines, projectId: "project-2",
+    isSubmitting: false, phaseLabel: null, blockingFlags: [approval], warningFlags: [], canForce: false,
+  };
+  function handlers() {
+    return { onConfirm: vi.fn(), onForceConfirm: vi.fn(), onClose: vi.fn(), onOpenSettings: vi.fn(), onOpenVersionZero: vi.fn() };
+  }
+
+  it("place le raccourci vers la version contrôlée près du compteur et conserve le blocage", () => {
+    render(<EstimateSendGatingDialog {...props} {...handlers()} />);
+    const link = screen.getByRole("link", { name: "Ouvrir les approbations" });
+    expect(link.parentElement).toHaveTextContent("1 point à traiter");
+    expect(link).toHaveAttribute("href", "/dashboard/estimates/version-1#approval");
+    expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Forcer/ })).not.toBeInTheDocument();
+  });
+
+  it("retrouve la même version depuis le bandeau et vise la section à son montage différé", () => {
+    render(<EstimateSendBlockers flags={[approval]} versionId={versionId} versionStatus="draft" lines={[]} />);
+    const link = screen.getByRole("link", { name: "Ouvrir les approbations" });
+    const before = window.location.href;
+    try {
+      window.history.replaceState(null, "", link.getAttribute("href")!);
+      render(<EstimateApprovalSection><button>Préparer la demande</button></EstimateApprovalSection>);
+      const section = screen.getByRole("region", { name: "Approbation du devis" });
+      expect(section).toHaveFocus();
+      expect(window.location.hash).toBe("#" + section.id);
+    } finally {
+      window.history.replaceState(null, "", before);
+    }
+  });
+
+  it("ne déduit pas une approbation de la seule catégorie, sans règle détaillée", () => {
+    const compact = { ...approval, details: undefined, category: "approvals" as const };
+    render(<EstimateSendBlockers flags={[compact]} versionId={versionId} versionStatus="draft" lines={[]} />);
+    expect(screen.queryByRole("link", { name: "Ouvrir les approbations" })).not.toBeInTheDocument();
+  });
+
+  it("propose chaque rubrique concernée une fois et ne valide rien en ouvrant la remise", () => {
+    const actions = handlers();
+    const mixed = { ...approval, count: 3, details: { violations: [
+      { rule_type: "min_margin", action: "require_approval" }, { rule_type: "max_discount" }, { rule_type: "max_discount" },
+    ] } };
+    render(<EstimateSendGatingDialog {...props} {...actions} blockingFlags={[mixed]} />);
+    expect(screen.getByRole("link", { name: "Ouvrir les approbations" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revoir les prix" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Revoir la remise" }));
+    expect(actions.onOpenSettings).toHaveBeenCalledExactlyOnceWith("discount");
+    expect(actions.onClose).toHaveBeenCalledOnce();
+    expect(actions.onConfirm).not.toHaveBeenCalled();
+    expect(actions.onForceConfirm).not.toHaveBeenCalled();
+  });
+
+  it("oriente les preuves manquantes vers les métrés et garde le message de la règle", () => {
+    const evidence = { ...approval, details: { unavailable_signals: [
+      { rule_type: "takeoff_evidence_coverage_min", message: "Preuves à compléter" },
+    ] } };
+    render(<EstimateSendGatingDialog {...props} {...handlers()} blockingFlags={[evidence]} />);
+    expect(screen.getByText(/Preuves à compléter/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Métrés de l’affaire" })).toHaveAttribute("href", "/dashboard/affaires/project-2?view=takeoff");
+    expect(screen.queryByRole("link", { name: "Ouvrir les approbations" })).not.toBeInTheDocument();
+  });
+
+  it("explique le contrôle indisponible sans proposer une correction sans rapport", () => {
+    const unavailable = { ...approval, details: { unavailable_signals: [
+      { rule_type: "critical_exceptions_max", action: "block", message: "Comptage indisponible" },
+    ] } };
+    render(<EstimateSendGatingDialog {...props} {...handlers()} blockingFlags={[unavailable]} />);
+    expect(screen.getByText(/Comptage indisponible/)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("propose de préparer le PDF et de revoir la V0 sans envoyer", () => {
+    const actions = handlers();
+    render(<EstimateSendGatingDialog {...props} {...actions} blockingFlags={[
+      flag("no_pdf_generated", "PDF absent"), flag("version_zero_review_pending", "V0 à revoir"),
+    ]} />);
+    expect(screen.getByRole("button", { name: "Générer le PDF" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Revoir la V0" }));
+    expect(actions.onOpenVersionZero).toHaveBeenCalledOnce();
+    expect(actions.onClose).toHaveBeenCalledOnce();
+    expect(actions.onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("ne permet pas de quitter la vérification en cours par un raccourci", () => {
+    render(<EstimateSendGatingDialog {...props} {...handlers()} isSubmitting />);
+    expect(screen.queryByRole("link", { name: "Ouvrir les approbations" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ouvrir les approbations" })).toBeDisabled();
+  });
+});
 
 describe("the lines of the send check", () => {
   it.each([
