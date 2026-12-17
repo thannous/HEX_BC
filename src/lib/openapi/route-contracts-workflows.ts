@@ -1,3 +1,4 @@
+import { workspaceInput, workspaceSchema } from "@/lib/estimates/consultation/drafts";
 import { detectionRequest, detectionResult } from "@/lib/takeoff/reperage/detection-model";
 import { proposalRequest, proposalResult } from "@/lib/takeoff/reperage/model";
 import { verticalPreviewRequest, verticalConfirmRequest, verticalPreviewResponse, verticalReceipt } from "@/lib/takeoff/vertical-send-contracts";
@@ -410,6 +411,30 @@ const estimateWorkflowContracts: RouteContract[] = [
       { status: "200", description: "Decision d'approbation executee." },
       { status: "201", description: "Demande d'approbation creee." },
     ],
+  },
+  {
+    id: "read-supplier-consultation",
+    method: "get",
+    path: "/api/estimates/{versionId}/consultation",
+    summary: "Retrouver sa consultation fournisseurs",
+    description: "Lit la préparation personnelle de ce brouillon V3. La consultation et sa révision sont nulles avant la première sauvegarde.",
+    tags: ["Estimates"], pathParameters: [versionIdParameter],
+    success: [{ status: "200", description: "Consultation personnelle.",
+      schema: { schemaName: "SupplierConsultationRead", io: "output", schema: z.object({ ok: z.literal(true),
+        data: z.object({ scope: z.string(), revision: z.uuid().nullable(), work: workspaceSchema.nullable() }) }) } }],
+  },
+  {
+    id: "save-supplier-consultation",
+    method: "put",
+    path: "/api/estimates/{versionId}/consultation",
+    summary: "Enregistrer sa consultation fournisseurs",
+    description: "Enregistre les choix, demandes et offres sans modifier le devis. La révision est nulle uniquement à la création.",
+    tags: ["Estimates"], pathParameters: [versionIdParameter],
+    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié." },
+    success: [{ status: "200", description: "Nouvelle révision.",
+      schema: { schemaName: "SupplierConsultationSaved", io: "output", schema: z.object({ ok: z.literal(true),
+        data: z.object({ revision: z.uuid() }) }) } }],
+    extraErrors: [{ status: "409", description: "Révision modifiée depuis la lecture." }, { status: "413", description: "Corps supérieur à 6 Mio." }],
   },
   {
     id: "list-estimate-draft-versions",

@@ -19,6 +19,15 @@ const snapshot = (line: Item) => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 14, 0, 30));
+  let record = { scope: "entreprise/membre/version", revision: null as string | null, work: null };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      const update = JSON.parse(String(init.body));
+      if (record.revision !== update.revision) return new Response(null, { status: 409 });
+      record = { ...update, revision: crypto.randomUUID() };
+    }
+    return Response.json({ data: record });
+  }));
   window.sessionStorage.clear();
   window.localStorage.clear();
   vi.mocked(readSupplyConsultation).mockReset().mockResolvedValue(snapshot(item));
@@ -26,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it("garde les décisions dans l’onglet, puis sur demande dans le profil, sans écraser celles d’une autre fenêtre", () => {

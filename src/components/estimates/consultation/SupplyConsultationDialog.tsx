@@ -15,7 +15,7 @@ import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { SupplyNeeds } from "./SupplyNeeds";
 import { SupplierDrafts, type ProposedCost } from "./SupplierDrafts";
-import { openWorkspace } from "./workspace";
+import { loadConsultation, synchronizer, type SyncState } from "./sync";
 
 type Snapshot = Awaited<ReturnType<typeof readSupplyConsultation>>;
 type Props = {
@@ -24,33 +24,38 @@ type Props = {
   onClose: () => void; onFocus?: (id: string) => void;
 };
 const failure = "Impossible de relire le brouillon et les métrés. Vérifiez vos droits et réessayez.";
-const empty = (): Workspace => ({ whole: [], choices: {}, manual: [], batches: [] });
+type Remote = Awaited<ReturnType<typeof loadConsultation>>;
 
 export default function SupplyConsultationDialog(props: Props) {
   const { versionId, onClose } = props;
-  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [snapshot, setSnapshot] = useState<{ data: Snapshot; remote: Remote }>();
+  const beforeClose = useRef<() => Promise<boolean>>(async () => true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
-    readSupplyConsultation(versionId).then(data => { if (current) setSnapshot(data); },
+    readSupplyConsultation(versionId).then(async data => ({ data, remote: await loadConsultation(versionId, data.scope) }))
+      .then(result => { if (current) setSnapshot(result); },
       () => { if (current) setError(failure); });
     return () => { current = false; };
   }, [versionId, attempt]);
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+  return <Dialog open onOpenChange={open => { if (!open) void beforeClose.current().then(ok => { if (ok) onClose(); }); }}>
     <DialogContent size="xl" className="sm:max-w-5xl">
       <DialogHeader>
         <DialogTitle>Prix d’achat et consultations</DialogTitle>
         <DialogDescription>Quantités du brouillon enregistré et du métré retenu. La préparation ne modifie ni le devis ni le catalogue. Aucun envoi ni commande.</DialogDescription>
       </DialogHeader>
-      {snapshot ? <Workshop key={snapshot.scope} {...props} initial={snapshot} /> : error ?
+      {snapshot ? <Workshop key={snapshot.data.scope + attempt} {...props} initial={snapshot.data} remote={snapshot.remote}
+        beforeClose={beforeClose} reload={() => { setSnapshot(undefined); setAttempt(n => n + 1); }} /> : error ?
         <p role="alert">{error} <Button type="button" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Réessayer</Button></p>
         : <p role="status">Lecture des besoins et des tarifs…</p>}
     </DialogContent>
   </Dialog>;
 }
 
-function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatchItem }: Props & { initial: Snapshot }) {
+function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatchItem, remote, beforeClose, reload }: Props & {
+  initial: Snapshot; remote: Remote; beforeClose: { current: () => Promise<boolean> }; reload: () => void;
+}) {
   const mounted = useRef(false);
   const editorItems = useRef(items);
   useLayoutEffect(() => {
@@ -58,10 +63,28 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
     editorItems.current = items;
     return () => { mounted.current = false; };
   }, [items]);
-  const [saved] = useState(() => openWorkspace(initial.scope));
-  const [work, setWork] = useState(saved?.initial ?? empty);
-  const [keep, setKeep] = useState(saved?.kept ?? false);
-  const [storageFailed, setStorageFailed] = useState(!saved);
+  const [syncState, setSyncState] = useState<SyncState>();
+  const [sync] = useState(() => synchronizer(versionId, initial.scope, remote, setSyncState));
+  const status = syncState ?? sync.status;
+  const [work, setWork] = useState(sync.initial);
+  const [keep, setKeep] = useState(sync.keep);
+  const [storageFailed, setStorageFailed] = useState(false);
+  useEffect(() => {
+    beforeClose.current = async () => await sync.flush() || !sync.unsaved() ||
+      window.confirm("Les dernières modifications ne sont pas enregistrées sur votre compte. Fermer quand même ?");
+    const flush = () => { void sync.flush(); };
+    const warn = (event: BeforeUnloadEvent) => { if (sync.unsaved()) event.preventDefault(); };
+    window.addEventListener("online", flush);
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("visibilitychange", flush);
+    flush();
+    return () => {
+      window.removeEventListener("online", flush);
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("visibilitychange", flush);
+      flush();
+    };
+  }, [sync, beforeClose]);
   const [data, setData] = useState(initial);
   // data.today is the catalogue's UTC reference. Deadlines and offers follow the estimator's calendar.
   const today = localDay();
@@ -75,16 +98,18 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
   const latest = work.batches.at(-1);
   const names = work.names ?? latest?.recipients.map(r => r.supplier).join(" ; ") ?? "";
   const deadline = work.deadline ?? latest?.recipients[0].deadline ?? "";
-  function change(patch: Partial<Workspace>, persist = keep) {
+  function change(patch: Partial<Workspace>) {
     const next = { ...work, ...patch };
     setWork(next);
-    if (!saved) return;
-    try {
-      if (!saved.save(next, persist)) { setStorageFailed(true); return; }
-      setKeep(persist);
-      setStorageFailed(false);
-    }
-    catch { setStorageFailed(true); }
+    setStorageFailed(!sync.change(next, keep));
+  }
+  async function resolve(useLocal: boolean) {
+    if (status !== "legacy" && !window.confirm(useLocal ? "Remplacer la consultation de votre compte par cette copie locale, offres incluses ?"
+      : "Abandonner les modifications locales et ouvrir la consultation enregistrée sur votre compte ?")) return;
+    setPending(true);
+    try { if (await sync.resolve(useLocal)) reload(); }
+    catch { setNotice(failure); }
+    finally { setPending(false); }
   }
   async function ready() {
     setPending(true);
@@ -93,10 +118,7 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
       const current = await readSupplyConsultation(versionId);
       if (!mounted.current) return false;
       if (current.scope !== data.scope) { onClose(); return false; }
-      if (saved && !saved.unchanged()) {
-        setNotice("Une autre fenêtre a modifié cette préparation. Vérifiez la version enregistrée avant de continuer.");
-        return false;
-      }
+      if (!await sync.verify() || !mounted.current) return false;
       if (JSON.stringify(current) !== JSON.stringify(data)) {
         setData(current);
         setNotice("Les sources ont changé. Vérifiez les écarts puis confirmez à nouveau.");
@@ -156,22 +178,39 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
       <Button className="ml-auto" type="button" variant="ghost" disabled={pending}
         onClick={async () => { if (await ready()) setNotice("Sources à jour."); }}>Relire les sources</Button>
     </div>
+    <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
+      {status === "empty" && "Les modifications seront enregistrées dans votre compte pour cette affaire."}
+      {status === "saved" && "Consultation enregistrée sur votre compte."}
+      {status === "saving" && "Enregistrement en cours…"}
+      {status === "failed" && <>Enregistrement impossible. Gardez cet onglet ouvert.
+        <Button type="button" variant="outline" onClick={() => void sync.flush()}>Réessayer</Button></>}
+      {status === "tooLarge" && "Consultation trop volumineuse. Réduisez la taille des logos avant de réessayer."}
+      {status === "legacy" && <>Ce brouillon est uniquement sur cet appareil.
+        <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Enregistrer sur mon compte</Button></>}
+      {status === "conflict" && <>Une autre version existe sur votre compte ({sync.other()?.names || "sans fournisseur"}, {sync.other()?.batches.length} version(s)). La copie affichée n’a pas remplacé celle du compte.
+        <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(false)}>Charger la version du compte</Button>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Garder cette copie</Button></>}
+    </div>
     <label className="flex items-center gap-2 text-xs">
-      <input type="checkbox" checked={keep} disabled={!saved || pending} onChange={e => change({}, e.target.checked)} />
-      Conserver les brouillons et les offres sur cet appareil après fermeture de l’onglet. À réserver à un profil personnel.
+      <input type="checkbox" checked={keep} disabled={pending || status === "legacy" || status === "conflict"} onChange={e => {
+        const ok = sync.preference(e.target.checked);
+        setStorageFailed(!ok);
+        if (ok) setKeep(e.target.checked);
+      }} />
+      Conserver les brouillons et les offres en copie locale sur cet appareil après fermeture de l’onglet. À réserver à un profil personnel.
     </label>
-    {storageFailed && <p role="alert">Enregistrement local indisponible. Gardez cette fenêtre ouverte pour conserver la préparation.</p>}
+    {storageFailed && <p role="alert">Copie locale indisponible ou modifiée dans une autre fenêtre.</p>}
     {notice && <p role="status">{notice}</p>}
     {!!changes.length && <div role="alert" className="space-y-1 rounded-control border border-warning p-4">
       <strong>Consultation à actualiser</strong>
       {changes.map((c, i) => <p key={i}>{c}</p>)}
       <p>Confirmez les nouvelles quantités dans les besoins. La consultation précédente reste consultable.</p>
     </div>}
-    <fieldset disabled={pending} className="min-w-0 space-y-4">
+    <fieldset disabled={pending || status === "legacy" || status === "conflict"} className="min-w-0 space-y-4">
       {tab === "needs" && <>
         {data.note && <p className="text-xs">{data.note}</p>}
         <SupplyNeeds needs={needs} groups={data.groups} numbers={numbers} today={data.today} currency={data.currency}
-          work={work} change={change} focus={onFocus ? id => { onClose(); onFocus(id); } : undefined} />
+          work={work} change={change} focus={onFocus ? async id => { if (await beforeClose.current()) { onClose(); onFocus(id); } } : undefined} />
       </>}
       {tab === "prepare" && <>
         <h3 className="font-semibold">Tous les articles sélectionnés, filtres levés</h3>

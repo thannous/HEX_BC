@@ -32,8 +32,10 @@ export const workspaceSchema = z.object({
   names: z.string().optional(), deadline: z.string().optional(), early: z.boolean().optional(),
   whole: z.array(z.string()), manual: z.array(manualSchema),
   choices: z.record(z.string(), z.object({ selected: z.boolean(), amount: z.string(), basis: z.string() })),
-  batches: z.array(batchSchema),
+  batches: z.array(batchSchema.refine(b => b.recipients.length > 0 &&
+    b.recipients.every(r => r.articles.length === b.lines.length))),
 });
+export const workspaceInput = z.object({ scope: z.string(), revision: z.uuid().nullable(), work: workspaceSchema }).strict();
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type Batch = z.infer<typeof batchSchema>;
 export type Recipient = z.infer<typeof recipientSchema>;
