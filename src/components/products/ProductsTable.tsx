@@ -15,6 +15,7 @@ import {
   TagsIcon,
 } from "lucide-react";
 
+import { EditCellButton } from "@/components/data-table/EditCellButton";
 import { SortableHeader, type TableSort } from "@/components/data-table/SortableHeader";
 import { TableScrollRegion } from "@/components/data-table/TableScrollRegion";
 import type { TableDensity } from "@/components/data-table/table-density";
@@ -258,6 +259,13 @@ export function ProductsTable({
           ) : (
             products.map((product) => {
               const isUpdating = updatingStatusId === product.id;
+              const edit = () => onEdit(product);
+              const reference = product.reference?.trim();
+              const referenceButton = (className: string) => reference ? (
+                <EditCellButton onClick={edit} disabled={isUpdating} className={className}>
+                  {reference}
+                </EditCellButton>
+              ) : <span className={className}>Sans référence</span>;
               const isDraft = product.catalogue_status === "draft";
               const showDraft = isDraft && !visibleColumns.has("validation");
               const showNew = isDraft && product.created_from_material_request;
@@ -301,41 +309,27 @@ export function ProductsTable({
                       case "reference":
                         return (
                           <td key={column.id} className={defaultLayout ? "hidden lg:table-cell" : "whitespace-nowrap"}>
-                            <span
-                              className={cn(
-                                "font-mono text-xs text-foreground-secondary",
-                                dense ? "whitespace-nowrap" : defaultLayout && "break-all",
-                              )}
-                            >
-                              {product.reference || "Sans référence"}
-                            </span>
+                            {referenceButton(cn("font-mono text-xs", dense ? "whitespace-nowrap" : defaultLayout && "break-all"))}
                           </td>
                         );
                       case "designation":
                         return (
                           <td key={column.id}>
                             {dense ? (
-                              <div className="flex min-w-0 max-w-[60ch] items-center gap-2">
-                                <span className="truncate text-sm font-semibold text-foreground" title={product.designation}>
+                              <div className="flex min-w-0 max-w-[60ch] flex-wrap items-center gap-x-2 gap-y-1 lg:flex-nowrap">
+                                <EditCellButton onClick={edit} disabled={isUpdating} className="basis-full truncate whitespace-nowrap text-sm font-semibold text-foreground lg:basis-auto">
                                   {product.designation}
-                                </span>
-                                {defaultLayout ? (
-                                  <span className="shrink-0 font-mono text-micro text-muted-foreground lg:hidden">
-                                    {product.reference || "Sans référence"}
-                                  </span>
-                                ) : null}
+                                </EditCellButton>
+                                {defaultLayout && referenceButton("truncate whitespace-nowrap font-mono text-micro lg:hidden")}
                                 {marks}
                               </div>
                             ) : (
                               <>
-                                <div className={cn("break-words text-sm font-semibold leading-snug text-foreground", !defaultLayout && "min-w-56")}>
+                                <EditCellButton onClick={edit} disabled={isUpdating}
+                                  className={cn("break-words text-sm font-semibold leading-snug text-foreground", !defaultLayout && "min-w-56")}>
                                   {product.designation}
-                                </div>
-                                {defaultLayout ? (
-                                  <div className="mt-1 break-all font-mono text-micro text-muted-foreground lg:hidden">
-                                    {product.reference || "Sans référence"}
-                                  </div>
-                                ) : null}
+                                </EditCellButton>
+                                {defaultLayout && referenceButton("mt-1 block break-all font-mono text-micro lg:hidden")}
                                 {marks ? <div className="mt-1 flex flex-wrap gap-1">{marks}</div> : null}
                               </>
                             )}
@@ -455,7 +449,7 @@ export function ProductsTable({
                         <EllipsisIcon aria-hidden="true" className="size-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48! p-2" sideOffset={4}>
-                        <DropdownMenuItem className="min-h-10 px-2" onSelect={() => onEdit(product)}>
+                        <DropdownMenuItem className="min-h-10 px-2" onSelect={edit}>
                           <PencilIcon aria-hidden="true" />
                           Modifier
                         </DropdownMenuItem>

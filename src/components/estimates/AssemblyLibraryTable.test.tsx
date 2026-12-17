@@ -84,6 +84,30 @@ function createAssemblyDetail(
 describe("AssemblyLibraryTable", () => {
   afterEach(cleanup);
 
+  it("ouvre le même éditeur depuis le nom ou le code sans déplier la composition", async () => {
+    const user = userEvent.setup();
+    const kit = { ...createAssemblySummary(), referenceCode: "PLAF-10" };
+    const onEdit = vi.fn();
+    const loadAssembly = vi.fn();
+    const props = {
+      assemblies: [kit], laborRoles: [], onEdit, loadAssembly,
+      onDelete: vi.fn(), onRename: vi.fn(), onDuplicate: vi.fn(),
+    };
+    const { rerender } = render(<AssemblyLibraryTable {...props} busyAssemblyId={null} />);
+    const name = screen.getByRole("button", { name: "Modifier Faux plafond" });
+    const code = screen.getByRole("button", { name: "Modifier PLAF-10" });
+    await user.click(name);
+    code.focus();
+    await user.keyboard("{Enter}");
+    expect(onEdit.mock.calls).toEqual([[kit], [kit]]);
+    expect(loadAssembly).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Afficher le contenu/ })).toHaveAttribute("aria-expanded", "false");
+    rerender(<AssemblyLibraryTable {...props} busyAssemblyId="autre-ouvrage" />);
+    expect(name).toBeDisabled();
+    expect(code).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Actions pour Faux plafond" })).toBeDisabled();
+  });
+
   it("remplace immédiatement le détail déplié après une mise à jour", async () => {
     const assembly = createAssemblySummary();
     const initialDetail = createAssemblyDetail(assembly);
@@ -172,6 +196,11 @@ describe("AssemblyLibraryTable", () => {
     expect(await screen.findByText("Sans prix de référence")).toBeVisible();
     expect(screen.getByText("Sans prix")).toBeVisible();
     expect(screen.getByText("TUB-020").parentElement).toHaveTextContent("Prix de référence");
+    for (const label of ["Collier fictif", "COL-020"]) {
+      const link = screen.getByRole("link", { name: `Modifier l’article ${label} (nouvel onglet)` });
+      expect(link).toHaveAttribute("href", "/dashboard/products?product_id=product-1");
+      expect(link).toHaveAttribute("target", "_blank");
+    }
   });
 
   it("marque dans le détail la ligne libre qu'une déclinaison a laissée « à choisir »", async () => {

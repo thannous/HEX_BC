@@ -72,8 +72,10 @@ const VALIDATED = buildProduct({
   _supplyTypeName: "Tuyauterie inox",
 });
 
-function renderTable(updatingStatusId: string | null = null, products: ProductView[] = [DRAFT, VALIDATED]) {
+function renderTable(updatingStatusId: string | null = null, products: ProductView[] = [DRAFT, VALIDATED],
+  density: "comfortable" | "compact" = "comfortable") {
   const onValidate = vi.fn();
+  const onEdit = vi.fn();
   render(
     <ProductsTable
       products={products}
@@ -82,13 +84,14 @@ function renderTable(updatingStatusId: string | null = null, products: ProductVi
       totalItems={products.length}
       updatingStatusId={updatingStatusId}
       onTemplateImport={vi.fn()}
-      onEdit={vi.fn()}
+      density={density}
+      onEdit={onEdit}
       onReviewPrice={vi.fn()}
       onToggleArchive={vi.fn()}
       onValidate={onValidate}
     />,
   );
-  return { onValidate };
+  return { onValidate, onEdit };
 }
 
 function rowOf(product: ProductView) {
@@ -104,6 +107,23 @@ async function openActions(user: ReturnType<typeof userEvent.setup>, product: Pr
 
 describe("ProductsTable, drafts", () => {
   afterEach(cleanup);
+
+  it.each(["comfortable", "compact"] as const)("édite par désignation ou référence, y compris sur mobile (%s)", async (density) => {
+    const user = userEvent.setup();
+    const { onEdit, onValidate } = renderTable(null, [DRAFT, VALIDATED], density);
+    await user.click(rowOf(VALIDATED).getByRole("button", { name: `Modifier ${VALIDATED.designation}` }));
+    const references = rowOf(DRAFT).getAllByRole("button", { name: `Modifier ${DRAFT.reference}` });
+    expect(references).toHaveLength(2);
+    for (const reference of references) await user.click(reference);
+    expect(onEdit.mock.calls).toEqual([[VALIDATED], [DRAFT], [DRAFT]]);
+    expect(onValidate).not.toHaveBeenCalled();
+  });
+
+  it("désactive l’édition en cours de traitement et laisse le libellé sans référence inerte", () => {
+    renderTable(DRAFT.id, [DRAFT, { ...VALIDATED, reference: null }]);
+    expect(rowOf(DRAFT).getByRole("button", { name: `Modifier ${DRAFT.designation}` })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Sans référence/ })).not.toBeInTheDocument();
+  });
 
   it("marks a draft and offers to validate it from its row", async () => {
     const user = userEvent.setup({ delay: null });

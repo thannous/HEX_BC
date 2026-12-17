@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChartNoAxesColumn, ChevronDown, Plus } from "lucide-react";
+import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
@@ -49,31 +50,34 @@ export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, selec
         <>
           <div className={style.stripRail} ref={strip}>
             {items.map((part, i) => (
-              <Button
-                variant="ghost"
-                key={part.key}
-                type="button"
-                className={cn("h-auto p-0 font-normal text-foreground", style.piece)}
-                aria-pressed={i === index}
-                aria-label={`Repère ${i + 1} · ${part.title || "Nouvelle ligne"}`}
-                title={part.title}
-                onClick={() => select(i)}
-              >
-                <span>{i + 1}</span>
-                <AssemblyIllustration
-                  type={part.costType}
+              <div key={part.key} className={cn("text-center", style.piece)} data-selected={i === index}>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  className="h-auto w-full flex-col gap-1 p-0 font-normal text-foreground"
+                  aria-pressed={i === index}
+                  aria-label={`Repère ${i + 1} · ${part.title || "Nouvelle ligne"}`}
                   title={part.title}
-                  className={cn("size-auto", style.drawing)}
-                />
+                  onClick={() => select(i)}
+                >
+                  <span>{i + 1}</span>
+                  <AssemblyIllustration
+                    type={part.costType}
+                    title={part.title}
+                    className={cn("size-auto", style.drawing)}
+                  />
+                </Button>
                 <span className="block w-full truncate font-mono text-xs">
-                  {part.linkedArticle?.reference || part.title || "À définir"}
+                  <ProductEditLink productId={part.productId}>
+                    {part.linkedArticle?.reference || part.title || "À définir"}
+                  </ProductEditLink>
                   <span className={style.stripQuantity}>
                     {" "}
                     · {QUANTITY_FORMAT.format(readLineQuantity(part))} {part.unit}
                   </span>
                 </span>
                 {part.costType === "material" && <ComponentKind />}
-              </Button>
+              </div>
             ))}
             {kits.map((kit, i) => (
               <Button key={kit.key} type="button" variant="ghost"
@@ -89,7 +93,7 @@ export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, selec
           {item && <div className="flex items-center gap-2 border-t border-border px-4 py-1">
             <span className="min-w-0 grow truncate text-xs" aria-live="polite">
               <span className="mr-2 font-mono text-muted-foreground">Repère {index + 1}</span>
-              <strong>{item.title || "Nouvelle ligne"}</strong>
+              <strong><ProductEditLink productId={item.productId}>{item.title || "Nouvelle ligne"}</ProductEditLink></strong>
             </span>
             <span className="hidden text-xs text-muted-foreground sm:inline">Déplacer</span>
             <Button
