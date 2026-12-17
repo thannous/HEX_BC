@@ -78,12 +78,16 @@ describe("the quote editor's route", () => {
     expect(await allowed()).toBe(false);
   });
 
-  it("évite la lecture des droits avec les deux fonctions désactivées", async () => {
+  it("vérifie le droit à la revue classique sans activer les outils d’assistance", async () => {
     access.mockClear();
     vi.stubEnv("MERGEONE_WEBMCP", "0");
     vi.stubEnv("MERGEONE_ASSISTANT", "0");
-    await pageChildren();
-    expect(access).not.toHaveBeenCalled();
+    const editor = async () => (await pageChildren()).find(child => "canReviewStudy" in (child.props as object));
+    expect(await editor()).toMatchObject({ props: { canReviewStudy: true, canReadSendControl: false, webMcpEnabled: false } });
+    expect(access).toHaveBeenCalledOnce();
+    access.mockRejectedValueOnce(new Error("Accès refusé"));
+    expect(await editor()).toMatchObject({ props: { canReviewStudy: false, canReadSendControl: false, webMcpEnabled: false } });
+    expect(access).toHaveBeenCalledTimes(2);
   });
 
   it("declares the agent bridge unless MERGEONE_UI_AGENT=0 turns it off", async () => {
