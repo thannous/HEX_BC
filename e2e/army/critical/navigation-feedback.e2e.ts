@@ -43,6 +43,9 @@ armyTest("LOAD01 navigation reports pending work and respects reduced motion", o
   await expect(browser).toHaveURL("/dashboard/profile");
   await expect(screen.getByRole("heading", "Mon profil", { exact: true })).toBeVisible({ timeout: 45_000 });
   await expect(screen.getByText("Chargement en cours…", { exact: true })).toHaveCount(0);
+  // The administrator can reach the company identity directly from the profile on a phone.
+  await screen.getByRole("link", "Modifier l’identité et le logo", { exact: true }).tap();
+  await expect(screen.getByLabel(/Logo PNG ou JPEG/)).toBeVisible({ timeout: 30_000 });
   await recordEvidence(army, "navigation-pending", { completed: true, reducedMotion: true, blocksClicks: false });
 });
 

@@ -645,6 +645,16 @@ describe("TI-768 project.clientContact (contrat 2)", () => {
     expect(computeOfferSealHashV2({ calculationHash: "c".repeat(64), snapshot: contract(), documentProof: proof() }))
       .toBe(SEAL_V2_BEFORE_TI768);
   });
+  it("seals the logo choice without adding a key to previous contracts", () => {
+    expect(parseClientContract2Snapshot(contract()).company).not.toHaveProperty("logo");
+    const withLogo = (logo: string) => ({ ...contract(), company: { ...contract().company, logo } });
+    const seal = (snapshot: Contract2) => computeOfferSealHashV2({
+      calculationHash: "c".repeat(64), snapshot, documentProof: proof(snapshot),
+    });
+    expect(seal(withLogo(""))).not.toBe(SEAL_V2_BEFORE_TI768);
+    expect(seal(withLogo("data:image/jpeg;base64,/9j/AA=="))).not.toBe(seal(withLogo("")));
+    expect(() => parseClientContract2Snapshot(withLogo("https://example.invalid/logo"))).toThrow(OfferContractError);
+  });
   it("keeps an interlocutor and refuses an unknown key in it", () => {
     const contact = { name: "Camille Fictive", jobTitle: null, phone: "06 00 00 00 09", email: null };
     const withContact = { ...contract(), project: { ...contract().project, clientContact: contact } };

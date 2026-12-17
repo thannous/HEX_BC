@@ -1,5 +1,6 @@
 import { roleAllows } from "@/lib/auth/role-policy-server";
 import { COMPANY_INFO } from "@/lib/company-info";
+import { loadOfferCompany } from "@/lib/estimates/offer-company-server";
 import {
   failEstimateEmailDispatch, findActiveEstimateEmailDispatch,
   findEstimateEmailDispatchByRequest, prepareEstimateEmailDispatch, reserveEstimateEmailDispatch,
@@ -146,7 +147,9 @@ export async function sendEstimateEmail(input: SendEstimateEmailInput): Promise<
       body: input.payload.message,
       fromAddress,
       portalOrigin,
-      companySnapshot: COMPANY_INFO,
+      // Only a new draft captures a profile. The reservation RPC uses the sealed copy on replay.
+      companySnapshot: needsDraftAuthority ? await loadOfferCompany(context)
+        : verifiedOffer?.proof.clientContractSnapshot?.company ?? COMPANY_INFO,
       draftLockSessionId,
     });
   }

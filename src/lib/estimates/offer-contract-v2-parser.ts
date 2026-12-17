@@ -1,6 +1,6 @@
 import { offerHierarchyWithinLimits } from "@/lib/estimates/offer-hierarchy";
 import {
-  address,
+  parseOfferCompany,
   cents,
   choice,
   date,
@@ -295,9 +295,6 @@ export function parseContract2(value: unknown): ClientContract2 {
   const version = object(source.version, ["id", "tenantId", "projectId", "number", "contentRevision", "calcEngineVersion",
     "dateDevis", "validiteJours", "currency", "contractorRole", "taxRateBp"], "version");
   const issuer = object(source.issuer, ["userId", "displayName", "displayRole", "phone", "email"], "issuer");
-  const company = object(source.company, ["name", "tagline", "address", "registeredOffice", "phone", "legal"], "company");
-  const phone = object(company.phone, ["landline", "mobile"], "company.phone");
-  const legal = object(company.legal, ["siret", "vat"], "company.legal");
   const totals = object(source.totals, ["grossHtCents", "commercialDiscountCents", "discountIntent", "commercialRoundingCents",
     "netHtCents", "taxByRate", "taxCents", "payableTtcCents", "reverseCharge"], "totals");
   const sourceRows = denseArray(source.rows, "rows");
@@ -318,10 +315,7 @@ export function parseContract2(value: unknown): ClientContract2 {
     issuer: { userId: uuid(issuer.userId, "issuer.userId"), displayName: text(issuer.displayName, "issuer.displayName"),
       displayRole: nullableText(issuer.displayRole, "issuer.displayRole"), phone: nullableText(issuer.phone, "issuer.phone"),
       email: nullableText(issuer.email, "issuer.email") },
-    company: { name: text(company.name, "company.name"), tagline: text(company.tagline, "company.tagline"),
-      address: address(company.address, "company.address"), registeredOffice: address(company.registeredOffice, "company.registeredOffice"),
-      phone: { landline: text(phone.landline, "company.phone.landline"), mobile: text(phone.mobile, "company.phone.mobile") },
-      legal: { siret: text(legal.siret, "company.legal.siret"), vat: text(legal.vat, "company.legal.vat") } },
+    company: parseOfferCompany(source.company),
     rows: sourceRows.map(row),
     totals: {
       grossHtCents: cents(totals.grossHtCents, "totals.grossHtCents"),

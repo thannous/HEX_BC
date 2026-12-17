@@ -31,6 +31,7 @@ import {
 import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 import {
   ESTIMATE_DRAFT_TERMS_NOTICE,
+  estimateTermsHeading,
   parseEstimateTermsClauses,
   type EstimateTermsSnapshot,
 } from "@/lib/estimates/pdf-terms";
@@ -121,7 +122,7 @@ function EstimateContinuationHeader({
 }>) {
   return (
     <div className="mb-8">
-      <BusinessDocumentBrandHeader company={company} />
+      <BusinessDocumentBrandHeader estimate company={company} />
       <div className="mt-6 flex items-end justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-brand-orange">
@@ -157,9 +158,9 @@ function EstimateTermsPage({
         formatDate(terms.legalReviewedAt);
 
   return (
-    <BusinessDocumentFrame className="print-page-break-before">
+    <BusinessDocumentFrame estimate className="print-page-break-before">
       <EstimateContinuationHeader
-        title={terms.title}
+        title={estimateTermsHeading(terms.title)}
         versionNumber={versionNumber}
         documentLabel={
           terms.isDraft || !terms.legalReviewedAt ? "Maquette non contractuelle" : "Document contractuel"
@@ -303,7 +304,7 @@ export function EstimateDocument({
     issuerName,
     issuerRole,
     issuerEmail,
-    fallbackName: "Hydro Express",
+    fallbackName: company?.name || "Émetteur",
   });
   const documentTable = prepareDocumentTable({
     rows,
@@ -322,11 +323,11 @@ export function EstimateDocument({
 
   return (
     <>
-      <BusinessDocumentFrame
+      <BusinessDocumentFrame estimate
         className={`estimate-document estimate-document--${resolvedLayout.density}`}
       >
         <div className="mb-6">
-          <BusinessDocumentBrandHeader company={company} />
+          <BusinessDocumentBrandHeader estimate company={company} />
 
           <div className="mt-5 grid gap-5 sm:grid-cols-[1fr_2fr_1fr] sm:items-start print:mt-3 print:grid-cols-[1fr_2fr_1fr] print:gap-3">
             <div className="min-w-0 text-sm">

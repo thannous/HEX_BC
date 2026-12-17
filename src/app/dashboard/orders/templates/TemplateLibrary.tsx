@@ -58,7 +58,7 @@ function Example({ bank, model, count }: { bank: OrderBank; model: Model; count:
   );
 }
 
-export function TemplateLibrary({ initial, admin }: { initial: CompanyBank; admin: boolean }) {
+export function TemplateLibrary({ initial, admin, showIdentity }: { initial: CompanyBank; admin: boolean; showIdentity?: boolean }) {
   const [bank, setBank] = useState(initial.bank);
   const [revision, setRevision] = useState(initial.revision);
   const [selected, select] = useState(bank.preferred);
@@ -128,8 +128,8 @@ export function TemplateLibrary({ initial, admin }: { initial: CompanyBank; admi
               <Textarea rows={5} maxLength={240} className="block w-full rounded-control border border-border p-2"
                 value={model.message} onChange={e => update({ message: e.target.value })} />
             </label>
-            <Disclosure label="Identité et logo de l’entreprise">
-              <p className="my-2">Informations communes à tous les modèles de cette entreprise.</p>
+            <Disclosure id="identite" className="scroll-mt-24" defaultOpen={showIdentity} label="Identité et logo de l’entreprise">
+              <p className="my-2">Ces informations figurent sur les nouveaux devis et bons de commande de cette entreprise.</p>
               <label>Logo PNG ou JPEG (4 Mo maximum)
                 <input type="file" className="block w-full py-2" accept="image/jpeg,image/png" onChange={async e => {
                   const file = e.target.files?.[0];
