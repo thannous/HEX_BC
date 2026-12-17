@@ -40,7 +40,7 @@ function Finish({ study, result, focus, show, full }: Pick<Props, "study" | "res
         <Button type="button" variant="link" className="max-w-full whitespace-normal text-left text-primary underline" onClick={() => show(Number(index))}>
           {study.titles[Number(index)]}
         </Button>
-        <span>{decision.kind === "later" ? "À revoir" : "Exception · " + decision.note}</span>
+        <span className="ml-2">{decision.kind === "later" ? "À revoir" : "Exception · " + decision.note}</span>
       </li>)}</ul>
     </Disclosure>}
     {study.blockers == null ? <p role="alert">Vérification indisponible. Actualisez la revue.</p> :
@@ -48,8 +48,10 @@ function Finish({ study, result, focus, show, full }: Pick<Props, "study" | "res
       study.blockers.map(blocker => <div key={blocker.key} className="rounded-control border border-border p-2">
         <strong className="text-danger">{blocker.label}</strong>
         <p>{blocker.description}</p>
-        {blocker.target?.lines.map(line => <Button key={line.id} variant="link" type="button"
-          onClick={() => focus(line.id)}>{line.title}</Button>)}
+        {blocker.target?.lines.length ? <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          {blocker.target.lines.map(line => <Button key={line.id} variant="link" type="button"
+            className="max-w-full whitespace-normal text-left underline" onClick={() => focus(line.id)}>{line.title}</Button>)}
+        </div> : null}
       </div>)}
     {([["Non lus ou incomplets", unread], ["Écartés de la lecture", excluded], ["Limites", result.report.limites]] as const)
       .map(([name, list]) => list.length > 0 && <Disclosure key={name} label={name} count={list.length}>
@@ -138,7 +140,7 @@ export function StudyWorkspace({ study, session, view, setView, result, focus, m
     <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-border" role="group" aria-label="Rubriques de la revue">
       {(Object.keys(tabs) as Tab[]).map(key => key === "sales" && !study.canConsult ? null :
         <Button variant="ghost" key={key} type="button" aria-pressed={tab === key} onClick={() => patch({ tab: key, point: undefined })}
-          className={"h-auto rounded-none border-b-2 px-0 py-2 font-medium " + (tab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
+          className={"h-auto rounded-none border-0 border-b-2 px-0 py-2 font-medium transition-none " + (tab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
           {tabs[key]}{key === "finish" && study.blockers?.length ? " · " + study.blockers.length : ""}
         </Button>)}
     </div>

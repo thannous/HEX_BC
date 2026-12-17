@@ -124,7 +124,7 @@ export function StudyWorks(props: Props) {
       const issues = counts.missing + counts.replace;
       return <Disclosure key={JSON.stringify([id, filter, query])} className="min-w-0 rounded-control border border-border px-2"
         defaultOpen={groups.size === 1 || (filter !== "all" && groups.size < 6)} label={<span className="block py-2">
-          <span className="flex flex-wrap items-baseline justify-between gap-1">
+          <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <span><span className="font-semibold">{first.groupName}</span>
               <span className="ml-2 text-xs text-muted-foreground">{first.kit ? "Kit" : "Rubrique"} · {lines.length} {lines.length > 1 ? "postes" : "poste"}</span>
             </span>
