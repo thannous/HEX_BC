@@ -206,6 +206,18 @@ export async function saveAssemblyReviews(entries: ReviewEntry[], validate: bool
     "Impossible d’enregistrer les contrôles.");
 }
 
+export async function fetchAssemblyLibraryPage(search: string, filters: import("./schemas").AssemblyLibraryBrowse) {
+  const params = new URLSearchParams({ scope: "library", limit: "100", browse: JSON.stringify(filters) });
+  if (search.trim()) params.set("search", search.trim());
+  const payload = await requestJson<unknown>("/api/estimates/assemblies?" + params, { method: "GET" },
+    "Impossible de charger la bibliothèque.");
+  const root = getRootPayload(payload);
+  return {
+    rows: parseLibraryList(payload, "assemblies", parseEstimateAssemblySummaryEntity),
+    hasMore: isRecord(root) && root.has_more === true,
+  };
+}
+
 export async function fetchEstimateAssemblies(options?: {
   scope?: "library" | AssemblyReviewState;
   search?: string;

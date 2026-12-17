@@ -115,15 +115,20 @@ export async function listEstimateAssemblies(
     assembliesQuery = assembliesQuery.or(searchFilter);
   }
 
-  const { data, error } = await assembliesQuery
-    .order("updated_at", { ascending: query.order === "oldest" })
-    .limit(query.limit);
+  const { data, error } = query.browse && query.scope === "library"
+    ? await supabase.rpc("browse_estimate_assemblies", {
+        p_search: query.search?.trim() ?? "",
+        p_filters: query.browse,
+        p_offset: query.browse.offset ?? 0,
+        p_limit: query.limit,
+      }).eq("tenant_id", tenantId)
+    : await assembliesQuery.order("updated_at", { ascending: query.order === "oldest" }).limit(query.limit);
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger les ouvrages.");
   }
 
-  const assemblies = (data ?? []) as EstimateAssemblyRow[];
+  const assemblies = (data ?? []).slice(0, query.limit) as EstimateAssemblyRow[];
   const [
     reviewInfo,
     itemCountsByAssemblyId,
@@ -171,6 +176,7 @@ export async function listEstimateAssemblies(
     );
   }
   return {
+    ...(query.browse ? { has_more: (data?.length ?? 0) > query.limit } : {}),
     assemblies: assemblies.map((assembly) => ({
       review_issues: reviews.get(assembly.id)?.issues,
       review_parents: reviews.get(assembly.id)?.parents,

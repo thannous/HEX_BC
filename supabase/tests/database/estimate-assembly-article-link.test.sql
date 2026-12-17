@@ -328,6 +328,51 @@ select is((select unit_cost_ht_cents from public.estimate_assembly_items
   where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 1), 2500,
   'a free line no longer follows the article');
 
+-- Search ranks names before codes, descriptions and nested content, before paging.
+insert into public.estimate_assemblies(tenant_id,created_by,name,reference_code,description,unit,review_state)
+select public.current_tenant_id(),auth.uid(),label,code,details,'ml','draft' from (values
+  ('Tuyauterie','FICT_01','Tube 100%'),
+  ('Tuyauterie inox','FICT_02','Suivi'),
+  ('Lot de tuyauterie','FICT_03','Suivi'),
+  ('Vanne','TUYAUTERIE_04','Suivi'),
+  ('Isolant','FICT_05','Pour tuyauterie')) as x(label,code,details);
+select results_eq($$select name from public.browse_estimate_assemblies('TUYAUTERIE','{}',0,2)$$,
+  $$values ('Tuyauterie'::text),('Tuyauterie inox'),('Lot de tuyauterie')$$,'default search by name with lookahead');
+select results_eq($$select name from public.browse_estimate_assemblies('tuyauterie','{"mode":"code"}',2,2)$$,
+  $$values ('Lot de tuyauterie'::text),('Vanne')$$,'code matching and second page');
+select is((select count(*) from public.browse_estimate_assemblies('tuyauterie','{"mode":"all"}',0,100)),
+  5::bigint,'wide search includes descriptions');
+select is((select count(*) from public.browse_estimate_assemblies('Montage','{"mode":"all","content":"kits"}',0,100)),
+  2::bigint,'a nested component matches both parents once');
+select is((select count(*) from public.browse_estimate_assemblies('Kit fictif B','{"mode":"all"}',0,100)),
+  0::bigint,'no results from the other company');
+select is((select count(*) from public.browse_estimate_assemblies('','{"name":"tuyau","code":"_0","description":"%","unit":"ML","min":"0","max":"0","states":["draft","review"],"content":"empty","checks":"0","score":"none"}',0,100)),
+  1::bigint,'filters combine and special characters are literal');
+select is((select count(*) from public.browse_estimate_assemblies('Essai inox 11','{"score":"8","note":"TEST","states":["review"]}',0,100)),
+  1::bigint,'team note and score are filterable');
+select is((select count(*) from public.browse_estimate_assemblies('','{"from":"2000-01-01T00:00:00Z","until":"2000-01-02T00:00:00Z"}',0,100)),
+  0::bigint,'date range is applied');
+select ok(not has_function_privilege('anon','public.browse_estimate_assemblies(text,jsonb,integer,integer)','execute'),
+  'anonymous users cannot query the library');
+
+-- Replay the historical transition only within A to keep B for the insert test below.
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(16),true),1,
+  'legacy components can have an already approved parent');
+update public.estimate_assemblies set review_state='review'
+  where tenant_id=public.current_tenant_id() and review_state='legacy';
+select is((select count(*) from public.estimate_assemblies where review_state='review'
+  and id between '72100000-0000-4000-8000-000000000214' and '72100000-0000-4000-8000-000000000216'),
+  3::bigint,'historical assemblies and their approved parent all require review');
+select is((select review_data->>'note' from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000216'),
+  'test','dependent kit keeps its note');
+select is((select review_state from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000217'),
+  'validated','unrelated approved kit stays approved');
+select is((select unit_price_ht_cents from public.estimate_items
+  where version_id='72100000-0000-4000-8000-000000000302' and title='Tube'),2000,'previous estimate unchanged');
+select throws_ok($$select public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000302','72100000-0000-4000-8000-000000000201',null)$$,
+  '22023','ASSEMBLY_NOT_VALIDATED','the same kit cannot be added again until approved');
+
 -- An article a kit line still uses is kept.
 reset role;
 select throws_ok($$delete from public.products where id = '72100000-0000-4000-8000-000000000103'$$,
