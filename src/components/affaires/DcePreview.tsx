@@ -40,7 +40,7 @@ export default function DcePreview({
   position: number;
   draft: Decision | null;
   update: (position: number, draft: Decision | null) => void;
-  url: string;
+  url: (index: number) => string;
   values: Decision[];
   confirmedIndices: number[];
   saving: boolean;
@@ -57,7 +57,7 @@ export default function DcePreview({
   const selected = inventory[items[position].index];
   const pdf = useMemo(() => matchingPdf(selected.name, inventory), [selected.name, inventory]);
   const row = compare && pdf ? pdf : selected;
-  const source = url + row.index;
+  const source = url(row.index);
   const kind = previewKind(row.name);
   const advice = inventory[row.index]?.advice;
   // The homonymous PDF is a consultation aid. Only the original being
@@ -227,7 +227,7 @@ export default function DcePreview({
                 : row.reason}
             </span>
             {row.copy !== undefined && (
-              <a className="underline" href={url + row.copy} download>
+              <a className="underline" href={url(row.copy)} download>
                 Télécharger la pièce {row.copy + 1}
               </a>
             )}

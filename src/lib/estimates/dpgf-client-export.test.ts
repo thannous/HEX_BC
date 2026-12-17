@@ -397,6 +397,15 @@ describe("DPGF client export", () => {
     ]);
   });
 
+  it("writes the frozen document list separately from the service limits", async () => {
+    const { document } = frozenDocument({ exclusions: "Documents de référence du chiffrage (1)\n• Plan 71.pdf · réf. aabbccddeeff\n\nHors annexe" });
+    const { workbook } = await exportWorkbook(document);
+    const rows = readRows(workbook.worksheets[0]).map(row => row.designation);
+    expect(rows.slice(rows.indexOf("Documents de référence du chiffrage")).filter(Boolean)).toEqual([
+      "Documents de référence du chiffrage", "Plan 71.pdf · réf. aabbccddeeff", "Précisions et limites de prestation", "Hors annexe",
+    ]);
+  });
+
   it("writes the service limits text the client document prints", async () => {
     const { document } = frozenDocument({ exclusions: "Les prestations suivantes ne sont pas chiffrées :\n- Calorifuge des colonnes" });
     const { workbook } = await exportWorkbook(document);

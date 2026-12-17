@@ -1,3 +1,4 @@
+import { BASIS_TITLE, splitBasis } from "./offer-basis";
 import { PassThrough, Readable } from "node:stream";
 
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
@@ -181,11 +182,15 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
       style: "note", amounts: false });
   }
 
-  const limits = (document.version as { exclusions?: string | null }).exclusions?.trim() ?? "";
-  if (limits.length > 0) {
+  const { references, limits } = splitBasis((document.version as { exclusions?: string | null }).exclusions);
+  for (const [title, lines] of [
+    [BASIS_TITLE, references],
+    [ESTIMATE_SERVICE_LIMITS_TITLE, limits.trim() ? limits.trim().split(/\r?\n/) : []],
+  ] as const) {
+    if (!lines.length) continue;
     rows.push({ cells: [null, null, null, null, null, null], style: "note", amounts: false });
-    rows.push({ cells: [null, ESTIMATE_SERVICE_LIMITS_TITLE, null, null, null, null], style: "section", amounts: false });
-    for (const text of limits.split(/\r?\n/)) {
+    rows.push({ cells: [null, title, null, null, null, null], style: "section", amounts: false });
+    for (const text of lines) {
       rows.push({ cells: [null, text, null, null, null, null], style: "note", amounts: false });
     }
   }

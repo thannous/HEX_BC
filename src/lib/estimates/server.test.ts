@@ -576,6 +576,22 @@ describe("patchEstimateVersion optimistic concurrency", () => {
     });
   });
 
+  it("refuses to reprice lines when the dossier only changes document references", async () => {
+    const supabase = createSupabaseMock({
+      rpcResult: { data: 0, error: null },
+      recalculationLineItems: [{
+        id: ITEM_ID_1, item_type: "line", quantity: 1, unit_price_ht_cents: 10000, tax_rate_bp: 2000,
+        k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1, pu_ht_cents: 10000,
+      }],
+    });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await expect(patchEstimateSettingsPrecode(VERSION_ID, {
+      expected_content_revision: 1,
+      exclusions: "Documents de référence du chiffrage (1)\n• Plan 71.pdf · réf. aabbccddeeff",
+    }, VERSION_UPDATED_AT)).rejects.toMatchObject({status:409, message:expect.stringContaining("Les prix ont changé")});
+    expect(mockServiceRoleRpc).not.toHaveBeenCalled();
+  });
+
   it("recalculates and atomically persists reverse-charge totals when only the contractor role is patched", async () => {
     const updatedVersion = {
       id: VERSION_ID,

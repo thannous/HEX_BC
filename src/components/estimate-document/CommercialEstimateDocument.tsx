@@ -1,3 +1,4 @@
+import { BASIS_TITLE, splitBasis } from "@/lib/estimates/offer-basis";
 import { kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
   Document, Image as PdfImage, Page, StyleSheet, Text, View,
@@ -176,7 +177,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
   const model = validate(input);
   const { contract: c, layout, terms } = model;
   const padding = layout.density === "compact" ? "py-1.5" : layout.density === "comfortable" ? "py-3.5" : "py-2.5";
-  const limits = c.exclusions?.trim() ?? null;
+  const { limits, references } = splitBasis(c.exclusions);
   return (
     <BusinessDocumentFrame>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-5">
@@ -225,7 +226,11 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         </div>)}
       </dl>
       {c.version.contractorRole === "subcontractor" ? <p className="mb-5 text-xs">{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</p> : null}
-      {limits ? <section className={`mb-5 ${layout.conditionsPlacement === "new_page" ? "print:break-before-page" : ""}`}>
+      {references.length > 0 && <section className={`mb-5 ${layout.conditionsPlacement === "new_page" ? "print:break-before-page" : ""}`}>
+        <h2 className="mb-2 font-bold">{BASIS_TITLE}</h2>
+        <ul className="list-disc pl-5 text-sm">{references.map((name,i) => <li key={i} className="wrap-anywhere">{name}</li>)}</ul>
+      </section>}
+      {limits ? <section className={`mb-5 ${!references.length && layout.conditionsPlacement === "new_page" ? "print:break-before-page" : ""}`}>
         <h2 className="mb-2 font-bold">{ESTIMATE_SERVICE_LIMITS_TITLE}</h2><p className="whitespace-pre-wrap text-sm">{limits}</p>
       </section> : null}
       {layout.includeTerms && terms ? <section className="mb-5 print:break-before-page">
@@ -598,18 +603,18 @@ function PdfTable({ model }: { model: OfferPresentation }) {
  * pas, le texte gardant au moins deux lignes de chaque côté (veuves et orphelines de react-pdf). Le titre est un frère
  * du bloc au niveau de la page, pour que sa fenêtre `minPresenceAhead` joue.
  */
-function PdfLimits({ text }: { text: string }) {
+function PdfLimits({ text, title = ESTIMATE_SERVICE_LIMITS_TITLE }: { text: string; title?: string }) {
   const blocks = offerLimitBlocks(text);
   // Un sous-titre garde sous lui le contenu qui le suit ; une suite de sous-titres sans contenu (rubriques vides) ne
   // s'enchaîne pas en une chaîne de fenêtres plus haute qu'une page (pied et numéro perdus).
   const keepsNext = (index: number) => blocks[index + 1] !== undefined && blocks[index + 1]!.kind !== "heading";
   return <>
-    <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{ESTIMATE_SERVICE_LIMITS_TITLE}</Text>
+    <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{title}</Text>
     <View style={pdfStyles.block}>
       {blocks.map((entry, index) => entry.kind === "heading"
         ? <Text key={index} style={pdfStyles.limitHeading} {...(keepsNext(index) ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}>{entry.text}</Text>
         : entry.kind === "bullet"
-          ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText}>{entry.text}</Text></View>
+          ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText} hyphenationCallback={title === BASIS_TITLE ? hyphenatePdfIdentity : undefined}>{entry.text}</Text></View>
           : <Text key={index} style={pdfStyles.paragraph}>{entry.text}</Text>)}
     </View>
   </>;
@@ -666,11 +671,12 @@ function PdfField({ label }: { label: string }) {
  */
 function pdfConditionsAndAccord(model: OfferPresentation) {
   const c = model.contract;
-  const limits = c.exclusions?.trim() || null;
+  const { limits, references } = splitBasis(c.exclusions);
   const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
   const cardBreaks = footer !== null && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS;
   return <>
     <Text style={pdfStyles.pageTitle}>{ESTIMATE_CONDITIONS_PAGE_TITLE}</Text>
+    {references.length > 0 && <PdfLimits title={BASIS_TITLE} text={references.map(name => "• " + name).join("\n")} />}
     {limits ? <PdfLimits text={limits} /> : null}
     <PdfRubricRecap model={model} />
     <Text style={pdfStyles.blockTitle} minPresenceAhead={cardBreaks ? TOTALS_CARD_EDGE_PT + 2 * TOTALS_ROW_PT : KEEP_WITH_NEXT_PT}>

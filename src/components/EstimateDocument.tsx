@@ -1,3 +1,4 @@
+import { BASIS_TITLE, splitBasis } from "@/lib/estimates/offer-basis";
 import {
   BusinessDocumentBrandHeader,
   BusinessDocumentFooter,
@@ -309,9 +310,16 @@ export function EstimateDocument({
     maxVisibleSectionLevel,
     layout,
   });
-  const conditionsText = exclusions?.trim() ?? "";
+  const { limits: conditionsText, references } = splitBasis(exclusions);
+  const referenceBlock = references.length > 0 && (
+    <section className="mb-4">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-brand-blue">{BASIS_TITLE}</h3>
+      <ul className="mt-2 list-disc pl-5 text-sm">{references.map((name, i) =>
+        <li key={i} className="wrap-anywhere">{name}</li>)}</ul>
+    </section>
+  );
   const conditionsOnNewPage =
-    conditionsText.length > 0 &&
+    (conditionsText.length > 0 || references.length > 0) &&
     resolvedLayout.conditionsPlacement === "new_page";
   const showTerms =
     resolvedLayout.includeTerms && terms !== null && terms !== undefined;
@@ -561,6 +569,7 @@ export function EstimateDocument({
         </div>
         )}
 
+        {!conditionsOnNewPage && referenceBlock}
         {conditionsText && !conditionsOnNewPage ? (
           <EstimateConditionsBlock text={conditionsText} />
         ) : null}
@@ -599,11 +608,13 @@ export function EstimateDocument({
       {conditionsOnNewPage ? (
         <BusinessDocumentFrame className="print-page-break-before">
           <EstimateContinuationHeader
-            title={ESTIMATE_SERVICE_LIMITS_TITLE}
+            title={references.length ? BASIS_TITLE : ESTIMATE_SERVICE_LIMITS_TITLE}
             versionNumber={versionNumber}
             company={company}
           />
-          <EstimateConditionsBlock text={conditionsText} showTitle={false} />
+          {references.length > 0 && <ul className="mb-4 list-disc pl-5 text-sm">{references.map((name,i) =>
+            <li key={i} className="wrap-anywhere">{name}</li>)}</ul>}
+          {conditionsText && <EstimateConditionsBlock text={conditionsText} showTitle={references.length > 0} />}
           <BusinessDocumentFooter company={company} />
         </BusinessDocumentFrame>
       ) : null}

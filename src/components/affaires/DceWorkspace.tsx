@@ -1,10 +1,11 @@
 "use client";
 
-import { useImperativeHandle, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { useCallback, useImperativeHandle, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { FolderOpen, FolderUp, FileArchive, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   applyDce,
+  sameSelection,
   openDce,
   previewDce,
   transfer,
@@ -12,10 +13,12 @@ import {
   type Selection,
 } from "@/lib/affaires/dce-client";
 import { dropped, fromFile, zipSources, type Source } from "@/lib/affaires/dce-input";
+import { sources as depositsOf, splitSelection, workingFolder, type WorkFolder } from "@/lib/affaires/dce-workspace";
 import { DceSelection } from "./DceSelection";
 import { useAffairePieceSources } from "./useAffairePieceSources";
 
 export type DceNavigation = {
+  version?: {id: string; number: number};
   view: "overview" | "dossier";
   navigate: (view: "overview" | "dossier") => void;
 };
@@ -30,11 +33,13 @@ type Props = DceNavigation & {
 };
 type Progress = { label: string; value: number; total: number };
 
-export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview }: Props) {
+export function DceWorkspace({ version, projectId, onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
   const sources = useAffairePieceSources(projectId);
-  const [current, setCurrent] = useState<Dossier | null>(null);
+  const [current, setCurrent] = useState<WorkFolder | null>(null);
+  const [missing, setMissing] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -45,7 +50,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
   const report = (label: string, value: number, total: number) => setProgress({ label, value, total });
 
   async function run(task: () => Promise<void>) {
-    if (running.current) return;
+    if (running.current || saving) return;
     preview.current?.abort();
     running.current = true;
     setError("");
@@ -63,18 +68,41 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
     }
   }
 
+  const loadFolder = useCallback(async function loadFolder(keys: string[], signal?: AbortSignal, resume?: string) {
+    const ready: Dossier[] = [];
+    const unavailable: string[] = [];
+    // Read cached pages sequentially. Only a deliberate resume can extract originals.
+    for (const id of keys) {
+      signal?.throwIfAborted();
+      try {
+        const part = id === resume ? await openDce(projectId, id, report) : await openDce(projectId, id, undefined, signal);
+        if (part && part.id === id) ready.push(part);
+        else unavailable.push(id);
+      } catch (e) {
+        if (id === resume || signal?.aborted) throw e;
+        unavailable.push(id);
+      }
+    }
+    signal?.throwIfAborted();
+    setIds(keys);
+    setMissing(unavailable);
+    setCurrent(workingFolder(ready));
+  }, [projectId]);
   async function open(id: string) {
-    const dossier = await openDce(projectId, id, report);
-    setCurrent(dossier);
+    const listing = await previewDce<{ids: string[]}>(projectId, {preview:"list"});
+    await loadFolder([...new Set([...listing.ids, id])].sort(), undefined, id);
     setExpanded(false);
   }
   async function reloadTriage() {
     if (!current || running.current) return;
-    // Reload decisions only, without re-reading originals or upgrading old signals.
-    const { choice, draft } = await previewDce<Pick<Dossier, "choice" | "draft">>(
-      projectId, { preview: "open", id: current.id },
-    );
-    setCurrent(previous => previous === current ? { ...current, choice, draft } : previous);
+    const refreshed: Dossier[] = [];
+    for (const part of depositsOf(current)) {
+      const { choice, draft } = await previewDce<Pick<Dossier, "choice" | "draft">>(
+        projectId, { preview: "open", id: part.id },
+      );
+      refreshed.push({...part, choice, draft});
+    }
+    setCurrent(prev => prev === current ? workingFolder(refreshed) : prev);
   }
   function receive(sources: Promise<Source[]>) {
     if (view === "overview") navigate("dossier");
@@ -94,10 +122,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
       .then(async (data) => {
         if (signal.aborted) return;
         setIds(data.ids);
-        // The inventory is sorted by hash, not by date. Never guess which of several deposits to open.
-        if (data.ids.length !== 1) return;
-        const cached = await openDce(projectId, data.ids[0], undefined, signal);
-        if (!signal.aborted && cached) setCurrent(cached);
+        if (data.ids.length) await loadFolder(data.ids, signal);
       })
       .catch(() => {
         // An incomplete transfer is still available through the explicit resume action.
@@ -105,18 +130,21 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
           setError("Dépôt indisponible. Ouvrez le panneau pour réessayer ou reprendre le transfert.");
       });
     return () => preview.current?.abort();
-  }, [projectId, deferPreview]);
+  }, [projectId, deferPreview, loadFolder]);
 
   function togglePanel() {
     setExpanded(!expanded);
-    if (expanded || running.current) return;
+    if (expanded || running.current || saving) return;
     preview.current?.abort();
     const request = new AbortController();
     preview.current = request;
     setError("");
     void previewDce<{ ids: string[] }>(projectId, { preview: "list" }, request.signal).then(
       (data) => {
-        if (!request.signal.aborted) setIds(data.ids);
+        if (!request.signal.aborted) {
+          setIds(data.ids);
+          setMissing(data.ids.filter(id => !current || !depositsOf(current).some(d => d.id === id)));
+        }
       },
       () => {
         if (!request.signal.aborted)
@@ -125,19 +153,25 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
     );
   }
 
-  function submit(selection: Selection) {
-    if (!current) return;
+  function submit(selection: Selection, lotsByDeposit?: string[][]) {
+    if (!current || missing.length) return;
     void run(async () => {
       try {
-        const n = await applyDce(projectId, current, selection, report);
+        let n = 0;
+        for (const [i, {deposit, local}] of splitSelection(current, selection).entries()) {
+          local.lots = lotsByDeposit?.[i] ?? local.lots;
+          if (deposit.choice?.finished && sameSelection(local, deposit.choice)) continue;
+          if (local.decisions.includes("keep"))
+            n += await applyDce(projectId, deposit, {lots: local.lots, decisions: local.decisions}, report);
+        }
         setNotice(
           n +
             " contenu(s) traité(s), y compris les pièces déjà présentes. Poursuivez avec « Classer les pièces » puis « Préparer le brief ».",
         );
-        setCurrent(null);
-        setExpanded(true);
+        await loadFolder(ids);
+        setExpanded(false);
       } catch (e) {
-        setCurrent(await openDce(projectId, current.id, report));
+        await loadFolder(ids);
         throw e;
       } finally {
         await onReload();
@@ -146,7 +180,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
   }
 
   function acceptDrop(data: DataTransfer) {
-    if (running.current) return;
+    if (running.current || saving) return;
     const sources = dropped(data);
     const files = Array.from(data.files);
     if (sources) receive(sources);
@@ -180,19 +214,25 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
         acceptDrop(e.dataTransfer);
       }}
     >
+      {!!missing.length && <p className="mb-2 text-warning" role="status">
+        Dossier partiel · {missing.length} import(s) à reprendre dans « Gérer les dépôts ». Les références du devis restent inchangées.
+      </p>}
       {current?.legacy && view === "dossier" && (
-        <Button type="button" size="sm" variant="outline" disabled={!!progress}
-          onClick={() => void run(() => open(current.id))}>
+        <Button type="button" size="sm" variant="outline" disabled={!!progress || saving}
+          onClick={() => void run(() => open(depositsOf(current).find(d => d.legacy)!.id))}>
           Compléter la lecture des classeurs et des plans
         </Button>
       )}
       {current && (
         <DceSelection
-          key={[current.id, current.choice?.receipt, current.draft?.revision].join(":")}
+          key={depositsOf(current).map(d => [d.id, d.choice?.receipt, d.draft?.revision].join(":")).join("/")}
+          partial={!!missing.length}
+          version={!missing.length ? version : undefined}
+          onBusy={setSaving}
           project={projectId}
           dossier={current}
           reloadTriage={reloadTriage}
-          disabled={!!progress}
+          disabled={!!progress || saving}
           submit={submit}
           view={view}
           navigate={navigate}
@@ -250,25 +290,25 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
                 if (file) receive(zipSources(file));
               }}
             />
-            <Button type="button" disabled={!!progress} onClick={() => folder.current?.click()}>
+            <Button type="button" disabled={!!progress || saving} onClick={() => folder.current?.click()}>
               <FolderUp aria-hidden="true" />
               Choisir un dossier
             </Button>
             <Button
               type="button"
               variant="outline"
-              disabled={!!progress}
+              disabled={!!progress || saving}
               onClick={() => zip.current?.click()}
             >
               <FileArchive aria-hidden="true" />
               Choisir un ZIP
             </Button>
-            {ids.map((id) => (
+            {ids.filter(id => !current || !depositsOf(current).some(d => d.id === id && !d.legacy)).map((id) => (
               <Button
                 type="button"
                 variant="outline"
                 key={id}
-                disabled={!!progress || current?.id === id}
+                disabled={!!progress || saving}
                 onClick={() => {
                   if (view === "overview") navigate("dossier");
                   void run(() => open(id));

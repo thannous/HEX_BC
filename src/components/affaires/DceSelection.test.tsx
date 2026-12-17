@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
+import { workingFolder } from "@/lib/affaires/dce-workspace";
 import { identify } from "@/lib/affaires/dce-triage";
 import { studyWorkbook } from "@/lib/affaires/workbook-analysis";
 import { fileTitle, matchingPdf } from "./dce-presentation";
@@ -44,6 +45,32 @@ describe("Dossier de consultation", () => {
   });
   afterEach(() => {
     vi.mocked(client.saveDceDraft).mockRestore();
+  });
+
+  it("retrouve un plan dans tous les imports et enregistre au bon emplacement", async () => {
+    const user = userEvent.setup();
+    const part = (id: string, name: string, confirmed: number[]): Dossier => ({
+      id: id.repeat(64), files: [{ path: name, size: 12, parts: [id.repeat(64)] }],
+      signals: [identify(name)], draft: { lots: [lot], decisions: ["keep"], confirmed, revision: 7 },
+    });
+    const first = part("a","A/Notice.pdf",[0]);
+    const second = part("b","B/Plan-71002.pdf",[]);
+    const props = { project: "demo", view: "dossier" as const, version: {id:"v",number:1},
+      submit: vi.fn(), disabled: false, navigate: vi.fn(), onBusy: vi.fn() };
+    const initial = render(<DceSelection {...props} dossier={workingFolder([first,second])!} />);
+    expect(button("Base du chiffrage (1)")).toHaveAttribute("aria-pressed", "true");
+    await user.type(screen.getByRole("searchbox"), "71002");
+    await user.click(button(/Aperçu de.*71002/));
+    expect(await screen.findByRole("link",{ name:"Télécharger l’original" }))
+      .toHaveAttribute("href",client.endpoint("demo")+"?id="+second.id+"&index=0");
+    await user.click(button("Valider"));
+    expect(client.saveDceDraft).toHaveBeenCalledTimes(1);
+    expect(client.saveDceDraft).toHaveBeenCalledWith("demo",second.id,null,7,
+      {lots:[lot],decisions:["keep"],confirmed:[0]});
+    initial.unmount();
+    render(<DceSelection {...props} dossier={workingFolder([part("b","B/Plan-71002.pdf",[0]),first])!} />);
+    expect(button("Base du chiffrage (2)")).toHaveAttribute("aria-pressed","true");
+    expect(button(/Aperçu de.*71002/)).toBeVisible();
   });
 
   it("reopens the validated lot and the confirmed piece before adding any documents", async () => {
@@ -445,7 +472,7 @@ describe("Dossier de consultation", () => {
     }
   });
 
-  it("keeps onboarding only for an empty inventory and never guesses which deposit to open", async () => {
+  it("keeps onboarding only for an empty inventory and requests every cached deposit", async () => {
     const listing = vi.spyOn(client, "previewDce").mockResolvedValueOnce({ ids: [] })
       .mockResolvedValue({ ids: [dossier.id, "b".repeat(64)] });
     const open = vi.spyOn(client, "openDce").mockResolvedValue(dossier);
@@ -460,8 +487,9 @@ describe("Dossier de consultation", () => {
       view.rerender(<DceWorkspace key="many" projectId="many" {...props} />);
       await userEvent.click(await screen.findByRole("button", { name: "Gérer les dépôts" }));
       expect(screen.queryByText("Premier import")).toBeNull();
-      expect(screen.getAllByRole("button", { name: /Ouvrir le dépôt/ })).toHaveLength(2);
-      expect(open).not.toHaveBeenCalled();
+      expect(button(/Ouvrir le dépôt bbbbbbbb/)).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Ouvrir le dépôt aaaaaaaa/ })).toBeNull();
+      expect(open.mock.calls.map(call => call[1])).toEqual([dossier.id, "b".repeat(64)]);
     } finally {
       listing.mockRestore();
       open.mockRestore();

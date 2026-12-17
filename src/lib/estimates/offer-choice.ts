@@ -1,3 +1,4 @@
+import { splitBasis } from "@/lib/estimates/offer-basis";
 import { z } from "zod";
 
 import {
@@ -315,7 +316,7 @@ export function applyOfferChoiceRules<T extends OfferChoiceLine>(previous: Offer
 
 /** Whether the limits contain text other than the « Néant » placeholder for an offer with reservations. */
 export function hasOfferLimitsText(exclusions: string | null | undefined): boolean {
-  const content = (exclusions ?? "").normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "");
+  const content = splitBasis(exclusions).limits.normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "");
   return content.length > 0 && content.toLowerCase() !== "neant";
 }
 

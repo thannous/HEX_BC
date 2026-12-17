@@ -1,3 +1,4 @@
+import { splitBasis } from "@/lib/estimates/offer-basis";
 import { offerLimitRubric } from "@/lib/estimates/commercial-document-text";
 import { readOfferReserve } from "@/lib/estimates/offer-choice";
 import { OFFER_LIMITS_MAX_LENGTH } from "@/lib/estimates/provisional-quantity";
@@ -58,7 +59,7 @@ export function isRecalledInLimits(exclusions: string | null | undefined, title:
   const escaped = needle.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u");
   const segments: { rubric: string | null; lines: string[] }[] = [{ rubric: null, lines: [] }];
-  for (const line of textLines(exclusions ?? "")) {
+  for (const line of textLines(splitBasis(exclusions).limits)) {
     const rubric = offerLimitRubric(line.text);
     if (rubric === null) segments.at(-1)!.lines.push(line.text);
     else segments.push({ rubric, lines: [] });
