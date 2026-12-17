@@ -615,12 +615,17 @@ armyTest("IO05 a library assembly enters a v3 per unit: its MO doubles from Q = 
     const ui = { app, screen, browser };
     const { projectId, roleId } = await prepareV3Owner(ui, army, "ouvrage");
     const versionId = await blankV3(ui, army, projectId, "ouvrage");
-    const assembly = await apiRequest<Envelope<{ assembly: { id: string } }>>(browser, "POST", "/api/estimates/assemblies", {
+    const assembly = await apiRequest<Envelope<{ assembly: { id: string; updated_at: string } }>>(browser, "POST", "/api/estimates/assemblies", {
       name: `${army.runPrefix} ouvrage tube`, unit: "ml",
       items: [{ title: `${army.runPrefix} pose tube`, unit: "ml", default_quantity: 10, h_mo: 5, position: 1, cost_type: "labor",
         labor_role_id: roleId, k_mo: 1 }],
     });
     expect([assembly.status, assembly.body.ok]).toEqual([201, true]);
+    const approval = await apiRequest(browser, "POST", "/api/estimates/assemblies/review", {
+      validate: true, entries: [{ id: assembly.body.data.assembly.id, updated_at: assembly.body.data.assembly.updated_at,
+        checks: { composition: true, prices: true, time: true } }],
+    });
+    expect(approval.status).toBe(200);
     await retakeLease(browser, versionId);
     const inserted = await apiRequest<Envelope<unknown>>(browser, "POST", `/api/estimates/assemblies/${assembly.body.data.assembly.id}/insert`,
       { version_id: versionId }, await leaseSession(browser, versionId));
@@ -952,11 +957,16 @@ armyTest("IO09 a v3 refuses by name an inexact assembly and a template line with
     const ui = { app, screen, browser };
     const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "refus");
     const robinet = `${army.runPrefix} robinet`;
-    const assembly = await apiRequest<Envelope<{ assembly: { id: string } }>>(browser, "POST", "/api/estimates/assemblies", {
+    const assembly = await apiRequest<Envelope<{ assembly: { id: string; updated_at: string } }>>(browser, "POST", "/api/estimates/assemblies", {
       name: `${army.runPrefix} ouvrage inexact`, unit: "u",
       items: [{ title: robinet, unit: "u", default_quantity: 3, h_mo: 1, position: 1, cost_type: "labor", labor_role_id: roleId, k_mo: 1 }],
     });
     expect([assembly.status, assembly.body.ok]).toEqual([201, true]);
+    const approval = await apiRequest(browser, "POST", "/api/estimates/assemblies/review", {
+      validate: true, entries: [{ id: assembly.body.data.assembly.id, updated_at: assembly.body.data.assembly.updated_at,
+        checks: { composition: true, prices: true, time: true } }],
+    });
+    expect(approval.status).toBe(200);
     const sansQuantite = `${army.runPrefix} sans quantité`;
     await retakeLease(browser, anchorId);
     const anchor = await readEstimate(browser, anchorId);

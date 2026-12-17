@@ -58,6 +58,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await editor.getByLabel("Unité", { exact: true }).fill("ml");
     await editor.getByLabel("Quantité par défaut", { exact: true }).fill("2.5");
     await editor.getByLabel("Prix de revient FO (€)", { exact: true }).fill("12.34");
+    await editor.getByLabel("Temps de la ligne 1", { exact: true }).selectOption({ value: "zero" });
     const creating = browser.waitForResponse("**/api/estimates/assemblies");
     await editor.getByRole("button", "Enregistrer", { exact: true }).click();
     const creation = await creating;
@@ -72,7 +73,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
       unit_cost_ht_cents: 1234, k_fo: 1, k_mo: 1, h_mo: 0, cost_type: "material" });
     expect(creationRequests).toEqual(["POST"]);
     await expect(editor).toBeHidden();
-    await expect(screen.getByRole("status").filter({ hasText: "Ouvrage créé." })).toBeVisible();
+    await expect(screen.getByRole("status").filter({ hasText: "Brouillon enregistré." })).toBeVisible();
     const reread = await apiRequest<Envelope<{ assembly: Assembly }>>(browser, "GET", `/api/estimates/assemblies/${assembly.id}`);
     expect(reread.status).toBe(200);
     expect(reread.body.ok).toBe(true);
@@ -87,6 +88,16 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await expect(library.getByRole("row").filter({ hasText: name })).toHaveCount(0);
     await screen.getByRole("searchbox", "Rechercher", { exact: true }).fill(name);
     await expect(library.getByRole("row").filter({ hasText: name })).toHaveCount(1);
+
+    await expect(library).toContainText("Brouillon");
+    await screen.getByRole("button", "Valider par série", { exact: true }).click();
+    const series = screen.getByRole("dialog", "Valider par série", { exact: true });
+    await series.getByRole("checkbox", name, { exact: true }).click();
+    for (const control of ["Composition, quantités et inclusions", "Prix d’achat", "Temps de pose et métiers"]) {
+      await series.getByRole("checkbox", control, { exact: true }).click();
+    }
+    await series.getByRole("button", "Valider 1 kit", { exact: true }).click();
+    await expect(library).toContainText("Validé");
 
     await app.open(`/dashboard/estimates/${ids.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();

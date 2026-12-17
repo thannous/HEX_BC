@@ -20,6 +20,8 @@ import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { quantityAmountCents } from "@/lib/money";
+import { ComponentKind, KitContents } from "./AssemblyKitContents";
+import { reviewLabels } from "@/lib/estimates/assembly-review";
 import { AssemblyComposition, AssemblyStrip } from "./AssemblyComposition";
 import { AssemblyCostRow } from "./AssemblyCostRow";
 import { assemblyCostPreview } from "./assembly-cost-preview";
@@ -110,6 +112,7 @@ export function AssemblyEditorDialog({
         ({ item }) =>
           item.costType !== "labor" &&
           !item.productId &&
+          !metadataRecord(item.sourceMetadata).supply_reason &&
           readFiniteNumber(item.unitCostEuros, 0) === 0 &&
           item.title.trim().length >= 2,
       );
@@ -151,6 +154,7 @@ export function AssemblyEditorDialog({
             !recovery ||
             item.costType === "labor" ||
             item.productId ||
+            metadataRecord(item.sourceMetadata).supply_reason ||
             item.title.trim().toLocaleLowerCase("fr") !== recovery.item.title.trim().toLocaleLowerCase("fr") ||
             readFiniteNumber(item.unitCostEuros, 0) !== 0
           ) {
@@ -222,7 +226,15 @@ export function AssemblyEditorDialog({
 
   function updateItem(index: number, patch: Partial<AssemblyDraftItem>) {
     setItems((previous) =>
-      previous.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
+      previous.map((item, itemIndex) => {
+        if (itemIndex !== index) return item;
+        const next = { ...item, ...patch };
+        const metadata = { ...metadataRecord(next.sourceMetadata) };
+        if (next.productId || Number(next.unitCostEuros) > 0 || next.costType === "labor") delete metadata.supply_reason;
+        if (Number(next.laborHours) > 0 || next.costType === "labor") delete metadata.labor_reason;
+        if (next.productId !== item.productId && next.productId) delete metadata.labor_reason;
+        return { ...next, sourceMetadata: metadata };
+      }),
     );
   }
 
@@ -266,7 +278,28 @@ export function AssemblyEditorDialog({
     setItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index));
   }
 
+  const sealIndex = items.findIndex(item => metadataRecord(item.sourceMetadata).consumable === "thread");
+  function changeSeal(method: string) {
+    if (!method) {
+      if (sealIndex >= 0) removeItem(sealIndex);
+      return;
+    }
+    const next = {
+      ...createEmptyItem(items.length + 1),
+      title: method === "included" ? "Étanchéité filetée déjà comptée" :
+        method === "cord" ? "Fil d’étanchéité" : "Pâte et filasse",
+      unit: "liaison",
+      defaultQuantity: items[sealIndex]?.defaultQuantity ?? "1",
+      sourceMetadata: { consumable: "thread", method,
+        ...(method === "included" ? { supply_reason: "included", labor_reason: "included" } : {}) },
+    };
+    setSelectedKey(next.key);
+    if (sealIndex < 0) setItems(previous => [...previous.filter(item => !isBlankItem(item)), next]);
+    else setItems(previous => previous.map((item, i) => i === sealIndex ? next : item));
+  }
+
   function addMember() {
+    if (items.length === 1 && isBlankItem(items[0])) setItems([]);
     setMembers((previous) => [
       ...previous,
       {
@@ -336,7 +369,7 @@ export function AssemblyEditorDialog({
         yieldUnit: item.yieldUnit.trim() || null,
         // Hours from the article's hours per unit: the line keeps them, which its hours may only round.
         sourceMetadata:
-          item.productId !== null && item.laborHoursPerUnit !== null
+          item.laborHoursPerUnit !== null
             ? withLineHoursPerUnit(metadataRecord(item.sourceMetadata), item.laborHoursPerUnit)
             : item.sourceMetadata,
         productId: item.productId,
@@ -392,7 +425,9 @@ export function AssemblyEditorDialog({
           <DialogDescription className="text-xs">Référentiel　›　Ouvrages　›　Composition</DialogDescription>
           <div className="flex flex-wrap items-baseline gap-x-2">
             <h2 className={cn("min-w-0 truncate", style.heading)}>{name || modalTitle}</h2>
-            <span className="text-xs font-medium text-info">Modèle d’ouvrage</span>
+            <span className="text-xs font-medium text-info">
+              {initialValue ? reviewLabels[initialValue.review?.state ?? "legacy"] : "Brouillon · hors devis"}
+            </span>
             {referenceCode && (
               <span className="truncate font-mono text-xs text-muted-foreground">{referenceCode}</span>
             )}
@@ -449,6 +484,10 @@ export function AssemblyEditorDialog({
               </div>
             </div>
           </Disclosure>
+          {initialValue?.review?.state === "validated" &&
+            <p className="text-sm text-warning">Après enregistrement, les contrôles seront à reprendre avant réutilisation en devis.</p>}
+          {!!initialValue?.review?.parents.length &&
+            <p className="text-sm text-warning">Sous-kit utilisé dans {initialValue.review.parents.join(", ")}. Les devis existants gardent leurs valeurs.</p>}
           <AssemblyComposition
             costs={costs}
             total={directCostCents}
@@ -459,6 +498,11 @@ export function AssemblyEditorDialog({
             missingPrices={linesWithoutReferencePrice}
           >
             <AssemblyStrip
+              kits={members.map(member => ({
+                ...member,
+                title: availableAssemblies.find(a => a.id === member.childAssemblyId)?.name ??
+                  initialValue?.members?.find(a => a.child_assembly_id === member.childAssemblyId)?.child_assembly?.name ?? "À choisir",
+              }))}
               items={items}
               index={selectedIndex}
               disabled={isSubmitting || isArticlesPickerOpen}
@@ -520,6 +564,23 @@ export function AssemblyEditorDialog({
               >
                 Ajouter une ligne
               </Button>
+              <label className="flex flex-wrap items-center gap-2 text-xs">
+                Étanchéité filetée
+                <NativeSelect size="sm" className="w-auto"
+                  value={sealIndex < 0 ? "" : String(metadataRecord(items[sealIndex].sourceMetadata).method)}
+                  disabled={isSubmitting || (sealIndex < 0 && items.length >= MAX_ASSEMBLY_LINES)}
+                  onChange={event => changeSeal(event.target.value)}>
+                  <option value="">Aucun ajout</option>
+                  <option value="pack">Pâte et filasse</option>
+                  <option value="cord">Fil d’étanchéité</option>
+                  <option value="included">Déjà comptée ailleurs</option>
+                </NativeSelect>
+              </label>
+              {sealIndex >= 0 && <span className="text-xs text-muted-foreground">
+                {metadataRecord(items[sealIndex].sourceMetadata).method === "included"
+                  ? "Aucun supplément. " : "Précisez le nombre de liaisons et le prix par liaison. "}
+                Changer de méthode remplace cette ligne.
+              </span>}
               <span className="text-xs text-muted-foreground">
                 K FO · pertes et transport　 K MO · difficulté de pose
               </span>
@@ -560,10 +621,12 @@ export function AssemblyEditorDialog({
                   return (
                     <div
                       key={member.key}
-                      className="grid gap-2 rounded-control border border-border bg-surface p-4 md:grid-cols-[minmax(240px,1fr)_120px_140px_auto] md:items-end"
+                      className={cn(style.kitRow, "grid gap-2 rounded-control p-4 md:grid-cols-[minmax(200px,1fr)_120px_140px_auto] md:items-end")}
                     >
                       <div className="grid gap-2">
-                        <FieldLabel htmlFor={`assembly-member-${index}`}>Ouvrage réutilisable</FieldLabel>
+                        <div className="flex flex-wrap items-center gap-2"><ComponentKind kit />
+                          <FieldLabel htmlFor={`assembly-member-${index}`}>Ouvrage réutilisable</FieldLabel>
+                        </div>
                         <NativeSelect
                           id={`assembly-member-${index}`}
                           value={member.childAssemblyId}
@@ -590,6 +653,7 @@ export function AssemblyEditorDialog({
                                 {candidate.referenceCode
                                   ? `${candidate.referenceCode} — ${candidate.name}`
                                   : candidate.name}
+                                {candidate.review && candidate.review.state !== "legacy" ? " · " + reviewLabels[candidate.review.state] : ""}
                               </option>
                             ))}
                         </NativeSelect>
@@ -626,6 +690,10 @@ export function AssemblyEditorDialog({
                       >
                         Retirer
                       </Button>
+                      {member.childAssemblyId && <div className="col-span-full">
+                        <KitContents key={member.childAssemblyId} id={member.childAssemblyId} />
+                        <p className="mt-1 text-xs text-muted-foreground">Pour chiffrer ce sous-kit à part, retirez-le ici puis ajoutez-le séparément au devis.</p>
+                      </div>}
                     </div>
                   );
                 })}

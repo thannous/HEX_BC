@@ -179,7 +179,7 @@ describe("estimates browser clients JSON requests", () => {
       assemblies: [summary("a"), null], labor_roles: [{ id: "r1" }, 1], supply_types: "none",
     } }));
     const options = await fetchEstimateAssemblyOptions();
-    expect(fetchMock.mock.calls[0]).toStrictEqual(["/api/estimates/assemblies?limit=100", { credentials: "same-origin", method: "GET" }]);
+    expect(fetchMock.mock.calls[0]).toStrictEqual(["/api/estimates/assemblies?limit=100&scope=options", { credentials: "same-origin", method: "GET" }]);
     expect(options.assemblies.map((entry) => entry.id)).toEqual(["a"]);
     expect(options.laborRoles).toEqual([{ id: "r1" }]);
     expect(options.supplyTypes).toEqual([]);

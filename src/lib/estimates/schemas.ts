@@ -1612,7 +1612,22 @@ export const updateEstimateAssemblySchema = z
   )
   .superRefine(rejectEmptyUpdatePayload);
 
+export const assemblyReviewSchema = z.object({
+  validate: z.boolean(),
+  entries: z.array(z.object({
+    id: z.string().uuid(),
+    updated_at: z.string().datetime({ offset: true }),
+    checks: z.object({ composition: z.boolean(), prices: z.boolean(), time: z.boolean() }).strict(),
+    note: z.string().trim().max(1000).optional(),
+    score: z.number().int().min(0).max(10).nullable().optional(),
+  }).strict()).min(1).max(100),
+}).strict().refine(({ entries, validate }) =>
+  new Set(entries.map(entry => entry.id.toLowerCase())).size === entries.length &&
+  (validate ? entries.every(entry => Object.values(entry.checks).every(Boolean)) : entries.length === 1),
+  "Vérifiez les trois contrôles de chaque ouvrage sélectionné.");
+
 export const listEstimateAssembliesQuerySchema = z.object({
+  scope: z.enum(["library", "draft", "review", "validated", "legacy", "options"]).optional(),
   search: optionalNullableTextSchema.optional(),
   limit: positiveIntegerSchema.max(100, "Doit être <= 100.").optional().default(20),
   order: z.enum(["recent", "oldest"]).optional().default("recent"),

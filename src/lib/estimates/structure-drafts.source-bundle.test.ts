@@ -516,6 +516,7 @@ function allSourcesTables(): Record<string, Row[]> {
     {
       id: "a5000000-0000-4000-8000-000000000001",
       tenant_id: TENANT_ID,
+      review_state: "legacy",
       name: "Electricite",
       description: "Bloc standard",
       updated_at: "2026-02-03T09:00:00.000Z",
@@ -523,6 +524,7 @@ function allSourcesTables(): Record<string, Row[]> {
     {
       id: "a5000000-0000-4000-8000-000000000002",
       tenant_id: TENANT_ID,
+      review_state: "legacy",
       name: "   ",
       description: null,
       updated_at: "2026-02-02T09:00:00.000Z",
@@ -530,6 +532,7 @@ function allSourcesTables(): Record<string, Row[]> {
     {
       id: "a5000000-0000-4000-8000-000000000003",
       tenant_id: TENANT_ID,
+      review_state: "legacy",
       name: "Cloisons",
       description: null,
       updated_at: "2026-02-01T09:00:00.000Z",
@@ -653,6 +656,7 @@ function overCapTables() {
     ...Array.from({ length: 10 }, (_, index) => ({
       id: `a6000000-0000-4000-8000-0000000000${String(index).padStart(2, "0")}`,
       tenant_id: TENANT_ID,
+      review_state: "legacy",
       name: "Ouvrage repete",
       description: "Meme description",
       updated_at: `2026-02-${String(20 - index).padStart(2, "0")}T09:00:00.000Z`,
@@ -660,6 +664,7 @@ function overCapTables() {
     {
       id: "a6000000-0000-4000-8000-000000000099",
       tenant_id: TENANT_ID,
+      review_state: "legacy",
       name: "Ouvrage unique",
       description: null,
       updated_at: "2026-01-01T09:00:00.000Z",
@@ -792,7 +797,7 @@ describe("generateEstimateStructureDraft sources", () => {
       `dpgf_imports.select("id, filename, status, created_at, parse_mode, row_count").eq("tenant_id", "${TENANT_ID}").eq("project_id", "${PROJECT_ID}").order("created_at", {"ascending":false}).limit(1).maybeSingle()`,
       `estimate_versions.select("id, version_number, title").eq("tenant_id", "${TENANT_ID}").eq("project_id", "${PROJECT_ID}").neq("id", "${VERSION_ID}").order("version_number", {"ascending":false}).limit(5)`,
       `estimate_templates.select("id, name, description, updated_at").eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(10)`,
-      `estimate_assemblies.select("id, name, description, updated_at").eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(12)`,
+      `estimate_assemblies.select("id, name, description, updated_at").in("review_state", ["legacy","validated"]).eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(12)`,
       `affaire_briefs.select("id, project_id, status, summary, project_object, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements").eq("project_id", "${PROJECT_ID}").eq("status", "confirme").maybeSingle()`,
       `affaire_intake_documents.select("id, file_name, document_kind, upload_status, classification_status, document_priority, extracted_metadata", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}").eq("project_id", "${PROJECT_ID}").eq("document_kind", "cctp").eq("upload_status", "uploaded").eq("classification_status", "classified").order("created_at", {"ascending":true}).order("id", {"ascending":true})`,
     ]);
@@ -1493,7 +1498,7 @@ describe("generateEstimateStructureDraft sources", () => {
       `dpgf_imports.select("id, filename, status, created_at, parse_mode, row_count").eq("tenant_id", "${TENANT_ID}").eq("project_id", "${PROJECT_ID}").order("created_at", {"ascending":false}).limit(1).maybeSingle()`,
       `estimate_versions.select("id, version_number, title").eq("tenant_id", "${TENANT_ID}").eq("project_id", "${PROJECT_ID}").neq("id", "${VERSION_ID}").order("version_number", {"ascending":false}).limit(5)`,
       `estimate_templates.select("id, name, description, updated_at").eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(10)`,
-      `estimate_assemblies.select("id, name, description, updated_at").eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(12)`,
+      `estimate_assemblies.select("id, name, description, updated_at").in("review_state", ["legacy","validated"]).eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(12)`,
       `estimate_items.select("id, version_id, parent_id, item_type, title, position", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}").eq("item_type", "section").in("version_id", ["${HISTORY_V2_ID}","${HISTORY_V1_ID}"])`,
       `estimate_template_items.select("id, template_id, parent_id, item_type, title, position", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}").eq("item_type", "section").in("template_id", ["${TEMPLATE_FULL_ID}","${TEMPLATE_EMPTY_ID}"])`,
       `affaire_briefs.select("id, project_id, status, summary, project_object, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements").eq("project_id", "${PROJECT_ID}").eq("status", "confirme").maybeSingle()`,
@@ -1511,6 +1516,7 @@ describe("generateEstimateStructureDraft sources", () => {
       {
         id: "a5000000-0000-4000-8000-000000000002",
         tenant_id: TENANT_ID,
+        review_state: "legacy",
         name: "   ",
         description: null,
         updated_at: "2026-02-02T09:00:00.000Z",

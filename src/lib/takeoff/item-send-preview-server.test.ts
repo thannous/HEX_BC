@@ -176,7 +176,7 @@ function setUp(input: { manifest?: unknown; versions?: Row[]; items?: Row[]; rol
     dpgf_rows_mapped: input.mapped ?? [],
     dpgf_imports: [{ id: IMPORT, tenant_id: TENANT, project_id: PROJECT, updated_at: "2026-11-22T07:00:00.000Z", status: "done", row_count: 3 }],
     takeoff_plan_locations: input.locations ?? [],
-    estimate_assemblies: [{ id: ASSEMBLY, tenant_id: TENANT, name: "Ouvrage lavabo complet" },
+    estimate_assemblies: [{ id: ASSEMBLY, tenant_id: TENANT, review_state: "validated", name: "Ouvrage lavabo complet" },
       { id: ASSEMBLY, tenant_id: OTHER_TENANT, name: "Ouvrage d’un autre" }],
   };
   const functions: Record<string, (args: Row) => unknown> = {

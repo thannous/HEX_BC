@@ -195,6 +195,52 @@ select throws_ok($$select public.materialize_estimate_assembly_tree(
   '72100000-0000-4000-8000-000000000305', '72100000-0000-4000-8000-000000000203', null, 1, 1, 0)$$,
   'P0001', 'Estimate version not found or access denied',
   'the same active-company boundary applies to the materializer called directly');
+-- Drafts and sign-off use the same fictional tenant and draft estimate as the insertion tests below.
+insert into public.estimate_assemblies(id,tenant_id,created_by,name,review_state)
+select ('72100000-0000-4000-8000-0000000002' || n)::uuid,current_setting('test.tenant_a')::uuid,
+  auth.uid(),'Essai inox ' || n,'draft' from generate_series(11,13) n;
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000211',
+  '[{"title":"Collier","position":1,"default_quantity":1,"unit_cost_ht_cents":180,
+    "source_metadata":{"labor_reason":"included"}}]', '[]')$$,'explicit included time');
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000212',
+  '[]','[{"position":1,"quantity":1,"child_assembly_id":"72100000-0000-4000-8000-000000000211"}]')$$,'compose with draft child');
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000213',
+  '[{"title":"Vanne","position":1,"default_quantity":1}]','[]')$$,'draft permits missing values');
+select throws_ok($$select public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000302','72100000-0000-4000-8000-000000000211',null)$$,
+  '22023','ASSEMBLY_NOT_VALIDATED','draft cannot be inserted even directly');
+create function pg_temp.review_entries(variadic ids integer[]) returns jsonb language sql as $$
+  select jsonb_agg(jsonb_build_object('id',id,'updated_at',updated_at,
+    'checks','{"composition":true,"prices":true,"time":true}'::jsonb,'score',8,'note','test'))
+  from public.estimate_assemblies where id::text in (select '72100000-0000-4000-8000-0000000002' || n from unnest(ids) n)
+$$;
+select throws_ok($$select public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(12),true)$$,
+  'P0001','ASSEMBLY_REVIEW_INCOMPLETE','draft child blocks parent');
+select throws_ok($$select public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(11,13),true)$$,
+  'P0001','ASSEMBLY_REVIEW_INCOMPLETE','one incomplete kit rolls the whole selection back');
+select is((select review_state from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000211'),
+  'draft','first kit not partially approved');
+select throws_ok($$select public.review_estimate_assemblies(public.current_tenant_id(),
+  jsonb_set(pg_temp.review_entries(11),'{0,updated_at}','"2020-01-01T00:00:00Z"'),true)$$,
+  'P0001','ASSEMBLY_REVIEW_STALE','stale controls refused');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(11),false),1,'save checks only');
+select is((select review_state from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000211'),
+  'review','three controls alone do not release an assembly');
+update public.estimate_assembly_items set source_metadata='{"supply_reason":"third","labor_reason":"zero"}'
+where assembly_id='72100000-0000-4000-8000-000000000213';
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(11,13),true),2,'batch approval');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(12),true),1,'approve parent');
+update public.estimate_assembly_items set title='Collier corrigé' where assembly_id='72100000-0000-4000-8000-000000000211';
+select is((select count(*)::int from public.estimate_assemblies where id in
+  ('72100000-0000-4000-8000-000000000211','72100000-0000-4000-8000-000000000212')
+  and review_state='review' and not (review_data ? 'composition')),2,'equal cost edit invalidates both approvals');
+select is((select review_data->>'note' from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000211'),
+  'test','series and subsequent edits retain reviewer note');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(12),false),1,
+  'new parent checks can be saved without approval');
+update public.estimate_assembly_items set title='Collier modifié à nouveau' where assembly_id='72100000-0000-4000-8000-000000000211';
+select is((select review_data ? 'composition' from public.estimate_assemblies
+  where id='72100000-0000-4000-8000-000000000212'),false,'a second change clears pending parent controls too');
 select lives_ok($$select count(*) from public.insert_estimate_assembly_into_version(
   '72100000-0000-4000-8000-000000000302', '72100000-0000-4000-8000-000000000201', null)$$,
   'the kit is inserted into a draft estimate');

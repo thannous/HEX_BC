@@ -1326,6 +1326,7 @@ async function loadLinkedImportHistoryVersionsAndLibraries(input: {
     supabase
       .from("estimate_assemblies")
       .select("id, name, description, updated_at")
+      .in("review_state", ["legacy", "validated"])
       .eq("tenant_id", tenantId)
       .order("updated_at", { ascending: false })
       .limit(12),

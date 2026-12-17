@@ -1,0 +1,130 @@
+"use client";
+
+import { useState } from "react";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { NativeSelect } from "@/components/ui/native-select";
+import { saveAssemblyReviews, type EstimateAssemblySummary } from "@/lib/estimates/assemblies-client";
+import { awaitingReview, reviewLabels, type AssemblyChecks } from "@/lib/estimates/assembly-review";
+import { readDimensionFamily } from "@/lib/estimates/assembly-dimension-variants";
+import { formatEUR } from "@/lib/money";
+import { KitContents } from "./AssemblyKitContents";
+
+const controls = { composition: "Composition, quantités et inclusions", prices: "Prix d’achat", time: "Temps de pose et métiers" };
+const emptyChecks = { composition: false, prices: false, time: false };
+
+function dimensionOf(row: EstimateAssemblySummary) {
+  return readDimensionFamily(row.sourceMetadata)?.dimension ??
+    row.name.match(/(?:Ø|DN)\s*\d+(?:[,.]\d+)?(?:\s*mm)?/i)?.[0] ?? "";
+}
+
+type Props = {
+  rows: EstimateAssemblySummary[];
+  series: boolean;
+  onClose: () => void;
+  onSaved: (count: number, validated: boolean) => void;
+};
+
+export function AssemblyReviewDialog({ rows, series, onClose, onSaved }: Props) {
+  const single = series ? null : rows[0];
+  const original = single?.review;
+  const [dimension, setDimension] = useState("");
+  const [selected, setSelected] = useState<string[]>(single ? [single.id] : []);
+  const [checks, setChecks] = useState<AssemblyChecks>(original ? {
+    composition: original.composition, prices: original.prices, time: original.time,
+  } : emptyChecks);
+  const [note, setNote] = useState(original?.note ?? "");
+  const [score, setScore] = useState(original?.score?.toString() ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const dimensions = Array.from(new Set(rows.map(dimensionOf).filter(Boolean)));
+  const visible = rows.filter(row => !dimension || dimensionOf(row) === dimension);
+  const eligible = visible.filter(row => awaitingReview(row.review) && !row.review?.issues.length);
+  const chosen = visible.filter(row => selected.includes(row.id));
+  const canValidate = chosen.length > 0 && chosen.every(row => eligible.includes(row)) && Object.values(checks).every(Boolean);
+  function select(ids: string[]) {
+    setSelected(ids);
+    setChecks(emptyChecks);
+  }
+  async function submit(validate: boolean) {
+    if (busy || !chosen.length || (validate && !canValidate)) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await saveAssemblyReviews(chosen.map(row => ({
+        id: row.id, updated_at: row.updatedAt, checks,
+        note: single ? note : row.review?.note, score: single ? (score ? Number(score) : null) : row.review?.score,
+      })), validate);
+      onSaved(chosen.length, validate);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Enregistrement impossible.");
+      setBusy(false);
+    }
+  }
+
+  return <Dialog open closeOnOutsidePress={false} onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>{series ? "Valider par série" : "Fiabilité de l’ouvrage"}</DialogTitle>
+        <DialogDescription>{series ? "Sélection parmi les résultats affichés. Les kits incomplets restent hors devis." :
+          "Enregistrez vos contrôles à tout moment. Seule la validation autorise l’utilisation en devis."}</DialogDescription>
+      </DialogHeader>
+      <fieldset disabled={busy} className="min-h-0 space-y-4 overflow-y-auto pr-2 text-sm">
+        {series && <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" disabled={!eligible.length} checked={!!eligible.length && eligible.length === selected.length}
+              onChange={event => select(event.target.checked ? eligible.map(row => row.id) : [])} />
+            Tous les kits complets ({eligible.length})
+          </label>
+          {!!dimensions.length && <NativeSelect aria-label="Dimension" className="w-auto" value={dimension}
+            onChange={event => { setDimension(event.target.value); select([]); }}>
+            <option value="">Toutes les dimensions</option>
+            {dimensions.map(value => <option key={value}>{value}</option>)}
+          </NativeSelect>}
+        </div>}
+        {visible.map(row => <section key={row.id} className="border-t border-border pt-4">
+          <div className="flex flex-wrap justify-between gap-2">
+            <label className="flex items-center gap-2 font-semibold">
+              {series && <input type="checkbox" disabled={!eligible.includes(row)} checked={selected.includes(row.id)}
+                onChange={event => select(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))} />}
+              {row.name}
+            </label>
+            <span className="text-xs text-muted-foreground">{reviewLabels[row.review?.state ?? "legacy"]} · {formatEUR(row.directCostCents ?? 0)} HT{row.review?.issues.length ? " · à compléter" : ""}</span>
+          </div>
+          {awaitingReview(row.review) && !!row.review?.issues.length &&
+            <p className="mt-1 text-xs text-warning">{row.review.issues.join(" · ")}</p>}
+          {!!row.review?.parents.length && <p className="text-xs">Utilisé dans {row.review.parents.join(", ")}</p>}
+          <KitContents id={row.id} expanded={!series} />
+        </section>)}
+        <div className="space-y-2 rounded-control bg-muted p-4">
+          <strong>{series ? "Pour chaque kit sélectionné, j’ai vérifié" : "Contrôles effectués"}</strong>
+          {(Object.keys(controls) as (keyof AssemblyChecks)[]).map(key => <label key={key} className="flex items-center gap-2">
+            <input type="checkbox" disabled={!chosen.length} checked={checks[key]}
+              onChange={e => setChecks({ ...checks, [key]: e.target.checked })} />
+            {controls[key]}
+          </label>)}
+        </div>
+        {single && <div className="grid gap-2">
+          <label className="flex items-center justify-between">Avis de l’équipe · facultatif
+            <NativeSelect aria-label="Note sur dix" className="w-auto" value={score} onChange={e => setScore(e.target.value)}>
+              <option value="">Sans note</option>
+              {Array.from({ length: 11 }, (_, i) => <option key={i} value={i}>{i}/10</option>)}
+            </NativeSelect>
+          </label>
+          <Textarea aria-label="Commentaire partagé" className="rounded-control border border-border p-2" maxLength={1000}
+            placeholder="Ex. Confirmer la longueur de tige." value={note} onChange={e => setNote(e.target.value)} />
+        </div>}
+      </fieldset>
+      {error && <Alert variant="danger">{error}</Alert>}
+      <DialogFooter className="flex-wrap gap-2">
+        <Button variant="ghost" disabled={busy} onClick={onClose}>Annuler</Button>
+        {single && <Button variant="outline" disabled={busy} onClick={() => void submit(false)}>Enregistrer les contrôles</Button>}
+        <Button disabled={busy || !canValidate} onClick={() => void submit(true)}>
+          {single ? "Valider le kit" : "Valider " + chosen.length + (chosen.length > 1 ? " kits" : " kit")}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}

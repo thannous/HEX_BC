@@ -117,6 +117,7 @@ export type {
 import {
   batchOperationsSchema,
   bulkUpdateEstimateItemsRequestSchema,
+  assemblyReviewSchema,
   createEstimateAssemblySchema,
   createEstimateCategorySchema,
   createEstimateItemSchema,
@@ -915,6 +916,10 @@ const estimateAssemblySummarySchema = z
     updated_at: z.string(),
     item_count: z.number().int(),
     member_count: z.number().int(),
+    review_state: z.enum(["legacy", "draft", "review", "validated"]),
+    review_data: z.record(z.string(), z.unknown()),
+    review_issues: z.array(z.string()).optional(),
+    review_parents: z.array(z.string()).optional(),
     items_without_reference_price: z.number().int().nonnegative()
       .describe("Lignes directes sans prix de référence, chiffrées à 0 : liées à un article sans prix de référence, ou lignes libres à 0 laissées « à choisir » par une déclinaison de dimensions (source_metadata.article_to_choose)."),
   })
@@ -5231,6 +5236,10 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       assembliesSearchQueryParameter,
       assembliesLimitQueryParameter,
       assembliesOrderQueryParameter,
+      queryParameter({
+        name: "scope", description: "Par défaut, seuls les ouvrages utilisables en devis sont proposés. library inclut les brouillons.",
+        schemaName: "AssemblyScopeQueryParameter", schema: listEstimateAssembliesQuerySchema.shape.scope, required: false,
+      }),
     ],
     responses: {
       "200": jsonResponse(
@@ -5243,7 +5252,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "post",
     path: "/api/estimates/assemblies",
     summary: "Creer un ouvrage",
-    description: "Cree un nouvel ouvrage de lignes.",
+    description: "Crée un ouvrage en brouillon, hors devis jusqu’à sa validation.",
     tags: ["Estimate Assemblies"],
     requestBody: createAssemblyBody,
     responses: {
@@ -5251,6 +5260,18 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
         "Ouvrage cree avec succes.",
         apiEstimateAssemblySchemaDefinition
       ),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/estimates/assemblies/review",
+    summary: "Contrôler un ouvrage ou valider une série",
+    description: "Enregistre les contrôles d’un brouillon ou valide une sélection complète et inchangée en une transaction.",
+    tags: ["Estimate Assemblies"],
+    requestBody: jsonBody({ name: "ReviewEstimateAssembliesRequest", description: "Versions et contrôles.", schema: assemblyReviewSchema }),
+    responses: {
+      "200": jsonResponse("Contrôles enregistrés.", successResponseSchemaDefinition("ApiAssemblyReviewResponse", z.object({ count: z.number().int() }))),
+      "409": jsonResponse("Sélection périmée ou incomplète.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {

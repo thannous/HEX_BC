@@ -26793,6 +26793,15 @@
             "schema": {
               "$ref": "#/components/schemas/AssembliesOrderQueryParameter"
             }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Par défaut, seuls les ouvrages utilisables en devis sont proposés. library inclut les brouillons.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssemblyScopeQueryParameter"
+            }
           }
         ],
         "responses": {
@@ -26873,7 +26882,7 @@
           "Estimate Assemblies"
         ],
         "summary": "Creer un ouvrage",
-        "description": "Cree un nouvel ouvrage de lignes.",
+        "description": "Crée un ouvrage en brouillon, hors devis jusqu’à sa validation.",
         "requestBody": {
           "description": "Creation d'un ouvrage compose de lignes et de sous-ouvrages.",
           "required": true,
@@ -27627,6 +27636,98 @@
           },
           "409": {
             "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/estimates/assemblies/review": {
+      "post": {
+        "tags": [
+          "Estimate Assemblies"
+        ],
+        "summary": "Contrôler un ouvrage ou valider une série",
+        "description": "Enregistre les contrôles d’un brouillon ou valide une sélection complète et inchangée en une transaction.",
+        "requestBody": {
+          "description": "Versions et contrôles.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewEstimateAssembliesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Contrôles enregistrés.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAssemblyReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sélection périmée ou incomplète.",
             "content": {
               "application/json": {
                 "schema": {
@@ -127926,6 +128027,17 @@
           "oldest"
         ]
       },
+      "AssemblyScopeQueryParameter": {
+        "type": "string",
+        "enum": [
+          "library",
+          "draft",
+          "review",
+          "validated",
+          "legacy",
+          "options"
+        ]
+      },
       "ApiEstimateAssembliesResponse": {
         "type": "object",
         "properties": {
@@ -128031,6 +128143,34 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "review_state": {
+                      "type": "string",
+                      "enum": [
+                        "legacy",
+                        "draft",
+                        "review",
+                        "validated"
+                      ]
+                    },
+                    "review_data": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "review_issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "review_parents": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "items_without_reference_price": {
                       "type": "integer",
                       "minimum": 0,
@@ -128055,6 +128195,8 @@
                     "updated_at",
                     "item_count",
                     "member_count",
+                    "review_state",
+                    "review_data",
                     "items_without_reference_price"
                   ],
                   "additionalProperties": {}
@@ -128426,6 +128568,34 @@
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
                   },
+                  "review_state": {
+                    "type": "string",
+                    "enum": [
+                      "legacy",
+                      "draft",
+                      "review",
+                      "validated"
+                    ]
+                  },
+                  "review_data": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "review_issues": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "review_parents": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "items_without_reference_price": {
                     "type": "integer",
                     "minimum": 0,
@@ -128746,6 +128916,8 @@
                   "updated_at",
                   "item_count",
                   "member_count",
+                  "review_state",
+                  "review_data",
                   "items_without_reference_price",
                   "items",
                   "members"
@@ -130455,6 +130627,109 @@
               "day",
               "currency",
               "kits"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewEstimateAssembliesRequest": {
+        "type": "object",
+        "properties": {
+          "validate": {
+            "type": "boolean"
+          },
+          "entries": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "updated_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "checks": {
+                  "type": "object",
+                  "properties": {
+                    "composition": {
+                      "type": "boolean"
+                    },
+                    "prices": {
+                      "type": "boolean"
+                    },
+                    "time": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "composition",
+                    "prices",
+                    "time"
+                  ],
+                  "additionalProperties": false
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                "score": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "updated_at",
+                "checks"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "validate",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "ApiAssemblyReviewResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "count"
             ],
             "additionalProperties": false
           }
