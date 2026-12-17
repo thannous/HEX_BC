@@ -120,7 +120,8 @@ import {
   ESTIMATE_V3_ONLY_COLUMN_IDS,
   SPREADSHEET_ESTIMATE_COLUMN_IDS,
 } from "@/hooks/useEstimateColumnOrder";
-import { EstimateColumnOrderContext } from "@/components/estimates/context/EstimateColumnOrderContext";
+import { useEstimatePreferenceKey, useEstimatePreferenceStorage } from "@/hooks/useEstimatePreferenceStorage";
+import { EstimateColumnOrderContext, WorkshopColumnsHiddenContext } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { useEstimateSectionVisibility } from "@/components/estimates/hooks/useEstimateSectionVisibility";
 import { useCompactEstimateViewport } from "@/hooks/useIsTablet";
 import { useUiMode } from "@/hooks/useUiMode";
@@ -397,6 +398,7 @@ export function resolveEstimateEditorGridStyle(
   isLaborSplitEnabled: boolean,
   customWidths: Readonly<EstimateColumnWidths> = {},
   order: readonly EstimateColumnId[] = DEFAULT_ESTIMATE_COLUMN_ORDER,
+  hideWorkshop = false,
 ): CSSProperties | undefined {
   const columnIds: EstimateColumnId[] = [];
   const desktopColumns: string[] = [];
@@ -411,6 +413,7 @@ export function resolveEstimateEditorGridStyle(
     desktopTrack = `${desktopWidth}px`,
     tabletTrack = `${tabletWidth}px`,
   ) => {
+    if (hideWorkshop && columnId.endsWith("_workshop")) return;
     columnIds.push(columnId);
     const customWidth = customWidths[columnId];
     desktopColumns.push(customWidth ? `${customWidth}px` : desktopTrack);
@@ -452,23 +455,23 @@ export function resolveEstimateEditorGridStyle(
     // dans globals.css, qui servait jusqu'ici de second regime de mise en page :
     // la fonction retournait `undefined` et laissait le CSS statique decider.
     // Ce second regime empechait toute colonne optionnelle en mode split.
-    pushFixed("supply_type", 112, 100); // Type FO
-    pushFixed("k_fo", 60, 56); // K FO
+    pushFixed("supply_type", 86, 80); // Type FO
+    pushFixed("k_fo", 52, 50); // K FO
     addOptionalColumn("supplier", 180, 160);
     pushFixed("h_mo_majoration", 96, 88); // Majoration MO
     pushFixed("labor_hours_workshop", 84, 76); // h MO atelier
     pushFixed("labor_role_workshop", 104, 96); // Type MO atelier
     pushFixed("k_mo_workshop", 68, 64); // K MO atelier
     pushFixed("labor_hours_site", 84, 76); // h MO chantier
-    pushFixed("labor_role_site", 104, 96); // Type MO chantier
+    pushFixed("labor_role_site", 90, 84); // Type MO chantier
     pushFixed("k_mo_site", 68, 64); // K MO chantier
   } else {
-    addOptionalColumn("supply_type", 112, 100);
-    addOptionalColumn("k_fo", 56, 56);
+    addOptionalColumn("supply_type", 86, 80);
+    addOptionalColumn("k_fo", 52, 50);
     addOptionalColumn("supplier", 180, 160);
     pushFixed("labor_hours", 56, 56); // h MO
     addOptionalColumn("h_mo_majoration", 104, 96);
-    addOptionalColumn("labor_role", 112, 100);
+    addOptionalColumn("labor_role", 90, 84);
     addOptionalColumn("k_mo", 56, 56);
   }
 
@@ -589,6 +592,11 @@ export function EstimateEditorTable({
 }: EstimateEditorTableProps & { reviewLines?: string[]; closeReviewConsultation?: () => void; comparableLine?: ComparableLineRef; onFlushDraftSave?: () => void; onFocusLine?: (itemId: string) => void }) {
   const columnVisibility = useColumnVisibility();
   const columnOrder = useEstimateColumnOrder();
+  const workshopKey = useEstimatePreferenceKey("est-hide-workshop:" + versionId);
+  const [workshopHidden, setWorkshopHidden] = useEstimatePreferenceStorage(
+    workshopKey, (stored) => stored === "true"
+  );
+  const hideWorkshop = isLaborSplitEnabled && workshopHidden;
   const {
     widths: customColumnWidths,
     setColumnWidth,
@@ -603,7 +611,7 @@ export function EstimateEditorTable({
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("consultation") === "1");
   const [priceGapsOpen, setPriceGapsOpen] = useState(false);
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
-  const viewportVisibleColumns = useViewportColumns(columnVisibility.visibleColumns, isMobileViewport && !showFullTableOnMobile);
+  const viewportVisibleColumns = useViewportColumns(columnVisibility.visibleColumns, isMobileViewport && !showFullTableOnMobile, isLaborSplitEnabled && !hideWorkshop);
   const [unitDrafts, setUnitDrafts] = useState<Record<string, string>>({});
   const [supplyTypeDrafts, setSupplyTypeDrafts] = useState<Record<string, string>>({});
   const [isAssemblyPickerOpen, setIsAssemblyPickerOpen] = useState(false);
@@ -751,8 +759,9 @@ export function EstimateEditorTable({
         isLaborSplitEnabled,
         customColumnWidths,
         columnOrder.order,
+        hideWorkshop,
       ),
-    [customColumnWidths, viewportVisibleColumns, isLaborSplitEnabled, columnOrder.order],
+    [customColumnWidths, viewportVisibleColumns, isLaborSplitEnabled, columnOrder.order, hideWorkshop],
   );
   const moveColumnInOrder = columnOrder.moveColumn;
   const handleMoveColumn = useCallback(
@@ -854,13 +863,15 @@ export function EstimateEditorTable({
       (viewportVisibleColumns.has("marge") ? 1 : 0) +
       (viewportVisibleColumns.has("marque") ? 1 : 0);
     if (isLaborSplitEnabled) {
-      const provisionSpan = isV3Grid ? 1 : 0;
+      // The provision is part of the price cell, not a separate grid track.
+      const moStart = foStart + 3 + supplierSpan;
+      const moSpan = hideWorkshop ? 4 : 7;
       return {
         foStart,
-        foSpan: 3 + supplierSpan + provisionSpan,
-        moStart: 7 + supplierSpan + provisionSpan,
-        moSpan: 7,
-        puStart: 14 + supplierSpan + provisionSpan + priceBreakdownSpan,
+        foSpan: 3 + supplierSpan,
+        moStart,
+        moSpan,
+        puStart: moStart + moSpan + priceBreakdownSpan,
       };
     }
     const foSpan =
@@ -875,7 +886,7 @@ export function EstimateEditorTable({
       (viewportVisibleColumns.has("k_mo") ? 1 : 0);
     const puStart = moStart + moSpan + priceBreakdownSpan;
     return { foStart, foSpan, moStart, moSpan, puStart };
-  }, [viewportVisibleColumns, isLaborSplitEnabled, isV3Grid]);
+  }, [viewportVisibleColumns, isLaborSplitEnabled, hideWorkshop]);
 
   const hasPendingCreateItems = useMemo(
     () => items.some((item) => isPendingCreateItem(item)),
@@ -1668,7 +1679,13 @@ export function EstimateEditorTable({
 
   const hiddenSpreadsheetColumnKeys = useMemo(() => {
     if (isLaborSplitEnabled) {
-      return new Set<string>(viewportVisibleColumns.has("supplier") ? [] : ["supplier"]);
+      const hidden = new Set<string>(viewportVisibleColumns.has("supplier") ? [] : ["supplier"]);
+      if (hideWorkshop) {
+        hidden.add("h_mo_atelier");
+        hidden.add("labor_role_atelier");
+        hidden.add("k_mo_atelier");
+      }
+      return hidden;
     }
     const hidden = new Set<string>();
     // Partiel a dessein : toutes les colonnes ne sont pas des cellules
@@ -1688,7 +1705,7 @@ export function EstimateEditorTable({
       }
     }
     return hidden;
-  }, [viewportVisibleColumns, isLaborSplitEnabled]);
+  }, [viewportVisibleColumns, isLaborSplitEnabled, hideWorkshop]);
 
   const visibleItemsInOrderForRender = useMemo(() => {
     const ordered: EstimateItem[] = [];
@@ -2231,6 +2248,7 @@ export function EstimateEditorTable({
   }, []);
 
   return (
+    <WorkshopColumnsHiddenContext value={hideWorkshop}>
     <EstimateColumnOrderContext.Provider value={columnOrder.order}>
     <EstimateEditorProvider value={estimateEditorContextValue}>
       <EstimateEditorRowActionsProvider value={rowActionsContextValue}>
@@ -2333,7 +2351,9 @@ export function EstimateEditorTable({
                 columnLabels={columnVisibility.columnLabels}
                 columnOrder={columnOrder.order}
                 onMoveColumn={handleMoveColumn}
+                onWorkshopHiddenChange={setWorkshopHidden}
                 onResetColumns={() => {
+                  if (isLaborSplitEnabled) setWorkshopHidden(false);
                   columnVisibility.resetColumns();
                   resetColumnWidths();
                   columnOrder.resetColumnOrder();
@@ -2580,5 +2600,6 @@ export function EstimateEditorTable({
       </EstimateEditorRowActionsProvider>
     </EstimateEditorProvider>
     </EstimateColumnOrderContext.Provider>
+    </WorkshopColumnsHiddenContext>
   );
 }

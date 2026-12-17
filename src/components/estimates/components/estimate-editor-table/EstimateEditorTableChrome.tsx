@@ -1,6 +1,6 @@
 "use client";
 
-import { EstimateOrderedCells } from "@/components/estimates/context/EstimateColumnOrderContext";
+import { EstimateOrderedCells, useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 
 import {
   type ComponentProps,
@@ -32,6 +32,7 @@ function ColumnHeaderLabel({
 }: Readonly<{ label: string; shortLabel?: string; allowWrap?: boolean }>) {
   return (
     <span
+      title={shortLabel ? label : undefined}
       className={`inline-flex items-center text-micro ${
         allowWrap ? "whitespace-normal" : "whitespace-nowrap"
       }`}
@@ -249,6 +250,7 @@ export function EstimateEditorTableChrome({
   // The supplier is a supply column: its header sits where the grid's tracks and every row's cells put it, after « K FO »
   // and before the labour columns. The header's cells are only reordered for an order the member chose
   // (EstimateOrderedCells), so their order here is the default order's.
+  const hideWorkshop = useWorkshopColumnsHidden();
   const supplierHeader = visibleColumns.has("supplier") ? (
     <ResizableColumnHeader
       columnId="supplier"
@@ -451,6 +453,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="supply_type"
                     label="Famille FO"
+                    shortLabel="Type"
                     className="estimate-col--fo"
                     {...columnResizeHandlers}
                   />
@@ -469,6 +472,7 @@ export function EstimateEditorTableChrome({
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
                   />
+                  {!hideWorkshop && <>
                   <ResizableColumnHeader
                     columnId="labor_hours_workshop"
                     label={`h MO atelier${hoursSuffix}`}
@@ -493,6 +497,7 @@ export function EstimateEditorTableChrome({
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
                   />
+                  </>}
                   <ResizableColumnHeader
                     columnId="labor_hours_site"
                     label={`h MO chantier${hoursSuffix}`}
@@ -504,7 +509,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="labor_role_site"
                     label="Type MO chantier"
-                    shortLabel="Type chantier"
+                    shortLabel="Type"
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
@@ -524,6 +529,7 @@ export function EstimateEditorTableChrome({
                     <ResizableColumnHeader
                       columnId="supply_type"
                       label="Famille FO"
+                      shortLabel="Type"
                       className="estimate-col--fo"
                       {...columnResizeHandlers}
                     />
@@ -556,6 +562,7 @@ export function EstimateEditorTableChrome({
                     <ResizableColumnHeader
                       columnId="labor_role"
                       label="Type MO"
+                      shortLabel="Type"
                       className="estimate-col--mo"
                       {...columnResizeHandlers}
                     />
@@ -654,9 +661,11 @@ export function EstimateEditorTableChrome({
                 {isLaborSplitEnabled ? (
                   <>
                     <div data-estimate-column="h_mo_majoration" />
+                    {!hideWorkshop && <>
                     <div data-estimate-column="labor_hours_workshop" />
                     <div data-estimate-column="labor_role_workshop" />
                     <div data-estimate-column="k_mo_workshop" />
+                    </>}
                     <div data-estimate-column="labor_hours_site" />
                     <div data-estimate-column="labor_role_site" />
                     <div data-estimate-column="k_mo_site" />

@@ -1,4 +1,4 @@
-import type { ColumnKey } from "@/hooks/useColumnVisibility";
+import type { PublishedColumns } from "./grid-column-context";
 import { effectiveKfoValue } from "@/lib/estimates/unified-kfo";
 import { readLaborSplitFields } from "@/lib/estimates/editor-items";
 import type { EstimateItem } from "@/lib/estimates/editor-read-client";
@@ -9,7 +9,7 @@ import { selectedGridOffer, type GridOfferCache } from "./selected-grid-offer";
 
 export type ReadyEstimateEditor = Extract<ReturnType<typeof useEstimateEditorState>["meta"], { kind: "ready" }>;
 
-export function quoteLineDetail(item: EstimateItem, meta: ReadyEstimateEditor, visible: ReadonlySet<ColumnKey>, comparison?: GridOfferCache[string]) {
+export function quoteLineDetail(item: EstimateItem, meta: ReadyEstimateEditor, visible: PublishedColumns, comparison?: GridOfferCache[string]) {
   const money = (value: number | null | undefined) => value == null ? null : formatCurrency(value, meta.summaryBarProps.currency);
   const table = meta.editorTableProps;
   const grid = meta.v3Grid;
@@ -19,9 +19,12 @@ export function quoteLineDetail(item: EstimateItem, meta: ReadyEstimateEditor, v
   }).costCents;
   const split = readLaborSplitFields(item);
   const labor = table.isLaborSplitEnabled ? {
-    coefficient_mo_atelier: split.k_mo_atelier, coefficient_mo_chantier: split.k_mo_chantier,
-    ...(grid ? { heures_atelier_par_unite: item.h_mo_atelier_per_unit, heures_chantier_par_unite: item.h_mo_chantier_per_unit }
-      : { heures_atelier_totales: split.h_mo_atelier, heures_chantier_totales: split.h_mo_chantier }),
+    ...(visible.has("workshop") && {
+      coefficient_mo_atelier: split.k_mo_atelier,
+      ...(grid ? { heures_atelier_par_unite: item.h_mo_atelier_per_unit } : { heures_atelier_totales: split.h_mo_atelier }),
+    }),
+    coefficient_mo_chantier: split.k_mo_chantier,
+    ...(grid ? { heures_chantier_par_unite: item.h_mo_chantier_per_unit } : { heures_chantier_totales: split.h_mo_chantier }),
   } : { ...(visible.has("k_mo") && { coefficient_mo: item.k_mo ?? 1 }), ...(grid ? { heures_par_unite: item.h_mo_per_unit } : { heures_totales: item.h_mo ?? 0 }) };
   const offer = selectedGridOffer(item, comparison);
   return {

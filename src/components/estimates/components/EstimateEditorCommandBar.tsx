@@ -1,6 +1,7 @@
 "use client";
 
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
+import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { EstimateColumnOrderControls } from "@/components/estimates/components/EstimateColumnOrderControls";
 import { EstimateBulkSelectionBar, type BulkMoveDestination, type EstimateCategory, type LaborRole } from "@/components/estimates/components/EstimateBulkSelectionBar";
 import { positionToolbarPanel, TOOLBAR_PANEL_ROOM_CLASS } from "./position-toolbar-panel";
@@ -81,6 +82,7 @@ type EstimateEditorCommandBarProps = {
   columnOrder?: readonly EstimateColumnId[];
   onMoveColumn?: (id: EstimateColumnId, direction: -1 | 1) => void;
   onResetColumns?: () => void;
+  onWorkshopHiddenChange?: (hidden: boolean) => void;
   isFinalizationPanelOpen?: boolean;
   onToggleFinalizationPanel?: () => void;
   isLaborSplitEnabled?: boolean;
@@ -209,6 +211,7 @@ export function EstimateEditorCommandBar({
   columnOrder,
   onMoveColumn,
   onResetColumns,
+  onWorkshopHiddenChange,
   isFinalizationPanelOpen = false,
   onToggleFinalizationPanel,
   isLaborSplitEnabled = false,
@@ -218,6 +221,7 @@ export function EstimateEditorCommandBar({
 }: EstimateEditorCommandBarProps) {
   const { text: uiText } = useUiLanguage();
   const meta = useEstimateEditorMeta();
+  const hideWorkshop = useWorkshopColumnsHidden();
   const isSimplifiedMode = uiMode === "simplified";
   const availableColumnPresets = Object.keys(columnPresetLabels) as Array<keyof typeof columnPresetLabels>;
   const {
@@ -822,6 +826,13 @@ export function EstimateEditorCommandBar({
                     {columnPresetLabels[columnPreset]}
                   </span>
                 </div>
+                {isLaborSplitEnabled && onWorkshopHiddenChange ? (
+                  <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox" className="size-4 accent-primary" checked={!hideWorkshop}
+                      onChange={(event) => onWorkshopHiddenChange(!event.target.checked)} />
+                    Afficher les colonnes atelier
+                  </label>
+                ) : null}
                 {isSimplifiedMode && !isLaborSplitEnabled ? (
                   <Button
                     type="button"

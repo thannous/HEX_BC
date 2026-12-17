@@ -14,6 +14,16 @@ import { EstimateV3GridProvider } from "@/components/estimates/v3/V3LineCells";
 import { getEstimateEditorItemClientKey } from "@/lib/estimates/editor-items";
 import type { Database } from "@/types/database";
 
+import { getQualityFlagCellTarget } from "./estimate-editor-row/shared";
+
+it("dirige les contrôles vers les champs chantier si l’atelier est masqué", () => {
+  const hidden = { isLaborSplitEnabled: true, isLaborRoleVisible: true, hideWorkshop: true };
+  expect(getQualityFlagCellTarget("missing_labor_time", hidden)).toBe("h_mo_chantier");
+  expect(getQualityFlagCellTarget("labor_split_incomplete", hidden)).toBe("h_mo_chantier");
+  expect(getQualityFlagCellTarget("missing_labor_role", hidden)).toBe("labor_role_chantier");
+  expect(getQualityFlagCellTarget("missing_labor_role", { ...hidden, hideWorkshop: false })).toBe("labor_role_atelier");
+});
+
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 type EditorEstimateItem = EstimateItem & { _clientKey?: string };
 

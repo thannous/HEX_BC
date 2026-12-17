@@ -25,7 +25,7 @@ import { useUserContext } from "@/lib/auth/user-context";
 import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
 import { useEstimateEditorActivityController } from "@/hooks/useEstimateEditorActivityController";
 import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
-import { essentialColumns, GridColumnContext } from "./grid-column-context";
+import { essentialColumns, GridColumnContext, type PublishedColumns } from "./grid-column-context";
 import { GridOfferCacheContext, RetainOfferContext, type GridOfferCache, type ComparableLineRef, type RetainOfferRef } from "./selected-grid-offer";
 import { EstimatePricingRound } from "./EstimatePricingRound";
 import { useEstimateEditorState } from "@/hooks/useEstimateEditorState";
@@ -219,7 +219,7 @@ export function EstimateEditorPage({
   }, [proposalKey]);
   const pasteProposal = useRef<PasteProposal | null>(null);
   const [exclusions, setExclusions] = useState<ExclusionsProposal | null>(null);
-  const gridColumns = useRef(essentialColumns);
+  const gridColumns = useRef<PublishedColumns>(essentialColumns);
   const comparableLine = useRef<ComparableLineRef["current"]>(null);
   const offerCache = useRef<GridOfferCache>({});
   const retainOffer = useRef<RetainOfferRef["current"]>(null);

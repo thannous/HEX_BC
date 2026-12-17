@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ESTIMATE_QUALITY_FLAG_META, type EstimateQualityFlagKey } from "@/lib/estimate-quality";
@@ -26,6 +27,7 @@ export function LineStateBadges({
   isLaborSplitEnabled, isLaborRoleVisible, compact = false,
 }: LineStateBadgesProps) {
   const { text: uiText } = useUiLanguage();
+  const hideWorkshop = useWorkshopColumnsHidden();
   const needsFamily = isV3 && item.pricing_status === "priced" &&
     !item.supply_type_id && Number(item.unit_price_ht_cents) > 0;
 
@@ -58,7 +60,7 @@ export function LineStateBadges({
           {qualityFlags.slice(0, 3).map((flag) => {
             const targetColumn = getQualityFlagCellTarget(flag, {
               isLaborSplitEnabled,
-              isLaborRoleVisible,
+              isLaborRoleVisible, hideWorkshop,
             });
             const isClickable = Boolean(targetColumn);
             const focusTargetCell = () => {

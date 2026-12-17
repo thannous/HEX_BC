@@ -3,6 +3,7 @@
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
+import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   ESTIMATE_COLUMN_GROUPS,
@@ -20,7 +21,9 @@ type Props = {
 export function EstimateColumnOrderControls({ order, isLaborSplitEnabled, onMoveColumn }: Props) {
   // TI-534 : une v1 n'a pas de colonne « Provision FO ».
   const isV3 = useEstimateV3IsActive();
+  const hideWorkshop = useWorkshopColumnsHidden();
   const applicableGroups = ESTIMATE_COLUMN_GROUPS.filter((group) => {
+    if (hideWorkshop && group[0] === "labor_hours_workshop") return false;
     if (group[0] === "designation") return false;
     const splitGroup = group[0] === "labor_hours_workshop" || group[0] === "labor_hours_site";
     return isLaborSplitEnabled ? group[0] !== "labor_hours" : !splitGroup;

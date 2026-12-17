@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
 
-import { EstimateOrderedCells } from "@/components/estimates/context/EstimateColumnOrderContext";
+import { EstimateOrderedCells, useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 
 import { EstimateTypeCombobox } from "@/components/estimates/EstimateTypeCombobox";
 import { formatCurrency } from "@/lib/money";
@@ -113,6 +113,7 @@ export function LaborSplitCells({
 }: LaborSplitCellsProps) {
   const hasIncompleteSplit = qualityFlags.includes("labor_split_incomplete");
   // Lot 2, sous-lot 2.6 : sur une v3, l'atelier et le chantier se saisissent aussi par unité (D4).
+  const hideWorkshop = useWorkshopColumnsHidden();
   const perUnit = useEstimateV3IsActive();
   const atelierRoleOptions = useMemo(
     () =>
@@ -174,6 +175,7 @@ export function LaborSplitCells({
           disabled={isReadOnly}
         />
       </div>
+      {!hideWorkshop && <>
       <div
         {...hMoAtelierCellProps}
         data-estimate-column="labor_hours_workshop"
@@ -253,6 +255,7 @@ export function LaborSplitCells({
           disabled={isReadOnly}
         />
       </div>
+      </>}
       <div
         {...hMoChantierCellProps}
         data-estimate-column="labor_hours_site"

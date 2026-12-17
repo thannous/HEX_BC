@@ -255,6 +255,35 @@ describe("EstimateEditorTable integration", () => {
     vi.unstubAllGlobals();
   });
 
+  it("masque les trois colonnes atelier par version sans modifier les lignes", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    localStorage.setItem("est-col-vis:user-1", "full");
+    localStorage.setItem("est-col-schema-v2:user-1", "2");
+    localStorage.setItem("est-col-override:user-1", "true");
+    const lot = createItem({ id: "lot", title: "Lot", item_type: "section" });
+    const line = createItem({ id: "pose", parent_id: lot.id, title: "Pose", item_type: "line", h_mo_atelier: 2 });
+    const { onPatchItem } = renderEstimateEditorTable({ items: [lot, line], laborSplit: true });
+    const head = screen.getByTestId("estimate-editor-table-head");
+    const workshops = () => head.querySelectorAll('[data-testid$="_workshop"]');
+    expect(workshops()).toHaveLength(3);
+    expect(head.querySelector('[title="Famille FO"]')?.firstElementChild).toHaveTextContent("Type");
+    expect(head.querySelector('[title="Type MO chantier"]')?.firstElementChild).toHaveTextContent("Type");
+    await user.click(screen.getByTestId("estimate-editor-display-button"));
+    const toggle = screen.getByRole("checkbox", { name: "Afficher les colonnes atelier" });
+    await user.click(toggle);
+    expect(workshops()).toHaveLength(0);
+    const section = document.querySelector(".estimate-row--section")!;
+    expect(section.querySelector('[data-estimate-column="supplier"]')).toBeTruthy();
+    expect(section.children.length).toBe(head.children.length);
+    expect(document.querySelector('[data-estimate-column="labor_hours_workshop"]')).toBeNull();
+    expect(head.querySelector('[data-testid="estimate-column-resize-labor_hours_site"]')).toBeTruthy();
+    expect(localStorage.getItem("est-hide-workshop:version-1:user-1")).toBe("true");
+    await user.click(toggle);
+    expect(workshops()).toHaveLength(3);
+    expect(onPatchItem).not.toHaveBeenCalled();
+  });
+
   it("signale dans les détails de la ligne uniquement une offre applicable qui coûte moins cher", async () => {
     rowMode.real = true;
     const user = userEvent.setup();
