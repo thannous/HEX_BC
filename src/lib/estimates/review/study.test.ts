@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { siteFoPriceOrigin } from "../fo-price-origin";
 import type { PriceBook, Tariff } from "../consultation/prices";
+import { crossCheck, dossierReview } from "./before-send-documents";
+import { mappedDemands } from "./before-send-takeoff";
 import type { Card } from "./contract";
 import type { Item, Line } from "./lines";
 import { reviewPurchase, studyCounts, studyCoverage, studyRows, toObtain } from "./study";
@@ -64,6 +66,23 @@ describe("Revue d’étude par poste", () => {
     expect(studyCoverage([rows[0], { ...rows[1], provisional: true }, { ...rows[3], active: false }]))
       .toEqual({ covered: 0, total: 2, cents: null });
     expect(studyCoverage([{ ...rows[3], quantity: null }, { ...rows[3], laborIssue: "Taux absent" }]).cents).toBeNull();
+  });
+  it("invalide la décision liée à une ligne DPGF sans poste ni pièce quand sa preuve change", () => {
+    function keys(id: string, quantity: number, unit = "u", revision = "A") {
+      const dossier = dossierReview();
+      mappedDemands(dossier, [{ id: "r", payload: { row_index: 2, mapped_row: { designation: "Vanne", unit, quantity } } }],
+        { id, filename: "DPGF.xlsx", updated_at: revision }, [], []);
+      crossCheck(dossier, [], [], "", String);
+      expect(dossier.cards).toHaveLength(1);
+      const card: Card = { titre: "Poste indépendant", niveau: "controle", constat: "Quantité à vérifier" };
+      return studyRows([], [], book, new Set(), [...dossier.cards, card], new Map(), JSON.stringify,
+        undefined, dossier.evidence).cards;
+    }
+    const original = keys("premier", 2);
+    for (const updated of [keys("suivant", 2), keys("premier", 20), keys("premier", 2, "ml"), keys("premier", 2, "u", "B")]) {
+      expect(updated[0]).not.toBe(original[0]);
+      expect(updated[1]).toBe(original[1]);
+    }
   });
   it("conserve les cadrages quand seul le prix change et les renouvelle si la provenance du métré change", () => {
     const a = build([item()]).rows[0];

@@ -6,6 +6,7 @@ import { sectionPaths } from "../section-paths";
 import { readTakeoffProvision } from "../takeoff-provision";
 import type { DisplaySendBlocker } from "../send-blocker-display";
 import { saleSubjects, unitCents } from "./sales-history";
+import type { Demand } from "./before-send-documents";
 import type { Card } from "./contract";
 import type { Item, Line } from "./lines";
 
@@ -54,7 +55,8 @@ export function reviewPurchase(item: Item, book: PriceBook | null) {
 }
 
 export function studyRows(items: Item[], lines: Line[], book: PriceBook | null, rates: Set<string>,
-  cards: Card[], related: Map<Card, string[]>, digest: (facts: unknown) => string, unreadable?: Set<string>) {
+  cards: Card[], related: Map<Card, string[]>, digest: (facts: unknown) => string, unreadable?: Set<string>,
+  evidence?: ReadonlyMap<Card, Demand>) {
   const byId = new Map(items.map(item => [item.id, item]));
   const pathFor = sectionPaths(items);
   const controls = new Map<string, number[]>();
@@ -65,7 +67,7 @@ export function studyRows(items: Item[], lines: Line[], book: PriceBook | null, 
       list.push(index);
       controls.set(id, list);
     }
-    return digest([{ ...card, lignes: undefined }, links.slice().sort().map(id => {
+    return digest([{ ...card, lignes: undefined }, evidence?.get(card), links.slice().sort().map(id => {
       const i = byId.get(id);
       return [id, i?.quantity, i?.unit_code, i?.pu_ht_cents, i?.unit_price_ht_cents, i?.fo_price_origin, i?.line_nature,
         i?.pricing_status, i?.h_mo_per_unit, i?.parent_id, i?.source_metadata];

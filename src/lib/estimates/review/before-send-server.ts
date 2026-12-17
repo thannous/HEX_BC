@@ -94,7 +94,7 @@ export async function beforeSend(input: Input): Promise<Analysis & { details?: B
   const digest = (facts: unknown) => createHash("sha256").update(JSON.stringify(facts)).digest("hex");
   const parents = new Set(items.map(item => item.parent_id));
   const study = local ? {
-    ...studyRows(items, lines, book, input.missingRates, all, related, digest, input.unreadableOfferChoiceIds), blockers,
+    ...studyRows(items, lines, book, input.missingRates, all, related, digest, input.unreadableOfferChoiceIds, dossier.evidence), blockers,
     canConsult, bookRead: !!book, emptyKits: items.filter(i => isKitSection(i) && !parents.has(i.id)).map(i => i.title),
   } : undefined;
   const count = (level: Card["niveau"]) => all.filter(c => c.niveau === level).length;
