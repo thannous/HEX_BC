@@ -215,7 +215,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
       }}
     >
       {!!missing.length && <p className="mb-2 text-warning" role="status">
-        Dossier partiel · {missing.length} import(s) à reprendre dans « Gérer les dépôts ». Les références du devis restent inchangées.
+        Dossier partiel · {missing.length} {missing.length === 1 ? "import" : "imports"} à reprendre dans « Gérer les dépôts ». Les références du devis restent inchangées.
       </p>}
       {current?.legacy && view === "dossier" && (
         <Button type="button" size="sm" variant="outline" disabled={!!progress || saving}
