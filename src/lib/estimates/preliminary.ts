@@ -6,6 +6,14 @@ export const PRELIMINARY_TITLE = "PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE";
 export const PRELIMINARY_TEXT = "Cette estimation indicative ne nous engage pas. L’établissement d’un devis ferme nécessite une étude plus approfondie.";
 const notice = PRELIMINARY_TITLE + "\n" + PRELIMINARY_TEXT;
 
+// Display copy stays independent of the exact, versioned opt-in above.
+export const PRELIMINARY_DOCUMENT_TEXT =
+  "Cette estimation ne nous engage pas. Nous réaliserons une étude plus complète avant de vous remettre un devis ferme.";
+
+export function estimateDocumentTitle(preliminary: boolean) {
+  return preliminary ? "Proposition commerciale - Préchiffrage" : "Proposition commerciale";
+}
+
 export function preliminaryOffer(value?: string | null) {
   const { references, limits } = splitBasis(value);
   const normalized = limits.replaceAll("\r\n", "\n");

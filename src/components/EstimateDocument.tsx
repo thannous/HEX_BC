@@ -1,7 +1,7 @@
 import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./estimate-document/PreliminaryNotice";
-import { preliminaryOffer } from "@/lib/estimates/preliminary";
+import { estimateDocumentTitle, preliminaryOffer } from "@/lib/estimates/preliminary";
 
 import {
   BusinessDocumentBrandHeader,
@@ -158,7 +158,7 @@ function EstimateTermsPage({
         formatDate(terms.legalReviewedAt);
 
   return (
-    <BusinessDocumentFrame estimate className="print-page-break-before">
+    <BusinessDocumentFrame estimate company={company} className="print-page-break-before">
       <EstimateContinuationHeader
         title={estimateTermsHeading(terms.title)}
         versionNumber={versionNumber}
@@ -196,7 +196,7 @@ function EstimateTermsPage({
       <p className="mt-5 text-[10px] text-muted-foreground print:mt-3 print:text-[8px]">
         {reviewLabel}
       </p>
-      <BusinessDocumentFooter company={company} />
+      <BusinessDocumentFooter estimate company={company} />
     </BusinessDocumentFrame>
   );
 }
@@ -323,7 +323,7 @@ export function EstimateDocument({
 
   return (
     <>
-      <BusinessDocumentFrame estimate
+      <BusinessDocumentFrame estimate company={company}
         className={`estimate-document estimate-document--${resolvedLayout.density}`}
       >
         <div className="mb-6">
@@ -354,7 +354,7 @@ export function EstimateDocument({
 
             <div className="min-w-0 justify-self-center pt-3 text-center print:pt-2">
               <h2 className="mb-2 text-[22px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
-                {preliminary ? "Préchiffrage" : "Proposition commerciale"}
+                {estimateDocumentTitle(preliminary)}
               </h2>
               {formattedEstimateReference ? (
                 <p className="mb-1 text-sm font-semibold">{formattedEstimateReference}</p>
@@ -588,7 +588,7 @@ export function EstimateDocument({
           </div>
         ) : null}
 
-        <BusinessDocumentFooter company={company} />
+        <BusinessDocumentFooter estimate company={company} />
       </BusinessDocumentFrame>
 
       {showTerms ? (

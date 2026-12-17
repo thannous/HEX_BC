@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { COMPANY_INFO } from "@/lib/company-info";
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
+import { maxPdfTextLines } from "@/lib/estimates/pdf-height-bound";
 import { cn } from "@/lib/utils";
 
 type BusinessDocumentAddress = { street: string; postalCode: string; city: string };
@@ -24,15 +25,23 @@ export type BusinessDocumentCompany = {
 type BusinessDocumentFrameProps = {
   children: ReactNode;
   estimate?: boolean;
+  company?: BusinessDocumentCompany;
   className?: string;
 };
 
 export function BusinessDocumentFrame({
   children,
   estimate,
+  company = COMPANY_INFO,
   className,
 }: Readonly<BusinessDocumentFrameProps>) {
+  // Browser print: 192 mm at 96 dpi, 9 px text and 1.3 line height.
+  // The standard 24 mm bottom padding includes room for five lines.
+  const lines = estimate ? estimateFooterLines(company).reduce(
+    (count, line) => count + maxPdfTextLines(line, 720, 9), 0,
+  ) : 0;
   const style = {
+    ...(lines > 5 && { "--estimate-footer-extra": (lines - 5) * 9 * 1.3 + "px" }),
     "--document-brand-blue": BUSINESS_DOCUMENT_THEME.colors.brandBlue,
     "--document-brand-orange": BUSINESS_DOCUMENT_THEME.colors.brandOrange,
   } as CSSProperties;
@@ -41,13 +50,14 @@ export function BusinessDocumentFrame({
     <div
       className={cn(
         "document-page relative mx-auto my-5 flex w-full max-w-full flex-col overflow-hidden bg-white px-4 pb-6 pt-6 shadow-2xl sm:px-6 sm:pb-8 sm:pt-8 md:px-[50px] md:pb-[50px] md:pt-[40px] print:m-0 print:px-8 print:pb-8 print:pt-6 print:shadow-none",
+        estimate && "estimate-sheet",
         className
       )}
       style={style}
     >
       <div className="sidebar-accent print-color-adjust" style={estimate ? {
         background: "linear-gradient(#1e395c, #775247 48%, #845644 57%, #ff7a27 93%, #ff7d25)",
-        left: "min(1.5%, 6px)", top: "0.8%", bottom: "7%", width: "min(1.5%, 10px)",
+        width: "min(1.5%, 12px)",
       } : undefined} />
       {children}
     </div>
@@ -61,29 +71,23 @@ export function EstimateCompanyMark({ company }: { company: BusinessDocumentComp
     : <div className="min-w-0 wrap-anywhere text-xl font-bold text-brand-blue">{company.name}</div>;
 }
 
-export function companyDetails(company: BusinessDocumentCompany) {
+export function estimateFooterLines(company: BusinessDocumentCompany) {
   const { address, registeredOffice, legal, phone } = company;
   const office = [registeredOffice.street, registeredOffice.postalCode, registeredOffice.city].filter(Boolean).join(" ");
-  return {
-    lines: [address.street, [address.postalCode, address.city].filter(Boolean).join(" "), phone.landline, phone.mobile].filter(Boolean),
-    office: office ? "Siège social : " + office : "",
-    legal: [legal.siret && "SIRET " + legal.siret, legal.vat && "TVA " + legal.vat, company.logo !== undefined && company.tagline]
-      .filter(Boolean).join(" - "),
-  };
+  const site = [address.street, address.postalCode, address.city].filter(Boolean).join(" ");
+  return [
+    [company.name, site !== office && site, phone.landline, phone.mobile].filter(Boolean).join(" · "),
+    office && "Siège social : " + office,
+    [legal.siret && "SIRET " + legal.siret, legal.vat && "TVA " + legal.vat, company.logo !== undefined && company.tagline]
+      .filter(Boolean).join(" · "),
+  ].filter(Boolean);
 }
 
 export function BusinessDocumentBrandHeader({
   company = COMPANY_INFO,
   estimate = false,
 }: Readonly<{ company?: BusinessDocumentCompany; estimate?: boolean }>) {
-  const { lines } = companyDetails(company);
-  if (estimate) return <div className="flex flex-wrap items-start justify-between gap-3">
-    <EstimateCompanyMark company={company} />
-    {lines.length > 0 && <div className="max-w-full wrap-anywhere border border-border px-3 py-1 text-right text-xs sm:max-w-[45%]">
-      <p className="uppercase">Établissement principal</p>
-      {lines.map((line, index) => <p key={index}>{line}</p>)}
-    </div>}
-  </div>;
+  if (estimate) return <EstimateCompanyMark company={company} />;
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <Image
@@ -113,11 +117,11 @@ export function BusinessDocumentBrandHeader({
 
 export function BusinessDocumentFooter({
   company = COMPANY_INFO,
-}: Readonly<{ company?: BusinessDocumentCompany }>) {
-  if (company.logo !== undefined) {
-    const { office, legal } = companyDetails(company);
-    return <footer className="mt-auto wrap-anywhere border-t border-border pt-3 text-center text-xs font-semibold">
-      <p>{office}</p><p>{legal}</p>
+  estimate = false,
+}: Readonly<{ company?: BusinessDocumentCompany; estimate?: boolean }>) {
+  if (estimate) {
+    return <footer className="estimate-footer mt-auto wrap-anywhere border-t border-border pt-3 text-center text-xs font-semibold">
+      {estimateFooterLines(company).map((line, index) => <p key={index}>{line}</p>)}
     </footer>;
   }
   const address = `${company.registeredOffice.street} ${company.registeredOffice.postalCode} ${company.registeredOffice.city}`;
