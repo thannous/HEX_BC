@@ -405,7 +405,7 @@ export function EstimateDocument({
           ) : null}
         </dl>
 
-        <h2 className="mb-4 bg-brand-blue p-1 text-center font-bold text-white wrap-anywhere">{projectName}</h2>
+        <h2 data-offer-site="name" className="mb-4 bg-brand-blue p-1 text-center font-bold text-white wrap-anywhere">{projectName}</h2>
         <div className="mb-8 grid gap-4 sm:grid-cols-2 sm:gap-8 print:mb-4 print:gap-7">
           <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
@@ -430,7 +430,7 @@ export function EstimateDocument({
             </h3>
             <p>Montant et conditions en fin de chiffrage.</p>
             {showTerms && <p>Conditions générales de vente en annexe.</p>}
-            <p className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">{projectSiteAddress?.trim() || "Adresse du chantier non renseignée"}</p>
+            <p data-offer-site="address" className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">{projectSiteAddress?.trim() || "Adresse du chantier non renseignée"}</p>
           </section>
         </div>
 
