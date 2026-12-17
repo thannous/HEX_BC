@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(7);
+select plan(11);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('b7650000-0000-4000-8000-000000000001', 'ecart-a@example.test', '{}'),
@@ -31,6 +31,22 @@ select throws_ok($$insert into public.supplier_consultation_workspaces (tenant_i
  where id='b7650000-0000-4000-8000-000000000101'$$,'42501',null,'usurpation interdite');
 select set_config('request.jwt.claim.sub','b7650000-0000-4000-8000-000000000002',true);
 select is_empty($$select * from public.supplier_consultation_workspaces$$,'autre compte');
+reset role;
+-- Fixture only: acceptance normally runs through the locked sending workflow.
+set local session_replication_role = replica;
+update public.estimate_versions set status='accepted' where id='b7650000-0000-4000-8000-000000000101';
+set local session_replication_role = origin;
+update public.tenant_memberships set is_default=false where user_id='b7650000-0000-4000-8000-000000000002';
+insert into public.tenant_memberships(tenant_id,user_id,role,is_default) values
+  (current_setting('test.tenant_id')::uuid,'b7650000-0000-4000-8000-000000000002','admin',true);
+set local role authenticated;
+select is((select count(*) from public.estimate_versions where id='b7650000-0000-4000-8000-000000000101'),
+  1::bigint,'le second administrateur peut lire la version acceptée');
+select is_empty($$select * from public.supplier_consultation_workspaces$$,'historique privé après acceptation');
+select set_config('request.jwt.claim.sub','b7650000-0000-4000-8000-000000000001',true);
+select is((select workspace->>'names' from public.supplier_consultation_workspaces),'A','historique accessible à son auteur');
+update public.supplier_consultation_workspaces set workspace='{"names":"C"}';
+select is((select workspace->>'names' from public.supplier_consultation_workspaces),'A','aucune écriture après acceptation');
 reset role;
 update public.tenant_memberships set role='viewer' where user_id='b7650000-0000-4000-8000-000000000001' and is_default;
 set local role authenticated;

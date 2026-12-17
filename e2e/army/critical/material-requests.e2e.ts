@@ -561,7 +561,7 @@ armyTest(
     // The affaire leads to its purchasing from its navigation rail.
     await browser.goto(`/dashboard/affaires/${ids.projectId}`, { waitUntil: "domcontentloaded" });
     const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
-    await navigation.getByRole("link", "Achats", { exact: true }).tap({ timeout: 60_000 });
+    await navigation.getByRole("link", "Consultations", { exact: true }).tap({ timeout: 60_000 });
     await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${ids.projectId}/demandes-materiel$`), { timeout: 60_000 });
     await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible({ timeout: 60_000 });
 

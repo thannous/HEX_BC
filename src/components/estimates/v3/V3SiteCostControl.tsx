@@ -64,7 +64,7 @@ const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
  * hangs under its line and a six-field form left its save button outside the window. Events are stopped at the
  * wrapper because a portal bubbles through the row that renders it, which would read them as grid gestures.
  */
-type Proposal = { cents: number; supplier: string; date: string; reference: string };
+type Proposal = { document?: string; cents: number; supplier: string; date: string; reference: string };
 export function V3SiteCostDialog({ item, open, isReadOnly, onClose, onPatchItem, proposal }: {
   proposal?: Proposal;
   item: EstimateItem;
@@ -92,7 +92,7 @@ function SiteCostForm({ item, onClose, onPatchItem, proposal }: { proposal?: Pro
   const [supplier, setSupplier] = useState(proposal?.supplier ?? saved?.supplier ?? "");
   const [reference, setReference] = useState(proposal?.reference ?? saved?.offer_reference ?? "");
   const [date, setDate] = useState(proposal?.date ?? saved?.offer_date ?? localDay());
-  const [document, setDocument] = useState(saved?.document ?? "");
+  const [document, setDocument] = useState(proposal?.document ?? saved?.document ?? "");
   const [transport, setTransport] = useState<"" | "included" | "excluded">(saved ? (savedTransport ?? "") : "");
   const [error, setError] = useState<string | null>(null);
   const lineLabel = item.title || "sans titre";

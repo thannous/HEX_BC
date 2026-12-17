@@ -2564,7 +2564,7 @@ export function EstimateEditorTable({
 
       {(consultationOpen || reviewLines) && !isReadOnly && isV3Grid && !isViewerMode && !projectIsArchived &&
         <SupplyConsultationDialog key={versionId} reviewLines={reviewLines} items={items} versionId={versionId} numbers={itemNumberById}
-          onPatchItem={patchItemWithSuggestionTracking} onFocus={onFocusLine} onClose={() => { setConsultationOpen(false); closeReviewConsultation?.(); }} />}
+          onApplyCosts={applyCellPatchesWithSuggestionTracking} onPatchItem={patchItemWithSuggestionTracking} onFocus={onFocusLine} onClose={() => { setConsultationOpen(false); closeReviewConsultation?.(); }} />}
 
       {priceGapsOpen && <EstimatePriceGapsDialog items={items} versionId={versionId} currency={currency}
         v3={isV3Grid} readOnly={projectIsArchived || isReadOnly || isViewerMode} numbers={itemNumberById}

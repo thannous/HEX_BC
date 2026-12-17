@@ -14,6 +14,8 @@ import { consultationNeeds, sourceIdentity, type Item } from "@/lib/estimates/co
 import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { SupplyNeeds } from "./SupplyNeeds";
+import { BatchList, batchTitle, sameGroup } from "./BatchList";
+import { ConsultationCosts, type ApplyCosts } from "./ConsultationCosts";
 import { SupplierDrafts, type ProposedCost } from "./SupplierDrafts";
 import { loadConsultation, synchronizer, type SyncState } from "./sync";
 
@@ -21,40 +23,50 @@ type Snapshot = Awaited<ReturnType<typeof readSupplyConsultation>>;
 type Props = {
   reviewLines?: string[];
   versionId: string; items: readonly Item[]; numbers: Readonly<Record<string, string>>;
-  onPatchItem: ComponentProps<typeof V3SiteCostDialog>["onPatchItem"];
+  onPatchItem?: ComponentProps<typeof V3SiteCostDialog>["onPatchItem"];
+  onApplyCosts?: ApplyCosts;
+  inline?: boolean;
+  accountScope?: string;
+  closeGuard?: { current: () => Promise<boolean> };
   onClose: () => void; onFocus?: (id: string) => void;
 };
 const failure = "Impossible de relire le brouillon et les métrés. Vérifiez vos droits et réessayez.";
 type Remote = Awaited<ReturnType<typeof loadConsultation>>;
 
 export default function SupplyConsultationDialog(props: Props) {
-  const { versionId, onClose } = props;
+  const { versionId, onClose, accountScope } = props;
   const [snapshot, setSnapshot] = useState<{ data: Snapshot; remote: Remote }>();
-  const beforeClose = useRef<() => Promise<boolean>>(async () => true);
+  const ownGuard = useRef<() => Promise<boolean>>(async () => true);
+  const beforeClose = props.closeGuard ?? ownGuard;
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
-    readSupplyConsultation(versionId).then(async data => ({ data, remote: await loadConsultation(versionId, data.scope) }))
+    readSupplyConsultation(versionId).then(async data => {
+      if (accountScope && data.scope !== accountScope + "/" + versionId) throw new Error(failure);
+      return { data, remote: await loadConsultation(versionId, data.scope) };
+    })
       .then(result => { if (current) setSnapshot(result); },
       () => { if (current) setError(failure); });
     return () => { current = false; };
-  }, [versionId, attempt]);
+  }, [versionId, attempt, accountScope]);
+  const content = snapshot ? <Workshop key={snapshot.data.scope + attempt} {...props} initial={snapshot.data} remote={snapshot.remote}
+    beforeClose={beforeClose} reload={() => { setSnapshot(undefined); setAttempt(n => n + 1); }} /> : error ?
+    <p role="alert">{error} <Button type="button" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Réessayer</Button></p>
+    : <p role="status">Lecture des besoins et des tarifs…</p>;
+  if (props.inline) return content;
   return <Dialog open onOpenChange={open => { if (!open) void beforeClose.current().then(ok => { if (ok) onClose(); }); }}>
     <DialogContent size="xl" className="sm:max-w-5xl">
       <DialogHeader>
         <DialogTitle>Prix d’achat et consultations</DialogTitle>
         <DialogDescription>Quantités du brouillon enregistré et du métré retenu. La préparation ne modifie ni le devis ni le catalogue. Aucun envoi ni commande.</DialogDescription>
       </DialogHeader>
-      {snapshot ? <Workshop key={snapshot.data.scope + attempt} {...props} initial={snapshot.data} remote={snapshot.remote}
-        beforeClose={beforeClose} reload={() => { setSnapshot(undefined); setAttempt(n => n + 1); }} /> : error ?
-        <p role="alert">{error} <Button type="button" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Réessayer</Button></p>
-        : <p role="status">Lecture des besoins et des tarifs…</p>}
+      {content}
     </DialogContent>
   </Dialog>;
 }
 
-function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, versionId, onPatchItem, remote, beforeClose, reload }: Props & {
+function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, versionId, onPatchItem, remote, beforeClose, reload, inline, onApplyCosts }: Props & {
   initial: Snapshot; remote: Remote; beforeClose: { current: () => Promise<boolean> }; reload: () => void;
 }) {
   const mounted = useRef(false);
@@ -80,6 +92,7 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
     document.addEventListener("visibilitychange", flush);
     flush();
     return () => {
+      beforeClose.current = async () => true;
       window.removeEventListener("online", flush);
       window.removeEventListener("beforeunload", warn);
       document.removeEventListener("visibilitychange", flush);
@@ -92,15 +105,25 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [proposal, setProposal] = useState<ProposedCost>();
-  const [tab, setTab] = useState<"needs" | "prepare" | "drafts" | "offers">("needs");
-  const [index, setIndex] = useState(work.batches.length - 1);
+  const [linked] = useState(() => {
+    if (inline || reviewLines) return -1;
+    const query = new URLSearchParams(window.location.search).get("reprise");
+    return work.batches.findIndex(b => b.created === query);
+  });
+  const preparing = work.preparation && work.preparation.index < work.batches.length ? work.preparation : undefined;
+  const [tab, setTab] = useState<"needs" | "prepare" | "drafts" | "offers" | "costs">(
+    linked >= 0 ? (new URLSearchParams(window.location.search).has("ecarts") ? "offers" : "costs") : inline && work.batches.length && !preparing ? "drafts" : "needs");
+  const [index, setIndex] = useState(linked < 0 ? preparing?.index ?? work.batches.length - 1 : linked);
+  const title = preparing?.index === index ? preparing.title : work.batches[index]?.title ?? "";
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [tab, index, notice]);
-  const latest = work.batches.at(-1);
+  const batch = work.batches[index];
+  const latest = batch && work.batches.findLast(b => sameGroup(batch, b));
   const names = work.names ?? latest?.recipients.map(r => r.supplier).join(" ; ") ?? "";
   const deadline = work.deadline ?? latest?.recipients[0].deadline ?? "";
   function change(patch: Partial<Workspace>) {
-    const next = { ...work, ...patch };
+    const next = { ...work, ...((tab === "needs" || tab === "prepare") && !patch.batches
+      ? { preparation: { index, title } } : {}), ...patch };
     setWork(next);
     setStorageFailed(!sync.change(next, keep));
   }
@@ -133,8 +156,10 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
     } catch { setNotice(failure); return false; }
     finally { setPending(false); }
   }
-  const needs = useMemo(() => [...consultationNeeds(data.groups, work.whole, data), ...work.manual.map(manualNeed)],
-    [data, work.whole, work.manual]);
+  const browsing = tab === "drafts" || tab === "offers" || tab === "costs";
+  const whole = browsing ? batch?.whole ?? work.whole : work.whole;
+  const needs = useMemo(() => [...consultationNeeds(data.groups, whole, data), ...work.manual.map(manualNeed)],
+    [data, whole, work.manual]);
   const selected = needs.filter(n => decision(n, work.choices).selected);
   const suppliers = [...new Set(selected.flatMap(n => n.lines.flatMap(l => l.cost.supplier ?? [])))];
   const lines = needs.flatMap(need => {
@@ -145,9 +170,38 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
   const recipients = names.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
   const validRecipients = recipients.length > 0 && recipients.every(s => s.length <= 120) &&
     new Set(recipients.map(s => s.toLocaleLowerCase("fr"))).size === recipients.length;
-  const batch = work.batches[index];
   const changes = latest ? changesSince(latest, needs) : [];
-  const editable = index === work.batches.length - 1 && !changes.length && batch?.currency === data.currency;
+  const editable = !!batch && latest === batch && !changes.length && batch.currency === data.currency;
+  function selectBatch(n: number, next: typeof tab) {
+    setIndex(n);
+    setTab(next);
+    setNotice("");
+  }
+  function startNew() {
+    if (preparing && !window.confirm("Remplacer la préparation en cours ? Les consultations déjà créées restent disponibles.")) return;
+    change({ preparation: { index: -1, title: "" }, whole, names: "", deadline: "", early: false, choices: Object.fromEntries(needs.map(need =>
+      [need.key, { ...decision(need, work.choices), selected: false }])) });
+    selectBatch(-1, "needs");
+  }
+  function revise(next: "needs" | "prepare" = "needs") {
+    if (!browsing || !latest) { setTab(next); return; }
+    if (pending || status === "legacy" || status === "conflict") return;
+    const currentIndex = work.batches.indexOf(latest);
+    if (preparing?.index === currentIndex) { selectBatch(currentIndex, next); return; }
+    if (preparing && !window.confirm("Remplacer la préparation en cours par cette révision ?")) return;
+    const revisionWhole = latest.whole ?? whole;
+    const revisionNeeds = revisionWhole === whole ? needs :
+      [...consultationNeeds(data.groups, revisionWhole, data), ...work.manual.map(manualNeed)];
+    const original = new Map(latest.lines.map(l => [l.key, l]));
+    change({ preparation: { index: currentIndex, title: latest.title ?? "" }, whole: latest.whole ?? whole,
+      names: latest.recipients.map(r => r.supplier).join(" ; "), deadline: latest.recipients[0].deadline, early: false,
+      choices: Object.fromEntries(revisionNeeds.map(n => {
+        const old = original.get(n.key), current = decision(n, {});
+        return [n.key, { ...current, selected: !!old,
+          amount: old?.basis === current.basis ? String(old.quantity).replace(".", ",") : current.amount }];
+      })) });
+    selectBatch(currentIndex, next);
+  }
   const priced = new Map(items.filter(i => i.version_id === versionId && i.item_type === "line" && i.pricing_status === "priced")
     .map(i => [i.id, i]));
   const targets = new Set(needs.flatMap(n => {
@@ -163,21 +217,43 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
       deadline < today || !await ready()) return;
     const next = createBatch(validated,
       recipients, deadline, data.currency, needs, latest, work.batches);
-    change({ batches: [...work.batches, next] });
+    next.title = title.trim() || undefined;
+    next.whole = work.whole;
+    next.group = latest ? latest.group : crypto.randomUUID();
+    change({ batches: [...work.batches, next], preparation: undefined });
     setIndex(work.batches.length);
     setTab("drafts");
   }
 
-  return <DialogBody ref={body} className="overflow-y-auto overscroll-contain">
+  const board = inline && work.batches.length > 0 && browsing;
+  return <DialogBody ref={body} className={inline ? "min-w-0" : "overflow-y-auto overscroll-contain"}>
+    <div className="flex flex-wrap items-center gap-2">
+      {work.batches.length > 0 && <Button type="button" disabled={pending || status === "legacy" || status === "conflict"}
+        variant="outline" onClick={startNew}>Nouvelle consultation</Button>}
+      {browsing && latest && <Button type="button" disabled={pending || status === "legacy" || status === "conflict"}
+        variant="outline" onClick={() => revise()}>Réviser la demande</Button>}
+      {browsing && preparing && <Button type="button" variant="outline" disabled={pending}
+        onClick={() => selectBatch(preparing.index, "needs")}>Reprendre la préparation</Button>}
+      {!browsing && !latest && !!work.batches.length && <Button type="button" variant="ghost"
+        onClick={() => selectBatch(work.batches.length - 1, "drafts")}>Mes consultations</Button>}
+      <Button className="ml-auto" type="button" variant="ghost" disabled={pending}
+        onClick={async () => { if (await ready()) setNotice("Sources à jour."); }}>Relire les sources</Button>
+    </div>
+    <div className={board ? "grid overflow-hidden rounded-card border border-border bg-surface lg:grid-cols-[17rem_minmax(0,1fr)]" : ""}>
+    {board && <fieldset disabled={pending} className="min-w-0">
+      <BatchList batches={work.batches} index={index} select={n => selectBatch(n, "drafts")} />
+    </fieldset>}
+    <div className={"min-w-0 space-y-4" + (board ? " p-4" : "")}>
+    {browsing && batch && <h2 className="text-xl font-semibold">{batchTitle(batch)}</h2>}
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant={tab === "needs" ? "primary" : "outline"} onClick={() => setTab("needs")}>Besoins ({needs.length})</Button>
-      <Button type="button" variant={tab === "prepare" ? "primary" : "outline"} onClick={() => setTab("prepare")}>Préparation ({selected.length})</Button>
+      <Button type="button" variant={tab === "needs" ? "primary" : "outline"} onClick={() => revise("needs")}>Besoins ({needs.length})</Button>
+      <Button type="button" variant={tab === "prepare" ? "primary" : "outline"} onClick={() => revise("prepare")}>Préparation ({selected.length})</Button>
       <Button type="button" variant={tab === "drafts" ? "primary" : "outline"} disabled={!latest}
         onClick={() => setTab("drafts")}>Brouillons</Button>
       <Button type="button" variant={tab === "offers" ? "primary" : "outline"} disabled={!latest}
         onClick={() => setTab("offers")}>Réponses et comparaison</Button>
-      <Button className="ml-auto" type="button" variant="ghost" disabled={pending}
-        onClick={async () => { if (await ready()) setNotice("Sources à jour."); }}>Relire les sources</Button>
+      <Button type="button" variant={tab === "costs" ? "primary" : "outline"} disabled={!latest}
+        onClick={() => setTab("costs")}>Kits et prix</Button>
     </div>
     <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
       {status === "empty" && "Les modifications seront enregistrées dans votre compte pour cette affaire."}
@@ -226,6 +302,9 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
           variant="outline" disabled={recipients.includes(s)} onClick={() => change({ names: [...recipients, s].join(" ; ") })}>{s}</Button>)}</div>}
       </>}
       {(tab === "needs" || tab === "prepare") && <>
+        <label className="block text-xs">Nom de la consultation
+          <Input maxLength={120} value={title} placeholder="Famille ou besoin à consulter" onChange={e => change({ preparation: { index, title: e.target.value } })} />
+        </label>
         {selected.some(provisionalDpgf) && <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!work.early}
           onChange={e => change({ early: e.target.checked })} />Consulter avant métré sur DPGF provisoire (quantités du chiffrage à rapprocher)</label>}
         <div className="bottom-0 flex flex-wrap items-end gap-2 border-t border-border bg-surface py-2 md:sticky">
@@ -239,17 +318,22 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
           {lines.includes(null) && <p className="w-full text-xs text-danger">Complétez ou décochez les besoins incomplets, y compris dans les autres lots.</p>}
         </div>
       </>}
-      {(tab === "drafts" || tab === "offers") && batch && <>
-        <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => setIndex(Number(e.target.value))}>
-          {work.batches.map((b, n) => <option key={n} value={n}>Version {n + 1} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
+      {browsing && batch && <>
+        <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => selectBatch(Number(e.target.value), tab)}>
+          {work.batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
         </NativeSelect>
         {!editable && <p>Version en lecture seule</p>}
-        <SupplierDrafts offers={tab === "offers"} key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
+        {tab === "costs" ? <ConsultationCosts key={index} numbers={numbers} maxOperations={data.maxOperations} versionId={versionId} batch={batch} needs={needs}
+          today={today} editable={editable} inline={inline} items={items} ready={ready}
+          apply={onApplyCosts} onClose={onClose} /> :
+        <SupplierDrafts scope={data.scope} offers={tab === "offers"} key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
           update={next => change({ batches: work.batches.map((b, n) => n === index ? next : b) })}
-          canApply={id => data.currency === "EUR" && targets.has(id)} onOffer={setProposal} />
+          canApply={id => !!onPatchItem && data.currency === "EUR" && targets.has(id)} onOffer={setProposal} />}
+        {tab === "offers" && <Button type="button" onClick={() => setTab("costs")}>Vérifier les kits et les prix</Button>}
       </>}
     </fieldset>
-    {target && proposal && <V3SiteCostDialog item={target} open isReadOnly={!editable} proposal={proposal}
+    </div></div>
+    {target && proposal && onPatchItem && <V3SiteCostDialog item={target} open isReadOnly={!editable} proposal={proposal}
       onClose={() => setProposal(undefined)} onPatchItem={async (id, patch, options) => {
         if (id !== target.id || !await ready()) return;
         if (!editorItems.current.some(item => item.id === id && sourceIdentity(item) === sourceIdentity(target))) {
