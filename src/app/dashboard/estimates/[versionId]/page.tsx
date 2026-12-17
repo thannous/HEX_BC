@@ -17,6 +17,7 @@ import { Card } from "@/components/ui/card";
 import { EstimateDetailActionsMenu } from "@/components/estimates/EstimateDetailActionsMenu";
 import { EstimateApprovalActions } from "@/components/estimates/EstimateApprovalActions";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
+import { EstimateApprovalSection } from "@/components/estimates/EstimateApprovalSection";
 import { EstimateApprovalSummaryCard } from "@/components/estimates/EstimateApprovalSummaryCard";
 import { EstimateTimeline } from "@/components/estimates/EstimateTimeline";
 import { EstimateStatusActions } from "@/components/estimates/EstimateStatusActions";
@@ -369,26 +370,28 @@ async function renderEstimateV3Detail(input: {
           <EstimateDeliveryPanel version={version} initialBlockers={input.initialBlockers} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
-          {input.approvalSummary ? (
-            <EstimateApprovalSummaryCard summary={input.approvalSummary}>
-              <EstimateApprovalActions
-                versionId={versionId}
-                projectId={version.project_id}
-                summary={input.approvalSummary}
-                isEmpty={!items.some((item) => item.item_type === "line")}
-                submissionOverview={{
-                  coveragePercent: plansSummary?.coveragePercent ?? null,
-                  exceptionCount: plansSummary?.exceptionCount ?? null,
-                  openQuestionsCount: plansSummary?.openQuestionsCount ?? null,
-                  openAssumptionCount: registerSummary?.openAssumptionCount ?? null,
-                  openMissingPieceCount: registerSummary?.openMissingPieceCount ?? null,
-                  clarifyWithClientCount: registerSummary?.clarifyWithClientCount ?? null,
-                  // Marque v3 : calculée et figée côté serveur (D5), jamais un multiplicateur de marge historique.
-                  marginPercent: null,
-                }}
-              />
-            </EstimateApprovalSummaryCard>
-          ) : null}
+          <EstimateApprovalSection>
+            {input.approvalSummary ? (
+              <EstimateApprovalSummaryCard summary={input.approvalSummary}>
+                <EstimateApprovalActions
+                  versionId={versionId}
+                  projectId={version.project_id}
+                  summary={input.approvalSummary}
+                  isEmpty={!items.some((item) => item.item_type === "line")}
+                  submissionOverview={{
+                    coveragePercent: plansSummary?.coveragePercent ?? null,
+                    exceptionCount: plansSummary?.exceptionCount ?? null,
+                    openQuestionsCount: plansSummary?.openQuestionsCount ?? null,
+                    openAssumptionCount: registerSummary?.openAssumptionCount ?? null,
+                    openMissingPieceCount: registerSummary?.openMissingPieceCount ?? null,
+                    clarifyWithClientCount: registerSummary?.clarifyWithClientCount ?? null,
+                    // Marque v3 : calculée et figée côté serveur (D5), jamais un multiplicateur de marge historique.
+                    marginPercent: null,
+                  }}
+                />
+              </EstimateApprovalSummaryCard>
+            ) : null}
+          </EstimateApprovalSection>
           {input.approvalJournal ? (
             <EstimateApprovalDecisionJournalCard versionId={versionId} initialJournal={input.approvalJournal} />
           ) : null}
@@ -753,28 +756,30 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
         </div>
         <div className={reading.sidebar}>
           <EstimateDeliveryPanel version={version} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
-          {approvalSummary ? (
-            <EstimateApprovalSummaryCard summary={approvalSummary}>
-              <EstimateApprovalActions
-                versionId={versionId}
-                projectId={version.project_id}
-                summary={approvalSummary}
-                isEmpty={lines.length === 0}
-                submissionOverview={{
-                  coveragePercent: plansSummary?.coveragePercent ?? null,
-                  exceptionCount: plansSummary?.exceptionCount ?? null,
-                  openQuestionsCount: plansSummary?.openQuestionsCount ?? null,
-                  openAssumptionCount: registerSummary?.openAssumptionCount ?? null,
-                  openMissingPieceCount: registerSummary?.openMissingPieceCount ?? null,
-                  clarifyWithClientCount: registerSummary?.clarifyWithClientCount ?? null,
-                  marginPercent:
-                    Number.isFinite(appliedMarginMultiplier) && appliedMarginMultiplier > 0
-                      ? (appliedMarginMultiplier - 1) * 100
-                      : 0,
-                }}
-              />
-            </EstimateApprovalSummaryCard>
-          ) : null}
+          <EstimateApprovalSection>
+            {approvalSummary ? (
+              <EstimateApprovalSummaryCard summary={approvalSummary}>
+                <EstimateApprovalActions
+                  versionId={versionId}
+                  projectId={version.project_id}
+                  summary={approvalSummary}
+                  isEmpty={lines.length === 0}
+                  submissionOverview={{
+                    coveragePercent: plansSummary?.coveragePercent ?? null,
+                    exceptionCount: plansSummary?.exceptionCount ?? null,
+                    openQuestionsCount: plansSummary?.openQuestionsCount ?? null,
+                    openAssumptionCount: registerSummary?.openAssumptionCount ?? null,
+                    openMissingPieceCount: registerSummary?.openMissingPieceCount ?? null,
+                    clarifyWithClientCount: registerSummary?.clarifyWithClientCount ?? null,
+                    marginPercent:
+                      Number.isFinite(appliedMarginMultiplier) && appliedMarginMultiplier > 0
+                        ? (appliedMarginMultiplier - 1) * 100
+                        : 0,
+                  }}
+                />
+              </EstimateApprovalSummaryCard>
+            ) : null}
+          </EstimateApprovalSection>
           {approvalJournal ? (
             <EstimateApprovalDecisionJournalCard
               versionId={versionId}

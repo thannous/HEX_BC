@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { EstimateSendBlockerActions, type SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
 import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
 import { UiText } from "@/components/i18n/ui-copy";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
@@ -15,7 +16,7 @@ import type { EstimateStatus } from "@/lib/estimates/status";
 
 const LINK_CLASS = "inline-flex text-xs font-medium text-primary underline underline-offset-2";
 
-type EstimateSendBlockersProps = {
+type EstimateSendBlockersProps = SendBlockerNavigation & {
   flags: readonly EstimateSendGatingFlag[];
   versionId: string;
   versionStatus: EstimateStatus;
@@ -68,6 +69,8 @@ export function EstimateSendBlockerList({
   versionStatus,
   projectId = null,
   onShowLine,
+  onOpenSettings,
+  onOpenVersionZero,
   showForceNote = false,
   collapsible = false,
   onBeforeGeneratePdf,
@@ -80,12 +83,12 @@ export function EstimateSendBlockerList({
   const list = (
     <>
       <ul className="space-y-2" aria-label="Points bloquant l’envoi">
-        {flags.map((flag) => {
+        {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const registerAction = formatSendBlockerRegisterAction(flag);
           const { target } = flag;
           return (
-            <li key={flag.key} className="rounded-control border border-border bg-surface px-4 py-2 text-foreground">
+            <li key={`${flag.key}-${index}`} className="rounded-control border border-border bg-surface px-4 py-2 text-foreground">
               <p className="text-sm font-semibold">
                 <UiText value={flag.label} />
               </p>
@@ -113,7 +116,12 @@ export function EstimateSendBlockerList({
                 </div>
               ) : target?.kind === "lines" ? (
                 <EstimateSendBlockerLines target={target} versionId={versionId} onShowLine={onShowLine} />
-              ) : null}
+              ) : (
+                <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+                  <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
+                    onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
+                </div>
+              )}
             </li>
           );
         })}
