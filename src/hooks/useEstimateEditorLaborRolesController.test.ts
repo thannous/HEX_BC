@@ -175,6 +175,15 @@ describe.each(HANDLERS)("$name refusals", ({ run }) => {
 });
 
 describe("createRole", () => {
+  it("creates zero-rate roles as inactive", async () => {
+    const harness = setup();
+    vi.mocked(createEstimateLaborRole).mockResolvedValue({ id: "extra", position: 5 } as never);
+    await act(() => harness.result.current.createRole({ name: "Aide", hourly_rate_cents: 0 }));
+    expect(createEstimateLaborRole).toHaveBeenCalledWith("version-1", {
+      name: "Aide", hourly_rate_cents: 0, is_active: false, position: 5,
+    });
+  });
+
   it("asks for the profile before the version", async () => {
     const harness = setup({ profile: null, version: null });
 

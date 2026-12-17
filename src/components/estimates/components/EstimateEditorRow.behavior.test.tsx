@@ -203,6 +203,16 @@ describe("EstimateEditorRow behavior", () => {
     vi.useRealTimers();
   });
 
+  it("keeps the section path on the designation and refreshes it after a rename", () => {
+    const item = createItem({ title: "Pose de matériel" });
+    const { rerender } = renderRow(item, { linePath: "Hall > Niveau 2" });
+    const input = screen.getByTestId("estimate-line-title-input");
+    expect(input).toHaveAttribute("title", "Pose de matériel\nHall > Niveau 2");
+    expect(input).toHaveAccessibleDescription("Hall > Niveau 2");
+    rerender(createRowNode(item, { linePath: "Hall > Étage" }));
+    expect(input).toHaveAccessibleDescription("Hall > Étage");
+  });
+
   it("keeps the title editor mounted and focused when the server id replaces the temp id", () => {
     const clientKey = "tmp:line-client";
     const optimisticItem = createItem({

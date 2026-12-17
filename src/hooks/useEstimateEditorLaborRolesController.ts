@@ -120,7 +120,7 @@ export function useEstimateEditorLaborRolesController({
         data = await createEstimateLaborRole(version.id, {
           name: payload.name,
           hourly_rate_cents: payload.hourly_rate_cents,
-          is_active: true,
+          is_active: payload.hourly_rate_cents > 0,
           position: nextPosition,
         });
       } catch (error) {

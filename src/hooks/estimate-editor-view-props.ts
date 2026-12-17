@@ -70,6 +70,7 @@ export type EstimateEditorToolbarProps = {
   projectId?: string | null;
   projectName: string;
   versionNumber: number;
+  preliminary?: boolean;
   status: EstimateStatus;
   autoSaveStatus: AutoSaveStatus;
   autoSaveStatusLabel: string;

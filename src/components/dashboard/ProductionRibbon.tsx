@@ -37,7 +37,7 @@ export function ProductionRibbonHeader({
   titleTestId,
 }: Readonly<{
   breadcrumbs: ProductionRibbonBreadcrumbItem[];
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
   /** State of the document (status, save state), read next to its title. */
   titleMeta?: ReactNode;

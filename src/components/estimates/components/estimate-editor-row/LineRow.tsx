@@ -96,6 +96,7 @@ type LineRowProps = {
   versionId: string;
   item: EstimateItem;
   v3Line: EstimateV3LineResult | null;
+  linePath?: string | null;
   titleValue: string;
   onTitleDraftChange: (value: string) => void;
   depth: number;
@@ -231,6 +232,7 @@ export function LineRow({
   versionId,
   item,
   v3Line,
+  linePath,
   titleValue,
   onTitleDraftChange,
   depth,
@@ -616,7 +618,8 @@ export function LineRow({
                 ref={titleEditorProps.ref}
                 tabIndex={titleEditorProps.tabIndex}
                 value={titleValue}
-                title={titleValue}
+                title={linePath ? [titleValue, linePath].join("\n") : titleValue}
+                aria-describedby={linePath ? catalogueListboxId + "-path" : undefined}
                 disabled={isReadOnly}
                 data-testid="estimate-line-title-input"
                 placeholder="Obligatoire"
@@ -647,6 +650,7 @@ export function LineRow({
                     : undefined
                 }
               />
+              {linePath && <span hidden id={catalogueListboxId + "-path"}>{linePath}</span>}
               {vertical && <Link href={verticalProofLinks(vertical).rubrique} className="text-xs underline">Liaisons verticales</Link>}
               {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
               {item.selected_supplier_price_id && !isSupplierColumnVisible ? supplierOfferContent : null}

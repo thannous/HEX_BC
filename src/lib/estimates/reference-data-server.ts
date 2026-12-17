@@ -115,7 +115,7 @@ export async function createLaborRole(
       user_id: project.user_id,
       name: input.name.trim(),
       hourly_rate_cents: input.hourly_rate_cents ?? 0,
-      is_active: input.is_active ?? true,
+      is_active: (input.hourly_rate_cents ?? 0) > 0 && (input.is_active ?? true),
       position,
     } as LaborRoleInsert)
     .select("*")
@@ -167,7 +167,8 @@ export async function updateLaborRole(
   if ("hourly_rate_cents" in input) {
     payload.hourly_rate_cents = input.hourly_rate_cents;
   }
-  if ("is_active" in input) payload.is_active = input.is_active;
+  if (input.hourly_rate_cents === 0) payload.is_active = false;
+  else if ("is_active" in input) payload.is_active = input.is_active;
   if ("position" in input) payload.position = input.position;
 
   const updateRoleQuery = supabase
@@ -177,7 +178,13 @@ export async function updateLaborRole(
     .eq("tenant_id", tenantId)
     .eq("user_id", project.user_id);
 
-  const { data, error } = await updateRoleQuery.select("*").single();
+  // Two drafts may share a role. Check its rate at write time when activating it.
+  const activating = payload.is_active === true && payload.hourly_rate_cents === undefined;
+  const guardedQuery = activating ? updateRoleQuery.gt("hourly_rate_cents", 0) : updateRoleQuery;
+  const { data, error } = await guardedQuery.select("*").maybeSingle();
+  if (activating && !error && !data) {
+    throw conflict("Activation impossible. Vérifiez le taux horaire en rechargeant le chiffrage.");
+  }
 
   if (error || !data) {
     if (error) {

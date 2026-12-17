@@ -1407,7 +1407,8 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await expect.poll(async () => (await readEstimate(browser, unpriced.versionId)).version.exclusions ?? "",
         { timeout: 60_000 }).toContain(notice);
       await app.open(`/dashboard/estimates/${unpriced.versionId}/edit`);
-      await expect(screen.getByText(notice, { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(screen.getByRole("heading", "Éditer le préchiffrage", { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(screen.getByText(notice, { exact: true })).toHaveCount(0);
       await app.open("/dashboard/affaires");
       await generatePdf(browser, record, "preliminary", unpriced.versionId);
       const preview = await pdfText(await storedPdfBytes(browser, unpriced.versionId));

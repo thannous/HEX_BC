@@ -143,8 +143,6 @@ type EstimateEditorTableChromeProps = {
   versionSaleSplit: { foTotal: number; moTotal: number };
   mobileListNode?: ReactNode;
   showFullTableOnMobile?: boolean;
-  /** The « Chemin actif » line, rendered by the table so that it follows the active cell on its own. */
-  activeLineBreadcrumbNode: ReactNode;
   actionError: string | null;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   isLaborSplitEnabled?: boolean;
@@ -203,7 +201,6 @@ export function EstimateEditorTableChrome({
   versionSaleSplit,
   mobileListNode,
   showFullTableOnMobile = false,
-  activeLineBreadcrumbNode,
   actionError,
   scrollContainerRef,
   isLaborSplitEnabled,
@@ -306,8 +303,6 @@ export function EstimateEditorTableChrome({
           {tableNoticeNode ? (
             <div className="mt-2">{tableNoticeNode}</div>
           ) : null}
-
-          {activeLineBreadcrumbNode}
 
           {actionError ? (
             <div

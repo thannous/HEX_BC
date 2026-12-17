@@ -100,7 +100,7 @@ import {
   useEstimateGridCellActions,
   useEstimateGridClipboardEvents,
 } from "@/components/estimates/hooks/useEstimateGridCellActions";
-import { GridActiveRow, resolveActiveLineBreadcrumb } from "@/components/estimates/grid/EstimateGridActiveRow";
+import { resolveActiveLineBreadcrumb } from "@/components/estimates/grid/EstimateGridActiveRow";
 import {
   extractTrackedSuggestionValuesFromPatch,
   useSuggestionCorrectionTracking,
@@ -1799,7 +1799,7 @@ export function EstimateEditorTable({
   });
 
   // La cellule active change sans re-rendre le tableau : l'ancre d'insertion
-  // suit le magasin de la grille, et ce qui s'affiche passe par GridActiveRow.
+  // suit le magasin de la grille.
   useEffect(() => {
     const syncInsertionAnchor = () => {
       const activeClientKey = spreadsheetNavigation.getActiveRowId();
@@ -1935,6 +1935,7 @@ export function EstimateEditorTable({
           versionId={versionId}
           estimateCurrency={currency}
           item={item}
+          linePath={resolveActiveLineBreadcrumb(item.id, itemById, itemById)}
           itemNumber={itemNumberById[item.id] ?? null}
           depth={depth}
           unitValue={readEstimateEditorUnit(item, unitDrafts)}
@@ -1986,6 +1987,7 @@ export function EstimateEditorTable({
       detectedOutlierFlagsByItemId,
       dismissedOutlierFlagsByItemId,
       highlightedItemIds,
+      itemById,
       itemNumberById,
       isLaborSplitEnabled,
       isViewerMode,
@@ -2360,22 +2362,6 @@ export function EstimateEditorTable({
                   ) : null
                 }
               />
-            }
-            activeLineBreadcrumbNode={
-              <GridActiveRow navigation={spreadsheetNavigation}>
-                {(activeClientKey) => {
-                  const breadcrumb = resolveActiveLineBreadcrumb(activeClientKey, itemByClientKey, itemById);
-                  return (
-                    <div
-                      className="mt-2 h-4 truncate text-xs leading-snug text-slate-500"
-                      aria-hidden={!breadcrumb}
-                      title={breadcrumb ? `Chemin actif: ${breadcrumb}` : undefined}
-                    >
-                      {breadcrumb ? `Chemin actif: ${breadcrumb}` : null}
-                    </div>
-                  );
-                }}
-              </GridActiveRow>
             }
             actionError={actionError ?? null}
             scrollContainerRef={scrollContainerRef}
