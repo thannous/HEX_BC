@@ -70,21 +70,24 @@ export function assemblyCostPreview(
     const cents = draftCost(() => computeAssemblyMetrics([line], rates).directCostCents);
     const fo = draftCost(() => computeAssemblyMetrics([{ ...line, h_mo: 0 }], rates).directCostCents);
     const mo = cents - fo;
-    const missingRate = !role && (hours > 0 || laborOnly || !!item.laborRoleId);
-    const missingPrice =
-      (!!item.productId && !item.linkedArticle?.has_reference_price) || isArticleToChooseLine(counted);
+    const hasTime = hours > 0 || ((item.laborHoursPerUnit ?? 0) > 0 && line.default_quantity > 0);
+    const missingRate = !role && (hasTime || laborOnly || !!item.laborRoleId);
+    const metadata = metadataRecord(item.sourceMetadata);
+    const missingPrice = !laborOnly && (item.productId ? !item.linkedArticle?.has_reference_price :
+      isArticleToChooseLine(counted) || (counted.unit_cost_ht_cents === 0 && !metadata.supply_reason));
+    const missingHours = !hasTime && (laborOnly || !metadata.labor_reason);
     const adjusted = hours * kMo;
     if (!laborOnly) {
       accumulate(purchases, family?.id ?? "", family?.name ?? "Non classé", fo, 0, missingPrice);
     }
-    if (hours > 0 || laborOnly || role) {
+    if (hasTime || laborOnly || role) {
       accumulate(trades, role?.id ?? "", role?.name ?? "Métier à préciser", mo, adjusted, missingRate);
     }
     total += cents;
     supplies += fo;
     adjustedHours += adjusted;
     const automatic = !laborOnly && metadataRecord(item.sourceMetadata).k_fo_manual !== true;
-    return { cents, fo, mo, role, family, hours, adjusted, missingPrice, missingRate, automatic };
+    return { cents, fo, mo, role, family, hours, adjusted, hasTime, missingPrice, missingHours, missingRate, automatic };
   });
   return { lines, total, supplies, labor: total - supplies, adjustedHours, purchases, trades };
 }

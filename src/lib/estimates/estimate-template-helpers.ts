@@ -97,6 +97,8 @@ export function toAssemblySummary(
     description: row.description,
     reference_code: row.reference_code,
     unit: row.unit,
+    review_state: row.review_state,
+    review_data: row.review_data,
     pricing_source: row.pricing_source,
     ds_cents: row.ds_cents,
     indicative_target_price_cents: row.indicative_target_price_cents,

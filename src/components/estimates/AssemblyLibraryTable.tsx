@@ -37,6 +37,8 @@ import { formatHourlyRate } from "./assembly-editor-draft";
 import { isArticleToChooseLine } from "@/lib/estimates/assembly-article-link";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
 import { formatEUR, quantityAmountCents } from "@/lib/money";
+import { ComponentKind, KitContents } from "./AssemblyKitContents";
+import { awaitingReview, reviewLabels } from "@/lib/estimates/assembly-review";
 import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 
 type AssemblyLibraryTableProps = {
@@ -46,6 +48,7 @@ type AssemblyLibraryTableProps = {
   supplyTypes?: EstimateAssemblySupplyType[];
   refreshedAssemblies?: Readonly<Record<string, EstimateAssemblyDetail>>;
   onEdit: (assembly: EstimateAssemblySummary) => void;
+  onReview?: (assembly: EstimateAssemblySummary) => void;
   onRename: (assembly: EstimateAssemblySummary) => void;
   onDuplicate: (assembly: EstimateAssemblySummary) => void;
   /** « Décliner sur d'autres dimensions »: the kits of the model's family in other sizes. */
@@ -238,7 +241,8 @@ function AssemblyContentPreview({
                 .map((member) => (
                   <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={member.id} role="row">
                     <td role="cell" className="font-semibold text-foreground">
-                      {member.child_assembly?.name ?? "Ouvrage indisponible"}
+                      <ComponentKind kit /> {member.child_assembly?.name ?? "Ouvrage indisponible"}
+                      <KitContents id={member.child_assembly_id} />
                     </td>
                     <td role="cell" data-label="Référence" className="font-mono">
                       {member.child_assembly?.reference_code ?? "-"}
@@ -303,7 +307,7 @@ function AssemblyContentPreview({
                   <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={item.id} role="row">
                     <td role="cell" className="font-medium text-foreground">
                       <AssemblyIllustration className="mr-2 inline-block h-8 w-10" title={item.title} type={item.cost_type} />
-                      <span>{formatLegacyGeneratedText(item.title)}</span>
+                      {item.cost_type === "material" && <ComponentKind />} <span>{formatLegacyGeneratedText(item.title)}</span>
                       {item.product_id ? (
                         <span className="block text-xs font-normal text-muted-foreground">
                           <span className="font-mono">{item.linked_article?.reference ?? "Article lié"}</span>
@@ -373,6 +377,7 @@ export function AssemblyLibraryTable({
   supplyTypes,
   refreshedAssemblies,
   onEdit,
+  onReview,
   onRename,
   onDuplicate,
   onDecline,
@@ -508,6 +513,20 @@ export function AssemblyLibraryTable({
                         </Button>
                         <div className="font-semibold text-foreground">
                           {assembly.name}
+                          {assembly.review && <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-normal">
+                            <Badge variant={assembly.review.state === "validated" ? "info" : assembly.review.state === "review" ? "warning" : "neutral"} size="sm" dot>
+                              {reviewLabels[assembly.review.state]}
+                            </Badge>
+                            {assembly.review.score !== null && <span>{assembly.review.score}/10</span>}
+                            {awaitingReview(assembly.review) && onReview &&
+                              <Button variant="link" size="xs" type="button" onClick={() => onReview(assembly)}
+                                aria-label={"Fiabilité de " + assembly.name}>
+                                Fiabilité · {[assembly.review.composition, assembly.review.prices, assembly.review.time].filter(Boolean).length}/3
+                              </Button>}
+                          </div>}
+                          {awaitingReview(assembly.review) && !!assembly.review?.issues.length &&
+                            <p className="mt-1 text-xs font-normal text-warning">{assembly.review.issues[0]}</p>}
+                          {assembly.review?.note && <p className="mt-1 line-clamp-2 text-xs font-normal">{assembly.review.note}</p>}
                         </div>
                       </div>
                     </td>
@@ -517,6 +536,7 @@ export function AssemblyLibraryTable({
                     <td role="cell" data-label="Unité">{assembly.unit?.trim() || "-"}</td>
                     <td role="cell" data-label="Coût direct" className="tabular-nums whitespace-nowrap">
                       {formatDirectCost(assembly)}
+                      {awaitingReview(assembly.review) && !!assembly.review?.issues.length && <p className="text-xs text-warning">À compléter</p>}
                     </td>
                     <td role="cell" className="text-foreground-secondary">
                       {assembly.description?.trim()

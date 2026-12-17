@@ -12,6 +12,7 @@ export async function GET(request: Request) {
 
     const query = listEstimateAssembliesQuerySchema.parse({
       search: searchParams.get("search"),
+      scope: searchParams.get("scope") ?? undefined,
       limit: parsePositiveIntParam(searchParams.get("limit"), badRequest) ?? 20,
       order: searchParams.get("order") ?? undefined,
     });

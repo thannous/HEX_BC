@@ -15,12 +15,24 @@ armyTest("TI718 ouvrage insertion from line menu preserves editable quantity and
   const engine = (await readEstimate(browser, target.versionId)).version.calc_engine_version;
   const anchor = await createLineViaApi(browser, target.versionId, "Ligne de référence", engine === 3 ? { k_fo_manual: true, unit_code: "u" } : {});
   const name = `${army.runPrefix} ouvrage`;
-  const created = await apiRequest<Envelope<{ assembly: { id: string } }>>(browser, "POST", "/api/estimates/assemblies", {
+  const created = await apiRequest<Envelope<{ assembly: { id: string; review_state: string } }>>(browser, "POST", "/api/estimates/assemblies", {
     name, unit: "ml", items: [{ title: "Composant modifiable", position: 1, unit: "u", default_quantity: 2,
       unit_cost_ht_cents: 1000, h_mo: 1, k_fo: 1, k_mo: 1, labor_role_id: role.id, source_metadata: { k_fo_manual: true } }],
   });
   expect(created.status).toBe(201);
-  await browser.reload();
+  expect(created.body.data.assembly.review_state).toBe("draft");
+  const before = await apiRequest<Envelope<{ assemblies: unknown[] }>>(browser, "GET",
+    "/api/estimates/assemblies?search=" + encodeURIComponent(name));
+  expect(before.body.data.assemblies).toHaveLength(0);
+  await app.open("/dashboard/estimates/assemblies");
+  await screen.getByRole("button", "Fiabilité de " + name, { exact: true }).click();
+  const review = screen.getByRole("dialog", "Fiabilité de l’ouvrage", { exact: true });
+  for (const label of ["Composition, quantités et inclusions", "Prix d’achat", "Temps de pose et métiers"]) {
+    await review.getByRole("checkbox", label, { exact: true }).click();
+  }
+  await review.getByRole("button", "Valider le kit", { exact: true }).click();
+  await expect(screen.getByText("Kit validé pour les devis.", { exact: true })).toBeVisible();
+  await app.open(`/dashboard/estimates/${target.versionId}/edit`);
   const anchorRow = browser.locator(`[data-estimate-item-id="${anchor.id}"]`);
   await anchorRow.getByTestId("estimate-line-more-trigger").click();
   await screen.getByRole("button", "Insérer un ouvrage après cette ligne", { exact: true }).click();

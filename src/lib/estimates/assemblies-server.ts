@@ -104,6 +104,12 @@ export async function listEstimateAssemblies(
     .select("*")
     .eq("tenant_id", tenantId);
 
+  if (!query.scope) {
+    assembliesQuery = assembliesQuery.in("review_state", ["legacy", "validated"]);
+  } else if (query.scope !== "library" && query.scope !== "options") {
+    assembliesQuery = assembliesQuery.eq("review_state", query.scope);
+  }
+
   const searchFilter = assemblyLibrarySearchFilter(toNonEmptyString(query.search) ?? "");
   if (searchFilter) {
     assembliesQuery = assembliesQuery.or(searchFilter);
@@ -119,11 +125,15 @@ export async function listEstimateAssemblies(
 
   const assemblies = (data ?? []) as EstimateAssemblyRow[];
   const [
+    reviewInfo,
     itemCountsByAssemblyId,
     memberCountByAssemblyId,
     { data: laborRoles, error: laborRolesError },
     { data: supplyTypes, error: supplyTypesError },
   ] = await Promise.all([
+    query.scope && query.scope !== "options" && assemblies.length
+      ? supabase.rpc("estimate_assembly_review_issues", { p_ids: assemblies.map(row => row.id) })
+      : { data: [], error: null },
     loadAssemblyItemCountsByAssemblyId({
       supabase,
       tenantId,
@@ -148,6 +158,8 @@ export async function listEstimateAssemblies(
       .order("name", { ascending: true }),
   ]);
 
+  if (reviewInfo.error) throw mapSupabaseError(reviewInfo.error, "Impossible de contrôler les ouvrages.");
+  const reviews = new Map((reviewInfo.data ?? []).map(row => [row.assembly_id, row]));
   if (laborRolesError) {
     throw mapSupabaseError(laborRolesError, "Impossible de charger les rôles de main-d’œuvre.");
   }
@@ -159,14 +171,16 @@ export async function listEstimateAssemblies(
     );
   }
   return {
-    assemblies: assemblies.map((assembly) =>
-      toAssemblySummary(
+    assemblies: assemblies.map((assembly) => ({
+      review_issues: reviews.get(assembly.id)?.issues,
+      review_parents: reviews.get(assembly.id)?.parents,
+      ...toAssemblySummary(
         assembly,
         itemCountsByAssemblyId.get(assembly.id)?.items ?? 0,
         memberCountByAssemblyId.get(assembly.id) ?? 0,
         itemCountsByAssemblyId.get(assembly.id)?.withoutReferencePrice ?? 0
-      )
-    ),
+      ),
+    })),
     labor_roles: (laborRoles ?? []) as LaborRoleRow[],
     supply_types: (supplyTypes ?? []) as SupplyTypeRow[],
   };
@@ -274,6 +288,7 @@ export async function createEstimateAssembly(
       reference_code: toNonEmptyString(input.reference_code),
       unit: toNonEmptyString(input.unit),
       pricing_source: "manual",
+      review_state: "draft",
       ds_cents: metrics.directCostCents,
       indicative_target_price_cents: 0,
       avg_time_hours: metrics.laborHours,
@@ -688,6 +703,9 @@ export async function insertAssemblyIntoVersion(input: {
     tenantId,
     assemblyId: input.assemblyId,
   });
+  if (assembly.review_state === "draft" || assembly.review_state === "review") {
+    throw conflict("Validez cet ouvrage et ses sous-kits dans la bibliothèque avant de les utiliser en devis.");
+  }
   const assemblyItems = await loadEstimateAssemblyItems({
     supabase,
     tenantId,
@@ -722,6 +740,9 @@ export async function insertAssemblyIntoVersion(input: {
   );
 
   if (error) {
+    if (errorMessageContains(error, "ASSEMBLY_NOT_VALIDATED")) {
+      throw conflict("Cet ouvrage ou un sous-kit doit être contrôlé à nouveau avant insertion.");
+    }
     if (errorMessageContains(error, "KIT_PRICE_CHOICE_INVALID")) {
       throw badRequest(KIT_PRICE_CHOICE_INVALID_MESSAGE, error, "KIT_PRICE_CHOICE_INVALID");
     }

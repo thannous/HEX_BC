@@ -400,7 +400,7 @@ export default function ProductsPage() {
       const assembly = await createEstimateAssembly(input);
       setKitEditor(null);
       setSelectedIds(new Set());
-      setSuccessMessage(`Ouvrage « ${assembly.name} » créé dans la bibliothèque d’ouvrages.`);
+      setSuccessMessage(`Ouvrage « ${assembly.name} » créé dans la bibliothèque d’ouvrages. Brouillon à valider avant utilisation en devis.`);
     } catch (error) {
       // The editor stays open with its lines; the page says why.
       setFormError(error instanceof Error ? error.message : "Impossible de créer l’ouvrage.");

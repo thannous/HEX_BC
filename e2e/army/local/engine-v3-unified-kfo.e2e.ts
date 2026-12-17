@@ -609,12 +609,16 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
   const tubeTitle = `${ui.army.runPrefix} tube de bibliotheque`;
   const fittingTitle = `${ui.army.runPrefix} raccord de bibliotheque`;
   // Direct cost 100 + 30 + 0.2 h at the 40 EUR/h of the draft owner's role = 138 EUR.
-  const created = await connectedApi<{ assembly: { id: string; ds_cents: number } }>(ui, "POST", "/api/estimates/assemblies", { name, unit: "ens", items: [
+  const created = await connectedApi<{ assembly: { id: string; updated_at: string; ds_cents: number } }>(ui, "POST", "/api/estimates/assemblies", { name, unit: "ens", items: [
     { title: tubeTitle, unit: "ml", default_quantity: 1, unit_cost_ht_cents: 10000, supply_type_id: family("tube"), h_mo: 0.2,
       labor_role_id: draft.tuyauteurId, position: 1, cost_type: "material" },
-    { title: fittingTitle, unit: "u", default_quantity: 1, unit_cost_ht_cents: 3000, supply_type_id: family("raccord"), position: 2, cost_type: "material" },
+    { title: fittingTitle, unit: "u", default_quantity: 1, unit_cost_ht_cents: 3000, supply_type_id: family("raccord"), position: 2, cost_type: "material", source_metadata: { labor_reason: "included" } },
   ] });
   expect(created.assembly.ds_cents).toBe(13800);
+  await connectedApi(ui, "POST", "/api/estimates/assemblies/review", {
+    validate: true, entries: [{ id: created.assembly.id, updated_at: created.assembly.updated_at,
+      checks: { composition: true, prices: true, time: true } }],
+  });
   await ui.app.open(`/dashboard/estimates/${draft.versionId}/edit`);
   await waitForDraftLease(ui);
   await ui.browser.locator(`[data-estimate-item-id="${anchor.id}"] [data-testid="estimate-line-title-input"]`).click();

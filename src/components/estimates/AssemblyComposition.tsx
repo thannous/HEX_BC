@@ -4,12 +4,14 @@ import { Button } from "@/components/ui/button";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 import { cn } from "@/lib/utils";
+import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatDraftCost, readLineQuantity, type AssemblyDraftItem } from "./assembly-editor-draft";
 import { formatHours, type AssemblyCostPreview, type CostGroup } from "./assembly-cost-preview";
 import style from "./assembly-composition.module.css";
 
 type StripProps = {
+  kits?: { key: string; title: string; quantity: string }[];
   items: AssemblyDraftItem[];
   index: number;
   disabled: boolean;
@@ -19,7 +21,7 @@ type StripProps = {
   addArticles: () => void;
 };
 
-export function AssemblyStrip({ items, index, disabled, canAdd, select, move, addArticles }: StripProps) {
+export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, select, move, addArticles }: StripProps) {
   const item = items[index];
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -36,13 +38,14 @@ export function AssemblyStrip({ items, index, disabled, canAdd, select, move, ad
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <h3 className="font-semibold">
           Composition <span className="ml-1 rounded bg-muted px-2 py-1 font-mono text-xs">{items.length}</span>
+          {kits.length > 0 && <span className="ml-2 text-xs text-info">· {kits.length} sous-kit{kits.length > 1 ? "s" : ""}</span>}
         </h3>
         <Button type="button" variant="outline" size="sm" onClick={addArticles} disabled={disabled || !canAdd}>
           <Plus aria-hidden="true" />
           Ajouter plusieurs articles
         </Button>
       </div>
-      {item ? (
+      {item || kits.length ? (
         <>
           <div className={style.stripRail} ref={strip}>
             {items.map((part, i) => (
@@ -69,10 +72,21 @@ export function AssemblyStrip({ items, index, disabled, canAdd, select, move, ad
                     · {QUANTITY_FORMAT.format(readLineQuantity(part))} {part.unit}
                   </span>
                 </span>
+                {part.costType === "material" && <ComponentKind />}
+              </Button>
+            ))}
+            {kits.map((kit, i) => (
+              <Button key={kit.key} type="button" variant="ghost"
+                className={cn(style.piece, style.kitPiece, "h-auto font-normal")}
+                onClick={() => document.getElementById("assembly-member-" + i)?.focus()}>
+                <span>{items.length + i + 1}</span>
+                <AssemblyIllustration type="material" title={kit.title} className={cn("size-auto", style.drawing)} />
+                <span className="block w-full truncate font-mono text-xs">{kit.quantity} × {kit.title}</span>
+                <ComponentKind kit />
               </Button>
             ))}
           </div>
-          <div className="flex items-center gap-2 border-t border-border px-4 py-1">
+          {item && <div className="flex items-center gap-2 border-t border-border px-4 py-1">
             <span className="min-w-0 grow truncate text-xs" aria-live="polite">
               <span className="mr-2 font-mono text-muted-foreground">Repère {index + 1}</span>
               <strong>{item.title || "Nouvelle ligne"}</strong>
@@ -98,7 +112,7 @@ export function AssemblyStrip({ items, index, disabled, canAdd, select, move, ad
             >
               <ArrowRight aria-hidden="true" />
             </Button>
-          </div>
+          </div>}
         </>
       ) : (
         <p className="m-auto p-4 text-muted-foreground">Ajoutez des articles ou un sous-ouvrage.</p>
@@ -168,6 +182,7 @@ export function AssemblyComposition({
   const [detail, setDetail] = useState(false);
   const id = useId();
   const missingTrades = costs.lines.filter((line) => line.missingRate).length;
+  const incompleteTime = costs.lines.some(line => line.missingHours);
   const incompleteFO = costs.lines.some((line) => line.missingPrice);
   const automatic = costs.lines.some((line) => line.automatic);
   return (
@@ -178,7 +193,7 @@ export function AssemblyComposition({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <dl>
               <dt className={style.eyebrow}>Coût direct estimé</dt>
-              <dd className={style.total}>{amount(total, incompleteFO || missingTrades > 0)}</dd>
+              <dd className={style.total}>{amount(total, incompleteFO || incompleteTime || missingTrades > 0)}</dd>
             </dl>
             <Button
               type="button"
@@ -202,7 +217,7 @@ export function AssemblyComposition({
             </div>
             <div className="text-warning">
               <dt>Pose</dt>
-              <dd>{amount(costs.labor, missingTrades > 0)}</dd>
+              <dd>{amount(costs.labor, incompleteTime || missingTrades > 0)}</dd>
             </div>
             <div>
               <dt>{members ? "Heures directes" : "Heures avec K MO"}</dt>
@@ -212,6 +227,7 @@ export function AssemblyComposition({
           <div className="mt-4 space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
             {!!members && <p>Sous-ouvrages inclus · {formatDraftCost(membersCost)}</p>}
             <p>Heures-personne de référence · {formatHours(hours)}</p>
+            {incompleteTime && <p>Pose à renseigner ou à indiquer comme incluse ou sans objet.</p>}
             {missingPrices > 0 && (
               <p className="font-medium text-warning">
                 {missingPrices} {missingPrices > 1 ? "lignes" : "ligne"} sans prix de référence

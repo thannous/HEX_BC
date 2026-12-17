@@ -141,6 +141,93 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent(expected);
   });
 
+  it("requires the trade rather than a zero explanation when the unit time rounds down", async () => {
+    const item = { ...ASSEMBLY.items[0], title: "Fil", cost_type: "material" as const,
+      unit_cost_ht_cents: 100, default_quantity: 0.01, labor_role_id: null, h_mo: 0,
+      source_metadata: { hours_per_unit: 0.0125 } };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={vi.fn()} />);
+    expect(screen.getByText("0,0125 h par unité · total arrondi")).toBeVisible();
+    expect(screen.getByText("Taux manquant")).toBeVisible();
+    expect(screen.queryByLabelText("Temps de la ligne 1")).not.toBeInTheDocument();
+  });
+
+  it("keeps a supplied valve out of purchases even when the catalogue has a price", async () => {
+    stubCatalogueSearch([VALVE_ARTICLE]);
+    const item = { ...ASSEMBLY.items[0], title: VALVE_ARTICLE.designation, cost_type: "material" as const,
+      unit_cost_ht_cents: 0, product_id: null, h_mo: 0.25, source_metadata: { supply_reason: "third" } };
+    const save = vi.fn();
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={save} />);
+    expect(screen.getByLabelText("Fourniture de la ligne 1")).toHaveValue("third");
+    expect(fetch).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(save.mock.calls[0][0].items[0]).toMatchObject({
+      productId: null, unitCostHtCents: 0, laborHours: 0.25, sourceMetadata: { supply_reason: "third" },
+    });
+  });
+
+  it.each(["third", "included", "zero"])("resolves an unmatched dimension variant when supply is %s", async (reason) => {
+    stubCatalogueSearch([]);
+    const user = userEvent.setup();
+    const save = vi.fn();
+    const item = { ...ASSEMBLY.items[0], title: "Vanne fictive Ø 28", cost_type: "material" as const,
+      unit_cost_ht_cents: 0, product_id: null, h_mo: 0.25,
+      source_metadata: { kind: "assembly_dimension_variant_line", dimension: "28", article_to_choose: true } };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={save} />);
+    await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
+    expect(screen.getByText(/Article à choisir/)).toBeVisible();
+    await user.selectOptions(screen.getByLabelText("Fourniture de la ligne 1"), reason);
+    expect(screen.queryByText(/Article à choisir/)).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("assembly-item-row")).queryByText("À vérifier")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    const metadata = save.mock.calls[0][0].items[0].sourceMetadata;
+    expect(metadata).toMatchObject({ dimension: "28", supply_reason: reason });
+    expect(metadata).not.toHaveProperty("article_to_choose");
+  });
+
+  it("preserves hours per unit across a switch to third-party supply and reopening", async () => {
+    const user = userEvent.setup();
+    const save = vi.fn();
+    const props = { isSubmitting: false, supplyTypes: SUPPLY_TYPES, laborRoles: LABOR_ROLES, onClose: vi.fn(), onSubmit: save };
+    const item = { ...ASSEMBLY.items[0], cost_type: "material" as const, title: "Vanne",
+      product_id: VALVE_ARTICLE.id, unit_cost_ht_cents: 2150, default_quantity: 1,
+      h_mo: 0.25, source_metadata: { hours_per_unit: 0.25 } };
+    const editor = render(<AssemblyEditorDialog {...props} initialValue={{ ...ASSEMBLY, items: [item] }} />);
+    await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
+    await user.click(screen.getByRole("button", { name: "Fourni par un tiers" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    const saved = save.mock.calls[0][0].items[0];
+    expect(saved).toMatchObject({ unitCostHtCents: 0, productId: null,
+      sourceMetadata: { hours_per_unit: 0.25, supply_reason: "third" } });
+    editor.unmount();
+    render(<AssemblyEditorDialog {...props} initialValue={{ ...ASSEMBLY, items: [{
+      ...item, product_id: null, unit_cost_ht_cents: 0, source_metadata: saved.sourceMetadata,
+    }] }} />);
+    await user.clear(screen.getByLabelText("Quantité par défaut"));
+    await user.type(screen.getByLabelText("Quantité par défaut"), "2");
+    expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.5);
+  });
+
+  it("changes the seal method without double counting or assuming a purchase price", async () => {
+    const user = userEvent.setup();
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={ASSEMBLY}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={vi.fn()} />);
+    const methods = screen.getByRole("combobox", { name: /Étanchéité filetée/ });
+    await user.selectOptions(methods, "pack");
+    expect(screen.getAllByLabelText("Désignation *")[1]).toHaveValue("Pâte et filasse");
+    await user.selectOptions(methods, "cord");
+    expect(screen.queryByDisplayValue("Pâte et filasse")).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText("Désignation *")[1]).toHaveValue("Fil d’étanchéité");
+    expect(screen.getByLabelText("Fourniture de la ligne 2")).toHaveValue("");
+    await user.selectOptions(methods, "included");
+    expect(screen.getByLabelText("Fourniture de la ligne 2")).toHaveValue("included");
+    expect(screen.getByLabelText("Temps de la ligne 2")).toHaveValue("included");
+    await user.selectOptions(methods, "");
+    expect(screen.getAllByTestId("assembly-item-row")).toHaveLength(1);
+  });
+
   it("adds the rounded cost of each child assembly to the total", () => {
     const members = ["A", "B"].map((name, index) => ({
       id: name, tenant_id: ASSEMBLY.items[0].tenant_id, parent_assembly_id: ASSEMBLY.id, child_assembly_id: name,

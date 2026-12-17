@@ -357,7 +357,7 @@ async function assemblyNames(ctx: Context, ids: readonly string[], jobId: string
   const names = new Map<string, string>();
   if (ids.length === 0) return names;
   const { data, error } = await readAllRowsInChunks([...new Set(ids)], (chunk) => ctx.supabase.from("estimate_assemblies")
-    .select("id, name", { count: "exact" }).eq("tenant_id", ctx.tenantId).in("id", chunk));
+    .select("id, name", { count: "exact" }).eq("tenant_id", ctx.tenantId).in("review_state", ["legacy", "validated"]).in("id", chunk));
   if (error) failed(error as { message?: string }, "Impossible de lire les ouvrages des règles.", jobId);
   for (const row of (data ?? []) as Array<{ id: string; name: string }>) names.set(row.id, row.name);
   return names;

@@ -8,6 +8,7 @@ import {
   pickRecordArray,
 } from "@/lib/estimates/client-json";
 import { jsonRequest } from "@/lib/estimates/client-http";
+import { parseAssemblyReview, type AssemblyReview, type AssemblyReviewState, type ReviewEntry } from "./assembly-review";
 import { requestJson } from "@/lib/estimates/client-requests";
 import { assemblyTargetPriceCents } from "@/lib/estimates/assembly-target-price";
 import { type EstimateItem, parseEstimateItems } from "@/lib/estimates/editor-read-client";
@@ -43,10 +44,12 @@ export type EstimateAssemblyMember =
       unit: string | null;
       ds_cents: number;
       avg_time_hours: number | null;
+      review_state?: AssemblyReviewState;
     } | null;
   };
 
 export type EstimateAssemblySummary = {
+  review?: AssemblyReview;
   id: string;
   name: string;
   description: string | null;
@@ -121,6 +124,7 @@ function parseEstimateAssemblySummaryEntity(
     id,
     name,
     description: toNonEmptyString(value.description),
+    review: parseAssemblyReview(value),
     createdBy:
       toNonEmptyString(value.created_by) ?? toNonEmptyString(value.createdBy) ?? null,
     createdAt,
@@ -197,13 +201,20 @@ function toAssemblyMemberRequestPayload(
   };
 }
 
+export async function saveAssemblyReviews(entries: ReviewEntry[], validate: boolean) {
+  await requestJson("/api/estimates/assemblies/review", jsonRequest("POST", { entries, validate }),
+    "Impossible d’enregistrer les contrôles.");
+}
+
 export async function fetchEstimateAssemblies(options?: {
+  scope?: "library" | AssemblyReviewState;
   search?: string;
   limit?: number;
   order?: "recent" | "oldest";
 }): Promise<EstimateAssemblySummary[]> {
+  const path = libraryListPath("/api/estimates/assemblies", options);
   const payload = await requestJson<unknown>(
-    libraryListPath("/api/estimates/assemblies", options),
+    options?.scope ? path + (path.includes("?") ? "&" : "?") + "scope=" + options.scope : path,
     {
       method: "GET",
     },
@@ -219,7 +230,7 @@ export async function fetchEstimateAssemblyOptions(): Promise<{
   assemblies: EstimateAssemblySummary[];
 }> {
   const payload = await requestJson<unknown>(
-    "/api/estimates/assemblies?limit=100",
+    "/api/estimates/assemblies?limit=100&scope=options",
     {
       method: "GET",
     },

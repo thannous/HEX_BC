@@ -420,3 +420,11 @@
   --brass-light: color-mix(in srgb, var(--brass) 45%, var(--brass-bright));
   --brass-bright: color-mix(in srgb, var(--highlight) 60%, var(--paper));
 }
+
+.piece.kitPiece, .kitRow {
+  background: color-mix(in srgb, var(--info-subtle) 72%, var(--surface));
+  border: 1px solid var(--info-border);
+}
+.kitRow {
+  border-inline-start: 3px solid var(--info);
+}

@@ -461,6 +461,7 @@ function createGenerateEstimateItemsBuilder(
 
 function createListBuilder<T>(rows: T[]) {
   const builder = {
+    in: vi.fn().mockReturnThis(),
     eq: vi.fn(),
     neq: vi.fn(),
     order: vi.fn(),

@@ -10,6 +10,9 @@ import {
   type AssemblyEditorInput,
 } from "@/components/estimates/AssemblyEditorDialog";
 import { AssemblyDimensionVariantsDialog } from "@/components/estimates/AssemblyDimensionVariantsDialog";
+import { AssemblyReviewDialog } from "@/components/estimates/AssemblyReviewDialog";
+import { NativeSelect } from "@/components/ui/native-select";
+import { awaitingReview, reviewLabels, type AssemblyReviewState } from "@/lib/estimates/assembly-review";
 import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
 import { LibraryNameDialog } from "@/components/estimates/LibraryNameDialog";
 import { useConfirm } from "@/components/feedback/confirm-provider";
@@ -56,6 +59,8 @@ function describeDimensionVariants(outcome: DimensionVariantsCreation) {
 
 export default function EstimateAssembliesPage() {
   const confirm = useConfirm();
+  const [scope, setScope] = useState<AssemblyReviewState | "library">("library");
+  const [reviewing, setReviewing] = useState<{ rows: EstimateAssemblySummary[]; series: boolean } | null>(null);
   const [search, setSearch] = useState("");
   const [busyAssemblyId, setBusyAssemblyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -73,32 +78,36 @@ export default function EstimateAssembliesPage() {
   const [decliningAssembly, setDecliningAssembly] = useState<{ id: string; name: string } | null>(null);
 
   const swrKey = useMemo(
-    () => ["estimate-assemblies", search.trim().toLowerCase()],
-    [search]
+    () => ["estimate-assemblies", scope, search.trim().toLowerCase()],
+    [search, scope]
   );
 
   const fetcher = useCallback(async () => {
     return fetchEstimateAssemblies({
+      scope,
       search: search.trim() || undefined,
       limit: 100,
       order: "recent",
     });
-  }, [search]);
+  }, [search, scope]);
 
   const {
     data: assemblies = [],
     error: loadError,
     isLoading,
     isValidating,
-    mutate,
+    mutate: refreshRows,
   } = useSWR<EstimateAssemblySummary[]>(swrKey, fetcher, {
     revalidateOnFocus: true,
   });
-  const { data: assemblyOptions } = useSWR(
+  const { data: assemblyOptions, mutate: refreshOptions } = useSWR(
     "estimate-assembly-options",
     fetchEstimateAssemblyOptions,
     { revalidateOnFocus: false }
   );
+  const mutate = useCallback(async () => {
+    await Promise.all([refreshRows(), refreshOptions()]);
+  }, [refreshRows, refreshOptions]);
   const laborRoles = assemblyOptions?.laborRoles ?? [];
   const supplyTypes = assemblyOptions?.supplyTypes ?? [];
   const availableAssemblies = assemblyOptions?.assemblies ?? assemblies;
@@ -126,10 +135,12 @@ export default function EstimateAssembliesPage() {
         let savedAssembly: EstimateAssemblyDetail;
         if (editingAssembly) {
           savedAssembly = await updateEstimateAssembly(editingAssembly.id, input);
-          setSuccessMessage("Ouvrage mis à jour.");
+          setSuccessMessage(awaitingReview(savedAssembly.review) ? "Ouvrage enregistré. Contrôles à reprendre avant utilisation en devis." : "Ouvrage mis à jour.");
         } else {
           savedAssembly = await createEstimateAssembly(input);
-          setSuccessMessage("Ouvrage créé.");
+          setScope("library");
+          setSearch("");
+          setSuccessMessage("Brouillon enregistré. Ouvrez Fiabilité pour le contrôler avant utilisation en devis.");
         }
         setRefreshedAssemblies((previous) => ({
           ...previous,
@@ -155,7 +166,9 @@ export default function EstimateAssembliesPage() {
     setBusyAssemblyId(assembly.id);
     try {
       const detail = await fetchEstimateAssembly(assembly.id);
-      setEditingAssembly(detail);
+      setEditingAssembly({ ...detail, review: detail.review ? {
+        ...detail.review, parents: assembly.review?.parents ?? [],
+      } : undefined });
       setIsModalOpen(true);
     } catch (error) {
       setActionError(
@@ -214,7 +227,9 @@ export default function EstimateAssembliesPage() {
       setDuplicatingAssembly(null);
       try {
         await duplicateEstimateAssembly(duplicatingAssembly.id, { name: duplicateName });
-        setSuccessMessage("Ouvrage dupliqué.");
+        setScope("library");
+        setSearch("");
+        setSuccessMessage("Copie enregistrée en brouillon.");
         await mutate();
       } catch (error) {
         setActionError(
@@ -237,7 +252,7 @@ export default function EstimateAssembliesPage() {
     async (outcome: DimensionVariantsCreation) => {
       setDecliningAssembly(null);
       const { created, notCreated } = describeDimensionVariants(outcome);
-      setSuccessMessage(created);
+      setSuccessMessage(created + " Les nouveaux ouvrages sont en brouillon.");
       setActionError(notCreated);
       await mutate();
     },
@@ -321,6 +336,15 @@ export default function EstimateAssembliesPage() {
               />
             </div>
           </div>
+          <div>
+            <FieldLabel htmlFor="assembly-scope" className="mb-2">Statut</FieldLabel>
+            <NativeSelect id="assembly-scope" value={scope} onChange={e => setScope(e.target.value as typeof scope)}>
+              <option value="library">Tous les statuts</option>
+              {Object.entries(reviewLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+            </NativeSelect>
+          </div>
+          <Button variant="outline" disabled={!assemblies.some(row => awaitingReview(row.review))}
+            onClick={() => setReviewing({ rows: assemblies, series: true })}>Valider par série</Button>
           <Button
             variant="outline"
             size="md"
@@ -332,6 +356,7 @@ export default function EstimateAssembliesPage() {
           </Button>
         </div>
 
+        {assemblies.length === 100 && <p className="p-2 text-xs">100 ouvrages affichés. Affinez la recherche pour retrouver les suivants.</p>}
         {isLoading ? (
           <LoadingState label="Chargement des ouvrages…" />
         ) : (
@@ -341,6 +366,7 @@ export default function EstimateAssembliesPage() {
             laborRoles={laborRoles}
             refreshedAssemblies={refreshedAssemblies}
             busyAssemblyId={busyAssemblyId}
+            onReview={row => setReviewing({ rows: [row], series: false })}
             onEdit={handleEdit}
             onRename={handleRename}
             onDuplicate={handleDuplicate}
@@ -350,6 +376,15 @@ export default function EstimateAssembliesPage() {
           />
         )}
       </Card>
+
+      {reviewing && <AssemblyReviewDialog {...reviewing} onClose={() => setReviewing(null)}
+        onSaved={(count, validated) => {
+          setReviewing(null);
+          setActionError(null);
+          setSuccessMessage(validated ? (count === 1 ? "Kit validé pour les devis." : count + " kits validés pour les devis.") :
+            "Contrôles enregistrés. Le kit reste hors devis.");
+          void mutate();
+        }} />}
 
       {isModalOpen ? (
         <AssemblyEditorDialog

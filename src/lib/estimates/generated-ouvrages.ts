@@ -999,6 +999,7 @@ async function loadLibraryFragments(input: {
       input.supabase
         .from("estimate_assemblies")
         .select("id, name, description, updated_at")
+        .in("review_state", ["legacy", "validated"])
         .eq("tenant_id", input.tenantId)
         .eq("created_by", input.ownerUserId)
         .order("updated_at", { ascending: false })

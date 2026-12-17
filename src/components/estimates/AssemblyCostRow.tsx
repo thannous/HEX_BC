@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { isArticleToChooseLine, laborHoursForQuantity } from "@/lib/estimates/assembly-article-link";
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
 import { AssemblyCatalogueInput } from "./AssemblyCatalogueSearch";
+import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatHours, type AssemblyCostPreview } from "./assembly-cost-preview";
 import {
@@ -63,7 +64,9 @@ export function AssemblyCostRow({
   const id = "assembly-item-" + index;
   const laborOnly = item.costType === "labor";
   const article = item.linkedArticle;
-  const manual = metadataRecord(item.sourceMetadata).k_fo_manual === true;
+  const metadata = metadataRecord(item.sourceMetadata);
+  const manual = metadata.k_fo_manual === true;
+  const reason = (key: string) => typeof metadata[key] === "string" ? metadata[key] : "";
   const family = cost.family;
   const role = cost.role;
   const counted = toCountedLine(item);
@@ -113,6 +116,7 @@ export function AssemblyCostRow({
               onSelect={(suggestion) => update(linkToCatalogueItem(item, suggestion, { laborRoles, supplyTypes }))}
             />
             <div className="flex flex-wrap items-center gap-x-2 pl-1 text-xs text-muted-foreground">
+              {item.costType === "material" && <ComponentKind />}
               {item.productId ? (
                 <>
                   <span className="font-mono wrap-anywhere">{article?.reference ?? "Article lié"}</span>
@@ -317,6 +321,8 @@ export function AssemblyCostRow({
               })
             }
           />
+          {cost.hasTime && !cost.hours && item.laborHoursPerUnit !== null &&
+            <span className="text-xs text-muted-foreground">{decimal.format(item.laborHoursPerUnit)} h par unité · total arrondi</span>}
           <div className={moClass}>
             <FieldLabel className="sr-only" htmlFor={id + "-k-mo"}>
               Coefficient MO
@@ -376,6 +382,31 @@ export function AssemblyCostRow({
           </Button>
         </div>
       </div>
+      {!laborOnly && item.title.trim() && (
+        <div className="flex flex-wrap items-center gap-2 px-4 pb-2 text-xs text-muted-foreground">
+          {(!item.productId && !counted.unit_cost_ht_cents) && (
+            <NativeSelect size="sm" className="w-auto max-w-full" aria-label={"Fourniture de la ligne " + number}
+              disabled={disabled} value={reason("supply_reason")}
+              onChange={e => update({ sourceMetadata: { ...metadata, supply_reason: e.target.value } })}>
+              <option value="">Prix à renseigner</option>
+              <option value="third">Fourniture par un tiers</option>
+              <option value="included">Fourniture déjà incluse</option>
+              <option value="zero">Fourniture gratuite confirmée</option>
+            </NativeSelect>
+          )}
+          {!cost.hasTime && (
+            <NativeSelect size="sm" className="w-auto max-w-full" aria-label={"Temps de la ligne " + number}
+              disabled={disabled} value={reason("labor_reason")}
+              onChange={e => update({ sourceMetadata: { ...metadata, labor_reason: e.target.value } })}>
+              <option value="">Temps à renseigner</option>
+              <option value="included">Pose incluse ailleurs</option>
+              <option value="zero">Aucune pose nécessaire</option>
+            </NativeSelect>
+          )}
+          {reason("supply_reason") === "third" &&
+            <span>Pose conservée. Les autres fournitures restent à notre charge.</span>}
+        </div>
+      )}
       {isArticleToChooseLine(counted) && (
         <p className={style.notice}>
           Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.
@@ -388,6 +419,14 @@ export function AssemblyCostRow({
         </p>
       )}
       <div hidden={!detail} id={id + "-detail"} className={style.detail}>
+        {!laborOnly && (item.productId || counted.unit_cost_ht_cents > 0) &&
+          <div>
+            <Button type="button" variant="outline" size="sm" disabled={disabled}
+              onClick={() => update({ productId: null, linkedArticle: null, unitCostEuros: "0", sourceMetadata: { ...metadata, supply_reason: "third" } })}>
+              Fourni par un tiers
+            </Button>
+            <p className="mt-1 text-xs text-muted-foreground">Délie l’article et retire son achat. La pose est conservée.</p>
+          </div>}
         <div>
           <FieldLabel htmlFor={id + "-cost-type"}>Type de coût</FieldLabel>
           <NativeSelect
