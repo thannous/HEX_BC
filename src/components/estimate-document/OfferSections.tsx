@@ -1,0 +1,49 @@
+import { commercialBlocks, offerSections } from "@/lib/estimates/commercial-document-text";
+import { ESTIMATE_ACCORD_INSTRUCTION, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_SERVICE_LIMITS_TITLE } from "@/lib/estimates/document-copy";
+import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
+
+const band = "bg-brand-blue py-1 text-center text-xs font-bold text-white print-color-adjust";
+
+export function OfferSummary({ limits, references, version, date, lots = [] }: {
+  limits: string; references: string[]; version: number; date: string; lots?: string[];
+}) {
+  const { summary, history } = offerSections(limits);
+  return <section className="mb-5 wrap-anywhere text-sm">
+    <h3 className={band}>Résumé de l’offre et historique des versions</h3>
+    <div className="mb-4 bg-surface-subtle p-3">
+      {(summary.length ? summary : lots).map((item,i) => <p key={i}>• {item}</p>)}
+      {history.map((item,i) => <p key={i}>{item}</p>)}
+      <strong>Version {version} du {date}</strong>
+    </div>
+    {references.length > 0 && <>
+      <h3 className={band}>{BASIS_TITLE}</h3>
+      <ul>{references.map((name,i) => <li key={i} className="odd:bg-surface-subtle px-2 py-0.5">{name}</li>)}</ul>
+    </>}
+  </section>;
+}
+
+export function OfferConditions({ limits, preliminary, newPage }: { limits: string; preliminary: boolean; newPage: boolean }) {
+  const blocks = commercialBlocks(offerSections(limits).body);
+  return <section className={`mb-4 wrap-anywhere text-sm ${newPage ? "print:break-before-page" : ""}`}>
+    <h2 className="mb-3 text-center text-xl font-bold uppercase">{preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE}</h2>
+    {blocks.length > 0 && <h3 className={band}>{ESTIMATE_SERVICE_LIMITS_TITLE}</h3>}
+    {blocks.map((block, i) => {
+      if (block.kind === "heading") return <h4 key={i} className="mt-2 bg-surface-subtle text-center font-bold text-brand-blue">{block.text}</h4>;
+      if (block.kind === "rate") return <div key={i}>
+        {blocks[i-1]?.kind !== "rate" && <div className="flex justify-between font-bold"><span>Intervention</span><span>Taux HT</span></div>}
+        <div className="flex justify-between gap-3 border-b border-border"><span>{block.text}</span><span>{block.amount}</span></div>
+      </div>;
+      return <p key={i}>{block.kind === "bullet" && "• "}{block.text}</p>;
+    })}
+  </section>;
+}
+
+export function OfferAgreement() {
+  return <section className="border border-border text-sm">
+    <h3 className="bg-orange-700 py-1 text-center font-bold text-white print-color-adjust">Bon pour accord du client</h3>
+    <p className="bg-orange-50 p-2 text-orange-950">{ESTIMATE_ACCORD_INSTRUCTION}</p>
+    <p className="border-b border-border p-2">Nom / Société</p>
+    <p className="border-b border-border p-2">Date</p>
+    <p className="min-h-24 p-2">Cachet et signature</p>
+  </section>;
+}

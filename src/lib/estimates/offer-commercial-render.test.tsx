@@ -197,6 +197,28 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
   }, 20_000);
 
+  it("pagine les sources avant les prix et garde les taux HT explicites avec les précisions", async () => {
+    const contract = captured();
+    const names = Array.from({ length: 95 }, (_, i) => `Plan-${i}.pdf · réf. aabbccddeeff`);
+    contract.exclusions = withBasis(names, [
+      "Résumé : Pose de grilles", "Historique : Offre initiale", "Généralités", "Accès libre",
+      "Travaux supplémentaires", "Pose | 48 € HT/h", "Option | 60 € TTC", "Délai d’exécution : Deux jours",
+    ].join("\n"));
+    const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    const table = pages.findIndex(page => page.includes("CAPTURED LINE A"));
+    expect(table).toBeGreaterThan(1);
+    for (const name of names) expect(pages.slice(0, table).join(" ")).toContain(name);
+    expect(pages[0]).toContain("Pose de grilles Offre initiale");
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
+    for (const content of [html, pages.at(-1)!]) {
+      expect(content).toContain("Intervention Taux HT Pose 48 € HT/h");
+      expect(content).toContain("Option | 60 € TTC");
+      expect(content).toContain("Délai d’exécution Deux jours");
+    }
+  }, 20_000);
+
   // Devis PDF 2026-12-09: a cover, the quote table from page 2 under a header line, the « Conditions, précisions et
   // accord » page on its own page, then the CGV; « Page x / n » on every page. Only the frozen copy is read.
   it("lays out cover, table, conditions and accord, then the CGV, with a header line and page numbers", async () => {
@@ -213,23 +235,23 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(pages).toHaveLength(4);
       pages.forEach((page, index) => expect(page).toContain(`Page ${index + 1} / 4`));
       const [cover, table, conditions, cgv] = pages as [string, string, string, string];
-      expect(cover).toContain("Proposition commerciale CAPTURED PROJECT A");
+      expect(cover).toContain("PROPOSITION COMMERCIALE CAPTURED PROJECT A");
       expect(cover).toContain("Référence devis CAPTURED_OFFER_A_V2");
       // 2026-10-13 + 45 days, in UTC; the version's VAT rate right below (review of 2283fff9f).
       expect(cover).toContain("Valable jusqu’au 27/11/2026 TVA 20 %");
       // Section titles, never page positions (review of 2283fff9f).
-      expect(cover).toContain("Conditions Voir « Conditions, précisions et accord »");
+      expect(cover).toContain("Conditions Voir « Conditions, précisions & accord »");
       expect(cover).toContain("Montant Voir « Récapitulatif financier »");
       expect(cover).not.toMatch(/dernière page|Voir page/u);
       expect(cover).not.toContain("CAPTURED LINE A");
-      const header = "Offre CAPTURED_OFFER_A_V2 – Version 2 – 13/10/2026 – CAPTURED PROJECT A";
+      const header = "Offre CAPTURED_OFFER_A_V2 - Version 2 - 13/10/2026 - CAPTURED PROJECT A";
       expect(cover).not.toContain(header);
       for (const page of [table, conditions, cgv]) expect(page).toContain(header);
       expect(table).toContain("Désignation");
       expect(table).toContain("CAPTURED LOT A");
       expect(table).toContain("CAPTURED LINE A");
       expect(table).not.toContain("Récapitulatif financier");
-      expect(conditions).toContain("Conditions, précisions et accord");
+      expect(conditions).toContain("CONDITIONS, PRÉCISIONS & ACCORD");
       expect(conditions).toContain("CAPTURED PARAGRAPH A • CAPTURED BULLET A • CAPTURED BULLET B");
       expect(conditions).not.toContain("- CAPTURED BULLET A");
       expect(conditions).toContain("Récapitulatif financier");
@@ -287,7 +309,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
     expect(pages).toHaveLength(3);
     expect(pages[0]).toContain("TVA Autoliquidation");
-    expect(pages[0]).toContain("Conditions Voir « Conditions, précisions et accord »");
+    expect(pages[0]).toContain("Conditions Voir « Conditions, précisions & accord »");
     expect(pages[2]).toContain("Autoliquidation");
     expect(pages[2]).not.toContain("Précisions et limites de prestation");
   }, 20_000);
@@ -392,7 +414,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       ] as ClientContract1["rows"];
       const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
       const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
-      const section = pages.findIndex((page) => page.includes("CAPTURED LATE SECTION"));
+      const section = pages.findIndex((page, index) => index > 0 && page.includes("CAPTURED LATE SECTION"));
       expect(pages[section], `${fillers} filler rows`).toContain("CAPTURED LATE CHILD");
       if (!pages[section]!.includes(`CAPTURED FILLER ${fillers} `)) pushed += 1;
     }
@@ -574,7 +596,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
     expect(pages[0]).toContain("CAPTUREDNAMETAIL");
     for (const page of pages.slice(1)) {
-      expect(page).toContain("Offre CAPTURED_OFFER_A_V2 – Version 2 – 13/10/2026 – CAPTURED PROJECT A Bâtiment B");
+      expect(page).toContain("Offre CAPTURED_OFFER_A_V2 - Version 2 - 13/10/2026 - CAPTURED PROJECT A Bâtiment B");
       expect(page).not.toContain("CAPTUREDNAMETAIL");
     }
   }, 20_000);

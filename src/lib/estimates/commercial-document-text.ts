@@ -34,7 +34,7 @@ export function offerValidUntil(dateDevis: string, validiteJours: number): strin
 }
 
 /**
- * Ligne d'en-tête des pages après la couverture : « Offre <référence> – Version <n> – <date> – <chantier> ». Les
+ * Ligne d'en-tête des pages après la couverture : « Offre <référence> - Version <n> - <date> - <chantier> ». Les
  * retours à la ligne du nom deviennent des espaces : l'en-tête tient sur une ligne.
  */
 export function offerRunningHeader(input: {
@@ -44,12 +44,12 @@ export function offerRunningHeader(input: {
   projectName: string;
 }): string {
   return [input.estimateReference ? `Offre ${input.estimateReference}` : "Offre", `Version ${input.versionNumber}`,
-    formatOfferDate(input.dateDevis), input.projectName.replace(/\s+/gu, " ").trim()].join(" – ");
+    formatOfferDate(input.dateDevis), input.projectName.replace(/\s+/gu, " ").trim()].join(" - ");
 }
 
 export type OfferLimitBlock = { kind: "heading" | "bullet" | "paragraph"; text: string };
 
-/** Les trois rubriques de la page « Conditions, précisions et accord », dans leur ordre d'impression. */
+/** Les trois rubriques de la page « Conditions, précisions & accord », dans leur ordre d'impression. */
 export const OFFER_LIMIT_RUBRICS = ["Conditions", "Compris", "Non compris"] as const;
 export type OfferLimitRubric = (typeof OFFER_LIMIT_RUBRICS)[number];
 
@@ -82,5 +82,39 @@ export function offerLimitBlocks(text: string): OfferLimitBlock[] {
       return item ? [{ kind: "bullet", text: item }] : [];
     }
     return [{ kind: "paragraph", text: line.trim() }];
+  });
+}
+
+/** Only explicitly labelled opening lines move to the cover. Never infer terms from prices or read live history. */
+export function offerSections(text: string) {
+  const lines = text.split(/\r\n?|\n/u);
+  const summary: string[] = [];
+  const history: string[] = [];
+  let start = 0;
+  for (const line of lines) {
+    const match = /^(Résumé|Historique)\s*:\s*(\S.*)$/iu.exec(line.trim());
+    if (!match) break;
+    (match[1].toLowerCase() === "résumé" ? summary : history).push(match[2]);
+    start++;
+  }
+  const remaining = lines.slice(start).join("\n").trim();
+  // Only a short, single final line can join the unbreakable totals card.
+  const delay = /(?:^|\n)délai d['’]exécution *: *([^\n]{1,160})$/iu.exec(remaining);
+  return { summary, history, delay: delay?.[1], body: delay ? remaining.slice(0, delay.index).trimEnd() : remaining };
+}
+
+export function commercialBlocks(text: string) {
+  let extras = false;
+  return offerLimitBlocks(text).map((block) => {
+    if (block.kind === "heading") extras = false;
+    if (block.kind !== "paragraph") return block;
+    const heading = /^(Généralités|Périmètre et limites|Limites générales|Limites particulières|Travaux supplémentaires)\s*:?$/iu.exec(block.text);
+    if (heading) {
+      extras = heading[1].toLowerCase() === "travaux supplémentaires";
+      return { kind: "heading" as const, text: heading[1] };
+    }
+    const rate = extras && /^([^|]+?)\s*\|\s*([^|]+)$/u.exec(block.text);
+    if (rate && /^\d[\d .\u00a0\u202f]*(?:,\d+)?\s*(?:€|EUR)?\s*HT(?:\s*\/\s*(?:h|heure|jour))?$/iu.test(rate[2])) return { kind: "rate" as const, text: rate[1], amount: rate[2] };
+    return block;
   });
 }

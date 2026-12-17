@@ -154,7 +154,7 @@ export function createDevelopmentEstimateTermsTemplate(
     // que d avoir deux gabarits a tenir synchronises.
     id: "estimate-cgv-b2b-draft-v3",
     tenantId,
-    title: "Projet de CGV - Travaux B2B",
+    title: "Conditions générales de vente - Travaux B2B",
     body: ESTIMATE_DRAFT_TERMS_BODY,
     version: 3,
     policy: "default",

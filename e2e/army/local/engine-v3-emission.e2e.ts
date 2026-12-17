@@ -107,7 +107,7 @@ const ONE_LINE_DOCUMENT = { line: true, tax: true, ttc: true };
  * sans casse : l'en-tête de page de l'impression le met en capitales (`uppercase`, repris par `innerText`).
  */
 const termsIn = (text: string) => ({
-  title: /Projet de CGV [-–] Travaux B2B/iu.test(text),
+  title: /Conditions générales de vente [-–] Travaux B2B/iu.test(text),
   review: /Maquette CGV [-–] version 3 [-–] à valider, non contractuelle\./u.test(text),
 });
 const SANDBOX_TERMS = { title: true, review: true };
