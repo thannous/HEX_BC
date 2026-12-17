@@ -1,6 +1,8 @@
+import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
+import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./estimate-document/PreliminaryNotice";
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
-import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
+
 import {
   BusinessDocumentBrandHeader,
   BusinessDocumentFooter,
@@ -23,7 +25,7 @@ import { footerFromStoredV3Document } from "@/lib/estimates/v3-document-presenta
 import type { CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 import {
-  ESTIMATE_SERVICE_LIMITS_TITLE,
+  ESTIMATE_FINANCIAL_SUMMARY_TITLE,
   ESTIMATE_VAT_REVERSE_CHARGE_NOTICE,
 } from "@/lib/estimates/document-copy";
 import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
@@ -106,26 +108,6 @@ function formatDate(dateStr: string): string {
   });
 }
 
-function EstimateConditionsBlock({
-  text,
-  showTitle = true,
-}: Readonly<{ text: string; showTitle?: boolean }>) {
-  return (
-    <section className="note-container print-avoid-break-inside mb-6 rounded-r-card p-5 print:mb-4 print:p-3">
-      {showTitle ? (
-        <h3 className="text-xs font-bold uppercase tracking-wide text-brand-blue">
-          {ESTIMATE_SERVICE_LIMITS_TITLE}
-        </h3>
-      ) : null}
-      <p
-        className={`${showTitle ? "mt-3" : ""} whitespace-pre-wrap text-sm leading-6 text-slate-600 print:text-xs print:leading-5`}
-      >
-        {text}
-      </p>
-    </section>
-  );
-}
-
 function EstimateContinuationHeader({
   title,
   versionNumber,
@@ -159,9 +141,10 @@ function EstimateContinuationHeader({
 
 function EstimateTermsPage({
   terms,
+  affaire,
   versionNumber,
   company,
-}: Readonly<{ terms: EstimateTermsSnapshot; versionNumber: number; company?: BusinessDocumentCompany }>) {
+}: Readonly<{ terms: EstimateTermsSnapshot; affaire: string; versionNumber: number; company?: BusinessDocumentCompany }>) {
   const clauses = parseEstimateTermsClauses(terms.body);
   const reviewLabel =
     terms.isDraft || !terms.legalReviewedAt
@@ -179,11 +162,12 @@ function EstimateTermsPage({
         title={terms.title}
         versionNumber={versionNumber}
         documentLabel={
-          terms.isDraft ? "Projet non contractuel" : "Document contractuel"
+          terms.isDraft || !terms.legalReviewedAt ? "Maquette non contractuelle" : "Document contractuel"
         }
         company={company}
       />
-      {terms.isDraft ? (
+      <p className="mb-3 text-center font-semibold wrap-anywhere">{affaire}</p>
+      {terms.isDraft || !terms.legalReviewedAt ? (
         <p
           className="mb-5 rounded-control border border-amber-300 bg-amber-50 px-4 py-3 text-[11px] font-semibold leading-4 text-amber-900 print:mb-3 print:px-3 print:py-2 print:text-[9px] print:leading-[1.35]"
           role="note"
@@ -195,7 +179,7 @@ function EstimateTermsPage({
         {clauses.map((clause, index) => (
           <section
             key={[index, clause.heading].join("-")}
-            className="print-avoid-break-inside mb-3 inline-block w-full align-top print:mb-2.5"
+            className="wrap-anywhere mb-3 w-full align-top print:mb-2.5"
           >
             {clause.heading ? (
               <h3 className="text-[11px] font-bold uppercase leading-4 text-brand-blue print:text-[9.5px] print:leading-[1.35]">
@@ -313,16 +297,6 @@ export function EstimateDocument({
     layout,
   });
   const { limits: conditionsText, references, preliminary } = preliminaryOffer(exclusions);
-  const referenceBlock = references.length > 0 && (
-    <section className="mb-4">
-      <h3 className="text-xs font-bold uppercase tracking-wide text-brand-blue">{BASIS_TITLE}</h3>
-      <ul className="mt-2 list-disc pl-5 text-sm">{references.map((name, i) =>
-        <li key={i} className="wrap-anywhere">{name}</li>)}</ul>
-    </section>
-  );
-  const conditionsOnNewPage =
-    (conditionsText.length > 0 || references.length > 0) &&
-    resolvedLayout.conditionsPlacement === "new_page";
   const showTerms =
     resolvedLayout.includeTerms && terms !== null && terms !== undefined;
   const issuerDisplay = normalizeDocumentIssuerDisplay({
@@ -354,7 +328,7 @@ export function EstimateDocument({
         <div className="mb-6">
           <BusinessDocumentBrandHeader company={company} />
 
-          <div className="mt-5 grid gap-5 sm:grid-cols-[240px_minmax(0,1fr)_190px] sm:items-start print:mt-3 print:grid-cols-[220px_minmax(0,1fr)_160px] print:gap-3">
+          <div className="mt-5 grid gap-5 sm:grid-cols-[1fr_2fr_1fr] sm:items-start print:mt-3 print:grid-cols-[1fr_2fr_1fr] print:gap-3">
             <div className="min-w-0 text-sm">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Émis par
@@ -378,8 +352,8 @@ export function EstimateDocument({
             </div>
 
             <div className="min-w-0 justify-self-center pt-3 text-center print:pt-2">
-              <h2 className="mb-2 whitespace-nowrap text-[30px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
-                {preliminary ? "Préchiffrage" : "Devis"}
+              <h2 className="mb-2 text-[22px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
+                {preliminary ? "Préchiffrage" : "Proposition commerciale"}
               </h2>
               {formattedEstimateReference ? (
                 <p className="mb-1 text-sm font-semibold">{formattedEstimateReference}</p>
@@ -431,6 +405,7 @@ export function EstimateDocument({
           ) : null}
         </dl>
 
+        <h2 data-offer-site="name" className="mb-4 bg-brand-blue p-1 text-center font-bold text-white wrap-anywhere">{projectName}</h2>
         <div className="mb-8 grid gap-4 sm:grid-cols-2 sm:gap-8 print:mb-4 print:gap-7">
           <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
@@ -451,14 +426,18 @@ export function EstimateDocument({
 
           <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
-              Chantier
+              Informations de l’offre
             </h3>
-            <p className="break-words text-2xl font-extrabold leading-tight">{projectName || "Projet"}</p>
-            <p className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">{projectSiteAddress?.trim() || "Adresse du chantier non renseignée"}</p>
+            <p>Montant et conditions en fin de chiffrage.</p>
+            {showTerms && <p>Conditions générales de vente en annexe.</p>}
+            <p data-offer-site="address" className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">{projectSiteAddress?.trim() || "Adresse du chantier non renseignée"}</p>
           </section>
         </div>
 
 
+        <OfferSummary limits={conditionsText} references={references} version={versionNumber} date={formatDate(dateDevis)}
+          lots={rows.flatMap(({ item, depth }) => depth === 0 && item.item_type === "section" && item.title ? [item.title] : [])} />
+      {!preliminary && <h2 className="mb-2 text-lg font-bold text-brand-blue">Devis</h2>}
         <div
           className={`${documentTable.style ? styles.readViewport : ""} relative mb-6 overflow-x-auto rounded-card border border-border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:mb-4 print:overflow-visible`}
           role="region"
@@ -505,6 +484,10 @@ export function EstimateDocument({
           </table>
         </div>
 
+      <OfferConditions limits={conditionsText} preliminary={preliminary} newPage={resolvedLayout.conditionsPlacement === "new_page"} />
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 print:grid-cols-2 print:break-inside-avoid">
+        <div>
+          <h3 className="bg-brand-blue py-1 text-center text-xs font-bold text-white">{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</h3>
         {v3Prepared ? (
           <EstimateDocumentTotalsV3 footer={footerFromStoredV3Document(v3Prepared.v3.totals)} currency={resolvedCurrency} />
         ) : (
@@ -572,11 +555,10 @@ export function EstimateDocument({
         </div>
         )}
 
-        {!conditionsOnNewPage && referenceBlock}
-        {conditionsText && !conditionsOnNewPage ? (
-          <EstimateConditionsBlock text={conditionsText} />
-        ) : null}
-
+          {offerSections(conditionsText).delay && <p className="text-center text-sm wrap-anywhere"><strong>Délai d’exécution</strong><br />{offerSections(conditionsText).delay}</p>}
+        </div>
+        {!preliminary && <OfferAgreement />}
+      </div>
         {portalUrl ? (
           <div className="print-portal-block print-avoid-break-inside mb-4 mt-1 flex items-center gap-3">
             <div className="print-portal-qr" aria-hidden>
@@ -608,22 +590,8 @@ export function EstimateDocument({
         <BusinessDocumentFooter company={company} />
       </BusinessDocumentFrame>
 
-      {conditionsOnNewPage ? (
-        <BusinessDocumentFrame className="print-page-break-before">
-          <EstimateContinuationHeader
-            title={references.length ? BASIS_TITLE : ESTIMATE_SERVICE_LIMITS_TITLE}
-            versionNumber={versionNumber}
-            company={company}
-          />
-          {references.length > 0 && <ul className="mb-4 list-disc pl-5 text-sm">{references.map((name,i) =>
-            <li key={i} className="wrap-anywhere">{name}</li>)}</ul>}
-          {conditionsText && <EstimateConditionsBlock text={conditionsText} showTitle={references.length > 0} />}
-          <BusinessDocumentFooter company={company} />
-        </BusinessDocumentFrame>
-      ) : null}
-
       {showTerms ? (
-        <EstimateTermsPage terms={terms} versionNumber={versionNumber} company={company} />
+        <EstimateTermsPage affaire={[formattedEstimateReference, projectName].filter(Boolean).join(" - ")} terms={terms} versionNumber={versionNumber} company={company} />
       ) : null}
     </>
   );

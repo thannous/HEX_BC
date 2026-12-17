@@ -30,11 +30,11 @@ describe("commercial document text", () => {
 
   it("builds the header line of the pages after the cover", () => {
     expect(offerRunningHeader({ estimateReference: "HEX_D26042CM_V2", versionNumber: 2, dateDevis: "2026-12-09",
-      projectName: "Résidence fictive" })).toBe("Offre HEX_D26042CM_V2 – Version 2 – 09/12/2026 – Résidence fictive");
+      projectName: "Résidence fictive" })).toBe("Offre HEX_D26042CM_V2 - Version 2 - 09/12/2026 - Résidence fictive");
     expect(offerRunningHeader({ estimateReference: null, versionNumber: 1, dateDevis: "2026-11-30",
-      projectName: "Maison fictive" })).toBe("Offre – Version 1 – 30/11/2026 – Maison fictive");
+      projectName: "Maison fictive" })).toBe("Offre - Version 1 - 30/11/2026 - Maison fictive");
     expect(offerRunningHeader({ estimateReference: null, versionNumber: 1, dateDevis: "2026-11-30",
-      projectName: "  Maison\nfictive\r\n\tbâtiment B " })).toBe("Offre – Version 1 – 30/11/2026 – Maison fictive bâtiment B");
+      projectName: "  Maison\nfictive\r\n\tbâtiment B " })).toBe("Offre - Version 1 - 30/11/2026 - Maison fictive bâtiment B");
   });
 
   it("turns lines starting with a dash, a bullet or a star into bullets and keeps other lines as paragraphs", () => {

@@ -330,7 +330,9 @@ export function EstimateSettingsPanel({
           Précisions et exclusions particulières
         </FieldLabel>
         <FieldDescription id="estimate-exclusions-hint" className="text-xs">
-          Uniquement les prestations, fournitures ou limites propres à cette offre.
+          Indiquez les prestations et limites propres à cette offre. En tête, commencez vos lignes par « Résumé : » ou « Historique : » pour les afficher en couverture.
+          Sous le titre « Travaux supplémentaires », saisissez une ligne par taux au format « Intervention | 50 € HT/h ».
+          Terminez par « Délai d’exécution : » suivi du délai (160 caractères maximum) pour l’afficher sous le total.
         </FieldDescription>
         <Textarea
           id={settingsAnchor("exclusions", false)!}

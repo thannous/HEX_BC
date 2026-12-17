@@ -107,7 +107,7 @@ const ONE_LINE_DOCUMENT = { line: true, tax: true, ttc: true };
  * sans casse : l'en-tête de page de l'impression le met en capitales (`uppercase`, repris par `innerText`).
  */
 const termsIn = (text: string) => ({
-  title: /Projet de CGV [-–] Travaux B2B/iu.test(text),
+  title: /Conditions générales de vente [-–] Travaux B2B/iu.test(text),
   review: /Maquette CGV [-–] version 3 [-–] à valider, non contractuelle\./u.test(text),
 });
 const SANDBOX_TERMS = { title: true, review: true };
@@ -290,14 +290,14 @@ async function printIdentity(ui: Ui, versionId: string, emails: Record<string, s
     const text = (node: Element) => (node.textContent ?? "").replace(/[\s  ]+/g, " ").trim();
     const lines = (root: Element | null | undefined) => Array.from(root?.querySelectorAll("p") ?? []).map(text).filter(Boolean);
     const issuerLabel = Array.from(visible?.querySelectorAll("p") ?? []).find((node) => text(node) === "Émis par");
-    const heading = Array.from(visible?.querySelectorAll("h2") ?? []).find((node) => text(node) === "Devis");
+    const heading = Array.from(visible?.querySelectorAll("h2") ?? []).find((node) => text(node) === "Proposition commerciale");
     const card = (title: string) => Array.from(visible?.querySelectorAll("section") ?? [])
       .find((node) => node.querySelector("h3") && text(node.querySelector("h3")!) === title);
     return {
       issuer: lines(issuerLabel?.parentElement).filter((line) => line !== "Émis par"),
       devis: lines(heading?.parentElement),
       client: lines(card("Client")),
-      site: lines(card("Chantier")),
+      site: Array.from(visible?.querySelectorAll("[data-offer-site]") ?? []).map(text),
       seal: Array.from(document.querySelectorAll("[data-seal-state]")).map((node) => node.getAttribute("data-seal-state")),
     };
   });
