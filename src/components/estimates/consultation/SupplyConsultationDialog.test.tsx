@@ -2,18 +2,21 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { collectSupplies, type Item } from "@/lib/estimates/consultation/needs";
-import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
+import { readAcceptedConsultation, readSupplyConsultation } from "@/lib/estimates/consultation/read";
+import { createBatch, manualNeed, toDraftLine } from "@/lib/estimates/consultation/drafts";
+import { ConsultationPage } from "./ConsultationPage";
 import { siteFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import SupplyConsultationDialog from "./SupplyConsultationDialog";
 import { openWorkspace } from "./workspace";
 
-vi.mock("@/lib/estimates/consultation/read", () => ({ readSupplyConsultation: vi.fn() }));
+vi.mock("@/lib/estimates/consultation/read", () => ({ readSupplyConsultation: vi.fn(), readAcceptedConsultation: vi.fn() }));
+vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ tenantId: "entreprise", profile: { id: "membre" } }) }));
 
 const item = { id: "ligne", version_id: "version", title: "Coude DN 20", unit_code: "u", unit_price_ht_cents: 510,
   pricing_status: "priced", line_nature: "supply_only", item_type: "line", quantity: 3, source_metadata: {} } as Item;
 const snapshot = (line: Item) => {
   const options = { currency: "EUR", today: "2026-12-13" } as const;
-  return { scope: "entreprise/membre/version", note: "", ...options,
+  return { maxOperations: 100, scope: "entreprise/membre/version", note: "", ...options,
     groups: collectSupplies([line], [], { ...options, tariffs: new Map(), references: new Map(), staleDays: 90 }) };
 };
 beforeEach(() => {
@@ -199,4 +202,54 @@ it("borne la sélection groupée au filtre de prix, montre la sélection cachée
   await user.selectOptions(filter, "current");
   await user.click(screen.getByRole("checkbox", { name: /Coude DN 20/ }));
   expect(screen.queryByText(/Hors filtre/)).toBeNull();
+});
+
+it("sépare les familles et restaure la préparation inachevée à la réouverture de l’affaire", async () => {
+  const user = userEvent.setup();
+  const open = () => render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
+  const page = open();
+  await user.type(await screen.findByLabelText("Nom de la consultation"), "Eau froide");
+  await user.type(screen.getByLabelText(/Fournisseurs séparés/), "Atelier A");
+  await user.type(screen.getByLabelText("Réponse souhaitée"), "2026-12-20");
+  await user.click(screen.getByRole("button", { name: /Revoir la sélection/ }));
+  await user.click(screen.getByRole("button", { name: /Valider les quantités/ }));
+  await user.type(await screen.findByLabelText("Objet du mail"), "Robinetterie");
+  await user.click(screen.getByRole("button", { name: "Nouvelle consultation" }));
+  expect(screen.getByLabelText("Inclure Coude DN 20")).not.toBeChecked();
+  await user.type(screen.getByLabelText("Nom de la consultation"), "Eau chaude");
+  await user.type(screen.getByLabelText(/Fournisseurs séparés/), "Atelier B");
+  await user.click(screen.getByRole("button", { name: "Relire les sources" }));
+  await screen.findByText("Sources à jour.");
+  page.unmount();
+  open();
+  expect(await screen.findByLabelText("Nom de la consultation")).toHaveValue("Eau chaude");
+  expect(screen.getByLabelText(/Fournisseurs séparés/)).toHaveValue("Atelier B");
+  await user.click(screen.getByLabelText("Inclure Coude DN 20"));
+  await user.type(screen.getByLabelText("Réponse souhaitée"), "2026-12-21");
+  await user.click(screen.getByRole("button", { name: /Revoir la sélection/ }));
+  await user.click(screen.getByRole("button", { name: /Valider les quantités/ }));
+  expect(await screen.findByLabelText("Objet du mail")).toHaveValue("");
+  await user.click(screen.getByRole("button", { name: /Eau froide/ }));
+  expect(screen.getByLabelText("Objet du mail")).toHaveValue("Robinetterie");
+  await user.click(screen.getByRole("button", { name: "Réviser la demande" }));
+  expect(screen.getByLabelText("Nom de la consultation")).toHaveValue("Eau froide");
+  expect(screen.getByLabelText(/Fournisseurs séparés/)).toHaveValue("Atelier A");
+});
+
+it("garde l’historique accepté en lecture seule et le masque dès la bascule de compte", async () => {
+  const user = userEvent.setup();
+  const need = manualNeed({ key: "f", title: "Clapet", quantity: 5, unit: "u", lot: "Eau" });
+  const batch = createBatch([toDraftLine(need, "5")!], ["Atelier A"], "2026-12-20", "EUR", [need]);
+  batch.title = "Consultation privée";
+  vi.mocked(readAcceptedConsultation).mockResolvedValue([batch]);
+  const show = (id: string) => <ConsultationPage userId={id} tenantId="entreprise" estimating={false}
+    versions={[{ id: "version", number: 1, accepted: true }]} />;
+  const page = render(show("membre"));
+  await user.click(screen.getByRole("button", { name: "Consultations fournisseurs" }));
+  expect(await screen.findByRole("heading", { name: /Consultation privée · Lecture seule/ })).toBeVisible();
+  expect(readAcceptedConsultation).toHaveBeenCalledWith("version", "entreprise/membre");
+  expect(screen.queryByRole("button", { name: /Réviser|Intégrer|Envoyer/ })).toBeNull();
+  page.rerender(show("autre"));
+  expect(screen.queryByText(/Consultation privée/)).toBeNull();
+  expect(readSupplyConsultation).not.toHaveBeenCalled();
 });

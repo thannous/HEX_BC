@@ -19,16 +19,23 @@ export const requestTypes = {
   service: "Merci de détailler les prix HT de la fourniture et de la prestation, avec vos délais.",
 };
 const recipientSchema = z.object({
+  address: z.string().max(254).optional(), subject: z.string().max(240).optional(),
+  greeting: z.string().max(160).optional(), closing: z.string().max(2000).optional(),
+  requested: z.boolean().optional(), validUntil: z.string().optional(),
   token: z.uuid().optional(), supplier: z.string(), deadline: z.string(), date: z.string(), reference: z.string(),
   kind: z.enum(["supply", "sizing", "service"]).optional(), intro: z.string().optional(),
   logo: z.string().max(140000).regex(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/).optional(),
   signature: z.string().optional(), project: z.string().optional(), conditions: z.string().optional(),
   articles: z.array(z.object({ family: z.string().optional(), ref: z.string().optional(), excluded: z.boolean().optional(),
+    proof: z.string().max(200).optional(), articleName: z.string().max(240).optional(),
+    quoteRef: z.string().max(120).optional(), sourceId: z.string().max(120).optional(),
     unitOnly: z.boolean().optional(), delay: z.string().optional(), title: z.string(), details: z.string(), price: z.string() })),
 });
 const batchSchema = z.object({ lines: z.array(lineSchema), recipients: z.array(recipientSchema), created: z.string(),
+  whole: z.array(z.string()).optional(), group: z.uuid().optional(), title: z.string().max(120).optional(),
   currency: z.enum(SUPPORTED_ESTIMATE_CURRENCIES), knownPostes: z.array(z.string()) });
 export const workspaceSchema = z.object({
+  preparation: z.object({ index: z.number().int().min(-1), title: z.string().max(120) }).optional(),
   names: z.string().optional(), deadline: z.string().optional(), early: z.boolean().optional(),
   whole: z.array(z.string()), manual: z.array(manualSchema),
   choices: z.record(z.string(), z.object({ selected: z.boolean(), amount: z.string(), basis: z.string() })),
@@ -135,7 +142,9 @@ export function createBatch(lines: DraftLine[], suppliers: string[], deadline: s
       return { family: edit?.family, ref: edit?.ref, excluded: edit?.excluded, unitOnly: edit?.unitOnly,
         title: edit?.title ?? l.title, details: edit?.details ?? l.details, price: "" };
     });
-    return { token: crypto.randomUUID(), supplier, deadline, kind: last?.kind, logo: last?.logo, project: last?.project, intro: last?.intro, signature: last?.signature, reference: "", date: "", articles };
+    return { token: crypto.randomUUID(), supplier, deadline, kind: last?.kind, logo: last?.logo, project: last?.project,
+      address: last?.address, subject: last?.subject, greeting: last?.greeting, closing: last?.closing,
+      intro: last?.intro, signature: last?.signature, reference: "", date: "", articles };
   });
   return { created: new Date().toISOString(), currency, lines, knownPostes, recipients };
 }
@@ -178,8 +187,13 @@ export function sellerDocument(batch: Batch, recipient: Recipient) {
   }
   if (!rows.length) return null;
   const groups = [...new Set(rows.map(r => r.family))];
-  const subject = ["Demande de prix", project, groups.length === 1 ? groups[0] : ""].filter(Boolean).join(" - ");
-  const parts = ["Bonjour,", "", intro];
+  const address = recipient.address?.trim();
+  if (address && (!z.email().safeParse(address).success || /[\r\n]/.test(address))) return null;
+  const custom = clean(recipient.subject);
+  if (unsafe(custom.replace(/^demande de prix\b/iu, "")) || unsafe(recipient.greeting ?? "") ||
+    unsafeNote(recipient.closing ?? "")) return null;
+  const subject = custom || ["Demande de prix", project, groups.length === 1 ? groups[0] : ""].filter(Boolean).join(" - ");
+  const parts = [clean(recipient.greeting) || "Bonjour,", "", intro];
   const headings: number[] = [];
   for (const family of groups) {
     parts.push("");
@@ -190,8 +204,9 @@ export function sellerDocument(batch: Batch, recipient: Recipient) {
       parts.push([amount, r.label, r.ref].filter(Boolean).join(" × ") + " [" + r.marker + "]");
     }
   }
+  if (recipient.closing?.trim()) parts.push("", recipient.closing.trim());
   parts.push("", "Réponse souhaitée le " + recipient.deadline.split("-").reverse().join("/") + ".", "", signature);
-  return { logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
+  return { address, logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
 }
 
 export function previewMessage(batch: Batch, recipient: Recipient) {

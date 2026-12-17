@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { selectedFoPriceOrigin } from "../fo-price-origin";
+import { consultationCosts, costPatches, costProof, costTotals } from "./costs";
+import { createBatch, sellerDocument, toDraftLine, workspaceSchema } from "./drafts";
+import { collectSupplies, consultationNeeds, type Item } from "./needs";
+import type { PriceBook } from "./prices";
+import { offerSummary, quoteLines, suggestQuoteLine } from "./quote";
+
+const today = "2026-10-21";
+const product = crypto.randomUUID(), tariff = crypto.randomUUID();
+const book: PriceBook = { today, currency: "EUR", staleDays: 90, references: new Map(),
+  tariffs: new Map([[tariff, { unit: "u", unit_price_cents: 2800, supplier: "Atelier A", product,
+    currency: "EUR", date: today, valid_from: today, valid_to: "2027-01-01", is_active: true }]]) };
+
+function line(id: string, parent_id: string | null, quantity: number, props: Partial<Item> = {}) {
+  return { id, version_id: "draft", parent_id, quantity, title: "Vanne DN 20", item_type: "line",
+    pricing_status: "priced", line_nature: "supply_only", unit_code: "u", unit_price_ht_cents: 2800, product_id: product,
+    selected_supplier_price_id: tariff, fo_price_origin: selectedFoPriceOrigin({ product_id: product, supplier_price_id: tariff }),
+    ...props } as Item;
+}
+function kit(id: string, quantity: number) {
+  return line(id, null, 1, { title: id, item_type: "section", source_metadata: { kit_metier: true, ouvrage_quantity: quantity } });
+}
+function scenario() {
+  const items = [kit("Départ", 6), kit("Départ filtré", 4), line("v1", "Départ", 12), line("v2", "Départ filtré", 8),
+    line("filter", "Départ filtré", 4, { title: "Filtre", selected_supplier_price_id: null, fo_price_origin: null,
+      unit_price_ht_cents: 3600 })];
+  const needs = consultationNeeds(collectSupplies(items, [], book), [], book);
+  // The supplier returns the valves first, independently of the alphabetical needs list.
+  const ordered = [...needs].sort((a, b) => b.lines.length - a.lines.length);
+  const batch = createBatch(ordered.map(n => toDraftLine(n, String(n.estimate))!), ["Atelier A", "Atelier B"], today, "EUR", needs);
+  const seller = batch.recipients[0];
+  seller.date = today;
+  seller.reference = "DEV-8";
+  seller.articles[0].price = "24";
+  seller.articles[1].price = "33,50";
+  return { items, needs, batch, seller };
+}
+
+describe("Reprise dans les composants du devis", () => {
+  it("répartit vingt vannes sur dix départs, sans multiplier les quantités ni imposer le nouveau filtre", () => {
+    const { batch, needs, items } = scenario();
+    const { rows, errors } = consultationCosts(batch, 0, needs, today);
+    expect(errors).toEqual([]);
+    expect(batch.lines.map(l => l.quantity)).toEqual([20, 4]);
+    expect(rows.map(row => row.target.coefficient)).toEqual([2, 2, 1]);
+    const selected = new Set(rows.filter(row => !row.protected).map(row => row.target.id));
+    expect([...selected]).toEqual(["v1", "v2"]);
+    expect(costTotals(rows, selected)).toEqual({ before: 70400, after: 62400, delta: -8000 });
+    const patches = costPatches(rows, selected, items, "draft", batch, 0, true)!;
+    expect(patches.map(p => p.itemId)).toEqual(["v1", "v2"]);
+    expect(patches[0].patch).toEqual({ unit_price_ht_cents: 2400, selected_supplier_price_id: null,
+      fo_price_origin: expect.objectContaining({ kind: "site", transport_mode: "included",
+        site: { document: null, supplier: "Atelier A", offer_reference: "DEV-8", offer_date: today } }) });
+    selected.add("filter");
+    expect(costTotals(rows, selected).after).toBe(61400);
+    expect(costPatches(rows, selected, items, "other", batch, 0, null)).toBeNull();
+    items[3].quantity = 99;
+    expect(costPatches(rows, selected, items, "draft", batch, 0, null)).toBeNull();
+  });
+  it("protège un prix retouché qui a gardé un lien catalogue, et refuse les réponses expirées ou non comparables", () => {
+    const { batch, needs, items, seller } = scenario();
+    items[2].fo_price_origin = null;
+    items[2].unit_price_ht_cents = 3100;
+    const updated = consultationNeeds(collectSupplies(items, [], book), [], book);
+    expect(consultationCosts(batch, 0, updated, today).rows[0].protected).toBe(true);
+    seller.validUntil = "2026-10-20";
+    expect(consultationCosts(batch, 0, needs, today).rows).toEqual([]);
+    seller.validUntil = today;
+    seller.articles[1].excluded = true;
+    seller.articles[0].unitOnly = true;
+    expect(consultationCosts(batch, 0, needs, today).rows).toEqual([]);
+    seller.articles[0].unitOnly = false;
+    batch.lines[0].quantity++;
+    expect(consultationCosts(batch, 0, needs, today).rows).toEqual([]);
+    batch.lines[0].quantity--;
+    batch.lines.push(batch.lines[0]);
+    seller.articles.push(seller.articles[0]);
+    expect(consultationCosts(batch, 0, needs, today).rows).toEqual([]);
+  });
+  it("conserve les bonnes sources après reprise et ne confond pas le repère interne avec une pièce justificative", () => {
+    const { batch, seller, needs, items } = scenario();
+    expect(costProof(batch, 0, 0)).toBe("");
+    Object.assign(seller.articles[0], { proof: "Prix.pdf · p. 5 · L12", quoteRef: "V-2", articleName: "Vanne\nDN20" });
+    const { rows } = consultationCosts(batch, 0, needs, today);
+    expect(rows[0].proof).toBe("A001 · Prix.pdf · p. 5 · L12 · V-2 · Vanne DN20");
+    const [patch] = costPatches(rows, new Set(["v1"]), items, "draft", batch, 0, null)!;
+    Object.assign(items[2], patch.patch);
+    const again = () => consultationCosts(batch, 0, consultationNeeds(collectSupplies(items, [], book), [], book), today);
+    expect(again().rows[0].identical).toBe(true);
+    seller.reference = "DEV-9";
+    expect(again().rows[0].identical).toBe(false);
+    expect(again().rows[0].protected).toBe(true);
+  });
+});
+
+describe("Réponses privées et messages fournisseurs", () => {
+  it("prépare un mail sans exposer les prix, les autres fournisseurs ou la source interne", async () => {
+    const { batch, seller } = scenario();
+    Object.assign(seller, { address: "devis@example.test", subject: "Demande de prix - Lot 1",
+      greeting: "Bonjour Camille,", closing: "Merci par avance.", signature: "Service étude" });
+    seller.articles[0].proof = "Fichier privé.xlsx";
+    const doc = sellerDocument(batch, seller)!;
+    expect(doc.parts.join("\n")).not.toMatch(/DEV-8|Atelier B|Fichier privé|33,50|Départ filtré/);
+    expect(doc.parts[0]).toBe("Bonjour Camille,");
+    expect(doc.parts).toContain("Merci par avance.");
+    const { draftFile } = await import("@/components/estimates/consultation/mail");
+    expect(await draftFile(doc).text()).toContain("X-Unsent: 1\r\nTo: devis@example.test\r\n");
+    expect(sellerDocument(batch, { ...seller, address: "a@example.test\r\nCc: b@example.test" })).toBeNull();
+    expect(sellerDocument(batch, { ...seller, subject: "Commande Atelier B" })).toBeNull();
+    expect(sellerDocument(batch, { ...seller, closing: "Marge 20%" })).toBeNull();
+    const revised = createBatch(batch.lines, ["Atelier A"], today, "EUR", [], batch);
+    expect(revised.recipients[0]).toMatchObject({ address: seller.address, reference: "", date: "", subject: seller.subject });
+    expect(revised.recipients[0].articles[0]).not.toHaveProperty("proof");
+    expect(workspaceSchema.parse({ manual: [], whole: [], choices: {}, batches: [batch, revised] }).batches[0].recipients[0].articles[0].proof).toBe("Fichier privé.xlsx");
+  });
+  it("rapproche par repère sans prendre le montant total ou un prix TTC pour le PU net HT", () => {
+    const { batch } = scenario();
+    const recipient = batch.recipients[1];
+    const { lines } = quoteLines(["Entête", "\n[A001] Vanne PU HT 24,00 €\nTotal TTC 500"], true);
+    expect(lines[1].position).toBe("p. 2 · L2");
+    expect(suggestQuoteLine(lines[1].text, batch, recipient)).toEqual({ target: 0, price: "24,00" });
+    expect(suggestQuoteLine(lines[2].text, batch, recipient)).toEqual({ target: -1, price: "" });
+    expect(suggestQuoteLine("[A001] [A002] 50 CHF", batch, recipient)).toEqual({ target: -1, price: "" });
+    expect(suggestQuoteLine("[A001] PU HT 1 000", batch, recipient).price).toBe("");
+    recipient.articles[0].price = "5";
+    expect(suggestQuoteLine(lines[1].text, batch, recipient).target).toBe(-1);
+    expect(offerSummary(batch, recipient)).toEqual({ answered: 1, requested: 2, total: null });
+    expect(offerSummary(batch, batch.recipients[0]).total).toBe(61400);
+  });
+});

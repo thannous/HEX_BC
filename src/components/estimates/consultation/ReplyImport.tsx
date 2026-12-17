@@ -26,7 +26,7 @@ export function ReplyImport({ batch, recipient, accept }: {
         const match = prices.get(batch.lines[i].marker ?? "A" + (i + 1));
         if (!match || a.price || a.excluded) return a;
         added++;
-        return { ...a, price: match.price, delay: a.delay || match.delay };
+        return { ...a, price: match.price, proof: file.name.slice(0, 140) + " · Articles L" + match.row, delay: a.delay || match.delay };
       });
       setNotice(added + " prix à ajouter. " + (doc.rows.length - prices.size) + " sans réponse. Les saisies existantes sont conservées.");
       if (added) setCandidate({ basis: recipient, rows });

@@ -3,7 +3,8 @@ import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { itemPartsTotal } from "@/lib/takeoff/item-table";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 import type { Database } from "@/types/database";
-import { readFoPriceOrigin } from "../fo-price-origin";
+import { sourceIdentity } from "./identity";
+export { sourceIdentity } from "./identity";
 import { isKitSection } from "../kit-presentation";
 import { resolveEstimateLineNature } from "../line-nature";
 import { ouvrageQuantity } from "../ouvrage-quantity";
@@ -18,7 +19,7 @@ export type Item = Database["public"]["Tables"]["estimate_items"]["Row"];
 export type Kit = { id: string; title: string; quantity: number };
 export type Source = {
   id: string; path: string[]; title: string; unit: string; quantity: number | null;
-  identity: string; dpgf?: boolean; kit: Kit | null; coefficient: number | null; cost: Cost; provisional: boolean;
+  identity: string; priceable?: boolean; dpgf?: boolean; kit: Kit | null; coefficient: number | null; cost: Cost; provisional: boolean;
 };
 export type Supply = {
   key: string; title: string; lot: string; unit: string; lines: Source[]; measures: Measure[]; issue: string;
@@ -38,11 +39,6 @@ function add(index: Map<string, Set<Supply>>, key: string, supply: Supply) {
   const values = index.get(key) ?? new Set();
   values.add(supply);
   index.set(key, values);
-}
-
-export function sourceIdentity(item: Item) {
-  return JSON.stringify([item.id, item.parent_id, item.line_nature, item.pricing_status, item.title, item.quantity, item.unit_code,
-    item.product_id, item.selected_supplier_price_id, item.unit_price_ht_cents, readFoPriceOrigin(item.fo_price_origin)]);
 }
 
 // Restore the exact basis saved by resizeOuvrage when the effective quantity is still its rounded
@@ -94,7 +90,7 @@ export function collectSupplies(items: Item[], measures: Measure[], book: PriceB
     const key = JSON.stringify([match, kit ? "kit" : "article", item.product_id, clean(item.description ?? ""), unit && item.title.trim() ? null : item.id]);
     const group: Supply = groups.get(key) ?? { key, title: item.title, unit, lot, lines: [], measures: [], issue: "" };
     // resizeOuvrage has already applied all nested factors. Reapplying them would multiply twice.
-    group.lines.push({ dpgf: item.source_provider === "dpgf", identity: sourceIdentity(item), id: item.id, title: item.title, path: path(item), unit, quantity: item.quantity, kit, coefficient,
+    group.lines.push({ priceable: item.pricing_status === "priced", dpgf: item.source_provider === "dpgf", identity: sourceIdentity(item), id: item.id, title: item.title, path: path(item), unit, quantity: item.quantity, kit, coefficient,
       provisional: !!readTakeoffProvision(item.source_metadata) || item.offer_choice?.kind === "provisional_quantity",
       cost: purchaseCost(item, book) });
     groups.set(key, group);
