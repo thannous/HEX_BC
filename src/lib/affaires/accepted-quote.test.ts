@@ -4,6 +4,7 @@ import * as XLSX from "xlsx";
 import { confirmationSchema, parseQuoteLine, quoteCents, quoteTotal, reviewQuoteScope } from "./accepted-quote";
 import { readPositionedQuotePages } from "./accepted-quote-pdf";
 import { extractQuote } from "./accepted-quote-extraction";
+import { readPrintedQuoteTotals } from "./accepted-quote-totals";
 import { affaireIntakeClassificationAiResultSchema, affaireIntakeDocumentKindSchema } from "./intake";
 import { comparisonAmounts } from "./plan-set-comparison";
 
@@ -18,6 +19,33 @@ const table = [
 ];
 
 describe("reprise de devis", () => {
+  it("propose la remise imprimée et le net HT explicite, avec leur source", () => {
+    const totals = readPrintedQuoteTotals([
+      [["Total général HT", "1 600,00 €"], ["Remise commerciale exceptionnelle", "−100,00 €"],
+        ["Total général après remise HT", "1 500,00 €"]].map(cells => ({ cells })),
+      [["Récapitulatif financier", "Bon pour accord"], ["Prix HT", "1 600,00 €"]].map(cells => ({ cells })),
+    ]);
+    expect(totals).toEqual({
+      discount: { cents: 10000, source: "P. 1 · ligne 2" },
+      sold: { cents: 150000, source: "P. 1 · ligne 3" },
+    });
+  });
+
+  it.each([
+    ["Total net", "150,00 €"], ["Montant après remise", "150,00 €"], ["Total HT", "150,00 €"],
+    ["Total TTC", "180,00 €"], ["Total général HT", "150,00 CHF"], ["Total général HT avant remise", "150,00 €"],
+  ])("laisse le montant vendu à saisir pour %s sans preuve exploitable", (label, amount) => {
+    expect(readPrintedQuoteTotals([[{ cells: [label, amount] }]]).sold).toBeUndefined();
+  });
+
+  it("écarte une remise incompatible et deux nets HT différents", () => {
+    const totals = [["Total général HT", "250,00 €"], ["Remise globale HT", "50,00 €"], ["Net HT", "180,00 €"]];
+    expect(readPrintedQuoteTotals([totals.map(cells => ({ cells }))])).toEqual({});
+    expect(readPrintedQuoteTotals([[...totals, ["Net HT", "190,00 €"]].map(cells => ({ cells }))]).sold).toBeUndefined();
+    expect(readPrintedQuoteTotals([[...totals, ["Total général HT avant remise", "260,00 €"]].map(cells => ({ cells }))])).toEqual({});
+    expect(readPrintedQuoteTotals([totals.slice(0, 1).concat([["Récapitulatif financier"], ["Prix HT", "180,00 €"]])
+      .map(cells => ({ cells }))]).sold).toBeUndefined();
+  });
   it("réserve la déclaration de vente à la personne qui classe le document", () => {
     expect(affaireIntakeDocumentKindSchema.parse("accepted_quote")).toBe("accepted_quote");
     expect(affaireIntakeClassificationAiResultSchema.shape.documentKind.safeParse("accepted_quote").success).toBe(false);

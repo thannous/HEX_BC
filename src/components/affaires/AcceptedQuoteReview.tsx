@@ -4,11 +4,16 @@ import { useState } from "react";
 import { confirmQuoteAction } from "@/app/dashboard/affaires/_actions/accepted-quote";
 import { LeaveImportGuard } from "@/components/products/costing-workbook/LeaveImportGuard";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, quoteTotal, type QuoteInput, type QuoteMention } from "@/lib/affaires/accepted-quote";
+import type { UnimportedQuoteLine } from "@/lib/affaires/accepted-quote-extraction";
+import type { PrintedQuoteTotals } from "@/lib/affaires/accepted-quote-totals";
+import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
+import { IntakePdfPreview } from "./IntakePdfPreview";
 import { QuoteScopeReview, resolveScope, type Choices } from "./QuoteScopeReview";
-import { formatCurrency, SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
+import { euroInputFromCents, formatCurrency, SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
 
 const blank = { title: "", unit: "", quantity: "", price: "", source: "Saisie manuelle" };
 const columns = [
@@ -16,17 +21,26 @@ const columns = [
   ["quantity", "Quantité", "w-32"], ["price", "PU HT", "w-36"],
 ] as const;
 
+function QuoteSource({ source, openPdf }: { source: string; openPdf: (page: number) => void }) {
+  const page = source.match(/^P\. (\d+)/)?.[1];
+  return page ? <Button type="button" size="xs" variant="link" className="font-normal underline"
+    onClick={() => openPdf(Number(page))}>{source}</Button> : <span>{source}</span>;
+}
+
 export function AcceptedQuoteReview({ projectId, documentId, review }: {
   projectId: string; documentId: string;
-  review: { rows: QuoteInput[]; fileName: string; mentions?: QuoteMention[]; scope: string; ignored: number; sha256: string; updatedAt: string };
+  review: { rows: QuoteInput[]; fileName: string; mentions?: QuoteMention[]; scope: string; unimported: UnimportedQuoteLine[];
+    totals: PrintedQuoteTotals; sha256: string; updatedAt: string };
 }) {
   const [rows, setRows] = useState<{ id: number; row: QuoteInput; excluded?: boolean }[]>(
     () => (review.rows.length ? review.rows : [blank]).map((row, id) => ({ id, row }))
   );
   const [nextId, setNextId] = useState(rows.length);
   const [currency, setCurrency] = useState<SupportedEstimateCurrency>("EUR");
-  const [discount, setDiscount] = useState("0");
-  const [sold, setSold] = useState("");
+  const [discount, setDiscount] = useState(() => review.totals.discount ? euroInputFromCents(review.totals.discount.cents) : "0");
+  const [sold, setSold] = useState(() => review.totals.sold ? euroInputFromCents(review.totals.sold.cents) : "");
+  const [preview, setPreview] = useState<number | null>(null);
+  const [sourceList, setSourceList] = useState<"imported" | "unimported" | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,6 +58,10 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
   const discountCents = quoteCents(discount);
   const net = total === null || discountCents === null ? null : total - discountCents;
   const matches = net !== null && net > 0 && net === soldCents;
+  const sources = sourceList === "imported" ? review.rows.map(row => ({
+    source: row.source, text: row.title || "Libellé à vérifier", reason: row.reviewNote,
+    details: [row.quantity, row.unit, row.price && `PU HT ${row.price}`].filter(Boolean).join(" · "),
+  })) : sourceList === "unimported" ? review.unimported.map(item => ({ ...item, details: "" })) : [];
 
   function edited() {
     setDirty(true);
@@ -73,13 +91,41 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
 
   return <fieldset disabled={busy} className="grid min-w-0 gap-4">
     <LeaveImportGuard warn={dirty} guardLinks={dirty} description="Les corrections de ce devis seront perdues si vous quittez maintenant." />
+    <Dialog open={preview !== null} onOpenChange={open => { if (!open) setPreview(null); }}>
+      <DialogContent size="plan" className="overflow-hidden">
+        <DialogHeader><DialogTitle>{review.fileName}</DialogTitle></DialogHeader>
+        {preview !== null && <IntakePdfPreview url={affaireIntakeFileUrl(projectId, documentId, "preview")}
+          name={review.fileName} target={{ page: preview }} />}
+      </DialogContent>
+    </Dialog>
     <div>
       <h2 className="font-semibold">Vérifier les postes vendus</h2>
-      <p className="text-sm text-muted-foreground">{review.scope} · {review.rows.length} poste(s) proposé(s).
-        {" "}Comparez les lignes avec l’original, complétez les oublis et retirez les sous-totaux.
-        {" "}Saisissez les quantités au millième et les prix au centime.</p>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm">
+        <span className="text-muted-foreground">{review.scope}</span>
+        {review.rows.length > 0 && <Button type="button" variant="link" size="sm" className="font-normal underline"
+          aria-expanded={sourceList === "imported"} aria-controls="sources-devis"
+          onClick={() => setSourceList(sourceList === "imported" ? null : "imported")}>
+          {review.rows.length} {review.rows.length === 1 ? "ligne importée" : "lignes importées"}
+        </Button>}
+        {review.unimported.length > 0 && <Button type="button" variant="link" size="sm" className="font-normal underline"
+          aria-expanded={sourceList === "unimported"} aria-controls="sources-devis"
+          onClick={() => setSourceList(sourceList === "unimported" ? null : "unimported")}>
+          {review.unimported.length} {review.unimported.length === 1 ? "ligne non importée" : "lignes non importées"}
+        </Button>}
+      </div>
       {!review.rows.length && <p className="text-sm text-warning">Aucun tableau exploitable. Recopiez les postes ou déposez un fichier Excel avec les colonnes Poste, Unité, Quantité et PU HT.</p>}
-      {review.ignored > 0 && <p className="text-sm text-warning">{review.ignored} ligne(s) non importée(s). Vérifiez la source avant de poursuivre.</p>}
+      <div id="sources-devis" hidden={sourceList === null}>
+        <ul className="mt-2 max-h-72 divide-y overflow-auto rounded-card border px-4 text-sm">
+          {sources.map((item, index) => <li key={`${item.source}-${index}`} className="break-words py-2">
+            <p>{item.text}</p>
+            <p className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+              <QuoteSource source={item.source} openPdf={setPreview} />
+              {item.details && <span>{item.details}</span>}
+              {item.reason && <span>{item.reason}</span>}
+            </p>
+          </li>)}
+        </ul>
+      </div>
       {(unquantified > 0 || excluded > 0) && <div className="mt-2 flex flex-wrap items-center gap-2">
         {unquantified > 0 && <Button size="sm" variant="outline" type="button" onClick={() => {
           edited();
@@ -99,8 +145,8 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
         }}>Rétablir les {excluded} postes écartés</Button>}
       </div>}
     </div>
-    {/\.pdf$/i.test(review.fileName) && <QuoteScopeReview {...{ projectId, documentId, rows, scope, choices }}
-      fileName={review.fileName} onChange={next => { edited(); setChoices(next); }} />}
+    {/\.pdf$/i.test(review.fileName) && <QuoteScopeReview {...{ rows, scope, choices }}
+      openPdf={setPreview} onChange={next => { edited(); setChoices(next); }} />}
     <div className="max-h-[50vh] overflow-auto rounded-card border">
       <table className="w-full text-left text-sm tabular-nums" aria-label="Postes du devis accepté">
         <thead className="sticky top-0 z-10 bg-surface-subtle"><tr>
@@ -122,7 +168,7 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
                     : item));
                 }} />
               {key === "title" && <>
-                <small className="block pt-1 text-muted-foreground">{row.source}</small>
+                <small className="block pt-1 text-muted-foreground"><QuoteSource source={row.source} openPdf={setPreview} /></small>
                 {scope.append.get(id)?.map((text, i) => <small key={i} className="block">+ {text}</small>)}
                 {scope.combined[index].title.length > 400 && <small className="text-warning">Libellé trop long, limitez-le à 400 caractères.</small>}
                 {!line && row.reviewNote && <small className="block pt-1 text-warning">{row.reviewNote}</small>}
@@ -149,12 +195,18 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
             {SUPPORTED_ESTIMATE_CURRENCIES.map(code => <option key={code}>{code}</option>)}
           </NativeSelect>
         </label>
-        <label className="grid gap-2">Remise globale HT
-          <Input inputMode="decimal" value={discount} onChange={event => { edited(); setDiscount(event.target.value); }} />
-        </label>
-        <label className="grid gap-2">Montant HT vendu
-          <Input inputMode="decimal" placeholder="Montant de l’original" value={sold} onChange={event => { edited(); setSold(event.target.value); }} />
-        </label>
+        <div className="grid content-start gap-2">
+          <label className="grid gap-2">Remise globale HT
+            <Input inputMode="decimal" value={discount} onChange={event => { edited(); setDiscount(event.target.value); }} />
+          </label>
+          {review.totals.discount && <small className="font-normal">PDF · {formatCurrency(review.totals.discount.cents, "EUR")} · <QuoteSource source={review.totals.discount.source} openPdf={setPreview} /></small>}
+        </div>
+        <div className="grid content-start gap-2">
+          <label className="grid gap-2">Montant HT vendu
+            <Input inputMode="decimal" placeholder="Montant de l’original" value={sold} onChange={event => { edited(); setSold(event.target.value); }} />
+          </label>
+          {review.totals.sold && <small className="font-normal">PDF · {formatCurrency(review.totals.sold.cents, "EUR")} · <QuoteSource source={review.totals.sold.source} openPdf={setPreview} /></small>}
+        </div>
         <p className="grid gap-2">Total HT des postes<strong className="text-lg">{total === null ? "—" : formatCurrency(total, currency)}</strong></p>
         <p className="grid gap-2" role="status">Écart HT<strong className={matches ? "text-success" : "text-warning"}>
           {matches ? "Montants concordants" : total === null ? "Vérifiez les lignes" : net === null || net <= 0 ? "Vérifiez la remise et le total" : !soldCents ? "Saisissez le montant vendu" : formatCurrency(net - soldCents, currency)}
