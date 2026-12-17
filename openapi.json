@@ -99407,6 +99407,25 @@
                   {
                     "type": "object",
                     "properties": {
+                      "preparation": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "integer",
+                            "minimum": -1,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 120
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      },
                       "names": {
                         "type": "string"
                       },
@@ -99568,6 +99587,28 @@
                               "items": {
                                 "type": "object",
                                 "properties": {
+                                  "address": {
+                                    "type": "string",
+                                    "maxLength": 254
+                                  },
+                                  "subject": {
+                                    "type": "string",
+                                    "maxLength": 240
+                                  },
+                                  "greeting": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "closing": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  },
+                                  "requested": {
+                                    "type": "boolean"
+                                  },
+                                  "validUntil": {
+                                    "type": "string"
+                                  },
                                   "token": {
                                     "type": "string",
                                     "format": "uuid",
@@ -99624,6 +99665,22 @@
                                         "excluded": {
                                           "type": "boolean"
                                         },
+                                        "proof": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "articleName": {
+                                          "type": "string",
+                                          "maxLength": 240
+                                        },
+                                        "quoteRef": {
+                                          "type": "string",
+                                          "maxLength": 120
+                                        },
+                                        "sourceId": {
+                                          "type": "string",
+                                          "maxLength": 120
+                                        },
                                         "unitOnly": {
                                           "type": "boolean"
                                         },
@@ -99661,6 +99718,21 @@
                             },
                             "created": {
                               "type": "string"
+                            },
+                            "whole": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "group": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 120
                             },
                             "currency": {
                               "type": "string",
@@ -99742,6 +99814,24 @@
           "work": {
             "type": "object",
             "properties": {
+              "preparation": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 9007199254740991
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "index",
+                  "title"
+                ]
+              },
               "names": {
                 "type": "string"
               },
@@ -99900,6 +99990,28 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "address": {
+                            "type": "string",
+                            "maxLength": 254
+                          },
+                          "subject": {
+                            "type": "string",
+                            "maxLength": 240
+                          },
+                          "greeting": {
+                            "type": "string",
+                            "maxLength": 160
+                          },
+                          "closing": {
+                            "type": "string",
+                            "maxLength": 2000
+                          },
+                          "requested": {
+                            "type": "boolean"
+                          },
+                          "validUntil": {
+                            "type": "string"
+                          },
                           "token": {
                             "type": "string",
                             "format": "uuid",
@@ -99956,6 +100068,22 @@
                                 "excluded": {
                                   "type": "boolean"
                                 },
+                                "proof": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "articleName": {
+                                  "type": "string",
+                                  "maxLength": 240
+                                },
+                                "quoteRef": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "sourceId": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
                                 "unitOnly": {
                                   "type": "boolean"
                                 },
@@ -99991,6 +100119,21 @@
                     },
                     "created": {
                       "type": "string"
+                    },
+                    "whole": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "group": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 120
                     },
                     "currency": {
                       "type": "string",

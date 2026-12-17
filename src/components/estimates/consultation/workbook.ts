@@ -32,7 +32,7 @@ export async function readReply(doc: Document, bytes: ArrayBuffer) {
   const end = xlsx.utils.decode_range(sheet["!ref"] ?? "A1").e.r;
   if (sheet["!fullref"] || end > 4999) throw new Error("Tableau trop long.");
   const expected = new Map(doc.rows.map(r => [r.marker, r]));
-  const prices = new Map<string, { price: string; delay: string }>();
+  const prices = new Map<string, { price: string; delay: string; row: number }>();
   for (let i = 2; i <= end + 1; i++) {
     const cells = Array.from("ABCDEFGH", c => sheet[c + i]);
     if (cells.some(cell => cell?.f)) throw new Error("Collez les valeurs sans formules.");
@@ -47,7 +47,7 @@ export async function readReply(doc: Document, bytes: ArrayBuffer) {
       throw new Error("Type du prix invalide à la ligne " + i + ".");
     const price = raw.replace(".", ",");
     if (!/^\d+(,\d{1,2})?$/.test(price) || !offerCents(price)) throw new Error("Prix à vérifier à la ligne " + i + ".");
-    prices.set(marker, { price, delay });
+    prices.set(marker, { price, delay, row: i });
   }
   if (!prices.size) throw new Error("Aucun prix renseigné.");
   return prices;

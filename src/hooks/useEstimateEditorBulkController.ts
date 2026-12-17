@@ -23,6 +23,7 @@ import {
 } from "@/lib/estimates/editor-items";
 import { toFiniteNumber } from "@/lib/estimates/editor-values";
 import { applyLinePatch } from "@/lib/estimates/line-nature";
+import { sourceIdentity } from "@/lib/estimates/consultation/identity";
 import type { EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 import { buildSiblingOrderByParent } from "@/lib/estimates/editor-item-tree";
 
@@ -40,6 +41,7 @@ function withPlacement(
 /** Inputs of one line written by a grid cell action; never a derived total. */
 export type EstimateEditorCellPatchEntry = {
   itemId: string;
+  expectedIdentity?: string;
   patch: EstimateEditorItemPatch;
 };
 
@@ -340,6 +342,16 @@ export function useEstimateEditorBulkController({
       );
       if (selectedLines.length === 0) return false;
 
+      // The grouped-action guard can await an autosave. Recheck every destination
+      // against the reviewed consultation after it returns, before any optimistic write.
+      if (entries.some(entry => entry.expectedIdentity !== undefined)) {
+        const current = new Map(selectedLines.map(line => [line.id, sourceIdentity(line)]));
+        if (entries.length !== current.size || entries.some(entry =>
+          !entry.expectedIdentity || current.get(entry.itemId) !== entry.expectedIdentity)) {
+          reportError("Les articles ont changé. Relisez la consultation avant de reprendre les prix.");
+          return false;
+        }
+      }
       reportError(null);
       const updatedLines = selectedLines.map((item) => normalizeLine(applyLinePatch(item, patchById.get(item.id) ?? {})));
 

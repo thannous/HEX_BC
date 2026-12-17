@@ -1,3 +1,6 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { PDFDocument } from "pdf-lib";
 import { expect } from "e2e";
 import { armyTest, readEstimate, recordEvidence } from "../critical/fixtures";
 import { querySql } from "./calculation-gate-support";
@@ -57,6 +60,52 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
       i.id === line.id && i.unit_price_ht_cents === 1210), army, { flush: true });
     expect(saved.items.find(i => i.id === line.id)).toMatchObject({ quantity: 10, selected_supplier_price_id: null,
       unit_price_ht_cents: 1210, fo_price_origin: { kind: "site", site: { supplier: "Négoce C", offer_date: today } } });
+    expect(await catalogue()).toEqual(before);
+    // Open the same private request from the affaire. A revision gets a fresh response,
+    // keeps the previous one, and may replace the site cost only on explicit approval.
+    await app.open(`/dashboard/affaires/${draft.projectId}/demandes-materiel`);
+    const workspace = screen.getByRole("region", "Consultations fournisseurs", { exact: true });
+    await expect(workspace.getByRole("button", "Réviser la demande")).toBeVisible({ timeout: 60_000 });
+    await workspace.getByRole("button", "Réviser la demande").tap();
+    await workspace.getByLabel("Nom de la consultation").fill("Robinetterie");
+    await workspace.getByRole("button", /Revoir la sélection/).tap();
+    await workspace.getByRole("button", /Confirmer la nouvelle version/).tap();
+    await workspace.getByLabel("Adresse du fournisseur").fill("offres@example.test");
+    await workspace.getByLabel("Objet du mail").fill("Demande de prix - Robinetterie");
+    await expect(workspace).toContainText("Consultation enregistrée sur votre compte.");
+    await browser.reload();
+    await expect(workspace.getByLabel("Objet du mail")).toHaveValue("Demande de prix - Robinetterie", { timeout: 60_000 });
+    await workspace.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
+    await workspace.getByRole("button", /Lire un devis PDF/).tap();
+    const pdf = await PDFDocument.create();
+    pdf.addPage().drawText("[A001] Vanne DN20 PU HT 11,40", { x: 50, y: 720, size: 12 });
+    const pathToOffer = path.resolve(".e2e/army/critical/artifacts", "offre-fictive.pdf");
+    await mkdir(path.dirname(pathToOffer), { recursive: true });
+    await writeFile(pathToOffer, await pdf.save());
+    await workspace.getByLabel(/Devis PDF avec texte/).setInputFiles(pathToOffer);
+    await workspace.getByRole("button", /Vanne DN20 PU HT/).tap({ timeout: 30_000 });
+    await expect(workspace.getByLabel(/PU net HT/)).toHaveValue("11,40");
+    await expect(workspace.getByRole("button", "Ajouter cet article au comparatif")).toBeDisabled();
+    await workspace.getByLabel("Texte du devis ou du mail").fill("[A001] Vanne DN20 PU HT 11,40");
+    await workspace.getByRole("button", "Lire le texte").tap();
+    await expect(workspace).toContainText("Réponse collée");
+    await workspace.getByRole("button", /Vanne DN20 PU HT/).tap();
+    await workspace.getByRole("checkbox", /J’ai vérifié l’article/).check();
+    await workspace.getByRole("button", "Ajouter cet article au comparatif").tap();
+    await workspace.getByLabel("Date de l’offre de Négoce C", { exact: true }).fill(today);
+    await workspace.getByRole("button", "Kits et prix", { exact: true }).tap();
+    await workspace.getByRole("button", /Ouvrir le chiffrage pour valider/).tap();
+    await expect(dialog).toContainText("Prix manuel conservé", { timeout: 60_000 });
+    await dialog.getByRole("checkbox", /Prix manuel conservé/).check();
+    await dialog.getByRole("button", /Intégrer au chiffrage/).tap();
+    expect((await readEstimate(browser, draft.versionId)).items.find(i => i.id === line.id)?.unit_price_ht_cents).toBe(1210);
+    await dialog.getByRole("button", "Confirmer la reprise").tap();
+    await expect(dialog).not.toBeVisible();
+    const revised = await waitForAutoSave(ui, draft.versionId, state => state.items.some(i =>
+      i.id === line.id && i.unit_price_ht_cents === 1140), army, { flush: true });
+    expect(revised.items.find(i => i.id === line.id)).toMatchObject({ quantity: 10, selected_supplier_price_id: null,
+      unit_price_ht_cents: 1140, fo_price_origin: { kind: "site", site: {
+        supplier: "Négoce C", document: "A001 · Réponse collée · L1 · " + designation } } });
     expect(await catalogue()).toEqual(before);
     await recordEvidence(army, "ti834b", { version: draft.versionId, line: line.id, purchaseCents: 1210, previousCents: 1500 });
   });

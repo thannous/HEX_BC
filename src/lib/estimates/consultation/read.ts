@@ -9,6 +9,8 @@ import { assertCanWriteEstimateWorkflows } from "../write-access";
 import { readMeasurements } from "./measurements-server";
 import { collectSupplies } from "./needs";
 import { priceBook } from "./price-book-server";
+import { resolveEstimateBatchMaxOperations } from "../batch";
+import { workspaceSchema } from "./drafts";
 
 // Only the version id comes from the browser. No project, user, price id or destination is accepted.
 export async function readSupplyConsultation(versionId: string) {
@@ -26,20 +28,25 @@ export async function readSupplyConsultation(versionId: string) {
     readMeasurements(context, project.id, versionId),
   ]);
   await assertEstimateVersionUnchanged({ supabase, version });
-  return { scope: [tenantId, userId, versionId].join("/"), currency, today: book.today, note: takeoff.note,
+  return { maxOperations: resolveEstimateBatchMaxOperations(), scope: [tenantId, userId, versionId].join("/"), currency, today: book.today, note: takeoff.note,
     groups: collectSupplies(items, takeoff.measures, book) };
 }
 
-export async function consultationVersions(projectId: string) {
-  const { supabase, tenantId, userId, tenantRole } = await getAuthenticatedContext();
-  assertCanWriteEstimateWorkflows(tenantRole);
-  const query = supabase.from("estimate_versions")
-    .select("id, version_number, estimate_projects!inner(user_id,is_archived)")
-    .eq("tenant_id", tenantId).eq("project_id", z.uuid().parse(projectId))
-    .eq("estimate_projects.is_archived", false).eq("status", "draft").eq("calc_engine_version", 3)
-    .order("version_number", { ascending: false });
-  if (tenantRole !== "admin") query.eq("estimate_projects.user_id", userId);
-  const { data, error } = await query;
-  if (error) throw new Error("Lecture des versions impossible.");
-  return data.map(v => ({ id: v.id, number: v.version_number }));
+export async function readMyConsultationTemplate(scope: string) {
+  const { readConsultationTemplates } = await import("@/lib/material-requests/consultation-templates-server");
+  const { templateInForce } = await import("@/lib/material-requests/consultation-template-contracts");
+  return templateInForce(await readConsultationTemplates(scope.split("/").slice(0, 2).join("/")));
+}
+
+export async function readAcceptedConsultation(versionId: string, expectedAccount: string) {
+  const context = await getAuthenticatedContext();
+  assertCanWriteEstimateWorkflows(context.tenantRole);
+  const { supabase, userId, tenantId } = context;
+  const { version, project } = await getEditorVersionAccessOrThrow(supabase, z.uuid().parse(versionId), context);
+  if (expectedAccount !== tenantId + "/" + userId || project.is_archived || version.status !== "accepted" || requireEstimateEngineVersion(version) !== 3)
+    throw new Error("Devis accepté requis.");
+  const { data, error } = await supabase.from("supplier_consultation_workspaces").select("workspace")
+    .match({ user_id: userId, version_id: version.id, project_id: project.id, tenant_id: tenantId }).maybeSingle();
+  if (error) throw new Error("Lecture de l’historique impossible.");
+  return data ? workspaceSchema.parse(data.workspace).batches : [];
 }

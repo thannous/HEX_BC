@@ -36,7 +36,7 @@ import {
 } from "@/lib/affaires/hub-margin-evolution";
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveV3NetMarginBp } from "@/lib/estimates/effective-margin";
-import { usesSaleCoefficients, type EstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
+import { isRetiredEstimateEngine, requireEstimateEngineVersion, usesSaleCoefficients, type EstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { loadV3MarginEvidence, type V3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import type { MarginTier } from "@/lib/estimates/margin-tiers";
 import { listEstimateProjectVersions, type ListEstimateProjectVersionsResult } from "@/lib/estimates/version-list-server";
@@ -1024,6 +1024,21 @@ const readAffaireProjectVersions = requestMemo(async (context: AffaireContext, p
     offset += rows.length;
     if (rows.length === 0 || (typeof count === "number" && offset >= count)) return versions;
   }
+});
+
+// Share the hub's access checks and request-scoped version list across navigation and supplier pages.
+export const affaireConsultations = requestCache(async (projectId: string) => {
+  const context = await getAuthenticatedContext();
+  const project = await findReadableAffaireProject(context, projectId);
+  if (!project || !(context.tenantRole === "admin" ||
+    (context.tenantRole === "engineer" && project.user_id === context.userId))) return null;
+  const rows = await readAffaireProjectVersions(context, projectId);
+  const versions = rows.filter(v => (v.status === "draft" || v.status === "accepted") && v.calc_engine_version != null &&
+    !isRetiredEstimateEngine(v.calc_engine_version) && usesSaleCoefficients(requireEstimateEngineVersion(v)))
+    .map(v => ({ id: v.id, number: v.version_number, accepted: v.status === "accepted" })).reverse();
+  const current = rows.at(-1);
+  return { versions, userId: context.userId, tenantId: context.tenantId,
+    estimating: !latestAcceptedVersion(rows) && current?.status === "draft" && current.id === versions[0]?.id };
 });
 
 /** The latest accepted version, as its own read ordered them: the highest number, then the latest change. */

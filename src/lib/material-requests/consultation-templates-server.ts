@@ -85,8 +85,10 @@ async function readCompany(context: AuthenticatedTenantContext): Promise<Consult
   return record(data);
 }
 
-export async function readConsultationTemplates(): Promise<ConsultationTemplates> {
+export async function readConsultationTemplates(expectedAccount?: string): Promise<ConsultationTemplates> {
   const context = await getAuthenticatedTenantContext();
+  if (expectedAccount !== undefined && expectedAccount !== context.tenantId + "/" + context.userId)
+    throw forbidden("Le compte de la consultation a changé.");
   try {
     const [personal, company] = await Promise.all([readPersonal(context), readCompany(context)]);
     return { personal, company, can_edit_company: context.isTenantAdmin, available: true };

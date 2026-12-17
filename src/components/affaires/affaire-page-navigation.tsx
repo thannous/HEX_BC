@@ -1,8 +1,8 @@
 "use client";
 
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, MessagesSquare } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { AffaireSectionRow } from "@/components/affaires/AffaireSectionRow";
 import { usePageNavigation, type PageNavigation } from "@/components/shell/page-navigation";
@@ -30,6 +30,13 @@ export function criticalCountLabel(count: number) {
 // unknown count is not zero, so they show the hub's last count, or no count at all.
 const criticalCounts = new Map<string, number>();
 const criticalCountListeners = new Set<() => void>();
+// The mobile row and desktop sidebar are siblings in the streamed layout.
+const estimatingProjects = new Set<string>();
+const phaseListeners = new Set<() => void>();
+function subscribeToPhase(listener: () => void) {
+  phaseListeners.add(listener);
+  return () => { phaseListeners.delete(listener); };
+}
 
 export function rememberAffaireCriticalCount(projectId: string, count: number) {
   const id = projectId.toLowerCase();
@@ -63,7 +70,8 @@ export const AFFAIRE_BACK = { label: "Toutes les affaires", href: "/dashboard/af
  * the critical count), by the affaire's layout and by the shell from the address alone before either has run, so the
  * three agree item for item. It names no affaire: the page's head does.
  */
-export function affairePageNavigation({ route, showTakeoff, criticalCount, documentCount, versionNumber, onSelect, onPurchasing }: {
+export function affairePageNavigation({ route, showTakeoff, criticalCount, documentCount, versionNumber, onSelect, onPurchasing, estimating }: {
+  estimating?: boolean;
   route: AffaireNavigationRoute;
   showTakeoff: boolean;
   /** Unknown (undefined) shows and announces no count, as zero does. */
@@ -98,10 +106,10 @@ export function affairePageNavigation({ route, showTakeoff, criticalCount, docum
       })),
       {
         id: AFFAIRE_PURCHASING.id,
-        label: AFFAIRE_PURCHASING.label,
-        icon: <AFFAIRE_PURCHASING.icon aria-hidden="true" strokeWidth={1.75} />,
+        label: estimating ? "Consultations" : AFFAIRE_PURCHASING.label,
+        icon: estimating ? <MessagesSquare aria-hidden="true" strokeWidth={1.75} /> : <AFFAIRE_PURCHASING.icon aria-hidden="true" strokeWidth={1.75} />,
         href: affairePurchasingHref(projectId),
-        description: AFFAIRE_PURCHASING.description,
+        description: estimating ? "Demandes de prix, offres et coût des fournitures" : AFFAIRE_PURCHASING.description,
         separated: true,
         current: currentIsPage && current === AFFAIRE_PURCHASING.id,
         active: current === AFFAIRE_PURCHASING.id,
@@ -160,17 +168,18 @@ function useMemberShowsTakeoff(route: AffaireNavigationRoute | null) {
  * (`isPlanViewerRoute`): from 64rem the shell's left columns start folded there and one press of « Colonnes de gauche »
  * shows the sections in the affaire's column; under 64rem they are in the bottom bar's « Menu ».
  */
-export function AffairePagesSections() {
+export function AffairePagesSections({ estimating }: { estimating?: boolean } = {}) {
   const pathname = usePathname();
   const { route, onHub } = useAffaireLayoutRoute();
+  const active = useSyncExternalStore(subscribeToPhase, () => !!route && estimatingProjects.has(route.projectId), () => false);
   if (!route || onHub || isPlanViewerRoute(pathname)) return null;
-  return <AffairePagesSectionsOf route={route} />;
+  return <AffairePagesSectionsOf route={route} estimating={estimating ?? active} />;
 }
 
-function AffairePagesSectionsOf({ route }: { route: AffaireNavigationRoute }) {
+function AffairePagesSectionsOf({ route, estimating }: { route: AffaireNavigationRoute; estimating?: boolean }) {
   const showTakeoff = useMemberShowsTakeoff(route);
   const criticalCount = useRememberedAffaireCriticalCount(route.projectId);
-  const navigation = useMemo(() => affairePageNavigation({ route, showTakeoff, criticalCount }), [criticalCount, route, showTakeoff]);
+  const navigation = useMemo(() => affairePageNavigation({ route, showTakeoff, criticalCount, estimating }), [criticalCount, route, showTakeoff, estimating]);
   return <AffaireSectionsUnderHead navigation={navigation} />;
 }
 
@@ -184,8 +193,18 @@ export function AffaireSectionsUnderHead({ navigation }: { navigation: PageNavig
  * switch, to the shell's sidebar; the page's head shows them as a row (AffairePagesSections). An affaire the member
  * cannot open (`readable` false) lists no section: its page says why.
  */
-export function AffairePageNavigation({ projectId, readable }: { projectId: string; readable: boolean }) {
+export function AffairePageNavigation({ projectId, readable, estimating }: { projectId: string; readable: boolean; estimating?: boolean }) {
   const { route } = useAffaireLayoutRoute(projectId);
+  useEffect(() => {
+    if (!estimating || !readable) return;
+    const id = projectId.toLowerCase();
+    estimatingProjects.add(id);
+    for (const listener of phaseListeners) listener();
+    return () => {
+      estimatingProjects.delete(id);
+      for (const listener of phaseListeners) listener();
+    };
+  }, [projectId, estimating, readable]);
   const showTakeoff = useMemberShowsTakeoff(route);
   const criticalCount = useRememberedAffaireCriticalCount(route?.projectId ?? null);
   const navigation = useMemo<PageNavigation | null>(() => {
@@ -193,8 +212,8 @@ export function AffairePageNavigation({ projectId, readable }: { projectId: stri
     if (!readable) {
       return { label: AFFAIRE_NAVIGATION_LABEL, title: "Affaire indisponible", back: AFFAIRE_BACK, scope: affaireNavigationScope(route.projectId, false), items: [] };
     }
-    return affairePageNavigation({ route, showTakeoff, criticalCount });
-  }, [criticalCount, readable, route, showTakeoff]);
+    return affairePageNavigation({ route, showTakeoff, criticalCount, estimating });
+  }, [criticalCount, readable, route, showTakeoff, estimating]);
   usePageNavigation(navigation);
   return null;
 }
