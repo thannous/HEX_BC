@@ -228,6 +228,51 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getAllByTestId("assembly-item-row")).toHaveLength(1);
   });
 
+  it("previews support per metre and only saves the applied quantities", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const child = "point";
+    const members = [{
+      id: child, tenant_id: ASSEMBLY.items[0].tenant_id, parent_assembly_id: ASSEMBLY.id, child_assembly_id: child,
+      created_at: ASSEMBLY.createdAt, updated_at: ASSEMBLY.updatedAt, position: 3, quantity: 0.25,
+      child_assembly: { id: child, name: "Fixation fictive", reference_code: null, unit: "u", ds_cents: 800, avg_time_hours: 0.4 },
+    }];
+    const items = ["lined", "insulated"].map((kind, index) => ({
+      ...ASSEMBLY.items[0], id: kind, position: index + 1, product_id: kind, title: "Collier " + kind,
+      unit: "u", default_quantity: 0.25, k_fo: 1, unit_cost_ht_cents: 100, cost_type: "material" as const, h_mo: 0,
+      source_metadata: { labor_reason: "included", support_layout: {
+        version: 1, kind, article_id: kind, child_id: child, spacing_m: 2, tubes: 2, insulated_percent: 50,
+      } },
+    }));
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, unit: "ml", items, members }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={() => undefined} onSubmit={submit} />);
+    const open = () => user.click(screen.getByRole("button", { name: "Régler le supportage" }));
+    await open();
+    const step = screen.getByLabelText("Entraxe (m)");
+    await user.clear(step);
+    await user.type(step, "2,5");
+    expect(screen.getByText(/Points 0,2$/)).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog", { name: "Supportage par mètre de tube" }))
+      .getByRole("button", { name: "Annuler" }));
+    await open();
+    expect(screen.getByLabelText("Entraxe (m)")).toHaveValue("2");
+    const percent = screen.getByLabelText("Colliers isolés (%)");
+    await user.clear(percent);
+    await user.type(percent, "100");
+    await user.click(screen.getByRole("button", { name: "Retirer la ligne et appliquer" }));
+    expect(submit).not.toHaveBeenCalled();
+    await open();
+    const spacing = screen.getByLabelText("Entraxe (m)");
+    await user.clear(spacing);
+    await user.type(spacing, "2,5");
+    await user.click(screen.getByRole("button", { name: /Appliquer aux/ }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({
+      items: [expect.objectContaining({ productId: "insulated", defaultQuantity: 0.4 })],
+      members: [expect.objectContaining({ childAssemblyId: child, quantity: 0.2 })],
+    }));
+  });
+
   it("adds the rounded cost of each child assembly to the total", () => {
     const members = ["A", "B"].map((name, index) => ({
       id: name, tenant_id: ASSEMBLY.items[0].tenant_id, parent_assembly_id: ASSEMBLY.id, child_assembly_id: name,
