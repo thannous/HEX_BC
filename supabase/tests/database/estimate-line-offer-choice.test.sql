@@ -680,13 +680,18 @@ select is(
     ]),
     pg_temp.oc_probe(array[
       'set local role service_role',
+      $s$update public.estimate_versions set exclusions = E'Documents de référence du chiffrage (1)\n• Plan.pdf · réf. aabbccddeeff', status = 'sending'
+         where id = '68400000-0000-4000-8000-000000000110'$s$
+    ]),
+    pg_temp.oc_probe(array[
+      'set local role service_role',
       $s$update public.estimate_versions set exclusions = ' NÉANT. ', status = 'sending'
          where id = '68400000-0000-4000-8000-000000000110'$s$
     ])
   ],
   array['23514 ESTIMATE_OFFER_CLASSIFICATION_REQUIRED', '23514 ESTIMATE_OFFER_CLASSIFICATION_REQUIRED',
-    '23514 ESTIMATE_OFFER_LIMITS_REQUIRED'],
-  'the database refuses an unclassified line, a symbolic one-cent price and a placeholder limit on a reserved offer'
+    '23514 ESTIMATE_OFFER_LIMITS_REQUIRED', '23514 ESTIMATE_OFFER_LIMITS_REQUIRED'],
+  'the database refuses an unclassified line, a symbolic one-cent price, references alone and a placeholder limit on a reserved offer'
 );
 alter table public.estimate_versions enable trigger aad_require_fresh_snapshot_for_publication;
 

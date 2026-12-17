@@ -1,4 +1,5 @@
 import "server-only";
+import { splitBasis } from "../offer-basis";
 
 import { createHash } from "node:crypto";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -91,7 +92,7 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
     const breakdown = compute(items);
     const lines = reviewLines(items, breakdown);
     const total = money(breakdown.totals.total_ht_cents);
-    const clauses = version.exclusions ?? "";
+    const clauses = splitBasis(version.exclusions).limits;
     signal.throwIfAborted();
     if (query.theme === "avant_envoi") {
       const { beforeSend } = await import("./before-send-server");

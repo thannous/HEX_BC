@@ -1,3 +1,5 @@
+import { validatedBase } from "@/lib/affaires/dce-basis";
+import { DceBasis } from "./DceBasis";
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { BookOpen, Download, Eye, Undo2 } from "lucide-react";
@@ -28,6 +30,10 @@ type Props = {
   active: boolean;
   project: string;
   id: string;
+  version?: {id: string; number: number};
+  partial?: boolean;
+  onBusy?: (busy: boolean) => void;
+  positions?: {id:string; index:number}[];
   rows: PresentedRow[];
   selection: Triage;
   saving: boolean;
@@ -41,6 +47,7 @@ type Props = {
 };
 
 function Piece({
+  inBasis,
   row,
   priority,
   preview,
@@ -50,10 +57,11 @@ function Piece({
   toggle,
   decide,
 }: {
+  inBasis: boolean;
   row: PresentedRow;
   priority?: string;
   preview: () => void;
-  url: string;
+  url: (index: number) => string;
   value: Decision;
   checked: boolean;
   toggle: () => void;
@@ -114,6 +122,11 @@ function Piece({
           <Details row={row} url={url} />
         </Disclosure>
       )}
+      {value === "keep" && (
+        <span className={"mt-2 text-xs " + (inBasis ? "text-success" : "text-muted-foreground")}>
+          {inBasis ? "Validée" : "Proposition"}
+        </span>
+      )}
       <div className="flex w-full pl-6 @lg:w-40 @lg:shrink-0 @lg:pt-1 @lg:pl-0">
         <NativeSelect
           wrapperClassName="max-w-40"
@@ -166,7 +179,7 @@ function PieceTitle({ row, open, priority, value }: {
   );
 }
 
-function Details({ row, url }: { row: PresentedRow; url: string }) {
+function Details({ row, url }: { row: PresentedRow; url: (index: number) => string }) {
   return (
     <>
       <p className="wrap-anywhere">
@@ -178,14 +191,14 @@ function Details({ row, url }: { row: PresentedRow; url: string }) {
       {row.passage && <p className="wrap-anywhere">« {row.passage} »</p>}
       <a
         className="inline-flex items-center gap-1 font-medium text-primary underline"
-        href={url + row.index}
+        href={url(row.index)}
         download
       >
         <Download aria-hidden className="size-4" /> Télécharger l’original
         <span className="sr-only"> {row.name}</span>
       </a>
       {row.copy !== undefined && (
-        <a className="ml-4 text-primary underline" href={url + row.copy} download>
+        <a className="ml-4 text-primary underline" href={url(row.copy)} download>
           Télécharger la pièce {row.copy + 1}
         </a>
       )}
@@ -194,19 +207,21 @@ function Details({ row, url }: { row: PresentedRow; url: string }) {
 }
 
 type GroupProps = {
+  baseIndices: Set<number>;
   priorities?: Map<number, string>;
   step?: number;
   preview: (row: PresentedRow) => void;
   name: string;
   rows: PresentedRow[];
   initial: boolean;
-  url: string;
+  url: (index: number) => string;
   values: Decision[];
   checked: Set<number>;
   select: (indices: Set<number>) => void;
   change: (indices: Set<number>, state: Decision) => void;
 };
 function Group({
+  baseIndices,
   name,
   step,
   priorities,
@@ -266,6 +281,7 @@ function Group({
           </div>
           {rows.slice(start, start + 20).map((row) => (
             <Piece
+              inBasis={baseIndices.has(row.index)}
               key={row.index}
               row={row}
               priority={priorities?.get(row.index)}
@@ -314,6 +330,10 @@ export function DceReview({
   active,
   project,
   id,
+  positions,
+  partial,
+  version,
+  onBusy,
   rows: inputRows,
   selection,
   saving,
@@ -329,8 +349,15 @@ export function DceReview({
   // Hide the portalled sheet on history navigation. Reopen it only when a
   // decision still needs confirmation, on the same piece and in the same list.
   if (!active && reader && !reader.draft) setReader(null);
-  const url = endpoint(project) + "?id=" + id + "&index=";
-  const [filter, setFilter] = useState<Decision | "all" | "plans" | "books">(stats.review ? "review" : "all");
+  const url = (i: number) => {
+    const target = positions?.[i] ?? {id, index:i};
+    return endpoint(project) + "?id=" + target.id + "&index=" + target.index;
+  };
+  const basis = useMemo(() => validatedBase(inputRows.map(row => row.file), selection), [inputRows, selection]);
+  const baseIndices = new Set(basis.map(item => item.index));
+  const [filter, setFilter] = useState<Decision | "all" | "plans" | "books" | "basis">(
+    basis.length && version ? "basis" : stats.review ? "review" : "all",
+  );
   const [search, setSearch] = useState("");
   const [checked, select] = useState(new Set<number>());
   const { decisions: values, lots } = selection;
@@ -366,7 +393,7 @@ export function DceReview({
   const excel = filter === "books";
   const relevant = (study ? plans : excel ? books : rows).filter(
     (row) =>
-      (study || excel || filter === "all" || values[row.index] === filter) && row.search.includes(query),
+      (study || excel || filter === "all" || (filter === "basis" ? baseIndices.has(row.index) : values[row.index] === filter)) && row.search.includes(query),
   );
   const groups = new Map<string, PresentedRow[]>();
   for (const row of relevant) {
@@ -419,7 +446,7 @@ export function DceReview({
     <div className="@container space-y-4 pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1 basis-60">
-          <h2 className="text-xl font-semibold">Tri des pièces</h2>
+          <h2 className="text-xl font-semibold">{positions && positions.at(-1)?.id !== positions[0]?.id ? "Dossier de travail" : "Tri des pièces"}</h2>
           <p className="mt-1 wrap-anywhere">
             <strong>{lots.join(" · ")}</strong> · {rows.length} fichiers conservés
           </p>
@@ -438,13 +465,17 @@ export function DceReview({
                 ? "Tri terminé"
                 : "Retenez au moins une pièce"}
           </span>
-          <Button type="button" disabled={!!stats.review || !stats.keep} onClick={submit}>
+          <Button type="button" disabled={partial || !!stats.review || !stats.keep} onClick={submit}>
             Ajouter la sélection ({stats.keep})
           </Button>
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label="Filtrer les pièces" className="flex flex-wrap gap-1">
+          <Button type="button" size="sm" variant={filter === "basis" ? "primary" : "outline"}
+            aria-pressed={filter === "basis"} onClick={() => { setFilter("basis"); setSearch(""); select(new Set()); }}>
+            Base du chiffrage ({basis.length})
+          </Button>
           {([...decisions, "all"] as const).map((f) => (
             <Button
               type="button"
@@ -498,11 +529,24 @@ export function DceReview({
             type="search"
             value={search}
             onChange={(e) => {
+              if (e.target.value.trim() && !search.trim() && !study && !excel && positions && positions[0]?.id !== positions.at(-1)?.id)
+                setFilter("all");
               setSearch(e.target.value);
               select(new Set());
             }}
           />
         </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Validez les pièces retenues pour constituer la base du chiffrage.
+          {version && " Ouvrez « Références du devis » pour vérifier et figer la liste."}
+          {" "}Les pièces pour information restent hors devis.
+        </p>
+        {version && positions && onBusy && (
+          <DceBasis key={JSON.stringify([version.id,basis])} project={project} positions={positions}
+            version={version} selection={selection} basis={basis} onBusy={onBusy}/>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {excel && !checked.size && (
@@ -574,12 +618,13 @@ export function DceReview({
       </div>
       {Array.from(groups, ([name, items], index) => (
         <Group
+          baseIndices={baseIndices}
           key={JSON.stringify([filter, query, name])}
           step={study ? index + 1 : undefined}
           priorities={study ? undefined : priorities}
           name={name}
           rows={items}
-          initial={!!query || first === name}
+          initial={!!query || filter === "basis" || first === name}
           url={url}
           preview={preview}
           values={values}
@@ -592,7 +637,10 @@ export function DceReview({
         <p className="py-4 text-muted-foreground" role="status">
           {!query && filter === "review" && !stats.review
             ? "Toutes les pièces ont été vérifiées."
-            : "Aucune pièce dans cette vue."}
+            : filter === "basis" && !query ? "Dans Retenues, sélectionnez les pièces à citer puis cliquez sur Retenir pour les valider."
+              : query && filter !== "all" && rows.some(row => row.search.includes(query))
+                ? <Button type="button" variant="link" onClick={() => { setFilter("all"); select(new Set()); }}>Voir les résultats dans tout le dossier</Button>
+                : "Aucune pièce dans cette vue."}
         </p>
       )}
       <p className="text-sm text-muted-foreground">

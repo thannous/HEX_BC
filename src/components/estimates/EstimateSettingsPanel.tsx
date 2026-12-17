@@ -1,5 +1,7 @@
 "use client";
 
+import { Disclosure } from "@/components/ui/disclosure";
+import { BASIS_TITLE, splitBasis, withBasis } from "@/lib/estimates/offer-basis";
 import { legacyPricingInputs, settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { ExclusionsProposalContext, useProposalSaveShortcut } from "./editor/proposal-context";
 import { useContext, useEffect, useState } from "react";
@@ -144,6 +146,7 @@ export function EstimateSettingsPanel({
   const [addition, setAddition] = useState(proposed?.text ?? null);
   useProposalSaveShortcut(Boolean(proposed && addition !== null));
   const commonSettings = v3?.draft ?? settings;
+  const { references, limits } = splitBasis(commonSettings.exclusions);
   const changeCommon: (patch: CommonSettingsPatch) => void = v3 ? v3.updateDraft : onChange;
   // PR 5 : les phrases manquantes, ajoutées après le texte ; quand elles ne tiennent pas dans les 5 000 caractères des
   // précisions, rien n'est inséré (jamais de troncature) et l'écran dit combien de caractères manquent.
@@ -309,6 +312,10 @@ export function EstimateSettingsPanel({
       </section>
 
       <section className={SECTION_CLASS}>
+      {references.length > 0 && <Disclosure label={BASIS_TITLE} count={references.length} className="mb-4 text-sm">
+        <p className="my-2 text-muted-foreground">Liste figée pour cette version. Pour la modifier, ouvrez le dossier de l’affaire.</p>
+        <ul className="list-disc pl-4">{references.map((name,i) => <li key={i} className="wrap-anywhere">{name}</li>)}</ul>
+      </Disclosure>}
       <div className={FIELD_CLASS} data-testid="estimate-exclusions-section">
         <FieldLabel htmlFor="estimate-exclusions" className={cn(SECTION_TITLE_CLASS, "text-foreground!")}>
           Précisions et exclusions particulières
@@ -319,12 +326,12 @@ export function EstimateSettingsPanel({
         <Textarea
           id={settingsAnchor("exclusions", false)!}
           className="min-h-24 resize-y text-sm"
-          value={commonSettings.exclusions}
+          value={limits}
           disabled={commonDisabled}
-          maxLength={5000}
+          maxLength={Math.max(0, 5000 - (references.length ? withBasis(references, "").length + 2 : 0))}
           aria-describedby="estimate-exclusions-hint"
           placeholder="Ex. : cordiste, DOE, équilibrage, calorifuge des robinetteries…"
-          onChange={(event) => changeCommon({ exclusions: event.target.value })}
+          onChange={(event) => changeCommon({ exclusions: withBasis(references, event.target.value) })}
         />
         {proposed && addition !== null && !commonDisabled && (
           <div className="space-y-2">

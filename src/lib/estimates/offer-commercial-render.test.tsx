@@ -1,3 +1,4 @@
+import { withBasis } from "./offer-basis";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -156,6 +157,20 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(pages.join(" ")).toContain("CAPTURED LIMITS A");
       expect(pages.join(" ")).toContain("CAPTURED TERMS A");
     } finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
+  }, 20_000);
+
+  it("sépare les références figées et les précisions dans le devis et le PDF", async () => {
+    const contract = captured();
+    contract.exclusions = withBasis(["Plan 71002 P03.pdf · réf. aabbccddeeff"], "Hors travaux annexes");
+    const input: Props = { contract, layout: layout(), terms: terms() };
+    const html = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input));
+    const pdf = (await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })))).join(" ");
+    for (const content of [html,pdf]) {
+      expect(content).toContain("Documents de référence du chiffrage");
+      expect(content).toContain("Plan 71002 P03.pdf");
+      expect(content).toContain("Hors travaux annexes");
+      expect(content.indexOf("Plan 71002")).toBeLessThan(content.indexOf("Hors travaux annexes"));
+    }
   }, 20_000);
 
   // Devis PDF 2026-12-09: a cover, the quote table from page 2 under a header line, the « Conditions, précisions et

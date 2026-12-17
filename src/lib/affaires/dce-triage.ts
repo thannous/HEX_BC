@@ -198,13 +198,13 @@ type TriageRow = ReturnType<typeof buildTriage>["rows"][number];
 // Keep manifest indices stable. Only redirect the links within each exact
 // content group, even when its best representative occurs later in the ZIP.
 export function prioritizeCopies(
-  rows: TriageRow[], lots: string[], choices?: readonly (Decision | undefined)[],
+  rows: TriageRow[], lots: string[], choices?: readonly (Decision | undefined)[], confirmed?: ReadonlySet<number>,
 ) {
   const leaders = new Map<number, number>();
   function rank(row: TriageRow) {
     const decision = choices?.[row.index];
     const inScope = row.lots.some(lot => lots.includes(lot));
-    if (decision === "keep") return 5;
+    if (decision === "keep") return confirmed?.has(row.index) ? 6 : 5;
     if (decision === "skip") return -1;
     if (!usable(row.file)) return inScope ? 1 : 0;
     if (!inScope) return 2;

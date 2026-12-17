@@ -1,3 +1,4 @@
+import { splitBasis } from "@/lib/estimates/offer-basis";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 
@@ -120,7 +121,7 @@ function mentionSpans(text: string, sentence: string): Array<[number, number]> {
 /** Whether the limits text contains the sentence where a sentence begins, whatever its blanks and line breaks. */
 export function hasProvisionalQuantityMention(exclusions: string | null | undefined, mention: string): boolean {
   const sentence = comparable(mention);
-  return sentence.length > 0 && mentionSpans(comparableLines(exclusions), sentence).length > 0;
+  return sentence.length > 0 && mentionSpans(comparableLines(splitBasis(exclusions).limits), sentence).length > 0;
 }
 
 /**
@@ -132,7 +133,7 @@ export function countStaleProvisionalQuantityMentions(
   exclusions: string | null | undefined,
   mentions: readonly string[],
 ): number {
-  const text = comparableLines(exclusions);
+  const text = comparableLines(splitBasis(exclusions).limits);
   const covered = mentions.flatMap((mention) => {
     const sentence = comparable(mention);
     return sentence.length > 0 ? mentionSpans(text, sentence) : [];

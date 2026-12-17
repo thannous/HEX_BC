@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { splitBasis } from "./offer-basis";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import {
   assertNever,
@@ -162,6 +163,18 @@ export async function persistAtomicEstimateSettings(input: {
     supabase, tenantId, projectUserId: input.projectUserId, version, items, patch: input.patch,
     applyTaxRateToLines: input.applyTaxRateToLines === true,
   });
+  // The dossier may only change references. Never let a drift in prices,
+  // rates or rounding silently reprice an estimate on this path.
+  if (Object.keys(input.patch).length === 1 && "exclusions" in input.patch &&
+    (splitBasis(input.patch.exclusions).references.length || splitBasis(version.exclusions).references.length)) {
+    const byId = new Map(items.map(item => [item.id, item]));
+    const differs = (row: Record<string, unknown>, update: Record<string, unknown>) =>
+      Object.entries(update).some(([name, value]) => name !== "exclusions" && row[name] !== value);
+    if (differs(version, totals) || differs(version, settingsPatch) ||
+        projections.some(line => differs(byId.get(String(line.id)) ?? {}, line))) {
+      throw conflict("Les prix ont changé. Vérifiez le chiffrage avant de valider les références.");
+    }
+  }
   await assertEstimateVersionUnchanged({ supabase, version });
   const { data, error } = await input.rpcClient.rpc("save_estimate_settings_atomic", {
     p_version_id: version.id, p_tenant_id: tenantId, p_actor_user_id: input.actorUserId,

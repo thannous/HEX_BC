@@ -3,16 +3,19 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
-import { endpoint, sameSelection, saveDceDraft, type Dossier, type Selection, type Triage } from "@/lib/affaires/dce-client";
+import { endpoint, sameSelection, saveDceDraft, type Selection, type Triage } from "@/lib/affaires/dce-client";
 import { buildTriage, prioritizeCopies, propose } from "@/lib/affaires/dce-triage";
 import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
+import { originalPositions, restoreSelection, sources, splitSelection, type WorkFolder } from "@/lib/affaires/dce-workspace";
 import { DceReview } from "./DceReview";
 import type { DceNavigation } from "./DceWorkspace";
 
 // Preserve native find-in-page in the collapsed disclosure. Its thousands
 // of original links do not depend on the current text field or lot choices.
-const Originals = memo(function Originals({ project, id, files }: { project: string } & Pick<Dossier, "id" | "files">) {
+const Originals = memo(function Originals({ project, dossier }: { project: string; dossier: WorkFolder }) {
+  const { files } = dossier;
+  const positions = originalPositions(dossier);
   return (
     <Disclosure label="Originaux" count={files.length}>
       <div className="mt-2 max-h-64 space-y-2 overflow-auto">
@@ -20,7 +23,7 @@ const Originals = memo(function Originals({ project, id, files }: { project: str
           <a
             key={i}
             className="block wrap-anywhere underline"
-            href={endpoint(project) + "?id=" + id + "&index=" + i}
+            href={endpoint(project) + "?id=" + positions[i].id + "&index=" + positions[i].index}
             download
           >
             {file.path}
@@ -34,6 +37,9 @@ const Originals = memo(function Originals({ project, id, files }: { project: str
 export function DceSelection({
   project,
   dossier,
+  version,
+  onBusy,
+  partial,
   reloadTriage,
   disabled,
   submit,
@@ -41,12 +47,19 @@ export function DceSelection({
   navigate,
 }: DceNavigation & {
   project: string;
-  dossier: Dossier;
+  dossier: WorkFolder;
+  partial?: boolean;
+  onBusy?: (busy: boolean) => void;
   reloadTriage?: () => Promise<void>;
   disabled: boolean;
-  submit: (v: Selection) => void;
+  submit: (v: Selection, lotsByDeposit?: string[][]) => void;
 }) {
   const { files, signals, choice, id } = dossier;
+  const positions = useMemo(() => originalPositions(dossier), [dossier]);
+  const [parts] = useState(() => sources(dossier).map(deposit => ({
+    revision: deposit.draft?.revision ?? 0, previous: restoreSelection(deposit),
+  })));
+  const [interrupted, setInterrupted] = useState(false);
   const restored = dossier.draft ?? choice;
   const [priorNames] = useState(() => restored?.lots ??
     (dossier.legacy ? buildTriage(files, signals).lots.map(l => l.name) : []));
@@ -71,23 +84,8 @@ export function DceSelection({
     () => restored?.lots.filter((name) => !lotNames.has(name)).join(", ") ?? "",
   );
 
-  const [selection, setSelection] = useState<Triage | undefined>(() => {
-    if (dossier.draft) {
-      const { lots, decisions, confirmed } = dossier.draft;
-      return { lots, decisions, confirmed };
-    }
-    if (!choice) return undefined;
-    // Older receipts do not track explicit clicks. Preserve overrides of the
-    // original proposal if the user later changes the lot selection.
-    // Older receipts required manual review of every copy, and possibly the
-    // first file too (e.g. indices with identical contents). Keep the whole group.
-    const originals = new Set(rows.flatMap(row => row.copy === undefined ? [] : [row.copy]));
-    const confirmed = rows.flatMap((row, i) =>
-      row.copy !== undefined || originals.has(i) || propose(row, choice.lots)[0] !== choice.decisions[i] ? [i] : [],
-    );
-    return { lots: choice.lots, decisions: choice.decisions, confirmed };
-  });
-  const [editing, setEditing] = useState(!restored);
+  const [selection, setSelection] = useState<Triage | undefined>(() => restoreSelection(dossier));
+  const [editing, setEditing] = useState(!restored || !!dossier.deposits?.some(d => !d.draft && !d.choice));
   const [revision, setRevision] = useState(dossier.draft?.revision ?? 0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -103,7 +101,7 @@ export function DceSelection({
   }, [selected, extra, selection?.lots, choice?.lots]);
   const scope = selection?.lots ?? active;
   const overview = view === "overview";
-  const ranked = useMemo(() => prioritizeCopies(rows, scope, selection?.decisions), [rows, scope, selection]);
+  const ranked = useMemo(() => prioritizeCopies(rows, scope, selection?.decisions, new Set(selection?.confirmed)), [rows, scope, selection]);
   // A file's display name and search keys are needed only in the review.
   const formatted = useMemo(
     () => editing ? [] : rows.map(row => presentRow(row, scope)),
@@ -136,20 +134,34 @@ export function DceSelection({
   }, [step]);
   const [history, setHistory] = useState<Triage[]>([]);
   async function save(next: Triage) {
-    if (writing.current || disabled) return false;
+    if (writing.current || disabled || interrupted) return false;
     writing.current = true;
     setSaving(true);
     setError("");
+    onBusy?.(true);
+    let changed = 0;
     try {
-      const version = await saveDceDraft(project, id, choice?.receipt ?? null, revision, next);
-      setRevision(version);
+      for (const [n, {deposit, local}] of splitSelection(dossier, next, next.confirmed).entries()) {
+        const state = parts[n];
+        const previous = state.previous;
+        if (previous && selection && JSON.stringify(selection.lots) === JSON.stringify(next.lots))
+          local.lots = previous.lots;
+        if (previous && sameSelection(previous, local) &&
+            JSON.stringify(previous.confirmed) === JSON.stringify(local.confirmed)) continue;
+        state.revision = await saveDceDraft(project, deposit.id, deposit.choice?.receipt ?? null, state.revision, local);
+        state.previous = local;
+        changed++;
+      }
+      setRevision(Math.max(...parts.map(p => p.revision)));
       setSelection(next);
       return true;
     } catch (reason) {
-      setError(reason instanceof Error && !(reason instanceof TypeError) && reason.name !== "TimeoutError"
-        ? reason.message : "Connexion interrompue. Réessayez.");
+      if (changed) setInterrupted(true);
+      setError((changed ? "Tri partiellement enregistré. Rechargez les décisions. " : "") + (reason instanceof Error && !(reason instanceof TypeError) && reason.name !== "TimeoutError"
+        ? reason.message : "Connexion interrompue. Réessayez."));
       return false;
     } finally {
+      onBusy?.(false);
       writing.current = false;
       setSaving(false);
     }
@@ -159,11 +171,13 @@ export function DceSelection({
     writing.current = true;
     setSaving(true);
     try {
+      onBusy?.(true);
       await reloadTriage();
       setError("");
     } catch {
       setError("Impossible de recharger le tri. Réessayez.");
     } finally {
+      onBusy?.(false);
       writing.current = false;
       setSaving(false);
     }
@@ -177,11 +191,13 @@ export function DceSelection({
     </div>
   );
   async function validate() {
-    if (!selection || mismatch) {
+    if (selection && !mismatch && parts.some(p => !p.previous)) {
+      if (!await save(selection)) return;
+    } else if (!selection || mismatch) {
       const confirmed = selection?.confirmed ?? [];
       const manual = new Set(confirmed);
       const previous = selection?.decisions.map((value, i) => manual.has(i) ? value : undefined);
-      const decisions = prioritizeCopies(rows, active, previous).map((row, i) =>
+      const decisions = prioritizeCopies(rows, active, previous, manual).map((row, i) =>
         selection && manual.has(i) ? selection.decisions[i] : propose(row, active)[0],
       );
       if (!await save({ lots: active, decisions, confirmed })) return;
@@ -229,7 +245,7 @@ export function DceSelection({
                 {files.length} fichiers · Les lots numérotés sont proposés en priorité. À défaut, les pièces
                 écrites orientent la sélection.
               </p>
-              <Originals project={project} id={id} files={files} />
+              <Originals project={project} dossier={dossier} />
               {lots.map((l) => (
                 <label key={l.name} className="flex min-w-0 items-start gap-4 border-t border-border pt-4">
                   <input
@@ -287,11 +303,14 @@ export function DceSelection({
         </>
       )}
       {selection && !editing && (
-        <div hidden={overview}>
+        <fieldset disabled={interrupted} hidden={overview} className="min-w-0">
           <DceReview
             active={!overview}
             project={project}
             id={id}
+            positions={positions}
+            version={!interrupted && !error ? version : undefined}
+            onBusy={onBusy}
             rows={presented}
             selection={selection}
             saving={saving}
@@ -314,9 +333,15 @@ export function DceSelection({
                   }
                 : undefined
             }
-            submit={() => submit({ lots: selection.lots, decisions: selection.decisions })}
+            partial={partial}
+            submit={async () => {
+              if (dossier.deposits && !await save(selection)) return;
+              const value = { lots: selection.lots, decisions: selection.decisions };
+              if (dossier.deposits) submit(value, parts.map(p => p.previous?.lots ?? value.lots));
+              else submit(value);
+            }}
           />
-        </div>
+        </fieldset>
       )}
       <div className="border-t border-border">
         <DceMethod volume={volume} extracts={signals.filter((s) => s.reading === "excerpt").length} />

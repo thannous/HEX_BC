@@ -58,7 +58,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Ajouter la sélection (1)"}).click();
   await expect(page.getByText(/contenu.*traité.*déjà présentes/)).toBeVisible({timeout:30000});
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
-  await page.getByRole("button",{name:/Ouvrir le dépôt/}).click();
+  // Completed imports remain visible in the working folder.
   await page.getByRole("button", { name: "Revoir les lots" }).click();
   await page.getByRole("button", { name: "Originaux 5" }).click();
   await expect(page.getByRole("link",{name:/maquette.nwd/})).toBeVisible();
@@ -92,9 +92,9 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await writeFile(path.join(source,"Quantites.xlsx"), XLSX.write(book,{type:"buffer",bookType:"xlsx"}));
   await page.getByRole("button", { name: "Gérer les dépôts" }).click();
   await page.getByLabel("Dossier de consultation complet").setInputFiles(directory);
-  await expect(page.getByRole("checkbox", { name: /Lot 01\.01/ })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: /Lot 01\.02/ })).toBeChecked();
-  await page.getByRole("button", { name: "Originaux 8" }).click();
+  await page.getByRole("checkbox", { name: /Lot 01\.01/ }).check();
+  await page.getByRole("checkbox", { name: /Lot 01\.02/ }).check();
+  await page.getByRole("button", { name: "Originaux 13" }).click();
   await expect(page.getByRole("link", { name: /Lot 01\.02\/notice\.txt/ })).toBeVisible();
   await page.getByRole("button",{name:"Valider les lots"}).click();
   await page.getByRole("button",{name:"Plans à étudier (2)",exact:true}).click();
@@ -114,7 +114,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Fichier suivant",exact:true}).click();
   await expect(page.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
   await page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
-  await page.getByRole("button",{name:"Toutes (8)",exact:true}).click();
+  await page.getByRole("button",{name:"Toutes (13)",exact:true}).click();
   const preview=async(name:string)=>{
     await search.fill(name);
     const title = name.split(".")[0];
@@ -180,6 +180,21 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await close();
   await expect(page.getByRole("combobox",{name:/Décision pour .*Quantites/})).toHaveValue("skip");
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
+  await search.fill("CCTP.txt");
+  await expect(page.getByRole("combobox",{name:/Décision pour .*CCTP.txt/})).toHaveValue("keep");
+  await page.getByRole("button",{name:"Sélectionner la pièce",exact:true}).click();
+  await page.getByRole("button",{name:"Retenir",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Base du chiffrage (1)"})).toBeVisible();
+  await page.getByRole("button",{name:"Références du devis V1"}).click();
+  await page.getByRole("button",{name:"Valider la base dans le devis V1"}).click();
+  await expect(page.getByText(/Références enregistrées dans le devis/)).toBeVisible({timeout:30000});
+  const {data:version}=await client.from("estimate_versions").select("exclusions").eq("project_id",projectId).single();
+  expect(version?.exclusions).toContain("CCTP.txt");
+  expect(version?.exclusions).not.toContain("Quantites.xlsx");
+  expect(version?.exclusions).not.toContain("Lot 12_Plumbing");
+  await page.getByRole("button",{name:"Références du devis V1"}).click();
+  await expect(page.getByText("La liste correspond au devis.")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Valider la base dans le devis V1"})).toHaveCount(0);
   await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:8,working:1});
 });
 
