@@ -1414,7 +1414,9 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await app.open("/dashboard/affaires");
       await generatePdf(browser, record, "preliminary", unpriced.versionId);
       const preview = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
+      expect(preview.text).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
       expect(preview.text).toContain(notice);
+      expect(preview.text).toContain("une étude plus complète");
       expect(preview.text).not.toMatch(/Bon pour accord du client|Valable jusqu’au/u);
     });
 }

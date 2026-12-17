@@ -81,7 +81,22 @@ const { parentPort, workerData } = require("node:worker_threads");
     const document = await loading.promise;
     const pages = [];
     for (let page = 1; page <= document.numPages; page++) {
-      const content = await (await document.getPage(page)).getTextContent({ disableNormalization: true });
+      const sheet = await document.getPage(page);
+      const content = await sheet.getTextContent({ disableNormalization: true });
+      if (workerData.checkFrame) {
+        const number = content.items.find(item => item.str?.startsWith("Page " + page + " /"));
+        if (!number || Math.abs(number.transform[5] - 21) > 2) throw new Error("Page number outside footer on page " + page);
+        const office = content.items.find(item => item.str?.startsWith("Siège social"));
+        if (!office || office.transform[5] > 58) throw new Error("Company details outside footer on page " + page);
+        const viewport = sheet.getViewport({ scale: 0.5 });
+        const target = document.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+        try {
+          await sheet.render({ ...target, canvasContext: target.context, viewport }).promise;
+          const pixel = y => target.context.getImageData(2, y, 1, 1).data;
+          const top = pixel(1), bottom = pixel(target.canvas.height - 2);
+          if (!(top[2] > top[0] && bottom[0] > bottom[2])) throw new Error("Incomplete gradient on page " + page);
+        } finally { document.canvasFactory.destroy(target); }
+      }
       pages.push(content.items.filter(item => typeof item.str === "string").map(item => item.str).join(" "));
     }
     parentPort.postMessage({ pages });
@@ -89,10 +104,10 @@ const { parentPort, workerData } = require("node:worker_threads");
 })().catch(error => parentPort.postMessage({ error: String(error.message) }));
 `;
 
-async function pdfText(bytes: Buffer): Promise<string[]> {
+async function pdfText(bytes: Buffer, checkFrame = false): Promise<string[]> {
   const requireFromRepo = createRequire(path.resolve("package.json"));
   const worker = new Worker(PDF_TEXT_WORKER, { eval: true, workerData: {
-    bytes: Uint8Array.from(bytes), moduleUrl: pathToFileURL(requireFromRepo.resolve("pdfjs-dist/legacy/build/pdf.mjs")).href,
+    checkFrame, bytes: Uint8Array.from(bytes), moduleUrl: pathToFileURL(requireFromRepo.resolve("pdfjs-dist/legacy/build/pdf.mjs")).href,
     fonts: path.resolve("node_modules/pdfjs-dist/standard_fonts").replace(/\\/g, "/") + "/",
   } });
   return new Promise((resolve, reject) => {
@@ -136,6 +151,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
         for (const current of [originalCompany.address.street, originalCompany.registeredOffice.street, originalCompany.legal.siret, originalCompany.legal.vat]) {
           expect(actual).not.toContain(current);
         }
+        expect(actual).not.toMatch(/établissement principal/iu);
         expect(actual).toMatch(/150,00\s*€/); expect(actual).toMatch(/30,00\s*€/); expect(actual).toMatch(/180,00\s*€/);
         expect(actual).not.toContain("Remise");
       }
@@ -149,7 +165,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     Object.assign(mutableCompany, structuredClone(originalCompany));
     try {
       const bytes = await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input));
-      const pages = await pdfText(bytes);
+      const pages = await pdfText(bytes, true);
       expect(pages.length).toBeGreaterThanOrEqual(3);
       for (const page of pages) {
         expect(page).toContain(frozenCompanyB.legal.siret); expect(page).toContain(frozenCompanyB.legal.vat);
@@ -180,7 +196,10 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(text).toContain("Hors terrassement");
       expect(text).not.toContain("Bon pour accord du client");
     }
-    expect(pages[0]).toContain("PRÉCHIFFRAGE");
+    expect(html).toContain("Proposition commerciale - Préchiffrage");
+    expect(pages[0]).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    expect(pages[0]).toContain("une étude plus complète avant de vous remettre un devis ferme");
+    expect(pages.join(" ")).not.toMatch(/signature|valable jusqu’au/iu);
   }, 20_000);
 
   it("sépare les références figées et les précisions dans le devis et le PDF", async () => {

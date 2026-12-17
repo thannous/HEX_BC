@@ -10,6 +10,7 @@ import { EstimateDocumentRows } from "@/components/estimate-document/EstimateDoc
 import { documentColumns, prepareDocumentTable, type DocumentRowText } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
 import { ESTIMATE_PDF_PRESETS } from "@/lib/estimates/pdf-layout";
+import { togglePreliminary } from "@/lib/estimates/preliminary";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import type { Database } from "@/types/database";
 
@@ -184,6 +185,18 @@ describe("EstimateDocument - interlocuteur du devis (TI-768)", () => {
   it("n'imprime rien sans interlocuteur", () => {
     expect(text(renderEstimateDocument([], { projectClient: "SCI Les Pins Fictive" }))).not.toContain("attention de");
   });
+});
+
+it("keeps the commercial title and only requests a signature on a firm quote", () => {
+  const firm = renderEstimateDocument([]);
+  const preliminary = renderEstimateDocument([], { exclusions: togglePreliminary("") });
+  expect(firm).toContain("Proposition commerciale");
+  expect(firm).toContain("Bon pour accord du client");
+  expect(firm).not.toContain("Établissement principal");
+  expect(preliminary).toContain("Proposition commerciale - Préchiffrage");
+  expect(preliminary).toContain("Cette estimation ne nous engage pas");
+  expect(preliminary).toContain("une étude plus complète");
+  expect(preliminary).not.toMatch(/Bon pour accord|Cachet et signature/iu);
 });
 
 describe("EstimateDocument - EST-121", () => {
