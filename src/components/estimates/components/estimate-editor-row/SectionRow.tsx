@@ -1,5 +1,7 @@
 "use client";
 
+import { useGridView } from "@/components/estimates/context/EstimateGridView";
+
 import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { OuvrageQuantityInput } from "@/components/estimates/components/estimate-editor-row/OuvrageQuantityInput";
 import { ouvrageMetadata, ouvrageQuantity } from "@/lib/estimates/ouvrage-quantity";
@@ -251,6 +253,7 @@ export function SectionRow({
   treeConnectorMeta,
 }: SectionRowProps) {
   const hideWorkshop = useWorkshopColumnsHidden();
+  const { hideK, hideMajoration } = useGridView();
   const togglePressBounds = useRef<DOMRect | null>(null);
   const isOuvrage = isKitSection(item);
   const defaultSectionTitle = getDefaultSectionTitleForLevel(sectionLevel ?? 1);
@@ -485,8 +488,8 @@ export function SectionRow({
       {isLaborSplitEnabled ? (
         <>
           <div />
-          <div />
-          <div />
+          {!hideK && <div />}
+          {!hideMajoration && <div />}
           {!hideWorkshop && <>
             <div className="estimate-section-total-cell estimate-section-total-cell--mo">
               MO at. {formatCurrency(sectionTotals?.moAtelierTotalCents ?? 0, estimateCurrency)}
@@ -500,7 +503,7 @@ export function SectionRow({
             )}
           </div>
           <div />
-          <div />
+          {!hideK && <div />}
         </>
       ) : (
         <>

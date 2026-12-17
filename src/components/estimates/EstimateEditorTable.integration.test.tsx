@@ -255,6 +255,71 @@ describe("EstimateEditorTable integration", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([false, true])("change de vue sans recalculer les lignes et édite le bon coefficient (atelier %s)", async (laborSplit) => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const lot = createItem({ id: "lot", title: "Lot", item_type: "section" });
+    const line = createItem({ id: "pose", parent_id: lot.id, title: "Pose", item_type: "line",
+      h_mo_atelier: 2, k_fo: 1.05, k_mo_chantier: 1.4, k_mo: 1.2, h_mo_majoration: 1.1 });
+    const { onPatchItem } = renderEstimateEditorTable({ items: [lot, line], laborSplit });
+    const head = screen.getByTestId("estimate-editor-table-head");
+    const display = screen.getByTestId("estimate-editor-display-button");
+    const col = (id: string) => head.querySelector('[data-testid="estimate-column-resize-' + id + '"]');
+    const choose = async (name: string) => {
+      await user.click(screen.getByRole("button", { name }));
+      expect(document.querySelector(".estimate-row--section")!.children.length).toBe(head.children.length);
+      expect(document.querySelector('[data-estimate-item-id="pose"]')!.children.length).toBe(head.children.length);
+    };
+    await user.click(display);
+    await choose("Compacte");
+    expect(col("k_fo")).toBeTruthy();
+    expect(col(laborSplit ? "k_mo_site" : "k_mo")).toBeTruthy();
+    expect(col("h_mo_majoration")).toBeNull();
+    expect(col("labor_hours_workshop")).toBeNull();
+    await choose("Détaillée");
+    expect(col("h_mo_majoration")).toBeTruthy();
+    expect(Boolean(col("labor_hours_workshop"))).toBe(laborSplit);
+    await choose("Essentielle");
+    expect(col("k_fo")).toBeNull();
+    expect(col(laborSplit ? "k_mo_site" : "k_mo")).toBeNull();
+    expect(col("supply_type")).toBeTruthy();
+    expect(localStorage.getItem("est-grid-view:version-1:user-1")).toBe("essential");
+    await user.click(display);
+    await user.click(screen.getByRole("button", { name: "Details de la ligne Pose" }));
+    const factor = await screen.findByLabelText("K MO de la ligne");
+    expect(screen.getByLabelText("K FO de la ligne")).toBeVisible();
+    expect(screen.getByLabelText("Majoration MO de la ligne")).toBeVisible();
+    expect(onPatchItem).not.toHaveBeenCalled();
+    await user.clear(factor);
+    await user.type(factor, "1,35");
+    await user.tab();
+    expect(onPatchItem).toHaveBeenCalledTimes(1);
+    expect(onPatchItem).toHaveBeenCalledWith("pose", laborSplit ? { k_mo_chantier: 1.35 } : { k_mo: 1.35 }, { persist: true });
+  });
+
+  it("conserve la main-d’œuvre non ventilée dans un devis mixte, y compris au clic extérieur", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    localStorage.setItem("est-grid-view:version-1:user-1", "compact");
+    const line = createItem({ id: "pose", title: "Pose", item_type: "line",
+      h_mo: 1, k_mo: 1.2, k_mo_chantier: 1, h_mo_chantier: 0 });
+    const { onPatchItem } = renderEstimateEditorTable({ items: [line], laborSplit: true });
+    const coefficient = screen.getByLabelText("Coefficient de main-d’œuvre pour Pose");
+    await user.clear(coefficient);
+    await user.type(coefficient, "1,25");
+    const display = screen.getByTestId("estimate-editor-display-button");
+    await user.click(display);
+    expect(onPatchItem).toHaveBeenLastCalledWith("pose", { k_mo: 1.25 }, { persist: true });
+    await user.click(screen.getByRole("button", { name: "Essentielle" }));
+    await user.click(display);
+    await user.click(screen.getByRole("button", { name: "Details de la ligne Pose" }));
+    const detail = await screen.findByLabelText("K MO de la ligne");
+    await user.clear(detail);
+    await user.type(detail, "1,35");
+    await user.click(document.body);
+    expect(onPatchItem).toHaveBeenLastCalledWith("pose", { k_mo: 1.35 }, { persist: true });
+  });
+
   it("masque les trois colonnes atelier par version sans modifier les lignes", async () => {
     rowMode.real = true;
     const user = userEvent.setup();

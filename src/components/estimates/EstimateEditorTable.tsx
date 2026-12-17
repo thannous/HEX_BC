@@ -9,6 +9,7 @@ import { EstimateAutomaticKfoNotice } from "@/components/estimates/components/Es
 import { catalogueSelectionOptions } from "@/lib/estimates/reference-quantity";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
+import { GridViewContext, useGridViewPreference } from "./context/EstimateGridView";
 import { useViewportColumns } from "./editor/grid-column-context";
 import dynamic from "next/dynamic";
 import {
@@ -449,22 +450,16 @@ export function resolveEstimateEditorGridStyle(
   };
 
   if (isLaborSplitEnabled) {
-    // En mode MO eclatee, les colonnes de cout sont FORCEES visibles (cf.
-    // `|| isLaborSplitEnabled` dans LineRow), d'ou des largeurs fixes. Ces
-    // valeurs reprennent a l'identique celles de `.estimate-table--labor-split`
-    // dans globals.css, qui servait jusqu'ici de second regime de mise en page :
-    // la fonction retournait `undefined` et laissait le CSS statique decider.
-    // Ce second regime empechait toute colonne optionnelle en mode split.
     pushFixed("supply_type", 86, 80); // Type FO
-    pushFixed("k_fo", 52, 50); // K FO
+    addOptionalColumn("k_fo", 52, 50); // K FO
     addOptionalColumn("supplier", 180, 160);
-    pushFixed("h_mo_majoration", 96, 88); // Majoration MO
+    addOptionalColumn("h_mo_majoration", 76, 70); // Majoration MO
     pushFixed("labor_hours_workshop", 84, 76); // h MO atelier
     pushFixed("labor_role_workshop", 104, 96); // Type MO atelier
     pushFixed("k_mo_workshop", 68, 64); // K MO atelier
-    pushFixed("labor_hours_site", 84, 76); // h MO chantier
+    pushFixed("labor_hours_site", hideWorkshop ? 62 : 84, hideWorkshop ? 58 : 76); // h MO chantier
     pushFixed("labor_role_site", 90, 84); // Type MO chantier
-    pushFixed("k_mo_site", 68, 64); // K MO chantier
+    if (visibleColumns.has("k_mo")) pushFixed("k_mo_site", hideWorkshop ? 56 : 68, hideWorkshop ? 52 : 64); // K MO chantier
   } else {
     addOptionalColumn("supply_type", 86, 80);
     addOptionalColumn("k_fo", 52, 50);
@@ -596,7 +591,10 @@ export function EstimateEditorTable({
   const [workshopHidden, setWorkshopHidden] = useEstimatePreferenceStorage(
     workshopKey, (stored) => stored === "true"
   );
-  const hideWorkshop = isLaborSplitEnabled && workshopHidden;
+  const { control: gridView, visible: viewColumns } = useGridViewPreference(
+    versionId, columnVisibility.visibleColumns, isLaborSplitEnabled
+  );
+  const hideWorkshop = isLaborSplitEnabled && (gridView.view ? gridView.view !== "detailed" : workshopHidden);
   const {
     widths: customColumnWidths,
     setColumnWidth,
@@ -611,7 +609,7 @@ export function EstimateEditorTable({
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("consultation") === "1");
   const [priceGapsOpen, setPriceGapsOpen] = useState(false);
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
-  const viewportVisibleColumns = useViewportColumns(columnVisibility.visibleColumns, isMobileViewport && !showFullTableOnMobile, isLaborSplitEnabled && !hideWorkshop);
+  const viewportVisibleColumns = useViewportColumns(viewColumns, isMobileViewport && !showFullTableOnMobile, isLaborSplitEnabled && !hideWorkshop);
   const [unitDrafts, setUnitDrafts] = useState<Record<string, string>>({});
   const [supplyTypeDrafts, setSupplyTypeDrafts] = useState<Record<string, string>>({});
   const [isAssemblyPickerOpen, setIsAssemblyPickerOpen] = useState(false);
@@ -765,9 +763,18 @@ export function EstimateEditorTable({
   );
   const moveColumnInOrder = columnOrder.moveColumn;
   const handleMoveColumn = useCallback(
-    (id: EstimateColumnId, direction: -1 | 1) =>
-      moveColumnInOrder(id, direction, isV3Grid ? undefined : ESTIMATE_V3_ONLY_COLUMN_IDS),
-    [isV3Grid, moveColumnInOrder],
+    (id: EstimateColumnId, direction: -1 | 1) => {
+      const hidden = new Set<EstimateColumnId>(isV3Grid ? [] : ESTIMATE_V3_ONLY_COLUMN_IDS);
+      hidden.add("fo_provision");
+      if (gridView.view === "essential") {
+        hidden.add("k_fo");
+        hidden.add("k_mo");
+        hidden.add("k_mo_site");
+      }
+      if (gridView.view === "essential" || gridView.view === "compact") hidden.add("h_mo_majoration");
+      moveColumnInOrder(id, direction, hidden);
+    },
+    [isV3Grid, moveColumnInOrder, gridView.view],
   );
 
   const handleColumnResizeStart = useCallback(
@@ -864,11 +871,13 @@ export function EstimateEditorTable({
       (viewportVisibleColumns.has("marque") ? 1 : 0);
     if (isLaborSplitEnabled) {
       // The provision is part of the price cell, not a separate grid track.
-      const moStart = foStart + 3 + supplierSpan;
-      const moSpan = hideWorkshop ? 4 : 7;
+      const foSpan = 2 + Number(viewportVisibleColumns.has("k_fo")) + supplierSpan;
+      const moStart = foStart + foSpan;
+      const moSpan = (hideWorkshop ? 2 : 5) + Number(viewportVisibleColumns.has("k_mo")) +
+        Number(viewportVisibleColumns.has("h_mo_majoration"));
       return {
         foStart,
-        foSpan: 3 + supplierSpan,
+        foSpan,
         moStart,
         moSpan,
         puStart: moStart + moSpan + priceBreakdownSpan,
@@ -1680,6 +1689,9 @@ export function EstimateEditorTable({
   const hiddenSpreadsheetColumnKeys = useMemo(() => {
     if (isLaborSplitEnabled) {
       const hidden = new Set<string>(viewportVisibleColumns.has("supplier") ? [] : ["supplier"]);
+      if (!viewportVisibleColumns.has("k_fo")) hidden.add("k_fo");
+      if (!viewportVisibleColumns.has("k_mo")) hidden.add("k_mo_chantier");
+      if (!viewportVisibleColumns.has("h_mo_majoration")) hidden.add("h_mo_majoration");
       if (hideWorkshop) {
         hidden.add("h_mo_atelier");
         hidden.add("labor_role_atelier");
@@ -1763,6 +1775,7 @@ export function EstimateEditorTable({
     [toast],
   );
   const gridCellActions = useEstimateGridCellActions({
+    hideWorkshop,
     isReadOnly,
     isV3: isV3Grid,
     currency,
@@ -2248,6 +2261,7 @@ export function EstimateEditorTable({
   }, []);
 
   return (
+    <GridViewContext value={gridView}>
     <WorkshopColumnsHiddenContext value={hideWorkshop}>
     <EstimateColumnOrderContext.Provider value={columnOrder.order}>
     <EstimateEditorProvider value={estimateEditorContextValue}>
@@ -2277,7 +2291,7 @@ export function EstimateEditorTable({
                   columnPreset={columnVisibility.preset}
                   columnPresetLabels={columnVisibility.presetLabels}
                   onShowFullTableChange={setShowFullTableOnMobile}
-                  onColumnPresetChange={columnVisibility.setPreset}
+                  onColumnPresetChange={(preset) => { gridView.select(null); columnVisibility.setPreset(preset); }}
                   onOpenLine={handleOpenMobileEditor}
                   onOpenPriceGaps={() => setPriceGapsOpen(true)}
                   priceOutline={priceOutline}
@@ -2343,7 +2357,7 @@ export function EstimateEditorTable({
                 priceOutline={priceOutline}
                 columnPreset={columnVisibility.preset}
                 columnPresetLabels={columnVisibility.presetLabels}
-                onColumnPresetChange={columnVisibility.setPreset}
+                onColumnPresetChange={(preset) => { gridView.select(null); columnVisibility.setPreset(preset); }}
                 searchTerm={searchTerm}
                 onSearchChange={setSearchTerm}
                 columnVisibleColumns={columnVisibility.visibleColumns}
@@ -2351,16 +2365,20 @@ export function EstimateEditorTable({
                 columnLabels={columnVisibility.columnLabels}
                 columnOrder={columnOrder.order}
                 onMoveColumn={handleMoveColumn}
-                onWorkshopHiddenChange={setWorkshopHidden}
+                onWorkshopHiddenChange={(hidden) => {
+                  if (gridView.view) gridView.select(hidden ? "compact" : "detailed");
+                  else setWorkshopHidden(hidden);
+                }}
                 onResetColumns={() => {
+                  gridView.select(null);
                   if (isLaborSplitEnabled) setWorkshopHidden(false);
                   columnVisibility.resetColumns();
                   resetColumnWidths();
                   columnOrder.resetColumnOrder();
                 }}
-                onToggleColumn={columnVisibility.toggleColumn}
+                onToggleColumn={(key) => { gridView.select(null); columnVisibility.toggleColumn(key); }}
                 hiddenAdvancedCount={columnVisibility.hiddenAdvancedCount}
-                onToggleAdvancedColumns={columnVisibility.toggleAdvancedColumns}
+                onToggleAdvancedColumns={() => { gridView.select(null); columnVisibility.toggleAdvancedColumns(); }}
                 isFinalizationPanelOpen={isFinalizationPanelOpen}
                 onToggleFinalizationPanel={onToggleFinalizationPanel}
                 isLaborSplitEnabled={isLaborSplitEnabled}
@@ -2601,5 +2619,6 @@ export function EstimateEditorTable({
     </EstimateEditorProvider>
     </EstimateColumnOrderContext.Provider>
     </WorkshopColumnsHiddenContext>
+    </GridViewContext>
   );
 }

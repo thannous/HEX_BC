@@ -1,5 +1,7 @@
 "use client";
 
+import { useGridView } from "@/components/estimates/context/EstimateGridView";
+
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
@@ -22,6 +24,7 @@ export function EstimateColumnOrderControls({ order, isLaborSplitEnabled, onMove
   // TI-534 : une v1 n'a pas de colonne « Provision FO ».
   const isV3 = useEstimateV3IsActive();
   const hideWorkshop = useWorkshopColumnsHidden();
+  const { hideK, hideMajoration } = useGridView();
   const applicableGroups = ESTIMATE_COLUMN_GROUPS.filter((group) => {
     if (hideWorkshop && group[0] === "labor_hours_workshop") return false;
     if (group[0] === "designation") return false;
@@ -37,7 +40,9 @@ export function EstimateColumnOrderControls({ order, isLaborSplitEnabled, onMove
         La désignation reste fixe. Les groupes de calcul restent réunis.
       </p>
       {applicableGroups.map((group) => {
-        const columns = order.filter((id) => group.includes(id) && id !== "fo_provision" && (isV3 || !ESTIMATE_V3_ONLY_COLUMN_IDS.has(id)));
+        const columns = order.filter((id) => group.includes(id) &&
+          !(hideK && (id === "k_fo" || id === "k_mo" || id === "k_mo_site")) &&
+          !(hideMajoration && id === "h_mo_majoration") && id !== "fo_provision" && (isV3 || !ESTIMATE_V3_ONLY_COLUMN_IDS.has(id)));
         return (
           <div key={group[0]} className="border-t border-border py-1">
             {columns.map((id, index) => (

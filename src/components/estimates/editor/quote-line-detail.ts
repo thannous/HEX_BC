@@ -1,3 +1,4 @@
+import { usesStandardLabor } from "@/components/estimates/grid/standard-labor";
 import type { PublishedColumns } from "./grid-column-context";
 import { effectiveKfoValue } from "@/lib/estimates/unified-kfo";
 import { readLaborSplitFields } from "@/lib/estimates/editor-items";
@@ -18,12 +19,13 @@ export function quoteLineDetail(item: EstimateItem, meta: ReadyEstimateEditor, v
     item, laborRoles: table.laborRoles, isLaborSplitEnabled: Boolean(table.isLaborSplitEnabled),
   }).costCents;
   const split = readLaborSplitFields(item);
-  const labor = table.isLaborSplitEnabled ? {
+  const standard = !visible.has("workshop") && usesStandardLabor(item, Boolean(grid));
+  const labor = table.isLaborSplitEnabled && !standard ? {
     ...(visible.has("workshop") && {
       coefficient_mo_atelier: split.k_mo_atelier,
       ...(grid ? { heures_atelier_par_unite: item.h_mo_atelier_per_unit } : { heures_atelier_totales: split.h_mo_atelier }),
     }),
-    coefficient_mo_chantier: split.k_mo_chantier,
+    ...(visible.has("k_mo") && { coefficient_mo_chantier: split.k_mo_chantier }),
     ...(grid ? { heures_chantier_par_unite: item.h_mo_chantier_per_unit } : { heures_chantier_totales: split.h_mo_chantier }),
   } : { ...(visible.has("k_mo") && { coefficient_mo: item.k_mo ?? 1 }), ...(grid ? { heures_par_unite: item.h_mo_per_unit } : { heures_totales: item.h_mo ?? 0 }) };
   const offer = selectedGridOffer(item, comparison);
@@ -41,7 +43,7 @@ export function quoteLineDetail(item: EstimateItem, meta: ReadyEstimateEditor, v
     ...(grid && item.imposed_pu_ht_cents != null && {
       pu_impose: money(item.imposed_pu_ht_cents), pu_calcule: money(calculated?.computed_pu_ht_cents),
     }),
-    ...((table.isLaborSplitEnabled || visible.has("k_fo")) && {
+    ...(visible.has("k_fo") && {
       coefficient_fo: grid ? effectiveKfoValue(item.k_fo, item.fo_provision) : item.k_fo ?? 1,
     }),
   };
