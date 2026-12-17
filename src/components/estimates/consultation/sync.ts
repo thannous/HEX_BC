@@ -117,10 +117,11 @@ export function synchronizer(id: string, scope: string, remote: RecordState, not
       } else {
         const current = await loadConsultation(id, scope);
         if (!current.work) throw new Error();
+        if (local && !local.save(current.work, keep, current.revision, false) && !local.discardSessionIfSuperseded())
+          throw new Error("Copie locale modifiée. Vérifiez les autres fenêtres.");
         work = current.work;
         revision = current.revision;
         dirty = false;
-        backup();
         return current;
       }
     },

@@ -99,3 +99,30 @@ it("refuse la reprise d’un prix si un autre appareil a enregistré entre-temps
   expect(await sync.verify()).toBe(false);
   expect(notify).toHaveBeenCalledWith("conflict");
 });
+
+it("abandonne la saisie de cet onglet si un autre a activé la persistance pendant le conflit", async () => {
+  const sync = synchronizer("version", scope, empty, vi.fn());
+  sync.change(work, false);
+  const other = JSON.stringify({ scope, work: remote.work, pending: false, base: "B" });
+  localStorage.setItem(key, other);
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }))
+    .mockResolvedValueOnce(reply({ scope, ...remote })).mockResolvedValueOnce(reply({ scope, ...remote }));
+  expect(await sync.flush()).toBe(false);
+  expect(await sync.resolve(false)).toEqual(remote);
+  expect(sessionStorage.getItem(key)).toBeNull();
+  expect(localStorage.getItem(key)).toBe(other);
+  expect(synchronizer("version", scope, remote, vi.fn()).status).toBe("saved");
+});
+
+it("ne recharge pas en effaçant une saisie plus récente de la même session", async () => {
+  const sync = synchronizer("version", scope, empty, vi.fn());
+  sync.change(work, false);
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }))
+    .mockResolvedValueOnce(reply({ scope, ...remote })).mockResolvedValueOnce(reply({ scope, ...remote }));
+  expect(await sync.flush()).toBe(false);
+  const recent = JSON.stringify({ scope, work: { ...work, names: "Saisie récente" }, pending: true });
+  sessionStorage.setItem(key, recent);
+  await expect(sync.resolve(false)).rejects.toThrow("Copie locale modifiée");
+  expect(sessionStorage.getItem(key)).toBe(recent);
+  expect(sync.unsaved()).toBe(true);
+});
