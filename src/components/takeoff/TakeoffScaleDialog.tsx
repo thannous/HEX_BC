@@ -62,7 +62,7 @@ export function TakeoffScalePreview({ projectId, plans, onRetain }: {
             {plan.pages.map((number) => <option key={number} value={number}>{number}</option>)}
           </NativeSelect> : <Input type="number" min={1} max={plan.page_count ?? undefined} step={1} value={selectedPage} onChange={(event) => setPageInput(event.target.value)} />}
         </label>
-        <TakeoffScaleDialog key={`${plan.document_id}:${page}:${plan.content_hash}`} projectId={projectId}
+        <TakeoffScaleDialog key={`${plan.document_id}:${page}:${plan.source_version}:${plan.content_hash}`} projectId={projectId}
           target={{ documentId: plan.document_id, name: plan.document_name, page, requireSinglePagePdf: false }} disabled={!validPage}
           onRetain={(sheet) => {
             onRetain(sheet);

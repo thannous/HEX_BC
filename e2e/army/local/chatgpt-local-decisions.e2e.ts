@@ -354,6 +354,15 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   plan.drawLine({ start: { x: 400, y: 120 }, end: { x: 400, y: 480 }, thickness: 4, color: rgb(0.8, 0, 0) });
   const { propose, triage, name, planFile, read } = await openTriage(ui, army, estimate, planSet, pdf);
   await expect(propose).toBeEnabled();
+  const before = await read();
+  await triage.getByRole("button", "Classer sans IA", { exact: true }).click();
+  const local = triage.getByRole("list", "Classement local des feuilles", { exact: true });
+  await expect(local.getByRole("listitem")).toHaveCount(2);
+  await triage.getByLabel("Lot prioritaire").selectOption({ value: "Plomberie" });
+  await expect(local.getByRole("listitem").first()).toContainText("Page 2");
+  await expect(local.getByRole("listitem").first()).toContainText("Plomberie");
+  await expect(local.getByRole("listitem").last()).toContainText("Façade");
+  expect(await read()).toEqual(before);
   expect(await triageCalls()).toEqual([]);
   await propose.click();
   const table = triage.getByRole("table", `Tri proposé pour ${name}`, { exact: true });
@@ -388,7 +397,10 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   const reloadedTable = reopened.getByRole("region", "Tri des pages", { exact: true }).getByRole("table", `Tri proposé pour ${name}`, { exact: true });
   await expect(reloadedTable.getByRole("row", /^Page 1\b.*Corrigée/)).toBeVisible();
   await expect(reopened.getByLabel(`Retenir la page 1 de ${name}`, { exact: true })).toBeChecked();
+  await reopened.getByRole("button", "Proposer le tri des pages", { exact: true }).click();
+  await expect(reopened.getByText("Tri terminé. Vérifiez les pages à retenir.", { exact: true })).toBeVisible();
   const reloaded = await read();
+  expect(reloaded.row.revision).toBe(corrected.row.revision);
   expect(reloaded.source.pages).toEqual(corrected.source.pages);
   expect(reloaded.source.page_triage?.pages[0].status).toBe("corrected");
   expect((await triageCalls()).length).toBe(callsBeforeReload);

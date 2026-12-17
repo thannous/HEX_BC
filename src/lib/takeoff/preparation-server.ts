@@ -33,7 +33,7 @@ import { hasCyclicPlanRevisionDecisions, readPlanTitleBlock } from "@/lib/takeof
 import { getPreparationSourcesFingerprint, reconcilePreparationSources } from "@/lib/takeoff/preparation-sources";
 import {
   assertPreparationProjectAccess, persistPreparationRecord, preparationConflict,
-  readPreparationRecord, readPreparationSourceRows, readPreparationSources, type PreparationDocumentRow, type PreparationSourceRows,
+  readPreparationPlan, readPreparationRecord, readPreparationSourceRows, readPreparationSources, type PreparationDocumentRow, type PreparationSourceRows,
 } from "@/lib/takeoff/preparation-repository";
 import type { Json } from "@/types/database";
 import { generateTakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance-server";
@@ -57,6 +57,7 @@ import { canResumeTriagePage, reconcileTakeoffPageTriageStatuses } from "@/lib/t
 import {
   runTakeoffPageTriage, type TakeoffPageTriageStop, TAKEOFF_PAGE_TRIAGE_CALL_ESTIMATE_TOKENS, TAKEOFF_PAGE_TRIAGE_MAX_PAGES, TAKEOFF_PAGE_TRIAGE_MAX_TOKENS, TAKEOFF_PAGE_TRIAGE_TEXT,
 } from "@/lib/takeoff/page-triage-server";
+import { readLocalSheets } from "@/lib/takeoff/sheet-reading-server";
 import { getTakeoffDecisionsCapability } from "@/lib/takeoff/takeoff-decisions-server";
 import { isTakeoffHandAnalysisEnabled } from "@/lib/takeoff/feature-flags";
 
@@ -473,6 +474,9 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const previousHash = source.content_hash;
     source.content_hash = sha256Hex(bytes);
+    if (source.sheet_scales?.pages.length && source.sheet_scales.sha256 !== source.content_hash) {
+      preparationConflict(`Le PDF « ${source.document_name} » a changé. Relisez ses échelles avant de confirmer le métré.`);
+    }
     if (source.drawing_view?.scaleSheets && source.drawing_view.scaleSheets.sha256 !== source.content_hash) {
       preparationConflict("Le PDF a changé. Vérifiez les cadres dans le dossier avant de confirmer le métré.");
     }
@@ -829,6 +833,37 @@ export async function getTakeoffPageTriageAvailability(projectId: string) {
   return { status: capability.status, message: capability.message, model: capability.model, max_pages: TAKEOFF_PAGE_TRIAGE_MAX_PAGES };
 }
 
+const localSheetInput = z.strictObject({
+  projectId: projectIdSchema, documentId: z.string().uuid(), sourceVersion: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+/** The active selection can still be unsaved. Resolve the file from the authorised dossier only. */
+export async function rankTakeoffSheets(raw: z.input<typeof localSheetInput>) {
+  const input = localSheetInput.parse(raw);
+  const context = await getAuthenticatedContext();
+  await assertPreparationProjectAccess(context, input.projectId, true);
+  const currentPlan = async () => {
+    const plan = await readPreparationPlan(context, input.projectId, input.documentId);
+    if (!plan?.file_path || plan.source_version !== input.sourceVersion) {
+      preparationConflict("Ce plan a changé. Rechargez les documents avant de le classer.");
+    }
+    return { ...plan, file_path: plan.file_path };
+  };
+  const plan = await currentPlan();
+  if (plan.size > 50 * 1024 * 1024 || (plan.page_count ?? 0) > TAKEOFF_PAGE_TRIAGE_MAX_PAGES) {
+    return { sheets: [], cached: false, error: "Classement limité aux PDF de 60 pages et 50 Mio au maximum." };
+  }
+  const { data, error } = await context.supabase.storage.from(PLAN_FILES_BUCKET).download(plan.file_path);
+  if (error || !data) throw mapSupabaseError({ code: "SOURCE_DOWNLOAD", message: error?.message ?? "Fichier introuvable." }, "Impossible de lire le plan à classer.");
+  const result = await readLocalSheets({
+    owner: { tenantId: context.tenantId, userId: context.userId }, projectId: input.projectId,
+    bytes: new Uint8Array(await data.arrayBuffer()), fileName: plan.document_name,
+    sourceVersion: plan.source_version, expectedPageCount: plan.page_count,
+  });
+  await currentPlan();
+  return result;
+}
+
 export type TakeoffPageTriageOutcome = {
   document_id: string;
   status: "proposed" | "partial" | "unavailable";
@@ -897,6 +932,15 @@ export async function proposeTakeoffPageTriage(input: { projectId: string; expec
   const latest = await loadPreparation(context, input.projectId);
   if (latest.revision !== state.revision || latest.sourceFingerprint !== state.sourceFingerprint) {
     preparationConflict("Les sources ou la préparation ont changé pendant le tri. Relancez-le.");
+  }
+  // A fresh worker can prove the same result page by page after a cache eviction.
+  const stored = source.page_triage;
+  if (run.reusedDocument || (stored && !run.stop && run.render.status === "complete"
+    && counts.cached === counts.pages && !counts.remaining.length
+    && stored.model === run.triage.model && stored.prompt_version === run.triage.prompt_version
+    && stored.questions_fingerprint === run.triage.questions_fingerprint)) {
+    return { state: latest, outcome: { document_id: documentId, status: "proposed", ...counts,
+      message: "Tri déjà à jour. Sélection conservée, aucun nouvel appel à Decisions." } satisfies TakeoffPageTriageOutcome };
   }
   const draft = takeoffPreparationSchema.parse(structuredClone(state.draft));
   draft.sources[index] = reconcileTakeoffPageTriageStatuses({ ...draft.sources[index], page_triage: run.triage });

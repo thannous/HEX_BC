@@ -3,18 +3,40 @@
 import { useId, useState } from "react";
 import { getTakeoffPreparationSourcePreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
-import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
+import type { TakeoffPreparation, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
+import { sheetScaleOrigins } from "@/lib/takeoff/sheet-scale-retained";
 import { formatSheetScaleDenominator, SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
 import { sheetScalesAppliedMessage } from "@/lib/takeoff/sheet-scales-message";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 type Scale = NonNullable<TakeoffPreparationSource["sheet_scales"]>;
+export function SheetScalesRecap({ plans, calibration }: {
+  plans: TakeoffPreparationSource[];
+  calibration?: TakeoffPreparation["conventions"]["calibration"];
+}) {
+  const reviews = plans.map((plan) => ({ plan, ...sheetScaleOrigins(plan, calibration) }));
+  if (!reviews.length) return "À confirmer";
+  return (
+    <Disclosure label="Échelles des feuilles" count={reviews.some((review) => review.pending) ? "À confirmer" : undefined}>
+      <ul className="mt-1 space-y-1 text-sm">
+        {reviews.map(({ plan, lines }) => (
+          <li key={plan.document_id}>
+            <span className="font-medium">{plan.document_name}</span>
+            {lines.map((line) => <div key={line}>{line}</div>)}
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
+
 type Row = {
   id: string;
   name: string;
@@ -61,15 +83,20 @@ function stateOf(row: Row): State {
  * retains it in one click. A cartouche naming several ratios pre-fills nothing — retaining the wrong one as confirmed
  * would put every length off by their quotient — and offers each as a one-tap choice.
  */
-export function BatchSheetScales({
-  projectId,
-  sources,
-  onApply,
-}: {
+type BatchProps = {
   projectId: string;
   sources: TakeoffPreparationSource[];
   onApply(values: Map<string, Scale>): void;
-}) {
+};
+
+export function BatchSheetScales(props: BatchProps) {
+  // A new file also invalidates a read still in flight and edits not yet retained.
+  const files = props.sources.filter((s) => s.active && s.kind === "plan");
+  const key = JSON.stringify([props.projectId, files.map((s) => [s.document_id, s.source_version, s.content_hash])]);
+  return <ScaleReading key={key} {...props} />;
+}
+
+function ScaleReading({ projectId, sources, onApply }: BatchProps) {
   const id = useId();
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
@@ -91,7 +118,7 @@ export function BatchSheetScales({
     setSeenRetainedKey(retainedKey);
     const synced = rows.map((row) => {
       const saved = retainedPages(row).find(({ page }) => page === row.page)?.denominator ?? null;
-      return saved === null || saved === row.saved ? row : { ...row, saved, value: formatSheetScaleDenominator(saved) };
+      return saved === row.saved ? row : { ...row, saved, value: formatSheetScaleDenominator(saved) };
     });
     setRows(synced);
     // A refusal named the text of its row: replaced, the text it refused is gone.
@@ -203,6 +230,13 @@ export function BatchSheetScales({
     setWarning(retained === 0);
   }
 
+  // A replacement can be a scan with no ratio to retain. Let the member explicitly leave the new file unscaled.
+  const stale = new Map<string, Scale>();
+  for (const source of sources) {
+    if (!source.sheet_scales?.pages.length) continue;
+    const row = rows.find((entry) => entry.id === source.document_id);
+    if (row && source.sheet_scales.sha256 !== row.hash) stale.set(row.id, { sha256: row.hash, pages: [] });
+  }
   const states = rows.map(stateOf);
   const count = (key: StateKey) => states.filter((state) => state.key === key).length;
   const summary = [
@@ -307,10 +341,21 @@ export function BatchSheetScales({
               </tbody>
             </table>
           </div>
-          <div>
+          {stale.size > 0 && (
+            <p className="text-sm text-warning">Le fichier a changé. Vérifiez les nouvelles échelles ou retirez les anciennes.</p>
+          )}
+          <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" className="pointer-coarse:h-11" onClick={apply}>
               Retenir les échelles
             </Button>
+            {stale.size > 0 && (
+              <Button type="button" size="sm" variant="outline" onClick={() => {
+                onApply(stale);
+                setMessage("Anciennes échelles retirées. Les nouvelles feuilles restent à confirmer.");
+                setWarning(false);
+                setRefused(null);
+              }}>Retirer les échelles périmées</Button>
+            )}
           </div>
         </>
       )}

@@ -71,6 +71,17 @@ export async function readPreparationSources(context: ReadContext, projectId: st
   return (await readPreparationSourceRows(context, projectId)).sources;
 }
 
+/** Read only the requested plan, including its project membership, even for large dossiers. */
+export async function readPreparationPlan(context: ReadContext, projectId: string, documentId: string) {
+  const { data: file, error } = await context.supabase.from("plan_files")
+    .select("id,plan_set_id,file_name,file_path,file_size_bytes,file_hash,page_count,updated_at,metadata,plan_sets!inner(project_id,tenant_id)")
+    .eq("tenant_id", context.tenantId).eq("id", documentId)
+    .eq("plan_sets.project_id", projectId).eq("plan_sets.tenant_id", context.tenantId)
+    .abortSignal(new AbortController().signal).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de charger le plan du dossier.");
+  return file ? { ...toPreparationPlanSource(file as PreparationPlanFile), size: file.file_size_bytes } : null;
+}
+
 export async function readPreparationPlanFiles(context: ReadContext, projectId: string): Promise<PreparationPlanFile[]> {
   const { data: sets, error: setError } = await readAllRows(() => context.supabase.from("plan_sets")
     .select("id", { count: "exact" }).eq("tenant_id", context.tenantId).eq("project_id", projectId).order("id").abortSignal(new AbortController().signal));

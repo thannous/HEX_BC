@@ -2,8 +2,9 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const local = vi.hoisted(() => vi.fn());
 const request = vi.hoisted(() => vi.fn());
-vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({ proposeTakeoffPageTriageAction: request }));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({ proposeTakeoffPageTriageAction: request, rankTakeoffSheetsAction: local }));
 
 import { TakeoffPageTriage } from "@/components/takeoff/TakeoffPageTriage";
 import type { TakeoffPageTriage as Triage } from "@/lib/takeoff/page-triage";
@@ -39,9 +40,61 @@ function show(value: TakeoffPreparation, onChange = vi.fn()) {
   return onChange;
 }
 
-afterEach(() => { cleanup(); request.mockReset(); });
+afterEach(() => { cleanup(); request.mockReset(); local.mockReset(); });
 
 describe("TakeoffPageTriage", () => {
+  it("ranks without Decisions or a write, keeps scans visible, and only edits the explicit selection", async () => {
+    const value = draft();
+    value.sources[0].page_triage = null;
+    local.mockResolvedValue({ ok: true, data: { sheets: [
+      { page: 1, type: "reseau", trades: ["CVC"], uncertain: false, basis: "title" },
+      { page: 2, type: null, trades: [], uncertain: true, basis: "none" },
+      { page: 3, type: "schema", trades: ["Plomberie"], uncertain: false, basis: "text" },
+    ], error: null } });
+    const onChange = show(value);
+    expect(local).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Classer sans IA" }));
+    expect(local).toHaveBeenCalledWith({ projectId: "p", documentId: "file-a", sourceVersion: "v1" });
+    await userEvent.selectOptions(await screen.findByRole("combobox"), "Plomberie");
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("Page 3");
+    expect(rows[1]).toHaveTextContent(/Page 2.*À vérifier/);
+    expect(rows[2]).toHaveTextContent("Page 1");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    await userEvent.click(within(rows[2]).getByRole("checkbox"));
+    expect(onChange.mock.calls[0][0].sources[0]).toMatchObject({ pages: [2, 3], confirmed: false, page_triage: null });
+  });
+
+  it("retries only failed plans and lets the last page be reselected without another read", async () => {
+    const value = draft();
+    const plan = { ...value.sources[0], page_count: 1, page_triage: null };
+    value.sources = [plan, { ...plan, document_id: "file-b", document_name: "B.pdf" }];
+    const response = { ok: true, data: { sheets: [
+      { page: 1, type: "reseau", trades: ["CVC"], uncertain: false, basis: "title" },
+    ], error: null } };
+    local.mockResolvedValueOnce(response).mockRejectedValueOnce(new Error()).mockResolvedValueOnce(response);
+    const onChange = vi.fn();
+    const view = (current: TakeoffPreparation) => <TakeoffPageTriage projectId="p" draft={current} availability={null}
+      onChange={onChange} save={vi.fn()} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} compact />;
+    const { rerender } = render(view(value));
+    await userEvent.click(screen.getByRole("button", { name: "Classer sans IA" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Classer les plans restants/ }));
+    expect(local.mock.calls.map(([input]) => input.documentId)).toEqual(["file-a", "file-b", "file-b"]);
+    await userEvent.selectOptions(screen.getByRole("combobox"), "CVC");
+    const box = () => screen.getByRole("checkbox", { name: /B\.pdf$/ });
+    await userEvent.click(box());
+    rerender(view(onChange.mock.calls[0][0]));
+    expect(box()).not.toBeChecked();
+    expect(screen.getByRole("combobox")).toHaveValue("CVC");
+    await userEvent.click(box());
+    expect(onChange.mock.calls[1][0].sources[1]).toMatchObject({ active: true, pages: [] });
+    expect(local).toHaveBeenCalledTimes(3);
+    rerender(view({ ...value, sources: [{ ...plan, source_version: "v2" }] }));
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
   it("reads each proposed page as one row: page, type, proposal and status, with its retained box", () => {
     show(draft());
     const table = within(screen.getByRole("region", { name: "Tri des pages" })).getByRole("table", { name: `Tri proposé pour ${NAME}` });
