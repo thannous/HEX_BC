@@ -62,6 +62,16 @@ armyTest("V3E25 le prix de référence validé pour 800 m reste consultatif à 3
       if (quantity === 30) await expect(warning).toBeVisible();
       else await expect(row).not.toContainText("Référence validée pour");
     }
+    await screen.getByTestId("estimate-page-toolbar-more-actions-button").click({ timeout: 30_000 });
+    await screen.getByRole("menuitem", "Revue de fin d’étude", { exact: true }).click();
+    const review = screen.getByRole("dialog", "Revue de fin d’étude", { exact: true });
+    await review.getByRole("button", "Prix de vente", { exact: true }).click({ timeout: 55_000 });
+    await review.getByRole("button", "Comparer les prix de vente", { exact: true }).click();
+    await expect(review).toContainText("Aucune référence acceptée strictement identique", { timeout: 30_000 });
+    await expect(review).not.toContainText("Médiane");
+    await app.screenshot("v3e25-historique-vide");
+    await review.getByRole("button", "Fermer la revue", { exact: true }).click();
+    await check(30);
     await recordEvidence(army, "v3e25-volume", { versionId: draft.versionId, lineId: line.id, productId, priceCents: 1250, basis: 800 });
   });
 
@@ -82,8 +92,8 @@ armyTest("V3E26 la revue du brouillon retrouve le CCTP et une baisse du PU par D
     await showStandardColumns(ui);
     const exact = { exact: true } as const;
     const gate = screen.getByRole("dialog", "Vérification avant envoi", exact);
-    const launch = gate.getByRole("button", "Revoir le chiffrage avec l’IA", exact);
-    const review = screen.getByRole("dialog", "Revue avant envoi", exact);
+    const launch = gate.getByRole("button", "Revue de fin d’étude", exact);
+    const review = screen.getByRole("dialog", "Revue de fin d’étude", exact);
     const status = async () => {
       const { version, items } = await readEstimate(browser, versionId);
       return [version.status, Number(version.total_ht_cents), Number(items.find(i => i.id === target.id)?.pu_ht_cents), version.updated_at];
@@ -91,22 +101,21 @@ armyTest("V3E26 la revue du brouillon retrouve le CCTP et une baisse du PU par D
     const openReview = async () => {
       await screen.getByTestId("estimate-page-toolbar-send-button").click({ timeout: 30_000 });
       await expect(gate).toBeVisible({ timeout: 30_000 });
-      if (native) {
-        await launch.click({ timeout: 30_000 });
-        await expect(review).toBeVisible({ timeout: 30_000 });
-        await expect(gate).toBeHidden();
-      }
+      await launch.click({ timeout: 30_000 });
+      await expect(review).toBeVisible({ timeout: 30_000 });
+      await expect(gate).toBeHidden();
     };
     const initial = await status();
     expect(initial.slice(0, 3)).toEqual(["draft", 39800, 2400]);
     await openReview();
     if (!native) {
-      await expect(launch).toHaveCount(0);
-      await gate.getByRole("button", "Fermer", exact).click();
+      await expect(review.getByRole("button", "Contrôles", exact)).toBeVisible({ timeout: 55_000 });
+      await review.getByRole("button", "Fermer la revue", exact).click();
       expect(await status()).toEqual(initial);
-      await recordEvidence(army, "v3e26-review-disabled", { unchanged: true, reviewOff: true });
+      await recordEvidence(army, "v3e26-review-without-agent", { unchanged: true, reviewOff: false });
       return;
     }
+    await review.getByRole("button", "Contrôles", exact).click({ timeout: 55_000 });
     const drop = review.getByRole("article").filter({ hasText: "Baisse du PU HT" });
     await expect(drop).toContainText("−41,5 %", { timeout: 55_000 });
     await expect(drop).toContainText(/DN 25.*32,00.*DN 32.*41,00.*DN 40.*24,00/);
@@ -175,17 +184,26 @@ armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve 
     expect(before.status).toBe("draft");
     const exact = { exact: true } as const;
     await screen.getByTestId("estimate-page-toolbar-more-actions-button").click({ timeout: 30_000 });
-    const menu = screen.getByRole("menuitem", "Revue du chiffrage", exact);
+    await screen.getByRole("menuitem", "Revue de fin d’étude", exact).click();
+    const review = screen.getByRole("dialog", "Revue de fin d’étude", exact);
+    const obtain = review.getByRole("button", /^PU à obtenir/);
+    await expect(obtain).toContainText("28", { timeout: 55_000 });
+    await obtain.click();
+    await expect(review.getByRole("button", /CSV · 28 lignes à tarifer/)).toBeVisible();
+    await app.screenshot("v3e27-liste-prix");
+    await review.getByRole("button", "Comparatif A/B", exact).click();
+    await expect(review).toContainText("Aucun plan confirmé à jour");
+    await review.getByRole("button", /^Avant remise/).click();
+    await expect(review).toContainText("Avant remise · version complète");
+    await expect(review).toContainText("28 PU d’achat à obtenir");
+    await app.screenshot("v3e27-avant-remise");
     if (!chosen || !item) {
-      await expect(menu).toHaveCount(0);
-      await browser.keyboard.press("Escape");
+      await review.getByRole("button", "Fermer la revue", exact).click();
       expect(await snapshot()).toEqual(before);
-      await recordEvidence(army, "v3e27-review-disabled", { unchanged: true, reviewOff: true });
+      await recordEvidence(army, "v3e27-review-without-agent", { unchanged: true, reviewOff: false });
       return;
     }
-    await menu.click();
-    await screen.getByRole("dialog", "Revue du chiffrage", exact).getByRole("button", "Revoir le chiffrage avec l’IA", exact).click();
-    const review = screen.getByRole("dialog", "Revue avant envoi", exact);
+    await review.getByRole("button", "Contrôles", exact).click();
     const cards = review.getByRole("article");
     const zero = review.getByRole("button", /Sans prix à quantité nulle/);
     const estimated = review.getByRole("button", /Écarts chiffrés/);

@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { readBeforeSendReview } from "@/app/dashboard/_actions/estimate-review";
 import type { BeforeSendDetails, ReviewGroup } from "@/lib/estimates/review/before-send-summary";
 import type { Card, Report } from "@/lib/estimates/review/contract";
+import { readNote, saveNote, studyDecision, studyScope } from "./study-notes";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 
 export type ReviewSession = {
@@ -11,12 +12,12 @@ export type ReviewSession = {
   projectId: string; versionId: string; token: string | null; open: boolean;
 };
 
-export type Decision = { kind: "exception" | "later"; note: string };
+export type Decision = { kind: "exception" | "later"; note: string; date?: string };
 export type Result = {
   report: Report; decisions: Record<number, Decision>; details?: BeforeSendDetails;
   group: ReviewGroup; cards: Map<number, Card>; requestedReference?: string;
 };
-type Read = "verify" | "refresh" | "more" | "group";
+type Read = "point" | "verify" | "refresh" | "more" | "group";
 
 // A jump to the last group must not fetch every intervening page or renumber local decisions.
 function visible(result: Result) {
@@ -33,6 +34,8 @@ function visible(result: Result) {
 /** One instance per member, project and version. Only a fresh, identical report can reuse a decision. */
 export function useBeforeSendReview({ open, token, projectId, versionId, owner }: ReviewSession) {
   const [result, setResult] = useState<Result>();
+  const [storageError, setStorageError] = useState(false);
+  const scope = studyScope({ open, token, projectId, versionId, owner });
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -45,10 +48,10 @@ export function useBeforeSendReview({ open, token, projectId, versionId, owner }
     : previous && !sameEstimateVersionToken(previous.revision, token) ? "Le devis a changé. La revue est à actualiser."
     : changed ? "Les pièces ou les données de calcul ont changé. La revue est à actualiser." : "";
 
-  async function read(mode: Read, options?: { group?: ReviewGroup; dpgfReference?: string }) {
+  async function read(mode: Read, options?: { point?: number; group?: ReviewGroup; dpgfReference?: string }) {
     if (!token || !open || request.current || (mode !== "refresh" && stale)) return;
     const group = options?.group ?? result?.group ?? "overview";
-    const start = mode === "more" && result ? visible(result).next :
+    const start = mode === "point" ? options?.point : mode === "more" && result ? visible(result).next :
       mode === "group" ? result?.details?.groups[group].start : 0;
     if (start == null) return;
     if (mode === "group" && result?.cards.has(start)) {
@@ -89,8 +92,15 @@ export function useBeforeSendReview({ open, token, projectId, versionId, owner }
       const same = !switching && previous?.empreinte === next.empreinte;
       const cards = new Map(same ? result?.cards : undefined);
       next.observations.forEach((card, i) => cards.set(start + i, card));
+      const keys = response.details?.study?.cards;
+      const decisions: Result["decisions"] = same && result ? { ...result.decisions } : {};
+      if (keys) for (const i of keys.keys()) {
+        if (decisions[i] || !keys[i]) continue;
+        const saved = readNote(scope + "/decision/" + keys[i], studyDecision);
+        if (saved) decisions[i] = saved;
+      }
       setResult({ report: next, details: response.details, cards, requestedReference: dpgfReference,
-        group: same ? group : "overview", decisions: same && result ? result.decisions : {} });
+        group: same ? group : "overview", decisions });
     } catch {
       if (!controller.signal.aborted) {
         setVerified(false);
@@ -138,14 +148,17 @@ export function useBeforeSendReview({ open, token, projectId, versionId, owner }
 
   function decide(index: number, decision?: Decision) {
     if (stale || loading || error) return;
+    const key = result?.details?.study?.cards[index];
+    const dated = decision ? { ...decision, date: new Date().toISOString() } : undefined;
+    if (key && !saveNote(scope + "/decision/" + key, dated)) setStorageError(true);
     setResult(current => {
       if (!current) return current;
       const decisions = { ...current.decisions };
-      if (decision) decisions[index] = decision;
+      if (dated) decisions[index] = dated;
       else delete decisions[index];
       return { ...current, decisions };
     });
   }
 
-  return { result: verified && result ? { ...result, ...visible(result) } : undefined, stale, error, loading, read, decide };
+  return { result: verified && result ? { ...result, ...visible(result) } : undefined, stale, error, loading, read, decide, storageError };
 }

@@ -603,7 +603,7 @@ export function EstimateSendGatingDialog({
             <div className="flex flex-wrap items-center gap-2" data-agent-confirm="">
               <Button type="button" variant="outline" disabled={isSubmitting || reviewDisabled}
                 onClick={() => { onClose(); onReviewBeforeSend(); }}>
-                Revoir le chiffrage avec l’IA
+                Revue de fin d’étude
               </Button>
               <span className="text-xs text-muted-foreground">
                 {reviewDisabled ? "Enregistrez le devis pour lancer la revue." : "Facultatif · aucun envoi au client"}

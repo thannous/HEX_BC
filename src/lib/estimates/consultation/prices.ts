@@ -31,6 +31,7 @@ export type Cost = {
   reference: Reference | null;
   tariff: Tariff | null;
   reasons: string[];
+  siteProof?: boolean;
 };
 
 // A price on the line is a saved purchase cost. A newer catalogue value never replaces it.
@@ -59,15 +60,16 @@ export function purchaseCost(line: FoPriceLine & { unit_code: string | null }, b
   } else if (origin?.kind === "reference") reasons.push("Référence non validée ou retirée");
   else if (!site) reasons.push("Source à confirmer");
   if (!line.unit_code?.trim()) reasons.push("Unité à préciser");
+  const siteProof = !!(site && (site.offer_reference || site.document) && !reasons.length);
   if (!tariff && !reference) reasons.push("Validité inconnue");
   return { origin: foCostBaseLabel(line), supplier: tariff?.supplier ?? site?.supplier ?? null,
     cents, date, staleDays: book.staleDays, from: tariff?.valid_from ?? null,
     until: tariff?.valid_from && tariff.valid_to ? supplierOfferValidityEnd(tariff.valid_from, tariff.valid_to) : null,
-    reasons, reference, tariff };
+    reasons, reference, tariff, ...(siteProof && { siteProof }) };
 }
 
 export function priceReview(cost: Cost | null, quantity: number | null, unit: string,
-  context: Pick<PriceBook, "currency" | "today">): { state: PriceState; reasons: string[] } {
+  context: Pick<PriceBook, "currency" | "today">): { state: PriceState; reasons: string[]; documented?: boolean } {
   if (!cost) return { state: "missing", reasons: ["Aucun coût d’achat"] };
   const reasons = [...cost.reasons];
   const { tariff, reference, cents, date } = cost;
@@ -78,6 +80,8 @@ export function priceReview(cost: Cost | null, quantity: number | null, unit: st
   else if (isPriceStale({ updatedAt: date }, cost.staleDays, new Date(today))) reasons.push("Prix ancien");
   const missing = cents == null || cents <= 0 && !(cents === 0 && tariff?.unit_price_cents === 0 &&
     (tariff.zero_price_kind === "free" || tariff.zero_price_kind === "included"));
+  const documented = !missing && !!date && date <= today && !isPriceStale({ updatedAt: date }, cost.staleDays, new Date(today)) &&
+    (cost.siteProof || (!!reference || !!tariff) && !cost.reasons.length);
   if (missing) reasons.unshift("Aucun coût d’achat");
   if (quantity == null || quantity <= 0) reasons.push("Quantité à préciser");
   const validity = cost.from && cost.until ? supplierOfferValidityState(cost.from, cost.until, context.today) : null;
@@ -93,7 +97,7 @@ export function priceReview(cost: Cost | null, quantity: number | null, unit: st
     if (warning) reasons.push(warning);
   }
   const state = missing ? "missing" : validity === "expired" ? "expired" : reasons.length ? "check" : "current";
-  return { state, reasons: reasons.length ? reasons : ["Conditions compatibles"] };
+  return { state, reasons: reasons.length ? reasons : ["Conditions compatibles"], ...(documented && { documented: true }) };
 }
 
 export function worstPrice(states: PriceState[]): PriceState {

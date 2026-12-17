@@ -76,7 +76,7 @@ function formatLastSavedAt(value: string | null) {
   }).format(date);
 }
 
-type ReviewAction = { onReview?: () => void; reviewDisabled?: boolean };
+type ReviewAction = { onStudy?: () => void; onReview?: () => void; reviewDisabled?: boolean };
 
 type MoreActionsDropdownProps = ReviewAction & {
   showAutoSaveControls: boolean;
@@ -161,7 +161,7 @@ function MoreActionsDropdown({
   onExportExcel,
   onExportCSV,
   onOpenExclusions,
-  onReview, reviewDisabled,
+  onStudy, onReview, reviewDisabled,
   onExportDpgf,
   onExportDpgfClient,
   onExportBdc,
@@ -458,6 +458,9 @@ function MoreActionsDropdown({
               {versionZeroActionLabel}
             </button>
           ) : null}
+          {onStudy && <Button type="button" role="menuitem" variant="ghost" className={menuItemClass + " justify-start"}
+            disabled={reviewDisabled} title={reviewDisabled ? "Enregistrez le brouillon pour le contrôler." : undefined}
+            onClick={() => { close(); onStudy(); }}>Revue de fin d’étude</Button>}
           {onReview && <Button type="button" role="menuitem" variant="ghost" className={menuItemClass + " justify-start"}
             disabled={reviewDisabled} title={reviewDisabled ? "Enregistrez le brouillon pour le contrôler." : undefined}
             onClick={() => { close(); onReview(); }}>Revue du chiffrage</Button>}
@@ -592,7 +595,7 @@ export function EstimateEditorToolbar({
   onSend,
   onAccept,
   onOpenExclusions,
-  onReview, reviewDisabled,
+  onStudy, onReview, reviewDisabled,
   onArchive,
   onExportExcel,
   onExportCSV,
@@ -708,7 +711,7 @@ export function EstimateEditorToolbar({
             onExportExcel={onExportExcel}
             onExportCSV={onExportCSV}
             onOpenExclusions={onOpenExclusions}
-            onReview={onReview} reviewDisabled={reviewDisabled}
+            onStudy={onStudy} onReview={onReview} reviewDisabled={reviewDisabled}
             onExportDpgf={onExportDpgf}
             onExportDpgfClient={onExportDpgfClient}
             onExportBdc={onExportBdc}

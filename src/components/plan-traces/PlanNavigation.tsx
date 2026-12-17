@@ -1,7 +1,7 @@
 "use client";
 
 import { Hand, Minus, Plus, Scan } from "lucide-react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { isMiddleButtonPan, planWheelFactor } from "@/lib/takeoff/plan-pointer-arbitration";
 import { captureOn } from "@/components/takeoff/usePlanPan";
@@ -217,10 +217,34 @@ export function PlanNavigationControls({ navigation: nav, label = "le plan", adj
 }
 
 /** Raster previews keep their overlays inside the same scaled box as the sheet. */
-export function PlanViewport({ children, label, dragTool, cancelTool }: { children: ReactNode; label: string; dragTool?: boolean; cancelTool?: () => void }) {
+export type PlanFrame = { zoom: number; x: number; y: number };
+export type FrameControl = {
+  view?: PlanFrame; ready: boolean; capture: RefObject<(() => PlanFrame | null) | null>;
+};
+
+export function PlanViewport({ children, label, dragTool, cancelTool, framing }: {
+  children: ReactNode; label: string; dragTool?: boolean; cancelTool?: () => void; framing?: FrameControl;
+}) {
   const frame = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(framing?.view?.zoom ?? 1);
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    const box = frame.current, page = sheet.current;
+    if (restored.current || !framing?.ready || !box || !page || !page.offsetHeight) return;
+    restored.current = true;
+    if (framing.view) {
+      box.scrollLeft = framing.view.x * page.offsetWidth - box.clientWidth / 2;
+      box.scrollTop = framing.view.y * page.offsetHeight - box.clientHeight / 2;
+    }
+  }, [framing]);
+  useImperativeHandle(framing?.capture, () => () => {
+    const box = frame.current, page = sheet.current;
+    if (!framing?.ready || !box || !page?.offsetHeight || !page.offsetWidth) return null;
+    const region = box.getBoundingClientRect(), surface = page.getBoundingClientRect();
+    return { zoom, x: Math.max(0, Math.min(1, (region.left + box.clientWidth / 2 - surface.left) / surface.width)),
+      y: Math.max(0, Math.min(1, (region.top + box.clientHeight / 2 - surface.top) / surface.height)) };
+  }, [framing, zoom]);
   const navigation = usePlanNavigation({ frame, sheet, zoom, setZoom, dragTool, cancelTool });
   return <div className="w-full min-w-0 space-y-2">
     <PlanNavigationControls navigation={navigation} />

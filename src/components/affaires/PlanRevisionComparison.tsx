@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+import { PlanViewport, type FrameControl } from "@/components/plan-traces/PlanNavigation";
 
 import type { PDFPageProxy } from "pdfjs-dist";
 import { createPlanPdfPair, type PlanPdfLocation } from "@/lib/takeoff/plan-pdf-client";
@@ -124,7 +124,8 @@ export function PlanPdfComparison({ previous, current, transfer, review }: { pre
   </div>;
 }
 
-export function PlanPdfSingle({ pdf, page, onPage, onConfirm }: {
+export function PlanPdfSingle({ pdf, page, onPage, onConfirm, framing }: {
+  framing?: Omit<FrameControl, "ready">;
   pdf: ComparisonPdf; page: number; onPage(page: number): void; onConfirm?: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -133,7 +134,7 @@ export function PlanPdfSingle({ pdf, page, onPage, onConfirm }: {
     <PageNumber label={pdf.label} value={page} total={read.pageCount} set={onPage} />
     {read.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {pdf.label}.</p>
       : !read.painted ? <p role="status">Lecture de la page…</p> : null}
-    <PlanViewport label={pdf.label}>
+    <PlanViewport label={pdf.label} framing={framing && { ...framing, ready: read.painted }}>
       <canvas hidden={!read.painted} ref={canvas} role="img" aria-label={pdf.label} className="h-auto! w-full!" />
     </PlanViewport>
     {read.painted && onConfirm ? <Button variant="outline" className="justify-self-start" onClick={onConfirm}>Utiliser cette page</Button> : null}

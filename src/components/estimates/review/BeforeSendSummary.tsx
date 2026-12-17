@@ -33,7 +33,7 @@ function DpgfChoice({ dpgf, disabled, annotated, choose }: {
       <Button type="button" disabled={!pending || disabled} onClick={() => choose(id)}>Comparer cette DPGF</Button>
     </div>
     {status}
-    {pending && annotated && <p className="text-warning">Copiez vos décisions avant de changer de référence. La nouvelle revue repart sans ces annotations.</p>}
+    {pending && annotated && <p className="text-warning">Copiez vos décisions si nécessaire. Le changement de pièce relance les contrôles liés à cette référence.</p>}
   </div>;
 }
 
@@ -56,7 +56,7 @@ export function BeforeSendSummary({ result, money, disabled, choose, show }: {
   const { excluded = [], unread = [], dpgf } = details ?? {};
   return <section className="grid min-w-0 shrink-0 gap-2 rounded-control bg-surface-subtle p-2 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      <h3 className="font-semibold">Version {bilan.numero} · {money(bilan.montantHtCentimes)} HT</h3>
+      {!details?.study && <h3 className="font-semibold">Version {bilan.numero} · {money(bilan.montantHtCentimes)} HT</h3>}
       <span className="text-xs text-muted-foreground">Enregistrée le {new Date(report.revision).toLocaleString("fr-FR")}</span>
       <Badge variant={bilan.alertes ? "danger" : "neutral"}>{bilan.alertes} alerte{bilan.alertes > 1 ? "s" : ""}</Badge>
       <Badge variant={bilan.aVerifier ? "warning" : "neutral"}>{bilan.aVerifier} à vérifier</Badge>

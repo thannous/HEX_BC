@@ -1,9 +1,11 @@
+import type { Study, StudyPlan } from "./study";
 import type { Card } from "./contract";
 
 // Offsets refer to the full, fingerprinted report, including cards outside the first page.
 export type PriceGroup = "quantified" | "zero";
 export type ReviewGroup = "overview" | PriceGroup | "estimated" | "unknown" | "information";
 export type ReviewCoverage = {
+  plans?: StudyPlan[];
   excluded: string[];
   unread: string[];
   dpgf?: { options: { id: string; label: string }[]; selected?: string; explicit: boolean;
@@ -17,6 +19,7 @@ export function dpgfSummary(dpgf: ReviewCoverage["dpgf"]) {
   return [label, source?.label, dpgf?.reason].filter(Boolean).join(" · ");
 }
 export type BeforeSendDetails = ReviewCoverage & {
+  study?: Study;
   groups: Record<ReviewGroup, { start: number; count: number }>;
   largest?: number;
   pairs: number;

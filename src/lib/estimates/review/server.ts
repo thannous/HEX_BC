@@ -28,15 +28,15 @@ import { planReview } from "./plans-server";
 type Version = Database["public"]["Tables"]["estimate_versions"]["Row"];
 const changed = "Le devis a changé. Rechargez la version avant de reprendre le contrôle.";
 
-function versionFor(member: AuthenticatedContext, versionId: string) {
+export function reviewVersionFor(member: AuthenticatedContext, versionId: string) {
   return getVersionAccessOrThrow<Version, EmbeddedProjectAccess>(member.supabase, versionId, member, {
-    mode: "owner_or_admin", versionColumns: "*", projectColumns: "name,client_name",
+    mode: "owner_or_admin", reportReadFailure: true, versionColumns: "*", projectColumns: "name,client_name,notes",
   });
 }
 
 async function pastCadences(member: AuthenticatedContext, version: Version, reference: string) {
   const { supabase, tenantId } = member;
-  const { version: previous } = await versionFor(member, reference);
+  const { version: previous } = await reviewVersionFor(member, reference);
   if (previous.project_id !== version.project_id || !usesPerUnitLabor(requireEstimateEngineVersion(previous)) || previous.id === version.id ||
       !["accepted", "sent"].includes(previous.status)) throw new AssistantToolError("Choisissez une version envoyée ou acceptée de la même affaire.");
   const items = await readAllEstimateItems({ supabase, tenantId, versionId: previous.id, fresh: true });
@@ -64,7 +64,7 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
   const { supabase, tenantId } = member;
   const { versionId, projectId, query, signal } = input;
   signal.throwIfAborted();
-  const { version, project } = await versionFor(member, versionId);
+  const { version, project } = await reviewVersionFor(member, versionId);
   if (project.id !== projectId || version.project_id !== projectId) throw new AssistantToolError("Le devis n’appartient pas à cette affaire.");
   if (version.status !== "draft" || !usesPerUnitLabor(requireEstimateEngineVersion(version))) throw new AssistantToolError("La revue nécessite un brouillon au moteur 3.");
   if (input.token !== undefined && !sameEstimateVersionToken(input.token, version.updated_at)) throw new AssistantToolError(changed);
@@ -86,7 +86,8 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
   if (["reseaux","repetitions","detail"].includes(query.theme)) {
     analysis = await planReview(projectId, query, signal);
   } else {
-    const items = await readAllEstimateItems({ supabase, tenantId, versionId, fresh: true });
+    const unreadableOfferChoiceIds = new Set<string>();
+    const items = await readAllEstimateItems({ supabase, tenantId, versionId, fresh: true, unreadableOfferChoiceIds });
     const context = await resolveEstimateV3LineContext({ supabase, tenantId, version, projectUserId: project.user_id, lineItems: items });
     const compute = (lines: Item[]) => computeVersionBreakdown({ calcEngineVersion: 3, v3: buildEstimateV3Input({ version, lines, ...context }) });
     const breakdown = compute(items);
@@ -96,7 +97,12 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
     signal.throwIfAborted();
     if (query.theme === "avant_envoi") {
       const { beforeSend } = await import("./before-send-server");
-      analysis = await beforeSend({ member, projectId, versionId, number: version.version_number ?? 0, signal,
+      analysis = await beforeSend({ member, projectId, versionId, unreadableOfferChoiceIds,
+        readBlockers: async () => {
+          const { studyBlockers } = await import("../gating");
+          return studyBlockers({ supabase, tenantId, version, project }, items, unreadableOfferChoiceIds);
+        },
+        number: version.version_number ?? 0, signal,
         local: Boolean(input.memberReview && input.token), dpgfReference: input.dpgfReference,
         currency, clauses, items, lines, stored: version.total_ht_cents,
         calculated: breakdown.totals.total_ht_cents,

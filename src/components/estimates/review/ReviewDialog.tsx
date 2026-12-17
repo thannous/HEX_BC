@@ -234,7 +234,7 @@ export function ReviewDialog(props: Props) {
       {props.beforeSend && <Button type="button" variant="outline" className="self-start" onClick={() => {
         props.close();
         props.beforeSend?.();
-      }}>Revoir le chiffrage avec l’IA</Button>}
+      }}>Revue de fin d’étude</Button>}
       <Tabs value={String(phase)} onValueChange={value => {
         if (typeof value === "string" && phases[Number(value)]) setTheme(phases[Number(value)][1][0]);
       }}>

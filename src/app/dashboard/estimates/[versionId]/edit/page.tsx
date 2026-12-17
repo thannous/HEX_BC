@@ -86,9 +86,9 @@ async function renderEditor({
       : null;
 
   const webMcpEnabled = process.env.MERGEONE_WEBMCP === "1";
-  const [engineUnavailableVersion, canReadSendControl] = await Promise.all([
+  const [engineUnavailableVersion, canReviewStudy] = await Promise.all([
     readEngineUnavailableVersion(versionId),
-    (webMcpEnabled || isAssistantEnabled()) && readEditorVersionAccess(versionId).then(() => true, () => false),
+    readEditorVersionAccess(versionId).then(() => true, () => false),
   ]);
   if (engineUnavailableVersion) {
     return <EstimateEngineUnavailableNotice {...engineUnavailableVersion} />;
@@ -99,7 +99,8 @@ async function renderEditor({
       {/* On for every member: MERGEONE_UI_AGENT=0 withdraws the UI SDK tools of this page from the browser's agent. */}
       {process.env.MERGEONE_UI_AGENT === "0" ? null : <EstimateEditorAgentBridge />}
       <EstimateEditorPage
-        canReadSendControl={canReadSendControl}
+        canReviewStudy={canReviewStudy}
+        canReadSendControl={canReviewStudy && (webMcpEnabled || isAssistantEnabled())}
         webMcpEnabled={webMcpEnabled}
         versionId={versionId}
         focusItemId={focusItemId}
