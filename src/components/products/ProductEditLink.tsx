@@ -14,7 +14,7 @@ export function ProductEditLink({ productId, children }: {
       rel="noopener"
       aria-label={`Modifier l’article ${children} (nouvel onglet)`}
       title="Modifier l’article dans un nouvel onglet"
-      className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-ring"
+      className="rounded-control text-primary underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-ring"
     >
       {children}
     </Link>

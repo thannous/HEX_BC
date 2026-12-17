@@ -20,7 +20,7 @@ export function EditCellButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "block min-w-0 max-w-full shrink cursor-pointer rounded-sm text-left font-normal whitespace-normal wrap-anywhere hover:text-primary focus-visible:underline",
+        "block min-w-0 max-w-full shrink cursor-pointer text-left font-normal whitespace-normal wrap-anywhere hover:text-primary focus-visible:underline",
         className,
       )}
     >
