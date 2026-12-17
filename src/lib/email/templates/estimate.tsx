@@ -12,7 +12,10 @@ import {
 } from "@react-email/components";
 import { DESIGN_TOKENS, withAlpha } from "@/lib/design-tokens";
 
+import { PRELIMINARY_TITLE, PRELIMINARY_TEXT } from "@/lib/estimates/preliminary";
+
 export type EstimateEmailProps = {
+  preliminary?: boolean;
   projectName: string;
   versionNumber: number;
   totalTtcFormatted: string;
@@ -30,12 +33,14 @@ export function EstimateEmailTemplate({
   portalUrl,
   message,
   companyName,
+  preliminary = false,
   historicalCopy = false,
 }: EstimateEmailProps) {
+  const label = preliminary ? "Préchiffrage" : "Devis";
   return (
     <Html lang="fr">
       <Head />
-      <Preview>{`Devis V${versionNumber} - ${projectName}`}</Preview>
+      <Preview>{`${label} V${versionNumber} - ${projectName}`}</Preview>
       <Body style={bodyStyle}>
         <Container style={containerStyle}>
           <Section style={headerStyle}>
@@ -46,7 +51,7 @@ export function EstimateEmailTemplate({
 
           <Section style={contentStyle}>
             <Heading as="h2" style={titleStyle}>
-              Devis - {projectName}
+              {label} - {projectName}
             </Heading>
             <Text style={versionBadgeStyle}>Version V{versionNumber}</Text>
           </Section>
@@ -70,18 +75,24 @@ export function EstimateEmailTemplate({
 
           <Section style={ctaSectionStyle}>
             <Link href={portalUrl} style={ctaButtonStyle}>
-              Consulter le devis
+              {preliminary ? "Consulter le préchiffrage" : "Consulter le devis"}
             </Link>
           </Section>
 
           <Hr style={hrStyle} />
 
           <Section style={contentStyle}>
-            <Text style={footerStyle}>
-              Ce devis vous a été transmis par {companyName}. Vous pouvez le
-              consulter, l&apos;accepter ou le refuser en ligne via le lien
-              ci-dessus.
-            </Text>
+            {preliminary ? (
+              <Text style={{ ...messageStyle, color: DESIGN_TOKENS.danger, fontWeight: 700 }}>
+                {PRELIMINARY_TITLE}<br />{PRELIMINARY_TEXT}
+              </Text>
+            ) : (
+              <Text style={footerStyle}>
+                Ce devis vous a été transmis par {companyName}. Vous pouvez le
+                consulter, l&apos;accepter ou le refuser en ligne via le lien
+                ci-dessus.
+              </Text>
+            )}
             <Text style={footerStyle}>
               Si vous avez des questions, contactez directement votre
               interlocuteur.

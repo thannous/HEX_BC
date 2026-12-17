@@ -64,7 +64,8 @@ export function codeSuggestions(entities: Entity[], group: Entity["kind"], codes
   for (const entity of entities) {
     if (entity.kind !== group) continue;
     const key = group + ":" + entity.id;
-    const stem = suggestCode(entity.name, rules, entity.reference);
+    const assigned = entity.reference === entity.estimate_reference && entity.estimate_reference?.includes("-DEV-");
+    const stem = suggestCode(entity.name, rules, assigned ? null : entity.reference);
     if (codes[key] === stem && saved[key] === stem) {
       suggestions.set(key, stem);
       continue;

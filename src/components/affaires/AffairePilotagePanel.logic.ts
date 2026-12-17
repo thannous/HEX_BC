@@ -57,6 +57,7 @@ export type AffairePilotageCurrentVersion =
       id: string;
       status: import("@/lib/estimates/status").EstimateStatus;
       versionNumber: number;
+      preliminary?: boolean;
       updatedAt?: string;
     }
   | null;

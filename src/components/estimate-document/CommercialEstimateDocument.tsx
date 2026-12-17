@@ -1,4 +1,6 @@
-import { BASIS_TITLE, splitBasis } from "@/lib/estimates/offer-basis";
+import { PreliminaryNotice } from "./PreliminaryNotice";
+import { PRELIMINARY_TEXT, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
+import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 import { kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
   Document, Image as PdfImage, Page, StyleSheet, Text, View,
@@ -177,7 +179,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
   const model = validate(input);
   const { contract: c, layout, terms } = model;
   const padding = layout.density === "compact" ? "py-1.5" : layout.density === "comfortable" ? "py-3.5" : "py-2.5";
-  const { limits, references } = splitBasis(c.exclusions);
+  const { limits, references, preliminary } = preliminaryOffer(c.exclusions);
   return (
     <BusinessDocumentFrame>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-5">
@@ -194,12 +196,13 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           {c.issuer.displayRole ? <p>{c.issuer.displayRole}</p> : null}
           {c.issuer.phone ? <p>{c.issuer.phone}</p> : null}{c.issuer.email ? <p>{c.issuer.email}</p> : null}
         </div>
-        <div className="text-center"><h1 className="text-3xl font-bold text-brand-blue">Devis</h1>
+        <div className="text-center"><h1 className="text-3xl font-bold text-brand-blue">{preliminary ? "Préchiffrage" : "Devis"}</h1>
           {c.project.estimateReference ? <p className="font-semibold">{c.project.estimateReference}</p> : null}
           <p>Le {formatDate(c.version.dateDevis)}</p><p>Version : V{c.version.number}</p>
         </div>
       </div>
-      <p className="mb-4 text-center text-xs">Validité : {c.version.validiteJours} jours — {c.version.contractorRole === "subcontractor"
+      {preliminary && <PreliminaryNotice />}
+      <p className="mb-4 text-center text-xs">{!preliminary && <>Validité : {c.version.validiteJours} jours. </>}{c.version.contractorRole === "subcontractor"
         ? "Autoliquidation" : validityTax(c)}</p>
       <div className="mb-5 grid gap-4 sm:grid-cols-2">
         <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Client</h2>
@@ -241,7 +244,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         </div>)}
       </section> : null}
       <footer className="mt-auto border-t border-border pt-5 text-center text-xs font-semibold uppercase">
-        <p>Siège social : {address(c.company.registeredOffice)}</p><p>SIRET {c.company.legal.siret} — TVA {c.company.legal.vat}</p>
+        <p>Siège social : {address(c.company.registeredOffice)}</p><p>SIRET {c.company.legal.siret} | TVA {c.company.legal.vat}</p>
       </footer>
     </BusinessDocumentFrame>
   );
@@ -384,7 +387,7 @@ function PdfChrome({ contract: c }: { contract: ClientContract1 | ClientContract
     <View style={pdfStyles.blue} fixed /><View style={pdfStyles.orange} fixed />
     <View style={pdfStyles.footer} fixed>
       <Text>Siège social : {address(c.company.registeredOffice)}</Text>
-      <Text>SIRET {c.company.legal.siret} — TVA {c.company.legal.vat}</Text>
+      <Text>SIRET {c.company.legal.siret} | TVA {c.company.legal.vat}</Text>
     </View>
     <Text style={pdfStyles.pageNumber} fixed render={({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`} />
   </>;
@@ -441,11 +444,15 @@ function pdfSeeTitle(title: string): string {
 /** Page 1 : couverture « Proposition commerciale », construite en ligne dans l'arbre du document. */
 function pdfCover(model: OfferPresentation, logoDataUri: string | null) {
   const { contract: c } = model;
+  const { preliminary } = preliminaryOffer(c.exclusions);
   const validUntil = offerValidUntil(c.version.dateDevis, c.version.validiteJours);
   const issuerDetails = [c.issuer.displayRole, c.issuer.phone, c.issuer.email].filter((value): value is string => Boolean(value));
   return <>
     <PdfBrand contract={c} logoDataUri={logoDataUri} />
-    <Text style={pdfStyles.coverTitle}>Proposition commerciale</Text>
+    {preliminary ? <View wrap={false} style={{ border: "1.5 solid #ae1c28", padding: 10, marginVertical: 10, color: "#ae1c28" }}>
+      <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold", marginBottom: 4 }}>{PRELIMINARY_TITLE}</Text>
+      <Text style={{ fontSize: 11 }}>{PRELIMINARY_TEXT}</Text>
+    </View> : <Text style={pdfStyles.coverTitle}>Proposition commerciale</Text>}
     <Text style={pdfStyles.banner} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.name)}</Text>
     {/* Revue de 366bef7e0 : une adresse de 58 lignes dépasse la page ; les cartes se coupent au lieu d'être rognées. */}
     <View style={pdfStyles.cards}>
@@ -462,12 +469,12 @@ function pdfCover(model: OfferPresentation, logoDataUri: string | null) {
         {c.project.estimateReference ? <PdfInfoRow label="Référence devis"><Text>{c.project.estimateReference}</Text></PdfInfoRow> : null}
         <PdfInfoRow label="Version"><Text>{c.version.number}</Text></PdfInfoRow>
         <PdfInfoRow label="Date d’émission"><Text>{formatOfferDate(c.version.dateDevis)}</Text></PdfInfoRow>
-        {validUntil ? <PdfInfoRow label="Valable jusqu’au"><Text>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
-          : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>}
+        {!preliminary && (validUntil ? <PdfInfoRow label="Valable jusqu’au"><Text>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
+          : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>)}
         <PdfInfoRow label="TVA"><Text>{pdfText(pdfTaxRate(c))}</Text></PdfInfoRow>
         <PdfInfoRow label="Émetteur"><Text hyphenationCallback={hyphenatePdfIdentity}>{c.issuer.displayName}</Text>
           {issuerDetails.map((line, index) => <Text key={`${index}:${line}`} style={pdfStyles.infoDetail} hyphenationCallback={hyphenatePdfIdentity}>{line}</Text>)}</PdfInfoRow>
-        <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_CONDITIONS_PAGE_TITLE)}</Text></PdfInfoRow>
+        <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE)}</Text></PdfInfoRow>
         <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_FINANCIAL_SUMMARY_TITLE)}</Text></PdfInfoRow>
       </View>
     </View>
@@ -671,11 +678,11 @@ function PdfField({ label }: { label: string }) {
  */
 function pdfConditionsAndAccord(model: OfferPresentation) {
   const c = model.contract;
-  const { limits, references } = splitBasis(c.exclusions);
+  const { limits, references, preliminary } = preliminaryOffer(c.exclusions);
   const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
   const cardBreaks = footer !== null && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS;
   return <>
-    <Text style={pdfStyles.pageTitle}>{ESTIMATE_CONDITIONS_PAGE_TITLE}</Text>
+    <Text style={pdfStyles.pageTitle}>{preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE}</Text>
     {references.length > 0 && <PdfLimits title={BASIS_TITLE} text={references.map(name => "• " + name).join("\n")} />}
     {limits ? <PdfLimits text={limits} /> : null}
     <PdfRubricRecap model={model} />
@@ -688,12 +695,12 @@ function pdfConditionsAndAccord(model: OfferPresentation) {
         <PdfTotals contract={c} />
         {c.version.contractorRole === "subcontractor" ? <Text style={pdfStyles.reverseCharge}>{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</Text> : null}
       </View>}
-    <View style={pdfStyles.accord} wrap={false}>
+    {!preliminary && <View style={pdfStyles.accord} wrap={false}>
       <Text style={pdfStyles.blockTitle}>Bon pour accord du client</Text>
       <Text>{ESTIMATE_ACCORD_INSTRUCTION}</Text>
       <View style={pdfStyles.fields}><PdfField label="Nom / Société" /><PdfField label="Date" /></View>
       <View style={pdfStyles.signature}><Text style={pdfStyles.fieldLabel}>Cachet et signature</Text></View>
-    </View>
+    </View>}
   </>;
 }
 

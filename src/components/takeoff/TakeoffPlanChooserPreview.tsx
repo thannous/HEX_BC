@@ -6,6 +6,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { PdfDetailLayer } from "@/components/plan-traces/PdfDetailLayer";
+import { PLAN_MAX_ZOOM } from "@/lib/takeoff/pdf-page-geometry";
 import { usePdfPage } from "./review/usePdfPage";
 
 type Props = { href: string | null; name: string; firstPage: number };
@@ -23,7 +25,7 @@ function PdfPreview({ href, name, firstPage }: Omit<Props, "href"> & { href: str
   const scale = fitScale?.page === page ? fitScale.scale : 0;
   const [zoom, setZoom] = useState(1);
   const reader = usePdfPage({ canvas, scale: scale * zoom, page, source: { key: href, url: async () => href } });
-  const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1 });
+  const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1, max: PLAN_MAX_ZOOM });
   const pageCount = reader.pageCount;
   const missingFirstPage = pageCount !== null && page > pageCount;
   const failure = reader.currentFailure && !missingFirstPage;
@@ -52,7 +54,10 @@ function PdfPreview({ href, name, firstPage }: Omit<Props, "href"> & { href: str
       <div ref={frame} {...navigation.viewport} role="region" aria-label="Vue du plan"
         className={planViewportClass + " relative h-[clamp(12rem,50dvh,34rem)] min-w-0 rounded-control border border-border-subtle bg-surface-subtle md:h-[clamp(18rem,61dvh,44rem)]"}>
         <div className="grid min-h-full w-max min-w-full place-items-center">
-          <canvas ref={canvas} role="img" aria-label={`Aperçu de ${name}`} className={reader.size && !failure ? "block max-w-none" : "hidden"} />
+          <div className="relative">
+            <canvas ref={canvas} role="img" aria-label={`Aperçu de ${name}`} className={reader.size && !failure ? "block max-w-none" : "hidden"} />
+            <PdfDetailLayer frame={frame} sheet={canvas} page={failure ? null : reader.pdfPage ?? null} scale={scale * zoom} />
+          </div>
         </div>
         {!reader.painted && (failure || !reader.size) ? <p role="status" className="px-2 text-center text-sm text-muted-foreground">
           {failure ? "Impossible d’afficher cet aperçu PDF." : "Chargement de l’aperçu…"}

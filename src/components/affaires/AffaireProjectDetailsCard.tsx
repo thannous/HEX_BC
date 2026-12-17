@@ -1,5 +1,6 @@
 "use client";
 
+import { projectReferenceForDisplay } from "@/lib/estimates/reference";
 import { SheetCode } from "@/components/SheetCode";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { ConsultationDeadlineSuggestion } from "./ConsultationDeadlineSuggestion";
@@ -34,6 +35,7 @@ export type AffaireProjectDetailsValues = {
   projectName: string;
   clientName: string;
   reference: string;
+  estimateReference?: string | null;
   projectType?: ProjectIconKey | null;
   lotName?: string;
   /** Local Paris date and time as entered. */
@@ -192,6 +194,7 @@ export function AffaireProjectDetailsCard({
   editHeading,
   autoFocusName = false,
 }: Readonly<AffaireProjectDetailsCardProps>) {
+  const automaticReference = projectReferenceForDisplay(null, values.estimateReference);
   const [savingCustomer, setSavingCustomer] = useState(false);
   if (mode === "edit") {
     // A « posée » card of the synthèse register: labelled 40 px fields on an 8 px rhythm, the name first, the
@@ -242,7 +245,7 @@ export function AffaireProjectDetailsCard({
             </>
           ) : null}
           {projectId && <div className="affaire-fiche-field affaire-fiche-wide">
-            <SheetCode onDirtyChange={onCodeDirtyChange} entity={{ id: projectId, kind: "project", name: values.projectName, reference: values.reference }} />
+            <SheetCode onDirtyChange={onCodeDirtyChange} entity={{ id: projectId, kind: "project", name: values.projectName, reference: values.reference === automaticReference ? undefined : values.reference }} />
           </div>}
           {onCustomerChange ? (
             <AffaireCustomerField
@@ -272,9 +275,17 @@ export function AffaireProjectDetailsCard({
             <Input
               id="details-reference"
               value={values.reference}
-              onChange={(e) => onReferenceChange?.(e.target.value)}
+              onChange={(event) => onReferenceChange?.(event.target.value)}
               placeholder="Réf. projet (optionnel)"
+              aria-describedby={automaticReference || autoFocusName ? "details-reference-hint" : undefined}
             />
+            {automaticReference ? <span id="details-reference-hint" className="text-xs text-muted-foreground">
+              {values.reference.trim() !== automaticReference ? <Button type="button" variant="link" className="whitespace-normal text-left text-xs"
+                onClick={() => onReferenceChange?.(automaticReference)}>Reprendre le numéro du devis {automaticReference}</Button>
+                : "Numéro de devis automatique. Saisissez une autre référence si besoin."}
+            </span> : autoFocusName ? <span id="details-reference-hint" className="text-xs text-muted-foreground">
+              Si ce champ reste vide, le numéro de devis attribué par Nomenclature sera utilisé.
+            </span> : null}
           </div>
           {iconSlot ? (
             <div className="affaire-fiche-field">

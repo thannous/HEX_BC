@@ -17,7 +17,8 @@ import type {
   PDFPageProxy,
   RenderTask,
 } from "pdfjs-dist";
-import { pdfCanvasPixels, pdfCanvasScale, type PdfPageSize } from "@/lib/takeoff/pdf-page-geometry";
+import { PdfDetailLayer, pdfZoomStep } from "@/components/plan-traces/PdfDetailLayer";
+import { pdfBaseCanvasPixels, PLAN_MAX_ZOOM, pdfCanvasPixels, pdfCanvasScale, type PdfPageSize } from "@/lib/takeoff/pdf-page-geometry";
 import { hasCommercialQuoteCover } from "@/lib/affaires/intake-commercial-quote";
 
 import dynamic from "next/dynamic";
@@ -26,7 +27,7 @@ import "./AffaireDocumentDesk.css";
 
 const PlanZoneEditor = dynamic(() => import("./PlanZoneEditor"), { ssr: false });
 const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 3;
+const MAX_ZOOM = PLAN_MAX_ZOOM;
 type Point = { x: number; y: number };
 export type IntakePdfView = { page: number; zoom: number; centre: Point | null; zones?: ZonePresentation };
 export type IntakePdfReader = { snapshot(): IntakePdfView };
@@ -146,7 +147,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
   }
   function zoomStep(step: number) {
     const point = container.current ? visibleZoneCentre(container.current) : undefined;
-    navigation.change((zoom + step) / zoom, point);
+    navigation.change(pdfZoomStep(zoom, step) / zoom, point);
   }
 
   useEffect(() => {
@@ -231,10 +232,12 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
     return () => { active = false; };
   }, [pdf, page]);
 
+  const budget = pdfBaseCanvasPixels();
+  const backing = currentPage ? pdfCanvasScale(currentPage.size, scale, window.devicePixelRatio, budget) : 0;
   useEffect(() => {
     const element = canvas.current;
-    if (!currentPage || !(scale > 0) || !element) return;
-    const { source, size } = currentPage;
+    if (!currentPage || !(backing > 0) || !element) return;
+    const { source } = currentPage;
     const alreadyPainted = displayedPage.current === source;
     let active = true;
     let task: RenderTask | undefined;
@@ -242,9 +245,8 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
       // Keep the last complete bitmap visible at the new CSS size while PDF.js redraws it.
       const target = element.ownerDocument.createElement("canvas");
       try {
-        const backing = pdfCanvasScale(size, scale, window.devicePixelRatio);
         let viewport = source.getViewport({ scale: backing });
-        const pixels = pdfCanvasPixels(viewport.width, viewport.height);
+        const pixels = pdfCanvasPixels(viewport.width, viewport.height, budget);
         if (pixels.ratio < 1) viewport = source.getViewport({ scale: backing * pixels.ratio });
         target.width = pixels.width;
         target.height = pixels.height;
@@ -273,7 +275,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
       window.clearTimeout(timer);
       task?.cancel();
     };
-  }, [currentPage, scale]);
+  }, [currentPage, backing, budget]);
 
   return (
     <div className="document-pdf-viewer">
@@ -309,7 +311,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
             className="document-desk-icon"
             disabled={!ready || zoom <= MIN_ZOOM}
             aria-label="Réduire le PDF"
-            onClick={() => zoomStep(-0.25)}
+            onClick={() => zoomStep(-1)}
           >
             <Minus size={14} />
           </button>
@@ -324,7 +326,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
             className="document-desk-icon"
             disabled={!ready || zoom >= MAX_ZOOM}
             aria-label="Agrandir le PDF"
-            onClick={() => zoomStep(0.25)}
+            onClick={() => zoomStep(1)}
           >
             <Plus size={14} />
           </button>
@@ -357,6 +359,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
             width: currentPage ? currentPage.size.width * scale : 0,
             height: currentPage ? currentPage.size.height * scale : 0 }}
         />
+        <PdfDetailLayer frame={container} sheet={canvas} page={ready ? paintedPage : null} scale={scale} />
         </div>
       </div>
     </div>

@@ -34,6 +34,7 @@ type EstimateEmailDispatchProblem = {
 };
 
 type EstimateStatusActionsProps = {
+  preliminary?: boolean;
   initialBlockers?: InitialDeliveryBlockers;
   versionId: string;
   currentStatus: EstimateStatus;
@@ -63,6 +64,7 @@ const STATUS_TRANSITIONS: Record<
 const SEND_ICON = <SendIcon aria-hidden="true" />;
 
 export function EstimateStatusActions({
+  preliminary = false,
   initialBlockers,
   versionId,
   currentStatus,
@@ -247,7 +249,9 @@ export function EstimateStatusActions({
     }
   }, [emailDispatchProblem, providerMessageId, router, versionId]);
 
-  const transitions = STATUS_TRANSITIONS[currentStatus];
+  const transitions = STATUS_TRANSITIONS[currentStatus].filter(
+    ({ nextStatus }) => !preliminary || nextStatus !== "accepted"
+  );
   const showEmailButton =
     currentStatus === "draft" ||
     currentStatus === "sending" ||
@@ -257,9 +261,8 @@ export function EstimateStatusActions({
     return null;
   }
 
-  const defaultSubject = projectName
-    ? `Devis - ${projectName}`
-    : "Devis";
+  const label = preliminary ? "Préchiffrage" : "Devis";
+  const defaultSubject = projectName ? `${label} - ${projectName}` : label;
 
   return (
     <>
@@ -382,6 +385,7 @@ export function EstimateStatusActions({
         versionId={versionId}
         versionStatus={currentStatus}
         versionUpdatedAt={updatedAt}
+        preliminary={preliminary}
         defaultSubject={defaultSubject}
         defaultRecipient={clientEmail}
         onSent={() => router.refresh()}

@@ -48,6 +48,7 @@ vi.mock("@/lib/estimates/offer-document", async (importOriginal) => {
 });
 
 import { buildCanonicalEstimateSealPayload } from "@/lib/estimates/estimate-seal";
+import { togglePreliminary } from "./preliminary";
 import { patchEstimateStatus } from "@/lib/estimates/version-lifecycle-server";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { evaluateEstimateSendGating } from "./gating";
@@ -689,6 +690,20 @@ describe("estimate status seal flow", () => {
       code: "BAD_REQUEST",
       message: "Transition de statut invalide: draft -> accepted.",
     });
+  });
+
+  it("keeps a sealed preliminary estimate out of accepted turnover", async () => {
+    vi.mocked(loadVerifiedOfferDocument).mockResolvedValueOnce({
+      proof: { clientContractVersion: 1, clientContractSnapshot: { exclusions: togglePreliminary("") } },
+    } as never);
+    const supabase = createSupabaseSealMock({
+      versionSelectResponses: [{ data: createVersionAccessRow("sent"), error: null }],
+      estimateItemsResult: { data: [], error: null },
+    });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await expect(patchEstimateStatus(VERSION_ID, { status: "accepted" }, UPDATED_AT))
+      .rejects.toMatchObject({ status: 409, message: expect.stringMatching(/préchiffrage/i) });
+    expect(mockServiceRoleRpc).not.toHaveBeenCalled();
   });
 
   it("returns conflict when status update token is stale at write time", async () => {

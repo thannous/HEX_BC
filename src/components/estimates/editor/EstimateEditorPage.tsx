@@ -1,5 +1,7 @@
 "use client";
 
+import { PreliminaryNotice } from "@/components/estimate-document/PreliminaryNotice";
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { PasteProposalContext, ExclusionsProposalContext, type PasteProposal, type ExclusionsProposal } from "./proposal-context";
@@ -508,6 +510,8 @@ export function EstimateEditorPage({
       {/* The pricing round reads the comparator's offers: the same owner-or-admin read (canReadSendControl). */}
       {canReadSendControl && (webMcpEnabled || assistant) && <EstimatePricingRound meta={readyMeta} versionId={versionId} role={profile?.tenant_role}
         retainOffer={retainOffer} showLine={showRoundLine} showLinesToPrice={showLinesToPrice} webMcpEnabled={webMcpEnabled} />}
+      {preliminaryOffer((readyMeta.drawerProps.v3Settings?.draft ?? readyMeta.drawerProps.settings)?.exclusions).preliminary &&
+        <PreliminaryNotice />}
       <EstimateLineFocusContext value={lineFocus}><EstimateLinesToPriceContext value={linesToPrice}>
         <GridSelectionContext value={webMcpEnabled ? gridSelection : null}>
           <GridColumnContext value={webMcpEnabled ? gridColumns : null}>

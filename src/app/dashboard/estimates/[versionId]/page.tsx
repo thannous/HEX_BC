@@ -1,3 +1,5 @@
+import { PreliminaryNotice } from "@/components/estimate-document/PreliminaryNotice";
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { headers } from "next/headers";
 import { getEstimateSendBlockers } from "@/lib/estimates/version-lifecycle-server";
 import Link from "next/link";
@@ -210,6 +212,7 @@ function EstimateDeliveryPanel({
       <h2 className={reading.panelTitle}>Envoi du devis</h2>
       {hasActions ? (
         <EstimateStatusActions
+          preliminary={preliminaryOffer(version.exclusions).preliminary}
           initialBlockers={initialBlockers}
           versionId={version.id}
           currentStatus={version.status}
@@ -288,7 +291,7 @@ async function renderEstimateV3Detail(input: {
   await assertEstimateVersionUnchanged({ supabase: input.supabase, version });
   const summary = readStoredEstimateV3DraftSummary(version, items);
   const currency = normalizeEstimateCurrency(version.currency) ?? "EUR";
-  const expiry = computeExpiryInfo(version.date_devis, version.validite_jours);
+  const expiry = preliminaryOffer(version.exclusions).preliminary ? null : computeExpiryInfo(version.date_devis, version.validite_jours);
   const statusBadge = STATUS_BADGES[version.status] ?? STATUS_BADGES.draft;
   return (
     <div className={reading.page}>
@@ -359,6 +362,7 @@ async function renderEstimateV3Detail(input: {
           </div>
         </dl>
       </Card>
+      {preliminaryOffer(version.exclusions).preliminary && <PreliminaryNotice />}
       <div className={reading.detailColumns}>
         <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         <div className={reading.sidebar}>
@@ -627,7 +631,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
 
   await assertEstimateVersionUnchanged({ supabase, version });
 
-  const expiry = computeExpiryInfo(version.date_devis, version.validite_jours);
+  const expiry = preliminaryOffer(version.exclusions).preliminary ? null : computeExpiryInfo(version.date_devis, version.validite_jours);
   const statusBadge = STATUS_BADGES[version.status] ?? STATUS_BADGES.draft;
   const breadcrumbs = [
     { label: "Affaires", href: "/dashboard/affaires" },
@@ -728,6 +732,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
             projectSiteAddress={project?.site_address}
             currency={currency}
             projectClient={project?.client_name}
+            exclusions={version.exclusions}
             projectReference={project?.reference}
             estimateReference={project?.estimate_reference}
             versionNumber={version.version_number}

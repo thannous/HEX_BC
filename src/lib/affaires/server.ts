@@ -1,3 +1,4 @@
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { loadedEstimateItemsReceipt, readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
 import { readTender, type ProjectType } from "@/lib/affaires/tender-details";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
@@ -161,7 +162,7 @@ export type AffaireDashboardOverviewResult = {
 
 type AffaireHubProjectRow = Pick<
   EstimateProjectRow,
-  "id" | "tenant_id" | "user_id" | "name" | "reference" | "client_name" | "site_address" | "site_contacts" | "project_type" | "lot_name" | "submission_deadline_at" | "is_archived"
+  "id" | "tenant_id" | "user_id" | "name" | "reference" | "estimate_reference" | "client_name" | "site_address" | "site_contacts" | "project_type" | "lot_name" | "submission_deadline_at" | "is_archived"
 > & {
   /** TI-768: the fiche and interlocutor, read with the row (readAffaireRow). */
   customer_id?: string | null;
@@ -175,6 +176,7 @@ type AffaireHubVersionRow = Pick<
   | "tenant_id"
   | "project_id"
   | "version_number"
+  | "exclusions"
   | "status"
   | "total_ht_cents"
   | "margin_multiplier"
@@ -187,7 +189,7 @@ type AffaireHubVersionRow = Pick<
 
 /** Colonnes lues par le hub pour une version (marge v1, marque nette d'un gel v3 frais ou de sa preuve vivante). */
 const AFFAIRE_HUB_VERSION_COLUMNS =
-  "id, tenant_id, project_id, version_number, status, total_ht_cents, margin_multiplier, updated_at, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context";
+  "id, tenant_id, project_id, version_number, exclusions, status, total_ht_cents, margin_multiplier, updated_at, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context";
 
 type AffaireHubDpgfImportRow = Pick<
   DpgfImportRow,
@@ -214,6 +216,7 @@ export type AffaireHubProject = {
   id: string;
   name: string;
   reference: string | null;
+  estimateReference?: string | null;
   clientName: string | null;
   projectType?: ProjectType | null;
   lotName?: string | null;
@@ -229,6 +232,7 @@ export type AffaireHubProject = {
 };
 
 export type AffaireHubVersionSummary = {
+  preliminary?: boolean;
   id: string;
   projectId: string;
   versionNumber: number;
@@ -696,6 +700,7 @@ function toAffaireHubVersionSummary(row: AffaireHubVersionRow, v3Evidence?: V3Ma
     id: row.id,
     projectId: row.project_id,
     versionNumber: toSafeInteger(row.version_number),
+    ...(preliminaryOffer(row.exclusions).preliminary ? { preliminary: true } : {}),
     status: row.status,
     totalHtCents: toSafeInteger(row.total_ht_cents),
     updatedAt: row.updated_at,
@@ -1210,6 +1215,7 @@ async function fetchAffaireHubSummaryWithContext(
       canManageDeposits: policyOf(context)[context.tenantRole].dossier,
       name: project.name,
       reference: project.reference,
+      estimateReference: project.estimate_reference,
       clientName: project.client_name,
       ...readTender(project),
       siteAddress: project.site_address ?? null,

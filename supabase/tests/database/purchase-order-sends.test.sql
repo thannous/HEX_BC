@@ -541,6 +541,9 @@ insert into public.estimate_projects (id,tenant_id,user_id,name) values
 select is((select estimate_reference from public.estimate_projects where id='a9370000-0000-4000-8000-000000000202'),
   'XYZ-DEV-'||to_char(statement_timestamp() at time zone 'Europe/Paris','YYMM')||'-1','DEV uses an independent counter');
 
+select is((select reference from public.estimate_projects where id='a9370000-0000-4000-8000-000000000202'),
+  'XYZ-DEV-'||to_char(statement_timestamp() at time zone 'Europe/Paris','YYMM')||'-1','a blank reference uses the assigned DEV number');
+
 -- Opt in explicitly. Historical records and published files keep their original names.
 select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
   replace(replace(current_setting('test.save_naming'),',0,',',1,'),'{"quote":',
@@ -557,6 +560,13 @@ select is((select string_agg(kind||':'||code, ',' order by kind,code) from priva
   where tenant_id='a9370000-0000-4000-8000-000000000101'),
   'customer:ETALON,project:ETALON,supplier:ALPHA,supplier:ETALO2,supplier:ETALON,supplier:FG2',
   'automatic codes are unique within each category, capped, and avoid FG');
+select is((select reference from public.estimate_projects where tenant_id='a9370000-0000-4000-8000-000000000101'
+  and name='Chantier test'),'Étalon','explicit project reference survives numbering');
+insert into public.estimate_projects (tenant_id,user_id,name,reference) values
+  ('a9370000-0000-4000-8000-000000000101','a9370000-0000-4000-8000-000000000001','Orion','  ');
+select is((select c.code from public.estimate_projects p join private.document_codes c on c.entity_id=p.id and c.tenant_id=p.tenant_id
+  where p.tenant_id='a9370000-0000-4000-8000-000000000101' and p.name='Orion' and p.reference=p.estimate_reference),
+  'ORION','a whitespace-only reference defaults to DEV while the short code uses the name');
 select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
   replace(replace(current_setting('test.save_naming'),',0,',',2,'),'ALPHA','TOOLONG')),
   '22023 DOCUMENT_CODE_TOO_LONG','legacy callers cannot bypass the configured limit');

@@ -12,7 +12,7 @@ import {
   generatePdf, moveToS5, pdfText, printText, readApproval, retakeLease, S2, S5, settleOneLineV3, settleV3, storedPdfBytes,
   storedPdfState, verifySeal, type Envelope, type Evidence, type Scenario,
 } from "./engine-v3-emission-support";
-import { revealLineControl, waitForDraftLease } from "./engine-v3-editor-support";
+import { openSettings, revealLineControl, waitForDraftLease } from "./engine-v3-editor-support";
 import { waitForHydration } from "../critical/hydration-support";
 import { readJsonlWitness } from "./jsonl-witness";
 import { markOwnedLineAsTakeoffHypothesis } from "./offer-emission-state";
@@ -1398,5 +1398,20 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true, text: expected },
         actual: { ...header, excerpt: /Valable jusqu’au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
       expect(header).toEqual({ versionRate: true });
+
+      // A preliminary version is opt-in. Reopen it to check the persisted editor and its actual PDF.
+      const drawer = await openSettings(ui, unpriced.versionId);
+      await drawer.getByRole("checkbox", "Préchiffrage sans valeur contractuelle", { exact: true }).click();
+      await drawer.getByRole("button", "Enregistrer le paramétrage", { exact: true }).click();
+      const notice = "PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE";
+      await expect.poll(async () => (await readEstimate(browser, unpriced.versionId)).version.exclusions ?? "",
+        { timeout: 60_000 }).toContain(notice);
+      await app.open(`/dashboard/estimates/${unpriced.versionId}/edit`);
+      await expect(screen.getByText(notice, { exact: true })).toBeVisible({ timeout: 60_000 });
+      await app.open("/dashboard/affaires");
+      await generatePdf(browser, record, "preliminary", unpriced.versionId);
+      const preview = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
+      expect(preview.text).toContain(notice);
+      expect(preview.text).not.toMatch(/Bon pour accord du client|Valable jusqu’au/u);
     });
 }

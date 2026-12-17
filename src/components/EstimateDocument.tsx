@@ -1,4 +1,6 @@
-import { BASIS_TITLE, splitBasis } from "@/lib/estimates/offer-basis";
+import { PreliminaryNotice } from "./estimate-document/PreliminaryNotice";
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
+import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 import {
   BusinessDocumentBrandHeader,
   BusinessDocumentFooter,
@@ -310,7 +312,7 @@ export function EstimateDocument({
     maxVisibleSectionLevel,
     layout,
   });
-  const { limits: conditionsText, references } = splitBasis(exclusions);
+  const { limits: conditionsText, references, preliminary } = preliminaryOffer(exclusions);
   const referenceBlock = references.length > 0 && (
     <section className="mb-4">
       <h3 className="text-xs font-bold uppercase tracking-wide text-brand-blue">{BASIS_TITLE}</h3>
@@ -377,7 +379,7 @@ export function EstimateDocument({
 
             <div className="min-w-0 justify-self-center pt-3 text-center print:pt-2">
               <h2 className="mb-2 whitespace-nowrap text-[30px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
-                Devis
+                {preliminary ? "Préchiffrage" : "Devis"}
               </h2>
               {formattedEstimateReference ? (
                 <p className="mb-1 text-sm font-semibold">{formattedEstimateReference}</p>
@@ -395,13 +397,14 @@ export function EstimateDocument({
           </div>
         </div>
 
+        {preliminary && <PreliminaryNotice />}
         <dl className="mb-4 flex justify-center flex-wrap gap-x-6 gap-y-2 text-xs">
-          <div className="flex items-center justify-between gap-4">
+          {!preliminary && <div className="flex items-center justify-between gap-4">
             <dt>Validité</dt>
             <dd className="font-semibold text-secondary-foreground">
               {validiteLabel}
             </dd>
-          </div>
+          </div>}
           {!v3Prepared && discountCents > 0 ? (
             <div className="flex items-center justify-between gap-4">
               <dt>Remise</dt>

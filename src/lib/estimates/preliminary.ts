@@ -1,0 +1,24 @@
+import { splitBasis, withBasis } from "./offer-basis";
+
+// The opt-in is part of the existing, versioned public text. Detect only the complete
+// standalone notice, never a keyword in a client's name, document list or other exclusion.
+export const PRELIMINARY_TITLE = "PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE";
+export const PRELIMINARY_TEXT = "Cette estimation indicative ne nous engage pas. L’établissement d’un devis ferme nécessite une étude plus approfondie.";
+const notice = PRELIMINARY_TITLE + "\n" + PRELIMINARY_TEXT;
+
+export function preliminaryOffer(value?: string | null) {
+  const { references, limits } = splitBasis(value);
+  const normalized = limits.replaceAll("\r\n", "\n");
+  const preliminary = normalized === notice || normalized.startsWith(notice + "\n");
+  const body = preliminary ? normalized.slice(notice.length).replace(/^\n\n?/u, "") : limits;
+  return { preliminary, limits: body, references };
+}
+
+export function withPreliminary(references: string[], limits: string, preliminary: boolean) {
+  return withBasis(references, preliminary ? notice + (limits ? "\n\n" + limits : "") : limits);
+}
+
+export function togglePreliminary(value?: string | null) {
+  const { preliminary, limits, references } = preliminaryOffer(value);
+  return withPreliminary(references, limits, !preliminary);
+}

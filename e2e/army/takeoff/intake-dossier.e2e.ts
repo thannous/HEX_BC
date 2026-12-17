@@ -341,6 +341,20 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   const synoptic = screen.getByRole("dialog", "Synoptique.pdf", { exact: true });
   await expect(synoptic.getByRole("img", "Synoptique.pdf — page 2", { exact: true })).toBeVisible();
   await expect(synoptic.getByRole("button", "150 %", { exact: true })).toBeVisible();
+  // Go well past the full-page backing budget. The tile must add real PDF pixels and
+  // disappear after reset, leaving the ordinary canvas and the original reading position.
+  for (let step = 0; step < 9; step++) await synoptic.getByRole("button", plus, { exact: true }).click();
+  const magnified = synoptic.getByRole("button", "1600 %", { exact: true });
+  await expect(magnified).toBeVisible();
+  await expect.poll(() => browser.evaluate(() => {
+    const sheet = document.querySelector('[role="dialog"] .document-pdf-sheet');
+    const base = sheet?.querySelector<HTMLCanvasElement>('canvas[role="img"]');
+    const tile = sheet?.querySelector<HTMLCanvasElement>('canvas[aria-hidden="true"]:not([hidden])');
+    return !!base && !!tile && tile.width / tile.getBoundingClientRect().width >
+      base.width / base.getBoundingClientRect().width && tile.width * tile.height <= 4194304;
+  })).toBe(true);
+  await magnified.click();
+  for (let step = 0; step < 2; step++) await synoptic.getByRole("button", plus, { exact: true }).click();
   await synoptic.getByRole("button", "Page PDF précédente", { exact: true }).click();
   await expect(synoptic.getByRole("img", "Synoptique.pdf — page 1", { exact: true })).toBeVisible();
   await synoptic.getByRole("button", plus, { exact: true }).click();

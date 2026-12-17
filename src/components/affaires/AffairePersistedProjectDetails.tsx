@@ -201,6 +201,7 @@ export function AffairePersistedProjectDetails({
           deadline: deadlineForInput(result.submissionDeadlineAt),
           clientName: result.clientName ?? "",
           reference: result.reference ?? "",
+          estimateReference: draftValues.estimateReference,
           siteAddress: result.siteAddress ?? "",
           ...(draftValues.siteContacts !== undefined ? { siteContacts: toSiteContactDrafts(result.siteContacts) } : {}),
           ...(draftValues.customerId !== undefined

@@ -55,5 +55,5 @@ export function useRepereSheet(
     plan &&
     (!plan.file_id || pdf.currentFailure || (verified?.key === key && (!verified.ok || (pdf.size && !dimensions)))),
   );
-  return { canvas, ready, failed, size: pdf.size };
+  return { canvas, ready, failed, size: pdf.size, pdfPage: pdf.pdfPage };
 }

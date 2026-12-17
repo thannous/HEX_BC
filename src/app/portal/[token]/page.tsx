@@ -1,3 +1,4 @@
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { notFound, redirect } from "next/navigation";
 
@@ -25,6 +26,7 @@ export default async function PortalPage({ params }: PortalPageProps) {
   const offer = await loadPortalOffer({ supabase, token, capability }).catch(() => null);
   if (!offer) notFound();
   const captured = offer.proof.clientContractSnapshot;
+  const { preliminary } = preliminaryOffer(captured?.exclusions);
   const projectName = captured?.project.name ?? "Devis émis";
   const reference = captured?.project.estimateReference ?? null;
   const versionNumber = captured?.version.number ?? offer.version.version_number;
@@ -41,12 +43,12 @@ export default async function PortalPage({ params }: PortalPageProps) {
   if (error || !download?.signedUrl) notFound();
   return (
     <div className="space-y-6">
-      <PortalHeader projectName={projectName} projectReference={reference} versionNumber={versionNumber}
+      <PortalHeader preliminary={preliminary} projectName={projectName} projectReference={reference} versionNumber={versionNumber}
         totalHtCents={totalHtCents} totalTtcCents={totalTtcCents} vatReverseCharge={vatReverseCharge}
         currency={currency} expiresAt={capability.expires_at} status={status} />
       <p>
         <a href={await browserStorageUrl(download.signedUrl)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-blue underline">
-          Télécharger le PDF original du devis
+          {preliminary ? "Télécharger le préchiffrage en PDF" : "Télécharger le PDF original du devis"}
         </a>
       </p>
       {captured ? (
@@ -60,7 +62,7 @@ export default async function PortalPage({ params }: PortalPageProps) {
           <p>Cette ancienne offre est conservée dans son PDF original. Consultez ce document et ses conditions avant de répondre.</p>
         </div>
       )}
-      <PortalActions token={token} status={status} totalTtcFormatted={formatCurrency(totalTtcCents, currency)} projectReference={reference} />
+      {!preliminary && <PortalActions token={token} status={status} totalTtcFormatted={formatCurrency(totalTtcCents, currency)} projectReference={reference} />}
     </div>
   );
 }

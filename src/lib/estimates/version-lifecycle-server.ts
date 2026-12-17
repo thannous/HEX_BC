@@ -1,5 +1,7 @@
 import "server-only";
 
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
+
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
@@ -254,6 +256,9 @@ export async function patchEstimateStatus(
   } else {
     const offer = await loadVerifiedOfferDocument({ supabase, tenantId, versionId });
     emittedDocument = offer.proof;
+    if (input.status === "accepted" && preliminaryOffer(offer.proof.clientContractSnapshot?.exclusions).preliminary) {
+      throw conflict("Un préchiffrage ne peut pas être accepté. Créez une nouvelle version pour établir un devis ferme.");
+    }
     emissionPayloadVersion = offer.sealPayloadVersion;
   }
 
