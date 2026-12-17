@@ -344,7 +344,7 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
         </PageSection>
         <div className="grid min-w-0 gap-6">
           {canManageMemberships && <PageSection title="Logo de l’entreprise">
-            <p className="mb-3 text-sm">Les devis et les bons de commande utilisent le même logo et les mêmes coordonnées.</p>
+            <p className="mb-4 text-sm">Les devis et les bons de commande utilisent le même logo et les mêmes coordonnées.</p>
             <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/orders/templates?identite=1#identite">
               Modifier l’identité et le logo
             </Link>
