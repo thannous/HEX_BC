@@ -152,12 +152,31 @@ function calendarOrInstant(value: unknown, location: string): string {
   return instant(value, location).original;
 }
 
-export function address(value: unknown, location: string): OfferAddress {
-  const source = object(value, ["street", "postalCode", "city"], location);
+/** Les copies historiques sont strictes. La fiche entreprise accepte des coordonnées
+ * encore vides, mais conserve toutes les clés et ne contient jamais d’URL à charger. */
+export function parseOfferCompany(value: unknown) {
+  const company = object(value, ["name", "tagline", "address", "registeredOffice", "phone", "legal"], "company", ["logo"]);
+  const profile = Object.hasOwn(company, "logo");
+  const logo = company.logo;
+  if (profile && (typeof logo !== "string" || logo.length > 220000 ||
+      (logo !== "" && !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/u.test(logo)))) invalid("company.logo");
+  const field = (v: unknown, key: string) => profile && v === "" ? "" : text(v, key);
+  function address(v: unknown, location: string): OfferAddress {
+    const source = object(v, ["street", "postalCode", "city"], location);
+    return {
+      street: field(source.street, location + ".street"),
+      postalCode: field(source.postalCode, location + ".postalCode"),
+      city: field(source.city, location + ".city"),
+    };
+  }
+  const phone = object(company.phone, ["landline", "mobile"], "company.phone");
+  const legal = object(company.legal, ["siret", "vat"], "company.legal");
   return {
-    street: text(source.street, `${location}.street`),
-    postalCode: text(source.postalCode, `${location}.postalCode`),
-    city: text(source.city, `${location}.city`),
+    name: text(company.name, "company.name"), tagline: field(company.tagline, "company.tagline"),
+    address: address(company.address, "company.address"), registeredOffice: address(company.registeredOffice, "company.registeredOffice"),
+    phone: { landline: field(phone.landline, "company.phone.landline"), mobile: field(phone.mobile, "company.phone.mobile") },
+    legal: { siret: field(legal.siret, "company.legal.siret"), vat: field(legal.vat, "company.legal.vat") },
+    ...(profile && typeof logo === "string" ? { logo } : {}),
   };
 }
 

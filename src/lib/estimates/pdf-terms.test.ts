@@ -32,7 +32,7 @@ describe("estimate PDF terms", () => {
 
     expect(draft).toMatchObject({
       id: "estimate-cgv-b2b-draft-v3",
-      title: "Conditions générales de vente - Travaux B2B",
+      title: "Conditions générales de vente",
       version: 3,
       legalReviewedAt: null,
       isDraft: true,

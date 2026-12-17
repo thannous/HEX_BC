@@ -10,6 +10,7 @@ vi.mock("node:fs/promises", () => ({
 }));
 
 vi.mock("@react-pdf/renderer", () => ({
+  Defs: "Defs", Svg: "svg", LinearGradient: "linearGradient", Rect: "rect", Stop: "stop",
   Document: "Document",
   Page: "Page",
   Text: "Text",
@@ -441,7 +442,9 @@ function createSupabasePdfMock(input?: PdfMockInput) {
     },
     // The version's items (readAllEstimateItems) come from the items builder; other functions from callRpc.
     rpc: vi.fn((functionName: string, args: Record<string, unknown>) =>
-      functionName === "read_estimate_version_items" ? itemsBuilder : callRpc(functionName, args)),
+      functionName === "read_order_template_bank"
+        ? { data: { tenantId: TENANT_ID, tenantName: "Atelier fictif", revision: 0, bank: null, hydro: false }, error: null }
+        : functionName === "read_estimate_version_items" ? itemsBuilder : callRpc(functionName, args)),
     __mocks: {
       upload,
       createSignedUrl,

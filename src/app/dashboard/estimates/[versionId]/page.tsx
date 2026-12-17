@@ -1,3 +1,4 @@
+import { estimatePreviewCompany } from "@/lib/estimates/offer-company-server";
 import { PreliminaryNotice } from "@/components/estimate-document/PreliminaryNotice";
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { headers } from "next/headers";
@@ -726,6 +727,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
       <div className={reading.detailColumns}>
         <div className="min-w-0">
           <EstimateDocument
+            company={await estimatePreviewCompany({ supabase, tenantId: version.tenant_id, versionId, status: version.status, seal_hash: version.seal_hash })}
             deferOffscreenRows
             calculationVersion={version}
             calcEngineVersion={calcEngineVersion}
