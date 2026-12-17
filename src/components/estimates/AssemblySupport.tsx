@@ -39,7 +39,7 @@ export function AssemblySupport(props: Props) {
         mark.layout.insulated === saved.layout.insulated);
     });
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-control border border-border bg-surface px-3 py-2 text-sm">
+    <div className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm">
       <Button type="button" variant="outline" size="sm" disabled={props.disabled} onClick={() => setOpen(true)}>
         Régler le supportage
       </Button>
@@ -83,7 +83,7 @@ function Settings({ items, members, description, clamps, points, memberName, clo
           <DialogTitle>Supportage par mètre de tube</DialogTitle>
           <DialogDescription>Un collier par tube à chaque point. Les quantités sont arrondies séparément au millième. Le coût et le temps du point restent ceux du sous-kit choisi.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 overflow-y-auto p-1 text-sm">
+        <div className="grid gap-4 overflow-y-auto p-1 text-sm">
           <label>Point de fixation
             <NativeSelect value={child} onChange={e => setChild(e.target.value)}>
               <option value="">Choisir un sous-kit</option>
@@ -100,12 +100,12 @@ function Settings({ items, members, description, clamps, points, memberName, clo
               <option value="">Choisir un article</option>{options}
             </NativeSelect>
           </label>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-3">
             <label>Entraxe (m)<Input inputMode="decimal" value={spacing} onChange={e => setSpacing(e.target.value)} /></label>
             <label>Tubes par support<Input inputMode="numeric" value={tubes} onChange={e => setTubes(e.target.value)} /></label>
             <label>Colliers isolés (%)<Input inputMode="decimal" value={share} onChange={e => setShare(e.target.value)} /></label>
           </div>
-          <p aria-live="polite" className="rounded-control bg-surface-subtle p-3 tabular-nums">
+          <p aria-live="polite" className="rounded-control bg-surface-subtle p-4 tabular-nums">
             {q ? `Par mètre · Garnis ${fr(q.lined)} · Isolés ${fr(q.insulated)} · Points ${fr(q.point)}`
               : "Saisissez un entraxe positif, un nombre entier de tubes et un pourcentage de 0 à 100. Précision au millième."}
           </p>
