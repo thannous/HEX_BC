@@ -24,6 +24,7 @@ import { ComponentKind, KitContents } from "./AssemblyKitContents";
 import { reviewLabels } from "@/lib/estimates/assembly-review";
 import { AssemblyComposition, AssemblyStrip } from "./AssemblyComposition";
 import { AssemblyCostRow } from "./AssemblyCostRow";
+import { AssemblySupport } from "./AssemblySupport";
 import { assemblyCostPreview } from "./assembly-cost-preview";
 import style from "./assembly-composition.module.css";
 import { cn } from "@/lib/utils";
@@ -213,6 +214,8 @@ export function AssemblyEditorDialog({
     ),
   );
   const membersCost = memberCosts.reduce((total, cost) => total + cost, 0);
+  const memberName = (id: string) => availableAssemblies.find(a => a.id === id)?.name ??
+    initialValue?.members?.find(a => a.child_assembly_id === id)?.child_assembly?.name ?? "À choisir";
   const directCostCents = costs.total + membersCost;
   const laborHours = useMemo(
     () =>
@@ -499,11 +502,7 @@ export function AssemblyEditorDialog({
             missingPrices={linesWithoutReferencePrice}
           >
             <AssemblyStrip
-              kits={members.map(member => ({
-                ...member,
-                title: availableAssemblies.find(a => a.id === member.childAssemblyId)?.name ??
-                  initialValue?.members?.find(a => a.child_assembly_id === member.childAssemblyId)?.child_assembly?.name ?? "À choisir",
-              }))}
+              kits={members.map(member => ({ ...member, title: memberName(member.childAssemblyId) }))}
               items={items}
               index={selectedIndex}
               disabled={isSubmitting || isArticlesPickerOpen}
@@ -513,6 +512,19 @@ export function AssemblyEditorDialog({
               canAdd={items.filter((item) => !isBlankItem(item)).length < MAX_ASSEMBLY_LINES}
             />
           </AssemblyComposition>
+          <AssemblySupport
+            items={items}
+            members={members}
+            unit={assemblyUnit}
+            memberName={memberName}
+            description={description}
+            disabled={isSubmitting}
+            apply={result => {
+              setItems(result.items);
+              setMembers(result.members);
+              setDescription(result.description);
+            }}
+          />
 
           {isArticlesPickerOpen ? (
             <AssemblyArticlesPicker
