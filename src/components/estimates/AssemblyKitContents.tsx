@@ -6,6 +6,8 @@ import useSWR from "swr";
 import { Box, Layers } from "lucide-react";
 import { fetchEstimateAssembly } from "@/lib/estimates/assemblies-client";
 import { formatEUR } from "@/lib/money";
+import { readLineHoursPerUnit } from "@/lib/estimates/assembly-article-link";
+import { metadataRecord } from "./assembly-editor-draft";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 
 export function ComponentKind({ kit = false }: { kit?: boolean }) {
@@ -32,7 +34,7 @@ export function KitContents({ id, expanded = false }: { id: string; expanded?: b
               zeroLabel(line.source_metadata, "supply_reason", line.linked_article?.has_reference_price)}
           </span>}
           <span className="text-warning">{line.h_mo ? line.h_mo.toLocaleString("fr-FR") + " h" :
-            zeroLabel(line.source_metadata, "labor_reason")}</span>
+            roundedTimeLabel(line.source_metadata, line.default_quantity)}</span>
         </div>)}
         {data.members?.map(member => <div key={member.id}>
           <ComponentKind kit /> {member.quantity} × {member.child_assembly?.name}
@@ -40,6 +42,12 @@ export function KitContents({ id, expanded = false }: { id: string; expanded?: b
         </div>)}
       </div>)}
   </Disclosure>;
+}
+
+function roundedTimeLabel(metadata: unknown, quantity: number | null) {
+  const rate = quantity && quantity > 0 ? readLineHoursPerUnit(metadataRecord(metadata), quantity, 0) : null;
+  return rate ? rate.toLocaleString("fr-FR", { maximumFractionDigits: 4 }) + " h par unité · total arrondi" :
+    zeroLabel(metadata, "labor_reason");
 }
 
 function zeroLabel(metadata: unknown, key: string, validatedPrice?: boolean) {

@@ -235,6 +235,22 @@ select is((select ds_cents from public.estimate_assemblies where id='72100000-00
   6800,'a positive rate change refreshes the grandparent across two legacy levels');
 select ok((select review_state='review' and not (review_data ? 'time') from public.estimate_assemblies
   where id='72100000-0000-4000-8000-000000000216'),'the grandparent must be checked again');
+-- Small fractions retain unit time even when the stored total rounds to zero.
+insert into public.estimate_assemblies(id,tenant_id,created_by,name,review_state)
+values ('72100000-0000-4000-8000-000000000217',public.current_tenant_id(),auth.uid(),'Consommable fictif','draft');
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000217',
+  '[{"title":"Fil","position":1,"default_quantity":0.01,"unit_cost_ht_cents":100,"h_mo":0,
+    "source_metadata":{"hours_per_unit":0.0125}}]','[]')$$,'fractional quantity with a recorded unit time');
+select is((select issues from public.estimate_assembly_review_issues(array['72100000-0000-4000-8000-000000000217'::uuid])),
+  array['Fil · métier ou taux manquant'],'stored positive time requires a trade even at zero rounded hours');
+update public.estimate_assembly_items set labor_role_id='72100000-0000-4000-8000-000000000410',
+  source_metadata='{"hours_per_unit":0.8}' where assembly_id='72100000-0000-4000-8000-000000000217';
+select is((select issues from public.estimate_assembly_review_issues(array['72100000-0000-4000-8000-000000000217'::uuid])),
+  array['Fil · temps manquant'],'stale or inconsistent metadata must not supply a missing time');
+update public.estimate_assembly_items set source_metadata='{"hours_per_unit":0.0125}'
+  where assembly_id='72100000-0000-4000-8000-000000000217';
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(17),true),1,
+  'preserved unrounded unit time allows review without an incorrect zero reason');
 select throws_ok($$select public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(12),true)$$,
   'P0001','ASSEMBLY_REVIEW_INCOMPLETE','draft child blocks parent');
 select throws_ok($$select public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(11,13),true)$$,

@@ -321,6 +321,8 @@ export function AssemblyCostRow({
               })
             }
           />
+          {cost.hasTime && !cost.hours && item.laborHoursPerUnit !== null &&
+            <span className="text-xs text-muted-foreground">{decimal.format(item.laborHoursPerUnit)} h par unité · total arrondi</span>}
           <div className={moClass}>
             <FieldLabel className="sr-only" htmlFor={id + "-k-mo"}>
               Coefficient MO
@@ -392,7 +394,7 @@ export function AssemblyCostRow({
               <option value="zero">Fourniture gratuite confirmée</option>
             </NativeSelect>
           )}
-          {!Number(item.laborHours) && (
+          {!cost.hasTime && (
             <NativeSelect size="sm" className="w-auto max-w-full" aria-label={"Temps de la ligne " + number}
               disabled={disabled} value={reason("labor_reason")}
               onChange={e => update({ sourceMetadata: { ...metadata, labor_reason: e.target.value } })}>

@@ -35,6 +35,13 @@ language sql stable security invoker set search_path = '' as $$
       from public.estimate_assembly_items i
       left join public.labor_roles r on r.id=i.labor_role_id and r.tenant_id=i.tenant_id
       left join public.products p on p.id=i.product_id and p.tenant_id=i.tenant_id
+      -- Match the estimate engine: an exact unit time can round to 0 h on a small quantity.
+      cross join lateral (select case when jsonb_typeof(i.source_metadata->'hours_per_unit')='number'
+        then (i.source_metadata->>'hours_per_unit')::numeric end as per_unit) kept
+      cross join lateral (select coalesce(i.h_mo,0)>0 or coalesce(
+        kept.per_unit>0 and kept.per_unit=round(kept.per_unit,4)
+        and i.default_quantity>0 and round(kept.per_unit*i.default_quantity,3)=coalesce(i.h_mo,0),false
+      ) as has_time) labor
       cross join lateral (values
         ('quantité manquante', coalesce(i.default_quantity,0)<=0),
         ('article à vérifier', i.product_id is not null and (p.is_active is not true or p.catalogue_status is distinct from 'validated')),
@@ -42,9 +49,9 @@ language sql stable security invoker set search_path = '' as $$
           case when i.product_id is not null then p.reference_price_validation_id is null
           else i.source_metadata @> '{"article_to_choose":true}' or
             coalesce(i.source_metadata->>'supply_reason','') not in ('third','included','zero') end),
-        ('temps manquant', coalesce(i.h_mo,0)<=0 and (i.cost_type='labor' or
+        ('temps manquant', not labor.has_time and (i.cost_type='labor' or
           coalesce(i.source_metadata->>'labor_reason','') not in ('included','zero'))),
-        ('métier ou taux manquant', coalesce(i.h_mo,0)>0 and (r.is_active is not true or coalesce(r.hourly_rate_cents,0)<=0))
+        ('métier ou taux manquant', labor.has_time and (r.is_active is not true or coalesce(r.hourly_rate_cents,0)<=0))
       ) as problem(reason,blocked)
       where i.assembly_id in (select t.id from tree t where t.root=a.id) and i.tenant_id=a.tenant_id and problem.blocked
     ) problems order by issue

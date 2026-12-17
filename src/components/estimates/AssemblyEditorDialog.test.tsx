@@ -141,6 +141,17 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent(expected);
   });
 
+  it("requires the trade rather than a zero explanation when the unit time rounds down", async () => {
+    const item = { ...ASSEMBLY.items[0], title: "Fil", cost_type: "material" as const,
+      unit_cost_ht_cents: 100, default_quantity: 0.01, labor_role_id: null, h_mo: 0,
+      source_metadata: { hours_per_unit: 0.0125 } };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={vi.fn()} />);
+    expect(screen.getByText("0,0125 h par unité · total arrondi")).toBeVisible();
+    expect(screen.getByText("Taux manquant")).toBeVisible();
+    expect(screen.queryByLabelText("Temps de la ligne 1")).not.toBeInTheDocument();
+  });
+
   it("keeps a supplied valve out of purchases even when the catalogue has a price", async () => {
     stubCatalogueSearch([VALVE_ARTICLE]);
     const item = { ...ASSEMBLY.items[0], title: VALVE_ARTICLE.designation, cost_type: "material" as const,
