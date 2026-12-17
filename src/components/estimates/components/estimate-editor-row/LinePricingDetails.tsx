@@ -12,7 +12,7 @@ import {
 } from "./shared";
 
 const field = "flex w-full items-center justify-between gap-2 text-xs";
-const input = "w-20 rounded-control border border-border bg-surface px-2 py-1.5 text-right tabular-nums";
+const input = "w-20 rounded-control border border-border bg-surface px-2 py-2 text-right tabular-nums";
 
 export function LinePricingDetails({ item, isV3, split, disabled, save }: {
   item: EstimateItem;

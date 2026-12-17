@@ -273,7 +273,7 @@ export function EstimateEditorCommandBar({
         <Button key={id} type="button" size="xs" variant={view === id ? "primary" : "ghost"}
           aria-label={toolbar ? "Vue " + label : undefined}
           aria-pressed={view === id} title={help} onClick={() => control.select(id)}
-          className={toolbar ? "h-8 px-3" : "min-h-9 px-1"}>
+          className={toolbar ? "h-8 px-2" : "min-h-9 px-1"}>
           {label}
         </Button>
       ))}
@@ -878,7 +878,7 @@ export function EstimateEditorCommandBar({
                 {view && <Button type="button" variant="link" size="xs" className="mt-2" onClick={() => control?.select(null)}>
                   Retrouver mes colonnes
                 </Button>}
-                {control && <p className="mt-3 border-t border-border pt-3 text-xs font-medium text-muted-foreground">Autres réglages de colonnes</p>}
+                {control && <p className="mt-2 border-t border-border pt-2 text-xs font-medium text-muted-foreground">Autres réglages de colonnes</p>}
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {availableColumnPresets.map((preset) => (
                     <Button
