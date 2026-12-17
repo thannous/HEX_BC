@@ -239,6 +239,7 @@ armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve 
     await expect(compared.getByRole("link", "Voir la page 1")).toHaveAttribute("href",
       `/api/affaires/${projectId}/intake/files/${chosen.documentId}/preview#page=1`);
     await expect(compared.getByRole("button", /Voir la ligne .*Robinet mural/)).toBeVisible();
+    await compared.getByRole("button", "À revoir", exact).click();
     await expect(cards.filter({ hasText: "Hausse inhabituelle" })).toContainText("+50 %");
     await expect(review).not.toContainText("+49 %");
     await coverage.click();
@@ -254,13 +255,21 @@ armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve 
     await expect(refresh).toBeEnabled(wait);
     await zero.click();
     await expect(cards.last().getByRole("button", "Retirer la décision", exact)).toBeVisible(wait);
+    const decisions = review.getByRole("button", /Copier les décisions/);
+    await expect(decisions).toContainText("(2)");
     await chosen.invalidate();
     await refresh.click();
     await expect(review).toContainText(/DPGF non contrôlée · DPGF-B.pdf.*non validée/, wait);
     await expect(cards.filter({ hasText: /Quantité (12|99) u/ })).toHaveCount(0);
-    await expect(review.getByRole("button", /Copier les décisions/)).toHaveCount(0);
+    // Only the DPGF finding loses its decision. The independent zero-quantity finding survives,
+    // even beyond the first page. Confirm the remaining decision on the actual row below.
+    await expect(decisions).toContainText("(1)");
     await expect(review.getByText("Revue partielle", exact)).toBeVisible();
     const incomplete = await app.screenshot("v3e27-reference-incomplete");
+    await zero.click();
+    await review.getByRole("button", /Afficher la suite · \d+ sur 26/).click(wait);
+    await expect(cards).toHaveCount(26, wait);
+    await expect(cards.last().getByRole("button", "Retirer la décision", exact)).toBeVisible(wait);
     await review.getByRole("button", "Fermer la revue", exact).click();
     await expect(review).toBeHidden();
     expect(await snapshot()).toEqual(before);
