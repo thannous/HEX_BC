@@ -1,4 +1,5 @@
 import "server-only";
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { render } from "@react-email/components";
 import type { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { EstimateEmailTemplate } from "@/lib/email/templates/estimate";
@@ -40,6 +41,7 @@ async function renderFrozenEmail(input: {
   portalUrl: string;
   message: string;
   companyName: string;
+  preliminary?: boolean;
   historicalCopy?: boolean;
 }) {
   const template = EstimateEmailTemplate({
@@ -90,6 +92,7 @@ export async function renderEstimateDispatchDocument(dispatch: EstimateEmailDisp
     portalUrl,
     message: dispatch.body ?? "",
     companyName: captured?.company.name ?? "Votre interlocuteur",
+    preliminary: preliminaryOffer(captured?.exclusions).preliminary,
     historicalCopy: captured === null,
   });
   // The copy stores the complete reference, including Vn exactly once; the editor download uses the same name.

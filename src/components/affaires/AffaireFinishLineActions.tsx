@@ -28,6 +28,7 @@ type AffaireFinishLineActionsProps = {
         id: string;
         status: EstimateStatus;
         versionNumber: number;
+        preliminary?: boolean;
         updatedAt?: string;
       }
     | null;
@@ -167,7 +168,7 @@ export function AffaireFinishLineActions({
       return `Devis - ${projectName}`;
     }
 
-    return `Devis - ${projectName} V${currentVersion.versionNumber}`;
+    return `${currentVersion.preliminary ? "Préchiffrage" : "Devis"} - ${projectName} V${currentVersion.versionNumber}`;
   }, [currentVersion, projectName]);
 
   const handleExportBdc = useCallback(async () => {
@@ -353,7 +354,7 @@ export function AffaireFinishLineActions({
                 </button>
               </div>
               {/* Sent another way, or accepted: both are marked on the estimate page (TI-691). */}
-              {currentVersion.status === "draft" || currentVersion.status === "sent" ? (
+              {currentVersion.status === "draft" || (currentVersion.status === "sent" && !currentVersion.preliminary) ? (
                 <Link
                   href={`/dashboard/estimates/${currentVersion.id}`}
                   className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
@@ -398,6 +399,7 @@ export function AffaireFinishLineActions({
             versionId={currentVersion.id}
             versionStatus={currentVersion.status}
             versionUpdatedAt={currentVersion.updatedAt}
+            preliminary={currentVersion.preliminary}
             defaultSubject={defaultSubject}
             defaultRecipient={recipientEmail ?? undefined}
             onPdfPrepared={() => startPdfRefresh(() => router.refresh())}

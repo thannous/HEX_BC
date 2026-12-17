@@ -1,3 +1,4 @@
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 
@@ -92,6 +93,9 @@ export async function POST(
     const offer = await loadPortalOffer({ supabase, token, capability: portalToken }).catch(() => null);
     if (!offer) return NextResponse.json({ error: "La copie du devis ne peut pas être vérifiée." }, { status: 409 });
 
+    if (preliminaryOffer(offer.proof.clientContractSnapshot?.exclusions).preliminary) {
+      return NextResponse.json({ error: "Ce préchiffrage indicatif ne peut pas être signé." }, { status: 409 });
+    }
     const clientIp = resolveClientIp(request);
 
     // 3. Atomically claim both the capability and its parent estimate version.

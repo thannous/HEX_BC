@@ -132,6 +132,8 @@ vi.mock("resend", () => ({
   },
 }));
 
+import * as portal from "@/lib/estimates/portal-offer";
+import { togglePreliminary } from "@/lib/estimates/preliminary";
 import { POST } from "./route";
 
 const VALID_TOKEN = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -185,6 +187,17 @@ describe("POST /api/portal/[token]/accept", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("does not record a decision on a preliminary estimate", async () => {
+    mockTokenLookupSingle.mockResolvedValueOnce({ data: PENDING_TOKEN, error: null });
+    vi.spyOn(portal, "loadPortalOffer").mockResolvedValueOnce({
+      proof: { clientContractSnapshot: { exclusions: togglePreliminary("") } },
+    } as Awaited<ReturnType<typeof portal.loadPortalOffer>>);
+    const response = await POST(makeRequest({ accepted_terms: true }), makeParams());
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/préchiffrage/i);
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   it("returns 400 when accepted_terms is false", async () => {

@@ -1,7 +1,8 @@
 "use client";
 
 import { Disclosure } from "@/components/ui/disclosure";
-import { BASIS_TITLE, splitBasis, withBasis } from "@/lib/estimates/offer-basis";
+import { preliminaryOffer, togglePreliminary, withPreliminary } from "@/lib/estimates/preliminary";
+import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 import { legacyPricingInputs, settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { ExclusionsProposalContext, useProposalSaveShortcut } from "./editor/proposal-context";
 import { useContext, useEffect, useState } from "react";
@@ -146,7 +147,9 @@ export function EstimateSettingsPanel({
   const [addition, setAddition] = useState(proposed?.text ?? null);
   useProposalSaveShortcut(Boolean(proposed && addition !== null));
   const commonSettings = v3?.draft ?? settings;
-  const { references, limits } = splitBasis(commonSettings.exclusions);
+  const { references, limits, preliminary } = preliminaryOffer(commonSettings.exclusions);
+  const compose = (body: string) => withPreliminary(references, body, preliminary);
+  const toggled = togglePreliminary(commonSettings.exclusions);
   const changeCommon: (patch: CommonSettingsPatch) => void = v3 ? v3.updateDraft : onChange;
   // PR 5 : les phrases manquantes, ajoutées après le texte ; quand elles ne tiennent pas dans les 5 000 caractères des
   // précisions, rien n'est inséré (jamais de troncature) et l'écran dit combien de caractères manquent.
@@ -317,6 +320,12 @@ export function EstimateSettingsPanel({
         <ul className="list-disc pl-4">{references.map((name,i) => <li key={i} className="wrap-anywhere">{name}</li>)}</ul>
       </Disclosure>}
       <div className={FIELD_CLASS} data-testid="estimate-exclusions-section">
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={preliminary} disabled={commonDisabled || toggled.length > 5000}
+            onChange={() => changeCommon({ exclusions: toggled })} />
+          Préchiffrage sans valeur contractuelle
+        </label>
+        {toggled.length > 5000 && <p className="text-xs">Raccourcissez les précisions pour ajouter la mention.</p>}
         <FieldLabel htmlFor="estimate-exclusions" className={cn(SECTION_TITLE_CLASS, "text-foreground!")}>
           Précisions et exclusions particulières
         </FieldLabel>
@@ -328,10 +337,10 @@ export function EstimateSettingsPanel({
           className="min-h-24 resize-y text-sm"
           value={limits}
           disabled={commonDisabled}
-          maxLength={Math.max(0, 5000 - (references.length ? withBasis(references, "").length + 2 : 0))}
+          maxLength={Math.max(0, 5001 - compose("x").length)}
           aria-describedby="estimate-exclusions-hint"
           placeholder="Ex. : cordiste, DOE, équilibrage, calorifuge des robinetteries…"
-          onChange={(event) => changeCommon({ exclusions: withBasis(references, event.target.value) })}
+          onChange={(event) => changeCommon({ exclusions: compose(event.target.value) })}
         />
         {proposed && addition !== null && !commonDisabled && (
           <div className="space-y-2">

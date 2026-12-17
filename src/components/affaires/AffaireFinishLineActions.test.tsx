@@ -209,6 +209,18 @@ describe("AffaireFinishLineActions", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("presents a preliminary version without a link to mark it accepted", async () => {
+    const user = userEvent.setup();
+    renderActions({
+      currentVersion: { id: "version-1", status: "sent", versionNumber: 1, preliminary: true },
+    });
+    const panel = within(getLatestByTestId("affaire-finish-line-email"));
+    expect(panel.queryByRole("link", { name: /Marquer accepté/ })).toBeNull();
+    await user.click(panel.getByRole("button", { name: "Préparer l'envoi" }));
+    expect(await screen.findByDisplayValue("Préchiffrage - Affaire test V1")).toBeVisible();
+    expect(screen.getByDisplayValue(/notre préchiffrage indicatif/)).toBeVisible();
+  });
+
   // TI-768: « Préparer l'envoi » proposes the affaire's interlocutor, whose address stays editable.
   it("proposes the interlocutor's e-mail as the recipient, still editable", async () => {
     const user = userEvent.setup();

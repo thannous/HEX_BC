@@ -45,6 +45,7 @@ type SendEstimateModalProps = {
   versionId: string;
   versionStatus: EstimateStatus;
   versionUpdatedAt?: string;
+  preliminary?: boolean;
   defaultSubject: string;
   defaultRecipient?: string;
   onSent?: () => void;
@@ -54,10 +55,10 @@ type SendEstimateModalProps = {
 const DRAFT_REVIEW_REQUIRED = "Le devis a changé. Fermez cette fenêtre, rechargez la page et relisez le devis, puis rouvrez l’envoi. Une tentative déjà en cours peut concerner la version précédente.";
 const DRAFT_REVIEW_READY = "Vérifiez le devis actualisé avant de reprendre l’envoi. Les destinataires et le message restent identiques ; une tentative déjà en cours peut concerner la version précédente.";
 
-function buildDefaultMessage(tenantName: string | null) {
+function buildDefaultMessage(tenantName: string | null, preliminary: boolean) {
   return `Bonjour,
 
-Veuillez trouver ci-joint notre devis pour votre projet.
+Veuillez trouver ci-joint notre ${preliminary ? "préchiffrage indicatif" : "devis"} pour votre projet.
 Vous pouvez le consulter directement en ligne via le lien inclus dans cet e-mail.
 
 Cordialement,${tenantName ? `\nL'équipe ${tenantName}` : ""}`;
@@ -80,6 +81,7 @@ export function SendEstimateModal({
   versionId,
   versionStatus,
   versionUpdatedAt,
+  preliminary = false,
   defaultSubject,
   defaultRecipient = "",
   onSent,
@@ -120,7 +122,7 @@ export function SendEstimateModal({
   const [ccRaw, setCcRaw] = useState(pendingSubmission?.payload.cc?.join(", ") ?? "");
   const [subject, setSubject] = useState(pendingSubmission?.payload.subject ?? defaultSubject);
   const tenantName = useOptionalUserContext()?.tenantName ?? null;
-  const [message, setMessage] = useState(() => pendingSubmission?.payload.message ?? buildDefaultMessage(tenantName));
+  const [message, setMessage] = useState(() => pendingSubmission?.payload.message ?? buildDefaultMessage(tenantName, preliminary));
   const [formError, setFormError] = useState<string | null>(pendingSubmission?.requiresDraftReview
     ? DRAFT_REVIEW_READY : pendingSubmission ? ESTIMATE_EMAIL_CONFIRMATION_UNAVAILABLE : null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -150,7 +152,7 @@ export function SendEstimateModal({
         setTo(pending?.payload.to ?? defaultRecipient);
         setCcRaw(pending?.payload.cc?.join(", ") ?? "");
         setSubject(pending?.payload.subject ?? defaultSubject);
-        setMessage(pending?.payload.message ?? buildDefaultMessage(tenantName));
+        setMessage(pending?.payload.message ?? buildDefaultMessage(tenantName, preliminary));
         setProposedRecipient(pending ? null : defaultRecipient);
       } else if (proposedRecipient !== null && to === proposedRecipient && defaultRecipient !== proposedRecipient) {
         setTo(defaultRecipient);

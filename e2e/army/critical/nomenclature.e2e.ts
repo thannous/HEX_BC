@@ -69,8 +69,11 @@ armyTest("NOM02 the three sheets and Nomenclature edit the same codes", {
   await button("Enregistrer").click();
   await expect(screen.getByText("Nomenclature enregistrée.")).toBeVisible();
 
+  const automatic = randomUUID();
   const project = randomUUID(), customer = randomUUID(), supplier = randomUUID();
   await querySql(`
+    insert into public.estimate_projects(id, tenant_id, user_id, name)
+      values ('${automatic}', '${tenantId}', '${userId}', 'Projet fictif automatique');
     insert into public.customers(id, tenant_id, name) values ('${customer}', '${tenantId}', 'SCI Les Pins');
     insert into public.suppliers(id, tenant_id, name) values ('${supplier}', '${tenantId}', 'SAS Azur Métal');
     insert into public.estimate_projects(id, tenant_id, user_id, customer_id, name, reference)
@@ -88,7 +91,11 @@ armyTest("NOM02 the three sheets and Nomenclature edit the same codes", {
   await open(supplierPath);
   await edit("Code fournisseur", "AZURMETAL", "AZUR");
   await app.screenshot("NOM02-fournisseur");
+  await editAffaireFiche({ app, screen, browser }, automatic);
+  const ref = screen.getByLabel("Référence", { exact: true });
+  await expect(ref).toHaveValue(/^XYZ-DEV-\d{4}-\d+$/);
   await editAffaireFiche({ app, screen, browser }, project);
+  await expect(ref).toHaveValue("SA-260001");
   await edit("Code affaire", "SA-260001", "DUNES");
   await openFicheDialog({ app, screen, browser }, "SCI Les Pins");
   await edit("Code client", "LESPINS", "PINS");

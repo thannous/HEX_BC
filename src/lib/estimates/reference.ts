@@ -12,3 +12,9 @@ export function formatEstimateReference(
     ? `${normalizedReference}_V${normalizedVersionNumber}`
     : normalizedReference;
 }
+
+/** A project keeps its base DEV identifier across revisions. Legacy and unnumbered projects
+ * have no automatic reference. Never allocate a number from a preview or the next counter. */
+export function projectReferenceForDisplay(manual?: string | null, issued?: string | null) {
+  return manual?.trim() || issued?.trim().match(/^([A-Z0-9]{1,5}-DEV-\d{4}-[1-9]\d{0,4})(?:_V[1-9]\d*)?$/u)?.[1] || null;
+}

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 type PortalStatus = "pending" | "accepted" | "rejected" | "expired";
 
 type PortalHeaderProps = {
+  preliminary?: boolean;
   projectName: string;
   projectReference: string | null;
   versionNumber: number;
@@ -61,6 +62,7 @@ const STATUS_DISPLAY: Record<
 };
 
 export function PortalHeader({
+  preliminary = false,
   projectName,
   projectReference,
   versionNumber,
@@ -73,7 +75,9 @@ export function PortalHeader({
 }: PortalHeaderProps) {
   const expired = isExpired(expiresAt);
   const effectiveStatus = status === "pending" && expired ? "expired" : status;
-  const display = STATUS_DISPLAY[effectiveStatus];
+  const display: (typeof STATUS_DISPLAY)[PortalStatus] = preliminary
+    ? { variant: "warning", label: "Préchiffrage en consultation uniquement" }
+    : STATUS_DISPLAY[effectiveStatus];
 
   return (
     <header data-slot="card" className="rounded-card border border-border bg-surface p-card shadow-card">
@@ -113,7 +117,7 @@ export function PortalHeader({
               expired ? "font-medium text-danger" : "text-muted-foreground"
             )}
           >
-            {expired ? "Expiré le" : "Valable jusqu’au"}{" "}
+            {expired ? "Expiré le" : preliminary ? "Lien accessible jusqu’au" : "Valable jusqu’au"}{" "}
             {formatPortalDate(expiresAt)}
           </p>
         </div>

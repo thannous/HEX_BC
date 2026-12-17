@@ -535,6 +535,7 @@ export function AffaireHub({
     siteAddress: summary.project.siteAddress ?? "",
     siteContacts: toSiteContactDrafts(summary.project.siteContacts),
     reference: summary.project.reference ?? "",
+    estimateReference: summary.project.estimateReference,
     // TI-768: the fiche client and the interlocutor of the offers.
     customerId: summary.project.customerId ?? null,
     customerContactId: summary.project.customerContactId ?? null,
@@ -1109,7 +1110,8 @@ export function AffaireHub({
       : summary.currentVersion?.status === "draft" ? summary.project.customerContact?.email ?? null : null,
     plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, lineCount: summary.lineCount,
     currentVersion: summary.currentVersion ? { id: summary.currentVersion.id, status: summary.currentVersion.status,
-      versionNumber: summary.currentVersion.versionNumber, updatedAt: summary.currentVersion.updatedAt } : null,
+      versionNumber: summary.currentVersion.versionNumber, updatedAt: summary.currentVersion.updatedAt,
+      preliminary: summary.currentVersion.preliminary } : null,
     structureMode: summary.structureMode ?? null, finishLineSummary: finishLineSummary ?? null, takeoffEnabled, plansError,
     addressPending: !addressRead,
     onOpenDocuments: openDocuments, onOpenSurface: isReadOnlyReview ? undefined : (surfaceId: CockpitSurfaceId) => openHubSurface(surfaceId),

@@ -1,3 +1,4 @@
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { NextResponse } from "next/server";
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -47,6 +48,9 @@ export async function POST(
     const offer = await loadPortalOffer({ supabase, token, capability: portalToken }).catch(() => null);
     if (!offer) return NextResponse.json({ error: "La copie du devis ne peut pas être vérifiée." }, { status: 409 });
 
+    if (preliminaryOffer(offer.proof.clientContractSnapshot?.exclusions).preliminary) {
+      return NextResponse.json({ error: "Ce préchiffrage est disponible en consultation uniquement." }, { status: 409 });
+    }
     // 2. Atomically claim both the capability and its parent estimate version.
     const { error: claimError } = await supabase.rpc(
       "claim_portal_estimate_decision",

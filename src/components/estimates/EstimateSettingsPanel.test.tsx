@@ -69,6 +69,21 @@ const baseSettings: EstimateSettingsState = {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("EstimateSettingsPanel", () => {
+  it("keeps the preliminary notice independent from editing or clearing exclusions", async () => {
+    const user = userEvent.setup();
+    render(<ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: "Initial" }} />);
+    const notice = screen.getByRole("checkbox", { name: /Préchiffrage sans valeur contractuelle/ });
+    const field = screen.getByLabelText("Précisions et exclusions particulières");
+    await user.click(notice);
+    expect(field).toHaveValue("Initial");
+    await user.clear(field);
+    await user.type(field, "Peinture exclue");
+    expect(notice).toBeChecked();
+    await user.click(notice);
+    expect(notice).not.toBeChecked();
+    expect(field).toHaveValue("Peinture exclue");
+  });
+
   it("keeps typing stable on simple numeric inputs", async () => {
     const user = userEvent.setup();
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { PdfDetailLayer } from "@/components/plan-traces/PdfDetailLayer";
+import { PLAN_MAX_ZOOM } from "@/lib/takeoff/pdf-page-geometry";
 import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
@@ -63,7 +65,7 @@ export function RepereViewer({
     onReady?.(sheet.ready ? sheet.size : null);
   }, [sheet.ready, sheet.size, onReady]);
   const frame = useRef<HTMLDivElement>(null);
-  const navigation = usePlanNavigation({ frame, sheet: sheet.canvas, zoom, setZoom, min: 0.3, max: 4, fit: 0.85 });
+  const navigation = usePlanNavigation({ frame, sheet: sheet.canvas, zoom, setZoom, min: 0.3, max: PLAN_MAX_ZOOM, fit: 0.85 });
   const size = sheet.size;
   const labels = calage
     ? marks
@@ -139,6 +141,7 @@ export function RepereViewer({
               visibility: sheet.ready ? "visible" : "hidden",
             }}
           />
+          <PdfDetailLayer frame={frame} sheet={sheet.canvas} page={sheet.ready ? sheet.pdfPage ?? null : null} scale={zoom} />
           <div
             aria-hidden="true"
             className="pointer-events-none absolute left-0 top-0 origin-top-left bg-info mix-blend-multiply"

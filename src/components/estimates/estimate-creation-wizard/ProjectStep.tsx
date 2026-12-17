@@ -89,7 +89,7 @@ export function ProjectStep({
           onChange={(event) => updateField("reference", event.target.value)}
         />
         <FieldDescription id="wiz-reference-hint" className="text-xs">
-          La référence du devis sera générée automatiquement.
+          Sans saisie, la référence projet reprend le numéro de devis attribué par Nomenclature.
         </FieldDescription>
       </div>
 

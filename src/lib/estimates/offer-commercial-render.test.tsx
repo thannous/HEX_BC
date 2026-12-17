@@ -1,3 +1,4 @@
+import { togglePreliminary } from "./preliminary";
 import { withBasis } from "./offer-basis";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
@@ -157,6 +158,29 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(pages.join(" ")).toContain("CAPTURED LIMITS A");
       expect(pages.join(" ")).toContain("CAPTURED TERMS A");
     } finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
+  }, 20_000);
+
+  it("keeps the project number stable and prints the nonbinding notice without asking for a signature", async () => {
+    const contract = captured();
+    contract.project.estimateReference = "ABC-DEV-2604-31_V2";
+    contract.project.reference = null;
+    const old = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { contract, layout: layout(), terms: terms() }));
+    expect(old).not.toContain("Référence projet");
+    contract.project.reference = "ABC-DEV-2604-31";
+    contract.exclusions = togglePreliminary(withBasis(["Plan A · réf. aabbccddeeff"], "Hors terrassement"));
+    const input: Props = { contract, layout: layout(), terms: terms() };
+    const html = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input));
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    for (const text of [html, pages.join(" ")]) {
+      expect(text).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
+      expect(text).toContain("ne nous engage pas");
+      expect(text).toContain("ABC-DEV-2604-31_V2");
+      expect(text).toContain("Référence projet : ABC-DEV-2604-31");
+      expect(text).not.toContain("Référence projet : ABC-DEV-2604-31_V2");
+      expect(text).toContain("Hors terrassement");
+      expect(text).not.toContain("Bon pour accord du client");
+    }
+    expect(pages[0]).toContain("PRÉCHIFFRAGE");
   }, 20_000);
 
   it("sépare les références figées et les précisions dans le devis et le PDF", async () => {

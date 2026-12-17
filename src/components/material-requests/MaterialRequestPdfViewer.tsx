@@ -1,5 +1,7 @@
 "use client";
 
+import { PdfDetailLayer, pdfZoomStep } from "@/components/plan-traces/PdfDetailLayer";
+import { pdfBaseCanvasPixels, pdfCanvasPixels, pdfCanvasScale, PLAN_MAX_ZOOM } from "@/lib/takeoff/pdf-page-geometry";
 import { usePlanNavigation, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
 import { useEffect, useRef, useState } from "react";
@@ -84,7 +86,7 @@ export function MaterialRequestPdfViewer({
   } | null>(null);
   const pdf = opened?.pdf;
   const [page, setPage] = useState(1);
-  const [renderedZoom, setRenderedZoom] = useState(0);
+  const [painted, setPainted] = useState<{ source: PDFPageProxy; scale: number; zoom: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [width, setWidth] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -92,7 +94,7 @@ export function MaterialRequestPdfViewer({
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const navigation = usePlanNavigation({
-    frame: container, sheet: canvas, zoom, setZoom, renderedZoom, max: 3, disabled: !pdf || !!error,
+    frame: container, sheet: canvas, zoom, setZoom, renderedZoom: painted?.zoom ?? 0, max: PLAN_MAX_ZOOM, disabled: !pdf || !!error,
   });
 
   useEffect(() => {
@@ -110,6 +112,7 @@ export function MaterialRequestPdfViewer({
     let active = true;
     let reader: ReturnType<typeof acquire> | undefined;
     setOpened(null);
+    setPainted(null);
     setPage(1);
     setZoom(1);
     setLoading(true);
@@ -148,16 +151,18 @@ export function MaterialRequestPdfViewer({
         if (!active) return;
         opened.reader.show(source);
         const base = source.getViewport({ scale: 1 });
-        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        const budget = pdfBaseCanvasPixels();
         const scale = Math.max(0.05, (width - 32) / base.width) * zoom;
-        const viewport = source.getViewport({ scale: scale * ratio });
-        element.width = Math.ceil(viewport.width);
-        element.height = Math.ceil(viewport.height);
-        element.style.width = `${viewport.width / ratio}px`;
-        element.style.height = `${viewport.height / ratio}px`;
+        const backing = pdfCanvasScale(base, scale, window.devicePixelRatio, budget);
+        const pixels = pdfCanvasPixels(base.width * backing, base.height * backing, budget);
+        const viewport = source.getViewport({ scale: backing * pixels.ratio });
+        element.width = pixels.width;
+        element.height = pixels.height;
+        element.style.width = `${base.width * scale}px`;
+        element.style.height = `${base.height * scale}px`;
         render = source.render({ canvas: element, viewport });
         await render.promise;
-        if (active) { setRenderedZoom(zoom); setLoading(false); }
+        if (active) { setPainted({ source, scale, zoom }); setLoading(false); }
       })
       .catch(() => {
         // A late getPage rejection is cached too. A cancelled render is expected.
@@ -212,7 +217,7 @@ export function MaterialRequestPdfViewer({
             size="icon-xs"
             disabled={!pdf || zoom <= 0.5}
             aria-label="Réduire le PDF"
-            onClick={() => navigation.change((zoom - 0.25) / zoom)}
+            onClick={() => navigation.change(pdfZoomStep(zoom, -1) / zoom)}
           >
             <Minus aria-hidden="true" />
           </Button>
@@ -228,9 +233,9 @@ export function MaterialRequestPdfViewer({
             type="button"
             variant="ghost"
             size="icon-xs"
-            disabled={!pdf || zoom >= 3}
+            disabled={!pdf || zoom >= PLAN_MAX_ZOOM}
             aria-label="Agrandir le PDF"
-            onClick={() => navigation.change((zoom + 0.25) / zoom)}
+            onClick={() => navigation.change(pdfZoomStep(zoom, 1) / zoom)}
           >
             <Plus aria-hidden="true" />
           </Button>
@@ -257,6 +262,7 @@ export function MaterialRequestPdfViewer({
             </a>
           </div>
         ) : null}
+        <div className="relative mx-auto w-max">
         <canvas
           ref={canvas}
           role="img"
@@ -264,6 +270,8 @@ export function MaterialRequestPdfViewer({
           className="mx-auto block max-w-none bg-paper shadow-xs"
           style={{ visibility: loading || error ? "hidden" : "visible" }}
         />
+        <PdfDetailLayer frame={container} sheet={canvas} page={!loading && !error && painted ? painted.source : null} scale={painted?.scale ?? 0} />
+        </div>
       </div>
     </div>
   );
