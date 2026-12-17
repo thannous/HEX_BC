@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, X } from "lucide-react";
+import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -119,7 +120,9 @@ export function AssemblyCostRow({
               {item.costType === "material" && <ComponentKind />}
               {item.productId ? (
                 <>
-                  <span className="font-mono wrap-anywhere">{article?.reference ?? "Article lié"}</span>
+                  <span className="font-mono wrap-anywhere">
+                    <ProductEditLink productId={item.productId}>{article?.reference || "Article lié"}</ProductEditLink>
+                  </span>
                   <Button
                     type="button"
                     size="xs"

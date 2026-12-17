@@ -435,6 +435,13 @@ describe("AssemblyEditorDialog", () => {
       />
     );
 
+    const articleLinks = screen.getAllByRole("link", { name: /Modifier l’article (COL-020|Collier fictif)/ });
+    expect(articleLinks).toHaveLength(3);
+    for (const link of articleLinks) {
+      expect(link).toHaveAttribute("href", `/dashboard/products?product_id=${linkedLine.product_id}`);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link.closest("button")).toBeNull();
+    }
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("Sans prix");
     expect(screen.getByText("Sans prix de référence")).toBeInTheDocument();
     expect(screen.getByText("1 ligne sans prix de référence")).toBeInTheDocument();

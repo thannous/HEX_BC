@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Disclosure } from "@/components/ui/disclosure";
 import { useState } from "react";
 import useSWR from "swr";
@@ -28,7 +29,9 @@ export function KitContents({ id, expanded = false }: { id: string; expanded?: b
       <div className="mt-2 grid gap-2 border-l border-info-border pl-4">
         {data.items.map(line => <div key={line.id} className="flex flex-wrap items-center gap-2">
           <AssemblyIllustration title={line.title} type={line.cost_type} className="size-7" />
-          <span className="grow">{line.default_quantity ?? "—"} {line.unit} × {line.title}</span>
+          <span className="grow">{line.default_quantity ?? "—"} {line.unit} ×{" "}
+            <ProductEditLink productId={line.product_id}>{line.title}</ProductEditLink>
+          </span>
           {line.cost_type !== "labor" && <span className="text-info">
             {line.unit_cost_ht_cents ? formatEUR(line.unit_cost_ht_cents) + " / " + (line.unit || "u") :
               zeroLabel(line.source_metadata, "supply_reason", line.linked_article?.has_reference_price)}

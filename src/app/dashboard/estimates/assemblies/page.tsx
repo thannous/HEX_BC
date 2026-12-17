@@ -292,6 +292,7 @@ export default function EstimateAssembliesPage() {
             <Button
               variant="primary"
               size="md"
+              disabled={busyAssemblyId !== null}
               onClick={openCreateModal}
               leftIcon={<PlusIcon aria-hidden="true" />}
             >
