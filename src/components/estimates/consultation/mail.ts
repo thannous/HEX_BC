@@ -18,7 +18,7 @@ function encode(text: string) {
 
 const wrap = (s: string) => s.match(/.{1,76}/g)?.join("\r\n") ?? "";
 
-// Local, unsent message. There is intentionally no address, account or transport here.
+// Local draft only. The validated address is optional and never used for a network request.
 export function draftFile(doc: Document) {
   const boundary = "part-" + crypto.randomUUID();
   const subject = Array.from(doc.subject).reduce<string[]>((lines, char) => {
@@ -26,7 +26,8 @@ export function draftFile(doc: Document) {
     lines[lines.length - 1] += char;
     return lines;
   }, [""]).map(s => "=?UTF-8?B?" + encode(s) + "?=").join("\r\n ");
-  const parts = ["X-Unsent: 1", "Subject: " + subject, "MIME-Version: 1.0",
+  const parts = ["X-Unsent: 1", ...(doc.address && !/[\r\n]/.test(doc.address) ? ["To: " + doc.address] : []),
+    "Subject: " + subject, "MIME-Version: 1.0",
     'Content-Type: multipart/related; boundary="' + boundary + '"', "",
     "--" + boundary, "Content-Type: text/html; charset=utf-8", "Content-Transfer-Encoding: base64", "",
     wrap(encode(messageHtml(doc, true)))];

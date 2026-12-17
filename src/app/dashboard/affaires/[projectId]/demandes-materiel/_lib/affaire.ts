@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
+import { affaireConsultations, fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { getUserContext } from "@/lib/auth/server";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
 
@@ -12,7 +12,8 @@ import { notFoundOrRethrow } from "../../_lib/not-found";
  */
 export async function loadMaterialRequestAffaire(
   projectId: string,
-): Promise<{ id: string; name: string; canEditCatalogue: boolean; canCreateSupplyType: boolean }> {
+): Promise<{ id: string; name: string; canEditCatalogue: boolean; canCreateSupplyType: boolean;
+  consultations?: Awaited<ReturnType<typeof affaireConsultations>> }> {
   const { tenantId, profile } = await getUserContext();
   if (!tenantId) notFound();
 
@@ -23,6 +24,7 @@ export async function loadMaterialRequestAffaire(
     return {
       id: projectId,
       name: project.name,
+      consultations: await affaireConsultations(projectId),
       canEditCatalogue: role !== null && canAddToCatalogue(role),
       // Who may add a supply type from the article a line names: administrators, as `createSupplyType`
       // (TI-690), which checks it again.

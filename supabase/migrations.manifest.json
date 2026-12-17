@@ -541,6 +541,7 @@
     "20261217103600_assembly_draft_reviews.sql": "27c89af84ee6609b0f98647ca8b7729e3c3063bbe4012456cf7b004f17cc9f0f",
     "20261217121700_assembly_library_filters.sql": "65232cc21eb2223c4f29f8b397c2fe2cdc8fb81b5c48e33ca3cb980ed502dd0a",
     "20261217130817_default_project_reference.sql": "80e54513f921ae04522aae70cc86b743da64ad61251e687296b019e3d2073ae0",
-    "20261217144528_estimate_company_logo.sql": "8cfd8ed3a0dc533e4899218a5edc731db75a35508a526416a44438dc5f6167ae"
+    "20261217144528_estimate_company_logo.sql": "8cfd8ed3a0dc533e4899218a5edc731db75a35508a526416a44438dc5f6167ae",
+    "20261217150000_read_accepted_supplier_consultations.sql": "3ea3ffd39d501684c71cb395c0436d0009933c4bfda9a08349a889e0cdc66f72"
   }
 }

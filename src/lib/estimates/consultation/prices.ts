@@ -32,6 +32,9 @@ export type Cost = {
   tariff: Tariff | null;
   reasons: string[];
   siteProof?: boolean;
+  catalogueProof?: boolean;
+  siteDocument?: string | null;
+  siteReference?: string | null;
 };
 
 // A price on the line is a saved purchase cost. A newer catalogue value never replaces it.
@@ -65,7 +68,10 @@ export function purchaseCost(line: FoPriceLine & { unit_code: string | null }, b
   return { origin: foCostBaseLabel(line), supplier: tariff?.supplier ?? site?.supplier ?? null,
     cents, date, staleDays: book.staleDays, from: tariff?.valid_from ?? null,
     until: tariff?.valid_from && tariff.valid_to ? supplierOfferValidityEnd(tariff.valid_from, tariff.valid_to) : null,
-    reasons, reference, tariff, ...(siteProof && { siteProof }) };
+    reasons, reference, tariff,
+    ...(!reasons.length && (origin?.kind === "reference" && reference || origin?.kind === "supplier" && tariff?.unit_price_cents != null)
+      && { catalogueProof: true }),
+    ...(site && { siteProof, siteDocument: site.document, siteReference: site.offer_reference }) };
 }
 
 export function priceReview(cost: Cost | null, quantity: number | null, unit: string,

@@ -104,6 +104,7 @@ import {
   affairePageNavigation, rememberAffaireCriticalCount, throughPreparationExit, useRememberedAffaireCriticalCount,
 } from "./affaire-page-navigation";
 import { usePageNavigation } from "@/components/shell/page-navigation";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import {
@@ -633,11 +634,13 @@ export function AffaireHub({
     .map((document) => document.fileName ?? "Pièce sans nom"), [intakeWorkspace?.documents]);
   const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
   const affaireNavigation = useMemo(() => affairePageNavigation({
+    estimating: canCreateEstimate && !summary.acceptedVersion && summary.currentVersion?.status === "draft" &&
+      summary.currentVersion.calcEngineVersion != null && usesSaleCoefficients(summary.currentVersion.calcEngineVersion),
     route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
     criticalCount: criticalOpenCount, documentCount: affaireDocumentCount, versionNumber: summary.currentVersion?.versionNumber ?? null,
     onSelect: selectGuardedSection, onPurchasing: openPurchasing,
   }), [activeSection, affaireDocumentCount, criticalOpenCount, openPurchasing, projectId, selectGuardedSection, showTakeoffSection,
-    summary.currentVersion?.versionNumber]);
+    canCreateEstimate, summary.acceptedVersion, summary.currentVersion]);
   usePageNavigation(affaireNavigation);
   const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
   const takeoffOptionsRequested = takeoffEnabled && liveDossier && !isReadOnlyReview && documentSearchParams.get("metreOptions") === "1";
