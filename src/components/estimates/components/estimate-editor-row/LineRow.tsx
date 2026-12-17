@@ -1,5 +1,10 @@
 "use client";
 
+import { usesStandardLabor } from "@/components/estimates/grid/standard-labor";
+import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
+import { effectiveKfoValue } from "@/lib/estimates/unified-kfo";
+import { useGridView } from "@/components/estimates/context/EstimateGridView";
+
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import { selectedReferenceWarning } from "@/lib/estimates/reference-quantity";
 import { renderLineDetailsTrigger } from "@/components/estimates/components/estimate-editor-row/LineDetailsTrigger";
@@ -96,6 +101,7 @@ type LineRowProps = {
   versionId: string;
   item: EstimateItem;
   v3Line: EstimateV3LineResult | null;
+  linePath?: string | null;
   titleValue: string;
   onTitleDraftChange: (value: string) => void;
   depth: number;
@@ -231,6 +237,7 @@ export function LineRow({
   versionId,
   item,
   v3Line,
+  linePath,
   titleValue,
   onTitleDraftChange,
   depth,
@@ -352,6 +359,15 @@ export function LineRow({
     treeConnectorSegments.verticalSegments.length > 0 ||
     treeConnectorSegments.horizontalSegment !== null;
   const splitFields = readLaborSplitFields(item);
+  const { hideK, hideMajoration } = useGridView();
+  const hideWorkshop = useWorkshopColumnsHidden();
+  const useStandard = hideWorkshop && usesStandardLabor(item, isV3);
+  const atelierHours = (isV3 ? item.h_mo_atelier_per_unit : splitFields.h_mo_atelier) ?? 0;
+  const workshopUsed = hideWorkshop && (atelierHours > 0 || splitFields.k_mo_atelier !== 1 || !!splitFields.labor_role_atelier_id);
+  const adjustedMo = hideMajoration && (item.h_mo_majoration ?? 1) !== 1;
+  const adjustedK = hideK && ((isV3 ? effectiveKfoValue(kFoValue, item.fo_provision) : kFoValue) !== 1 ||
+    (isLaborSplitEnabled && !useStandard ? splitFields.k_mo_chantier : kMoValue) !== 1);
+  const detailMarker = workshopUsed || adjustedMo ? "Détail MO" : adjustedK ? "K" : null;
   const isSupplierColumnVisible = visibleColumns?.has("supplier") === true;
   const { name: selectedSupplierName, reference: selectedSupplierReference } = selectedGridOffer(item, supplierComparison);
   const selectedSupplierLabel = selectedSupplierName
@@ -431,7 +447,7 @@ export function LineRow({
   const isLaborRoleVisible =
     isLaborSplitEnabled || !visibleColumns || visibleColumns.has("labor_role");
   const isFoColumnVisible = (column: "supply_type" | "k_fo") =>
-    isLaborSplitEnabled || !visibleColumns || visibleColumns.has(column);
+    isLaborSplitEnabled ? column !== "k_fo" || !hideK : !visibleColumns || visibleColumns.has(column);
 
   const dispatchLineSelection = (
     modifiers: Pick<
@@ -529,7 +545,7 @@ export function LineRow({
   // Contenus longs ou rares : ils vivent dans le menu « … » de la ligne au lieu
   // d'ajouter un rang de badges et de messages sous le titre.
   const vertical = verticalLineProof(sourceMetadata);
-  const hasLineDetails =
+  const hasLineDetails = hideMajoration || hideWorkshop ||
     vertical !== null ||
     siteCostLabel !== null ||
     hasTakeoffSourceBadge(item.source_provider) ||
@@ -555,6 +571,7 @@ export function LineRow({
       <div
         {...titleCellProps}
         data-estimate-column="designation"
+        title={linePath ?? undefined}
         role="gridcell"
         onKeyDown={toCellKeyDownHandler(titleCellProps.onKeyDown)}
         className={toCellClassName(
@@ -617,6 +634,7 @@ export function LineRow({
                 tabIndex={titleEditorProps.tabIndex}
                 value={titleValue}
                 title={titleValue}
+                aria-describedby={linePath ? catalogueListboxId + "-path" : undefined}
                 disabled={isReadOnly}
                 data-testid="estimate-line-title-input"
                 placeholder="Obligatoire"
@@ -647,6 +665,7 @@ export function LineRow({
                     : undefined
                 }
               />
+              {linePath && <span hidden id={catalogueListboxId + "-path"}>{linePath}</span>}
               {vertical && <Link href={verticalProofLinks(vertical).rubrique} className="text-xs underline">Liaisons verticales</Link>}
               {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
               {item.selected_supplier_price_id && !isSupplierColumnVisible ? supplierOfferContent : null}
@@ -704,14 +723,17 @@ export function LineRow({
             </div>
             <Popover
               placement="bottom"
+              fitEditor={hideWorkshop || hideMajoration}
               portal
               className={`estimate-line-more${
                 hasLineDetails ? " estimate-line-more--available" : ""
               }`}
               contentClassName="estimate-line-more__menu"
-              trigger={renderLineDetailsTrigger(item.title)}
+              trigger={renderLineDetailsTrigger(item.title, detailMarker)}
             >
               <LineMoreMenuBody
+                split={isLaborSplitEnabled && !useStandard}
+                pending={isPendingCreate}
                 projectId={projectId}
                 versionId={versionId}
                 item={item}

@@ -22,6 +22,7 @@ type PopoverProps = {
   hover?: boolean;
   /** Render above overflow-clipped ancestors while keeping the trigger as the anchor. */
   portal?: boolean;
+  fitEditor?: boolean;
 };
 
 const placementClasses: Record<
@@ -55,6 +56,7 @@ export function Popover({
   placement = "bottom",
   hover = false,
   portal = false,
+  fitEditor = false,
 }: PopoverProps) {
   const {
     isOpen,
@@ -64,7 +66,7 @@ export function Popover({
     setContentRef,
     handleMouseEnter,
     handleMouseLeave,
-  } = usePopover();
+  } = usePopover({ blurBeforeClose: fitEditor });
   const currentPlacement = placementClasses[placement];
   const [portalStyle, setPortalStyle] = useState<CSSProperties | null>(null);
 
@@ -77,6 +79,22 @@ export function Popover({
     const updatePosition = () => {
       const rect = containerEl.getBoundingClientRect();
 
+      if (fitEditor) {
+        const above = rect.top - 16;
+        const below = window.innerHeight - rect.bottom - 16;
+        const flip = below < 320 && above > below;
+        const width = Math.min(340, window.innerWidth - 16);
+        setPortalStyle({
+          left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8)),
+          top: flip ? rect.top - 8 : rect.bottom + 8,
+          transform: flip ? "translateY(-100%)" : undefined,
+          maxHeight: Math.max(0, flip ? above : below),
+          maxWidth: width,
+          overflow: "auto",
+          overscrollBehavior: "contain",
+        });
+        return;
+      }
       if (placement === "top") {
         setPortalStyle({
           left: rect.left + rect.width / 2,
@@ -119,7 +137,7 @@ export function Popover({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [containerEl, isOpen, placement, portal]);
+  }, [containerEl, isOpen, placement, portal, fitEditor]);
 
   const content = isOpen ? (
     <div
@@ -142,9 +160,9 @@ export function Popover({
         ? { onMouseEnter: handleMouseEnter, onMouseLeave: handleMouseLeave }
         : {})}
     >
-      <div
+      {!fitEditor && <div
         className={`absolute h-3 w-3 border-border bg-surface ${currentPlacement.arrow} ${arrowClassName}`}
-      />
+      />}
       <div
         className={`relative w-max max-w-sm whitespace-normal rounded-control border border-border bg-surface p-2 text-xs font-normal text-slate-600 shadow-lg ${contentClassName}`}
       >

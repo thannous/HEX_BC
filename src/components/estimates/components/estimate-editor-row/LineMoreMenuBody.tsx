@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { LinePricingDetails } from "./LinePricingDetails";
 import type { ReactNode } from "react";
 
 import type { EstimateItem, ItemPatch } from "@/components/estimates/components/estimate-editor-row/shared";
@@ -23,6 +24,8 @@ const TakeoffSourceBadge = dynamic(
 );
 
 type LineMoreMenuBodyProps = {
+  split?: boolean;
+  pending?: boolean;
   projectId?: string;
   versionId: string;
   item: EstimateItem;
@@ -51,6 +54,8 @@ type LineMoreMenuBodyProps = {
 };
 
 export function LineMoreMenuBody({
+  split = false,
+  pending = false,
   projectId,
   versionId,
   item,
@@ -75,6 +80,8 @@ export function LineMoreMenuBody({
   const vertical = verticalLineProof(sourceMetadata);
   return (
     <div className="estimate-line-more__items">
+      <LinePricingDetails item={item} isV3={isV3} split={split} disabled={isReadOnly || pending}
+        save={(patch) => onPatchItem(item.id, patch, { persist: true })} />
       {onInsertOuvrage ? (
         <button
           type="button"

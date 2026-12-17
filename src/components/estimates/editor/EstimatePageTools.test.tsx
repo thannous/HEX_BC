@@ -584,6 +584,11 @@ it("reprend les montants v3, les deux taux et les coefficients et heures de la g
   expect(await run("lire_devis")).toMatchObject({ ht: expect.stringContaining("19,99"), montant_tva: expect.stringContaining("1,20"),
     ttc: expect.stringContaining("21,19"), marge: expect.stringContaining("7,99"), taux_tva_pct: [5.5, 20] });
   render(selectionGrid([ligne]));
+  const hidden = await run("lire_ligne_devis");
+  expect(hidden).toMatchObject({ coefficient_mo_chantier: 1.6, heures_chantier_par_unite: 3 });
+  expect(hidden).not.toHaveProperty("heures_atelier_par_unite");
+  expect(hidden).not.toHaveProperty("coefficient_mo_atelier");
+  gridColumns.current = new Set([...gridColumns.current, "workshop" as const]);
   const offerTool = [...tools.values()].find(tool => /fournisseur.*référence/i.test(tool.description));
   const result = await run(offerTool!.name);
   expect(result).toMatchObject({ ligne, libelle: "Sol", coefficient_fo: 1.32, coefficient_mo_atelier: 1.4, coefficient_mo_chantier: 1.6,

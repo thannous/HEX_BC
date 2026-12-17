@@ -1,4 +1,5 @@
 import "server-only";
+import { applyLaborRoleDefault } from "@/lib/estimates/version-creation-plan";
 import { readVerticalLineSources } from "@/lib/takeoff/vertical-line-source-server";
 import { parseEstimateEditorResponse } from "@/lib/estimates/editor-read-contracts";
 import { referenceProductId, type SelectedReferencePrice } from "./reference-quantity";
@@ -563,7 +564,7 @@ export async function getEstimateVersionDetails(
       ...row,
       user_fo_coefficient: foCoefficientBySupplyTypeId.get(row.id) ?? null,
     })) as SupplyTypeRow[],
-    labor_roles: (laborRolesResult.data ?? []) as LaborRoleRow[],
+    labor_roles: ((laborRolesResult.data ?? []) as LaborRoleRow[]).map(applyLaborRoleDefault),
     suggestion_rules: (rulesResult.data ?? []) as SuggestionRuleRow[],
     margin_tiers: (marginTiersResult.data ?? []) as MarginTierRow[],
     is_labor_split_enabled: exportLaborSplitEnabled,

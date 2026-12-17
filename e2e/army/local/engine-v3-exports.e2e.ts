@@ -824,6 +824,36 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
         withLabor(title("P1"), "u", 3, 500, "priced", 1, role),
       ];
       await seedLines(ui, army, draft, "v3x07", lines);
+      await openV3Editor(ui, army, draft, "v3x07");
+      await waitForDraftLease(ui);
+      const display = screen.getByTestId("estimate-editor-display-button", { visible: true });
+      const workshop = screen.getByTestId("estimate-column-resize-labor_hours_workshop");
+      const site = screen.getByTestId("estimate-column-resize-labor_role_site");
+      const showWorkshop = screen.getByRole("checkbox", "Afficher les colonnes atelier", { exact: true });
+      await expect(workshop).toHaveCount(1);
+      await display.click();
+      await showWorkshop.uncheck();
+      await expect(workshop).toHaveCount(0);
+      await expect(site).toHaveCount(1);
+      const factor = screen.getByTestId("estimate-column-resize-k_mo_site");
+      const extra = screen.getByTestId("estimate-column-resize-h_mo_majoration");
+      await screen.getByRole("button", "Détaillée", { exact: true }).click();
+      await expect(workshop).toHaveCount(1);
+      await expect(extra).toHaveCount(1);
+      await screen.getByRole("button", "Compacte", { exact: true }).click();
+      await expect(workshop).toHaveCount(0);
+      await expect(extra).toHaveCount(0);
+      await expect(factor).toHaveCount(1);
+      const plainHours = screen.getByLabel("Heures de main-d’œuvre par unité pour " + title("P1"), { exact: true });
+      await expect(plainHours).toHaveValue("1");
+      await screen.getByRole("button", "Essentielle", { exact: true }).click();
+      await expect(factor).toHaveCount(0);
+      await expect(site).toHaveCount(1);
+      await display.click();
+      await screen.getByRole("button", "Details de la ligne " + title("P1"), { exact: true }).click();
+      await expect(screen.getByLabel("K MO de la ligne", { exact: true })).toHaveValue("1");
+      await expect(screen.getByLabel("Majoration MO de la ligne", { exact: true })).toHaveValue("100");
+      // Hidden columns remain part of the calculations and of both exports below.
       const settled = await readEstimate(browser, draft.versionId);
       expect([settled.version.calc_engine_version, ...totalsOf(settled)]).toEqual([3, 45693, 9139, 54832]);
       const standard = await exportWorkbook(browser, draft.versionId, "standard");

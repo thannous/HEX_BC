@@ -32,6 +32,7 @@ import type { SupportedEstimateCurrency } from "@/lib/money";
 type UseEstimateGridCellActionsParams = {
   isReadOnly: boolean;
   isV3: boolean;
+  hideWorkshop?: boolean;
   currency: SupportedEstimateCurrency;
   supplyTypes: readonly SupplyType[];
   laborRoles: readonly LaborRole[];
@@ -68,11 +69,11 @@ export type EstimateGridCellActions = {
 export function useEstimateGridCellActions(
   params: UseEstimateGridCellActionsParams,
 ): EstimateGridCellActions {
-  const { isV3, currency, supplyTypes, laborRoles, legacyUnitByItemId } = params;
+  const { isV3, hideWorkshop, currency, supplyTypes, laborRoles, legacyUnitByItemId } = params;
 
   const context = useMemo<EstimateGridCellContext>(
     () => ({
-      isV3,
+      isV3, hideWorkshop,
       currency,
       supplyTypeOptions: supplyTypes.map((type) => ({ id: type.id, code: type.code, label: type.name })),
       laborRoleOptions: laborRoles.map((role) => ({
@@ -82,7 +83,7 @@ export function useEstimateGridCellActions(
       })),
       legacyUnitByItemId,
     }),
-    [currency, isV3, laborRoles, legacyUnitByItemId, supplyTypes],
+    [currency, isV3, hideWorkshop, laborRoles, legacyUnitByItemId, supplyTypes],
   );
 
   // The grid calls these from key handlers long after the render that built

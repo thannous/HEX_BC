@@ -36,6 +36,14 @@ export function defaultEstimateLaborRoleNames() {
   return DEFAULT_LABOR_ROLES.map((role) => role.name);
 }
 
+// Keep legacy zero-rate roles visible for existing lines, but inactive for new ones.
+export function applyLaborRoleDefault(role: Database["public"]["Tables"]["labor_roles"]["Row"]) {
+  if (role.is_active && role.hourly_rate_cents === 0) {
+    return { ...role, is_active: false };
+  }
+  return role;
+}
+
 export function buildDefaultEstimateCategories(input: {
   tenantId: string;
   userId: string;
@@ -62,7 +70,7 @@ export function buildMissingDefaultEstimateLaborRoles(input: {
       user_id: input.ownerUserId,
       name: role.name,
       hourly_rate_cents: role.hourly_rate_cents,
-      is_active: true,
+      is_active: role.hourly_rate_cents > 0,
       position: role.position,
     }));
 }

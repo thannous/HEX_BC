@@ -143,8 +143,10 @@ export function getQualityFlagCellTarget(
   options: {
     isLaborSplitEnabled: boolean;
     isLaborRoleVisible: boolean;
+    hideWorkshop: boolean;
   }
 ) {
+  const hours = options.hideWorkshop ? SPREADSHEET_COLUMN_KEYS.hMoChantier : SPREADSHEET_COLUMN_KEYS.hMoAtelier;
   switch (flag) {
     case "missing_price":
       return SPREADSHEET_COLUMN_KEYS.unitPrice;
@@ -152,11 +154,11 @@ export function getQualityFlagCellTarget(
       return SPREADSHEET_COLUMN_KEYS.quantity;
     case "missing_labor_time":
       return options.isLaborSplitEnabled
-        ? SPREADSHEET_COLUMN_KEYS.hMoAtelier
+        ? hours
         : SPREADSHEET_COLUMN_KEYS.hMo;
     case "missing_labor_role":
       if (options.isLaborSplitEnabled) {
-        return SPREADSHEET_COLUMN_KEYS.laborRoleAtelier;
+        return options.hideWorkshop ? SPREADSHEET_COLUMN_KEYS.laborRoleChantier : SPREADSHEET_COLUMN_KEYS.laborRoleAtelier;
       }
       return options.isLaborRoleVisible
         ? SPREADSHEET_COLUMN_KEYS.laborRole
@@ -165,7 +167,7 @@ export function getQualityFlagCellTarget(
       return SPREADSHEET_COLUMN_KEYS.lineNature;
     case "labor_split_incomplete":
       return options.isLaborSplitEnabled
-        ? SPREADSHEET_COLUMN_KEYS.hMoAtelier
+        ? hours
         : null;
     default:
       return null;

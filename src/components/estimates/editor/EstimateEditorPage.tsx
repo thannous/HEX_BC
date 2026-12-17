@@ -1,6 +1,5 @@
 "use client";
 
-import { PreliminaryNotice } from "@/components/estimate-document/PreliminaryNotice";
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -26,7 +25,7 @@ import { useUserContext } from "@/lib/auth/user-context";
 import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
 import { useEstimateEditorActivityController } from "@/hooks/useEstimateEditorActivityController";
 import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
-import { essentialColumns, GridColumnContext } from "./grid-column-context";
+import { essentialColumns, GridColumnContext, type PublishedColumns } from "./grid-column-context";
 import { GridOfferCacheContext, RetainOfferContext, type GridOfferCache, type ComparableLineRef, type RetainOfferRef } from "./selected-grid-offer";
 import { EstimatePricingRound } from "./EstimatePricingRound";
 import { useEstimateEditorState } from "@/hooks/useEstimateEditorState";
@@ -220,7 +219,7 @@ export function EstimateEditorPage({
   }, [proposalKey]);
   const pasteProposal = useRef<PasteProposal | null>(null);
   const [exclusions, setExclusions] = useState<ExclusionsProposal | null>(null);
-  const gridColumns = useRef(essentialColumns);
+  const gridColumns = useRef<PublishedColumns>(essentialColumns);
   const comparableLine = useRef<ComparableLineRef["current"]>(null);
   const offerCache = useRef<GridOfferCache>({});
   const retainOffer = useRef<RetainOfferRef["current"]>(null);
@@ -340,11 +339,15 @@ export function EstimateEditorPage({
       ) : null,
     [alertsProps, showLine, onOpenSettings, onOpenVersionZero]
   );
+  const { preliminary } = preliminaryOffer(
+    (drawerProps?.v3Settings?.draft ?? drawerProps?.settings)?.exclusions
+  );
   const ribbonHeader = useMemo(
     () =>
       toolbarProps && summaryBarProps ? (
         <EstimateEditorToolbar
           {...toolbarProps}
+          preliminary={preliminary}
           onStudy={reviewAllowed ? () => setBeforeSend({ scope: reviewScope, open: true }) : undefined}
           onReview={canReadSendControl && reviewAllowed ? () => setReview(reviewKey) : undefined}
           reviewDisabled={!reviewKey}
@@ -360,7 +363,7 @@ export function EstimateEditorPage({
           projectId={projectId}
         />
       ) : null,
-    [historyFeedback, historyRecovery, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
+    [historyFeedback, historyRecovery, preliminary, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
   );
   // Les totaux de la version sont lus au pied du tableau, là où ses colonnes s'additionnent.
   const totalsFooter = useMemo(
@@ -513,8 +516,6 @@ export function EstimateEditorPage({
       {/* The pricing round reads the comparator's offers: the same owner-or-admin read (canReadSendControl). */}
       {canReadSendControl && (webMcpEnabled || assistant) && <EstimatePricingRound meta={readyMeta} versionId={versionId} role={profile?.tenant_role}
         retainOffer={retainOffer} showLine={showRoundLine} showLinesToPrice={showLinesToPrice} webMcpEnabled={webMcpEnabled} />}
-      {preliminaryOffer((readyMeta.drawerProps.v3Settings?.draft ?? readyMeta.drawerProps.settings)?.exclusions).preliminary &&
-        <PreliminaryNotice />}
       <EstimateLineFocusContext value={lineFocus}><EstimateLinesToPriceContext value={linesToPrice}>
         <GridSelectionContext value={webMcpEnabled ? gridSelection : null}>
           <GridColumnContext value={webMcpEnabled ? gridColumns : null}>

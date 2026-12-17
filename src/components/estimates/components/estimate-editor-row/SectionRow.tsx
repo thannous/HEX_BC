@@ -1,5 +1,8 @@
 "use client";
 
+import { useGridView } from "@/components/estimates/context/EstimateGridView";
+
+import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { OuvrageQuantityInput } from "@/components/estimates/components/estimate-editor-row/OuvrageQuantityInput";
 import { ouvrageMetadata, ouvrageQuantity } from "@/lib/estimates/ouvrage-quantity";
 import { isKitSection } from "@/lib/estimates/kit-presentation";
@@ -249,6 +252,8 @@ export function SectionRow({
   setNodeRef,
   treeConnectorMeta,
 }: SectionRowProps) {
+  const hideWorkshop = useWorkshopColumnsHidden();
+  const { hideK, hideMajoration } = useGridView();
   const togglePressBounds = useRef<DOMRect | null>(null);
   const isOuvrage = isKitSection(item);
   const defaultSectionTitle = getDefaultSectionTitleForLevel(sectionLevel ?? 1);
@@ -479,21 +484,26 @@ export function SectionRow({
           {SECTION_FO_TOTAL_HELP}
         </Popover>
       </div>
+      {visibleColumns?.has("supplier") ? <div data-estimate-column="supplier" /> : null}
       {isLaborSplitEnabled ? (
         <>
           <div />
-          <div />
-          <div />
+          {!hideK && <div />}
+          {!hideMajoration && <div />}
+          {!hideWorkshop && <>
+            <div className="estimate-section-total-cell estimate-section-total-cell--mo">
+              MO at. {formatCurrency(sectionTotals?.moAtelierTotalCents ?? 0, estimateCurrency)}
+            </div>
+            <div />
+            <div />
+          </>}
           <div className="estimate-section-total-cell estimate-section-total-cell--mo">
-            MO at. {formatCurrency(sectionTotals?.moAtelierTotalCents ?? 0, estimateCurrency)}
+            {hideWorkshop ? "MO" : "MO ch."} {formatCurrency(
+              (hideWorkshop ? sectionTotals?.moTotalCents : sectionTotals?.moChantierTotalCents) ?? 0, estimateCurrency
+            )}
           </div>
           <div />
-          <div />
-          <div className="estimate-section-total-cell estimate-section-total-cell--mo">
-            MO ch. {formatCurrency(sectionTotals?.moChantierTotalCents ?? 0, estimateCurrency)}
-          </div>
-          <div />
-          <div />
+          {!hideK && <div />}
         </>
       ) : (
         <>

@@ -1,6 +1,8 @@
 "use client";
 
-import { EstimateOrderedCells } from "@/components/estimates/context/EstimateColumnOrderContext";
+import { useGridView } from "@/components/estimates/context/EstimateGridView";
+
+import { EstimateOrderedCells, useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 
 import {
   type ComponentProps,
@@ -32,6 +34,7 @@ function ColumnHeaderLabel({
 }: Readonly<{ label: string; shortLabel?: string; allowWrap?: boolean }>) {
   return (
     <span
+      title={shortLabel ? label : undefined}
       className={`inline-flex items-center text-micro ${
         allowWrap ? "whitespace-normal" : "whitespace-nowrap"
       }`}
@@ -143,8 +146,6 @@ type EstimateEditorTableChromeProps = {
   versionSaleSplit: { foTotal: number; moTotal: number };
   mobileListNode?: ReactNode;
   showFullTableOnMobile?: boolean;
-  /** The « Chemin actif » line, rendered by the table so that it follows the active cell on its own. */
-  activeLineBreadcrumbNode: ReactNode;
   actionError: string | null;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   isLaborSplitEnabled?: boolean;
@@ -203,7 +204,6 @@ export function EstimateEditorTableChrome({
   versionSaleSplit,
   mobileListNode,
   showFullTableOnMobile = false,
-  activeLineBreadcrumbNode,
   actionError,
   scrollContainerRef,
   isLaborSplitEnabled,
@@ -252,6 +252,8 @@ export function EstimateEditorTableChrome({
   // The supplier is a supply column: its header sits where the grid's tracks and every row's cells put it, after « K FO »
   // and before the labour columns. The header's cells are only reordered for an order the member chose
   // (EstimateOrderedCells), so their order here is the default order's.
+  const hideWorkshop = useWorkshopColumnsHidden();
+  const { hideK, hideMajoration } = useGridView();
   const supplierHeader = visibleColumns.has("supplier") ? (
     <ResizableColumnHeader
       columnId="supplier"
@@ -306,8 +308,6 @@ export function EstimateEditorTableChrome({
           {tableNoticeNode ? (
             <div className="mt-2">{tableNoticeNode}</div>
           ) : null}
-
-          {activeLineBreadcrumbNode}
 
           {actionError ? (
             <div
@@ -456,24 +456,30 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="supply_type"
                     label="Famille FO"
+                    shortLabel="Type"
                     className="estimate-col--fo"
                     {...columnResizeHandlers}
                   />
+                  {!hideK && (
                   <ResizableColumnHeader
                     columnId="k_fo"
                     label="K FO"
                     className="estimate-col--fo"
                     {...columnResizeHandlers}
                   />
+                  )}
                   {supplierHeader}
+                  {!hideMajoration && (
                   <ResizableColumnHeader
                     columnId="h_mo_majoration"
                     label="Majoration MO (%)"
-                    shortLabel="Majoration (%)"
+                    shortLabel="Maj. MO %"
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
                   />
+                  )}
+                  {!hideWorkshop && <>
                   <ResizableColumnHeader
                     columnId="labor_hours_workshop"
                     label={`h MO atelier${hoursSuffix}`}
@@ -498,10 +504,11 @@ export function EstimateEditorTableChrome({
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
                   />
+                  </>}
                   <ResizableColumnHeader
                     columnId="labor_hours_site"
                     label={`h MO chantier${hoursSuffix}`}
-                    shortLabel={`h chantier${hoursSuffix.replace(" / ", " /\u00a0")}`}
+                    shortLabel={hideWorkshop ? `h MO${hoursSuffix}` : `h chantier${hoursSuffix.replace(" / ", " /\u00a0")}`}
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
@@ -509,19 +516,21 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="labor_role_site"
                     label="Type MO chantier"
-                    shortLabel="Type chantier"
+                    shortLabel="Type"
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
                   />
+                  {!hideK && (
                   <ResizableColumnHeader
                     columnId="k_mo_site"
                     label="K MO chantier"
-                    shortLabel="K chantier"
+                    shortLabel={hideWorkshop ? "K MO" : "K chantier"}
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
                   />
+                  )}
                 </>
               ) : (
                 <>
@@ -529,6 +538,7 @@ export function EstimateEditorTableChrome({
                     <ResizableColumnHeader
                       columnId="supply_type"
                       label="Famille FO"
+                      shortLabel="Type"
                       className="estimate-col--fo"
                       {...columnResizeHandlers}
                     />
@@ -561,6 +571,7 @@ export function EstimateEditorTableChrome({
                     <ResizableColumnHeader
                       columnId="labor_role"
                       label="Type MO"
+                      shortLabel="Type"
                       className="estimate-col--mo"
                       {...columnResizeHandlers}
                     />
@@ -654,17 +665,19 @@ export function EstimateEditorTableChrome({
                   {formatCurrency(grandTotals.foTotal, currency)}
                 </div>
                 {(isLaborSplitEnabled || visibleColumns.has("supply_type")) ? <div data-estimate-column="supply_type" /> : null}
-                {(isLaborSplitEnabled || visibleColumns.has("k_fo")) ? <div data-estimate-column="k_fo" /> : null}
+                {(isLaborSplitEnabled ? !hideK : visibleColumns.has("k_fo")) ? <div data-estimate-column="k_fo" /> : null}
                 {visibleColumns.has("supplier") ? <div data-estimate-column="supplier" /> : null}
                 {isLaborSplitEnabled ? (
                   <>
-                    <div data-estimate-column="h_mo_majoration" />
+                    {!hideMajoration && <div data-estimate-column="h_mo_majoration" />}
+                    {!hideWorkshop && <>
                     <div data-estimate-column="labor_hours_workshop" />
                     <div data-estimate-column="labor_role_workshop" />
                     <div data-estimate-column="k_mo_workshop" />
+                    </>}
                     <div data-estimate-column="labor_hours_site" />
                     <div data-estimate-column="labor_role_site" />
-                    <div data-estimate-column="k_mo_site" />
+                    {!hideK && <div data-estimate-column="k_mo_site" />}
                   </>
                 ) : (
                   <>
