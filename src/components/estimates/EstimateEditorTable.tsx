@@ -585,8 +585,8 @@ export function EstimateEditorTable({
   onToggleFinalizationPanel,
   onOpenSettings,
   onFlushDraftSave,
-  onFocusLine,
-}: EstimateEditorTableProps & { comparableLine?: ComparableLineRef; onFlushDraftSave?: () => void; onFocusLine?: (itemId: string) => void }) {
+  onFocusLine, reviewLines, closeReviewConsultation,
+}: EstimateEditorTableProps & { reviewLines?: string[]; closeReviewConsultation?: () => void; comparableLine?: ComparableLineRef; onFlushDraftSave?: () => void; onFocusLine?: (itemId: string) => void }) {
   const columnVisibility = useColumnVisibility();
   const columnOrder = useEstimateColumnOrder();
   const {
@@ -2562,9 +2562,9 @@ export function EstimateEditorTable({
         ))}
       </datalist>
 
-      {consultationOpen && !isReadOnly && isV3Grid && !isViewerMode && !projectIsArchived &&
-        <SupplyConsultationDialog key={versionId} items={items} versionId={versionId} numbers={itemNumberById}
-          onPatchItem={patchItemWithSuggestionTracking} onFocus={onFocusLine} onClose={() => setConsultationOpen(false)} />}
+      {(consultationOpen || reviewLines) && !isReadOnly && isV3Grid && !isViewerMode && !projectIsArchived &&
+        <SupplyConsultationDialog key={versionId} reviewLines={reviewLines} items={items} versionId={versionId} numbers={itemNumberById}
+          onPatchItem={patchItemWithSuggestionTracking} onFocus={onFocusLine} onClose={() => { setConsultationOpen(false); closeReviewConsultation?.(); }} />}
 
       {priceGapsOpen && <EstimatePriceGapsDialog items={items} versionId={versionId} currency={currency}
         v3={isV3Grid} readOnly={projectIsArchived || isReadOnly || isViewerMode} numbers={itemNumberById}

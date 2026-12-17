@@ -47,7 +47,7 @@ export function sourceIdentity(item: Item) {
 
 // Restore the exact basis saved by resizeOuvrage when the effective quantity is still its rounded
 // result. An edited component, however, supersedes the saved basis.
-function componentCoefficient(item: Item, kit: Kit, parents: Item[]) {
+export function componentCoefficient(item: Item, kit: Kit, parents: Item[]) {
   if (item.quantity == null || !kit.quantity) return null;
   const inner = parents.filter(isKitSection).slice(1).reduce((factor, node) => factor.mul(ouvrageQuantity(node)), new Decimal(1));
   const saved = asRecord(asRecord(asRecord(item.source_metadata)?.ouvrage_composition)?.quantity);

@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { readBeforeSendReview, readDraftReview } from "./estimate-review";
 
-const mocks = vi.hoisted(() => ({ member: vi.fn(), review: vi.fn() }));
+const mocks = vi.hoisted(() => ({ member: vi.fn(), review: vi.fn(), enabled: vi.fn(() => true) }));
 vi.mock("@/lib/estimates/server-context", () => ({ getAuthenticatedContext: mocks.member }));
 vi.mock("@/lib/estimates/review/server", () => ({ reviewDraft: mocks.review }));
-vi.mock("@/lib/assistant/model", () => ({ isAssistantEnabled: () => true }));
+vi.mock("@/lib/assistant/model", () => ({ isAssistantEnabled: mocks.enabled }));
 
 const owner = { tenantId: "00000000-0000-4000-8000-000000000001", userId: "00000000-0000-4000-8000-000000000002" };
 const input = { projectId: "00000000-0000-4000-8000-000000000003", versionId: "00000000-0000-4000-8000-000000000004",
@@ -13,6 +13,18 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.member.mockResolvedValue(owner);
   mocks.review.mockResolvedValue({ report: {} });
+});
+
+it("la revue du membre reste disponible sans assistant et sans exposer les outils", async () => {
+  vi.stubEnv("MERGEONE_WEBMCP", "0");
+  mocks.enabled.mockReturnValue(false);
+  try {
+    expect(await readBeforeSendReview({ ...input, owner })).toHaveProperty("report");
+    expect(await readDraftReview(input)).toHaveProperty("erreur");
+    expect(mocks.review).toHaveBeenCalledExactlyOnceWith(owner, expect.objectContaining({ memberReview: true }));
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it.each(["tenantId", "userId"])("refuse la réutilisation de la revue après un changement de session (%s)", async key => {

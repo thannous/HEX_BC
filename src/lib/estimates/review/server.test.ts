@@ -16,6 +16,7 @@ vi.mock("@/lib/estimates/source-coverage-server", () => ({readSourceCoverage:moc
 vi.mock("@/lib/estimates/supplier-comparison-server", () => ({getEstimateSupplierComparisons:vi.fn()}));
 vi.mock("./plans-server", () => ({planReview:mocks.plans}));
 vi.mock("./before-send-sources-server", () => ({beforeSendSources:mocks.sources}));
+vi.mock("@/lib/estimates/gating", () => ({studyBlockers:async () => []}));
 vi.mock("@/lib/estimates/price-gap-actions", () => ({readPriceGapReasons:vi.fn()}));
 
 const member = {tenantId:"t", userId:"u", supabase:{}} as AuthenticatedContext;

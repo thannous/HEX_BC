@@ -1,5 +1,10 @@
 import "server-only";
 
+import { canWriteEstimateWorkflows } from "../write-role";
+import { isKitSection } from "../kit-presentation";
+import type { DisplaySendBlocker } from "../send-blocker-display";
+import type { PriceBook } from "../consultation/prices";
+import { studyRows } from "./study";
 import { createHash } from "node:crypto";
 import { readPriceGapReasons } from "@/lib/estimates/price-gap-actions";
 import { priceGapFingerprint, priceGapSnapshot } from "@/lib/estimates/price-gaps";
@@ -16,16 +21,19 @@ import type { Analysis, Card } from "./contract";
 import { moneyFor, type Item, type Line } from "./lines";
 
 type Input = {
+  unreadableOfferChoiceIds?: Set<string>;
+  readBlockers?: () => Promise<DisplaySendBlocker[]>;
   dpgfReference?: string;
   projectId: string; versionId: string; number: number; signal: AbortSignal; local: boolean;
   member: AuthenticatedContext; currency: SupportedEstimateCurrency; clauses: string; items: Item[]; lines: Line[];
   calculated: number; stored: number | null; missingRates: Set<string>;
 };
 
-async function reviewCatalogue(input: Input, cards: Card[]) {
+async function reviewCatalogue(input: Input, cards: Card[], book: PriceBook | null) {
   const ids = input.items.flatMap(item => referenceProductId(item, 3) ?? []);
   if (!ids.length) return;
-  const prices = await readSelectedReferencePrices(input.member.supabase, input.member.tenantId, ids, { throwOnError: true });
+  const prices = book ? new Map([...book.references].flatMap(([id, ref]) =>
+    ref.quantity ? [[id, { product_id: id, unit: ref.unit, unit_price_cents: ref.cents, reference_quantity: ref.quantity }] as const] : [])) : await readSelectedReferencePrices(input.member.supabase, input.member.tenantId, ids, { throwOnError: true });
   for (const item of input.items) {
     const warning = selectedReferenceWarning(item, 3, prices.get(item.product_id ?? ""));
     if (warning) cards.push({ titre: "Volume de référence · " + item.title, constat: warning, niveau: "controle", ligne: item.id });
@@ -37,13 +45,29 @@ export async function beforeSend(input: Input): Promise<Analysis & { details?: B
   const money = moneyFor(currency);
   const dossier = await beforeSendSources(projectId, versionId, items, signal, local, input.dpgfReference);
   signal.throwIfAborted();
-  const { cards, checks, notes, gapCards, incomplete, prices, pairs } = reviewPrices(items, lines, versionId, money, input.missingRates);
+  const canConsult = local && canWriteEstimateWorkflows(input.member.tenantRole);
+  const [book, blockers] = await Promise.all([
+    canConsult ? import("../consultation/price-book-server").then(({ priceBook }) =>
+      priceBook(input.member, items, currency)).catch(() => null) : null,
+    local && input.readBlockers ? input.readBlockers().catch(() => null) : null,
+  ]);
+  signal.throwIfAborted();
+  const free = new Set<string>();
+  for (const item of items) {
+    const offer = item.selected_supplier_price_id && book?.tariffs.get(item.selected_supplier_price_id);
+    if (offer && item.unit_price_ht_cents === 0 && offer.unit_price_cents === 0 &&
+        (offer.zero_price_kind === "included" || offer.zero_price_kind === "free")) free.add(item.id);
+  }
+  const { cards, checks, notes, related, gapCards, incomplete, prices, pairs } =
+    reviewPrices(items, lines, versionId, money, input.missingRates, free);
+  if (local && !book) notes.push("Conditions d’achat indisponibles. Les montants saisis restent à vérifier.");
+  if (local && blockers === null) notes.push("Blocages avant remise non vérifiés.");
   const usable = lines.map(line => incomplete.has(line.id) ? { ...line, pu: undefined } : line);
   const unpriced = local ? new Map([...prices.keys()].map(card => [card.ligne!, card])) : undefined;
   crossCheck(dossier, items, usable, clauses, money, unpriced);
   if (local) {
     try {
-      await reviewCatalogue(input, cards);
+      await reviewCatalogue(input, cards, book);
     } catch { notes.push("Lecture des volumes de référence indisponible."); }
     if (gapCards.size) {
       try {
@@ -67,9 +91,15 @@ export async function beforeSend(input: Input): Promise<Analysis & { details?: B
     constat: "Total du devis enregistré " + money(stored) + ", total recalculé " + money(calculated) + ". Vérifiez les paramètres et les remises.",
   });
   const { all, groups, largest } = groupObservations([...cards, ...dossier.cards], prices, local);
+  const digest = (facts: unknown) => createHash("sha256").update(JSON.stringify(facts)).digest("hex");
+  const parents = new Set(items.map(item => item.parent_id));
+  const study = local ? {
+    ...studyRows(items, lines, book, input.missingRates, all, related, digest, input.unreadableOfferChoiceIds, dossier.evidence), blockers,
+    canConsult, bookRead: !!book, emptyKits: items.filter(i => isKitSection(i) && !parents.has(i.id)).map(i => i.title),
+  } : undefined;
   const count = (level: Card["niveau"]) => all.filter(c => c.niveau === level).length;
   return { cards: all, notes: [...dossier.notes, ...notes],
-    ...(local && { details: { ...dossier.coverage, groups, largest, pairs } }),
+    ...(local && { details: { ...dossier.coverage, groups, largest, pairs, study } }),
     sourceRevision: createHash("sha256").update(JSON.stringify([dossier.revisions, dossier.demands,
       lines.map(l => [l.id, l.pu, l.qty, l.net])])).digest("hex"),
     bilan: { numero: input.number, montantHtCentimes: calculated, pieces: dossier.pieces, controles: [...checks, ...dossier.checks],

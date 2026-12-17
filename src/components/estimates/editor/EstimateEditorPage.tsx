@@ -41,6 +41,7 @@ const backToAffairesLink = (
 );
 
 type EstimateEditorPageProps = {
+  canReviewStudy?: boolean;
   canReadSendControl?: boolean;
   webMcpEnabled?: boolean;
   versionId: string;
@@ -147,6 +148,7 @@ function focusEditorRow(row: HTMLElement) {
 export function EstimateEditorPage({
   versionId,
   canReadSendControl = false,
+  canReviewStudy = canReadSendControl,
   webMcpEnabled = false,
   focusItemId = null,
   autoOpenVersionZero = false,
@@ -197,14 +199,15 @@ export function EstimateEditorPage({
   const editorTableProps = readyMeta?.editorTableProps ?? null;
   const [review, setReview] = useState<string | null>(null);
   const [beforeSend, setBeforeSend] = useState<{ scope: string; open: boolean } | null>(null);
-  const reviewAllowed = canReadSendControl && readyMeta?.v3Grid && toolbarProps?.status === "draft";
+  const [studyConsultation, setStudyConsultation] = useState<{ scope: string; lines: string[] }>();
+  const reviewAllowed = canReviewStudy && readyMeta?.v3Grid && toolbarProps?.status === "draft";
   const reviewToken = reviewAllowed && !editorHasPendingChanges(readyMeta) && !historyController.state.isExecuting &&
     historyController.state.feedback?.kind !== "pending" && !historyController.state.recovery &&
     toolbarProps.autoSaveStatus !== "error" && toolbarProps.autoSaveStatus !== "offline" ? readyMeta.getVersionToken() : null;
   const reviewScope = [profile?.tenant_id, profile?.id, projectId, versionId].join("/");
   const reviewKey = reviewToken && projectId ? reviewScope + "/" + reviewToken : null;
   const openBeforeSend = () => setBeforeSend({ scope: reviewScope, open: true });
-  const proposalKey = reviewAllowed && projectId && editorIsWritable(readyMeta, profile?.tenant_role) &&
+  const proposalKey = canReadSendControl && reviewAllowed && projectId && editorIsWritable(readyMeta, profile?.tenant_role) &&
     readyMeta.getVersionToken() && toolbarProps.autoSaveStatus !== "error" && toolbarProps.autoSaveStatus !== "offline" &&
     !historyController.state.isExecuting && !historyController.state.recovery
     ? [profile?.tenant_id, profile?.id, projectId, versionId, readyMeta.getVersionToken()].join("/") : null;
@@ -337,7 +340,8 @@ export function EstimateEditorPage({
       toolbarProps && summaryBarProps ? (
         <EstimateEditorToolbar
           {...toolbarProps}
-          onReview={reviewAllowed ? () => setReview(reviewKey) : undefined}
+          onStudy={reviewAllowed ? () => setBeforeSend({ scope: reviewScope, open: true }) : undefined}
+          onReview={canReadSendControl && reviewAllowed ? () => setReview(reviewKey) : undefined}
           reviewDisabled={!reviewKey}
           {...(toolbarProps.autoSaveStatus !== "error" && toolbarProps.autoSaveStatus !== "offline" && historyFeedback?.kind === "pending" ? {
             autoSaveStatus: "saving" as const,
@@ -351,7 +355,7 @@ export function EstimateEditorPage({
           projectId={projectId}
         />
       ) : null,
-    [historyFeedback, historyRecovery, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey]
+    [historyFeedback, historyRecovery, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
   );
   // Les totaux de la version sont lus au pied du tableau, là où ses colonnes s'additionnent.
   const totalsFooter = useMemo(
@@ -387,6 +391,8 @@ export function EstimateEditorPage({
               onUndo={undoHistory}
               onRedo={redoHistory}
               onFlushDraftSave={handleFlushDraftSave}
+              reviewLines={studyConsultation?.scope === reviewScope ? studyConsultation.lines : undefined}
+              closeReviewConsultation={() => setStudyConsultation(undefined)}
               onFocusLine={showLine}
               scrollToItemId={scrollFocusItemId ?? editorTableProps.scrollToItemId}
               revealScrollTarget={Boolean(scrollFocusItemId)}
@@ -398,7 +404,7 @@ export function EstimateEditorPage({
           </div>
         </EstimateV3GridProvider>
       ) : null,
-    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, showLine, totalsFooter, undoHistory, v3Grid]
+    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, showLine, totalsFooter, undoHistory, v3Grid, studyConsultation, reviewScope]
   );
   useLayoutEffect(() => {
     if (!exclusions) return;
@@ -472,11 +478,14 @@ export function EstimateEditorPage({
 
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
-      {reviewAllowed && projectId && webMcpEnabled &&
+      {reviewAllowed && canReadSendControl && projectId && webMcpEnabled &&
         <ReviewTools key={[profile?.id, profile?.tenant_id, versionId, projectId].join("/")} projectId={projectId} versionId={versionId} token={reviewToken} />}
       {reviewAllowed && projectId && profile?.tenant_id && beforeSend?.scope === reviewScope &&
         <BeforeSendReview key={reviewScope} projectId={projectId} versionId={versionId} token={reviewToken}
           owner={{ userId: profile.id, tenantId: profile.tenant_id }}
+          canAskAssistant={canReadSendControl}
+          explore={canReadSendControl ? () => setReview(reviewKey) : undefined}
+          consult={editorIsWritable(readyMeta, profile.tenant_role) ? lines => setStudyConsultation({ scope: reviewScope, lines }) : undefined}
           open={beforeSend.open} items={readyMeta.editorTableProps.items} prepareAssistant={assistant?.prepareBeforeSend}
           close={() => setBeforeSend({ scope: reviewScope, open: false })} focus={showLine} />}
       {reviewToken && projectId && review && review === reviewKey &&

@@ -19,6 +19,7 @@ import { loadConsultation, synchronizer, type SyncState } from "./sync";
 
 type Snapshot = Awaited<ReturnType<typeof readSupplyConsultation>>;
 type Props = {
+  reviewLines?: string[];
   versionId: string; items: readonly Item[]; numbers: Readonly<Record<string, string>>;
   onPatchItem: ComponentProps<typeof V3SiteCostDialog>["onPatchItem"];
   onClose: () => void; onFocus?: (id: string) => void;
@@ -53,7 +54,7 @@ export default function SupplyConsultationDialog(props: Props) {
   </Dialog>;
 }
 
-function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatchItem, remote, beforeClose, reload }: Props & {
+function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, versionId, onPatchItem, remote, beforeClose, reload }: Props & {
   initial: Snapshot; remote: Remote; beforeClose: { current: () => Promise<boolean> }; reload: () => void;
 }) {
   const mounted = useRef(false);
@@ -209,7 +210,7 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
     <fieldset disabled={pending || status === "legacy" || status === "conflict"} className="min-w-0 space-y-4">
       {tab === "needs" && <>
         {data.note && <p className="text-xs">{data.note}</p>}
-        <SupplyNeeds needs={needs} groups={data.groups} numbers={numbers} today={data.today} currency={data.currency}
+        <SupplyNeeds reviewLines={reviewLines} needs={needs} groups={data.groups} numbers={numbers} today={data.today} currency={data.currency}
           work={work} change={change} focus={onFocus ? async id => { if (await beforeClose.current()) { onClose(); onFocus(id); } } : undefined} />
       </>}
       {tab === "prepare" && <>

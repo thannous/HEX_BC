@@ -59,7 +59,7 @@ describe("the lines of the send check", () => {
     render(<EstimateSendGatingDialog isOpen versionId={versionId} sendBlockerLines={orderedLines}
       isSubmitting={false} phaseLabel={null} blockingFlags={flags} warningFlags={[]} canForce
       onClose={onClose} onReviewBeforeSend={onReviewBeforeSend} onConfirm={onConfirm} onForceConfirm={onForceConfirm} />);
-    fireEvent.click(screen.getByRole("button", { name: "Revoir le chiffrage avec l’IA" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revue de fin d’étude" }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onReviewBeforeSend).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();

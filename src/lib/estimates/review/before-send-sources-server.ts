@@ -202,6 +202,9 @@ export async function beforeSendSources(projectId: string, versionId: string, it
   });
   let measured: string | undefined;
   if (selection) {
+    if (local) dossier.coverage.plans = selection.usable.flatMap(p => p.plan_set_id && p.content_hash
+      ? [{ id: p.document_id, setId: p.plan_set_id, name: pieceLabel(p), hash: p.content_hash,
+        pages: p.pages, count: p.page_count ?? null }] : []);
     dossier.revisions.push([selection.revision, selection.versions, selection.usable.map(s => [s.document_id, s.content_hash, s.pages])]);
     for (const plan of selection.selected) {
       if (!selection.index.has(plan.document_id)) dossier.coverage.excluded.push("Plan · " + pieceLabel(plan) + " · remplacé ou ambigu");

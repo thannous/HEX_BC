@@ -105,6 +105,24 @@ it("relit le coût chantier du jour sans l’annoncer comme futur après minuit"
   expect(screen.queryAllByText(/Date future/)).toHaveLength(0);
 });
 
+it("ouvre les besoins de la revue sans écraser les quantités des autres postes et lève le filtre sur demande", async () => {
+  const user = userEvent.setup(), patch = vi.fn();
+  const other = { ...item, id: "autre", title: "Vanne DN 15", quantity: 8 };
+  const data = snapshot(item);
+  vi.mocked(readSupplyConsultation).mockResolvedValue({ ...data, groups: [...data.groups, ...snapshot(other).groups] });
+  render(<SupplyConsultationDialog versionId="version" reviewLines={[item.id]}
+    items={[item, other]} numbers={{}} onPatchItem={patch} onClose={vi.fn()} />);
+  expect(await screen.findByRole("article", { name: item.title })).toBeVisible();
+  expect(screen.queryByRole("article", { name: other.title })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Décocher les résultats" }));
+  expect(screen.getByText(/Hors filtre · 1 sélection/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Revoir tous les besoins" }));
+  expect(screen.getByLabelText("Inclure " + other.title)).toBeChecked();
+  expect(screen.getByLabelText("Quantité à consulter pour " + other.title)).toHaveValue("8");
+  expect(screen.getByLabelText("Inclure " + item.title)).not.toBeChecked();
+  expect(patch).not.toHaveBeenCalled();
+});
+
 async function prepare() {
   const user = userEvent.setup();
   const patch = vi.fn(), close = vi.fn();

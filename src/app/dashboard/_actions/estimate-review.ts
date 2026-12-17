@@ -25,7 +25,7 @@ export async function readBeforeSendReview(raw: unknown) {
 
 async function readReview(raw: unknown, expected?: z.infer<typeof owner>, dpgfReference?: string) {
   try {
-    if (process.env.MERGEONE_WEBMCP !== "1" && !isAssistantEnabled()) return { erreur: "Revue indisponible." } as const;
+    if (!expected && process.env.MERGEONE_WEBMCP !== "1" && !isAssistantEnabled()) return { erreur: "Revue indisponible." } as const;
     const parsed = request.safeParse(raw);
     if (!parsed.success) return { erreur: "Vérifiez les paramètres de la revue." } as const;
     const member = await getAuthenticatedContext();

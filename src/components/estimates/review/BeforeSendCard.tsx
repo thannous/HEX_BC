@@ -68,6 +68,7 @@ export function BeforeSendCard({ card, projectId, versionId, decision, decide, l
     </div> : <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
       {decision && <p className="mr-auto min-w-0">
         {decision.kind === "later" ? "À revoir" : "Exception · " + decision.note}
+        {decision.date && <span className="ml-2 text-xs text-muted-foreground">Votre note du {new Date(decision.date).toLocaleString("fr-FR")}</span>}
       </p>}
       <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setNote(decision?.note ?? "")}>
         {decision?.kind === "exception" ? "Modifier le motif" : "Justifier une exception"}

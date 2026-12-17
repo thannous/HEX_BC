@@ -14,6 +14,7 @@ import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 
 type Props = {
+  reviewLines?: string[];
   groups: Supply[]; needs: Need[]; currency: SupportedEstimateCurrency; today: string;
   work: Workspace; change: (patch: Partial<Workspace>) => void;
   focus?: (id: string) => void; numbers: Readonly<Record<string, string>>;
@@ -52,20 +53,22 @@ function Sources({ need, reviews, currency, focus, numbers }: Pick<Props, "curre
   </Disclosure>;
 }
 
-export function SupplyNeeds({ groups, needs, currency, today, work, change, ...links }: Props) {
+export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work, change, ...links }: Props) {
+  const [fromStudy, setFromStudy] = useState(Boolean(reviewLines?.length));
+  const requested = new Set(reviewLines);
   const [lot, setLot] = useState("*");
   const [state, setState] = useState("");
   const [adding, setAdding] = useState(false);
   const [manual, setManual] = useState({ title: "", unit: "", amount: "" });
   const kits = new Map(groups.filter(g => lot === "*" || g.lot === lot)
-    .flatMap(g => g.lines.flatMap(l => l.kit ? [[l.kit.id, l.kit] as const] : [])));
+    .flatMap(g => g.lines.flatMap(l => l.kit && (!fromStudy || requested.has(l.id)) ? [[l.kit.id, l.kit] as const] : [])));
   const rows = needs.map(need => {
     const choice = decision(need, work.choices);
     const quantity = quantityOf(choice.amount);
     const review = needReviews(need, quantity, { currency, today });
     return { need, choice, quantity, ...review };
   });
-  const visible = rows.filter(r => (lot === "*" || r.need.lot === lot) &&
+  const visible = rows.filter(r => (!fromStudy || r.need.lines.some(line => requested.has(line.id))) && (lot === "*" || r.need.lot === lot) &&
     (!state || r.state === state || r.reviews.some(review => review.state === state)));
   const shown = new Set(visible);
   const hidden = rows.filter(r => r.choice.selected && !shown.has(r));
@@ -77,6 +80,12 @@ export function SupplyNeeds({ groups, needs, currency, today, work, change, ...l
   const manualQuantity = quantityOf(manual.amount);
   const title = manual.title.trim(), unit = manual.unit.trim();
   return <div className="space-y-4">
+    {reviewLines && <div className="space-y-1 rounded-control bg-surface-subtle p-2 text-sm">
+      <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={fromStudy}
+        onChange={e => setFromStudy(e.target.checked)} />Besoins liés à la revue · {requested.size} ligne(s) d’origine</label>
+      <p>Les besoins regroupés peuvent inclure d’autres lignes. Vérifiez les sources et les quantités avant la sélection.</p>
+      {fromStudy && <p>{new Set(visible.flatMap(r => r.need.lines.filter(l => requested.has(l.id)).map(l => l.id))).size} ligne(s) retrouvée(s) dans les besoins visibles.</p>}
+    </div>}
     <div className="flex flex-wrap items-end gap-2">
       <label className="text-xs">Lot<NativeSelect value={lot} className="max-w-60" onChange={e => setLot(e.target.value)}>
         <option value="*">Tous les lots</option>
@@ -86,14 +95,14 @@ export function SupplyNeeds({ groups, needs, currency, today, work, change, ...l
         <option value="">Tous les prix</option>
         {Object.entries(PRICE_STATES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
       </NativeSelect></label>
-      <Button type="button" variant="outline" onClick={() => selectAll(true)}>{state ? "Inclure les résultats" : lot === "*" ? "Tout inclure" : "Inclure tout le lot"}</Button>
-      <Button type="button" variant="ghost" onClick={() => selectAll(false)}>{state ? "Décocher les résultats" : lot === "*" ? "Tout décocher" : "Décocher le lot"}</Button>
+      <Button type="button" variant="outline" onClick={() => selectAll(true)}>{state || fromStudy ? "Inclure les résultats" : lot === "*" ? "Tout inclure" : "Inclure tout le lot"}</Button>
+      <Button type="button" variant="ghost" onClick={() => selectAll(false)}>{state || fromStudy ? "Décocher les résultats" : lot === "*" ? "Tout décocher" : "Décocher le lot"}</Button>
       <Button type="button" className="ml-auto" variant="outline" aria-expanded={adding}
         onClick={() => setAdding(!adding)}>{adding ? "Fermer l’ajout" : "Ajouter hors catalogue"}</Button>
     </div>
     {!!hidden.length && <div className="rounded-control border border-warning p-4" role="status">
       <strong>Hors filtre · {hidden.length} sélection(s) dans la demande</strong>
-      <Button type="button" variant="ghost" onClick={() => { setLot("*"); setState(""); }}>Revoir tous les besoins</Button>
+      <Button type="button" variant="ghost" onClick={() => { setFromStudy(false); setLot("*"); setState(""); }}>Revoir tous les besoins</Button>
       {hidden.map(({ need, choice }) => <label key={need.key} className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [need.key]: { ...choice, selected: false } } })} />
         {need.title} · {choice.amount} {need.unit} · {need.lot}
@@ -108,6 +117,7 @@ export function SupplyNeeds({ groups, needs, currency, today, work, change, ...l
         change({ manual: [...work.manual, { key: crypto.randomUUID(), title, unit, quantity: manualQuantity, lot: lot === "*" ? "" : lot }] });
         setManual({ title: "", unit: "", amount: "" });
         setState("");
+        setFromStudy(false);
         setAdding(false);
       }}>Ajouter l’article</Button>
     </div>}

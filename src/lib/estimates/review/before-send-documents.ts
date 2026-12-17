@@ -12,12 +12,13 @@ type Access = Pick<Card, "exigence" | "plan" | "poste" | "page" | "lecture" | "p
 export type Demand = {
   kind: "CCTP" | "Additif" | "DPGF" | "Métré"; title: string; source: string; access: Access;
   targets?: string[]; quantity?: number | null; unit?: string | null;
+  importedRow?: { source: string; revision?: string | null; row: string };
   treatment?: "priced" | "included" | "excluded" | "other_lot" | "provisional" | "variant" | "for_memory" | "not_applicable";
   outdated?: boolean; uncertain?: boolean; detail?: string;
 };
 export function dossierReview() {
   const coverage: ReviewCoverage = { excluded: [], unread: [] };
-  return { coverage, demands: [] as Demand[], pieces: [] as string[], notes: [] as string[],
+  return { coverage, evidence: new Map<Card, Demand>(), demands: [] as Demand[], pieces: [] as string[], notes: [] as string[],
     checks: [] as string[], cards: [] as Card[], revisions: [] as unknown[] };
 }
 export type Dossier = ReturnType<typeof dossierReview>;
@@ -172,8 +173,11 @@ export function crossCheck(dossier: Dossier, items: Item[], lines: Line[], claus
     const label = demand.kind + " · " + demand.source;
     const base = { ...demand.access, ligne: line?.id, lignes: group.slice(0, 24).map(l => l.id) };
     const flag = (niveau: Card["niveau"], title: string, detail: string, impactHtCentimes?: number) => {
-      cards.push({ ...base, titre: title + " · " + demand.title, niveau, impactHtCentimes,
-        constat: [label, detail, demand.detail].filter(Boolean).join(" · ") });
+      const card = { ...base, titre: title + " · " + demand.title, niveau, impactHtCentimes,
+        constat: [label, detail, demand.detail].filter(Boolean).join(" · ") };
+      cards.push(card);
+      // Keep the provenance on the server, even when the readable summary omits the quantity.
+      dossier.evidence.set(card, demand);
     };
     if (demand.outdated) {
       flag("controle", "Décision à actualiser", "La référence ou la décision a changé. Vérifiez la couverture.");

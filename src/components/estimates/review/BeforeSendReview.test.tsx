@@ -19,6 +19,7 @@ function answer(empreinte = "a", revision = scope.token, cards = [card], debut =
 }
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.clearAllMocks();
   request.mockReset();
   vi.unstubAllGlobals();
@@ -42,6 +43,27 @@ it("distingue contrôles, pièces et limites, puis ouvre la ligne concernée", a
   expect(props.focus).toHaveBeenCalledWith("ligne");
   expect(props.close).toHaveBeenCalledOnce();
   expect(props.prepareAssistant).not.toHaveBeenCalled();
+});
+
+it("retrouve et copie une décision au-delà de la première page seulement tant que ses preuves sont identiques", async () => {
+  const list = Array.from({ length: 30 }, (_, i) => ({ ...card, titre: "Contrôle " + i }));
+  const study = { rows: [], subjects: [], cards: list.map(c => c.titre), titles: list.map(c => c.titre),
+    canConsult: false, bookRead: true, blockers: [], emptyKits: [] };
+  const { groups } = groupObservations(list, new Map(), true);
+  const details = { study, groups, unread: [], excluded: [] };
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  localStorage.setItem("mergeone/study-v1/tenant/membre/affaire/version/decision/Contrôle 29",
+    JSON.stringify({ kind: "exception", note: "Contrôle sur pièce", date: "2026-12-16T10:00:00.000Z" }));
+  request.mockResolvedValue({ ...answer("a", scope.token, list), details });
+  render(<BeforeSendReview {...props} />);
+  fireEvent.click(await screen.findByText(/Copier les décisions/));
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Contrôle 29\nException · Contrôle sur pièce"));
+  request.mockResolvedValue({ ...answer("b", scope.token, list), details: { ...details, study: {
+    ...study, cards: study.cards.map((key, i) => i === 29 ? "autre-preuve" : key),
+  } } });
+  fireEvent.click(screen.getByText("Actualiser la revue"));
+  await waitFor(() => expect(screen.queryByText(/Copier les décisions/)).toBeNull());
 });
 
 it("garde un motif local à empreinte identique, le retire si une pièce change et exige une relance", async () => {

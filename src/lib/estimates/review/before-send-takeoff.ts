@@ -21,7 +21,7 @@ function targets(items: Item[], select: (metadata: Record<string, unknown>, item
 }
 
 export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[],
-  source: { id: string; filename: string; sheet_first_row?: number | null }, items: Item[], documentIds: string[]) {
+  source: { id: string; filename: string; updated_at?: string | null; sheet_first_row?: number | null }, items: Item[], documentIds: string[]) {
   // Read only the original unit, quantity and provenance. Never use a price calculated by the import preview.
   const normalized = normalizeMappedRowsForEstimateCreation(rows, {
     engine: 3, entry: "preview", marginMultiplier: 1, defaultTaxRateBp: 0, saleCoefficientFo: 1, saleCoefficientMo: 1,
@@ -42,6 +42,7 @@ export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[]
     const qty = meta.dpgf_source_quantity;
     const status = row.pricingStatus;
     dossier.demands.push({ kind: "DPGF", title: row.title, source: label, targets: links.get(row.mappedRowId),
+      importedRow: { source: source.id, revision: source.updated_at, row: row.mappedRowId },
       unit: toNonEmptyString(meta.dpgf_source_unit), quantity: typeof qty === "number" ? qty : null,
       treatment: status === "out_of_scope" ? "excluded" :
         status === "included" || status === "for_memory" || status === "not_applicable" ? status : undefined,

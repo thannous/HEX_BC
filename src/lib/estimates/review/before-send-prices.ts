@@ -20,7 +20,7 @@ export function grossDifference(quantity: number | null, cents: number) {
 }
 
 const percentage = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
-function progression(points: Point[], cards: Card[], money: Money) {
+function progression(points: Point[], cards: Card[], money: Money, related: Map<Card, string[]>) {
   const groups = Map.groupBy(points, p => p.dn);
   const sizes = [...groups.keys()].sort((a, b) => a - b);
   const series = sizes.map(dn => {
@@ -43,24 +43,29 @@ function progression(points: Point[], cards: Card[], money: Money) {
     const variation = percent < 0.05 ? "baisse de moins de 0,1 %" :
       (delta < 0 ? "−" : "+") + percentage.format(percent) + " %";
     const peers = series.slice(Math.max(0, i - 4), i + 4).filter(p => p !== null);
-    for (const right of groups.get(next.dn)!) cards.push({
-      titre: (delta < 0 ? "Baisse" : "Hausse inhabituelle") + " du PU HT · " + right.line.name,
-      niveau: "controle", ligne: right.line.id, lignes: peers.map(p => p === next ? right.line.id : p.line.id),
-      impactHtCentimes: grossDifference(right.line.qty, delta),
-      constat: right.scope + " · " + peers.map(label).join(" → ") + "\n" +
-        label(left) + " → " + label(right) + " (" + variation + "). " +
-        (delta < 0 ? "Le PU baisse quand le diamètre augmente." : "La hausse atteint le seuil de 50 %.") +
-        (right.line.qty ? " Écart indicatif avant remise sur " + figure(right.line.qty) + " " + right.unit +
-          " au PU du diamètre précédent." : " Quantité nulle ou absente, impact non estimé."),
-      proposition: "Prix à confirmer. Vérifiez la remise fournisseur, le conditionnement ou une contrainte de pose.",
-    });
+    for (const right of groups.get(next.dn)!) {
+      const card: Card = {
+        titre: (delta < 0 ? "Baisse" : "Hausse inhabituelle") + " du PU HT · " + right.line.name,
+        niveau: "controle", ligne: right.line.id, lignes: peers.map(p => p === next ? right.line.id : p.line.id),
+        impactHtCentimes: grossDifference(right.line.qty, delta),
+        constat: right.scope + " · " + peers.map(label).join(" → ") + "\n" +
+          label(left) + " → " + label(right) + " (" + variation + "). " +
+          (delta < 0 ? "Le PU baisse quand le diamètre augmente." : "La hausse atteint le seuil de 50 %.") +
+          (right.line.qty ? " Écart indicatif avant remise sur " + figure(right.line.qty) + " " + right.unit +
+            " au PU du diamètre précédent." : " Quantité nulle ou absente, impact non estimé."),
+        proposition: "Prix à confirmer. Vérifiez la remise fournisseur, le conditionnement ou une contrainte de pose.",
+      };
+      cards.push(card);
+      related.set(card, [left.line.id, right.line.id]);
+    }
   }
   return { pairs, ambiguous: series.filter(p => p === null).length,
     outside: points.filter(p => !compared.has(p.dn)).length };
 }
 
-export function reviewPrices(items: Item[], lines: Line[], versionId: string, money: Money, missingRates = new Set<string>()) {
+export function reviewPrices(items: Item[], lines: Line[], versionId: string, money: Money, missingRates = new Set<string>(), free = new Set<string>()) {
   const cards: Card[] = [], notes: string[] = [];
+  const related = new Map<Card, string[]>();
   const byId = new Map(items.map(item => [item.id, item]));
   const incomplete = new Set(missingRates);
   const points: Point[] = [];
@@ -97,7 +102,7 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
     const nature = resolveEstimateLineNature(item);
     if (line.pu && !line.imposed) {
       const supply = lineNatureExpectsSupply(nature) || (nature === "labor_only" && item.product_id);
-      const missing = supply && !(Number(item.unit_price_ht_cents) > 0) ? "Coût de fourniture manquant"
+      const missing = supply && !free.has(line.id) && !(Number(item.unit_price_ht_cents) > 0) ? "Coût de fourniture manquant"
         : lineNatureExpectsLabor(nature) && !(Number(line.cadence) > 0) ? "Temps de pose manquant" : null;
       if (missing) {
         incomplete.add(line.id);
@@ -128,6 +133,7 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
     cards.push({ titre: "Doublon possible · " + first.name, niveau: "controle", ligne: first.id,
       lignes: group.slice(0, 24).map(l => l.id),
       constat: group.length + " lignes de " + first.qty + " " + first.unit + " dans la même rubrique. Vérifiez le cumul et les variantes." });
+    related.set(cards.at(-1)!, group.map(l => l.id));
   }
   const projected = new Map(lines.map(l => [l.id, l.pu]));
   const gaps = findPriceGaps(items.filter(i => !incomplete.has(i.id)).map(i =>
@@ -140,10 +146,11 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
         rows.map(r => [r.path.at(-1), money(r.cents) + "/" + gap.unit].filter(Boolean).join(" · ")).join(" / ") };
     cards.push(card);
     gapCards.set(gap, card);
+    related.set(card, gap.occurrences.map(row => row.id));
   }
   let pairs = 0, ambiguous = 0, outside = 0;
   for (const group of Map.groupBy(points, p => p.family).values()) {
-    const checked = progression(group, cards, money);
+    const checked = progression(group, cards, money, related);
     pairs += checked.pairs;
     ambiguous += checked.ambiguous;
     outside += checked.outside;
@@ -155,5 +162,5 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
   if (ambiguous) notes.push(ambiguous + " DN à plusieurs prix. Aucune progression déduite à partir de ces prix.");
   if (outside) notes.push(outside + " ligne(s) sans autre diamètre comparable à prix unique.");
   if (incomplete.size > missingRates.size) notes.push("Coût de fourniture ou temps de pose manquant. Le prix calculé est incomplet. Les lignes concernées sont exclues des comparaisons de prix.");
-  return { cards, checks, notes, gapCards, incomplete, prices, pairs };
+  return { cards, checks, notes, related, gapCards, incomplete, prices, pairs };
 }

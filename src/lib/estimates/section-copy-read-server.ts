@@ -44,7 +44,8 @@ type EstimateImportSourceVersionRow = Pick<
 };
 
 export async function listEstimateImportSources(
-  query?: ListEstimateImportSourcesQueryInput
+  query?: ListEstimateImportSourcesQueryInput,
+  onlyIssuedV3 = false
 ): Promise<ListEstimateImportSourcesResult> {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
@@ -59,6 +60,7 @@ export async function listEstimateImportSources(
     .eq("estimate_projects.tenant_id", tenantId)
     .eq("estimate_projects.is_archived", false);
 
+  if (onlyIssuedV3) request = request.eq("calc_engine_version", 3).in("status", ["sent", "accepted"]);
   if (query?.exclude_version_id) {
     request = request.neq("id", query.exclude_version_id);
   }

@@ -1029,6 +1029,16 @@ function canProjectGatingItems({ version }: EvaluateEstimateSendGatingInput) {
 }
 
 /** Reuse the exact rows of the preview so a title and its alert are always read together. */
+/** Use exactly the saved rows and unreadable choices already authorized for the member review. */
+export async function studyBlockers(input: EvaluateEstimateSendGatingInput, items: FullItem[], unreadable: Set<string>) {
+  const sources = await loadSendGatingSources(input, async scope => {
+    for (const id of unreadable) scope.unreadableOfferChoiceIds?.add(id);
+    return items;
+  });
+  const { blockingFlags } = await evaluateSendGating(input, sources);
+  return displaySendBlockers(blockingFlags, input.version.id, items);
+}
+
 export async function evaluateEstimateSendBlockers(input: EvaluateEstimateSendGatingInput, options?: { page: true }) {
   const sources = !options?.page && canProjectGatingItems(input)
     ? await loadSendGatingSources(input, readEstimateGatingTree)
