@@ -1,3 +1,4 @@
+import { loadOfferCompany } from "@/lib/estimates/offer-company-server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { EstimateDocument, type EstimateDocumentProps } from "@/components/EstimateDocument";
@@ -162,9 +163,10 @@ export async function EstimateV3PrintPage({
   }
   const { version, items } = source;
   const draft = version.status === "draft";
-  const [seal, issuedCopy] = await Promise.all([
+  const [seal, issuedCopy, company] = await Promise.all([
     sealStateOf(version),
     draft ? Promise.resolve(null) : issuedCopyOf({ supabase, tenantId, versionId }),
+    draft ? loadOfferCompany({ supabase, tenantId }) : null,
   ]);
   if (!draft && !issuedCopy) {
     return (
@@ -173,7 +175,7 @@ export async function EstimateV3PrintPage({
       </Alert>
     );
   }
-  const identity = issuedCopy ? capturedIdentityOf(issuedCopy.contract) : liveIdentityOf(version, project, issuer);
+  const identity = issuedCopy ? capturedIdentityOf(issuedCopy.contract) : { ...liveIdentityOf(version, project, issuer), company: company ?? undefined };
   const captured = issuedCopy?.contract;
   const title = captured
     ? printTitleOf(captured.project.estimateReference, captured.project.name, captured.version.number, captured.version.dateDevis)

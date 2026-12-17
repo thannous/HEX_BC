@@ -189,7 +189,7 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
             >
               <p>
                 Votre nom, votre fonction et vos coordonnées apparaissent sur
-                les bons de commande que vous émettez.
+                les devis et les bons de commande que vous émettez.
               </p>
               <p>
                 L’email de connexion et votre rôle sont gérés par votre
@@ -343,6 +343,12 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
           </form>
         </PageSection>
         <div className="grid min-w-0 gap-6">
+          {canManageMemberships && <PageSection title="Logo de l’entreprise">
+            <p className="mb-4 text-sm">Les devis et les bons de commande utilisent le même logo et les mêmes coordonnées.</p>
+            <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/orders/templates?identite=1#identite">
+              Modifier l’identité et le logo
+            </Link>
+          </PageSection>}
           <GoogleDriveConnectionCard key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
           <AiAccessCard />
           <DecisionsCapabilityCard />

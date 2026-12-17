@@ -12,6 +12,9 @@ type BusinessDocumentAddress = { street: string; postalCode: string; city: strin
  * émise d'un devis a figée (contrat client ; revue Codex de 3d78d662).
  */
 export type BusinessDocumentCompany = {
+  name?: string;
+  logo?: string;
+  tagline?: string;
   address: BusinessDocumentAddress;
   registeredOffice: BusinessDocumentAddress;
   phone: { landline: string; mobile: string };
@@ -20,11 +23,13 @@ export type BusinessDocumentCompany = {
 
 type BusinessDocumentFrameProps = {
   children: ReactNode;
+  estimate?: boolean;
   className?: string;
 };
 
 export function BusinessDocumentFrame({
   children,
+  estimate,
   className,
 }: Readonly<BusinessDocumentFrameProps>) {
   const style = {
@@ -40,15 +45,45 @@ export function BusinessDocumentFrame({
       )}
       style={style}
     >
-      <div className="sidebar-accent print-color-adjust" />
+      <div className="sidebar-accent print-color-adjust" style={estimate ? {
+        background: "linear-gradient(#1e395c, #775247 48%, #845644 57%, #ff7a27 93%, #ff7d25)",
+        left: "min(1.5%, 6px)", top: "0.8%", bottom: "7%", width: "min(1.5%, 10px)",
+      } : undefined} />
       {children}
     </div>
   );
 }
 
+export function EstimateCompanyMark({ company }: { company: BusinessDocumentCompany }) {
+  return company.logo
+    ? <Image src={company.logo} alt={company.name ?? "Logo de l’entreprise"} unoptimized width={200} height={80}
+        className="h-16 w-40 max-w-full object-contain object-left sm:h-20 sm:w-52" />
+    : <div className="min-w-0 wrap-anywhere text-xl font-bold text-brand-blue">{company.name}</div>;
+}
+
+export function companyDetails(company: BusinessDocumentCompany) {
+  const { address, registeredOffice, legal, phone } = company;
+  const office = [registeredOffice.street, registeredOffice.postalCode, registeredOffice.city].filter(Boolean).join(" ");
+  return {
+    lines: [address.street, [address.postalCode, address.city].filter(Boolean).join(" "), phone.landline, phone.mobile].filter(Boolean),
+    office: office ? "Siège social : " + office : "",
+    legal: [legal.siret && "SIRET " + legal.siret, legal.vat && "TVA " + legal.vat, company.logo !== undefined && company.tagline]
+      .filter(Boolean).join(" - "),
+  };
+}
+
 export function BusinessDocumentBrandHeader({
   company = COMPANY_INFO,
-}: Readonly<{ company?: BusinessDocumentCompany }>) {
+  estimate = false,
+}: Readonly<{ company?: BusinessDocumentCompany; estimate?: boolean }>) {
+  const { lines } = companyDetails(company);
+  if (estimate) return <div className="flex flex-wrap items-start justify-between gap-3">
+    <EstimateCompanyMark company={company} />
+    {lines.length > 0 && <div className="max-w-full wrap-anywhere border border-border px-3 py-1 text-right text-xs sm:max-w-[45%]">
+      <p className="uppercase">Établissement principal</p>
+      {lines.map((line, index) => <p key={index}>{line}</p>)}
+    </div>}
+  </div>;
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <Image
@@ -79,6 +114,12 @@ export function BusinessDocumentBrandHeader({
 export function BusinessDocumentFooter({
   company = COMPANY_INFO,
 }: Readonly<{ company?: BusinessDocumentCompany }>) {
+  if (company.logo !== undefined) {
+    const { office, legal } = companyDetails(company);
+    return <footer className="mt-auto wrap-anywhere border-t border-border pt-3 text-center text-xs font-semibold">
+      <p>{office}</p><p>{legal}</p>
+    </footer>;
+  }
   const address = `${company.registeredOffice.street} ${company.registeredOffice.postalCode} ${company.registeredOffice.city}`;
 
   return (

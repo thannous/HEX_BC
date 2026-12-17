@@ -32,6 +32,14 @@ export type EstimateTermsClause = {
   text: string;
 };
 
+const TERMS_HEADING = "Conditions générales de vente";
+
+/** Display-only normalization of previous standard headings. Never edit captured clauses. */
+export function estimateTermsHeading(title: string) {
+  return /^(?:projet de )?(?:cgv|conditions générales de vente)\s*[-–—]\s*travaux b2b$/iu.test(title.trim())
+    ? TERMS_HEADING : title;
+}
+
 export const ESTIMATE_DRAFT_TERMS_NOTICE =
   "Maquette de travail à faire valider par un conseil juridique avant toute utilisation contractuelle.";
 
@@ -154,7 +162,7 @@ export function createDevelopmentEstimateTermsTemplate(
     // que d avoir deux gabarits a tenir synchronises.
     id: "estimate-cgv-b2b-draft-v3",
     tenantId,
-    title: "Conditions générales de vente - Travaux B2B",
+    title: TERMS_HEADING,
     body: ESTIMATE_DRAFT_TERMS_BODY,
     version: 3,
     policy: "default",

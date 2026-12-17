@@ -107,7 +107,7 @@ const ONE_LINE_DOCUMENT = { line: true, tax: true, ttc: true };
  * sans casse : l'en-tête de page de l'impression le met en capitales (`uppercase`, repris par `innerText`).
  */
 const termsIn = (text: string) => ({
-  title: /Conditions générales de vente [-–] Travaux B2B/iu.test(text),
+  title: /Conditions générales de vente/iu.test(text) && !/Travaux B2B/iu.test(text),
   review: /Maquette CGV [-–] version 3 [-–] à valider, non contractuelle\./u.test(text),
 });
 const SANDBOX_TERMS = { title: true, review: true };
@@ -768,6 +768,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       expect(verified).toMatchObject({ status: 200, ok: true, data: { valid: true, stored_hash: issued.version.seal_hash,
         seal_payload_version: 5, client_contract_version: 2, calc_payload_version: 6 } });
       const atEmission = await printIdentity(ui, ids.versionId, emails);
+      expect(await browser.evaluate(() => document.querySelectorAll(".estimate-document img").length)).toBe(0);
 
       // Après l'émission, l'affaire change par sa fiche (comme OF02) : nom, référence, adresse du chantier, et son client
       // devient une fiche client créée là, avec un interlocuteur du devis choisi (TI-768).
@@ -825,6 +826,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       // impression qui demande « Joindre les CGV » (`terms=1`, comme la case de la fenêtre) n'en ajoute aucune.
       const printTerms = await printedTerms(ui, ids.versionId, "?terms=1");
       const portalText = await openCollectedPortal(ui, sent.portalUrl);
+      expect(await browser.evaluate(() => document.querySelectorAll('[aria-label="Document du devis"] header img').length)).toBe(0);
       const portalFooter = await footerRows(ui, { root: "[role=\"region\"][aria-label=\"Document du devis\"]", rows: "dl > div" });
       const footers = { print: printFooter, portal: portalFooter };
       const expectedFooters = { print: footer.map((row) => ({ ...row, emphasis: null })), portal: footer };

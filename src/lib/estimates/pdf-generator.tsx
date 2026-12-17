@@ -1,7 +1,6 @@
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { loadOfferCompany } from "./offer-company-server";
 import { setImmediate } from "node:timers/promises";
 
 import {
@@ -31,7 +30,6 @@ import {
 import { computeEstimateTotals, computeStoredDiscountCents } from "@/lib/estimate-calculations";
 import { loadMarginTiersForTotals } from "@/lib/estimates/margin-tiers-loader";
 import { isFeatureEnabled } from "@/lib/feature-flags";
-import { COMPANY_INFO } from "@/lib/company-info";
 import { offerPdfFilename, offerPdfFilenameFromSnapshot, withDownloadFilename } from "@/lib/estimates/offer-pdf-filename";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 import {
@@ -505,6 +503,7 @@ function isEstimateTermsSchemaUnavailable(error: SupabaseErrorLike) {
 }
 
 async function loadPdfIssuer(input: {
+  companyName: string;
   supabase: Supabase;
   userId: string;
 }): Promise<PdfIssuer> {
@@ -517,7 +516,7 @@ async function loadPdfIssuer(input: {
     issuerName: data?.full_name,
     issuerRole: data?.job_title,
     issuerEmail: data?.work_email,
-    fallbackName: COMPANY_INFO.name,
+    fallbackName: input.companyName,
   });
 
   return {
@@ -526,20 +525,6 @@ async function loadPdfIssuer(input: {
     phone: data?.phone?.trim() || null,
     email: issuerDisplay.displayEmail || null,
   };
-}
-
-async function loadLogoDataUri() {
-  try {
-    const logoPath = path.join(
-      process.cwd(),
-      "public",
-      "logo-hydro-express.jpg",
-    );
-    const bytes = await readFile(logoPath);
-    return `data:image/jpeg;base64,${bytes.toString("base64")}`;
-  } catch {
-    return null;
-  }
 }
 
 async function createSignedUrlOrThrow(input: {
@@ -735,7 +720,7 @@ export async function generateEstimatePdfNow(
     }));
 
   try {
-    const [items, termsTemplate, issuer, logoDataUri] = await Promise.all([
+    const [items, termsTemplate] = await Promise.all([
       loadItems({
         supabase: context.supabase,
         tenantId: context.tenantId,
@@ -746,11 +731,6 @@ export async function generateEstimatePdfNow(
         supabase: context.supabase,
         tenantId: context.tenantId,
       }),
-      loadPdfIssuer({
-        supabase: context.supabase,
-        userId: context.userId,
-      }),
-      loadLogoDataUri(),
     ]);
     const allowDevelopmentTerms = canUseDevelopmentEstimateTerms();
     const termsConfiguration = toEstimatePdfTermsConfiguration(termsTemplate);
@@ -777,9 +757,9 @@ export async function generateEstimatePdfNow(
         (termsTemplate ? createEstimateTermsSnapshot(termsTemplate) : null))
       : storedTermsSnapshot;
     const publish = (clientContract: ClientContract1 | ClientContract2) => renderAndPublishOfferPdf({
-      context, access, versionId, claim, publicationClient, logoDataUri, allowDevelopmentTerms,
+      context, access, versionId, claim, publicationClient, allowDevelopmentTerms,
       clientContract, layout: effectiveLayout, termsSnapshot });
-    const identity = () => resolveOfferIdentity({ context, access, versionId, claim, issuer, publicationClient });
+    const identity = () => resolveOfferIdentity({ context, access, versionId, claim, publicationClient });
     const amountsSource = resolveEstimateAmountsSource(engine, access.version);
     if (usesSaleCoefficients(engine)) {
       // Lot 2, sous-lot 2.7 (D7, D8, D14) : le document d'une v3 relit son gel (aucun recalcul) et
@@ -1020,23 +1000,17 @@ async function resolveOfferIdentity(input: {
   access: VersionAccess;
   versionId: string;
   claim: EstimatePdfGenerationClaim;
-  issuer: PdfIssuer;
   publicationClient: Supabase;
 }): Promise<Pick<ClientContract1, "project" | "issuer" | "company">> {
-  const { context, access, versionId, claim, issuer, publicationClient } = input;
+  const { context, access, versionId, claim, publicationClient } = input;
   // TI-768 : l'interlocuteur de l'affaire, absent sans interlocuteur, comme public.capture_estimate_offer_identity.
-  let capturedProject: ClientContract1["project"] = withOfferClientContact({
+  const capturedProject: ClientContract1["project"] = withOfferClientContact({
     name: access.project.name,
     reference: access.project.reference ?? null,
     estimateReference: formatEstimateReference(access.project.estimate_reference, access.version.version_number),
     clientName: access.project.client_name?.trim() || null,
     siteAddress: access.project.site_address?.trim() || null,
   }, embeddedOfferClientContact(access.project.customer_contact));
-  let capturedIssuer: ClientContract1["issuer"] = {
-    userId: context.userId, displayName: issuer.name, displayRole: issuer.role,
-    phone: issuer.phone, email: issuer.email,
-  };
-  let capturedCompany: ClientContract1["company"] = COMPANY_INFO;
   if (claim.purpose === "email") {
     const { data: dispatch, error } = await publicationClient.from("estimate_emails")
       .select("request_contract_version, offer_identity_snapshot, status")
@@ -1054,11 +1028,14 @@ async function resolveOfferIdentity(input: {
       || identity.version.contentRevision !== claim.contentRevision || identity.issuer?.userId !== context.userId) {
       throw conflict("La préparation de cette offre a changé.", undefined, "ESTIMATE_EMAIL_DISPATCH_CONFLICT");
     }
-    capturedProject = identity.project;
-    capturedIssuer = identity.issuer;
-    capturedCompany = identity.company;
+    return { project: identity.project, issuer: identity.issuer, company: identity.company };
   }
-  return { project: capturedProject, issuer: capturedIssuer, company: capturedCompany };
+  const company = await loadOfferCompany(context);
+  const issuer = await loadPdfIssuer({ ...context, companyName: company.name });
+  return { project: capturedProject, company, issuer: {
+    userId: context.userId, displayName: issuer.name, displayRole: issuer.role,
+    phone: issuer.phone, email: issuer.email,
+  } };
 }
 
 /** Rendu, dépôt immuable et publication d'une copie commerciale (contrat 1 ou 2). */
@@ -1068,13 +1045,12 @@ async function renderAndPublishOfferPdf(input: {
   versionId: string;
   claim: EstimatePdfGenerationClaim;
   publicationClient: Supabase;
-  logoDataUri: string | null;
   allowDevelopmentTerms: boolean;
   clientContract: ClientContract1 | ClientContract2;
   layout: EstimatePdfLayoutOptions;
   termsSnapshot: EstimateTermsSnapshot | null;
 }): Promise<PdfReadyPayload> {
-  const { context, access, versionId, claim, publicationClient, logoDataUri, allowDevelopmentTerms, clientContract } = input;
+  const { context, access, versionId, claim, publicationClient, allowDevelopmentTerms, clientContract } = input;
   const effectiveLayout = input.layout;
   const termsSnapshot = input.termsSnapshot;
   const storageClient = publicationClient;
@@ -1082,7 +1058,7 @@ async function renderAndPublishOfferPdf(input: {
     { allowDevelopmentTerms });
   const pdfDocument = buildCommercialEstimatePdfDocument({
     ...presentation,
-    logoDataUri, allowDevelopmentTerms,
+    allowDevelopmentTerms,
   });
 
   let pdfBuffer: Buffer;

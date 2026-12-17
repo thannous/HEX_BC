@@ -2,7 +2,7 @@ import { offerHierarchyWithinLimits } from "@/lib/estimates/offer-hierarchy";
 import { createHash } from "node:crypto";
 
 import {
-  address,
+  parseOfferCompany,
   canonicalJson,
   cents,
   choice,
@@ -91,14 +91,7 @@ export type ClientContract1 = {
     phone: string | null;
     email: string | null;
   };
-  company: {
-    name: string;
-    tagline: string;
-    address: { street: string; postalCode: string; city: string };
-    registeredOffice: { street: string; postalCode: string; city: string };
-    phone: { landline: string; mobile: string };
-    legal: { siret: string; vat: string };
-  };
+  company: ReturnType<typeof parseOfferCompany>;
   rows: CommercialRow1[];
   totals: {
     saleHtCents: number;
@@ -236,9 +229,6 @@ function parseSnapshot(value: unknown): ClientContract1 {
   const version = object(source.version, ["id", "tenantId", "projectId", "number", "contentRevision", "calcEngineVersion",
     "dateDevis", "validiteJours", "currency", "contractorRole", "taxRateBp"], "version");
   const issuer = object(source.issuer, ["userId", "displayName", "displayRole", "phone", "email"], "issuer");
-  const company = object(source.company, ["name", "tagline", "address", "registeredOffice", "phone", "legal"], "company");
-  const phone = object(company.phone, ["landline", "mobile"], "company.phone");
-  const legal = object(company.legal, ["siret", "vat"], "company.legal");
   const totals = object(source.totals, ["saleHtCents", "taxCents", "calculatedTtcCents", "payableTtcCents", "roundingAdjustmentCents"], "totals");
   const sourceRows = source.rows;
   if (!Array.isArray(sourceRows) || Object.getPrototypeOf(sourceRows) !== Array.prototype) invalid("rows");
@@ -266,10 +256,7 @@ function parseSnapshot(value: unknown): ClientContract1 {
     issuer: { userId: uuid(issuer.userId, "issuer.userId"), displayName: text(issuer.displayName, "issuer.displayName"),
       displayRole: nullableText(issuer.displayRole, "issuer.displayRole"), phone: nullableText(issuer.phone, "issuer.phone"),
       email: nullableText(issuer.email, "issuer.email") },
-    company: { name: text(company.name, "company.name"), tagline: text(company.tagline, "company.tagline"),
-      address: address(company.address, "company.address"), registeredOffice: address(company.registeredOffice, "company.registeredOffice"),
-      phone: { landline: text(phone.landline, "company.phone.landline"), mobile: text(phone.mobile, "company.phone.mobile") },
-      legal: { siret: text(legal.siret, "company.legal.siret"), vat: text(legal.vat, "company.legal.vat") } },
+    company: parseOfferCompany(source.company),
     rows: sourceRows.map(row),
     totals: { saleHtCents: cents(totals.saleHtCents, "totals.saleHtCents"), taxCents: cents(totals.taxCents, "totals.taxCents"),
       calculatedTtcCents: cents(totals.calculatedTtcCents, "totals.calculatedTtcCents"), payableTtcCents: cents(totals.payableTtcCents, "totals.payableTtcCents"),

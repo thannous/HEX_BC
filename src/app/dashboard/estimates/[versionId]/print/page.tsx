@@ -1,3 +1,4 @@
+import { estimatePreviewCompany } from "@/lib/estimates/offer-company-server";
 import { notFound } from "next/navigation";
 
 import { EstimateDocument } from "@/components/EstimateDocument";
@@ -350,6 +351,7 @@ export default async function PrintEstimatePage({
 
       <div className="py-8 print:py-0">
         <EstimateDocument
+            company={await estimatePreviewCompany({ supabase, tenantId: version.tenant_id, versionId, status: version.status, seal_hash: version.seal_hash })}
           calculationVersion={version}
           calcEngineVersion={calcEngineVersion}
           preserveStoredSnapshot={preserveStoredSnapshot}

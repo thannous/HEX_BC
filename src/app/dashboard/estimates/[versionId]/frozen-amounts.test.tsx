@@ -66,6 +66,12 @@ function createSupabase(status: string) {
     estimate_emails: [],
   };
   return {
+    async rpc(name: string, { p_tenant_id }: { p_tenant_id: string }) {
+      expect(status).toBe("draft");
+      expect(name).toBe("read_order_template_bank");
+      expect(p_tenant_id).toBe(SENT_ESTIMATE_IDS.tenant);
+      return { data: { tenantId: p_tenant_id, tenantName: "Atelier fictif", revision: 0, hydro: false, bank: null }, error: null };
+    },
     from(table: string) {
       if (!(table in tables)) throw new Error(`Unexpected table: ${table}`);
       const rows = tables[table];
@@ -132,6 +138,7 @@ describe.each(PAGES)("%s amounts", (_name, renderDocument) => {
   it("calculates an engine-1 draft with today's hourly rate", async () => {
     const document = await renderDocument("draft");
     expect(document.preserveStoredSnapshot).toBe(false);
+    expect(document.company).toMatchObject({ name: "Atelier fictif", logo: "" });
     expect(document.totalHtCents).toBe(SENT_ESTIMATE_LIVE_HT_CENTS);
   });
 
