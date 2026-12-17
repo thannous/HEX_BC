@@ -207,7 +207,8 @@ describe("EstimateEditorRow behavior", () => {
     const item = createItem({ title: "Pose de matériel" });
     const { rerender } = renderRow(item, { linePath: "Hall > Niveau 2" });
     const input = screen.getByTestId("estimate-line-title-input");
-    expect(input).toHaveAttribute("title", "Pose de matériel\nHall > Niveau 2");
+    expect(input).toHaveAttribute("title", "Pose de matériel");
+    expect(input.closest('[data-estimate-column="designation"]')).toHaveAttribute("title", "Hall > Niveau 2");
     expect(input).toHaveAccessibleDescription("Hall > Niveau 2");
     rerender(createRowNode(item, { linePath: "Hall > Étage" }));
     expect(input).toHaveAccessibleDescription("Hall > Étage");

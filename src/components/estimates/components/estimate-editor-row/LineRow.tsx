@@ -557,6 +557,7 @@ export function LineRow({
       <div
         {...titleCellProps}
         data-estimate-column="designation"
+        title={linePath ?? undefined}
         role="gridcell"
         onKeyDown={toCellKeyDownHandler(titleCellProps.onKeyDown)}
         className={toCellClassName(
@@ -618,7 +619,7 @@ export function LineRow({
                 ref={titleEditorProps.ref}
                 tabIndex={titleEditorProps.tabIndex}
                 value={titleValue}
-                title={linePath ? [titleValue, linePath].join("\n") : titleValue}
+                title={titleValue}
                 aria-describedby={linePath ? catalogueListboxId + "-path" : undefined}
                 disabled={isReadOnly}
                 data-testid="estimate-line-title-input"
