@@ -136,15 +136,20 @@ language plpgsql security invoker set search_path = '' as $$
 declare
   target uuid;
 begin
-  for target in select distinct i.assembly_id from public.estimate_assembly_items i
-    join public.estimate_assemblies a on a.id=i.assembly_id and a.tenant_id=i.tenant_id
-    where i.tenant_id=new.tenant_id and (
-      (tg_table_name='labor_roles' and i.labor_role_id=new.id)
-      or (tg_table_name='products' and i.product_id=new.id)
-    ) and (a.review_state<>'legacy' or exists (
-      select from public.estimate_assembly_members m join public.estimate_assemblies p on p.id=m.parent_assembly_id
-      where m.child_assembly_id=i.assembly_id and p.review_state<>'legacy'
-    )) order by i.assembly_id
+  for target in
+    with recursive affected(leaf, id) as (
+      select i.assembly_id, i.assembly_id from public.estimate_assembly_items i
+      where i.tenant_id=new.tenant_id and (
+        (tg_table_name='labor_roles' and i.labor_role_id=new.id)
+        or (tg_table_name='products' and i.product_id=new.id)
+      )
+      union
+      select child.leaf, m.parent_assembly_id from affected child
+      join public.estimate_assembly_members m on m.child_assembly_id=child.id and m.tenant_id=new.tenant_id
+    )
+    select distinct affected.leaf from affected
+    join public.estimate_assemblies a on a.id=affected.id and a.tenant_id=new.tenant_id
+    where a.review_state<>'legacy' order by affected.leaf
   loop
     perform public.refresh_estimate_assembly_rollup(target);
   end loop;

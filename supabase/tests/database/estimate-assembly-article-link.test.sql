@@ -214,6 +214,27 @@ create function pg_temp.review_entries(variadic ids integer[]) returns jsonb lan
     'checks','{"composition":true,"prices":true,"time":true}'::jsonb,'score',8,'note','test'))
   from public.estimate_assemblies where id::text in (select '72100000-0000-4000-8000-0000000002' || n from unnest(ids) n)
 $$;
+-- A reviewed kit can be the grandparent of the only line that uses a given trade.
+insert into public.labor_roles (id,tenant_id,user_id,name,hourly_rate_cents,is_active,position)
+values ('72100000-0000-4000-8000-000000000410',public.current_tenant_id(),auth.uid(),'Pose fictive',3100,true,10);
+insert into public.estimate_assemblies(id,tenant_id,created_by,name,review_state)
+select ('72100000-0000-4000-8000-0000000002' || n)::uuid,public.current_tenant_id(),
+  auth.uid(),'Sous-ensemble ' || n,case when n=16 then 'draft' else 'legacy' end from generate_series(14,16) n;
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000214',
+  '[{"title":"Montage","position":1,"default_quantity":1,"cost_type":"labor","h_mo":1,
+    "labor_role_id":"72100000-0000-4000-8000-000000000410"}]','[]')$$,'legacy leaf with one labour hour');
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000215',
+  '[]','[{"position":1,"quantity":2,"child_assembly_id":"72100000-0000-4000-8000-000000000214"}]')$$,'legacy intermediate');
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000216',
+  '[]','[{"position":1,"quantity":1,"child_assembly_id":"72100000-0000-4000-8000-000000000215"}]')$$,'draft root');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(16),true),1,'approve root');
+select is((select ds_cents from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000216'),
+  6200,'cost before the rate change');
+update public.labor_roles set hourly_rate_cents=3400 where id='72100000-0000-4000-8000-000000000410';
+select is((select ds_cents from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000216'),
+  6800,'a positive rate change refreshes the grandparent across two legacy levels');
+select ok((select review_state='review' and not (review_data ? 'time') from public.estimate_assemblies
+  where id='72100000-0000-4000-8000-000000000216'),'the grandparent must be checked again');
 select throws_ok($$select public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(12),true)$$,
   'P0001','ASSEMBLY_REVIEW_INCOMPLETE','draft child blocks parent');
 select throws_ok($$select public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(11,13),true)$$,

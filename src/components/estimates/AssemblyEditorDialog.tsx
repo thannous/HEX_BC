@@ -231,6 +231,7 @@ export function AssemblyEditorDialog({
         const next = { ...item, ...patch };
         const metadata = { ...metadataRecord(next.sourceMetadata) };
         if (next.productId || Number(next.unitCostEuros) > 0 || next.costType === "labor") delete metadata.supply_reason;
+        if (metadata.supply_reason) delete metadata.article_to_choose;
         if (Number(next.laborHours) > 0 || next.costType === "labor") delete metadata.labor_reason;
         if (next.productId !== item.productId && next.productId) delete metadata.labor_reason;
         return { ...next, sourceMetadata: metadata };

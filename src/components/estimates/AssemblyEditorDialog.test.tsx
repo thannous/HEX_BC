@@ -156,6 +156,26 @@ describe("AssemblyEditorDialog", () => {
     });
   });
 
+  it.each(["third", "included", "zero"])("resolves an unmatched dimension variant when supply is %s", async (reason) => {
+    stubCatalogueSearch([]);
+    const user = userEvent.setup();
+    const save = vi.fn();
+    const item = { ...ASSEMBLY.items[0], title: "Vanne fictive Ø 28", cost_type: "material" as const,
+      unit_cost_ht_cents: 0, product_id: null, h_mo: 0.25,
+      source_metadata: { kind: "assembly_dimension_variant_line", dimension: "28", article_to_choose: true } };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={save} />);
+    await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
+    expect(screen.getByText(/Article à choisir/)).toBeVisible();
+    await user.selectOptions(screen.getByLabelText("Fourniture de la ligne 1"), reason);
+    expect(screen.queryByText(/Article à choisir/)).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("assembly-item-row")).queryByText("À vérifier")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    const metadata = save.mock.calls[0][0].items[0].sourceMetadata;
+    expect(metadata).toMatchObject({ dimension: "28", supply_reason: reason });
+    expect(metadata).not.toHaveProperty("article_to_choose");
+  });
+
   it("preserves hours per unit across a switch to third-party supply and reopening", async () => {
     const user = userEvent.setup();
     const save = vi.fn();
