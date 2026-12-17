@@ -79,6 +79,8 @@ describe("TakeoffPageTriage", () => {
     const view = (current: TakeoffPreparation) => <TakeoffPageTriage projectId="p" draft={current} availability={null}
       onChange={onChange} save={vi.fn()} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} compact />;
     const { rerender } = render(view(value));
+    expect(screen.queryByRole("button", { name: "Proposer le tri des pages" })).toBeNull();
+    expect(screen.queryByText("Détails du tri")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Classer sans IA" }));
     await userEvent.click(await screen.findByRole("button", { name: /Classer les plans restants/ }));
     expect(local.mock.calls.map(([input]) => input.documentId)).toEqual(["file-a", "file-b", "file-b"]);
