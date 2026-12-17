@@ -7,22 +7,30 @@ export function openWorkspace(scope: string) {
   try {
     let persistent = localStorage.getItem(key);
     let session = sessionStorage.getItem(key);
-    const raw = persistent ?? session;
+    // Another tab can opt in to persistence while this tab still has pending input.
+    const isolated = session !== null && persistent !== null && JSON.parse(session).pending !== false;
+    const raw = isolated ? session : persistent ?? session;
     const unchanged = () => localStorage.getItem(key) === persistent && sessionStorage.getItem(key) === session;
     const initial: Workspace = { whole: [], choices: {}, manual: [], batches: [] };
+    let legacy = false;
+    let pending = false;
+    let base: string | null = null;
     if (raw !== null) {
       const envelope = JSON.parse(raw);
       if (envelope.scope !== scope) return null;
+      legacy = envelope.pending === undefined;
+      pending = envelope.pending !== false;
+      base = envelope.base ?? null;
       const saved = workspaceSchema.parse(envelope.work);
       if (saved.batches.some(b => !b.recipients.length || b.recipients.some(r => r.articles.length !== b.lines.length))) return null;
       Object.assign(initial, saved);
     }
     return {
-      initial, kept: persistent !== null,
+      initial, pending, legacy, base, kept: !isolated && persistent !== null,
       unchanged,
-      save(work: Workspace, keep: boolean) {
-        if (!unchanged()) return false;
-        const value = JSON.stringify({ scope, work });
+      save(work: Workspace, keep: boolean, base: string | null = null, pending = true) {
+        if (!unchanged() || (isolated && keep)) return false;
+        const value = JSON.stringify({ scope, work, base, pending });
         if (keep) {
           localStorage.setItem(key, value);
           persistent = value;
@@ -31,8 +39,10 @@ export function openWorkspace(scope: string) {
         } else {
           sessionStorage.setItem(key, value);
           session = value;
-          if (persistent !== null) localStorage.removeItem(key);
-          persistent = null;
+          if (!isolated && persistent !== null) {
+            localStorage.removeItem(key);
+            persistent = null;
+          }
         }
         return true;
       },

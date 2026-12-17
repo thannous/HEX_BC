@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { loadConsultation, synchronizer } from "./sync";
+import { openWorkspace } from "./workspace";
+
+const scope = "tenant/member/version";
+const key = "estimate-consultation/v1/" + scope;
+const empty = { work: null, revision: null };
+const work = { names: "Fournisseur local", choices: {}, whole: [], batches: [], manual: [] };
+const remote = { revision: "B", work: { ...work, names: "Autre appareil" } };
+const fetchMock = vi.fn<typeof fetch>();
+const reply = (data: unknown) => Response.json({ data });
+
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it("récupère le compte sans cache et refuse une autre identité", async () => {
+  fetchMock.mockResolvedValueOnce(reply({ scope, ...remote })).mockResolvedValueOnce(reply({ scope: "autre", ...remote }));
+  expect(await loadConsultation("version", scope)).toEqual(remote);
+  await expect(loadConsultation("version", scope)).rejects.toThrow();
+  expect(fetchMock.mock.calls[0][1]?.cache).toBe("no-store");
+});
+
+it("transfère un ancien brouillon seulement sur demande", async () => {
+  sessionStorage.setItem(key, JSON.stringify({ scope, work }));
+  const sync = synchronizer("version", scope, empty, vi.fn());
+  expect(sync.status).toBe("legacy");
+  await sync.flush();
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(reply({ revision: "A" }));
+  await sync.resolve(true);
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ scope, work, revision: null });
+  expect(openWorkspace(scope)?.pending).toBe(false);
+});
+
+it("préserve la base en conflit après rechargement et exige un nouveau choix si le compte évolue encore", async () => {
+  openWorkspace(scope)!.save(work, false, "A");
+  const first = synchronizer("version", scope, remote, vi.fn());
+  expect(first.status).toBe("conflict");
+  first.change(work, false);
+  const notify = vi.fn();
+  const second = synchronizer("version", scope, remote, notify);
+  expect(await second.flush()).toBe(false);
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }))
+    .mockResolvedValueOnce(reply({ ...remote, scope, revision: "C" }));
+  await second.resolve(true);
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).revision).toBe("B");
+  expect(notify).toHaveBeenLastCalledWith("conflict");
+  fetchMock.mockResolvedValueOnce(reply({ ...remote, scope, revision: "C" }));
+  await second.resolve(false);
+  expect(openWorkspace(scope)?.initial).toEqual(remote.work);
+});
+
+it("sérialise les saisies rapides pendant une écriture, puis reprend après une coupure", async () => {
+  const sync = synchronizer("version", scope, empty, vi.fn());
+  fetchMock.mockResolvedValueOnce(reply({ revision: "A" })).mockRejectedValueOnce(new Error());
+  sync.change(work, false);
+  const saving = sync.flush();
+  sync.change(remote.work, false);
+  expect(await saving).toBe(false);
+  expect(openWorkspace(scope)?.pending).toBe(true);
+  expect(openWorkspace(scope)?.base).toBe("A");
+  fetchMock.mockResolvedValueOnce(reply({ revision: "B" }));
+  expect(await sync.flush()).toBe(true);
+  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ scope, revision: "A", work: remote.work });
+  expect(sync.unsaved()).toBe(false);
+});
+
+it("ne supprime pas la sauvegarde d’un autre onglet lors de la récupération d’une saisie", () => {
+  openWorkspace(scope)!.save(work, false, "A");
+  const other = JSON.stringify({ scope, work: remote.work, pending: true });
+  localStorage.setItem(key, other);
+  const local = openWorkspace(scope)!;
+  expect(local.initial).toEqual(work);
+  expect(local.save(work, false, "A")).toBe(true);
+  expect(localStorage.getItem(key)).toBe(other);
+});
+
+it("reconnaît une réponse perdue même si JSONB réordonne les choix", async () => {
+  const choice = { selected: true, basis: "A", amount: "80" };
+  const sync = synchronizer("version", scope, empty, vi.fn());
+  fetchMock.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(new Response(null, { status: 409 }))
+    .mockResolvedValueOnce(reply({ scope, revision: "B", work: { ...work, choices: { a: choice, z: choice } } }));
+  sync.change({ ...work, choices: { z: choice, a: choice } }, false);
+  expect(await sync.flush()).toBe(false);
+  expect(await sync.flush()).toBe(true);
+  expect(sync.unsaved()).toBe(false);
+});
+
+it("refuse la reprise d’un prix si un autre appareil a enregistré entre-temps", async () => {
+  const notify = vi.fn();
+  const sync = synchronizer("version", scope, { work, revision: "A" }, notify);
+  fetchMock.mockResolvedValueOnce(reply({ scope, ...remote }));
+  expect(await sync.verify()).toBe(false);
+  expect(notify).toHaveBeenCalledWith("conflict");
+});

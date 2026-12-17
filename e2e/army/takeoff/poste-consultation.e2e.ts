@@ -125,14 +125,24 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await dialog.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
     await expect(dialog.getByLabel("Prix HT de " + title + " chez Négoce B", { exact: true })).toHaveValue("");
     await dialog.getByRole("checkbox", /Conserver les brouillons/).check();
+    await expect(dialog).toContainText("Consultation enregistrée sur votre compte.");
+    // Simulate a second device with the same authenticated user and no consultation cache.
+    await browser.evaluate(() => {
+      for (const store of [localStorage, sessionStorage]) {
+        for (const key of Object.keys(store)) if (key.startsWith("estimate-consultation/v1/")) store.removeItem(key);
+      }
+      return true;
+    });
     await browser.reload();
     await open();
-    await expect(dialog.getByRole("checkbox", /Conserver les brouillons/)).toBeChecked();
+    await expect(dialog.getByRole("checkbox", /Conserver les brouillons/)).not.toBeChecked();
     await dialog.getByRole("button", "Brouillons", { exact: true }).tap();
     await dialog.getByLabel("Historique des consultations", { exact: true }).selectOption({ value: "0" });
     await expect(preview).toContainText("80 ml");
     await expect(preview).toContainText("PN16");
     await expect(dialog.getByRole("button", "Copier le brouillon", { exact: true })).toBeDisabled();
+    await dialog.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
+    await expect(dialog.getByLabel("Prix HT de " + title + " chez Négoce B", { exact: true })).toHaveValue("12,10");
     const after = await readEstimate(browser, version);
     expect(after.items).toEqual(before.items);
     expect(after.version.total_ht_cents).toBe(before.version.total_ht_cents);
