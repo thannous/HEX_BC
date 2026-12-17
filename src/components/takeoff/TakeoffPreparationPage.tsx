@@ -33,8 +33,8 @@ import { StateSign } from "@/components/ui/state-sign";
 import { Steps, type Step } from "@/components/ui/steps";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import { checkBriefTakeoffScale, type BriefTakeoffCalibration } from "@/lib/takeoff/brief-takeoff-framing";
-import { BatchSheetScales } from "./BatchSheetScales";
-import { withConfirmedSheetScale, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
+import { BatchSheetScales, SheetScalesRecap } from "./BatchSheetScales";
+import { calibrationOrigin, withConfirmedSheetScale, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
 import { TakeoffBuildingLevels } from "./TakeoffBuildingLevels";
 import { plural } from "@/lib/text/plural";
 import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
@@ -393,7 +393,7 @@ export function TakeoffPreparationPage({
     ? { documentId: scaleTarget.documentId, page: scaleTarget.page, referenceLine: calibration.reference_line,
       referenceLength: calibration.reference_length, referenceUnit: calibration.reference_unit }
     : undefined;
-  const measuredScale = pointedScale ? checkBriefTakeoffScale(pointedScale) : null;
+  const measuredScale = pointedScale && scaleSource && calibrationOrigin(scaleSource, calibration) ? checkBriefTakeoffScale(pointedScale) : null;
   // The collapsed scope says everything the launch confirms, its exclusions included.
   const measureSummary = scope.instruction && draft.objective === "measure_all" ? "Toutes les mesures du périmètre" : describeMeasures(draft.objective);
   const scopeFilters = [[...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
@@ -407,19 +407,22 @@ export function TakeoffPreparationPage({
   const calibrated = draft.conventions.measurement_basis === "calibrated";
   /** Retains sheets' ratios, from « Échelles des feuilles » or from a cote pointed in the scale check. */
   const retainSheetScales = (values: Map<string, SheetScales>) => {
-    const prepared = mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
+    const retaining = [...values.values()].some((group) => group.pages.length > 0);
+    const prepared = retaining && mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
     onChange({ ...prepared,
-      sources: prepared.sources.map((source) => values.has(source.document_id)
-        ? { ...source, sheet_scales: values.get(source.document_id), confirmed: false } : source),
+      sources: prepared.sources.map((source) => {
+        const scales = values.get(source.document_id);
+        return scales ? { ...source, sheet_scales: scales.pages.length ? scales : undefined, confirmed: false } : source;
+      }),
       conventions: { ...prepared.conventions, confirmed: false,
-        measurement_basis: prepared.conventions.measurement_basis === "calibrated" ? "calibrated" : "dimensioned" } });
+        measurement_basis: retaining && !calibrated ? "dimensioned" : prepared.conventions.measurement_basis } });
   };
   // The cote serves a calibrated basis, and « Tout mesurer », whose calibration turns it into explicit measures.
   const calibrationShown = calibrated || mode === "measure_all";
   const calibrationBlock = <section aria-labelledby={`${id}-calibration`} className="takeoff-prep-scale-block">
     <div className="takeoff-prep-scale-head">
       <h4 id={`${id}-calibration`} className="text-sm font-semibold">Échelle par une cote</h4>
-      {scaleTarget ? <TakeoffScaleDialog key={`${scaleTarget.documentId}:${scaleTarget.page}:${scaleSource?.content_hash}`}
+      {scaleTarget ? <TakeoffScaleDialog key={`${scaleTarget.documentId}:${scaleTarget.page}:${scaleSource?.source_version}:${scaleSource?.content_hash}`}
         projectId={projectId} target={scaleTarget} calibration={pointedScale} onApply={(reference) => {
           // A scale holds only for explicit measures: « Tout mesurer » becomes counts, lengths and areas.
           const prepared = mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
@@ -574,6 +577,15 @@ export function TakeoffPreparationPage({
         </div>
       </fieldset>
 
+      {!hasGeometry && mode !== "measure_all" && retainedPlans.map((plan) => plan.sheet_scales?.pages.length ? (
+        <div key={plan.document_id} className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{plan.document_name} · Échelles enregistrées</span>
+          <Button type="button" variant="outline" disabled={locked} aria-label={`Retirer les échelles de ${plan.document_name}`}
+            onClick={() => retainSheetScales(new Map([[plan.document_id, { sha256: plan.sheet_scales!.sha256, pages: [] }]]))}>
+            Retirer les échelles
+          </Button>
+        </div>
+      ) : null)}
       {(hasGeometry || mode === "measure_all") && <fieldset id={ids.scale} tabIndex={-1} disabled={locked} className="takeoff-prep-scale">
         <legend>Échelle du plan</legend>
         {measuredScale && <p className="text-sm" role="status">Échelle calculée · 1:{formatDenominator(measuredScale.denominator)} · page {scaleTarget?.page}</p>}
@@ -663,11 +675,11 @@ export function TakeoffPreparationPage({
   }
 
   const destinationShown = !analysisOnly || draft.destination.kind === "estimate_review" || Boolean(destinationControls);
-  const sheetScales = retainedPlans.reduce((count, source) => count + (source.sheet_scales?.pages.length ?? 0), 0);
   const scaleLabel = {
     documentary_evidence: "Preuves du dossier",
-    dimensioned: sheetScales ? `Échelles des feuilles · ${plural(sheetScales, "feuille à l’échelle", "feuilles à l’échelle")}` : "Échelles des feuilles",
-    calibrated: measuredScale ? `Cote pointée 1:${formatDenominator(measuredScale.denominator)}, page ${scaleTarget?.page}` : "Cote à pointer",
+    dimensioned: <SheetScalesRecap plans={retainedPlans} />,
+    calibrated: measuredScale ? `Cote pointée 1:${formatDenominator(measuredScale.denominator)}, page ${scaleTarget?.page}`
+      : calibration ? <SheetScalesRecap plans={retainedPlans} calibration={calibration} /> : "Cote à pointer",
     documented: "Quantités du dossier",
     unknown: "À choisir",
   }[draft.conventions.measurement_basis];

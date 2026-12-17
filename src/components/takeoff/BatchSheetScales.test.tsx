@@ -290,6 +290,32 @@ describe("BatchSheetScales", () => {
     expect(within(row(3)).getByText("Retenue")).toBeVisible();
   });
 
+  it("requires a new reading after a file revision, even for the same document id", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const { rerender } = render(<BatchSheetScales projectId={PROJECT_ID} sources={[plan()]} onApply={onApply} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    await user.type(field(3), "200");
+    rerender(<BatchSheetScales projectId={PROJECT_ID} onApply={onApply}
+      sources={[plan({ source_version: "version-b", revision: "B" })]} />);
+    expect(screen.queryByRole("button", { name: "Retenir les échelles" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    expect(field(3)).toHaveValue("");
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it("offers an explicit way to discard stale scales when the replacement has none to read", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const sheetScales = { sha256: "a".repeat(64), pages: [{ page: 3, denominator: 75, basis: "confirmed" as const }] };
+    render(<BatchSheetScales projectId={PROJECT_ID} sources={[plan({ pages: [3], sheet_scales: sheetScales })]} onApply={onApply} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    expect(field(3)).toHaveValue("");
+    expect(onApply).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Retirer les échelles périmées" }));
+    expect(onApply).toHaveBeenCalledWith(new Map([["plan-1", { sha256: await sha256(BYTES), pages: [] }]]));
+  });
+
   it("keeps a ratio confirmed when the reading agrees with it", async () => {
     const user = userEvent.setup();
     const onApply = vi.fn();

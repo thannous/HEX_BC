@@ -5,7 +5,7 @@ import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 
 export type RecapRow = {
   term: string;
-  value: string;
+  value: React.ReactNode;
   /** Leads to where the value is set (the page's goTo); none when nothing on the page sets it. */
   onEdit?: () => void;
 };

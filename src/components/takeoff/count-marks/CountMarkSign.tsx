@@ -1,3 +1,8 @@
+"use client";
+
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+
+import { Chip } from "@/components/ui/chips";
 import type { CountMarkShownState } from "@/lib/takeoff/count-marks-view";
 import { cn } from "@/lib/utils";
 
@@ -11,21 +16,34 @@ const SIGNS: Record<CountMarkShownState, string> = {
   proposed: "?", to_attribute: "!", retained: "✓", pending: "N", removed: "", withdrawn: "",
 };
 
+// Only the legend and plan subscribe to this visual preference. A toggle leaves the draft and the list alone.
+const Display = createContext<{ compact: boolean; setCompact: (compact: boolean) => void } | null>(null);
+
+export function CountMarksDisplayProvider({ children }: { children: ReactNode }) {
+  const [compact, setCompact] = useState(false);
+  const display = useMemo(() => ({ compact, setCompact }), [compact]);
+  return <Display.Provider value={display}>{children}</Display.Provider>;
+}
+
+export const useCompactCountMarks = () => useContext(Display)?.compact ?? false;
+
 export const countMarkSignText = (state: CountMarkShownState) => SIGNS[state];
 
-/** The shape of a state: its outline, fill and ink. The size is the caller's (the plan's 16 px, the list's). */
+export const countMarkRadiusClass = (state: CountMarkShownState) => state === "to_attribute" ? "rounded-tag" : "rounded-full";
+
+/** The shape of a state: its outline, fill and ink. The size is the caller's. */
 export function countMarkShapeClass(state: CountMarkShownState) {
   return cn(
-    "flex items-center justify-center font-bold leading-none",
-    state === "retained" && "rounded-full border-2 border-success bg-success text-success-foreground",
-    state === "proposed" && "rounded-full border-2 border-dashed border-warning bg-paper/90 text-foreground",
-    state === "to_attribute" && "rounded-tag border-2 border-dashed border-danger bg-paper/90 text-danger",
-    state === "pending" && "rounded-full border-2 border-dotted border-primary bg-paper/90 text-primary",
-    (state === "removed" || state === "withdrawn") && "rounded-full border-2 border-border-strong bg-transparent",
+    "flex items-center justify-center border-2 font-bold leading-none", countMarkRadiusClass(state),
+    state === "retained" && "border-success bg-success text-success-foreground",
+    state === "proposed" && "border-dashed border-warning bg-paper/90 text-foreground",
+    state === "to_attribute" && "border-dashed border-danger bg-paper/90 text-danger",
+    state === "pending" && "border-dotted border-primary bg-paper/90 text-primary",
+    (state === "removed" || state === "withdrawn") && "border-border-strong bg-transparent",
   );
 }
 
-/** The sign of a state beside a row of the list: decorative, the row says the state in words. */
+/** A decorative sign: the list gives the state in words. */
 export function CountMarkSign({ state, className }: { state: CountMarkShownState; className?: string }) {
   return (
     <span aria-hidden="true" data-sign={state} className={cn("size-5 shrink-0 text-micro", countMarkShapeClass(state), className)}>
@@ -44,6 +62,7 @@ const LEGEND: Array<[CountMarkShownState, string]> = [
 
 /** The legend of the signs of the plan, always shown above the list: a sign beside its meaning, never the colour alone. */
 export function CountMarksLegend() {
+  const display = useContext(Display);
   return (
     <div data-testid="reperes-legende" className="px-4 pb-1 pt-1 text-xs text-muted-foreground">
       <ul aria-label="Légende des repères sur le plan" className="flex flex-wrap gap-x-4 gap-y-1">
@@ -54,6 +73,11 @@ export function CountMarksLegend() {
           </li>
         ))}
       </ul>
+      {display ? (
+        <Chip className="mt-1 min-h-7 px-2 text-xs" aria-pressed={display.compact} onClick={() => display.setCompact(!display.compact)}>
+          Petits repères sur le plan
+        </Chip>
+      ) : null}
       <p className="mt-1">Sélectionnez un repère sur le plan pour le relire, puis retenez-le ou retirez-le.</p>
     </div>
   );

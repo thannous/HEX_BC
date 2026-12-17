@@ -1302,6 +1302,52 @@ describe("a refused read", () => {
 });
 
 describe("the layer", () => {
+  it("shrinks the plan signs without changing the targets, selection, reads or draft", async () => {
+    const served = double(view([mark(1, { state: "retained" }), mark(2, { x: 0.25, y: 0.75 })]));
+    mount(served.reader);
+    const layer = await screen.findByTestId("reperes-calque");
+    const compact = within(panel()).getByRole("button", { name: "Petits repères sur le plan" });
+    const target = within(layer).getAllByTestId("repere").find((element) => element.dataset.mark === id(2))!;
+    expect(compact).toHaveAttribute("aria-pressed", "false");
+    expect(target.firstElementChild).toBeNull();
+    expect(target).toHaveClass("size-4");
+    expect(target).toHaveTextContent("?");
+
+    fireEvent.click(compact);
+    expect(compact).toHaveAttribute("aria-pressed", "true");
+    expect(target.firstElementChild).toHaveClass("pointer-events-none", "scale-75");
+    expect(target.firstElementChild).toHaveTextContent("?");
+    expect(layer).toHaveAttribute("data-drawn", "2");
+    expect(target).toHaveClass("size-4");
+    expect(target).toHaveStyle({ left: "25%", top: "75%" });
+    fireEvent.click(target);
+    expect(screen.getByRole("option", { selected: true })).toHaveAttribute("data-mark", id(2));
+    expect(target).toHaveClass("size-5");
+
+    fireEvent.click(compact);
+    expect(target.firstElementChild).toBeNull();
+    expect(target).toHaveClass("size-5");
+    expect(screen.queryByTestId("reperes-session")).toBeNull();
+    expect(served.reads).toHaveLength(1);
+    expect(served.edits).toHaveLength(0);
+  });
+
+  it("allows a reader to shrink the signs for this view only, including the square to attribute", async () => {
+    const served = double(view([mark(1, { state: "to_attribute" })], { edit: { allowed: false, reason: "forbidden" } }));
+    const first = mount(served.reader);
+    const toggle = () => screen.findByRole("button", { name: "Petits repères sur le plan" });
+    fireEvent.click(await toggle());
+    const target = screen.getByTestId("repere");
+    expect(target).toHaveClass("rounded-tag");
+    expect(target.firstElementChild).toHaveClass("rounded-tag", "scale-75");
+    expect(target).toHaveTextContent("!");
+    expect(screen.getByTestId("reperes-lecture-seule")).toBeInTheDocument();
+    expect(served.edits).toHaveLength(0);
+    first.unmount();
+    mount(served.reader);
+    expect(await toggle()).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("draws the marks of the part of the page shown and around it, and says the server's total apart from the number loaded", async () => {
     const marks = [mark(1, { x: 0.1, y: 0.1 }), mark(2, { x: 0.9, y: 0.9 }), mark(3, { x: 0.3, y: 0.2, state: "removed" }),
       mark(4, { x: 0.4, y: 0.35 })];

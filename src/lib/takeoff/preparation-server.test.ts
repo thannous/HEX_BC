@@ -12,7 +12,7 @@ import { applyTakeoffPreparationProposal, attachTakeoffPreparationAssistanceProv
 import { confirmedPreparationFixture, fictionalPlanPdf } from "@/lib/takeoff/preparation.test-utils";
 import { isTakeoffHandAnalysisEnabled } from "@/lib/takeoff/feature-flags";
 import { generateTakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance-server";
-import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, assistTakeoffPreparation, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, loadTakeoffExecutionPreview, loadTakeoffPreparation, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
+import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, assistTakeoffPreparation, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, loadTakeoffExecutionPreview, loadTakeoffPreparation, rankTakeoffSheets, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
 import type { PreparationRecordRow } from "@/lib/takeoff/preparation-repository";
 import { toPreparationPlanSource, toPreparationIntakeSource, type PreparationPlanFile, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
 import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
@@ -59,7 +59,12 @@ function fixture() {
         const ids = [...new Set(files.map(({ plan_set_id }) => plan_set_id))];
         return { data: ids.map((id) => ({ id })), error: null, count: ids.length };
       },
-      plan_files: () => ({ data: files, error: null, count: files.length }),
+      plan_files: (query) => {
+        if (!filterValue(query, "id")) return { data: files, error: null, count: files.length };
+        const scoped = filterValue(query, "tenant_id") === M3_TENANT_ID && filterValue(query, "plan_sets.tenant_id") === M3_TENANT_ID
+          && filterValue(query, "plan_sets.project_id") === M3_PROJECT_ID;
+        return { data: scoped ? files.find((plan) => plan.id === filterValue(query, "id")) ?? null : null, error: null };
+      },
       affaire_briefs: () => ({ data: { generation_metadata: metadata, updated_at: "2026-10-29T00:00:00Z" }, error: null }),
       affaire_intake_documents: () => ({ data: intake, error: null, count: intake.length }),
       takeoff_preparations: () => ({ data: record, error: missingMigration ? { code: "42P01", message: "missing table" } : null }),
@@ -147,6 +152,22 @@ beforeEach(() => {
 });
 
 describe("persisted preparation server boundary", () => {
+  it("refuses a stale or inaccessible plan before reading it and rechecks the revision on return", async () => {
+    const f = fixture();
+    const input = { projectId: M3_PROJECT_ID, documentId: f.file.id, sourceVersion: f.ready.sources[0].source_version };
+    const download = vi.fn();
+    f.onDownload(download);
+    await expect(rankTakeoffSheets({ ...input, sourceVersion: "0".repeat(64) })).rejects.toThrow(/changé/);
+    await expect(rankTakeoffSheets({ ...input, projectId: OTHER_PLAN_SET_ID })).rejects.toThrow();
+    await expect(rankTakeoffSheets({ ...input, documentId: OTHER_PLAN_SET_ID })).rejects.toThrow(/changé/);
+    expect(download).not.toHaveBeenCalled();
+    f.onDownload(() => { f.file.updated_at = "2026-10-29T01:00:00Z"; });
+    await expect(rankTakeoffSheets(input)).rejects.toThrow(/changé/);
+    expect(renderPdfPages).toHaveBeenCalledOnce();
+    expect(vi.mocked(renderPdfPages).mock.calls[0][1].image).toBeUndefined();
+    expect(f.getRecord()).toBeNull();
+  });
+
   it("binds a role request to the displayed brief and sources even when the draft revision did not change", async () => {
     const f = fixture();
     const instruction = { mode: "areas" as const, text: "Atelier uniquement" };
@@ -722,6 +743,34 @@ describe("persisted preparation server boundary", () => {
     await expect(assertConfirmedTakeoffPreparation(input)).resolves.toMatchObject({ preparation_revision: 2 });
     expect(hasTakeoffPreparationCopyReceipt).toHaveBeenCalledWith({ context: f.context, projectId: M3_PROJECT_ID,
       sourceVersionId: input.sourceVersionId, targetVersionId: M3_VERSION_ID, preparationRevision: 2 });
+  });
+
+  it("refuses a second tab's scale change on the first tab's saved revision", async () => {
+    const f = fixture();
+    const projectId = M3_PROJECT_ID;
+    await saveTakeoffPreparation({ projectId, draft: f.ready, expectedRevision: null });
+    const first = await loadTakeoffPreparation(projectId);
+    const other = await loadTakeoffPreparation(projectId);
+    const sha256 = createHash("sha256").update(f.content).digest("hex");
+    const save = (tab: typeof first, denominator: number) => {
+      tab.draft.sources[0].sheet_scales = { sha256, pages: [{ page: 1, denominator, basis: "confirmed" }] };
+      return saveTakeoffPreparation({ projectId, draft: tab.draft, expectedRevision: tab.revision });
+    };
+    await save(first, 50);
+    await expect(save(other, 100)).rejects.toMatchObject({ status: 409 });
+    expect((await loadTakeoffPreparation(projectId)).draft.sources[0].sheet_scales?.pages[0].denominator).toBe(50);
+  });
+
+  it("refuses to confirm a retained ratio from other PDF bytes under the same file identity", async () => {
+    const f = fixture();
+    const projectId = M3_PROJECT_ID;
+    f.ready.sources[0].sheet_scales = { sha256: "b".repeat(64), pages: [{ page: 1, denominator: 50, basis: "confirmed" }] };
+    await saveTakeoffPreparation({ projectId, draft: f.ready, expectedRevision: null });
+    await expect(confirmTakeoffPreparation({ projectId, expectedRevision: 1 })).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining("échelles"),
+    });
+    expect(f.getRecord()?.confirmed_snapshot).toBeNull();
+    expect(f.getRecord()?.revision).toBe(1);
   });
 
   it("rejects a forged upload hash or a read-only actor before persistence", async () => {

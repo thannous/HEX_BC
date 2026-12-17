@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 
 import { proposeTakeoffPageTriageAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
+import { LocalSheetRanking } from "@/components/takeoff/LocalSheetRanking";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -29,7 +30,7 @@ const STATUS_LABELS: Record<TakeoffPageTriagePage["status"], string> = { propose
 const STATUS_SIGNS: Record<TakeoffPageTriagePage["status"], StateSignKind> = { proposed: "proposed", to_review: "proposed", corrected: "manual" };
 
 function isTriageable(source: TakeoffPreparationSource) {
-  return source.active && source.kind === "plan" && Boolean(source.plan_set_id && source.file_path) && !source.document_id.startsWith("upload:");
+  return source.kind === "plan" && Boolean(source.plan_set_id && source.file_path) && !source.document_id.startsWith("upload:");
 }
 
 /**
@@ -58,7 +59,8 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
 
   // A finished plan can have new level or zone candidates after a scope edit.
   // Only the server can prove which page requests still match the saved answers.
-  const active = draft.sources.filter(isTriageable);
+  const plans = draft.sources.filter(isTriageable);
+  const active = plans.filter((source) => source.active);
   const resume = active.some((source) => source.page_triage?.pages.some(canResumeTriagePage));
   const quota = active.some((source) => source.page_triage?.pages.some((page) => page.reason === "quota"));
   const blocked = !availability ? "La disponibilité du tri des pages n’a pas pu être vérifiée. La sélection manuelle reste disponible."
@@ -107,15 +109,15 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
     }
   }
 
-  if (compact && blocked && triaged.length === 0 && !error && messages.length === 0) {
-    return <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">Tri des pages</span> · {blocked}</p>;
-  }
+  const compactReason = compact && blocked && !triaged.length && !error && !messages.length ? blocked : null;
 
   const update = (documentId: string, change: (source: TakeoffPreparationSource) => TakeoffPreparationSource) =>
     onChange({ ...draft, sources: draft.sources.map((source) => source.document_id === documentId ? change(source) : source) });
 
   return <section aria-label="Tri des pages" className="takeoff-triage min-w-0 grid-cols-1">
-    <div className="takeoff-triage-head min-w-0">
+    {compactReason ? (
+      <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">Tri des pages</span> · {compactReason}</p>
+    ) : <div className="takeoff-triage-head min-w-0">
       <div className="min-w-0 space-y-1">
         <p className="text-sm font-medium">Tri des pages</p>
         <div aria-live="polite" aria-atomic="true" className="space-y-1 text-sm [overflow-wrap:anywhere]">
@@ -134,15 +136,22 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
         disabled={disabled || busy || blocked !== null} onClick={() => void propose()}>
         {busy ? "Tri des pages en cours…" : resume ? "Reprendre le tri" : "Proposer le tri des pages"}
       </button>
-    </div>
-    <Disclosure label="Détails du tri" contentClassName="space-y-2 text-sm [overflow-wrap:anywhere]">
+    </div>}
+    {plans.length > 0 && <LocalSheetRanking
+      key={JSON.stringify([projectId, plans.map((s) => [s.document_id, s.source_version])])}
+      projectId={projectId} sources={plans} disabled={disabled || busy}
+      retain={(id, page, checked, count) => update(id, (source) => ({
+        ...setTakeoffSourcePageRetained({ ...source, page_count: count }, page, checked),
+        page_count: source.page_count, pages_before_deduplication: undefined,
+      }))} />}
+    {!compactReason && <Disclosure label="Détails du tri" contentClassName="space-y-2 text-sm [overflow-wrap:anywhere]">
       {messages.map(({ id, text }) => <p key={id}>{text}</p>)}
       {!messages.length && quota && <p>Vérifiez le plafond du compte ou du modèle avant de reprendre.</p>}
       <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page des plans actifs.
         La reprise envoie les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
       <p className="takeoff-prep-note">Accepter le tri met à jour la sélection et demande de confirmer à nouveau le document.
         Toute page modifiée ensuite porte la mention « Corrigée ».</p>
-    </Disclosure>
+    </Disclosure>}
     {triaged.map((source) => {
       const triage = source.page_triage!;
       const retained = takeoffSourceRetainedPages(source);

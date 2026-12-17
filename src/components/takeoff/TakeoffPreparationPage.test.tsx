@@ -468,6 +468,23 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
   });
 
+  it("can clear outdated ratios after switching to counts without changing the measurement basis", async () => {
+    const plan = { ...SOURCE, sheet_scales: { sha256: POINTED.sha256, pages: [{ page: 1, denominator: 50, basis: "confirmed" as const }] } };
+    stored = validatedDraft(buildDeducedTakeoffPreparation({ sources: [plan], planSetId: PLAN_SET_ID }));
+    stored.objective = "count";
+    stored.conventions = { unit: "u", measurement_basis: "documented", calibration: null, purchase: null, confirmed: false };
+    availableSources = stored.sources;
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    await user.click(step("Postes et mesures"));
+    await user.click(screen.getByRole("button", { name: `Retirer les échelles de ${plan.document_name}` }));
+    await waitFor(() => expect(actions.save).toHaveBeenCalled());
+    const changed = actions.save.mock.lastCall?.[0].draft as TakeoffPreparation;
+    expect(changed.sources[0].sheet_scales).toBeUndefined();
+    expect(changed.conventions.measurement_basis).toBe("documented");
+  });
+
   it("retains for a sheet the ratio checked by a pointed cote, without typing it again in the sheets' list", async () => {
     // Two retained pages: no single page to calibrate, the check is the only pointing offered.
     const plan = { ...SOURCE, document_id: "44444444-4444-4444-8444-444444444444", pages: [1, 2], page_count: 2, content_hash: POINTED.sha256,
@@ -495,6 +512,9 @@ describe("TakeoffPreparationPanel as a page", () => {
       pages: [{ page: 1, denominator: 50, basis: "cartouche_format" }, { page: 2, denominator: 100, basis: "confirmed" }],
     }));
     const saved = actions.save.mock.lastCall![0].draft as TakeoffPreparation;
+    await user.click(screen.getByRole("button", { name: "Échelles des feuilles" }));
+    expect(screen.getByText("p. 1 · 1/50 · Cartouche et format")).toBeVisible();
+    expect(screen.getByText("p. 2 · 1/100 · Confirmation manuelle")).toBeVisible();
     // The server reads a sheet's retained ratio on these bases only.
     expect(saved.conventions.measurement_basis).toBe("dimensioned");
     // A ratio changes what the launch reads: the recap is confirmed again.

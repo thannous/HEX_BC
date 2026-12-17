@@ -4,7 +4,7 @@ import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 
 import {
   loadTakeoffPreparation, saveTakeoffPreparation, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, assistTakeoffPreparation, getTakeoffPreparationSourcePreview,
-  getTakeoffPageTriageAvailability, loadTakeoffComparisonAreas, loadTakeoffExecutionPreview, proposeTakeoffPageTriage, proposeTakeoffPlanArea,
+  rankTakeoffSheets, getTakeoffPageTriageAvailability, loadTakeoffComparisonAreas, loadTakeoffExecutionPreview, proposeTakeoffPageTriage, proposeTakeoffPlanArea,
 } from "@/lib/takeoff/preparation-server";
 import type { TakeoffPreparation, TakeoffPreparationProfile } from "@/lib/takeoff/preparation";
 import { loadTakeoffPreparationProfiles, saveTakeoffPreparationProfile } from "@/lib/takeoff/preparation-profiles-server";
@@ -69,6 +69,10 @@ export async function proposeTakeoffPlanAreaAction(input: Parameters<typeof prop
 
 export async function loadTakeoffComparisonAreasAction(projectId: string) {
   return runSafeTakeoffAction(() => loadTakeoffComparisonAreas(projectId));
+}
+
+export async function rankTakeoffSheetsAction(input: { projectId: string; documentId: string; sourceVersion: string }) {
+  return runSafeTakeoffAction(() => rankTakeoffSheets(input));
 }
 
 export async function proposeTakeoffPageTriageAction(input: { projectId: string; expectedRevision: number; documentId: string }) {

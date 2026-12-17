@@ -39,6 +39,22 @@ describe("preparation source identities", () => {
     expect(added.draft.sources[1]).toMatchObject({ active: false, confirmed: false });
   });
 
+  it("keeps the previous sheet review in its own revision only", () => {
+    const prep = confirmedPreparationFixture().preparation;
+    const source = toPreparationPlanSource(file);
+    const sheet_scales = { sha256: "a".repeat(64), pages: [{ page: 2, denominator: 50, basis: "confirmed" as const }] };
+    prep.sources = [{ ...source, pages: [2], active: true, confirmed: true, sheet_scales }];
+    expect(reconcilePreparationSources(prep, [source]).draft.sources[0].sheet_scales).toEqual(sheet_scales);
+    const next = toPreparationPlanSource({ ...file, file_hash: "b".repeat(64), metadata: { revision: "B" } });
+    for (const available of [[], [next]]) {
+      const { draft } = reconcilePreparationSources(prep, available);
+      expect(draft.sources[0]).toMatchObject({ pages: [2], confirmed: false });
+      expect(draft.sources[0].sheet_scales).toBeUndefined();
+      expect(draft.conventions.confirmed).toBe(false);
+    }
+    expect(prep.sources[0].sheet_scales).toEqual(sheet_scales);
+  });
+
   it("requires a new page calibration when its source changes", () => {
     const prep = confirmedPreparationFixture().preparation;
     prep.sources = [{ ...toPreparationPlanSource(file), active: true, confirmed: true }];

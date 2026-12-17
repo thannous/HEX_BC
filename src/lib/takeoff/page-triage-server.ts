@@ -2,6 +2,10 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
+import {
+  classifySheetReading, sheetCache, sheetDocumentKey, takeoffPageTriageRenderLimits,
+  TAKEOFF_PAGE_TRIAGE_MAX_PAGES, TAKEOFF_PAGE_TRIAGE_TEXT, TAKEOFF_PAGE_TRIAGE_THUMBNAIL,
+} from "@/lib/takeoff/sheet-reading-server";
 import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import { callOpenAiDecisions, OPENAI_DECISIONS_MODEL, type OpenAiDecisionAnswer, type OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import type { DecisionsTokenBudget } from "@/lib/ai/decisions-budget";
@@ -30,35 +34,7 @@ export const TAKEOFF_PAGE_TRIAGE_MAX_TOKENS = 200_000;
 export const TAKEOFF_PAGE_TRIAGE_CALL_ESTIMATE_TOKENS = 8_000;
 /** No new call starts after this delay from the start of a triage (server action limit 300 s). */
 export const TAKEOFF_PAGE_TRIAGE_DEADLINE_MS = 200_000;
-/** Above this page count the triage is refused; the manual selection stays available. */
-export const TAKEOFF_PAGE_TRIAGE_MAX_PAGES = 60;
-
-/**
- * Page reader bounds for plans, calibrated on the heaviest dataset files
- * (25 MB A0, 81 716 paths on one page): 5-6 s and 1.4 GB RSS per page with a
- * 384 MB heap, which fails at the historical 192 MB. Kept at 2× heap, ~3× time.
- * Embedded rasters above 8 MP stay skipped (a 12-20 MP scan needs 2.7 GB): the
- * thumbnail keeps what the page draws around them and reports them
- * (`droppedImages`, TI-715). Such a thumbnail, like a blank one, is no picture
- * of the page to exclude it on: it is still sent, and the page stays « À vérifier ».
- */
-export function takeoffPageTriageRenderLimits(pageCount: number): PdfRenderLimits {
-  return {
-    maxInputBytes: 50 * 1024 * 1024,
-    maxPages: TAKEOFF_PAGE_TRIAGE_MAX_PAGES,
-    timeoutMs: Math.min(120_000, 20_000 + 10_000 * Math.max(1, pageCount)),
-    maxHeapMb: 768,
-    maxEmbeddedImagePixels: 8_000_000,
-  };
-}
-
-export const TAKEOFF_PAGE_TRIAGE_THUMBNAIL = { maxEdgePx: 1200, jpegQualities: [75, 60, 45], maxBytes: 1_500_000 } as const;
-export const TAKEOFF_PAGE_TRIAGE_TEXT = {
-  maxTextCharsPerPage: 12_000,
-  maxTextItemsPerPage: 200_000,
-  // The lower-right corner of the displayed page, after CropBox and rotation, includes conventional title blocks.
-  textRegion: { x0: 0.8, y0: 0.8, x1: 1, y1: 1, maxChars: 2_000 },
-} as const;
+export { TAKEOFF_PAGE_TRIAGE_MAX_PAGES, TAKEOFF_PAGE_TRIAGE_TEXT, TAKEOFF_PAGE_TRIAGE_THUMBNAIL, takeoffPageTriageRenderLimits };
 
 export type TakeoffPageTriageDecide = (input: Parameters<typeof callOpenAiDecisions>[0]) => Promise<OpenAiDecisionsResult>;
 
@@ -88,6 +64,7 @@ export type TakeoffPageTriageStop = {
 };
 
 export type TakeoffPageTriageRun = {
+  reusedDocument?: true;
   /** `usage` accumulates the tokens of the previous triage it continues; `run_usage` is this run's. */
   triage: TakeoffPageTriage | null;
   run_usage: { input_tokens: number; output_tokens: number; total_tokens: number };
@@ -98,12 +75,46 @@ export type TakeoffPageTriageRun = {
 
 const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 
+// Only a complete render can attest to all the per-page answers at once.
+// Status and acceptance are the estimator's edits and come from the current draft.
+const receipts = sheetCache<number[]>();
+function receiptKey(document: string, triage: TakeoffPageTriage) {
+  return sha256(JSON.stringify([
+    document, triage.source_version, triage.questions_fingerprint, triage.model, triage.prompt_version, triage.page_count,
+    triage.pages.map((p) => [p.page, p.request_fingerprint, p.type, p.level, p.zone, p.confidence, p.proposal, p.reason]),
+  ]));
+}
+
 function record(answer: OpenAiDecisionAnswer | undefined): AnswerRecord {
   return answer ? { status: answer.status, value: answer.value, confidence: answer.confidence } : null;
 }
 
 function token(answer: OpenAiDecisionAnswer | undefined) {
   return answer?.status === "answered" && typeof answer.value === "string" && answer.value !== TAKEOFF_PAGE_TRIAGE_UNKNOWN ? answer.value : null;
+}
+
+// A pathological sheet can kill the isolated reader before it reports a page.
+// Skip that sheet once and salvage the suffix within the original time and memory limits.
+// The missing page stays "render_failed", and this document is never a cache hit.
+async function renderTriageSheets(bytes: Uint8Array, limits: PdfRenderLimits, expected?: number | null) {
+  const started = performance.now();
+  const read = (pages: number[], timeoutMs: number) => renderPdfPages(bytes, {
+    pages, ...TAKEOFF_PAGE_TRIAGE_TEXT, textItemOverflow: "truncate",
+    image: { mode: "each", ...TAKEOFF_PAGE_TRIAGE_THUMBNAIL, jpegQualities: [...TAKEOFF_PAGE_TRIAGE_THUMBNAIL.jpegQualities] },
+    limits: { ...limits, timeoutMs }, maxDocumentPages: limits.maxPages,
+  });
+  const result = await read(Array.from({ length: limits.maxPages }, (_, index) => index + 1), limits.timeoutMs);
+  const count = result.pageCount;
+  const skip = result.pages.length + 1;
+  const remaining = Math.floor(limits.timeoutMs - (performance.now() - started));
+  if (result.status === "complete" || result.timedOut || !count || count > limits.maxPages || skip >= count
+    || (expected != null && count !== expected) || remaining < 1) return result;
+  const tail = await read(Array.from({ length: count - skip }, (_, index) => skip + index + 1), remaining);
+  if (tail.pageCount === count) result.pages.push(...tail.pages);
+  result.durationMs += tail.durationMs;
+  result.timedOut = tail.timedOut;
+  if (result.pages.length) result.status = "partial";
+  return result;
 }
 
 /**
@@ -137,15 +148,32 @@ export async function runTakeoffPageTriage(input: {
   const startedAt = performance.now();
   const deadlineMs = input.deadlineMs ?? TAKEOFF_PAGE_TRIAGE_DEADLINE_MS;
   const maxPages = Math.min(input.maxPages ?? TAKEOFF_PAGE_TRIAGE_MAX_PAGES, TAKEOFF_PAGE_TRIAGE_MAX_PAGES);
-  const requested = Array.from({ length: maxPages }, (_, index) => index + 1);
-  const rendered = await renderPdfPages(input.bytes, {
-    pages: requested,
-    ...TAKEOFF_PAGE_TRIAGE_TEXT,
-    textItemOverflow: "truncate",
-    image: { mode: "each", ...TAKEOFF_PAGE_TRIAGE_THUMBNAIL, jpegQualities: [...TAKEOFF_PAGE_TRIAGE_THUMBNAIL.jpegQualities] },
-    limits: { ...takeoffPageTriageRenderLimits(input.pageCountHint ?? maxPages), maxPages },
-    maxDocumentPages: maxPages,
-  });
+  const scope = { levels: input.scope.levels.slice(0, 200), zones: input.scope.zones.slice(0, 200) };
+  const limits = { ...takeoffPageTriageRenderLimits(input.pageCountHint ?? maxPages), maxPages };
+  const key = input.bytes.length <= limits.maxInputBytes ? sheetDocumentKey(input) : null;
+  const document = sha256(JSON.stringify([
+    key, limits, scope, TAKEOFF_PAGE_TRIAGE_PROMPT_VERSION, OPENAI_DECISIONS_MODEL, TAKEOFF_PAGE_TRIAGE_THUMBNAIL,
+  ]));
+  const saved = input.previous;
+  if (key && saved && (input.expectedPageCount == null || input.expectedPageCount === saved.page_count)) {
+    const lengths = receipts.get(receiptKey(document, saved));
+    if (lengths) {
+      const calls = saved.pages.map((p, index): TakeoffPageTriageCall => {
+        input.onProgress?.({ done: index + 1, total: saved.page_count, page: p.page, status: "cached" });
+        return {
+          page: p.page, status: "cached", duration_ms: null, render_ms: null, usage: null,
+          request_fingerprint: p.request_fingerprint, answers: { type: null, level: null, zone: null },
+          proposal: p.proposal, reason: p.reason, thumbnail: null, text_chars: lengths[index], message: null,
+        };
+      });
+      return {
+        reusedDocument: true, triage: saved, calls, stop: null,
+        run_usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
+        render: { status: "complete", page_count: saved.page_count, duration_ms: 0, timed_out: false, canvas_available: true },
+      };
+    }
+  }
+  const rendered = await renderTriageSheets(input.bytes, limits, input.expectedPageCount);
   const render: TakeoffPageTriageRun["render"] = {
     status: rendered.status, page_count: rendered.pageCount, duration_ms: rendered.durationMs,
     timed_out: rendered.timedOut, canvas_available: rendered.canvasAvailable,
@@ -162,7 +190,7 @@ export async function runTakeoffPageTriage(input: {
       message: `Le PDF lu compte ${rendered.pageCount} pages, le dossier en indique ${input.expectedPageCount} : vérifiez le fichier. La sélection manuelle des pages reste disponible.` } };
   }
   const pageCount = rendered.pageCount;
-  const scope = { levels: input.scope.levels.slice(0, 200), zones: input.scope.zones.slice(0, 200) };
+  if (key) classifySheetReading(key, input.fileName, rendered, pageCount);
   const scopeCandidates = extractTakeoffLevelZoneCandidates("", scope);
   // The free levels (TI-687) are no candidate of an empty text: they enter the identity by name, and a scope of
   // known levels keeps the fingerprint it had.
@@ -325,12 +353,21 @@ export async function runTakeoffPageTriage(input: {
     output_tokens: previous.usage.output_tokens + usage.output_tokens,
     total_tokens: previous.usage.total_tokens + usage.total_tokens,
   } : usage;
+  const triage: TakeoffPageTriage = {
+    source_version: input.sourceVersion, page_count: pageCount, questions_fingerprint: questionsFingerprint,
+    model: OPENAI_DECISIONS_MODEL, prompt_version: TAKEOFF_PAGE_TRIAGE_PROMPT_VERSION, usage: cumulative,
+    generated_at: new Date().toISOString(), accepted: Boolean(previous?.accepted && allCached), pages,
+  };
+  if (key && !stop && rendered.status === "complete" && !rendered.timedOut && rendered.canvasAvailable
+    && pages.every((p) => {
+      const page = byPage.get(p.page);
+      return page?.image && !page.failed && !page.droppedImages && p.request_fingerprint
+        && (!p.reason || p.reason === "low_confidence" || (p.reason === "thumbnail_missing" && page.image.blank));
+    })) {
+    receipts.set(receiptKey(document, triage), pages.map((p) => calls.get(p.page)!.text_chars));
+  }
   return {
-    triage: {
-      source_version: input.sourceVersion, page_count: pageCount, questions_fingerprint: questionsFingerprint,
-      model: OPENAI_DECISIONS_MODEL, prompt_version: TAKEOFF_PAGE_TRIAGE_PROMPT_VERSION, usage: cumulative,
-      generated_at: new Date().toISOString(), accepted: Boolean(previous?.accepted && allCached), pages,
-    },
+    triage,
     run_usage: usage,
     calls: Array.from({ length: pageCount }, (_, index) => calls.get(index + 1)!),
     render,

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type K
 import { countMarkOriginLabel } from "@/lib/takeoff/count-marks-view";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
-import { countMarkShapeClass, countMarkSignText } from "@/components/takeoff/count-marks/CountMarkSign";
+import { countMarkRadiusClass, countMarkShapeClass, countMarkSignText, useCompactCountMarks } from "@/components/takeoff/count-marks/CountMarkSign";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { planDrawnArea, planNearest } from "@/components/takeoff/item-detail/usePlanLiveView";
 import {
@@ -36,35 +36,40 @@ const DRAWN_AT_MOST = 2_000;
 /** A press that moved more than this, in pixels, was a pan, not a click. */
 const CLICK_SLOP = 4;
 
-function markClass(mark: CountMarkShown, active: boolean, claimed: boolean) {
+function signClass(mark: CountMarkShown, active: boolean, claimed: boolean) {
   return cn(
-    "pointer-events-auto absolute size-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer text-micro shadow-sm",
+    "text-micro shadow-sm",
     countMarkShapeClass(mark.state),
     claimed && "outline outline-2 outline-offset-1 outline-foreground-secondary",
     mark.unsaved && "ring-2 ring-primary ring-offset-1",
-    active && "z-10 size-5 ring-2 ring-foreground ring-offset-2",
+    active && "ring-2 ring-foreground ring-offset-2",
   );
 }
 
-function markSign(mark: CountMarkShown, { labels, loaded, active, choose }: { labels: Record<string, string>;
-  loaded: CountMarksContextValue["loaded"]; active: boolean; choose: (markId: string) => boolean }) {
+function markSign(mark: CountMarkShown, { labels, loaded, active, choose, compact }: { labels: Record<string, string>;
+  loaded: CountMarksContextValue["loaded"]; active: boolean; compact: boolean; choose: (markId: string) => boolean }) {
   const claimed = (mark.mark?.others ?? []).filter((other) => other.state === "retained");
   const claim = claimed.length ? ` · retenu aussi pour ${claimed.map((other) => `« ${labels[other.itemId] ?? "un autre poste"} »`).join(", ")}` : "";
   const origin = mark.mark && loaded ? countMarkOriginLabel(mark.mark, loaded.view.names, loaded.view.viewerId) : null;
+  const sign = signClass(mark, active, claimed.length > 0);
+  const text = countMarkSignText(mark.state);
+  // Preserve the single element per mark by default. In compact mode only the sign shrinks, never its hit area.
   return (
     <span key={mark.markId} data-testid="repere" data-mark={mark.markId} data-state={mark.state} data-unsaved={String(mark.unsaved)}
       data-claimed={String(claimed.length > 0)} aria-hidden="true"
       title={`${COUNT_MARK_SHOWN_STATE_LABELS[mark.state]}${mark.unsaved ? " (non enregistré)" : ""}${claim}${origin ? " · " + origin : ""}`}
-      className={markClass(mark, active, claimed.length > 0)}
+      className={cn("pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer",
+        active ? "z-10 size-5" : "size-4", compact ? countMarkRadiusClass(mark.state) : sign)}
       style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }}
       onClick={(event) => { if (choose(mark.markId)) event.stopPropagation(); }}>
-      {countMarkSignText(mark.state)}
+      {compact ? <span className={cn("pointer-events-none size-full scale-75", sign)}>{text}</span> : text}
     </span>
   );
 }
 
 export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const marks = useCountMarks();
+  const compact = useCompactCountMarks();
   const helpId = useId();
   const layer = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
@@ -115,11 +120,13 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
       return true;
     };
     return (mark: CountMarkShown) => {
-      const made = signs.get(mark) ?? markSign(mark, { labels: labels ?? {}, loaded: markLoaded ?? null, active: mark.markId === activeMark, choose });
+      const made = signs.get(mark) ?? markSign(mark, {
+        labels: labels ?? {}, loaded: markLoaded ?? null, active: mark.markId === activeMark, choose, compact,
+      });
       signs.set(mark, made);
       return made;
     };
-  }, [activeMark, labels, markLoaded, pointing, select]);
+  }, [activeMark, compact, labels, markLoaded, pointing, select]);
 
   if (!marks || marks.status !== "ready") return null;
   const { shown, mode, activeId, loaded } = marks;

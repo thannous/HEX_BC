@@ -513,11 +513,13 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   expect(after.draft.scope.exclusions).toEqual([...before.draft.scope.exclusions, "Locaux techniques"]);
   expect(after.confirmed_snapshot).toBeNull();
   expect(await jobs.list()).toEqual([]);
-  // Page triage without MERGEONE_TAKEOFF_DECISIONS: one line with its reason under the plans; manual pages, among the
-  // plans' advanced settings, still work.
+  // Local classification and manual selection remain available when paid triage is disabled.
   await openAdvancedSettings(dialog, "Mes documents");
   await expect(dialog.getByRole("button", "Proposer le tri des pages", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText(/Tri des pages · Decisions n.est pas activé pour le métré\. La sélection manuelle des pages reste disponible\./)).toBeVisible();
+  await dialog.getByRole("button", "Classer sans IA", { exact: true }).click();
+  await expect(dialog.getByRole("list", "Classement local des feuilles", { exact: true })).toBeVisible();
+  expect((await read()).draft).toEqual(after.draft);
   const pages = dialog.getByLabel(`Pages de ${file.file_name}`, { exact: true });
   // A refused page list names its reason to screen readers (aria-describedby), only while refused; the format hint stays.
   const pagesReason = () => ui.browser.evaluate((name) => {

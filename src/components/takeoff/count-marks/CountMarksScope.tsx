@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { CountMarksDisplayProvider } from "@/components/takeoff/count-marks/CountMarkSign";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { useWorkspacePanelState } from "@/components/workspace";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
@@ -964,5 +965,9 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     dismissNotice: () => setNotice(""),
     start, screen, readAgain,
   };
-  return <CountMarksContext.Provider value={value}>{children}</CountMarksContext.Provider>;
+  return (
+    <CountMarksContext.Provider value={value}>
+      <CountMarksDisplayProvider>{children}</CountMarksDisplayProvider>
+    </CountMarksContext.Provider>
+  );
 }

@@ -17,10 +17,12 @@
 // TI-715, before its fix: a page drawn over an embedded raster above the bound
 // the reader decodes is excluded on a thumbnail that lacks that raster.
 import { concatTransformationMatrix, drawObject, PDFDocument, PDFName, popGraphicsState, pushGraphicsState, StandardFonts, rgb } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import { createDecisionsTokenBudget } from "@/lib/ai/decisions-budget";
+import * as pdfReader from "@/lib/pdf/page-render-server";
+import { readLocalSheets } from "@/lib/takeoff/sheet-reading-server";
 import { runTakeoffPageTriage, type TakeoffPageTriageDecide } from "@/lib/takeoff/page-triage-server";
 
 const owner = { tenantId: "tenant-a", userId: "user-a" };
@@ -116,6 +118,8 @@ describe("page triage run", () => {
     calls = 0;
     const cached = await base(bytes, decide, { previous: corrected });
     expect(calls).toBe(0);
+    expect(cached.reusedDocument).toBe(true);
+    expect(cached.render.duration_ms).toBe(0);
     expect(cached.calls.map((call) => call.status)).toEqual(["cached", "cached"]);
     // Cumulative usage of the triage: the tokens that produced it, none added by the cache.
     expect(cached.triage).toMatchObject({ accepted: true, usage: { total_tokens: 10 } });
@@ -126,6 +130,58 @@ describe("page triage run", () => {
     expect(calls).toBe(1);
     expect(retried.triage?.pages[1]).toMatchObject({ proposal: "keep", reason: null });
     expect(retried.triage?.accepted).toBe(false);
+  });
+
+  it("isolates complete receipts by content, rights, questions and evidence", { timeout: 30_000 }, async () => {
+    const bytes = await fictionalPdf(["PLAN PLOMBERIE"]);
+    const decide: TakeoffPageTriageDecide = async (input) => answer(input);
+    const previous = (await base(bytes, decide)).triage!;
+    const changed = await fictionalPdf(["PLAN CVC"]);
+    for (const extra of [
+      { bytes: changed }, { projectId: "other" }, { owner: { ...owner, tenantId: "other" } },
+      { owner: { ...owner, userId: "other" } }, { sourceVersion: "v2" }, { fileName: "B.pdf" },
+      { scope: { levels: ["R+3"], zones: [] } }, { expectedPageCount: 2 },
+      { previous: { ...previous, pages: previous.pages.map((p) => ({ ...p, request_fingerprint: null })) } },
+    ]) {
+      const result = await base(bytes, decide, { previous, ...extra });
+      expect(result.reusedDocument).toBeUndefined();
+      expect(result.render.duration_ms).toBeGreaterThan(0);
+    }
+  });
+
+  it("reads a local preview once and seeds it from an existing detailed reading", async () => {
+    const bytes = await fictionalPdf(["PLAN PLOMBERIE", ""]);
+    const input = { owner, projectId: "preview", sourceVersion: "v1", fileName: "Feuilles.pdf", bytes };
+    const cold = await readLocalSheets(input);
+    expect(cold.cached).toBe(false);
+    expect(cold.sheets).toMatchObject([{ page: 1, trades: ["Plomberie"] }, { page: 2, uncertain: true }]);
+    cold.sheets[0].trades.length = 0;
+    expect(await readLocalSheets(input)).toMatchObject({ cached: true, sheets: [{ trades: ["Plomberie"] }, { page: 2 }] });
+    expect((await readLocalSheets({ ...input, expectedPageCount: 3 })).sheets).toEqual([]);
+    const other = { ...input, projectId: "second" };
+    await base(bytes, async (request) => answer(request), other);
+    expect((await readLocalSheets(other)).cached).toBe(true);
+    expect((await readLocalSheets({ ...input, owner: { ...owner, userId: "other" } })).cached).toBe(false);
+  });
+
+  it("salvages the suffix after an interrupted reader without calling Decisions for the lost sheet", async () => {
+    const bytes = await fictionalPdf(["A", "B", "C"]);
+    const real = await pdfReader.renderPdfPages(bytes, { pages: [1], image: { mode: "each" } });
+    const read = vi.spyOn(pdfReader, "renderPdfPages").mockResolvedValueOnce({ ...real, status: "partial" });
+    try {
+      const result = await base(bytes, async (input) => answer(input));
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(read.mock.calls[1][1].pages).toEqual([3]);
+      expect(result.render.status).toBe("partial");
+      expect(result.calls.map((c) => c.status)).toEqual(["available", "skipped", "available"]);
+      expect(result.triage!.pages[1]).toMatchObject({ proposal: "review", reason: "render_failed" });
+      read.mockClear().mockResolvedValueOnce({ ...real, status: "partial", timedOut: true });
+      const timed = await base(bytes, async (input) => answer(input));
+      expect(read).toHaveBeenCalledOnce();
+      expect(timed.render.timed_out).toBe(true);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("offers a free level of the scope on the page that prints it and stores the answer as written (TI-687)", async () => {
