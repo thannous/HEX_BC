@@ -402,6 +402,20 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(pages[2]).not.toContain("Précisions et limites de prestation");
   }, 20_000);
 
+  it("preserves the blank and zero quantity cells in an engine 1 draft PDF", async () => {
+    const contract = captured();
+    const line = contract.rows[0]!;
+    if (line.kind !== "line") throw new Error("Expected the fixture line");
+    const blank = { ...line, position: 1, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Blank", quantity: 0, saleHtCents: 0 };
+    contract.rows.push(blank, { ...blank, position: 2, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", title: "Zero" });
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf({
+      templateA: true, contract, layout: { ...layout(), includeTerms: false }, terms: null, draftMissingQuantities: new Set([blank.id]),
+    }));
+    expect(pages[1]).toContain("Blank - u");
+    expect(pages[1]).toContain("Zero 0 u");
+    expect(pages[1]).toContain("CAPTURED LINE A 2 u");
+  }, 20_000);
+
   // Review of 2283fff9f, finding 1 (V3M02): a contract 2 whose only line is included has an empty VAT summary; the
   // cover still prints the version's rate under the validity, as the critical journey reads it.
   it("prints the version's VAT rate on the cover of a contract 2 without a priced line", async () => {

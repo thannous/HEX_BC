@@ -516,6 +516,23 @@ describe("estimate pdf generator", () => {
     expect(authenticatedSupabase.__mocks.documentState.value).toBeNull();
   });
 
+  it.each([null, 0])("preserves a V1 draft quantity of %s without weakening publication", async quantity => {
+    const options = { tenantSlug: "hydro-express", calcEngineVersion: 1, itemOverrides: { quantity } };
+    const { authenticatedSupabase } = usePdfClients(options);
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("%PDF-1.7") as never);
+    await readNativeEstimatePdf(VERSION_ID, 1, DEFAULT_ESTIMATE_PDF_LAYOUT);
+    const markup = renderToStaticMarkup(vi.mocked(renderToBuffer).mock.calls.at(-1)![0]);
+    const text = markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain(quantity === null ? "Ligne - u" : "Ligne 0 u");
+    expect(authenticatedSupabase.__mocks.upload).not.toHaveBeenCalled();
+    if (quantity === null) {
+      usePdfClients(options);
+      await expect(generateEstimatePdfNow(VERSION_ID, { force: true, triggeredBy: "manual" }))
+        .rejects.toMatchObject({ code: "OFFER_CAPTURE_SOURCE_INVALID" });
+      expect(renderToBuffer).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("prints an unpriced blank quantity as a dash and preserves an explicit zero in a V3 draft", async () => {
     usePdfClients({ tenantSlug: "hydro-express", calcEngineVersion: 3, contentRevision: 5 });
     const lines = [1, 2].map(n => v3Line(n, { pricing_status: "included", unit_code: "u" }));

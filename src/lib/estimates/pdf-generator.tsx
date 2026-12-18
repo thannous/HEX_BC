@@ -808,8 +808,18 @@ async function prepareOfferPdf(input: {
   const termsSnapshot = effectiveLayout.includeTerms
     ? termsForNewPdf(stored, termsTemplate)
     : usesEstimateTemplateA(access.version.quote_tenant) && preliminaryOffer(access.version.exclusions).preliminary ? null : stored;
+  // Only the renderer of a draft can distinguish blanks from actual zeros.
+  // Adapt a disposable copy after calculation. Publication always receives
+  // the original quantities and the strict contract checks them unchanged.
+  const draftMissingQuantities = publication ? undefined : new Set<string>();
+  const rowsForContract = (mayBeBlank: (id: string) => boolean) => !draftMissingQuantities ? items : items.map(item => {
+    if (item.item_type !== "line" || item.quantity !== null || !mayBeBlank(item.id)) return item;
+    draftMissingQuantities.add(item.id);
+    return { ...item, quantity: 0 };
+  });
   const offer = (clientContract: ClientContract1 | ClientContract2) =>
-    ({ clientContract, layout: effectiveLayout, termsSnapshot, allowDevelopmentTerms });
+    ({ clientContract, layout: effectiveLayout, termsSnapshot, allowDevelopmentTerms,
+      ...(draftMissingQuantities ? { draftMissingQuantities } : {}) });
   const identity = () => resolveOfferIdentity({ context, access, versionId, publication });
   const contentRevision = publication?.claim.contentRevision ?? access.version.content_revision;
   const amountsSource = resolveEstimateAmountsSource(engine, access.version);
@@ -827,21 +837,11 @@ async function prepareOfferPdf(input: {
     effectiveLayout = prepared.layout;
     const captured = await identity();
     await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
-    // Only an unpriced draft row may have an empty quantity. The strict
-    // numeric contract is built after calculation, on a disposable copy.
-    // Keep the missing cells distinct from actual zeros for PDF display.
-    const draftMissingQuantities = new Set<string>();
-    const sourceRows = preview ? items.map(item => {
-      if (item.item_type !== "line" || item.quantity !== null ||
-        prepared.v3.linesById[item.id].pricingStatus === "priced") return item;
-      draftMissingQuantities.add(item.id);
-      return { ...item, quantity: 0 };
-    }) : items;
-    const document = offer(buildClientContract2({
+    return offer(buildClientContract2({
       version: { ...offerContractVersion({ access, versionId, contentRevision, tenantId: context.tenantId }), calcEngineVersion: 3 },
-      ...captured, sourceRows, prepared, exclusions: access.version.exclusions,
+      ...captured, sourceRows: rowsForContract(id => prepared.v3.linesById[id].pricingStatus !== "priced"),
+      prepared, exclusions: access.version.exclusions,
     }));
-    return preview ? { ...document, draftMissingQuantities } : document;
   } else {
     const calcEngineVersion = requireHistoricalEngine(engine);
     const lineItems = items.filter((item) => item.item_type === "line");
@@ -1011,7 +1011,7 @@ async function prepareOfferPdf(input: {
     const clientContract = captureOfferClientContract({
       version: { ...offerContractVersion({ access, versionId, contentRevision, tenantId: context.tenantId }), calcEngineVersion },
       project: capturedProject, issuer: capturedIssuer, company: capturedCompany,
-      sourceRows: items, prepared, sourceLineIds: new Set(documentBreakdown.lineById.keys()),
+      sourceRows: rowsForContract(() => true), prepared, sourceLineIds: new Set(documentBreakdown.lineById.keys()),
       footer: { totalHtCents, actualVatCents: totalTaxCents, amountDueCents: totalTtcCents, roundingAdjustmentCents },
       exclusions: access.version.exclusions,
     });
@@ -1122,7 +1122,7 @@ async function renderOfferPdf(input: Awaited<ReturnType<typeof prepareOfferPdf>>
   const pdfInput = {
     templateA: usesEstimateTemplateA(access.version.quote_tenant),
     ...presentation,
-    draftMissingQuantities: "draftMissingQuantities" in input ? input.draftMissingQuantities : undefined,
+    draftMissingQuantities: input.draftMissingQuantities,
     allowDevelopmentTerms,
   };
 

@@ -104,13 +104,14 @@ function rowValuesV3(row: CommercialRow2, model: OfferPresentation & DraftPdfCel
     priced ? money(row.saleHtCents) : status];
 }
 
-function rowValues(row: CommercialRow, model: OfferPresentation): string[] {
+function rowValues(row: CommercialRow, model: OfferPresentation & DraftPdfCells): string[] {
   if (model.contract.schemaVersion === 2) return rowValuesV3(row as CommercialRow2, model);
   const { layout, contract } = model;
   const historical = row as CommercialRow1;
   const amounts = historical.kind === "line" || layout.showSectionSubtotals || (historical.kind === "section" && historical.kitMetier === true);
   const title = historical.kind === "section" && layout.showNumbering ? `${historical.number}  ${historical.title}` : historical.title;
-  const values = [title, historical.kind === "line" ? quantityFormatter.format(historical.quantity) : "", historical.kind === "line" ? historical.unit : ""];
+  const quantity = historical.kind === "line" ? quantityFormatter.format(historical.quantity) : "";
+  const values = [title, model.draftMissingQuantities?.has(row.id) ? "-" : quantity, historical.kind === "line" ? historical.unit : ""];
   if (layout.priceMode === "unit_and_total") values.push(historical.kind === "line" ? formatCurrency(historical.unitSaleHtCents, contract.version.currency) : "");
   if (layout.priceMode === "fo_mo_and_total") {
     // Presentation validation requires the pair on every row in this mode.
