@@ -577,6 +577,19 @@ async function getDocumentRow(input: {
   return (data ?? null) as EstimateDocumentRow | null;
 }
 
+function capturedTerms(existing: EstimateDocumentRow | null, allowDevelopment: boolean) {
+  const stored = parseEstimateTermsSnapshot(existing?.terms_snapshot);
+  return stored && canUseEstimateTermsSnapshot(stored, allowDevelopment ? "development" : "production")
+    ? stored : null;
+}
+
+// Keep a captured company version. An older development example can never
+// take precedence over a newly activated company template on a new PDF.
+function termsForNewPdf(stored: EstimateTermsSnapshot | null, template: EstimateTermsTemplate | null) {
+  if (stored && (!stored.isDraft || template?.isDraft)) return stored;
+  return template ? createEstimateTermsSnapshot(template) : null;
+}
+
 function resolveGenerationPurpose(
   options: PdfGenerateOptions,
 ): EstimatePdfGenerationPurpose {
@@ -751,18 +764,10 @@ export async function generateEstimatePdfNow(
       requestedLayout,
       termsConfiguration,
     );
-    const parsedStoredTermsSnapshot = parseEstimateTermsSnapshot(
-      existing?.terms_snapshot,
-    );
-    const storedTermsSnapshot =
-      parsedStoredTermsSnapshot &&
-      canUseEstimateTermsSnapshot(parsedStoredTermsSnapshot, allowDevelopmentTerms ? "development" : "production")
-        ? parsedStoredTermsSnapshot
-        : null;
+    const stored = capturedTerms(existing, allowDevelopmentTerms);
     const termsSnapshot = effectiveLayout.includeTerms
-      ? (storedTermsSnapshot ??
-        (termsTemplate ? createEstimateTermsSnapshot(termsTemplate) : null))
-      : usesEstimateTemplateA(access.version.quote_tenant) && preliminaryOffer(access.version.exclusions).preliminary ? null : storedTermsSnapshot;
+      ? termsForNewPdf(stored, termsTemplate)
+      : usesEstimateTemplateA(access.version.quote_tenant) && preliminaryOffer(access.version.exclusions).preliminary ? null : stored;
     const publish = (clientContract: ClientContract1 | ClientContract2) => renderAndPublishOfferPdf({
       context, access, versionId, claim, publicationClient, allowDevelopmentTerms,
       clientContract, layout: effectiveLayout, termsSnapshot });
@@ -1157,7 +1162,7 @@ export async function getEstimatePdfLayoutConfiguration(
   const access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
     context.supabase, versionId, context, PDF_VERSION_ACCESS
   );
-  const [items, termsTemplate] = await Promise.all([
+  const [items, termsTemplate, existing] = await Promise.all([
     loadItems({
       supabase: context.supabase,
       tenantId: context.tenantId,
@@ -1169,7 +1174,14 @@ export async function getEstimatePdfLayoutConfiguration(
       supabase: context.supabase,
       tenantId: context.tenantId,
     }),
+    getDocumentRow({ supabase: context.supabase, tenantId: context.tenantId, versionId }),
   ]);
+  const terms = toEstimatePdfTermsConfiguration(termsTemplate);
+  const stored = capturedTerms(existing, canUseDevelopmentEstimateTerms());
+  if (termsTemplate && stored && (!stored.isDraft || termsTemplate.isDraft)) {
+    terms.title = stored.title;
+    terms.version = stored.version;
+  }
   const structure = summarizeEstimateDocumentStructure(items);
   const templateA = usesEstimateTemplateA(access.version.quote_tenant);
   const { preliminary, limits } = preliminaryOffer(access.version.exclusions);
@@ -1179,7 +1191,7 @@ export async function getEstimatePdfLayoutConfiguration(
     ...structure,
     ...(templateA && preliminary && { preliminary }),
     hasConditions: Boolean(templateA ? limits.trim() : access.version.exclusions?.trim()),
-    terms: toEstimatePdfTermsConfiguration(termsTemplate),
+    terms,
   };
 }
 
@@ -1191,42 +1203,26 @@ export async function resolveEstimatePdfPreviewLayout(
   const access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
     context.supabase, versionId, context, PDF_VERSION_ACCESS
   );
-  const [termsTemplate, existing] = await Promise.all([
-    loadEstimateTermsTemplate({
-      version: access.version,
-      supabase: context.supabase,
-      tenantId: context.tenantId,
-    }),
-    getDocumentRow({
-      supabase: context.supabase,
-      tenantId: context.tenantId,
-      versionId,
-    }),
-  ]);
-  const layout = applyEstimateTermsPolicy(
-    normalizeEstimatePdfLayoutOptions(requestedLayout),
-    toEstimatePdfTermsConfiguration(termsTemplate),
-  );
-  const parsedStoredTermsSnapshot = parseEstimateTermsSnapshot(
-    existing?.terms_snapshot,
-  );
-  const storedTermsSnapshot =
-    parsedStoredTermsSnapshot &&
-    canUseEstimateTermsSnapshot(parsedStoredTermsSnapshot, canUseDevelopmentEstimateTerms() ? "development" : "production")
-      ? parsedStoredTermsSnapshot
-      : null;
-  const terms = layout.includeTerms
-    ? (storedTermsSnapshot ??
-      (termsTemplate ? createEstimateTermsSnapshot(termsTemplate) : null))
-    : null;
-
-  // A pre-existing issued PDF may contain an annex that new preliminary
-  // estimates no longer allow. Direct reprints to the original in that case.
+  const issued = access.version.status !== "draft";
   const templateA = usesEstimateTemplateA(access.version.quote_tenant);
-  if (templateA && access.version.status !== "draft" && preliminaryOffer(access.version.exclusions).preliminary &&
-      normalizeEstimatePdfLayoutOptions(existing?.layout_options).includeTerms) {
-    return { layout, terms: null, originalOnly: true, templateA };
+  const [termsTemplate, existing] = await Promise.all([
+    issued ? null : loadEstimateTermsTemplate({
+      version: access.version, supabase: context.supabase, tenantId: context.tenantId,
+    }),
+    getDocumentRow({ supabase: context.supabase, tenantId: context.tenantId, versionId }),
+  ]);
+  const stored = capturedTerms(existing, canUseDevelopmentEstimateTerms());
+  // Never add today's terms to an issued copy, even when a newer policy requires them.
+  if (issued) {
+    const layout = normalizeEstimatePdfLayoutOptions(existing?.layout_options);
+    const historicalPreliminary = templateA && preliminaryOffer(access.version.exclusions).preliminary;
+    if (layout.includeTerms && (historicalPreliminary || !stored)) {
+      return { layout, terms: null, originalOnly: true, templateA };
+    }
+    return { layout, terms: layout.includeTerms ? stored : null, templateA };
   }
+  const layout = applyEstimateTermsPolicy(requestedLayout, toEstimatePdfTermsConfiguration(termsTemplate));
+  const terms = layout.includeTerms ? termsForNewPdf(stored, termsTemplate) : null;
   return { layout, terms, templateA };
 }
 
