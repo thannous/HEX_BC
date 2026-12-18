@@ -99655,6 +99655,37 @@
                                     "type": "string",
                                     "maxLength": 4000
                                   },
+                                  "quoteFiles": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 255
+                                        },
+                                        "hash": {
+                                          "type": "string",
+                                          "pattern": "^[a-f0-9]{64}$"
+                                        },
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "pdf",
+                                            "xlsx"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "hash",
+                                        "format"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
                                   "articles": {
                                     "type": "array",
                                     "items": {
@@ -100061,6 +100092,36 @@
                           "internalNote": {
                             "type": "string",
                             "maxLength": 4000
+                          },
+                          "quoteFiles": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                },
+                                "hash": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{64}$"
+                                },
+                                "format": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pdf",
+                                    "xlsx"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "hash",
+                                "format"
+                              ]
+                            }
                           },
                           "articles": {
                             "type": "array",

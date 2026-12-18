@@ -19,6 +19,12 @@ export const requestTypes = {
   service: "Merci de détailler les prix HT de la fourniture et de la prestation, avec vos délais.",
 };
 export const INTERNAL_NOTE_LIMIT = 4000;
+const quoteFileSchema = z.object({
+  name: z.string().min(1).max(255),
+  hash: z.string().regex(/^[a-f0-9]{64}$/),
+  format: z.enum(["pdf", "xlsx"]),
+});
+export type QuoteFile = z.infer<typeof quoteFileSchema>;
 const recipientSchema = z.object({
   address: z.string().max(254).optional(), subject: z.string().max(240).optional(),
   greeting: z.string().max(160).optional(), closing: z.string().max(2000).optional(),
@@ -28,6 +34,7 @@ const recipientSchema = z.object({
   logo: z.string().max(140000).regex(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/).optional(),
   signature: z.string().optional(), project: z.string().optional(), conditions: z.string().optional(),
   internalNote: z.string().max(INTERNAL_NOTE_LIMIT).optional(),
+  quoteFiles: z.array(quoteFileSchema).max(20).optional(),
   articles: z.array(z.object({ family: z.string().optional(), ref: z.string().optional(), excluded: z.boolean().optional(),
     proof: z.string().max(200).optional(), articleName: z.string().max(240).optional(),
     quoteRef: z.string().max(120).optional(), sourceId: z.string().max(120).optional(),

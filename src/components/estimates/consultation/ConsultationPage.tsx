@@ -12,6 +12,7 @@ import { formatCurrency } from "@/lib/money";
 import { frenchDateOnly } from "@/lib/date-only";
 import { BatchList, batchTitle } from "./BatchList";
 
+const QuoteLinks = dynamic(() => import("./QuoteFiles").then(m => m.QuoteLinks));
 const Workshop = dynamic(() => import("./SupplyConsultationDialog"), {
   loading: () => <p role="status">Ouverture des consultations…</p>,
 });
@@ -82,6 +83,7 @@ function AcceptedHistory({ id, scope }: { id: string; scope: string }) {
         const doc = sellerDocument(batch, r);
         return <Disclosure key={r.supplier} className="rounded-control border border-border p-4"
           label={r.supplier + " · " + (r.reference || frenchDateOnly(r.date) || "Demande de prix")}>
+          {!!r.quoteFiles?.length && <QuoteLinks scope={scope + "/" + id} recipient={r} />}
           {doc && <div className="my-4 whitespace-pre-wrap break-words"><b>{doc.subject}</b><br/>{doc.address}<br/>{doc.parts.join("\n")}</div>}
           {r.internalNote && <div className="mb-2 rounded-control bg-surface-subtle p-2">
             <strong>Note interne</strong>

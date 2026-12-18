@@ -5,11 +5,15 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 
-export function ReplyImport({ batch, recipient, accept }: {
+import { SaveQuote, type AttachQuote } from "./QuoteFiles";
+
+export function ReplyImport({ batch, recipient, accept, attach }: {
+  attach: AttachQuote;
   batch: Batch; recipient: Recipient; accept: (rows: Recipient["articles"]) => void;
 }) {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [original, setOriginal] = useState<File>();
   const [candidate, setCandidate] = useState<{ basis: Recipient; rows: Recipient["articles"] }>();
   const doc = sellerDocument(batch, recipient);
   if (!doc?.token) return null;
@@ -18,11 +22,13 @@ export function ReplyImport({ batch, recipient, accept }: {
   async function load(file: File) {
     if (!doc) return;
     setLoading(true);
+    setOriginal(undefined);
     setCandidate(undefined);
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error("Le classeur dépasse 5 Mo.");
       const { readReply } = await import("./workbook");
       const prices = await readReply(doc, await file.arrayBuffer());
+      setOriginal(file);
       let added = 0;
       const rows = recipient.articles.map((a, i) => {
         const match = prices.get(batch.lines[i].marker ?? "A" + (i + 1));
@@ -43,6 +49,7 @@ export function ReplyImport({ batch, recipient, accept }: {
         if (file) void load(file);
       }} />
     </label>
+    {original && <SaveQuote supplier={recipient.supplier} attach={attach} file={original} />}
     <p role="status">{candidate && !current ? "Saisie modifiée, relisez le fichier." : notice}</p>
     {current && <Button type="button" variant="outline" onClick={() => {
       accept(candidate.rows); setCandidate(undefined); setNotice("Prix ajoutés au comparatif uniquement.");

@@ -30,6 +30,12 @@ export function bundleComponentFixture(input: { entry: Entry }) {
       // esbuild does not turn Next Server Actions into browser-side references.
       // Keep these transport boundaries local; UI01-UI04 never load a supply consultation or AI settings.
       plugins: [{ name: "local-server-actions", setup(builder: import("esbuild").PluginBuild) {
+        // The real viewer (worker, styles and plan Server Actions) runs in TI834B inside Next.
+        builder.onResolve({ filter: /^@\/components\/affaires\/IntakePdfPreview$/ }, () => ({ path: "quote-viewer", namespace: "fixture" }));
+        builder.onLoad({ filter: /^quote-viewer$/, namespace: "fixture" }, () => ({
+          contents: 'export function IntakePdfPreview() { throw new Error("Unexpected PDF viewer in ui-polish fixture"); }',
+          loader: "js",
+        }));
         builder.onResolve({ filter: /^@\/lib\/estimates\/consultation\/read$/ }, () => ({ path: "supply-consultation", namespace: "fixture" }));
         builder.onLoad({ filter: /^supply-consultation$/, namespace: "fixture" }, () => ({
           contents: 'export function readSupplyConsultation() { throw new Error("Unexpected supply consultation request in ui-polish fixture"); }',

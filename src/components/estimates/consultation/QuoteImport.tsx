@@ -7,15 +7,18 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { offerCents, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { quoteLines, suggestQuoteLine, type QuoteLine } from "@/lib/estimates/consultation/quote";
+import { SaveQuote, type AttachQuote } from "./QuoteFiles";
 
 type Source = { label: string; hash: string; limited: boolean; lines: QuoteLine[] };
 
-export function QuoteImport({ batch, recipient, accept, source }: {
+export function QuoteImport({ batch, recipient, accept, source, attach }: {
+  attach?: AttachQuote;
   source: "pdf" | "text";
   batch: Batch; recipient: Recipient; accept: (rows: Recipient["articles"]) => void;
 }) {
   const [text, setText] = useState("");
   const [file, setFile] = useState<Source>();
+  const [original, setOriginal] = useState<File>();
   const [filter, setFilter] = useState("");
   const [row, setRow] = useState<QuoteLine>();
   const [target, setTarget] = useState(-1);
@@ -29,6 +32,8 @@ export function QuoteImport({ batch, recipient, accept, source }: {
   useEffect(() => () => { controller.current?.abort(); }, []);
 
   async function read(pdf?: File) {
+    setFile(undefined);
+    setOriginal(undefined);
     if (pdf && (!/\.pdf$/i.test(pdf.name) || !pdf.size || pdf.size > 10 * 1024 * 1024)) {
       setStatus("Choisissez un PDF de 10 Mio maximum."); return;
     }
@@ -36,7 +41,7 @@ export function QuoteImport({ batch, recipient, accept, source }: {
     const abort = new AbortController();
     controller.current = abort;
     setReading(true);
-    setFile(undefined); setRow(undefined); setFilter(""); setStatus("");
+    setOriginal(pdf); setRow(undefined); setFilter(""); setStatus("");
     const timer = setTimeout(() => abort.abort(), 30000);
     try {
       const input = pdf ? await pdf.arrayBuffer() : new TextEncoder().encode(text);
@@ -74,11 +79,12 @@ export function QuoteImport({ batch, recipient, accept, source }: {
   }
   return <fieldset className="min-w-0 space-y-2 text-sm" disabled={reading}>
       {source === "pdf" ? <>
-      <p className="text-xs">Le PDF reste sur cet appareil. Seuls les articles confirmés et leur provenance sont enregistrés dans la consultation.</p>
+      <p className="text-xs">Lecture locale. Enregistrez le PDF pour le retrouver dans cette consultation. Seuls les prix confirmés rejoignent le comparatif.</p>
       <label className="block">Devis PDF avec texte (10 Mio maximum)
         <Input type="file" accept=".pdf,application/pdf" onChange={e => {
           const input = e.target.files?.[0]; e.target.value = ""; if (input) void read(input);
         }} /></label>
+      {original && attach && !reading && <SaveQuote supplier={recipient.supplier} attach={attach} file={original} />}
       </> : <>
       <label className="block">Texte du devis ou du mail
         <Textarea value={text} maxLength={100000} onChange={e => setText(e.target.value)} /></label>

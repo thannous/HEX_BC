@@ -183,9 +183,11 @@ it("distingue tube extérieur, calibre et compatibilité, avec un repère commun
   Object.assign(a.articles[0], { details: "DN40 compatible eau osmosée", family: "Comptage", ref: "REF45", price: "99,50" });
   a.articles[1].unitOnly = true;
   const beforeNote = sellerDocument(batch, a);
+  a.quoteFiles = [{ hash: "a".repeat(64), format: "pdf", name: "Prix-interne.pdf" }];
   a.internalNote = "Relance privée\nAutre propose 50 €";
   const saved = workspaceSchema.parse({ whole: [], choices: {}, manual: [], batches: [batch] });
   expect(saved.batches[0].recipients[0].internalNote).toBe(a.internalNote);
+  expect(saved.batches[0].recipients[0].quoteFiles).toEqual(a.quoteFiles);
   const doc = sellerDocument(batch, a)!;
   expect(doc).toEqual(beforeNote);
   const message = doc.parts.join("\n");
@@ -219,6 +221,7 @@ it("distingue tube extérieur, calibre et compatibilité, avec un repère commun
   await expect(readReply(doc, returned())).rejects.toThrow("modifié");
   const next = createBatch([...batch.lines].reverse(), ["Fictif"], a.deadline, "EUR", fixture, batch);
   expect(next.recipients[0].internalNote).toBe(a.internalNote);
+  expect(next.recipients[0].quoteFiles).toBeUndefined();
   expect(createBatch(batch.lines, ["Fictif"], a.deadline, "EUR", fixture, undefined, [batch]).recipients[0].internalNote).toBeUndefined();
   expect(next.lines[1].marker).toBe("A001");
   expect(next.recipients[0].articles[1]).toMatchObject({ price: "", ref: "REF45" });

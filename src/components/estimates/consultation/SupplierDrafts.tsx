@@ -10,6 +10,7 @@ import Image from "next/image";
 import { draftFile, messageHtml } from "./mail";
 import { ReplyImport } from "./ReplyImport";
 import { QuoteImport } from "./QuoteImport";
+import { QuoteLinks, SaveQuote, type AttachQuote } from "./QuoteFiles";
 import { offerSummary } from "@/lib/estimates/consultation/quote";
 import { ArticleComparison } from "./ArticleComparison";
 import { Textarea } from "@/components/ui/textarea";
@@ -72,7 +73,8 @@ function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient 
   </section>;
 }
 
-function SupplierResponse({ batch, recipient: r, editable, today, patch }: {
+function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, attach }: {
+  scope: string; attach: AttachQuote;
   batch: Batch; recipient: Recipient; editable: boolean; today: string; patch: (value: Partial<Recipient>) => void;
 }) {
   const note = useRef<HTMLTextAreaElement>(null);
@@ -100,16 +102,21 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch }: {
     focusAfterDate.current = true;
     patch({ internalNote: value });
   }
-  return <fieldset aria-label={r.supplier} disabled={!editable}
+  return <fieldset aria-label={r.supplier}
     className="@container/supplier min-w-0 space-y-2 rounded-card border border-brand-blue/35 bg-surface px-4 pb-2 shadow-sm focus-within:border-brand-blue focus-within:ring-1 focus-within:ring-brand-blue">
     <div className="-mx-4 flex flex-wrap items-center gap-2 rounded-t-[inherit] border-b border-brand-blue/15 bg-brand-blue/5 px-4 py-2">
         <h4 className="mr-auto min-w-0 break-words font-semibold text-brand-blue">{r.supplier}</h4>
         {summary.total !== null && <strong className="text-sm tabular-nums">{formatCurrency(summary.total, batch.currency)} HT hors frais</strong>}
         <span className="text-xs tabular-nums text-muted-foreground">{summary.answered}/{summary.requested} prix</span>
         <Badge variant={expired ? "danger" : complete ? "success" : summary.answered ? "info" : "neutral"}>
-          {expired ? "Offre expirée" : complete ? "Offre reçue" : summary.answered ? "Offre partielle" : r.requested ? "En attente" : "Brouillon"}
+          {expired ? "Offre expirée" : complete ? "Offre reçue" : summary.answered ? "Offre partielle" : r.quoteFiles?.length ? "Devis joint" : r.requested ? "En attente" : "Brouillon"}
         </Badge>
     </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <QuoteLinks scope={scope} recipient={r} />
+      {editable && <SaveQuote supplier={r.supplier} attach={attach} />}
+    </div>
+    <fieldset className="min-w-0 space-y-2" disabled={!editable}>
     <div>
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <span className="text-xs font-medium">Note interne</span>
@@ -162,14 +169,16 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch }: {
         aria-label={"Fermer l’import de " + r.supplier} onClick={() => { setSource(null); importTrigger.current?.focus(); }}>
         <X aria-hidden="true" />
       </Button>
-      <div hidden={source !== "pdf"} className="pr-8"><QuoteImport source="pdf" batch={batch} recipient={r} accept={accept} /></div>
-      <div hidden={source !== "excel"} className="pr-8"><ReplyImport batch={batch} recipient={r} accept={accept} /></div>
+      <div hidden={source !== "pdf"} className="pr-8"><QuoteImport source="pdf" attach={attach} batch={batch} recipient={r} accept={accept} /></div>
+      <div hidden={source !== "excel"} className="pr-8"><ReplyImport attach={attach} batch={batch} recipient={r} accept={accept} /></div>
       <div hidden={source !== "text"} className="pr-8"><QuoteImport source="text" batch={batch} recipient={r} accept={accept} /></div>
     </div>}
+    </fieldset>
   </fieldset>;
 }
 
-export function SupplierDrafts({ scope, offers, batch, currency, editable, update, ready, onOffer, canApply, today }: {
+export function SupplierDrafts({ scope, offers, batch, currency, editable, update, ready, onOffer, canApply, today, attach }: {
+  attach: (index: number, file: File) => Promise<string>;
   scope: string; offers: boolean; batch: Batch; currency: SupportedEstimateCurrency; editable: boolean; today: string;
   update: (next: Batch) => void; ready: () => Promise<boolean>; onOffer: (offer: ProposedCost) => void;
   canApply: (id: string) => boolean;
@@ -181,7 +190,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
   const revision = useRef(0);
   useLayoutEffect(() => () => { revision.current++; }, [update, index, offers, editable]);
 
-  const answered = recipient.articles.some(a => a.price.trim() || a.delay?.trim()) || !!(recipient.date || recipient.reference || recipient.conditions || recipient.validUntil);
+  const answered = !!recipient.quoteFiles?.length || recipient.articles.some(a => a.price.trim() || a.delay?.trim()) || !!(recipient.date || recipient.reference || recipient.conditions || recipient.validUntil);
   const frozen = answered || recipient.requested;
   const doc = sellerDocument(batch, recipient);
   const message = doc?.parts.join("\n");
@@ -343,9 +352,10 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-start gap-4">
         {batch.recipients.map((r, i) => <SupplierResponse key={r.supplier} batch={batch} recipient={r}
+          scope={scope} attach={file => attach(i, file)}
           today={today} editable={editable} patch={fields => patch(i, fields)} />)}
       </div>
-      <ArticleComparison batch={batch} currency={currency} editable={editable} today={today}
+      <ArticleComparison scope={scope} batch={batch} currency={currency} editable={editable} today={today}
         article={article} canApply={canApply} ready={ready} onOffer={onOffer} />
     </section>}
   </fieldset>;

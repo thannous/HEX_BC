@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(11);
+select plan(19);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('b7650000-0000-4000-8000-000000000001', 'ecart-a@example.test', '{}'),
@@ -21,6 +21,15 @@ select lives_ok($$insert into public.supplier_consultation_workspaces (tenant_id
   select tenant_id,project_id,id,auth.uid(),'{}' from public.estimate_versions where id='b7650000-0000-4000-8000-000000000101'$$,'création personnelle');
 select is((select count(*) from public.supplier_consultation_workspaces),1::bigint,'lecture depuis le compte');
 select set_config('test.old',(select revision::text from public.supplier_consultation_workspaces),true);
+select set_config('test.quote', current_setting('test.tenant_id') || '/' || auth.uid()::text ||
+  '/b7650000-0000-4000-8000-000000000101/' || repeat('a',64) || '.pdf',true);
+select lives_ok($$insert into storage.objects(bucket_id,name) values
+  ('supplier-consultation-quotes',current_setting('test.quote'))$$,'original privé du brouillon');
+select throws_ok($$insert into storage.objects(bucket_id,name) values
+  ('supplier-consultation-quotes',replace(current_setting('test.quote'),'.pdf','.html'))$$,'42501',null,'extension refusée');
+select throws_ok($$insert into storage.objects(bucket_id,name) values
+  ('supplier-consultation-quotes',replace(current_setting('test.quote'),'000000000101','000000000102'))$$,'42501',null,'autre version refusée');
+select is((select count(*) from storage.objects where name=current_setting('test.quote')),1::bigint,'original du brouillon lisible');
 update public.supplier_consultation_workspaces set workspace='{"names":"A"}'
   where revision=current_setting('test.old')::uuid;
 update public.supplier_consultation_workspaces set workspace='{"names":"B"}' where revision=current_setting('test.old')::uuid;
@@ -43,8 +52,12 @@ set local role authenticated;
 select is((select count(*) from public.estimate_versions where id='b7650000-0000-4000-8000-000000000101'),
   1::bigint,'le second administrateur peut lire la version acceptée');
 select is_empty($$select * from public.supplier_consultation_workspaces$$,'historique privé après acceptation');
+select is_empty($$select name from storage.objects where name=current_setting('test.quote')$$,'original invisible à un autre administrateur');
 select set_config('request.jwt.claim.sub','b7650000-0000-4000-8000-000000000001',true);
 select is((select workspace->>'names' from public.supplier_consultation_workspaces),'A','historique accessible à son auteur');
+select is((select count(*) from storage.objects where name=current_setting('test.quote')),1::bigint,'original accessible après acceptation');
+select throws_ok($$insert into storage.objects(bucket_id,name) values
+  ('supplier-consultation-quotes',replace(current_setting('test.quote'),'.pdf','.xlsx'))$$,'42501',null,'aucun ajout après acceptation');
 update public.supplier_consultation_workspaces set workspace='{"names":"C"}';
 select is((select workspace->>'names' from public.supplier_consultation_workspaces),'A','aucune écriture après acceptation');
 reset role;
@@ -52,5 +65,6 @@ update public.tenant_memberships set role='viewer' where user_id='b7650000-0000-
 set local role authenticated;
 select set_config('request.jwt.claim.sub','b7650000-0000-4000-8000-000000000001',true);
 select is_empty($$select * from public.supplier_consultation_workspaces$$,'droits retirés');
+select is_empty($$select name from storage.objects where name=current_setting('test.quote')$$,'original inaccessible après retrait des droits');
 select * from finish();
 rollback;

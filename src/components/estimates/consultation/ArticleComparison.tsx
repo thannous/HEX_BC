@@ -10,8 +10,10 @@ import { offerCents, type Batch, type Recipient } from "@/lib/estimates/consulta
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { ProposedCost } from "./SupplierDrafts";
+import { QuoteLinks } from "./QuoteFiles";
 
 type ComparisonProps = {
+  scope?: string;
   batch: Batch;
   currency: SupportedEstimateCurrency;
   editable: boolean;
@@ -44,7 +46,10 @@ export function ArticleComparison(props: ComparisonProps) {
             <th scope="col" className="border-b border-border-strong px-4 py-2 text-right font-semibold">Quantité</th>
             {batch.recipients.map(r => <th key={r.supplier} scope="col"
               className="break-words border-b border-l border-border-strong px-4 py-2 text-right font-semibold text-brand-blue">
-              {r.supplier}
+              <div className="flex flex-wrap items-center justify-end gap-1">
+                {r.supplier}
+                {props.scope && <QuoteLinks compact scope={props.scope} recipient={r} />}
+              </div>
               {r.validUntil && r.validUntil < today && <span className="ml-2 text-xs text-danger">Offre expirée</span>}
             </th>)}
           </tr>

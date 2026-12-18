@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { isValidDateOnly } from "@/lib/date-only";
+import { useAutoSaveNavigationGuard } from "@/hooks/useAutoSaveNavigationGuard";
 import {
   changesSince, createBatch, decision, manualNeed, provisionalDpgf, toDraftLine, type Workspace,
 } from "@/lib/estimates/consultation/drafts";
@@ -18,6 +19,7 @@ import { emptyArticle, hasArticleInput, SupplyNeeds } from "./SupplyNeeds";
 import { BatchList, batchTitle, sameGroup } from "./BatchList";
 import { ConsultationCosts, type ApplyCosts } from "./ConsultationCosts";
 import { SupplierDrafts, type ProposedCost } from "./SupplierDrafts";
+import { describeQuote, storeQuote } from "./quote-files";
 import { loadConsultation, synchronizer, type SyncState } from "./sync";
 
 type Snapshot = Awaited<ReturnType<typeof readSupplyConsultation>>;
@@ -81,16 +83,18 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   const [sync] = useState(() => synchronizer(versionId, initial.scope, remote, setSyncState));
   const status = syncState ?? sync.status;
   const [work, setWork] = useState(sync.initial);
+  const attaching = useRef(false);
+  const currentWork = useRef(work);
   // Keep a partially typed article across steps without saving it as a selected supply.
   const [manual, setManual] = useState(emptyArticle);
   const unfinished = hasArticleInput(manual);
   const [keep, setKeep] = useState(sync.keep);
   const [storageFailed, setStorageFailed] = useState(false);
   useEffect(() => {
-    beforeClose.current = async () => await sync.flush() || !sync.unsaved() ||
-      window.confirm("Les dernières modifications ne sont pas enregistrées sur votre compte. Fermer quand même ?");
+    beforeClose.current = async () => !attaching.current && (await sync.flush() || !sync.unsaved() ||
+      window.confirm("Les dernières modifications ne sont pas enregistrées sur votre compte. Fermer quand même ?"));
     const flush = () => { void sync.flush(); };
-    const warn = (event: BeforeUnloadEvent) => { if (sync.unsaved()) event.preventDefault(); };
+    const warn = (event: BeforeUnloadEvent) => { if (attaching.current || sync.unsaved()) event.preventDefault(); };
     window.addEventListener("online", flush);
     window.addEventListener("beforeunload", warn);
     document.addEventListener("visibilitychange", flush);
@@ -108,6 +112,11 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   const today = localDay();
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  useAutoSaveNavigationGuard({
+    enabled: uploading, hasPendingChanges: uploading, isSaving: uploading,
+    onBlockedNavigation: () => setNotice("Attendez la fin de l’enregistrement du devis avant de quitter la consultation."),
+  });
   const [proposal, setProposal] = useState<ProposedCost>();
   const [linked] = useState(() => {
     if (inline || reviewLines) return -1;
@@ -131,6 +140,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   function change(patch: Partial<Workspace>) {
     const next = { ...work, ...((tab === "needs" || tab === "prepare") && !patch.batches
       ? { preparation: { index, title } } : {}), ...patch };
+    currentWork.current = next;
     setWork(next);
     setStorageFailed(!sync.change(next, keep));
   }
@@ -179,6 +189,34 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     new Set(recipients.map(s => s.toLocaleLowerCase("fr"))).size === recipients.length;
   const changes = latest ? changesSince(latest, needs) : [];
   const editable = !!batch && latest === batch && !changes.length && batch.currency === data.currency;
+  async function attachQuote(supplierIndex: number, file: File) {
+    const recipient = batch?.recipients[supplierIndex];
+    if (!editable || !recipient || pending || attaching.current)
+      throw new Error("Enregistrement indisponible pour cette consultation.");
+    attaching.current = true;
+    setUploading(true);
+    setNotice("");
+    setPending(true);
+    try {
+      const quote = await describeQuote(file);
+      const files = recipient.quoteFiles ?? [];
+      const changed = () => !mounted.current || work !== currentWork.current;
+      if (changed() || !await sync.verify() || changed())
+        throw new Error("Vérifiez la version de votre consultation avant de joindre le devis.");
+      if (files.some(f => f.hash === quote.hash)) return "Ce devis est déjà joint.";
+      if (files.length >= 20) throw new Error("Limite de 20 devis par fournisseur pour cette version.");
+      await storeQuote(data.scope, quote, file);
+      if (changed()) throw new Error("Consultation modifiée. Joignez à nouveau le devis.");
+      const recipients = batch.recipients.map((r, i) => i === supplierIndex
+        ? { ...r, quoteFiles: [...files, quote] } : r);
+      change({ batches: work.batches.map((b, n) => n === index ? { ...b, recipients } : b) });
+      if (!await sync.flush()) return "Fichier transféré. Rattachement à la consultation non confirmé.";
+      return "Devis enregistré.";
+    } finally {
+      attaching.current = false;
+      if (mounted.current) { setPending(false); setUploading(false); setNotice(""); }
+    }
+  }
   function selectBatch(n: number, next: typeof tab) {
     setIndex(n);
     setTab(next);
@@ -373,6 +411,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
           today={today} editable={editable} inline={inline} items={items} ready={ready}
           apply={onApplyCosts} onClose={onClose} /> :
         <SupplierDrafts scope={data.scope} offers={tab === "offers"} key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
+          attach={attachQuote}
           update={next => change({ batches: work.batches.map((b, n) => n === index ? next : b) })}
           canApply={id => !!onPatchItem && data.currency === "EUR" && targets.has(id)} onOffer={setProposal} />}
         {tab === "offers" && <Button type="button" onClick={() => setTab("costs")}>Vérifier les kits et les prix</Button>}

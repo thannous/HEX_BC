@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PDFDocument } from "pdf-lib";
@@ -83,10 +84,15 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     pdf.addPage().drawText("[A001] Vanne DN20 PU HT 11,40", { x: 50, y: 720, size: 12 });
     const pathToOffer = path.resolve(".e2e/army/critical/artifacts", "offre-fictive.pdf");
     await mkdir(path.dirname(pathToOffer), { recursive: true });
-    await writeFile(pathToOffer, await pdf.save());
+    const bytes = await pdf.save();
+    await writeFile(pathToOffer, bytes);
+    army.ownedQuote = { versionId: draft.versionId, projectId: draft.projectId, tenantId: draft.owner.tenantId,
+      userId: draft.owner.userId, hash: createHash("sha256").update(bytes).digest("hex") };
     await workspace.getByLabel(/Devis PDF avec texte/).setInputFiles(pathToOffer);
     await workspace.getByRole("button", /Vanne DN20 PU HT/).tap({ timeout: 30_000 });
     await expect(workspace.getByLabel(/PU net HT/)).toHaveValue("11,40");
+    await workspace.getByRole("button", "Enregistrer ce devis de Négoce C").tap();
+    await expect(workspace).toContainText("Devis enregistré.", { timeout: 30_000 });
     await expect(workspace.getByRole("button", "Ajouter cet article au comparatif")).toBeDisabled();
     await workspace.getByRole("button", "Importer une réponse de Négoce C").tap();
     await screen.getByRole("menuitem", "Coller du texte").tap();
@@ -98,6 +104,14 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await workspace.getByRole("button", "Ajouter cet article au comparatif").tap();
     await workspace.getByRole("button", "Détails de l’offre de Négoce C").tap();
     await workspace.getByLabel("Date de l’offre de Négoce C", { exact: true }).fill(today);
+    await expect(workspace).toContainText("Consultation enregistrée sur votre compte.");
+    await browser.reload();
+    await workspace.getByRole("button", "Réponses et comparaison", { exact: true }).tap({ timeout: 60_000 });
+    const comparison = workspace.getByRole("region", "Prix par fournisseur");
+    await comparison.getByRole("button", /Ouvrir le devis de Négoce C/).tap();
+    const viewer = screen.getByRole("dialog", /offre-fictive\.pdf/);
+    await expect(viewer.getByRole("img", /offre-fictive\.pdf.*page 1/)).toBeVisible({ timeout: 30_000 });
+    await viewer.getByRole("button", "Fermer", { exact: true }).tap();
     await workspace.getByRole("button", "Kits et prix", { exact: true }).tap();
     await workspace.getByRole("button", /Ouvrir le chiffrage pour valider/).tap();
     await expect(dialog).toContainText("Prix manuel conservé", { timeout: 60_000 });
