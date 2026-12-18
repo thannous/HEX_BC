@@ -185,9 +185,7 @@ export function AssemblyComposition({
 }: SummaryProps) {
   const [detail, setDetail] = useState(false);
   const id = useId();
-  const missingTrades = costs.lines.filter((line) => line.missingRate).length;
-  const incompleteTime = costs.lines.some(line => line.missingHours);
-  const incompleteFO = costs.lines.some((line) => line.missingPrice);
+  const { missingTrades, incompleteTime, incompleteFO } = costs;
   const automatic = costs.lines.some((line) => line.automatic);
   return (
     <>
@@ -197,7 +195,7 @@ export function AssemblyComposition({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <dl>
               <dt className={style.eyebrow}>Coût direct estimé</dt>
-              <dd className={style.total}>{amount(total, incompleteFO || incompleteTime || missingTrades > 0)}</dd>
+              <dd className={style.total}>{amount(total, costs.partial)}</dd>
             </dl>
             <Button
               type="button"

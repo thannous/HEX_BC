@@ -557,7 +557,7 @@ export function AssemblyEditorDialog({
                 item={item}
                 index={index}
                 selected={index === selectedIndex}
-                cost={costs.lines[index]}
+                costs={costs}
                 total={directCostCents}
                 laborRoles={laborRoles}
                 supplyTypes={supplyTypes}
