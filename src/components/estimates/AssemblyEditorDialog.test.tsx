@@ -285,18 +285,75 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getAllByText(/1,01/)).toHaveLength(2);
   });
 
+  it("explains the cost bar including the other lines and rounded sub-kits, and follows edits", async () => {
+    const user = userEvent.setup({ delay: null });
+    const item = { ...ASSEMBLY.items[0], cost_type: "material" as const, k_fo: 1, h_mo: 0.5,
+      title: "Tube fictif", unit_cost_ht_cents: 1200 };
+    const other = { ...item, id: "other", title: "Raccord fictif", position: 2, unit_cost_ht_cents: 300 };
+    const member = {
+      id: "fix", tenant_id: item.tenant_id, parent_assembly_id: ASSEMBLY.id, child_assembly_id: "point",
+      created_at: ASSEMBLY.createdAt, updated_at: ASSEMBLY.updatedAt, position: 3, quantity: 1.005,
+      child_assembly: { id: "point", name: "Fixation", reference_code: null, unit: "u", ds_cents: 100, avg_time_hours: null },
+    };
+    const onSubmit = vi.fn();
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item, other], members: [member] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={onSubmit} />);
+    const bar = screen.getByRole("button", { name: "Répartition du coût de la ligne 1" });
+    await user.hover(bar);
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent(/Bleu · Fournitures\s*12,00/);
+    expect(tip).toHaveTextContent(/Orange · Pose\s*22,50/);
+    expect(tip).toHaveTextContent(/Gris · Autres lignes et sous-kits\s*26,51/);
+    expect(tip).toHaveTextContent(/Fournitures · ligne 2\s*3,00/);
+    expect(tip).toHaveTextContent(/Pose · ligne 2\s*22,50/);
+    expect(tip).toHaveTextContent(/Sous-kits\s*1,01/);
+    expect(tip).toHaveTextContent("61,01");
+    expect(tip).not.toHaveTextContent("partiel");
+    await user.unhover(bar);
+    const quantity = screen.getAllByLabelText("Quantité par défaut")[1];
+    await user.clear(quantity);
+    await user.type(quantity, "2");
+    await user.click(bar);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/Gris · Autres lignes et sous-kits\s*29,51/);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    expect(bar).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("identifies a partial total and keeps the warning on an unpriced line", async () => {
+    const user = userEvent.setup({ delay: null });
+    const missing = { ...ASSEMBLY.items[0], id: "missing", position: 2, title: "Raccord fictif",
+      cost_type: "material" as const, k_fo: 1, unit_cost_ht_cents: 0, h_mo: 1 };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [...ASSEMBLY.items, missing] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={vi.fn()} />);
+    expect(screen.queryByLabelText("Répartition du coût de la ligne 2")).toBeNull();
+    expect(screen.getByText("À vérifier")).toBeVisible();
+    await user.hover(screen.getByLabelText("Répartition du coût de la ligne 1"));
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent("Coût HT de l’ouvrage (partiel)");
+    expect(tip).toHaveTextContent("135,00");
+    expect(tip).toHaveTextContent(/Gris · Autres lignes et sous-kits\s*45,00/);
+    expect(tip).toHaveTextContent(/Pose · ligne 2\s*45,00/);
+    expect(tip).not.toHaveTextContent("Fournitures · ligne 2");
+  });
+
   it("keeps the editor open while a draft quantity exceeds the calculation range", async () => {
     const user = userEvent.setup();
-    const item = { ...ASSEMBLY.items[0], cost_type: "material" as const, k_fo: 1, unit_cost_ht_cents: 100, h_mo: 0 };
+    const item = { ...ASSEMBLY.items[0], cost_type: "material" as const, k_fo: 1, unit_cost_ht_cents: 100,
+      h_mo: 0, labor_role_id: null };
     render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
       supplyTypes={SUPPLY_TYPES} laborRoles={[]} onClose={() => undefined} onSubmit={() => undefined} />);
     const field = screen.getByLabelText("Quantité par défaut");
     await user.clear(field);
     await user.type(field, "100000000000000000000");
     expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("Hors limite");
+    expect(screen.queryByLabelText("Répartition du coût de la ligne 1")).toBeNull();
     await user.clear(field);
     await user.type(field, "1");
     expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("1,00");
+    await user.hover(screen.getByLabelText("Répartition du coût de la ligne 1"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/Orange · Pose\s*À renseigner/);
   });
 
   it("links the article named by the exact designation when an older replacement erased every stored cost", async () => {
