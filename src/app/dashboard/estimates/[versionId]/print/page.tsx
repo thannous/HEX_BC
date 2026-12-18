@@ -1,3 +1,4 @@
+import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { estimatePreviewCompany } from "@/lib/estimates/offer-company-server";
 import { notFound } from "next/navigation";
 
@@ -135,6 +136,16 @@ export default async function PrintEstimatePage({
         projectName={resolveEmbeddedOne(version.estimate_projects)?.name}
       />
     );
+  }
+  if (previewLayout.originalOnly) {
+    const verified = await verifyEstimateSeal(versionId).catch(() => null);
+    return <section className="mx-auto my-8 max-w-3xl space-y-4">
+      <h1 className="text-xl font-bold">Préchiffrage V{version.version_number}</h1>
+      {verified?.valid ? <>
+        <p>Ce préchiffrage a été émis avec une annexe. Pour retrouver toutes les pages, imprimez le PDF original.</p>
+        <a className="font-medium text-brand-blue underline" href={`/api/estimates/${versionId}/pdf`}>Ouvrir le PDF original</a>
+      </> : <p>La copie émise du préchiffrage ne peut pas être vérifiée. L’impression est indisponible.</p>}
+    </section>;
   }
   if (usesSaleCoefficients(estimateEngine)) {
     return (
@@ -331,7 +342,7 @@ export default async function PrintEstimatePage({
           meta={
             <>
               <span className="font-medium text-foreground-secondary">
-                Devis V{version.version_number}
+                {previewLayout.templateA && preliminaryOffer(version.exclusions).preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}
               </span>
               <SealIntegrityBadge state={sealState} hashPrefix={sealHashPrefix} />
               <span className="text-muted-foreground">
@@ -382,6 +393,7 @@ export default async function PrintEstimatePage({
           issuerRole={userContext.profile?.job_title}
           issuerPhone={userContext.profile?.phone}
           issuerEmail={userContext.profile?.work_email ?? userContext.userEmail}
+          templateA={previewLayout.templateA}
           layout={previewLayout.layout}
           terms={previewLayout.terms}
         />

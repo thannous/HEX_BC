@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, X } from "lucide-react";
+import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -10,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { isArticleToChooseLine, laborHoursForQuantity } from "@/lib/estimates/assembly-article-link";
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
 import { AssemblyCatalogueInput } from "./AssemblyCatalogueSearch";
+import { AssemblyCostBar } from "./AssemblyCostBar";
 import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatHours, type AssemblyCostPreview } from "./assembly-cost-preview";
@@ -30,7 +32,7 @@ import style from "./assembly-composition.module.css";
 type Props = {
   index: number;
   item: AssemblyDraftItem;
-  cost: AssemblyCostPreview["lines"][number];
+  costs: AssemblyCostPreview;
   total: number;
   selected: boolean;
   disabled: boolean;
@@ -47,7 +49,7 @@ const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 export function AssemblyCostRow({
   index,
   item,
-  cost,
+  costs,
   total,
   selected,
   disabled,
@@ -61,6 +63,7 @@ export function AssemblyCostRow({
   // Keep both drafts when switching between a supply price and a labour-only line.
   const [otherDraft, setOtherDraft] = useState<AssemblyDraftItem>();
   const number = index + 1;
+  const cost = costs.lines[index];
   const id = "assembly-item-" + index;
   const laborOnly = item.costType === "labor";
   const article = item.linkedArticle;
@@ -119,7 +122,9 @@ export function AssemblyCostRow({
               {item.costType === "material" && <ComponentKind />}
               {item.productId ? (
                 <>
-                  <span className="font-mono wrap-anywhere">{article?.reference ?? "Article lié"}</span>
+                  <span className="font-mono wrap-anywhere">
+                    <ProductEditLink productId={item.productId}>{article?.reference || "Article lié"}</ProductEditLink>
+                  </span>
                   <Button
                     type="button"
                     size="xs"
@@ -351,10 +356,7 @@ export function AssemblyCostRow({
           {cost.missingPrice || cost.missingRate ? (
             <span className="text-xs text-warning">À vérifier</span>
           ) : Number.isSafeInteger(total) && total > 0 ? (
-            <span aria-hidden="true" className="flex h-1.5 w-16 max-w-full overflow-hidden rounded-full bg-muted">
-              <span className="h-full bg-info" style={{ width: (100 * cost.fo) / total + "%" }} />
-              <span className="h-full bg-warning" style={{ width: (100 * cost.mo) / total + "%" }} />
-            </span>
+            <AssemblyCostBar index={index} costs={costs} total={total} />
           ) : null}
         </div>
         <div className={style.actions}>

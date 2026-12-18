@@ -105,6 +105,39 @@
     page-break-after: auto;
   }
 
+  html:has(.estimate-sheet) {
+    background: white;
+  }
+
+  /* Browser printing can split one sheet over many physical pages. Reserve
+     the bottom padding on every fragment and repeat one copy of the footer. */
+  .document-page.estimate-sheet {
+    display: block !important;
+    min-height: auto !important;
+    padding-bottom: calc(24mm + var(--estimate-footer-extra, 0px)) !important;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .estimate-sheet > .sidebar-accent {
+    position: fixed;
+    height: 297mm;
+  }
+
+  .estimate-sheet > .estimate-footer {
+    position: fixed;
+    left: 10mm;
+    right: 8mm;
+    bottom: 5mm;
+    font-size: 9px;
+    line-height: 1.3;
+    padding-top: 2mm;
+  }
+
+  .estimate-sheet ~ .estimate-sheet > :is(.estimate-footer, .sidebar-accent) {
+    display: none;
+  }
+
   .purchase-order-footer {
     position: absolute !important;
     left: 6mm !important;

@@ -13,7 +13,9 @@ import {
   TypeIcon,
 } from "lucide-react";
 
+import { EditCellButton } from "@/components/data-table/EditCellButton";
 import reading from "@/components/estimates/estimate-reading.module.css";
+import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { UiText } from "@/components/i18n/ui-copy";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert } from "@/components/ui/alert";
@@ -312,10 +314,11 @@ function AssemblyContentPreview({
                   <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={item.id} role="row">
                     <td role="cell" className="font-medium text-foreground">
                       <AssemblyIllustration className="mr-2 inline-block h-8 w-10" title={item.title} type={item.cost_type} />
-                      {item.cost_type === "material" && <ComponentKind />} <span>{formatLegacyGeneratedText(item.title)}</span>
+                      {item.cost_type === "material" && <ComponentKind />}{" "}
+                      <ProductEditLink productId={item.product_id}>{formatLegacyGeneratedText(item.title)}</ProductEditLink>
                       {item.product_id ? (
                         <span className="block text-xs font-normal text-muted-foreground">
-                          <span className="font-mono">{item.linked_article?.reference ?? "Article lié"}</span>
+                          <ProductEditLink productId={item.product_id}>{item.linked_article?.reference || "Article lié"}</ProductEditLink>
                           {" · "}
                           {item.linked_article && !item.linked_article.has_reference_price ? (
                             <span className="font-medium text-warning">Sans prix de référence</span>
@@ -488,7 +491,9 @@ export function AssemblyLibraryTable({
               const review = assembly.review;
               const checks = review ? [review.composition, review.prices, review.time].filter(Boolean).length : 0;
               const description = formatLegacyGeneratedText(assembly.description?.trim() || "");
-              const isBusy = busyAssemblyId === assembly.id;
+              const isBusy = busyAssemblyId !== null;
+              const edit = () => onEdit(assembly);
+              const code = assembly.referenceCode?.trim();
               const isExpanded = expandedIds.has(assembly.id);
               const detail =
                 refreshedAssemblies?.[assembly.id] ?? detailById[assembly.id];
@@ -521,13 +526,17 @@ export function AssemblyLibraryTable({
                             )}
                           />
                         </Button>
-                        <div className="font-semibold text-foreground">
+                        <EditCellButton disabled={isBusy} onClick={edit} className="font-semibold text-foreground">
                           {assembly.name}
-                        </div>
+                        </EditCellButton>
                       </div>
                     </td>
                     <td role="cell" data-label="Code" className="font-mono text-xs">
-                      <span className="line-clamp-2" title={assembly.referenceCode ?? undefined}>{assembly.referenceCode?.trim() || "-"}</span>
+                      {code ? (
+                        <EditCellButton disabled={isBusy} onClick={edit} className="line-clamp-2 font-mono text-xs">
+                          {code}
+                        </EditCellButton>
+                      ) : "-"}
                     </td>
                     <td role="cell" data-label="Statut">
                       {review && <Badge variant={review.state === "validated" ? "success" : review.state === "review" ? "warning" : "neutral"} size="sm" dot>
@@ -589,7 +598,7 @@ export function AssemblyLibraryTable({
                           <EllipsisIcon aria-hidden="true" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-64">
-                          <DropdownMenuItem onSelect={() => onEdit(assembly)}>
+                          <DropdownMenuItem onSelect={edit}>
                             <PencilIcon aria-hidden="true" />
                             Éditer
                           </DropdownMenuItem>
