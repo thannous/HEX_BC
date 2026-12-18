@@ -82,6 +82,8 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await screen.getByRole("menuitem", "Devis PDF").tap();
     const pdf = await PDFDocument.create();
     pdf.addPage().drawText("[A001] Vanne DN20 PU HT 11,40", { x: 50, y: 720, size: 12 });
+    pdf.addPage([840, 595]).drawText("Conditions de livraison", { x: 50, y: 500, size: 12 });
+    pdf.addPage().drawText("Annexe", { x: 50, y: 720, size: 12 });
     const pathToOffer = path.resolve(".e2e/army/critical/artifacts", "offre-fictive.pdf");
     await mkdir(path.dirname(pathToOffer), { recursive: true });
     const bytes = await pdf.save();
@@ -111,6 +113,37 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await comparison.getByRole("button", /Ouvrir le devis de Négoce C/).tap();
     const viewer = screen.getByRole("dialog", /offre-fictive\.pdf/);
     await expect(viewer.getByRole("img", /offre-fictive\.pdf.*page 1/)).toBeVisible({ timeout: 30_000 });
+    const sheet = (n: number) => browser.evaluate((number) => {
+      const frame = document.querySelector('[aria-label="Aperçu PDF"]')!;
+      const box = frame.getBoundingClientRect();
+      const page = frame.querySelector('canvas[role="img"][aria-label$="page ' + number + '"]')!.getBoundingClientRect();
+      const x = box.left + frame.clientWidth * 0.4, y = box.top + frame.clientHeight * 0.4;
+      return { x, y, width: page.width, fromTop: page.top - box.top,
+        u: (x - page.left) / page.width, v: (y - page.top) / page.height };
+    }, n);
+    await expect(viewer.getByRole("img", /offre-fictive\.pdf.*page 2/)).toBeVisible({ timeout: 15_000 });
+    const second = await sheet(2);
+    await browser.mouse.move(second.x, second.y);
+    await browser.mouse.wheel(0, Math.round(second.fromTop - 16));
+    await expect(viewer.getByText("2 / 3", { exact: true })).toBeVisible();
+    const positioned = await sheet(2);
+    expect(positioned.width).toBe(second.width);
+    const wheelZoom = async (delta: number) => {
+      await browser.keyboard.down("Control");
+      try { await browser.mouse.wheel(0, delta); }
+      finally { await browser.keyboard.up("Control"); }
+    };
+    await wheelZoom(-350);
+    await expect.poll(async () => (await sheet(2)).width).toBeGreaterThan(positioned.width);
+    const zoomed = await sheet(2);
+    expect(zoomed.u).toBeCloseTo(positioned.u, 2);
+    expect(zoomed.v).toBeCloseTo(positioned.v, 2);
+    await wheelZoom(350);
+    await expect.poll(async () => (await sheet(2)).width).toBeCloseTo(positioned.width, 0);
+    await browser.mouse.wheel(0, -Math.round(second.fromTop));
+    await expect(viewer.getByText("1 / 3", { exact: true })).toBeVisible();
+    await viewer.getByRole("button", "Page PDF suivante", { exact: true }).tap();
+    await expect(viewer.getByText("2 / 3", { exact: true })).toBeVisible();
     await viewer.getByRole("button", "Fermer", { exact: true }).tap();
     await workspace.getByRole("button", "Kits et prix", { exact: true }).tap();
     await workspace.getByRole("button", /Ouvrir le chiffrage pour valider/).tap();

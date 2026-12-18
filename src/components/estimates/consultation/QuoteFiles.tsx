@@ -10,7 +10,7 @@ import { downloadBlob } from "@/lib/browser-download";
 import type { Recipient, QuoteFile } from "@/lib/estimates/consultation/drafts";
 import { readQuote } from "./quote-files";
 
-const PdfView = dynamic(() => import("@/components/affaires/IntakePdfPreview").then(m => m.IntakePdfPreview),
+const PdfView = dynamic(() => import("./QuotePdfPreview"),
   { ssr: false, loading: () => <p role="status">Ouverture du PDF…</p> });
 
 export type AttachQuote = (file: File) => Promise<string>;
@@ -66,7 +66,7 @@ function QuoteViewer({ scope, quote, supplier, close }: {
           onClick={() => downloadBlob(source.blob, quote.name)}>Télécharger l’original</Button>}
       </div>
       {failed ? <p role="alert">Devis indisponible. Vérifiez votre accès puis rouvrez le document.</p>
-        : !source ? <p role="status">Ouverture du devis…</p> : <PdfView url={source.url} name={quote.name} />}
+        : !source ? <p role="status">Ouverture du devis…</p> : <PdfView key={source.url} url={source.url} name={quote.name} />}
     </DialogContent>
   </Dialog>;
 }
