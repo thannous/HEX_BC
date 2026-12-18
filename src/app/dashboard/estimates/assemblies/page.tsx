@@ -162,7 +162,7 @@ export default function EstimateAssembliesPage() {
     try {
       const detail = await fetchEstimateAssembly(assembly.id);
       setEditingAssembly({ ...detail, review: detail.review ? {
-        ...detail.review, parents: assembly.review?.parents ?? [],
+        ...detail.review, issues: assembly.review?.issues ?? [], parents: assembly.review?.parents ?? [],
       } : undefined });
       setIsModalOpen(true);
     } catch (error) {
@@ -406,9 +406,25 @@ export default function EstimateAssembliesPage() {
 
       {isModalOpen ? (
         <AssemblyEditorDialog
-          key={editingAssembly?.id ?? "new-assembly"}
+          key={editingAssembly ? editingAssembly.id + editingAssembly.updatedAt : "new-assembly"}
           isSubmitting={isModalSubmitting}
           initialValue={editingAssembly}
+          onReviewSaved={async () => {
+            if (!editingAssembly) return;
+            try {
+              const [detail, freshPage] = await Promise.all([fetchEstimateAssembly(editingAssembly.id), refreshRows()]);
+              const review = freshPage?.rows.find(row => row.id === detail.id)?.review ?? editingAssembly.review;
+              setEditingAssembly({ ...detail, review: detail.review ? {
+                ...detail.review, issues: review?.issues ?? [], parents: review?.parents ?? [],
+              } : undefined });
+              setRefreshedAssemblies(previous => ({ ...previous, [detail.id]: detail }));
+              setActionError(null);
+            } catch {
+              closeModal();
+              setActionError("Contrôle enregistré. Rouvrez l’ouvrage pour actualiser sa fiche.");
+            }
+            void refreshOptions();
+          }}
           laborRoles={laborRoles}
           supplyTypes={supplyTypes}
           availableAssemblies={availableAssemblies}

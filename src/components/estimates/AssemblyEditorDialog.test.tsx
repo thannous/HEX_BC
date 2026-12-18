@@ -12,6 +12,8 @@ import {
 AssemblyEditorDialog,
 type AssemblyEditorInput,
 } from "@/components/estimates/AssemblyEditorDialog";
+import * as client from "@/lib/estimates/assemblies-client";
+import { parseAssemblyReview } from "@/lib/estimates/assembly-review";
 import type { EstimateAssemblyDetail } from "@/lib/estimates/assemblies-client";
 
 const LABOR_ROLE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -125,6 +127,7 @@ describe("AssemblyEditorDialog", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it.each([
@@ -138,7 +141,7 @@ describe("AssemblyEditorDialog", () => {
       supplyTypes={SUPPLY_TYPES} laborRoles={[{ ...LABOR_ROLES[0], hourly_rate_cents: 100 }]}
       onClose={() => undefined} onSubmit={() => undefined} />);
     expect(screen.getByTestId("assembly-item-row").querySelector("output")).toHaveTextContent(expected);
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent(expected);
+    expect(screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling).toHaveTextContent(expected);
   });
 
   it("requires the trade rather than a zero explanation when the unit time rounds down", async () => {
@@ -281,7 +284,7 @@ describe("AssemblyEditorDialog", () => {
     }));
     render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [], members }}
       supplyTypes={SUPPLY_TYPES} laborRoles={[]} onClose={() => undefined} onSubmit={() => undefined} />);
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("2,02");
+    expect(screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling).toHaveTextContent("2,02");
     expect(screen.getAllByText(/1,01/)).toHaveLength(2);
   });
 
@@ -294,7 +297,7 @@ describe("AssemblyEditorDialog", () => {
     };
     render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, members: [member] }}
       availableAssemblies={[child]} supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={vi.fn()} />);
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent(/115,00\s*€ \(partiel\)/);
+    expect(screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling).toHaveTextContent(/115,00\s*€/);
     await user.click(screen.getByRole("button", { name: "Ventilation" }));
     const kits = screen.getByText("Sous-kits inclus dans le total").nextElementSibling!;
     expect(kits).toHaveTextContent(/2 × Fixation\s*25,00\s*€ \(partiel\)/);
@@ -320,7 +323,7 @@ describe("AssemblyEditorDialog", () => {
     expect(tip).toHaveTextContent(/Fourniture\s*12,00\s*€\s*35 %/);
     expect(tip).toHaveTextContent(/Pose\s*22,50\s*€\s*65 %/);
     expect(tip).not.toHaveTextContent(/Gris|ligne 2|Sous-kits|61,01/);
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("61,01");
+    expect(screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling).toHaveTextContent("61,01");
     await user.unhover(bar);
     await user.click(screen.getByRole("button", { name: "Ventilation" }));
     expect(screen.getByText("Sous-kits inclus dans le total")).toBeVisible();
@@ -328,7 +331,7 @@ describe("AssemblyEditorDialog", () => {
     const [quantity, otherQuantity] = screen.getAllByLabelText("Quantité par défaut");
     await user.clear(otherQuantity);
     await user.type(otherQuantity, "2");
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("64,01");
+    expect(screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling).toHaveTextContent("64,01");
     await user.hover(bar);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(/Fourniture\s*12,00\s*€\s*35 %/);
     await user.unhover(bar);
@@ -353,10 +356,19 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByText("À vérifier")).toBeVisible();
     await user.hover(screen.getByLabelText("Répartition du coût de la ligne 1"));
     const tip = await screen.findByRole("tooltip");
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent(/135,00\s*€ \(partiel\)/);
     expect(tip).not.toHaveTextContent(/partiel|135,00/);
     expect(tip).toHaveTextContent(/Fourniture\s*0,00\s*€\s*0 %/);
     expect(tip).toHaveTextContent(/Pose\s*90,00\s*€\s*100 %/);
+    const total = screen.getByText("Coût direct connu").nextElementSibling;
+    expect(total).toHaveTextContent(/135,00\s*€/);
+    expect(total).not.toHaveTextContent("partiel");
+    await user.click(screen.getByRole("button", { name: /Voir les lignes/ }));
+    expect(screen.queryByRole("region", { name: "Ligne 1" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Ligne 2" })).toBeVisible();
+    expect(total).toHaveTextContent(/135,00\s*€/);
+    await user.click(screen.getByRole("button", { name: /Tout afficher/ }));
+    expect(screen.getByRole("region", { name: "Ligne 1" })).toBeVisible();
+
   });
 
   it("distinguishes an explicit zero from missing hours and skips an empty cost", async () => {
@@ -383,11 +395,11 @@ describe("AssemblyEditorDialog", () => {
     const field = screen.getByLabelText("Quantité par défaut");
     await user.clear(field);
     await user.type(field, "100000000000000000000");
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("Hors limite");
+    expect(screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling).toHaveTextContent("Hors limite");
     expect(screen.queryByLabelText("Répartition du coût de la ligne 1")).toBeNull();
     await user.clear(field);
     await user.type(field, "1");
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("1,00");
+    expect(screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling).toHaveTextContent("1,00");
     expect(screen.getByText("Pose à renseigner")).toBeVisible();
     expect(screen.queryByLabelText("Répartition du coût de la ligne 1")).toBeNull();
   });
@@ -446,7 +458,7 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.queryByLabelText("Prix de revient FO (€)")).not.toBeInTheDocument();
     expect(within(screen.getByTestId("assembly-item-row")).getByText("DB_I4Lsoude__Tub.I4S.50")).toBeInTheDocument();
     expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("4,99");
-    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("4,99");
+    expect(screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling).toHaveTextContent("4,99");
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("search=Tube+DN50+60"),
       expect.objectContaining({ signal: expect.any(AbortSignal) })
@@ -486,7 +498,7 @@ describe("AssemblyEditorDialog", () => {
 
     const note = "Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.";
     expect(screen.getByText(note)).toBeInTheDocument();
-    expect(screen.getByText("1 ligne sans prix de référence")).toBeInTheDocument();
+    expect(screen.getByText(/1 prix manquant/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Prix de revient FO (€)"), "2");
     expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
@@ -530,14 +542,14 @@ describe("AssemblyEditorDialog", () => {
 
     const articleLinks = screen.getAllByRole("link", { name: /Modifier l’article (COL-020|Collier fictif)/ });
     expect(articleLinks).toHaveLength(3);
+    expect(screen.getByRole("link", { name: /Modifier l’article Collier fictif/ })).toBeVisible();
     for (const link of articleLinks) {
       expect(link).toHaveAttribute("href", `/dashboard/products?product_id=${linkedLine.product_id}`);
       expect(link).toHaveAttribute("target", "_blank");
       expect(link.closest("button")).toBeNull();
     }
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("Sans prix");
-    expect(screen.getByText("Sans prix de référence")).toBeInTheDocument();
-    expect(screen.getByText("1 ligne sans prix de référence")).toBeInTheDocument();
+    expect(screen.getByText(/1 prix manquant/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Prix de revient FO (€)")).not.toBeInTheDocument();
     // Quantity, K FO, hours and role stay editable on a linked line.
     expect(screen.getByLabelText("Quantité par défaut")).toBeEnabled();
@@ -590,6 +602,7 @@ describe("AssemblyEditorDialog", () => {
     );
 
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("12,34");
+    await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
     await user.click(screen.getByRole("button", { name: "Délier l’article de la ligne 1" }));
     expect(screen.getByLabelText("Prix de revient FO (€)")).toHaveValue(12.34);
     expect(screen.queryByText("TUB-020")).not.toBeInTheDocument();
@@ -815,12 +828,12 @@ describe("AssemblyEditorDialog", () => {
     );
 
     expect(screen.getAllByTestId("assembly-item-row")).toHaveLength(2);
-    expect(screen.getAllByLabelText("Désignation *").map((input) => (input as HTMLInputElement).value))
+    expect(screen.getAllByTestId("assembly-item-row").map(row => within(row).getAllByRole("link")[0].textContent))
       .toEqual(["Vanne fictive DN15", "Collier fictif DN20"]);
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("21,50");
     // A missing reference price blocks nothing: the line is made and flagged, as in the library.
     expect(screen.getByLabelText("Prix de référence de la ligne 2")).toHaveTextContent("Sans prix");
-    expect(screen.getByText("1 ligne sans prix de référence")).toBeInTheDocument();
+    expect(screen.getByText(/1 prix manquant/)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Kit de démonstration");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
@@ -881,7 +894,7 @@ describe("AssemblyEditorDialog", () => {
 
     expect(screen.queryByLabelText("Rechercher des articles du catalogue")).not.toBeInTheDocument();
     expect(screen.getAllByTestId("assembly-item-row")).toHaveLength(2);
-    expect(screen.getByText("1 ligne sans prix de référence")).toBeInTheDocument();
+    expect(screen.getByText(/1 prix manquant/)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Kit de démonstration");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
@@ -977,6 +990,7 @@ describe("AssemblyEditorDialog", () => {
     );
 
     await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Salle de bains");
+    await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
     await user.click(screen.getByRole("button", { name: "Retirer la ligne 1" }));
     await user.click(
       screen.getByRole("button", { name: /Ajouter un sous-ouvrage/ })
@@ -1028,7 +1042,7 @@ describe("AssemblyEditorDialog", () => {
         { ...UNPRICED_ARTICLE, unit_price_cents: 200, labor_hours_per_unit: 0.1, labor_role_id: roles[2].id, supply_type_id: types[2].id },
       ]}/>);
     await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Poste test");
-    const total = screen.getByText("Coût direct estimé").nextElementSibling;
+    const total = screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling;
     expect(total).toHaveTextContent("64,00");
     await user.click(screen.getByRole("button", { name: "Ventilation" }));
     const group = (name: string) => within(screen.getByText(name, { selector: "dt" }).parentElement!);
@@ -1045,9 +1059,10 @@ describe("AssemblyEditorDialog", () => {
     expect(group("Calorifugeur").getByRole("definition")).toHaveTextContent("0,3 h12,90");
     expect(total).toHaveTextContent("67,90");
     await user.click(screen.getByRole("button", { name: "Repère 2 · Tube fictif" }));
-    await user.click(screen.getByRole("button", { name: "Déplacer le composant vers la gauche" }));
+    await user.click(screen.getByRole("button", { name: "Détail de la ligne 2" }));
+    await user.click(screen.getByRole("button", { name: "Monter la ligne" }));
     expect(screen.getByRole("button", { name: "Repère 1 · Tube fictif" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Déplacer le composant vers la gauche" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Monter la ligne" })).toBeDisabled();
     expect(screen.getAllByLabelText("Rôle de main-d’œuvre")[0]).toHaveValue(roles[1].id);
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(onSubmit.mock.calls[0][0].items).toMatchObject([
@@ -1114,5 +1129,66 @@ describe("AssemblyEditorDialog", () => {
     expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({
       unitCostHtCents: 4500, laborRoleId: null, costType: "labor", laborHours: 2,
     });
+  });
+
+  it("shows identity and saves the internal score independently of the composition", async () => {
+    const user = userEvent.setup({ delay: null });
+    const save = vi.spyOn(client, "saveAssemblyReviews").mockResolvedValue();
+    const onSubmit = vi.fn();
+    const review = parseAssemblyReview({ review_state: "review", review_data: { note: "Revoir le choix", time: true } });
+    const onReviewSaved = vi.fn().mockResolvedValue(undefined);
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, review }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onReviewSaved={onReviewSaved}
+      onClose={vi.fn()} onSubmit={onSubmit} />);
+    expect(screen.getByLabelText("Code / référence")).toBeVisible();
+    expect(screen.getByLabelText("Unité de l'ouvrage")).toHaveValue("m²");
+    expect(screen.getByLabelText("Description")).toHaveValue(ASSEMBLY.description);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Commentaire interne" })).toHaveAttribute("title", review.note);
+    await user.click(screen.getByRole("button", { name: /Note interne sur dix/ }));
+    await user.click(screen.getByRole("button", { name: "0" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer la note" }));
+    expect(save).toHaveBeenCalledWith([{ id: ASSEMBLY.id, updated_at: ASSEMBLY.updatedAt,
+      score: 0, note: review.note, checks: { composition: false, prices: false, time: true } }], false);
+    expect(onReviewSaved).toHaveBeenCalledOnce();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("blocks validation with outstanding issues and never reviews unsaved changes", async () => {
+    const user = userEvent.setup({ delay: null });
+    const save = vi.spyOn(client, "saveAssemblyReviews").mockResolvedValue();
+    const review = parseAssemblyReview({ review_state: "draft", review_issues: ["Sous-kit à valider"] });
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, review }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onReviewSaved={vi.fn()} onClose={vi.fn()} onSubmit={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Brouillon" }));
+    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
+    expect(screen.getByText("Contrôles manuels · 3/3")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Valider le kit" })).toBeDisabled();
+    await user.click(within(screen.getByRole("dialog", { name: "Vérifier l’ouvrage" })).getByRole("button", { name: "Annuler" }));
+    await user.type(screen.getByLabelText("Description"), " en cours");
+    await user.click(screen.getByRole("button", { name: "Commentaire interne" }));
+    expect(screen.getByText(/Enregistrez d’abord/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Commentaire interne" })).toBeDisabled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("weights two levels of sub-kits once, including their own labor coefficients", async () => {
+    const user = userEvent.setup({ delay: null });
+    const member = (id: string, quantity: number) => ({
+      id, tenant_id: ASSEMBLY.items[0].tenant_id, parent_assembly_id: ASSEMBLY.id, child_assembly_id: id,
+      created_at: ASSEMBLY.createdAt, updated_at: ASSEMBLY.updatedAt, position: 1, quantity,
+      child_assembly: { id, name: id, reference_code: null, unit: "u", ds_cents: 200, avg_time_hours: null },
+    });
+    const fetchChild = vi.spyOn(client, "fetchEstimateAssembly").mockImplementation(async id => ({
+      ...ASSEMBLY, id, directCostCents: 400,
+      items: [{ ...ASSEMBLY.items[0], h_mo: 0.5, k_mo: 1.5 }],
+      members: id === "child-time" ? [member("nested-time", 2)] : [],
+    }));
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, members: [member("child-time", 0.4)] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: /Temps avec K MO.*2,9 h/ }));
+    expect(screen.getByRole("table")).toHaveTextContent(/Total2,6 h2,9 h/);
+    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("91,60");
+    expect(fetchChild).toHaveBeenCalledTimes(2);
   });
 });
