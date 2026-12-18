@@ -372,11 +372,10 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
 
     await saveDossierTakeoffFraming(ui);
     // The brief reaches the page by the hub's own reads of the dossier; the member reviews it and confirms.
-    // The dossier says it in its two cards, as main's « 1 pièce reçue · Brief à confirmer » did: one piece received, and
-    // the brief's tag turned from « À préparer » to « À confirmer » beside its title, without a reload. The count is a
-    // meta line, set in capitals.
-    await expect(screen.getByRole("region", "Brief de l’affaire", { exact: true })).toContainText(/^Brief de l’affaire\s*À confirmer/, DEV_SERVER_WORK);
-    await expect(screen.getByRole("region", "Pièces du dossier", { exact: true })).toContainText(/^Pièces du dossier\s*1 pièce\b/i);
+    const briefToggle = screen.getByRole("button", /^Brief de l’affaire.*À confirmer/);
+    await expect(briefToggle).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByRole("heading", "Pièces du dossier 1", { exact: true })).toBeVisible();
+    await briefToggle.click();
     await screen.getByRole("button", "Vérifier le brief", { exact: true }).click();
     await reviewBriefSections(screen);
     await screen.getByRole("region", "Brief affaire", { exact: true }).getByRole("button", "Préparer le métré", { exact: true }).click();

@@ -393,6 +393,9 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
   await page.getByRole("button", { name: "Ajouter au registre", exact: true }).click();
   await expect.poll(async () => (await activeGaps()).filter((entry) => entry.severity === "critical").length).toBe(1);
   await page.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+  const brief = page.getByRole("button", { name: /^Brief de l’affaire.*1 point critique/ });
+  await expect(brief).toBeVisible();
+  await brief.click();
   await expect(page.getByText("À arbitrer avant remise", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Dossier de l'affaire", exact: true }).getByText("Accord écrit explicitement requis par le chargé d’étude", { exact: true })).toBeVisible();
 

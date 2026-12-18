@@ -595,7 +595,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       expect(edit).toMatchObject({ status: 200, digest: null });
       await ui.app.open(url);
       const expected = ["Plans · sample-plan.pdf", ...(change === "delete" ? [] : [change === "deposit" ? "Annexes · Notice.txt" : "CCTP · Notice.txt"])];
-      await expect(screen.getByText("Brief à actualiser", { exact: true }).first()).toBeVisible();
+      await expect(screen.getByRole("button", /^Brief de l’affaire.*À actualiser/)).toBeVisible();
       expect((await brief())!.last_generated_at).toBe(generated);
       expect((await confirm()).ok).toBe(false);
       expect((await sends()).slice(before)).toEqual([]);

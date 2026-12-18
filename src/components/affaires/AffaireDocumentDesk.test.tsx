@@ -220,6 +220,7 @@ it("shows the same rounded confidence as details next to review, never on a manu
     classificationStatus: "classified", confidence: 0.84 }]);
   const details = screen.getByRole("button", { name: "Détails de Notice.pdf" });
   expect(details).toHaveTextContent("À vérifier 42 %");
+  expect(screen.getByRole("button", { name: "Valider la classification de Notice.pdf" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Détails de B.pdf" })).toHaveTextContent("À vérifier 84 %");
   fireEvent.change(screen.getByLabelText("Catégorie de Notice.pdf"), { target: { value: "plans" } });
   expect(details).toHaveTextContent("À enregistrer");
@@ -254,6 +255,23 @@ it("keeps Drive removal distinct and prevents removal while processing", async (
   fireEvent.click(screen.getByRole("button", { name: "Retirer le lien vers A.pdf" }));
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("Le fichier reste dans Google Drive.");
   fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+});
+
+it("keeps the waiting count without dropping overall progress in the dossier", async () => {
+  showSharedList(["A", "B"].map(id => ({
+    ...row(id, id + ".pdf"), classificationStatus: "awaiting_launch" as const,
+    classificationSource: "heuristic" as const, detectedCategory: "a_classer" as const, confidence: 0,
+  })));
+  expect(await screen.findByText("2 pièces à classer")).toBeVisible();
+  expect(screen.getByLabelText("Documents validés")).toHaveAttribute("max", "2");
+});
+
+it("opens local upload and Google Drive directly from the dossier", async () => {
+  showSharedList([row("a", "A.pdf")]);
+  fireEvent.click(screen.getByRole("button", { name: "Ajouter des pièces" }));
+  const dialog = await screen.findByRole("dialog", { name: "Ajouter des documents" });
+  expect(within(dialog).getByRole("heading", { name: "Fichiers locaux" })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Google Drive" })).toBeEnabled();
 });
 
 it("keeps details available without a trash action in read-only mode", async () => {

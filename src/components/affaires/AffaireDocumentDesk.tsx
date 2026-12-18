@@ -568,11 +568,13 @@ function DeskContents({
         <div className="document-desk-header-actions">
           {embedded && plansHref && <Link className="document-desk-button" href={plansHref}>Plans</Link>}
           <div className="document-desk-progress">
+            {embedded && awaitingCount > 0 && !workspace.launchRunning ? (
+              <span>{`${awaitingCount} pièce${awaitingCount > 1 ? "s" : ""} à classer`}</span>
+            ) : null}
             {canManage && ready > 0 ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : <>
-            <span>
-              <strong>{counts.valid}</strong> / {documents.length} documents
-              validés
-            </span>
+            {(!embedded || !awaitingCount || workspace.launchRunning) && (
+              <span><strong>{counts.valid}</strong> / {documents.length} documents validés</span>
+            )}
             <progress
               value={counts.valid}
               max={Math.max(1, documents.length)}
@@ -580,7 +582,12 @@ function DeskContents({
             />
             </>}
           </div>
-          {canManage && (
+          {canManage && embedded && (
+            <Button ref={addFilesTrigger} type="button" className="text-xs" disabled={busy} onClick={() => setAddFiles(true)}>
+              <Plus aria-hidden="true" /> Ajouter des pièces
+            </Button>
+          )}
+          {canManage && !embedded && (
             <DropdownMenu onOpenChangeComplete={(open) => {
               if (open || !chosenUploadSource.current) return;
               const source = chosenUploadSource.current;
@@ -590,7 +597,7 @@ function DeskContents({
             }}>
               <DropdownMenuTrigger disabled={busy} render={<Button ref={addFilesTrigger} type="button" className="text-xs" />}>
                 <Plus aria-hidden="true" />
-                {embedded ? "Ajouter des pièces" : "Ajouter des fichiers"}
+                Ajouter des fichiers
                 <ChevronDown className="size-3.5" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -987,6 +994,7 @@ function DeskContents({
                               <button
                                 className="document-desk-button"
                                 title={state === "valid" ? "Enregistrer" : "Valider"}
+                                aria-label={embedded ? (state === "valid" ? "Enregistrer" : "Valider") + " la classification de " + document.fileName : undefined}
                                 disabled={busy || category === "a_classer"}
                                 onClick={() => void classify([document])}
                               >
