@@ -258,7 +258,7 @@ export function AssemblyComposition({
           <Groups groups={costs.trades} label="Pose par métier · heures avec K MO" showHours />
         </div>
         {detail && kits.length > 0 && (
-          <div className="mt-4 border-t border-border pt-3">
+          <div className="mt-4 border-t border-border pt-2">
             <h4 className="mb-2 font-medium">Sous-kits inclus dans le total</h4>
             <dl className="divide-y divide-border">
               {kits.map((kit) => (

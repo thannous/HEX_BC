@@ -34,17 +34,17 @@ export function AssemblyCostBar({ index, cost }: {
         </span>
       </TooltipTrigger>
       <TooltipContent align="end" sideOffset={6}>
-        <span className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1 tabular-nums">
+        <span className="grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1 tabular-nums">
           <strong className="col-span-2">Coût HT de la ligne {index + 1}</strong>
           <strong className="text-right">{formatDraftCost(cost.cents)}</strong>
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 rounded-full bg-info ring-1 ring-white/50" />
+          <span className="flex items-center gap-2">
+            <span aria-hidden="true" className="size-2 rounded-full bg-info ring-1 ring-on-dark/50" />
             Fourniture
           </span>
           <span className="text-right">{formatDraftCost(cost.fo)}</span>
           <span className="text-right">{share(cost.fo, supplyPercent, cost.cents)}</span>
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 rounded-full bg-warning ring-1 ring-white/50" />
+          <span className="flex items-center gap-2">
+            <span aria-hidden="true" className="size-2 rounded-full bg-warning ring-1 ring-on-dark/50" />
             Pose
           </span>
           <span className="text-right">{formatDraftCost(cost.mo)}</span>
