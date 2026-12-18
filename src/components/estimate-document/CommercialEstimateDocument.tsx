@@ -182,7 +182,7 @@ function totalRows(contract: ClientContract1): Array<{ label: string; cents: num
 
 function termsReview(terms: OfferTermsSnapshot): string {
   return "isDraft" in terms ? `Maquette CGV - version ${terms.version} - à valider, non contractuelle.`
-    : `Version des conditions : ${terms.version} - revue juridique du ${formatDate(terms.legalReviewedAt)}`;
+    : `Version des conditions : ${terms.version} du ${formatDate(terms.legalReviewedAt)}`;
 }
 
 /** Server-only presentation: no original items, pricing props or current identity. */
@@ -889,6 +889,30 @@ function createPdfTemplate(templateA: boolean) {
     </>;
   }
 
+  function termsPage(terms: Pick<OfferTermsSnapshot, "title" | "body">, header: string, label: string,
+    draft: boolean, lines: string[], compact: boolean, overflow?: () => void) {
+    const extra = footerExtraSpace(lines);
+    const page = { ...pdfStyles.page, paddingBottom: pdfStyles.page.paddingBottom + extra };
+    const clauseStyle = [pdfStyles.clause, ...(compact ? [pdfStyles.compactClause] : [])];
+    return <Page size="A4" style={[page, pdfStyles.running]} wrap experimentalPagination>
+      <PdfChrome lines={lines} extra={extra} onOverflow={overflow} />
+      <Text style={pdfStyles.header} fixed>{header}</Text>
+      <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.conditionsTitle}>{pdfText(estimateTermsHeading(terms.title))}</Text>
+      <Text style={pdfStyles.notice}>{label}</Text>
+      {draft ? <Text style={[pdfStyles.notice, { color: "#943800", fontWeight: 700 }]}>{ESTIMATE_DRAFT_TERMS_NOTICE}</Text> : null}
+      {parseEstimateTermsClauses(terms.body).map((clause, index, clauses) => <Fragment key={index}>
+        {clause.heading ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.clauseTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{pdfText(clause.heading)}</Text> : null}
+        <Text hyphenationCallback={hyphenatePdfIdentity} style={index === clauses.length - 1 ? [...clauseStyle, pdfStyles.lastClause] : clauseStyle}>{pdfText(clause.text)}</Text>
+      </Fragment>)}
+    </Page>;
+  }
+
+  function buildTermsPreview(input: TermsPreview, compact: boolean) {
+    return <Document title={input.title}>
+      {termsPage(input, "Aperçu des conditions générales de vente", input.label, false, estimateFooterLines(input.company), compact)}
+    </Document>;
+  }
+
   function buildCommercialEstimatePdfDocument(
     model: OfferPresentation, adjust: ReadonlySet<FixedSheet> = new Set(), onOverflow?: (sheet: FixedSheet) => void,
   ) {
@@ -904,7 +928,6 @@ function createPdfTemplate(templateA: boolean) {
     const separateLimits = adjust.has("conditions") && Boolean(body);
     const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
     const separateRates = templateA && Boolean(footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS);
-    const clauseStyle = [pdfStyles.clause, ...(adjust.has("terms") ? [pdfStyles.compactClause] : [])];
     return <Document title={pdfText(`${estimateDocumentTitle(preliminary, templateA)} ${c.project.estimateReference ?? c.project.name}`)} author={pdfText(c.company.name)}>
       <Page size="A4" style={[page, pdfStyles.cover]}>
         <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("cover")} />
@@ -929,20 +952,21 @@ function createPdfTemplate(templateA: boolean) {
         <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("conditions")} />
         {pdfConditionsAndAccord(model, limits.maxBlock, separateLimits, separateRates)}
       </Page>
-      {(!templateA || !preliminary) && layout.includeTerms && terms ? <Page size="A4" style={runningPage} wrap experimentalPagination>
-        <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("terms")} /><PdfRunningHeader contract={c} />
-        <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.conditionsTitle}>{pdfText(estimateTermsHeading(terms.title))}</Text><Text style={pdfStyles.notice}>{termsReview(terms)}</Text>
-        {"isDraft" in terms ? <Text style={[pdfStyles.notice, { color: "#943800", fontWeight: 700 }]}>{ESTIMATE_DRAFT_TERMS_NOTICE}</Text> : null}
-        {/* Titre de clause en frère du texte, au niveau de la page : sa fenêtre le garde avec le début du texte. */}
-        {parseEstimateTermsClauses(terms.body).map((clause, index, termsClauses) => <Fragment key={index}>
-          {clause.heading ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.clauseTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{pdfText(clause.heading)}</Text> : null}
-          <Text hyphenationCallback={hyphenatePdfIdentity} style={index === termsClauses.length - 1 ? [...clauseStyle, pdfStyles.lastClause] : clauseStyle}>{pdfText(clause.text)}</Text>
-        </Fragment>)}
-      </Page> : null}
+      {(!templateA || !preliminary) && layout.includeTerms && terms
+        ? termsPage(terms, runningHeader(c), termsReview(terms), "isDraft" in terms, lines, adjust.has("terms"), () => onOverflow?.("terms"))
+        : null}
     </Document>;
   }
-  return buildCommercialEstimatePdfDocument;
+  return { document: buildCommercialEstimatePdfDocument, preview: buildTermsPreview };
 }
+
+type TermsPreview = {
+  title: string;
+  body: string;
+  company: Parameters<typeof estimateFooterLines>[0];
+  templateA: boolean;
+  label: string;
+};
 
 const companyPdf = createPdfTemplate(true);
 const standardPdf = createPdfTemplate(false);
@@ -951,10 +975,10 @@ const standardPdf = createPdfTemplate(false);
  * detail pages can flow, and the fallback keeps at least 9 pt for the CGV. */
 export async function renderCommercialEstimatePdf(input: CommercialEstimateDocumentProps): Promise<Buffer> {
   const model = validate(input);
-  if (!input.templateA) return renderToBuffer(standardPdf(model));
+  if (!input.templateA) return renderToBuffer(standardPdf.document(model));
   const overflow = new Set<FixedSheet>();
   const render = (adjust: ReadonlySet<FixedSheet>) =>
-    renderToBuffer(companyPdf(model, adjust, sheet => overflow.add(sheet)));
+    renderToBuffer(companyPdf.document(model, adjust, sheet => overflow.add(sheet)));
   const first = await render(new Set());
   if (!overflow.size) return first;
 
@@ -964,4 +988,16 @@ export async function renderCommercialEstimatePdf(input: CommercialEstimateDocum
   const [failed] = overflow;
   if (failed) throw new EstimateSheetOverflow(failed);
   return second;
+}
+
+
+/** Same annex and footer as the issued document. No estimate or stored proof is needed. */
+export async function renderTermsPreview(input: TermsPreview) {
+  const { PDFDocument } = await import("pdf-lib");
+  const template = input.templateA ? companyPdf : standardPdf;
+  for (const compact of input.templateA ? [false, true] : [false]) {
+    const bytes = await renderToBuffer(template.preview(input, compact));
+    if ((await PDFDocument.load(bytes)).getPageCount() === 1) return bytes;
+  }
+  throw new EstimateSheetOverflow("terms");
 }

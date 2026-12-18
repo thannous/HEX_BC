@@ -792,6 +792,45 @@ describe("estimate pdf generator", () => {
       expect(preview.terms).toBeNull();
     });
 
+  it("joint les CGV actives au nouveau devis même lorsque la préférence locale est désactivée", async () => {
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("pdf-binary") as never);
+    const fixture: PdfMockInput = { tenantSlug: "hydro-express", termsTemplate: {
+      id: "77777777-7777-4777-8777-777777777777", tenant_id: TENANT_ID, title: "CGV entreprise",
+      body: "Texte témoin approuvé.", version: 3, policy: "required", legal_reviewed_at: "2026-10-01T12:00:00Z",
+    } };
+    const expected = { version: 3, body: fixture.termsTemplate!.body, templateId: fixture.termsTemplate!.id };
+    usePdfClients(fixture);
+    expect(await resolveEstimatePdfPreviewLayout(VERSION_ID, DEFAULT_ESTIMATE_PDF_LAYOUT)).toMatchObject({
+      layout: { includeTerms: true }, terms: expected,
+    });
+    const { serviceRoleSupabase } = usePdfClients(fixture);
+    await generateEstimatePdfNow(VERSION_ID, { force: true, layout: DEFAULT_ESTIMATE_PDF_LAYOUT });
+    expect(serviceRoleSupabase.rpc).toHaveBeenCalledWith("publish_estimate_pdf_generation", expect.objectContaining({
+      p_layout_options: expect.objectContaining({ includeTerms: true }), p_terms_snapshot: expect.objectContaining(expected),
+    }));
+  });
+
+  it("annonce en préparation la version conservée dans le PDF et la politique active", async () => {
+    const stored = { templateId: "original", title: "Premières CGV", version: 1, body: "Texte conservé.",
+      legalReviewedAt: "2026-01-15T00:00:00.000Z", capturedAt: "2026-02-01T00:00:00.000Z" };
+    usePdfClients({ tenantSlug: "hydro-express", existingDocument: { status: "ready", terms_snapshot: stored },
+      termsTemplate: { id: "nouveau", tenant_id: TENANT_ID, title: "CGV actuelles", body: "Texte actuel.",
+        version: 2, policy: "required", legal_reviewed_at: stored.legalReviewedAt } });
+    expect((await getEstimatePdfLayoutConfiguration(VERSION_ID)).terms).toMatchObject({
+      title: stored.title, version: 1, policy: "required", available: true,
+    });
+  });
+
+  it.each([true, false])("réimprime uniquement les CGV de la copie émise (%s)", async includeTerms => {
+    const stored = { templateId: "ancienne", title: "CGV", version: 1, body: "Texte émis.",
+      legalReviewedAt: "2026-01-15T00:00:00.000Z", capturedAt: "2026-02-01T00:00:00.000Z" };
+    usePdfClients({ tenantSlug: "hydro-express", versionStatus: "sent",
+      existingDocument: { status: "ready", layout_options: { ...DEFAULT_ESTIMATE_PDF_LAYOUT, includeTerms }, terms_snapshot: stored },
+      termsTemplateError: { code: "42501", message: "must not read live terms" } });
+    const preview = await resolveEstimatePdfPreviewLayout(VERSION_ID, { ...DEFAULT_ESTIMATE_PDF_LAYOUT, includeTerms: !includeTerms });
+    expect(preview.layout.includeTerms).toBe(includeTerms);
+    expect(preview.terms).toEqual(includeTerms ? stored : null);
+  });
   it("exclut les CGV du préchiffrage jusque dans la copie publiée malgré une préférence contraire", async () => {
     vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("pdf-binary") as never);
     const stored = { templateId: "77777777-7777-4777-8777-777777777777", title: "CGV historiques",

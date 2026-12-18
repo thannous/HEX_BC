@@ -161,7 +161,7 @@ function EstimateTermsPage({
         " - à valider, non contractuelle."
       : "Version des conditions : " +
         terms.version +
-        " - revue juridique du " +
+        " du " +
         formatDate(terms.legalReviewedAt);
 
   return (
