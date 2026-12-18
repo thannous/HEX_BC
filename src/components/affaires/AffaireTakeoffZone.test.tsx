@@ -104,19 +104,17 @@ describe("AffaireTakeoffZone", () => {
   });
   afterEach(() => cleanup());
 
-  // The reason of a request whose plan is not connected tells the member to resume with it. Beside a gesture that reads
-  // « Reprendre avec ma clé API » it names no plan to resume with; with the plan it reads as before.
   it.each([
-    ["the key", "personal_api_key", "Reprendre avec ma clé API", "Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie."],
-    ["the plan", "chatgpt_plan", "Reprendre avec mon forfait", "Forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait."],
-  ] as const)("words the reason of a disconnected plan for a member who resumes with %s", async (_label, source, button, message) => {
+    ["personal_api_key", "Reprendre avec ma clé API"],
+    ["chatgpt_plan", "Reprendre avec mon forfait"],
+  ] as const)("uses the current %s settings instead of the previous disconnect warning", async (source, button) => {
     payment.mockResolvedValue(fixtureTakeoffPaymentOptions(source));
     const data = blocked({ reason: "CHATGPT_NOT_CONNECTED", action: "resume", hasPayer: true, payerIsViewer: true });
     read.mockImplementation(async () => ({ ok: true, data }));
     show(data);
     expect(await screen.findByRole("button", { name: button })).toBeInTheDocument();
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.queryAllByText(/ChatGPT non connecté/)).toHaveLength(1);
+    expect(await screen.findByText(/Réglages IA disponibles/)).toBeInTheDocument();
+    expect(screen.queryByText(/ChatGPT non connecté/)).toBeNull();
   });
 
   // A gesture answered by a request still held is no success: its title says it did not start, its reason under it.
