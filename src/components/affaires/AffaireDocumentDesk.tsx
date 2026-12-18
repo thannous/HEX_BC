@@ -917,7 +917,7 @@ function DeskContents({
                       </td>
                       <FileTypeCell fileName={document.fileName} mimeType={document.mimeType} />
                       <td>
-                        {eligible && (state !== "valid" || plan || document.detectedCategory === "plans" || document.detectedCategory === "annexes" ||
+                        {eligible && (embedded || state !== "valid" || plan || document.detectedCategory === "plans" || document.detectedCategory === "annexes" ||
                           document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (
                           <select
                             aria-label={`Catégorie de ${document.fileName}`}

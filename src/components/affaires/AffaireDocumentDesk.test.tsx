@@ -227,6 +227,16 @@ it("shows the same rounded confidence as details next to review, never on a manu
   expect(details).not.toHaveTextContent("%");
 });
 
+it("keeps a manually confirmed CCTP editable in the dossier until its next explicit save", async () => {
+  const reload = showSharedList([{ ...row("a", "Cahier.pdf"), detectedCategory: "cctp" }]);
+  const category = await screen.findByRole("combobox", { name: "Catégorie de Cahier.pdf" });
+  expect(category).toHaveValue("cctp");
+  expect(screen.getByRole("button", { name: "Détails de Cahier.pdf" })).toHaveTextContent("Validé");
+  fireEvent.change(category, { target: { value: "annexes" } });
+  expect(screen.getByRole("button", { name: "Enregistrer la classification de Cahier.pdf" })).toBeEnabled();
+  expect(reload).not.toHaveBeenCalled();
+});
+
 it("requires explicit confirmation for the exact row, regardless of the checked selection", async () => {
   const remove = vi.mocked(deleteAffaireIntakeDocument);
   remove.mockClear();
