@@ -1,4 +1,4 @@
-import { offerText } from "@/lib/estimates/document-copy";
+import { offerText, offerTextFor } from "@/lib/estimates/document-copy";
 import Image from "next/image";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -65,11 +65,11 @@ export function BusinessDocumentFrame({
   );
 }
 
-export function EstimateCompanyMark({ company }: { company: BusinessDocumentCompany }) {
+export function EstimateCompanyMark({ company, templateA }: { company: BusinessDocumentCompany; templateA?: boolean }) {
   return company.logo
-    ? <Image src={company.logo} alt={offerText(company.name ?? "Logo de l'entreprise")} unoptimized width={200} height={80}
+    ? <Image src={company.logo} alt={offerTextFor(templateA)(company.name ?? "Logo de l’entreprise")} unoptimized width={200} height={80}
         className="h-16 w-40 max-w-full object-contain object-left sm:h-20 sm:w-52" />
-    : <div className="min-w-0 wrap-anywhere text-xl font-bold text-brand-blue">{offerText(company.name ?? "")}</div>;
+    : <div className="min-w-0 wrap-anywhere text-xl font-bold text-brand-blue">{offerTextFor(templateA)(company.name ?? "")}</div>;
 }
 
 /** Use only the issuer's public details from the document, never the client's address. */
@@ -90,7 +90,7 @@ export function estimateCoverContact(company: BusinessDocumentCompany) {
 export function EstimateCoverBrand({ company }: { company?: BusinessDocumentCompany }) {
   const contact = company && estimateCoverContact(company);
   return <div className="flex flex-col gap-4 sm:flex-row sm:justify-between print:flex-row print:justify-between">
-    <BusinessDocumentBrandHeader estimate company={company} />
+    <BusinessDocumentBrandHeader estimate company={company} templateA />
     {contact && <div className="min-w-0 wrap-anywhere text-sm sm:max-w-1/2 sm:text-right print:max-w-1/2 print:text-right print:text-xs">
       {contact.name && <p className="font-bold text-brand-blue">{offerText(contact.name)}</p>}
       {contact.address && <p>{offerText(contact.address)}</p>}
@@ -112,10 +112,11 @@ export function estimateFooterLines(company: BusinessDocumentCompany) {
 }
 
 export function BusinessDocumentBrandHeader({
+  templateA,
   company = COMPANY_INFO,
   estimate = false,
-}: Readonly<{ company?: BusinessDocumentCompany; estimate?: boolean }>) {
-  if (estimate) return <EstimateCompanyMark company={company} />;
+}: Readonly<{ company?: BusinessDocumentCompany; estimate?: boolean; templateA?: boolean }>) {
+  if (estimate) return <EstimateCompanyMark company={company} templateA={templateA} />;
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <Image
@@ -144,12 +145,13 @@ export function BusinessDocumentBrandHeader({
 }
 
 export function BusinessDocumentFooter({
+  templateA = false,
   company = COMPANY_INFO,
   estimate = false,
-}: Readonly<{ company?: BusinessDocumentCompany; estimate?: boolean }>) {
+}: Readonly<{ company?: BusinessDocumentCompany; estimate?: boolean; templateA?: boolean }>) {
   if (estimate) {
     return <footer className="estimate-footer mt-auto wrap-anywhere border-t border-border pt-3 text-center text-xs font-semibold">
-      {estimateFooterLines(company).map((line, index) => <p key={index}>{offerText(line)}</p>)}
+      {estimateFooterLines(company).map((line, index) => <p key={index}>{offerTextFor(templateA)(line)}</p>)}
     </footer>;
   }
   const address = `${company.registeredOffice.street} ${company.registeredOffice.postalCode} ${company.registeredOffice.city}`;

@@ -1,4 +1,4 @@
-import { offerText } from "@/lib/estimates/document-copy";
+import { offerTextFor } from "@/lib/estimates/document-copy";
 import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
   EMPTY_SECTION_TOTALS,
@@ -33,6 +33,7 @@ export type DocumentRowText = {
 );
 
 type EstimateDocumentTableRowsProps = {
+  templateA?: boolean;
   rows: EstimateDocumentRow[];
   numberingById: Record<string, string>;
   sectionTotalsById: Record<string, SectionTotals>;
@@ -52,6 +53,7 @@ function resolveTitle(item: EstimateItem) {
 /** Resolve kits, amounts and labels before rendering. React can now stream a list
  * of visible values instead of a second tree of every cell and its attributes. */
 export function estimateDocumentRowText({
+  templateA,
   rows,
   numberingById,
   sectionTotalsById,
@@ -61,6 +63,7 @@ export function estimateDocumentRowText({
   layout,
   v3LinesById,
 }: EstimateDocumentTableRowsProps): DocumentRowText[] {
+  const offerText = offerTextFor(templateA);
   const hidden = kitComponentIds(rows.map(row => row.item));
   const result: DocumentRowText[] = [];
   for (const { item, depth } of rows) {

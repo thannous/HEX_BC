@@ -1,6 +1,7 @@
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { createHash } from "node:crypto";
 import { preliminaryOffer } from "./preliminary";
+import { usesEstimateTemplateA } from "./estimate-template";
 import { loadOfferCompany } from "./offer-company-server";
 import { setImmediate } from "node:timers/promises";
 
@@ -121,7 +122,7 @@ type SupabaseErrorLike = {
 const PDF_VERSION_ACCESS: VersionAccessQuery = {
   mode: "owner_or_approval_reader",
   versionColumns:
-    "id, tenant_id, project_id, version_number, status, updated_at, date_devis, validite_jours, exclusions, margin_multiplier, margin_mode, discount_bp, discount_amount_cents, discount_mode, discount_steps, global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, calc_engine_version, calc_snapshot_content_revision, calc_snapshot_context, contractor_role, total_ht_cents, total_tax_cents, total_ttc_cents, rounding_adjustment_cents, gross_ht_cents, discount_applied_cents, commercial_rounding_cents, currency, content_revision",
+    "id, tenant_id, project_id, version_number, status, updated_at, date_devis, validite_jours, exclusions, margin_multiplier, margin_mode, discount_bp, discount_amount_cents, discount_mode, discount_steps, global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, calc_engine_version, calc_snapshot_content_revision, calc_snapshot_context, contractor_role, total_ht_cents, total_tax_cents, total_ttc_cents, rounding_adjustment_cents, gross_ht_cents, discount_applied_cents, commercial_rounding_cents, currency, content_revision, quote_tenant:tenants!estimate_versions_tenant_id_fkey(slug)",
   projectColumns: "name, reference, estimate_reference, site_address, client_name",
   // TI-768 : l'interlocuteur choisi, lu avec l'affaire, comme la capture SQL le lit avec elle.
   projectEmbeds: OFFER_CLIENT_CONTACT_EMBED,
@@ -183,6 +184,7 @@ type VersionWithProject = Pick<
   | "discount_applied_cents"
   | "commercial_rounding_cents"
 > & {
+  quote_tenant?: { slug: string } | null;
   estimate_projects: EmbeddedProjectWithContact | EmbeddedProjectWithContact[] | null;
 };
 
@@ -439,14 +441,13 @@ async function loadLaborRatesByRoleId(input: {
   return rates;
 }
 
-// A preliminary estimate is informational. No tenant default or explicit
-// layout preference can turn it into a quote with a contractual annex.
+// Template A excludes the annex on preliminary estimates even if a default requires it.
 async function loadEstimateTermsTemplate(input: {
-  exclusions: string | null;
+  version: Pick<VersionWithProject, "quote_tenant" | "exclusions">;
   supabase: Supabase;
   tenantId: string;
 }): Promise<EstimateTermsTemplate | null> {
-  if (preliminaryOffer(input.exclusions).preliminary) return null;
+  if (usesEstimateTemplateA(input.version.quote_tenant) && preliminaryOffer(input.version.exclusions).preliminary) return null;
   const { data, error } = await input.supabase
     .from("estimate_terms_templates")
     .select(
@@ -733,7 +734,7 @@ export async function generateEstimatePdfNow(
         sizeHint: access.version,
       }),
       loadEstimateTermsTemplate({
-        exclusions: access.version.exclusions,
+        version: access.version,
         supabase: context.supabase,
         tenantId: context.tenantId,
       }),
@@ -761,7 +762,7 @@ export async function generateEstimatePdfNow(
     const termsSnapshot = effectiveLayout.includeTerms
       ? (storedTermsSnapshot ??
         (termsTemplate ? createEstimateTermsSnapshot(termsTemplate) : null))
-      : preliminaryOffer(access.version.exclusions).preliminary ? null : storedTermsSnapshot;
+      : usesEstimateTemplateA(access.version.quote_tenant) && preliminaryOffer(access.version.exclusions).preliminary ? null : storedTermsSnapshot;
     const publish = (clientContract: ClientContract1 | ClientContract2) => renderAndPublishOfferPdf({
       context, access, versionId, claim, publicationClient, allowDevelopmentTerms,
       clientContract, layout: effectiveLayout, termsSnapshot });
@@ -1063,6 +1064,7 @@ async function renderAndPublishOfferPdf(input: {
   const presentation = parseOfferPresentation({ contract: clientContract, layout: effectiveLayout, terms: termsSnapshot },
     { allowDevelopmentTerms });
   const pdfInput = {
+    templateA: usesEstimateTemplateA(access.version.quote_tenant),
     ...presentation,
     allowDevelopmentTerms,
   };
@@ -1163,19 +1165,20 @@ export async function getEstimatePdfLayoutConfiguration(
       sizeHint: access.version,
     }),
     loadEstimateTermsTemplate({
-      exclusions: access.version.exclusions,
+      version: access.version,
       supabase: context.supabase,
       tenantId: context.tenantId,
     }),
   ]);
   const structure = summarizeEstimateDocumentStructure(items);
+  const templateA = usesEstimateTemplateA(access.version.quote_tenant);
   const { preliminary, limits } = preliminaryOffer(access.version.exclusions);
   await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
 
   return {
     ...structure,
-    ...(preliminary && { preliminary }),
-    hasConditions: Boolean(limits.trim()),
+    ...(templateA && preliminary && { preliminary }),
+    hasConditions: Boolean(templateA ? limits.trim() : access.version.exclusions?.trim()),
     terms: toEstimatePdfTermsConfiguration(termsTemplate),
   };
 }
@@ -1190,7 +1193,7 @@ export async function resolveEstimatePdfPreviewLayout(
   );
   const [termsTemplate, existing] = await Promise.all([
     loadEstimateTermsTemplate({
-      exclusions: access.version.exclusions,
+      version: access.version,
       supabase: context.supabase,
       tenantId: context.tenantId,
     }),
@@ -1219,11 +1222,12 @@ export async function resolveEstimatePdfPreviewLayout(
 
   // A pre-existing issued PDF may contain an annex that new preliminary
   // estimates no longer allow. Direct reprints to the original in that case.
-  if (access.version.status !== "draft" && preliminaryOffer(access.version.exclusions).preliminary &&
+  const templateA = usesEstimateTemplateA(access.version.quote_tenant);
+  if (templateA && access.version.status !== "draft" && preliminaryOffer(access.version.exclusions).preliminary &&
       normalizeEstimatePdfLayoutOptions(existing?.layout_options).includeTerms) {
-    return { layout, terms: null, originalOnly: true };
+    return { layout, terms: null, originalOnly: true, templateA };
   }
-  return { layout, terms };
+  return { layout, terms, templateA };
 }
 
 export async function getEstimatePdfStatus(

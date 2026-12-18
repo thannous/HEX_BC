@@ -54,7 +54,7 @@ export default async function PortalPage({ params }: PortalPageProps) {
       {captured ? (
         <div role="region" aria-label={preliminary ? "Document du préchiffrage" : "Document du devis"} tabIndex={0}
           className="relative overflow-x-auto rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:overflow-visible print:py-0">
-          <CommercialEstimateDocument issuedCopy contract={captured} layout={offer.proof.layoutOptions}
+          <CommercialEstimateDocument issuedCopy templateA={capability.templateA} contract={captured} layout={offer.proof.layoutOptions}
             terms={offer.proof.termsSnapshot} allowDevelopmentTerms={canUseDevelopmentEstimateTerms()} />
         </div>
       ) : (

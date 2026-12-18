@@ -17,7 +17,7 @@ import { formatEstimateV3FooterAmount, formatEstimateV3Rate } from "@/lib/estima
 
 // PRECODE ONLY: renderer absent, not executed. No auth/DB/server.ts imports,
 // mock/getter substitution, fake EstimateItems, prices recalculation or real CGV.
-type Props = { contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean; issuedCopy?: boolean };
+type Props = { templateA?: boolean; contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean; issuedCopy?: boolean };
 type RenderAPI = {
   CommercialEstimateDocument: ComponentType<Props>;
   renderCommercialEstimatePdf: (input: Props) => Promise<Buffer>;
@@ -131,7 +131,11 @@ describe("captured commercial company — real HTML/PDF integration before rende
     Object.assign(mutableCompany, structuredClone(companyB));
     try { frozenCompanyB = structuredClone(mutableCompany); }
     finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
-    renderer = await import(/* @vite-ignore */ MODULE) as RenderAPI;
+    const actual = await import(/* @vite-ignore */ MODULE) as RenderAPI;
+    renderer = {
+      CommercialEstimateDocument: props => createElement(actual.CommercialEstimateDocument, { templateA: true, ...props }),
+      renderCommercialEstimatePdf: props => actual.renderCommercialEstimatePdf({ templateA: true, ...props }),
+    };
   });
 
   it("renders captured company B with actual current company configuration A, preserving net PDF footer", async () => {
@@ -233,6 +237,13 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(html).toContain("Proposition commerciale");
     expect(pages[0]).toContain("PROPOSITION COMMERCIALE");
     expect(pages[0]).not.toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    const other = { ...input, templateA: false };
+    const standardPages = await pdfText(await renderer.renderCommercialEstimatePdf(other));
+    expect(standardPages[0]).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    expect(standardPages[0]).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
+    expect(standardPages.at(-1)).toContain("CAPTURED CLAUSE A");
+    expect(standardPages.join(" ")).not.toContain("Bon pour accord");
+    expect(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, other))).toContain("CAPTURED CLAUSE A");
     const issued = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { ...input, issuedCopy: true }));
     expect(issued).toContain("CAPTURED CLAUSE A");
     expect(issued).not.toContain("Bon pour accord");
@@ -348,6 +359,14 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(conditions).not.toContain("NON COMPRIS");
     expect(conditions).toContain("Récapitulatif financier");
     expect(conditions).not.toMatch(/Récapitulatif par rubrique|CAPTURED LOT|Sous-total/u);
+    const standard = await pdfText(await renderer.renderCommercialEstimatePdf({
+      templateA: false, contract, layout: { ...layout(), includeTerms: false }, terms: null,
+    }));
+    expect(standard[0]).not.toContain("Tél. CAPTURED LANDLINE B");
+    expect(standard.at(-1)).toMatch(/Récapitulatif par rubrique 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€ Récapitulatif financier/u);
+    expect(standard[1]).toBe(table);
+    expect(standard.at(-1)).toContain("Merci d’approuver ce devis");
+    expect(conditions).toContain("Pour accepter ce devis");
     expect((await render({ showSectionSubtotals: false })).at(-1)).toBe(conditions);
 
     // Without rubric amounts, or detailed at the first level only, neither subtotal rows nor the recap.
@@ -457,6 +476,9 @@ describe("captured commercial company — real HTML/PDF integration before rende
     input.terms!.body = body;
     await expect(renderer.renderCommercialEstimatePdf(input)).rejects.toThrow("Les CGV dépassent une page A4");
     expect(input.terms!.body).toBe(body);
+    const other = await pdfText(await renderer.renderCommercialEstimatePdf({ ...input, templateA: false }));
+    expect(other.filter(p => p.includes("Clause ")).length).toBeGreaterThan(1);
+    expect(other.at(-1)).toContain("Clause 60");
   }, 20_000);
 
   it("normalizes punctuation only on display and keeps the original texts", async () => {

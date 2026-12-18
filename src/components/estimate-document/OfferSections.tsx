@@ -1,15 +1,16 @@
 import { commercialBlocks, offerSections } from "@/lib/estimates/commercial-document-text";
-import { offerText, ESTIMATE_ACCORD_INSTRUCTION, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_SERVICE_LIMITS_TITLE } from "@/lib/estimates/document-copy";
+import { offerTextFor, estimateAccordInstruction, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_SERVICE_LIMITS_TITLE } from "@/lib/estimates/document-copy";
 import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 
 const band = "bg-brand-blue py-1 text-center text-xs font-bold text-white print-color-adjust";
 
-export function OfferSummary({ limits, references, version, date, lots = [] }: {
-  limits: string; references: string[]; version: number; date: string | null; lots?: string[];
+export function OfferSummary({ templateA, limits, references, version, date, lots = [] }: {
+  templateA?: boolean; limits: string; references: string[]; version: number; date: string | null; lots?: string[];
 }) {
+  const offerText = offerTextFor(templateA);
   const { summary, history } = offerSections(limits);
   return <section className="mb-5 wrap-anywhere text-sm">
-    <h3 className={band}>Résumé de l&apos;offre et historique des versions</h3>
+    <h3 className={band}>{offerText("Résumé de l’offre et historique des versions")}</h3>
     <div className="mb-4 bg-surface-subtle p-3">
       {(summary.length ? summary : lots).map((item,i) => <p key={i}>• {offerText(item)}</p>)}
       {history.map((item,i) => <p key={i}>{offerText(item)}</p>)}
@@ -22,7 +23,8 @@ export function OfferSummary({ limits, references, version, date, lots = [] }: {
   </section>;
 }
 
-export function OfferConditions({ limits, preliminary, newPage }: { limits: string; preliminary: boolean; newPage: boolean }) {
+export function OfferConditions({ templateA, limits, preliminary, newPage }: { templateA?: boolean; limits: string; preliminary: boolean; newPage: boolean }) {
+  const offerText = offerTextFor(templateA);
   const blocks = commercialBlocks(offerSections(limits).body);
   return <section className={`mb-4 wrap-anywhere text-sm ${newPage ? "print:break-before-page" : ""}`}>
     <h2 className="mb-3 text-center text-xl font-bold uppercase">{preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE}</h2>
@@ -38,10 +40,10 @@ export function OfferConditions({ limits, preliminary, newPage }: { limits: stri
   </section>;
 }
 
-export function OfferAgreement() {
+export function OfferAgreement({ templateA }: { templateA?: boolean }) {
   return <section className="border border-border text-sm">
     <h3 className="bg-orange-700 py-1 text-center font-bold text-white print-color-adjust">Bon pour accord du client</h3>
-    <p className="bg-orange-50 p-2 text-orange-950">{ESTIMATE_ACCORD_INSTRUCTION}</p>
+    <p className="bg-orange-50 p-2 text-orange-950">{estimateAccordInstruction(templateA)}</p>
     <p className="border-b border-border p-2">Nom / Société</p>
     <p className="border-b border-border p-2">Date</p>
     <p className="min-h-24 p-2">Cachet et signature</p>

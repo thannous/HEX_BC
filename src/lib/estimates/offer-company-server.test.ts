@@ -42,7 +42,9 @@ describe("company identity for quotes", () => {
     const { bank } = readBank(initial);
     Object.assign(bank.company, { form: "SAS", capital: "10 000", siren: "SIREN 000 000 000",
       registry: "RCS Belle-Rive", additional: "Note non destinée au devis" });
-    const company = await loadOfferCompany(fixture({ ...initial, bank }).scope);
+    const other = await loadOfferCompany(fixture({ ...initial, bank }).scope);
+    expect(other.tagline).toBe("SAS au capital de 10 000 €");
+    const company = await loadOfferCompany(fixture({ ...initial, bank, hydro: true }).scope);
     expect(company.tagline).toBe("SAS au capital de 10 000 € · SIREN 000 000 000 · RCS Belle-Rive");
   });
   it("uses the company name if the stored JPEG cannot be read", async () => {

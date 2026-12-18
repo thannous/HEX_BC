@@ -51,7 +51,9 @@ export function PdfEstimateTotalsCard({
   currency,
   taxRateBp,
   vatReverseCharge,
+  templateA = false,
 }: {
+  templateA?: boolean;
   totalHtCents: number;
   totalTaxCents: number;
   amountDueCents: number;
@@ -92,7 +94,7 @@ export function PdfEstimateTotalsCard({
         </>
       ) : null}
       {!vatReverseCharge ? (
-        <View style={[styles.secondary, { color: BUSINESS_DOCUMENT_THEME.colors.ink, fontWeight: 700 }]}>
+        <View style={templateA ? [styles.secondary, { color: BUSINESS_DOCUMENT_THEME.colors.ink, fontWeight: 700 }] : styles.secondary}>
           <Text>{hasCommercialRounding ? "Montant à payer" : "Total TTC"}</Text>
           <Text>{formatPdfCurrency(amountDueCents, currency)}</Text>
         </View>

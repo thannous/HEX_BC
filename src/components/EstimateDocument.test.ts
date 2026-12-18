@@ -190,11 +190,15 @@ describe("EstimateDocument - interlocuteur du devis (TI-768)", () => {
 it("keeps the commercial title and only requests a signature on a firm quote", () => {
   const firm = renderEstimateDocument([]);
   const options = {
+    templateA: true,
     exclusions: togglePreliminary(""),
     layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, includeTerms: true },
     terms: { templateId: "fixture", title: "CGV fictives", body: "Clause témoin", version: 1,
       capturedAt: "2026-01-01", legalReviewedAt: "2025-12-01" },
   };
+  const standard = renderEstimateDocument([], { ...options, templateA: false });
+  expect(standard).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
+  expect(standard).toContain("Clause témoin");
   const preliminary = renderEstimateDocument([], options);
   expect(firm).toContain("Proposition commerciale");
   expect(firm).toContain("Bon pour accord du client");
@@ -376,7 +380,7 @@ describe("EstimateDocument - EST-121", () => {
 describe("Tableaux de lecture et d’impression", () => {
   it("harmonise la ponctuation du devis imprimable", () => {
     const html = renderEstimateDocument([createEstimateItem({ title: "Pose – l’appareil" })], {
-      projectClient: "L’atelier — client", projectName: "Bâtiment – cour", projectSiteAddress: "Rue de l’Église",
+      templateA: true, projectClient: "L’atelier — client", projectName: "Bâtiment – cour", projectSiteAddress: "Rue de l’Église",
       exclusions: "Généralités\n- L’accès — cour\nDélai d’exécution : Après l’accord",
     }).replace(/&#x27;|&apos;/g, "'");
     for (const text of ["Pose - l'appareil", "L'atelier - client", "Bâtiment - cour", "Rue de l'Église", "L'accès - cour", "Après l'accord"]) {

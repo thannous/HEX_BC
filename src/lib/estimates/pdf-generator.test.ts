@@ -75,6 +75,7 @@ type EstimateDocumentMock = {
 };
 
 type PdfMockInput = {
+  tenantSlug?: string;
   exclusions?: string;
   existingDocument?: EstimateDocumentMock | null;
   termsTemplate?: {
@@ -134,6 +135,7 @@ function createSupabasePdfMock(input?: PdfMockInput) {
     abortSignal: vi.fn(),
     single: vi.fn().mockResolvedValue({
       data: {
+        quote_tenant: { slug: input?.tenantSlug ?? "autre-entreprise" },
         exclusions: input?.exclusions ?? "Peinture et percements structurels hors perimetre.",
         id: VERSION_ID,
         tenant_id: TENANT_ID,
@@ -783,7 +785,7 @@ describe("estimate pdf generator", () => {
 
   it.each([true, false])("conserve la présence d’une annexe sur une ancienne copie de préchiffrage (%s)",
     async (includeTerms) => {
-      usePdfClients({ versionStatus: "sent", exclusions: togglePreliminary("Hors peinture"),
+      usePdfClients({ tenantSlug: "hydro-express", versionStatus: "sent", exclusions: togglePreliminary("Hors peinture"),
         existingDocument: { status: "ready", layout_options: { ...DEFAULT_ESTIMATE_PDF_LAYOUT, includeTerms } } });
       const preview = await resolveEstimatePdfPreviewLayout(VERSION_ID, DEFAULT_ESTIMATE_PDF_LAYOUT);
       expect(Boolean(preview.originalOnly)).toBe(includeTerms);
@@ -795,20 +797,27 @@ describe("estimate pdf generator", () => {
     const stored = { templateId: "77777777-7777-4777-8777-777777777777", title: "CGV historiques",
       body: "Clause témoin", version: 1, legalReviewedAt: "2026-01-15T00:00:00.000Z", capturedAt: "2026-02-01T00:00:00.000Z" };
     const fixture: PdfMockInput = {
-      exclusions: togglePreliminary("Hors peinture"),
+      tenantSlug: "hydro-express", exclusions: togglePreliminary("Hors peinture"),
       existingDocument: { status: "ready", file_path: `${TENANT_ID}/${PROJECT_ID}/${VERSION_ID}.pdf`,
         generated_at: "2026-02-21T00:00:00.000Z", terms_snapshot: stored },
       termsTemplate: { id: stored.templateId, tenant_id: TENANT_ID, title: stored.title, body: stored.body,
         version: 2, policy: "required", legal_reviewed_at: stored.legalReviewedAt },
     };
     const requested = { ...DEFAULT_ESTIMATE_PDF_LAYOUT, includeTerms: true };
+    // Neither the issuer nor a client-supplied layout may activate template A for a different tenant.
+    usePdfClients({ ...fixture, tenantSlug: "autre-entreprise" });
+    expect(await getEstimatePdfLayoutConfiguration(VERSION_ID)).not.toHaveProperty("preliminary");
+    usePdfClients({ ...fixture, tenantSlug: "autre-entreprise" });
+    expect(await resolveEstimatePdfPreviewLayout(VERSION_ID, requested)).toMatchObject({
+      templateA: false, layout: { includeTerms: true }, terms: { body: stored.body },
+    });
     usePdfClients(fixture);
     expect(await getEstimatePdfLayoutConfiguration(VERSION_ID)).toMatchObject({
       preliminary: true, hasConditions: true, terms: { available: false, title: null, version: null },
     });
     usePdfClients(fixture);
     expect(await resolveEstimatePdfPreviewLayout(VERSION_ID, requested)).toEqual({
-      layout: { ...requested, includeTerms: false }, terms: null,
+      layout: { ...requested, includeTerms: false }, terms: null, templateA: true,
     });
     const { serviceRoleSupabase } = usePdfClients(fixture);
     await generateEstimatePdfNow(VERSION_ID, { force: true, layout: requested });

@@ -61,7 +61,7 @@ type EstimateV3PrintPageProps = {
   versionId: string;
   project: PrintProject | null;
   issuer: { name?: string | null; role?: string | null; phone?: string | null; email?: string | null };
-  previewLayout: { layout: EstimatePdfLayoutOptions; terms: EstimateTermsSnapshot | null };
+  previewLayout: { templateA?: boolean; layout: EstimatePdfLayoutOptions; terms: EstimateTermsSnapshot | null };
   autoPrint: boolean;
   portalUrl: string | null;
 };
@@ -204,7 +204,7 @@ export async function EstimateV3PrintPage({
           title="Aperçu avant impression"
           meta={
             <>
-              <span className="font-medium text-foreground-secondary">{preliminaryOffer(identity.exclusions).preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</span>
+              <span className="font-medium text-foreground-secondary">{previewLayout.templateA && preliminaryOffer(identity.exclusions).preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</span>
               <SealIntegrityBadge state={seal.state} hashPrefix={seal.prefix} />
               <span className="text-muted-foreground">Configuration : {describeEstimatePdfLayout(layout)}</span>
             </>
@@ -230,6 +230,7 @@ export async function EstimateV3PrintPage({
           totalTtcCents={version.total_ttc_cents}
           vatReverseCharge={version.contractor_role === "subcontractor"}
           items={items}
+          templateA={previewLayout.templateA}
           layout={layout}
           terms={terms}
         />

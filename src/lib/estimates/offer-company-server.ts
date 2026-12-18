@@ -47,10 +47,11 @@ export async function loadOfferCompany({ supabase, tenantId }: Scope) {
   const capital = c.capital ? (c.form ? " au capital de " : "Capital de ") + c.capital + " €" : "";
   // Freeze public registration details in the existing legal line. Never read
   // the live profile when rendering a historical snapshot.
+  const companyTemplate = typeof data === "object" && data !== null && "hydro" in data && data.hydro === true;
   const registration = [
     oneLine(c.form + capital),
-    c.siren && `SIREN ${oneLine(c.siren).replace(/^SIREN\s+/iu, "")}`,
-    c.registry && `RCS ${oneLine(c.registry).replace(/^RCS\s+/iu, "")}`,
+    companyTemplate && c.siren && `SIREN ${oneLine(c.siren).replace(/^SIREN\s+/iu, "")}`,
+    companyTemplate && c.registry && `RCS ${oneLine(c.registry).replace(/^RCS\s+/iu, "")}`,
   ].filter(Boolean).join(" · ");
   return parseOfferCompany({
     name: oneLine(c.name), logo: await resolveLogo(c.logo), tagline: registration,

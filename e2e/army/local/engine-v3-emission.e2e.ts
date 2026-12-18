@@ -1395,10 +1395,10 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       const emission = String(emitted.date_devis);
       expect([/^\d{4}-\d{2}-\d{2}$/u.test(emission), emitted.validite_jours]).toEqual([true, 30]);
       const [year, month, day] = new Date(Date.parse(`${emission}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10).split("-");
-      const expected = `Valable jusqu'au ${day}/${month}/${year} TVA 20 %`;
+      const expected = `Valable jusqu’au ${day}/${month}/${year} TVA 20 %`;
       const header = { versionRate: unpricedText.text.includes(expected) };
       await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true, text: expected },
-        actual: { ...header, excerpt: /Valable jusqu'au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
+        actual: { ...header, excerpt: /Valable jusqu’au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
       expect(header).toEqual({ versionRate: true });
 
       // A preliminary version is opt-in. Reopen it to check the persisted editor and its actual PDF.
@@ -1412,13 +1412,11 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await expect(screen.getByRole("heading", "Éditer le préchiffrage", { exact: true })).toBeVisible({ timeout: 60_000 });
       await expect(screen.getByText(notice, { exact: true })).toHaveCount(0);
       await app.open("/dashboard/affaires");
-      await generatePdf(browser, record, "preliminary", unpriced.versionId, { ...DECISION_LAYOUT, includeTerms: true });
+      await generatePdf(browser, record, "preliminary", unpriced.versionId);
       const preview = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
-      expect(preview.text).toContain("PROPOSITION COMMERCIALE");
-      expect(preview.text).toContain("Préchiffrage");
-      expect(preview.text).toContain("Document non contractuel");
-      expect(preview.text).not.toContain(notice);
+      expect(preview.text).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+      expect(preview.text).toContain(notice);
       expect(preview.text).toContain("une étude plus complète");
-      expect(preview.text).not.toMatch(/Bon pour accord|signature|Valable jusqu'au|Date d'émission|CGV|Conditions générales de vente/iu);
+      expect(preview.text).not.toMatch(/Bon pour accord du client|Valable jusqu’au/u);
     });
 }

@@ -7,13 +7,20 @@ export const ESTIMATE_CONDITIONS_PAGE_TITLE = "Conditions, précisions & accord"
 /** Bloc de cette page que la couverture désigne pour le montant. */
 export const ESTIMATE_FINANCIAL_SUMMARY_TITLE = "Récapitulatif financier";
 
+export const ESTIMATE_RUBRIC_RECAP_TITLE = "Récapitulatif par rubrique";
+
+export const offerTextFor = (templateA = false) => templateA ? offerText : (value: string) => value;
+
 /** Harmoniser uniquement le texte affiché, une fois la copie client et les marqueurs lus. */
 export function offerText(value: string): string {
   return value.replace(/[‘’ʼ]/gu, "'").replace(/[‐‑‒–—―]/gu, "-");
 }
 
-export const ESTIMATE_ACCORD_INSTRUCTION =
-  "Pour accepter ce devis, inscrivez « Bon pour accord - Lu et approuvé », puis datez et signez.";
+export function estimateAccordInstruction(templateA = false) {
+  return templateA
+    ? "Pour accepter ce devis, inscrivez « Bon pour accord - Lu et approuvé », puis datez et signez."
+    : "Merci d’approuver ce devis en portant la mention « Bon pour accord - Lu et approuvé ».";
+}
 
 /**
  * EST-E27 — mention légale d'autoliquidation.

@@ -1,7 +1,7 @@
 import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./PreliminaryNotice";
-import { COMMERCIAL_TITLE, estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_LABEL, PRELIMINARY_STATUS, preliminaryOffer } from "@/lib/estimates/preliminary";
+import { COMMERCIAL_TITLE, estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_LABEL, PRELIMINARY_STATUS, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
 import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 import { kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
@@ -9,13 +9,13 @@ import {
 } from "@react-pdf/renderer";
 import { Fragment, type ReactNode } from "react";
 
-import { BusinessDocumentFrame, EstimateCoverBrand, BusinessDocumentFooter, estimateCoverContact, estimateFooterLines } from "@/components/documents/BusinessDocumentPrimitives";
+import { BusinessDocumentFrame, BusinessDocumentBrandHeader, EstimateCoverBrand, BusinessDocumentFooter, estimateCoverContact, estimateFooterLines } from "@/components/documents/BusinessDocumentPrimitives";
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
 import {
   commercialBlocks, formatOfferDate, offerRunningHeader, offerValidUntil,
 } from "@/lib/estimates/commercial-document-text";
 import {
-  ESTIMATE_ACCORD_INSTRUCTION, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_FINANCIAL_SUMMARY_TITLE, offerText,
+  estimateAccordInstruction, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_FINANCIAL_SUMMARY_TITLE, ESTIMATE_RUBRIC_RECAP_TITLE, offerTextFor,
   ESTIMATE_SERVICE_LIMITS_TITLE,
   ESTIMATE_VAT_REVERSE_CHARGE_NOTICE,
 } from "@/lib/estimates/document-copy";
@@ -46,6 +46,8 @@ type CommercialRow = CommercialRow1 | CommercialRow2;
 
 export type CommercialEstimateDocumentProps = {
   /** Contrat client 1 (moteur 1) ou contrat client 2 (moteur 3, sous-lot 2.7). */
+  /** Selected server-side from the authorized tenant, never a layout option. */
+  templateA?: boolean;
   contract: ClientContract1 | ClientContract2;
   layout: EstimatePdfLayoutOptions;
   terms: OfferTermsSnapshot | null;
@@ -176,25 +178,29 @@ function termsReview(terms: OfferTermsSnapshot): string {
 export function CommercialEstimateDocument(input: CommercialEstimateDocumentProps & { issuedCopy?: boolean }) {
   const model = validate(input);
   const { contract: c, layout, terms } = model;
+  const templateA = input.templateA === true;
+  const offerText = offerTextFor(templateA);
   const padding = layout.density === "compact" ? "py-1.5" : layout.density === "comfortable" ? "py-3.5" : "py-2.5";
   const { limits, references, preliminary } = preliminaryOffer(c.exclusions);
   // The portal must preserve any annex already sealed with a historical copy.
-  const showTerms = layout.includeTerms && (!preliminary || input.issuedCopy);
+  const compactPreliminary = templateA && preliminary;
+  const showTerms = layout.includeTerms && (!compactPreliminary || input.issuedCopy);
   return (
     <BusinessDocumentFrame estimate company={c.company}>
-      <header className="mb-6"><EstimateCoverBrand company={c.company} /></header>
+      <header className="mb-6">{templateA ? <EstimateCoverBrand company={c.company} />
+        : <BusinessDocumentBrandHeader estimate company={c.company} />}</header>
       <div className="mb-5 grid gap-4 sm:grid-cols-[1fr_2fr_1fr] wrap-anywhere">
         <div className="text-sm"><p className="text-xs font-semibold uppercase">Émis par</p>
           <p className="text-lg font-bold text-brand-blue">{offerText(c.issuer.displayName)}</p>
           {c.issuer.displayRole ? <p>{offerText(c.issuer.displayRole)}</p> : null}
           {c.issuer.phone ? <p>{c.issuer.phone}</p> : null}{c.issuer.email ? <p>{c.issuer.email}</p> : null}
         </div>
-        <div className="text-center"><h1 className="text-xl uppercase font-bold text-brand-blue">{COMMERCIAL_TITLE}</h1>
+        <div className="text-center"><h1 className="text-xl uppercase font-bold text-brand-blue">{templateA ? COMMERCIAL_TITLE : estimateDocumentTitle(preliminary)}</h1>
           {c.project.estimateReference ? <p className="font-semibold">{offerText(c.project.estimateReference)}</p> : null}
-          {!preliminary && <p>Le {formatDate(c.version.dateDevis)}</p>}<p>Version : V{c.version.number}</p>
+          {!compactPreliminary && <p>Le {formatDate(c.version.dateDevis)}</p>}<p>Version : V{c.version.number}</p>
         </div>
       </div>
-      {preliminary && <PreliminaryNotice />}
+      {preliminary && <PreliminaryNotice templateA={templateA} />}
       <p className="mb-4 text-center text-xs">{!preliminary && <>Validité : {c.version.validiteJours} jours. </>}{c.version.contractorRole === "subcontractor"
         ? "Autoliquidation" : validityTax(c)}</p>
       <h2 className="mb-4 bg-brand-blue p-1 text-center font-bold text-white wrap-anywhere">{offerText(c.project.name)}</h2>
@@ -204,12 +210,12 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           {offerClientContactLines(c.project.clientContact).map((line, index) => <p key={`${index}:${line}`}>{offerText(line)}</p>)}
           {c.project.reference ? <p>Référence projet : {offerText(c.project.reference)}</p> : null}
         </section>
-        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Informations de l&apos;offre</h2>
+        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">{offerText("Informations de l’offre")}</h2>
           <p>Montant et conditions en fin de chiffrage.</p>
           {showTerms && terms && <p>Conditions générales de vente en annexe.</p>}<p>{offerText(c.project.siteAddress ?? "Adresse du chantier non renseignée")}</p>
         </section>
       </div>
-      <OfferSummary limits={limits} references={references} version={c.version.number} date={preliminary ? null : formatDate(c.version.dateDevis)}
+      <OfferSummary templateA={templateA} limits={limits} references={references} version={c.version.number} date={compactPreliminary ? null : formatDate(c.version.dateDevis)}
         lots={visibleRows(model).filter(row => row.kind === "section" && row.depth === 0).map(row => row.title)} />
       {!preliminary && <h2 className="mb-2 text-lg font-bold text-brand-blue">Devis</h2>}
       <div className="overflow-x-auto"><table className="mb-5 w-full text-sm">
@@ -220,7 +226,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
             style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{offerText(value)}</td>)}
         </tr>)}</tbody>
       </table></div>
-      <OfferConditions limits={limits} preliminary={preliminary} newPage={layout.conditionsPlacement === "new_page"} />
+      <OfferConditions templateA={templateA} limits={limits} preliminary={preliminary} newPage={layout.conditionsPlacement === "new_page"} />
       <div className="mb-5 grid gap-3 sm:grid-cols-2 print:grid-cols-2 print:break-inside-avoid">
         <div>
           <h3 className="bg-brand-blue py-1 text-center text-xs font-bold text-white">{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</h3>
@@ -231,9 +237,9 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         </div>)}
       </dl>
       {c.version.contractorRole === "subcontractor" ? <p className="mb-5 text-xs">{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</p> : null}
-          {offerSections(limits).delay && <p className="text-center text-sm wrap-anywhere"><strong>Délai d&apos;exécution</strong><br />{offerText(offerSections(limits).delay ?? "")}</p>}
+          {offerSections(limits).delay && <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d’exécution")}</strong><br />{offerText(offerSections(limits).delay ?? "")}</p>}
         </div>
-        {!preliminary && <OfferAgreement />}
+        {!preliminary && <OfferAgreement templateA={templateA} />}
       </div>
       {showTerms && terms ? <section className="mb-5 wrap-anywhere print:break-before-page">
         <h2 className="font-bold">{offerText(estimateTermsHeading(terms.title))}</h2><p>{offerText(c.project.estimateReference ?? "")} {offerText(c.project.name)}</p><p className="mb-3 text-xs">{termsReview(terms)}</p>
@@ -242,7 +248,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           {clause.heading ? <h3 className="font-bold">{offerText(clause.heading)}</h3> : null}<p className="whitespace-pre-wrap">{offerText(clause.text)}</p>
         </div>)}
       </section> : null}
-      <BusinessDocumentFooter estimate company={c.company} />
+      <BusinessDocumentFooter estimate templateA={templateA} company={c.company} />
     </BusinessDocumentFrame>
   );
 }
@@ -287,7 +293,13 @@ function paginationLimits(extra: number): PaginationLimits {
   const height = RUNNING_CONTENT_PT - extra;
   return { maxBlock: height / 2, maxGroup: height - 60 };
 }
-const pdfStyles = StyleSheet.create({
+/** Ligne du récapitulatif (deux lignes de texte au plus, ≈ 39 pt, 43 pour le net), carte (marge et bordure) : majorants. */
+const TOTALS_ROW_PT = 43;
+const TOTALS_CARD_EDGE_PT = 14;
+/** Largeur du montant d'une ligne du récapitulatif par rubrique : majorant (« 999 999 999 999,99 € » en 9,5 pt). */
+const RECAP_AMOUNT_MAX_PT = 110;
+
+const companyStyles = StyleSheet.create({
   page: { paddingTop: BUSINESS_DOCUMENT_THEME.page.topPaddingPt, paddingBottom: BUSINESS_DOCUMENT_THEME.page.bottomPaddingPt + 8,
     paddingLeft: BUSINESS_DOCUMENT_THEME.page.sidePaddingPt + 8, paddingRight: BUSINESS_DOCUMENT_THEME.page.sidePaddingPt,
     fontSize: 9.5, lineHeight: 1.35, color: colors.ink, fontFamily: "Helvetica" },
@@ -378,17 +390,31 @@ const pdfStyles = StyleSheet.create({
 /** Hauteur d'une ligne de rangée du tableau : l'interligne de la page, pas celui de la police 8,5 pt. */
 const ROW_LINE_PT = PAGE_LINE_PT;
 
-/** Helvetica (WinAnsi) n'encode ni les espaces insécables d'Intl ni le signe moins U+2212. */
-function pdfText(value: string): string {
-  return offerText(value).replace(/[  ]/g, " ").replace(/−/g, "-");
-}
-
-/** Each page reserves the same space above its fixed footer, including
- * continuation pages. Long addresses grow upwards, away from the page edge. */
-function footerExtraSpace(lines: string[]) {
-  const count = lines.reduce((sum, line) => sum + maxPdfTextLines(line, 425, FOOTER_FONT_PT), 0);
-  return Math.max(0, count - 4) * FOOTER_LINE_PT;
-}
+const standardStyles = {
+  ...companyStyles,
+  ...StyleSheet.create({
+    cover: { paddingLeft: 28, paddingRight: 22, paddingTop: 20 },
+    brand: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14, minHeight: 65 },
+    coverTitle: { marginTop: 14, marginBottom: 10, textAlign: "center", textTransform: "uppercase", fontSize: 17, lineHeight: 1.2, fontFamily: "Helvetica-Bold" },
+    banner: { marginBottom: 20, paddingVertical: 2, paddingHorizontal: 8, backgroundColor: colors.brandBlue,
+      textAlign: "center", color: colors.white, fontSize: 12, lineHeight: 1.2, fontFamily: "Helvetica-Bold", textTransform: "uppercase" },
+    cards: { flexDirection: "row", marginBottom: 14 },
+    card: { flexGrow: 1, flexBasis: 0, backgroundColor: colors.surface, paddingHorizontal: 7, paddingBottom: 6, fontSize: 8.2, lineHeight: 1.16 },
+    strip: { backgroundColor: colors.brandBlue, color: colors.white, fontFamily: "Helvetica-Bold", fontSize: 8, textAlign: "center", padding: 2, lineHeight: 1.2 },
+    summary: { padding: 5, minHeight: 100, backgroundColor: "#f1f4f7", marginBottom: 14, fontSize: 8.5, lineHeight: 1.35 },
+    reference: { paddingHorizontal: 3, paddingVertical: 0.6, fontSize: 7.8, lineHeight: 1.17 },
+    infoLabel: { width: "34%", fontSize: 7.6, color: "#50627a" },
+    pageTitle: { textAlign: "center", textTransform: "uppercase", fontSize: 18.5, lineHeight: 1.25,
+      fontFamily: "Helvetica-Bold", color: colors.brandBlue, marginTop: 5 },
+    accord: { flexGrow: 1, flexBasis: 0, border: `1px solid ${colors.border}`, fontSize: 8.5 },
+    fieldLabel: { fontSize: 8, fontWeight: 700, color: colors.muted, marginBottom: 20 },
+    clause: { marginBottom: 7, fontSize: 8.5, lineHeight: 1.25 },
+    clauseTitle: { color: colors.brandBlue, backgroundColor: colors.brandBlueLight, padding: 2, fontSize: 8.5, fontWeight: 700, marginBottom: 3 },
+    notice: { marginBottom: 8, fontSize: 8, color: colors.muted },
+    reverseCharge: { marginTop: 8, fontSize: 8, color: colors.muted },
+    recapLabel: { flexGrow: 1, flexBasis: 0, paddingRight: 12 },
+  }),
+};
 
 type FixedSheet = "cover" | "conditions" | "terms";
 const overflowMessages = {
@@ -403,184 +429,10 @@ export class EstimateSheetOverflow extends Error {
   }
 }
 
-function PdfChrome({ lines, extra, onOverflow }: {
-  lines: string[]; extra: number; onOverflow?: () => void;
-}) {
-  return <>
-    <View style={pdfStyles.accent} fixed>
-      <Svg width={ACCENT_WIDTH_PT} height={A4_HEIGHT_PT}>
-        <Defs>
-          <LinearGradient id="estimateAccent" x1="1" x2="1" y1="0" y2="1">
-            <Stop offset="0%" stopColor="#1e395c" />
-            <Stop offset="48%" stopColor="#775247" />
-            <Stop offset="57%" stopColor="#845644" />
-            <Stop offset="93%" stopColor="#ff7a27" />
-            <Stop offset="100%" stopColor="#ff7d25" />
-          </LinearGradient>
-        </Defs>
-        <Rect width={ACCENT_WIDTH_PT} height={A4_HEIGHT_PT} fill="url(#estimateAccent)" />
-      </Svg>
-    </View>
-    <View style={[pdfStyles.footer, { top: pdfStyles.footer.top - extra }]} fixed>
-      {lines.map((line, index) => <Text key={index} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
-    </View>
-    <Text style={pdfStyles.pageNumber} fixed render={({ pageNumber, totalPages, subPageTotalPages }) => {
-      if (subPageTotalPages > 1) onOverflow?.();
-      return `Page ${pageNumber} / ${totalPages}`;
-    }} />
-  </>;
-}
-
-/** Ligne d'en-tête des pages qui suivent la couverture. */
-function PdfRunningHeader({ contract: c }: { contract: ClientContract1 | ClientContract2 }) {
-  return <Text style={pdfStyles.header} fixed>{runningHeader(c)}</Text>;
-}
-
-function runningHeader(c: ClientContract1 | ClientContract2) {
-  return pdfText(offerRunningHeader({
-    estimateReference: c.project.estimateReference, versionNumber: c.version.number, dateDevis: c.version.dateDevis,
-    projectName: c.project.name, preliminary: preliminaryOffer(c.exclusions).preliminary,
-  }));
-}
-
-function hyphenatePdfIdentity(word: string): string[] {
-  return word.length > 18 ? (word.match(/[\s\S]{1,16}/gu) ?? [word]) : [word];
-}
-
-/** Renvois de la couverture : retour à la ligne entre les mots, jamais de césure. */
-function keepPdfWords(word: string): string[] {
-  return [word];
-}
-
-function PdfBrand({ contract: c, preliminary }: { contract: ClientContract1 | ClientContract2; preliminary: boolean }) {
-  const contact = estimateCoverContact(c.company);
-  return <View style={pdfStyles.brand}>
-    {c.company.logo ? <PdfImage src={c.company.logo} style={pdfStyles.logo} />
-      : <Text style={[pdfStyles.company, { maxWidth: 250 }]} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.company.name)}</Text>}
-    <View style={pdfStyles.contact}>
-      {contact.name && <Text style={pdfStyles.contactName} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.name)}</Text>}
-      {contact.address && <Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.address)}</Text>}
-      {contact.phone && <Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.phone)}</Text>}
-      {preliminary && <Text style={pdfStyles.preliminaryLabel}>{PRELIMINARY_LABEL}</Text>}
-    </View>
-  </View>;
-}
-
-function PdfInfoRow({ label, children }: { label: string; children: ReactNode }) {
-  return <View style={pdfStyles.infoRow}><Text style={pdfStyles.infoLabel}>{label}</Text><View style={pdfStyles.infoValue}>{children}</View></View>;
-}
-
-/**
- * Taux de TVA de la couverture : celui de l'en-tête de validité (`validityTax`), ou « Autoliquidation ». Contrat 2
- * sans ligne chiffrée : récapitulatif vide, le taux par défaut de la version reste imprimé.
- */
-function pdfTaxRate(contract: ClientContract1 | ClientContract2): string {
-  if (contract.version.contractorRole === "subcontractor" || (contract.schemaVersion === 2 && contract.totals.reverseCharge)) {
-    return "Autoliquidation";
-  }
-  if (contract.schemaVersion === 2 && contract.totals.taxByRate.length > 0) return describeEstimateV3Rates(contract.totals);
-  return `${formatEstimateV3Rate(contract.version.taxRateBp)} %`;
-}
-
-/** Renvoi vers un titre de la page « Conditions, précisions et accord », jamais vers une position de page. */
-function pdfSeeTitle(title: string): string {
-  // Espaces insécables (Helvetica les encode) : un guillemet ne reste jamais seul en début de ligne.
-  return `Voir «\u00a0${title}\u00a0»`;
-}
-
-/** When the cover is full, move whole sections before the prices. */
-function coverContent(model: OfferPresentation, adjust: boolean) {
-  const { contract: c } = model;
-  const { references, limits } = preliminaryOffer(c.exclusions);
-  const { summary, history } = offerSections(limits);
-  const scope = summary.length ? summary : visibleRows(model)
-    .filter(row => row.kind === "section" && row.depth === 0).map(row => row.title);
-  const address = pdfText(c.project.siteAddress ?? "Adresse du chantier non renseignée");
-  const moveAddress = adjust && maxPdfTextLines(address, 250, 9) > 8;
-  const moveSummary = adjust && [...scope, ...history].reduce((n, line) => n + maxPdfTextLines(line, 520, 9), 0) > 8;
-  const moveReferences = adjust && references.length > 0;
-  const summaryText = <>
-    {scope.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>• {pdfText(line)}</Text>)}
-    {history.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
-  </>;
-  const list = <>
-    {references.length > 0 && <Text style={pdfStyles.strip} minPresenceAhead={1}>{BASIS_TITLE}</Text>}
-    {references.map((name, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}
-      {...(i === references.length - 2 ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}
-      style={[pdfStyles.reference, { backgroundColor: i % 2 ? colors.white : colors.surface }]}>{pdfText(name)}</Text>)}
-  </>;
-  const details = (moveAddress || moveSummary || moveReferences) && <>
-    {moveAddress && <>
-      <Text style={pdfStyles.blockTitle}>Adresse du chantier</Text>
-      <Text style={pdfStyles.block} hyphenationCallback={hyphenatePdfIdentity}>{address}</Text>
-    </>}
-    {moveSummary && <>
-      <Text style={pdfStyles.blockTitle}>Résumé de l&apos;offre et historique des versions</Text>
-      <View style={pdfStyles.summary}>{summaryText}</View>
-    </>}
-    {moveReferences && list}
-  </>;
-  return { address, moveAddress, moveSummary, moveReferences, summaryText, list, details };
-}
-
-function pdfCover(model: OfferPresentation, content: ReturnType<typeof coverContent>, separateRates: boolean) {
-  const { contract: c } = model;
-  const { preliminary } = preliminaryOffer(c.exclusions);
-  const { address, moveAddress, moveSummary, moveReferences, summaryText, list } = content;
-  const seeDetails = "Voir le détail avant le tableau des prix.";
-  const validUntil = offerValidUntil(c.version.dateDevis, c.version.validiteJours);
-  const issuerDetails = [c.issuer.displayRole, c.issuer.phone, c.issuer.email].filter((value): value is string => Boolean(value));
-  return <>
-    <PdfBrand contract={c} preliminary={preliminary} />
-    <Text style={pdfStyles.coverTitle}>{COMMERCIAL_TITLE}</Text>
-    <Text style={pdfStyles.banner} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.name)}</Text>
-    <View style={pdfStyles.cards}>
-      <View style={pdfStyles.card}>
-        <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>Client</Text>
-        <Text style={pdfStyles.name} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.clientName ?? "Client à renseigner")}</Text>
-        {offerClientContactLines(c.project.clientContact).map((line, index) => <Text key={`${index}:${line}`} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
-        {c.project.reference ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.cardGap}>Référence projet : {pdfText(c.project.reference)}</Text> : null}
-        <View style={pdfStyles.cardGap}><Text style={pdfStyles.muted}>Adresse du chantier</Text>
-          <Text hyphenationCallback={hyphenatePdfIdentity}>{moveAddress ? seeDetails : address}</Text></View>
-      </View>
-      <View style={pdfStyles.card}>
-        <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>Informations de l&apos;offre</Text>
-        {c.project.estimateReference ? <PdfInfoRow label={preliminary ? "Référence" : "Référence devis"}><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.estimateReference)}</Text></PdfInfoRow> : null}
-        <PdfInfoRow label="Version"><Text>{c.version.number}</Text></PdfInfoRow>
-        {preliminary ? <PdfInfoRow label="Statut">
-          <Text style={{ color: "#a0202c" }}>{PRELIMINARY_STATUS}</Text>
-        </PdfInfoRow> : <>
-          <PdfInfoRow label="Date d'émission"><Text>{formatOfferDate(c.version.dateDevis)}</Text></PdfInfoRow>
-          {validUntil ? <PdfInfoRow label="Valable jusqu'au"><Text style={{ color: "#a34308" }}>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
-            : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>}
-        </>}
-        <PdfInfoRow label="TVA"><Text>{separateRates ? "Voir le détail de la TVA par taux" : pdfText(pdfTaxRate(c))}</Text></PdfInfoRow>
-        <PdfInfoRow label="Émetteur"><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.issuer.displayName)}</Text>
-          {issuerDetails.map((line, index) => <Text key={`${index}:${line}`} style={pdfStyles.infoDetail} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}</PdfInfoRow>
-        <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE)}</Text></PdfInfoRow>
-        {!preliminary && model.layout.includeTerms && model.terms && <PdfInfoRow label="Annexe"><Text>Conditions générales de vente</Text></PdfInfoRow>}
-        <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_FINANCIAL_SUMMARY_TITLE)}</Text></PdfInfoRow>
-        {preliminary && <Text style={{ fontSize: 9, marginTop: 4 }} hyphenationCallback={keepPdfWords}>
-          {PRELIMINARY_DOCUMENT_TEXT.replace("\n", " ")}
-        </Text>}
-      </View>
-    </View>
-    <Text style={pdfStyles.strip} minPresenceAhead={1}>Résumé de l&apos;offre et historique des versions</Text>
-    <View style={pdfStyles.summary}>
-      {moveSummary ? <Text>{seeDetails}</Text> : summaryText}
-      <Text style={{ fontWeight: 700 }}>Version {c.version.number}{!preliminary && ` du ${formatOfferDate(c.version.dateDevis)}`}</Text>
-    </View>
-    {moveReferences ? <>
-      <Text style={pdfStyles.strip}>{BASIS_TITLE}</Text>
-      <Text style={pdfStyles.reference}>{seeDetails}</Text>
-    </> : list}
-  </>;
-}
-
 /** Style d'une section selon sa profondeur : niveau 1 bleu foncé, niveau 2 bleu clair, au-delà sans fond. */
 function sectionStyle(row: CommercialRow) {
   if (row.kind !== "section" || ("kitMetier" in row && row.kitMetier === true)) return [];
-  return [row.depth === 0 ? pdfStyles.section1 : row.depth === 1 ? pdfStyles.section2 : pdfStyles.section3];
+  return [row.depth === 0 ? companyStyles.section1 : row.depth === 1 ? companyStyles.section2 : companyStyles.section3];
 }
 
 /** Une rangée du tableau, ou le sous-total qui ferme une rubrique de premier niveau (`subtotal`). */
@@ -665,130 +517,427 @@ function tableBlocks(rows: MeasuredRow[], rowPadding: number, { maxBlock, maxGro
   return blocks;
 }
 
-function PdfTable({ model, limits }: { model: OfferPresentation; limits: PaginationLimits }) {
-  const { layout } = model;
-  const widths = layout.priceMode === "fo_mo_and_total" ? [46, 8, 7, 13, 13, 13]
-    : layout.priceMode === "unit_and_total" ? [51, 9, 8, 14, 18] : [64, 10, 8, 18];
-  const rowPadding = layout.density === "compact" ? 4 : layout.density === "comfortable" ? 8 : 6;
-  const cellPadding = (row: CommercialRow, index: number) => index === 0 ? 5 + row.depth * 9 : 5;
-  const entries = tableEntries(model);
-  const closed = new Set(entries.filter((entry) => entry.subtotal).map((entry) => entry.row.id));
-  const measured = entries.map((entry): MeasuredRow => {
-    const { row, subtotal } = entry;
-    const values = entryValues(entry, model, closed).map(pdfText);
-    const lines = Math.max(...values.map((value, index) =>
-      maxPdfTextLines(value, (widths[index]! / 100) * CONTENT_WIDTH_PT - cellPadding(row, index) - 5, ROW_FONT_PT)));
-    return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, heightPt: lines * ROW_LINE_PT + 2 * rowPadding + 1 };
-  });
-  const presence = (presencePt: number) => presencePt > 0 ? { minPresenceAhead: presencePt } : {};
-  // Une rangée reste entière tant que son majorant tient dans une demi-page ; plus haute, elle se coupe entre deux lignes.
-  // Le padding bas est porté par les cellules : au bord de la rangée, le moteur le couperait seul en bas de page alors
-  // que tout le texte tient, et la rangée suivante (un sous-total) ouvrirait la page sans elle. Dans la cellule, il
-  // suit les deux dernières lignes du texte (veuves).
-  const pdfRow = ({ key, row, subtotal, values, heightPt }: MeasuredRow, presencePt = 0) => <View key={key}
-    style={[pdfStyles.row, ...(subtotal ? [pdfStyles.subtotal] : sectionStyle(row)), { paddingTop: rowPadding }]}
-    wrap={heightPt > limits.maxBlock}
-    {...presence(presencePt)}>
-    {values.map((value, index) => <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
-      paddingLeft: cellPadding(row, index), paddingBottom: rowPadding, textAlign: index === 0 ? "left" : "right" }}>{value}</Text>)}
-  </View>;
-  return <View>
-    {/* Fixed: repeated at the top of every quote page after a break. */}
-    <View style={pdfStyles.heading} wrap={false} fixed>{headings(layout).map((label, index) =>
-      <Text key={label} style={{ width: `${widths[index]}%`, paddingHorizontal: 5, textAlign: index === 0 ? "left" : "right" }}>{label}</Text>)}</View>
-    {tableBlocks(measured, rowPadding, limits).map(({ rows, presencePt }) => rows.length === 1 ? pdfRow(rows[0]!, presencePt)
-      : <View key={rows[0]!.key} wrap={false} {...presence(presencePt)}>{rows.map((entry) => pdfRow(entry))}</View>)}
-  </View>;
-}
+/** Two immutable renderers share the table, pricing and pagination primitives.
+ * A request never changes the styles of another company rendering concurrently. */
+function createPdfTemplate(templateA: boolean) {
+  const pdfStyles = templateA ? companyStyles : standardStyles;
+  const offerText = offerTextFor(templateA);
 
-/**
- * Une puce longue continue sur la page suivante (5 000 caractères dépassent une page A4) ; une puce courte ne se coupe
- * pas, le texte gardant au moins deux lignes de chaque côté (veuves et orphelines de react-pdf). Le titre est un frère
- * du bloc au niveau de la page, pour que sa fenêtre `minPresenceAhead` joue.
- */
-function PdfLimits({ text, title = ESTIMATE_SERVICE_LIMITS_TITLE }: { text: string; title?: string }) {
-  const blocks = commercialBlocks(text);
-  // Un sous-titre garde sous lui le contenu qui le suit ; une suite de sous-titres sans contenu (rubriques vides) ne
-  // s'enchaîne pas en une chaîne de fenêtres plus haute qu'une page (pied et numéro perdus).
-  const keepsNext = (index: number) => blocks[index + 1] !== undefined && blocks[index + 1]!.kind !== "heading";
-  return <>
-    {blocks[0]?.kind !== "heading" && <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{title}</Text>}
-    <View style={pdfStyles.block}>
-      {blocks.map((entry, index) => entry.kind === "heading"
-        ? <Text key={index} style={/^Limites /iu.test(entry.text) || ["Non compris", "Compris", "Conditions"].includes(entry.text) ? pdfStyles.limitHeading : pdfStyles.blockTitle} {...(keepsNext(index) ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}>{pdfText(entry.text)}</Text>
-        : entry.kind === "rate" ? <View key={index}>
-          {blocks[index - 1]?.kind !== "rate" && <View style={pdfStyles.rateRow} minPresenceAhead={1}><Text>Intervention</Text><Text>Taux HT</Text></View>}
-          <View style={pdfStyles.rateRow}><Text style={{ width: "65%" }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text>
-            <Text style={{ width: "35%", textAlign: "right" }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.amount)}</Text></View>
-        </View>
-        : entry.kind === "bullet"
-          ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text></View>
-          : <Text key={index} style={pdfStyles.paragraph} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text>)}
-    </View>
-  </>;
-}
+  /** Helvetica (WinAnsi) n'encode ni les espaces insécables d'Intl ni le signe moins U+2212. */
+  function pdfText(value: string): string {
+    return offerText(value).replace(/[  ]/g, " ").replace(/−/g, "-");
+  }
 
-function PdfTotals({ contract: c, separateRates }: { contract: ClientContract1 | ClientContract2; separateRates: boolean }) {
-  return c.schemaVersion === 2
-    ? <PdfEstimateTotalsV3 footer={footerFromClientContract2(c.totals)} currency={c.version.currency} part={separateRates ? "summary" : "all"} />
-    : <PdfEstimateTotalsCard totalHtCents={c.totals.saleHtCents} totalTaxCents={c.totals.taxCents}
-      amountDueCents={c.totals.payableTtcCents} roundingAdjustmentCents={c.totals.roundingAdjustmentCents}
-      currency={c.version.currency} taxRateBp={c.version.taxRateBp} vatReverseCharge={c.version.contractorRole === "subcontractor"} />;
-}
+  /** Each page reserves the same space above its fixed footer, including
+   * continuation pages. Long addresses grow upwards, away from the page edge. */
+  function footerExtraSpace(lines: string[]) {
+    const count = lines.reduce((sum, line) => sum + maxPdfTextLines(line, 425, FOOTER_FONT_PT), 0);
+    return Math.max(0, count - 4) * FOOTER_LINE_PT;
+  }
 
-function PdfField({ label }: { label: string }) {
-  return <View style={pdfStyles.field}><Text style={pdfStyles.fieldLabel}>{label}</Text><View style={pdfStyles.fieldLine} /></View>;
-}
-
-function PdfAgreement() {
-  return <View style={pdfStyles.accord} wrap={false}>
-    <Text style={[pdfStyles.blockTitle, { backgroundColor: "#bd510c", marginBottom: 0 }]}>Bon pour accord du client</Text>
-    <Text style={{ padding: 6, backgroundColor: "#fff2e9" }}>{ESTIMATE_ACCORD_INSTRUCTION}</Text>
-    <View style={pdfStyles.fields}><PdfField label="Nom / Société" /><PdfField label="Date" /></View>
-    <View style={pdfStyles.signature}><Text style={pdfStyles.fieldLabel}>Cachet et signature</Text></View>
-  </View>;
-}
-
-function pdfConditionsAndAccord(model: OfferPresentation, separateLimits: boolean, separateRates: boolean) {
-  const c = model.contract;
-  const { limits, preliminary } = preliminaryOffer(c.exclusions);
-  const { body, delay } = offerSections(limits);
-  const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
-  const timing = delay && <View wrap={false} minPresenceAhead={1}>
-    <Text style={[pdfStyles.blockTitle, { marginTop: 8 }]}>Délai d&apos;exécution</Text>
-    <Text style={{ textAlign: "center", fontSize: 9.5 }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(delay)}</Text>
-  </View>;
-  return <>
-    <View style={pdfStyles.conditionsHeader} fixed>
-      {c.company.logo ? <PdfImage src={c.company.logo} style={{ width: 110, height: 35, objectFit: "contain", objectPosition: "left center" }} />
-        : <Text style={[pdfStyles.company, { height: 35, fontSize: 12, maxLines: 2, textOverflow: "ellipsis" }]}
-            hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.company.name)}</Text>}
-      <Text style={pdfStyles.pageTitle}>{preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE}</Text>
-      <Text style={pdfStyles.conditionsReference}>{runningHeader(c)}</Text>
-    </View>
-    {body && (separateLimits
-      ? <Text style={pdfStyles.block}>Les précisions et limites de prestation figurent à la suite du tableau des prix.</Text>
-      : <PdfLimits text={body} />)}
-    {separateRates && <Text style={pdfStyles.block}>Le détail de la TVA par taux figure à la suite du tableau des prix.</Text>}
-    <View wrap={false} style={{ flexDirection: "row", gap: 6 }}>
-      <View style={{ width: footer ? 262 : 222 }}>
-        <Text style={pdfStyles.blockTitle}>{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</Text>
-        <PdfTotals contract={c} separateRates={separateRates} />
-        {c.version.contractorRole === "subcontractor" && <Text style={pdfStyles.reverseCharge}>{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</Text>}
-        {timing}
+  function PdfChrome({ lines, extra, onOverflow }: {
+    lines: string[]; extra: number; onOverflow?: () => void;
+  }) {
+    return <>
+      <View style={pdfStyles.accent} fixed>
+        <Svg width={ACCENT_WIDTH_PT} height={A4_HEIGHT_PT}>
+          <Defs>
+            <LinearGradient id="estimateAccent" x1="1" x2="1" y1="0" y2="1">
+              <Stop offset="0%" stopColor="#1e395c" />
+              <Stop offset="48%" stopColor="#775247" />
+              <Stop offset="57%" stopColor="#845644" />
+              <Stop offset="93%" stopColor="#ff7a27" />
+              <Stop offset="100%" stopColor="#ff7d25" />
+            </LinearGradient>
+          </Defs>
+          <Rect width={ACCENT_WIDTH_PT} height={A4_HEIGHT_PT} fill="url(#estimateAccent)" />
+        </Svg>
       </View>
-      {!preliminary && <PdfAgreement />}
-    </View>
-  </>;
+      <View style={[pdfStyles.footer, { top: pdfStyles.footer.top - extra }]} fixed>
+        {lines.map((line, index) => <Text key={index} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
+      </View>
+      <Text style={pdfStyles.pageNumber} fixed render={({ pageNumber, totalPages, subPageTotalPages }) => {
+        if (templateA && subPageTotalPages > 1) onOverflow?.();
+        return `Page ${pageNumber} / ${totalPages}`;
+      }} />
+    </>;
+  }
+
+  /** Ligne d'en-tête des pages qui suivent la couverture. */
+  function PdfRunningHeader({ contract: c }: { contract: ClientContract1 | ClientContract2 }) {
+    return <Text style={pdfStyles.header} fixed>{runningHeader(c)}</Text>;
+  }
+
+  function runningHeader(c: ClientContract1 | ClientContract2) {
+    return pdfText(offerRunningHeader({
+      estimateReference: c.project.estimateReference, versionNumber: c.version.number, dateDevis: c.version.dateDevis,
+      projectName: c.project.name, preliminary: templateA && preliminaryOffer(c.exclusions).preliminary,
+    }));
+  }
+
+  function hyphenatePdfIdentity(word: string): string[] {
+    return word.length > 18 ? (word.match(/[\s\S]{1,16}/gu) ?? [word]) : [word];
+  }
+
+  /** Renvois de la couverture : retour à la ligne entre les mots, jamais de césure. */
+  function keepPdfWords(word: string): string[] {
+    return [word];
+  }
+
+  function PdfBrand({ contract: c, preliminary }: { contract: ClientContract1 | ClientContract2; preliminary: boolean }) {
+    if (!templateA) return <View style={pdfStyles.brand}>
+      {c.company.logo ? <PdfImage src={c.company.logo} style={pdfStyles.logo} />
+        : <Text style={pdfStyles.company} hyphenationCallback={hyphenatePdfIdentity}>{c.company.name}</Text>}
+    </View>;
+    const contact = estimateCoverContact(c.company);
+    return <View style={pdfStyles.brand}>
+      {c.company.logo ? <PdfImage src={c.company.logo} style={pdfStyles.logo} />
+        : <Text style={[pdfStyles.company, { maxWidth: 250 }]} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.company.name)}</Text>}
+      <View style={pdfStyles.contact}>
+        {contact.name && <Text style={pdfStyles.contactName} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.name)}</Text>}
+        {contact.address && <Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.address)}</Text>}
+        {contact.phone && <Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.phone)}</Text>}
+        {preliminary && <Text style={pdfStyles.preliminaryLabel}>{PRELIMINARY_LABEL}</Text>}
+      </View>
+    </View>;
+  }
+
+  function PdfInfoRow({ label, children }: { label: string; children: ReactNode }) {
+    return <View style={pdfStyles.infoRow}><Text style={pdfStyles.infoLabel}>{label}</Text><View style={pdfStyles.infoValue}>{children}</View></View>;
+  }
+
+  /**
+   * Taux de TVA de la couverture : celui de l'en-tête de validité (`validityTax`), ou « Autoliquidation ». Contrat 2
+   * sans ligne chiffrée : récapitulatif vide, le taux par défaut de la version reste imprimé.
+   */
+  function pdfTaxRate(contract: ClientContract1 | ClientContract2): string {
+    if (contract.version.contractorRole === "subcontractor" || (contract.schemaVersion === 2 && contract.totals.reverseCharge)) {
+      return "Autoliquidation";
+    }
+    if (contract.schemaVersion === 2 && contract.totals.taxByRate.length > 0) return describeEstimateV3Rates(contract.totals);
+    return `${formatEstimateV3Rate(contract.version.taxRateBp)} %`;
+  }
+
+  /** Renvoi vers un titre de la page « Conditions, précisions et accord », jamais vers une position de page. */
+  function pdfSeeTitle(title: string): string {
+    // Espaces insécables (Helvetica les encode) : un guillemet ne reste jamais seul en début de ligne.
+    return `Voir «\u00a0${title}\u00a0»`;
+  }
+
+  /** When the cover is full, move whole sections before the prices. */
+  function coverContent(model: OfferPresentation, adjust: boolean) {
+    const { contract: c } = model;
+    const { references, limits } = preliminaryOffer(c.exclusions);
+    const { summary, history } = offerSections(limits);
+    const scope = summary.length ? summary : visibleRows(model)
+      .filter(row => row.kind === "section" && row.depth === 0).map(row => row.title);
+    const address = pdfText(c.project.siteAddress ?? "Adresse du chantier non renseignée");
+    const moveAddress = adjust && maxPdfTextLines(address, 250, 9) > 8;
+    const moveSummary = adjust && [...scope, ...history].reduce((n, line) => n + maxPdfTextLines(line, 520, 9), 0) > 8;
+    const moveReferences = adjust && references.length > 0;
+    const summaryText = <>
+      {scope.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>• {pdfText(line)}</Text>)}
+      {history.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
+    </>;
+    const list = <>
+      {references.length > 0 && <Text style={pdfStyles.strip} minPresenceAhead={1}>{BASIS_TITLE}</Text>}
+      {references.map((name, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}
+        {...(templateA && i === references.length - 2 ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}
+        style={[pdfStyles.reference, { backgroundColor: i % 2 ? colors.white : colors.surface }]}>{pdfText(name)}</Text>)}
+    </>;
+    const details = (moveAddress || moveSummary || moveReferences) && <>
+      {moveAddress && <>
+        <Text style={pdfStyles.blockTitle}>Adresse du chantier</Text>
+        <Text style={pdfStyles.block} hyphenationCallback={hyphenatePdfIdentity}>{address}</Text>
+      </>}
+      {moveSummary && <>
+        <Text style={pdfStyles.blockTitle}>{offerText("Résumé de l’offre et historique des versions")}</Text>
+        <View style={pdfStyles.summary}>{summaryText}</View>
+      </>}
+      {moveReferences && list}
+    </>;
+    return { address, moveAddress, moveSummary, moveReferences, summaryText, list, details };
+  }
+
+  function pdfCover(model: OfferPresentation, content: ReturnType<typeof coverContent>, separateRates: boolean) {
+    const { contract: c } = model;
+    const { preliminary } = preliminaryOffer(c.exclusions);
+    const { address, moveAddress, moveSummary, moveReferences, summaryText, list } = content;
+    const compactPreliminary = templateA && preliminary;
+    const seeDetails = "Voir le détail avant le tableau des prix.";
+    const validUntil = offerValidUntil(c.version.dateDevis, c.version.validiteJours);
+    const issuerDetails = [c.issuer.displayRole, c.issuer.phone, c.issuer.email].filter((value): value is string => Boolean(value));
+    return <>
+      <PdfBrand contract={c} preliminary={preliminary} />
+      <Text style={pdfStyles.coverTitle}>{templateA ? COMMERCIAL_TITLE : estimateDocumentTitle(preliminary)}</Text>
+      {preliminary && !templateA && <View wrap={false} style={{ borderLeft: "3 solid #ae1c28", backgroundColor: "#fff1f2", padding: 9, marginBottom: 12, color: "#ae1c28" }}>
+        <Text style={{ fontSize: 12, fontFamily: "Helvetica-Bold", marginBottom: 4 }}>{PRELIMINARY_TITLE}</Text>
+        <Text style={{ fontSize: 10 }}>{PRELIMINARY_DOCUMENT_TEXT.replace("\n", " ")}</Text>
+      </View>}
+      <Text style={pdfStyles.banner} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.name)}</Text>
+      <View style={pdfStyles.cards}>
+        <View style={pdfStyles.card}>
+          <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>Client</Text>
+          <Text style={pdfStyles.name} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.clientName ?? "Client à renseigner")}</Text>
+          {offerClientContactLines(c.project.clientContact).map((line, index) => <Text key={`${index}:${line}`} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
+          {c.project.reference ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.cardGap}>Référence projet : {pdfText(c.project.reference)}</Text> : null}
+          <View style={pdfStyles.cardGap}><Text style={pdfStyles.muted}>Adresse du chantier</Text>
+            <Text hyphenationCallback={hyphenatePdfIdentity}>{moveAddress ? seeDetails : address}</Text></View>
+        </View>
+        <View style={pdfStyles.card}>
+          <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>{offerText("Informations de l’offre")}</Text>
+          {c.project.estimateReference ? <PdfInfoRow label={compactPreliminary ? "Référence" : "Référence devis"}><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.estimateReference)}</Text></PdfInfoRow> : null}
+          <PdfInfoRow label="Version"><Text>{c.version.number}</Text></PdfInfoRow>
+          {compactPreliminary ? <PdfInfoRow label="Statut">
+            <Text style={{ color: "#a0202c" }}>{PRELIMINARY_STATUS}</Text>
+          </PdfInfoRow> : <>
+            <PdfInfoRow label={offerText("Date d’émission")}><Text>{formatOfferDate(c.version.dateDevis)}</Text></PdfInfoRow>
+            {!preliminary && (validUntil ? <PdfInfoRow label={offerText("Valable jusqu’au")}><Text style={{ color: templateA ? "#a34308" : "#bd510c" }}>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
+              : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>)}
+          </>}
+          <PdfInfoRow label="TVA"><Text>{separateRates ? "Voir le détail de la TVA par taux" : pdfText(pdfTaxRate(c))}</Text></PdfInfoRow>
+          <PdfInfoRow label="Émetteur"><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.issuer.displayName)}</Text>
+            {issuerDetails.map((line, index) => <Text key={`${index}:${line}`} style={pdfStyles.infoDetail} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}</PdfInfoRow>
+          <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE)}</Text></PdfInfoRow>
+          {!compactPreliminary && model.layout.includeTerms && model.terms && <PdfInfoRow label="Annexe"><Text>Conditions générales de vente</Text></PdfInfoRow>}
+          <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_FINANCIAL_SUMMARY_TITLE)}</Text></PdfInfoRow>
+          {compactPreliminary && <Text style={{ fontSize: 9, marginTop: 4 }} hyphenationCallback={keepPdfWords}>
+            {PRELIMINARY_DOCUMENT_TEXT.replace("\n", " ")}
+          </Text>}
+        </View>
+      </View>
+      <Text style={pdfStyles.strip} minPresenceAhead={1}>{offerText("Résumé de l’offre et historique des versions")}</Text>
+      <View style={pdfStyles.summary}>
+        {moveSummary ? <Text>{seeDetails}</Text> : summaryText}
+        <Text style={{ fontWeight: 700 }}>Version {c.version.number}{!compactPreliminary && ` du ${formatOfferDate(c.version.dateDevis)}`}</Text>
+      </View>
+      {moveReferences ? <>
+        <Text style={pdfStyles.strip}>{BASIS_TITLE}</Text>
+        <Text style={pdfStyles.reference}>{seeDetails}</Text>
+      </> : list}
+    </>;
+  }
+
+  function PdfTable({ model, limits }: { model: OfferPresentation; limits: PaginationLimits }) {
+    const { layout } = model;
+    const widths = layout.priceMode === "fo_mo_and_total" ? [46, 8, 7, 13, 13, 13]
+      : layout.priceMode === "unit_and_total" ? [51, 9, 8, 14, 18] : [64, 10, 8, 18];
+    const rowPadding = layout.density === "compact" ? 4 : layout.density === "comfortable" ? 8 : 6;
+    const cellPadding = (row: CommercialRow, index: number) => index === 0 ? 5 + row.depth * 9 : 5;
+    const entries = tableEntries(model);
+    const closed = new Set(entries.filter((entry) => entry.subtotal).map((entry) => entry.row.id));
+    const measured = entries.map((entry): MeasuredRow => {
+      const { row, subtotal } = entry;
+      const values = entryValues(entry, model, closed).map(pdfText);
+      const lines = Math.max(...values.map((value, index) =>
+        maxPdfTextLines(value, (widths[index]! / 100) * CONTENT_WIDTH_PT - cellPadding(row, index) - 5, ROW_FONT_PT)));
+      return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, heightPt: lines * ROW_LINE_PT + 2 * rowPadding + 1 };
+    });
+    const presence = (presencePt: number) => presencePt > 0 ? { minPresenceAhead: presencePt } : {};
+    // Une rangée reste entière tant que son majorant tient dans une demi-page ; plus haute, elle se coupe entre deux lignes.
+    // Le padding bas est porté par les cellules : au bord de la rangée, le moteur le couperait seul en bas de page alors
+    // que tout le texte tient, et la rangée suivante (un sous-total) ouvrirait la page sans elle. Dans la cellule, il
+    // suit les deux dernières lignes du texte (veuves).
+    const pdfRow = ({ key, row, subtotal, values, heightPt }: MeasuredRow, presencePt = 0) => <View key={key}
+      style={[pdfStyles.row, ...(subtotal ? [pdfStyles.subtotal] : sectionStyle(row)), { paddingTop: rowPadding }]}
+      wrap={heightPt > limits.maxBlock}
+      {...presence(presencePt)}>
+      {values.map((value, index) => <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
+        paddingLeft: cellPadding(row, index), paddingBottom: rowPadding, textAlign: index === 0 ? "left" : "right" }}>{value}</Text>)}
+    </View>;
+    return <View>
+      {/* Fixed: repeated at the top of every quote page after a break. */}
+      <View style={pdfStyles.heading} wrap={false} fixed>{headings(layout).map((label, index) =>
+        <Text key={label} style={{ width: `${widths[index]}%`, paddingHorizontal: 5, textAlign: index === 0 ? "left" : "right" }}>{label}</Text>)}</View>
+      {tableBlocks(measured, rowPadding, limits).map(({ rows, presencePt }) => rows.length === 1 ? pdfRow(rows[0]!, presencePt)
+        : <View key={rows[0]!.key} wrap={false} {...presence(presencePt)}>{rows.map((entry) => pdfRow(entry))}</View>)}
+    </View>;
+  }
+
+  /**
+   * Une puce longue continue sur la page suivante (5 000 caractères dépassent une page A4) ; une puce courte ne se coupe
+   * pas, le texte gardant au moins deux lignes de chaque côté (veuves et orphelines de react-pdf). Le titre est un frère
+   * du bloc au niveau de la page, pour que sa fenêtre `minPresenceAhead` joue.
+   */
+  function PdfLimits({ text, title = ESTIMATE_SERVICE_LIMITS_TITLE }: { text: string; title?: string }) {
+    const blocks = commercialBlocks(text);
+    // Un sous-titre garde sous lui le contenu qui le suit ; une suite de sous-titres sans contenu (rubriques vides) ne
+    // s'enchaîne pas en une chaîne de fenêtres plus haute qu'une page (pied et numéro perdus).
+    const keepsNext = (index: number) => blocks[index + 1] !== undefined && blocks[index + 1]!.kind !== "heading";
+    return <>
+      {blocks[0]?.kind !== "heading" && <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{title}</Text>}
+      <View style={pdfStyles.block}>
+        {blocks.map((entry, index) => entry.kind === "heading"
+          ? <Text key={index} style={/^Limites /iu.test(entry.text) || ["Non compris", "Compris", "Conditions"].includes(entry.text) ? pdfStyles.limitHeading : pdfStyles.blockTitle} {...(keepsNext(index) ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}>{pdfText(entry.text)}</Text>
+          : entry.kind === "rate" ? <View key={index}>
+            {blocks[index - 1]?.kind !== "rate" && <View style={pdfStyles.rateRow} minPresenceAhead={1}><Text>Intervention</Text><Text>Taux HT</Text></View>}
+            <View style={pdfStyles.rateRow}><Text style={{ width: "65%" }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text>
+              <Text style={{ width: "35%", textAlign: "right" }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.amount)}</Text></View>
+          </View>
+          : entry.kind === "bullet"
+            ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text></View>
+            : <Text key={index} style={pdfStyles.paragraph} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(entry.text)}</Text>)}
+      </View>
+    </>;
+  }
+
+  /**
+   * Récapitulatif par rubrique : le montant HT figé de chaque rubrique de premier niveau (hors kit), avant le
+   * récapitulatif financier. Seulement quand le devis imprime les montants de rubrique, compte au moins deux rubriques
+   * et détaille plus que le premier niveau (sinon le tableau est déjà ce récapitulatif). Aucune somme : remises et
+   * arrondis restent au récapitulatif financier.
+   */
+  function PdfRubricRecap({ model, maxBlock }: { model: OfferPresentation; maxBlock: number }) {
+    const c = model.contract;
+    // Les rubriques que le tableau ferme par un sous-total : une rubrique vide n'en a pas et n'est pas reprise, ni aucune
+    // sans montants de rubrique ou détaillée au premier niveau seulement.
+    const rubrics = tableEntries(model).filter((entry) => entry.subtotal).map((entry) => entry.row);
+    if (rubrics.length < 2) return null;
+    // Le titre tel que le tableau l'imprime, numéro compris quand la mise en page numérote.
+    const label = (row: CommercialRow) => pdfText(rowValues(row, model)[0]!);
+    // Revue de 366bef7e0 : une rangée reste entière tant que son majorant tient dans une demi-page, sinon elle se coupe.
+    const breaks = (row: CommercialRow) =>
+      maxPdfTextLines(label(row), CONTENT_WIDTH_PT - RECAP_AMOUNT_MAX_PT - 12, 9.5) * PAGE_LINE_PT + 9 > maxBlock;
+    return <>
+      <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{ESTIMATE_RUBRIC_RECAP_TITLE}</Text>
+      <View style={pdfStyles.block}>
+        {rubrics.map((row) => <View key={row.id} style={pdfStyles.rateRow} wrap={breaks(row)}>
+          <Text style={standardStyles.recapLabel}>{label(row)}</Text>
+          <Text>{pdfText(formatCurrency(row.saleHtCents, c.version.currency))}</Text>
+        </View>)}
+      </View>
+    </>;
+  }
+
+  function PdfTotals({ contract: c, separateRates }: { contract: ClientContract1 | ClientContract2; separateRates: boolean }) {
+    return c.schemaVersion === 2
+      ? <PdfEstimateTotalsV3 footer={footerFromClientContract2(c.totals)} currency={c.version.currency} part={separateRates ? "summary" : "all"} />
+      : <PdfEstimateTotalsCard templateA={templateA} totalHtCents={c.totals.saleHtCents} totalTaxCents={c.totals.taxCents}
+        amountDueCents={c.totals.payableTtcCents} roundingAdjustmentCents={c.totals.roundingAdjustmentCents}
+        currency={c.version.currency} taxRateBp={c.version.taxRateBp} vatReverseCharge={c.version.contractorRole === "subcontractor"} />;
+  }
+
+  function PdfField({ label }: { label: string }) {
+    return <View style={pdfStyles.field}><Text style={pdfStyles.fieldLabel}>{label}</Text><View style={pdfStyles.fieldLine} /></View>;
+  }
+
+  function PdfAgreement() {
+    return <View style={pdfStyles.accord} wrap={false}>
+      <Text style={[pdfStyles.blockTitle, { backgroundColor: "#bd510c", marginBottom: 0 }]}>Bon pour accord du client</Text>
+      <Text style={{ padding: 6, backgroundColor: "#fff2e9" }}>{estimateAccordInstruction(templateA)}</Text>
+      <View style={pdfStyles.fields}><PdfField label="Nom / Société" /><PdfField label="Date" /></View>
+      <View style={pdfStyles.signature}><Text style={pdfStyles.fieldLabel}>Cachet et signature</Text></View>
+    </View>;
+  }
+
+  function pdfConditionsAndAccord(model: OfferPresentation, maxBlock: number, separateLimits: boolean, separateRates: boolean) {
+    const c = model.contract;
+    const { limits, preliminary } = preliminaryOffer(c.exclusions);
+    const { body, delay } = offerSections(limits);
+    const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
+    const longCard = footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS;
+    const timing = delay && <View wrap={false} minPresenceAhead={1}>
+      <Text style={[pdfStyles.blockTitle, { marginTop: 8 }]}>{offerText("Délai d’exécution")}</Text>
+      <Text style={{ textAlign: "center", fontSize: templateA ? 9.5 : 8.5 }} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(delay)}</Text>
+    </View>;
+    return <>
+      <View style={pdfStyles.conditionsHeader} fixed>
+        {c.company.logo ? <PdfImage src={c.company.logo} style={{ width: 110, height: 35, objectFit: "contain", objectPosition: "left center" }} />
+          : <Text style={[pdfStyles.company, { height: 35, fontSize: 12, maxLines: 2, textOverflow: "ellipsis" }]}
+              hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.company.name)}</Text>}
+        <Text style={pdfStyles.pageTitle}>{preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE}</Text>
+        <Text style={pdfStyles.conditionsReference}>{runningHeader(c)}</Text>
+      </View>
+      {body && (separateLimits
+        ? <Text style={pdfStyles.block}>Les précisions et limites de prestation figurent à la suite du tableau des prix.</Text>
+        : <PdfLimits text={body} />)}
+      {separateRates && <Text style={pdfStyles.block}>Le détail de la TVA par taux figure à la suite du tableau des prix.</Text>}
+      {!templateA && <PdfRubricRecap model={model} maxBlock={maxBlock} />}
+      {/* Many tax rates must flow across pages. Keep the final rows with the signature. */}
+      {!templateA && footer && longCard ? <>
+        <Text style={pdfStyles.blockTitle} minPresenceAhead={TOTALS_CARD_EDGE_PT + 2 * TOTALS_ROW_PT}>{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</Text>
+        <PdfEstimateTotalsV3 footer={footer} currency={c.version.currency}
+          keepEndWithNext={{ minPresenceAhead: KEEP_WITH_NEXT_PT, marginBottom: pdfStyles.block.marginBottom }} />
+        {timing}
+        {!preliminary && <PdfAgreement />}
+      </> : <View wrap={false} style={{ flexDirection: "row", gap: 6 }}>
+        <View style={{ width: footer ? 262 : 222 }}>
+          <Text style={pdfStyles.blockTitle}>{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</Text>
+          <PdfTotals contract={c} separateRates={separateRates} />
+          {c.version.contractorRole === "subcontractor" && <Text style={pdfStyles.reverseCharge}>{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</Text>}
+          {timing}
+        </View>
+        {!preliminary && <PdfAgreement />}
+      </View>}
+    </>;
+  }
+
+  function buildCommercialEstimatePdfDocument(
+    model: OfferPresentation, adjust: ReadonlySet<FixedSheet> = new Set(), onOverflow?: (sheet: FixedSheet) => void,
+  ) {
+    const { contract: c, layout, terms } = model;
+    const lines = estimateFooterLines(c.company);
+    const extra = footerExtraSpace(lines);
+    const limits = paginationLimits(extra);
+    const page = { ...pdfStyles.page, paddingBottom: pdfStyles.page.paddingBottom + extra };
+    const runningPage = [page, pdfStyles.running];
+    const { preliminary, limits: text } = preliminaryOffer(c.exclusions);
+    const { body } = offerSections(text);
+    const cover = coverContent(model, adjust.has("cover"));
+    const separateLimits = adjust.has("conditions") && Boolean(body);
+    const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
+    const separateRates = templateA && Boolean(footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS);
+    const clauseStyle = [pdfStyles.clause, ...(adjust.has("terms") ? [pdfStyles.compactClause] : [])];
+    return <Document title={pdfText(`${estimateDocumentTitle(preliminary)} ${c.project.estimateReference ?? c.project.name}`)} author={pdfText(c.company.name)}>
+      <Page size="A4" style={[page, pdfStyles.cover]}>
+        <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("cover")} />
+        {pdfCover(model, cover, separateRates)}
+      </Page>
+      {cover.details && <Page size="A4" style={runningPage} wrap experimentalPagination>
+        <PdfChrome lines={lines} extra={extra} /><PdfRunningHeader contract={c} />
+        {cover.details}
+      </Page>}
+      <Page size="A4" style={runningPage} wrap experimentalPagination>
+        <PdfChrome lines={lines} extra={extra} /><PdfRunningHeader contract={c} /><PdfTable model={model} limits={limits} />
+      </Page>
+      {(separateLimits || separateRates) && <Page size="A4" style={runningPage} wrap experimentalPagination>
+        <PdfChrome lines={lines} extra={extra} /><PdfRunningHeader contract={c} />
+        {separateLimits && <PdfLimits text={body} />}
+        {separateRates && footer && <>
+          <Text style={pdfStyles.blockTitle} minPresenceAhead={44}>Détail de la TVA par taux</Text>
+          <PdfEstimateTotalsV3 footer={footer} currency={c.version.currency} part="rates" />
+        </>}
+      </Page>}
+      <Page size="A4" style={[...runningPage, { paddingTop: 97, paddingLeft: 28, paddingRight: 22 }]} wrap experimentalPagination>
+        <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("conditions")} />
+        {pdfConditionsAndAccord(model, limits.maxBlock, separateLimits, separateRates)}
+      </Page>
+      {(!templateA || !preliminary) && layout.includeTerms && terms ? <Page size="A4" style={runningPage} wrap experimentalPagination>
+        <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("terms")} /><PdfRunningHeader contract={c} />
+        <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.conditionsTitle}>{pdfText(estimateTermsHeading(terms.title))}</Text><Text style={pdfStyles.notice}>{termsReview(terms)}</Text>
+        {"isDraft" in terms ? <Text style={[pdfStyles.notice, { color: "#943800", fontWeight: 700 }]}>{ESTIMATE_DRAFT_TERMS_NOTICE}</Text> : null}
+        {/* Titre de clause en frère du texte, au niveau de la page : sa fenêtre le garde avec le début du texte. */}
+        {parseEstimateTermsClauses(terms.body).map((clause, index, termsClauses) => <Fragment key={index}>
+          {clause.heading ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.clauseTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{pdfText(clause.heading)}</Text> : null}
+          <Text hyphenationCallback={hyphenatePdfIdentity} style={index === termsClauses.length - 1 ? [...clauseStyle, pdfStyles.lastClause] : clauseStyle}>{pdfText(clause.text)}</Text>
+        </Fragment>)}
+      </Page> : null}
+    </Document>;
+  }
+  return buildCommercialEstimatePdfDocument;
 }
+
+const companyPdf = createPdfTemplate(true);
+const standardPdf = createPdfTemplate(false);
 
 /** Measure the actual PDF. A non-wrapping Page silently clips text. Only the
  * detail pages can flow, and the fallback keeps at least 9 pt for the CGV. */
 export async function renderCommercialEstimatePdf(input: CommercialEstimateDocumentProps): Promise<Buffer> {
   const model = validate(input);
+  if (!input.templateA) return renderToBuffer(standardPdf(model));
   const overflow = new Set<FixedSheet>();
   const render = (adjust: ReadonlySet<FixedSheet>) =>
-    renderToBuffer(buildCommercialEstimatePdfDocument(model, adjust, sheet => overflow.add(sheet)));
+    renderToBuffer(companyPdf(model, adjust, sheet => overflow.add(sheet)));
   const first = await render(new Set());
   if (!overflow.size) return first;
 
@@ -798,57 +947,4 @@ export async function renderCommercialEstimatePdf(input: CommercialEstimateDocum
   const [failed] = overflow;
   if (failed) throw new EstimateSheetOverflow(failed);
   return second;
-}
-
-function buildCommercialEstimatePdfDocument(
-  model: OfferPresentation, adjust: ReadonlySet<FixedSheet>, onOverflow: (sheet: FixedSheet) => void,
-) {
-  const { contract: c, layout, terms } = model;
-  const lines = estimateFooterLines(c.company);
-  const extra = footerExtraSpace(lines);
-  const limits = paginationLimits(extra);
-  const page = { ...pdfStyles.page, paddingBottom: pdfStyles.page.paddingBottom + extra };
-  const runningPage = [page, pdfStyles.running];
-  const { preliminary, limits: text } = preliminaryOffer(c.exclusions);
-  const { body } = offerSections(text);
-  const cover = coverContent(model, adjust.has("cover"));
-  const separateLimits = adjust.has("conditions") && Boolean(body);
-  const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
-  const separateRates = Boolean(footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS);
-  const clauseStyle = [pdfStyles.clause, ...(adjust.has("terms") ? [pdfStyles.compactClause] : [])];
-  return <Document title={pdfText(`${estimateDocumentTitle(preliminary)} ${c.project.estimateReference ?? c.project.name}`)} author={pdfText(c.company.name)}>
-    <Page size="A4" style={[page, pdfStyles.cover]}>
-      <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow("cover")} />
-      {pdfCover(model, cover, separateRates)}
-    </Page>
-    {cover.details && <Page size="A4" style={runningPage} wrap experimentalPagination>
-      <PdfChrome lines={lines} extra={extra} /><PdfRunningHeader contract={c} />
-      {cover.details}
-    </Page>}
-    <Page size="A4" style={runningPage} wrap experimentalPagination>
-      <PdfChrome lines={lines} extra={extra} /><PdfRunningHeader contract={c} /><PdfTable model={model} limits={limits} />
-    </Page>
-    {(separateLimits || separateRates) && <Page size="A4" style={runningPage} wrap experimentalPagination>
-      <PdfChrome lines={lines} extra={extra} /><PdfRunningHeader contract={c} />
-      {separateLimits && <PdfLimits text={body} />}
-      {separateRates && footer && <>
-        <Text style={pdfStyles.blockTitle} minPresenceAhead={44}>Détail de la TVA par taux</Text>
-        <PdfEstimateTotalsV3 footer={footer} currency={c.version.currency} part="rates" />
-      </>}
-    </Page>}
-    <Page size="A4" style={[...runningPage, { paddingTop: 97, paddingLeft: 28, paddingRight: 22 }]} wrap experimentalPagination>
-      <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow("conditions")} />
-      {pdfConditionsAndAccord(model, separateLimits, separateRates)}
-    </Page>
-    {!preliminary && layout.includeTerms && terms ? <Page size="A4" style={runningPage} wrap experimentalPagination>
-      <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow("terms")} /><PdfRunningHeader contract={c} />
-      <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.conditionsTitle}>{pdfText(estimateTermsHeading(terms.title))}</Text><Text style={pdfStyles.notice}>{termsReview(terms)}</Text>
-      {"isDraft" in terms ? <Text style={[pdfStyles.notice, { color: "#943800", fontWeight: 700 }]}>{ESTIMATE_DRAFT_TERMS_NOTICE}</Text> : null}
-      {/* Titre de clause en frère du texte, au niveau de la page : sa fenêtre le garde avec le début du texte. */}
-      {parseEstimateTermsClauses(terms.body).map((clause, index, termsClauses) => <Fragment key={index}>
-        {clause.heading ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.clauseTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{pdfText(clause.heading)}</Text> : null}
-        <Text hyphenationCallback={hyphenatePdfIdentity} style={index === termsClauses.length - 1 ? [...clauseStyle, pdfStyles.lastClause] : clauseStyle}>{pdfText(clause.text)}</Text>
-      </Fragment>)}
-    </Page> : null}
-  </Document>;
 }
