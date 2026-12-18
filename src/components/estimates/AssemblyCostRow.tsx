@@ -32,8 +32,7 @@ import style from "./assembly-composition.module.css";
 type Props = {
   index: number;
   item: AssemblyDraftItem;
-  costs: AssemblyCostPreview;
-  total: number;
+  cost: AssemblyCostPreview["lines"][number];
   selected: boolean;
   disabled: boolean;
   laborRoles: EstimateAssemblyLaborRole[];
@@ -49,8 +48,7 @@ const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 export function AssemblyCostRow({
   index,
   item,
-  costs,
-  total,
+  cost,
   selected,
   disabled,
   laborRoles,
@@ -63,7 +61,6 @@ export function AssemblyCostRow({
   // Keep both drafts when switching between a supply price and a labour-only line.
   const [otherDraft, setOtherDraft] = useState<AssemblyDraftItem>();
   const number = index + 1;
-  const cost = costs.lines[index];
   const id = "assembly-item-" + index;
   const laborOnly = item.costType === "labor";
   const article = item.linkedArticle;
@@ -353,11 +350,7 @@ export function AssemblyCostRow({
           <output aria-label={`Coût direct de la ligne ${number}`} className={cn(style.value, "font-semibold")}>
             {(cost.missingPrice || cost.missingRate) && cost.cents === 0 ? "—" : formatDraftCost(cost.cents)}
           </output>
-          {cost.missingPrice || cost.missingRate ? (
-            <span className="text-xs text-warning">À vérifier</span>
-          ) : Number.isSafeInteger(total) && total > 0 ? (
-            <AssemblyCostBar index={index} costs={costs} total={total} />
-          ) : null}
+          <AssemblyCostBar index={index} cost={cost} />
         </div>
         <div className={style.actions}>
           <Button
