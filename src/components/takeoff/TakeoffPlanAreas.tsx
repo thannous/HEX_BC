@@ -35,17 +35,43 @@ type Props = {
 const closest = (value: number) => Math.max(0, Math.min(1, value));
 const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const;
 
+/** Removing the last inclusion broadens the measurement to the rest of its
+ * page. Show that change before making it, from either list of contours. */
+export function RemovePlanArea({ area, areas, disabled, onRemove }: {
+  area: TakeoffPlanArea;
+  areas: readonly TakeoffPlanArea[];
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const others = areas.filter(entry => entry.id !== area.id && entry.document_id === area.document_id &&
+    entry.source_sha256 === area.source_sha256 && entry.page === area.page);
+  const expands = area.mode === "exclude" || !others.some(entry => entry.mode === "include");
+  if (confirming && expands) return <div className="flex basis-full flex-wrap items-center gap-2 text-sm">
+    <span role="status" className="text-warning">{area.mode === "exclude"
+      ? `L’exclusion « ${area.label} » ne s’appliquera plus à la page ${area.page}.`
+      : `La page ${area.page} sera mesurée en entier${others.length ? ", sauf les exclusions" : ""}.`}</span>
+    <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setConfirming(false)}>Annuler</Button>
+    <Button type="button" size="sm" disabled={disabled} onClick={onRemove}>Confirmer le retrait</Button>
+  </div>;
+  return <Button type="button" size="sm" variant="ghost" disabled={disabled}
+    aria-label={`Retirer le tracé de ${area.label}, page ${area.page}`}
+    onClick={() => expands ? setConfirming(true) : onRemove()}>Retirer</Button>;
+}
+
 export function TakeoffPlanAreas({ projectId, plans, sources = plans, areas, disabled, onChange, instruction, openOnMount }: Props) {
   const [selection, setSelection] = useState<{ area: TakeoffPlanArea | null } | null>(() => {
     if (!openOnMount || !plans.length) return null;
     const retained = areas.filter(area => plans.some(plan => retainedContour(plan, area)));
     const existing = retained.find(area => area.mode === "include");
-    if (existing && !plans.some(plan => outlineTarget(plan, retained).page)) return { area: existing };
+    const pending = plans.find(plan => plan.plan_scope === "zone" &&
+      !retained.some(area => area.document_id === plan.document_id && area.mode === "include"));
+    if (existing && !pending) return { area: existing };
     return areas.length < MAX_TAKEOFF_PLAN_AREAS ? { area: null } : null;
   });
   return <section className="space-y-4" aria-label="Zones délimitées sur plan">
     <h4 className="text-sm font-semibold">Zones délimitées sur plan</h4>
-    <p className="takeoff-prep-note">Délimitez ce qui sera mesuré ou écarté sur une page. Les longueurs apparaissent après le métré.</p>
+    <p className="takeoff-prep-note">Un tracé ne limite que sa page. Les autres pages de mesure sont prises en entier, hors exclusions.</p>
     {areas.length > 0 && <ul className="space-y-2">
       {areas.map((area) => {
         const plan = plans.find((candidate) => candidate.document_id === area.document_id);
@@ -60,7 +86,10 @@ export function TakeoffPlanAreas({ projectId, plans, sources = plans, areas, dis
           </div>
           {!disabled && <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" disabled={!plan || !canOutlinePage(plan, area.page) || (!!plan.pages.length && !plan.pages.includes(area.page))} aria-label={`Modifier la zone ${area.label}`} onClick={() => setSelection({ area })}>Modifier</Button>
-            <Button type="button" size="sm" variant="ghost" aria-label={`Retirer la zone ${area.label}`} onClick={() => onChange(areas.filter((entry) => entry.id !== area.id))}>Retirer</Button>
+            {current ? <RemovePlanArea area={area} areas={areas} disabled={disabled}
+              onRemove={() => onChange(areas.filter(entry => entry.id !== area.id))} />
+              : <Button type="button" size="sm" variant="ghost" aria-label={`Retirer la zone ${area.label}`}
+                onClick={() => onChange(areas.filter(entry => entry.id !== area.id))}>Retirer</Button>}
           </div>}
         </li>;
       })}
@@ -89,7 +118,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
   const [target] = useState(() => {
     if (initialTarget) return initialTarget;
     if (!area && include) {
-      for (const plan of plans) {
+      for (const plan of [...plans].sort((a, b) => Number(b.plan_scope === "zone") - Number(a.plan_scope === "zone"))) {
         const { page } = outlineTarget(plan, areas.filter(entry => retainedContour(plan, entry)));
         if (page) return { document_id: plan.document_id, page };
       }
@@ -102,6 +131,8 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
   const [label, setLabel] = useState(area?.label ?? "");
   const [mode, setMode] = useState<TakeoffPlanArea["mode"]>(area?.mode ?? (include ? "include" : "exclude"));
   const page = Number(pageText);
+  const otherInclusions = areas.some(entry => entry.id !== area?.id && entry.document_id === documentId
+    && entry.page === page && entry.mode === "include" && selected && retainedContour(selected, entry));
   const validPage = selected && Number.isSafeInteger(page) && page > 0
     && page <= (selected.sealed_page_count ?? selected.page_count ?? Infinity)
     && canOutlinePage(selected, page)
@@ -137,6 +168,11 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
           </NativeSelect>
         </label>
       </div>
+      {validPage && <p className="text-sm text-muted-foreground" role="status">
+        {mode === "include" || otherInclusions
+          ? "Seules les zones à chiffrer de cette page seront mesurées, déduction faite des exclusions."
+          : "Toute la page sera mesurée, sauf les zones exclues."}
+      </p>}
       {selected && validPage ? <PlanAreaDrawing key={`${documentId}:${page}:${selected.source_version}`}
         projectId={projectId} documentId={documentId} page={page} label={label} mode={mode} existing={area}
         areas={areas} onSave={onSave} /> : <p className="text-sm">Choisissez une page à mesurer. Les vues de recoupement ne nécessitent aucun tracé.</p>}
@@ -170,10 +206,11 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   const canvas = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
+  const spareDetailCanvas = useRef<HTMLCanvasElement>(null);
   const helpId = useId();
   const source = { key: documentId, url: async () => unwrapTakeoffActionResult(await getTakeoffPreparationSourcePreviewAction({ projectId, documentId })).url };
   const scale = zoom * fittedScale;
-  const plan = usePdfPage({ canvas, detailCanvas, frame, page, source, scale, offset });
+  const plan = usePdfPage({ canvas, detailCanvas, spareDetailCanvas, frame, page, source, scale, offset });
   const { size, painted, contentHash } = plan;
   const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1, max: 16,
     cancelTool: () => {
@@ -193,13 +230,13 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
     return () => observer.disconnect();
   }, [size]);
   useEffect(() => {
-    if (!painted || !contentHash) return;
+    if (sourceHash || !painted || !contentHash) return;
     let active = true;
     void contentHash().then((hash) => { if (active) setSourceHash(hash); }, () => {
       if (active) setError("Impossible de vérifier la version du plan.");
     });
     return () => { active = false; };
-  }, [contentHash, painted]);
+  }, [contentHash, painted, sourceHash]);
   const samePage = existing?.document_id === documentId && existing.page === page;
   const matchingOriginal = samePage && sourceHash === existing?.source_sha256;
   const points = outline ?? (matchingOriginal ? existing.outline : []);
@@ -284,6 +321,7 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
           }} onKeyDown={(event) => move(event)}>
           <canvas aria-hidden ref={canvas} className="block max-w-none" />
           <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
+          <canvas aria-hidden ref={spareDetailCanvas} hidden className="pointer-events-none absolute" />
           {size && <svg aria-hidden className="pointer-events-none absolute inset-0"
             style={{ width: size.width * scale, height: size.height * scale }} viewBox={`0 0 ${size.width} ${size.height}`}>
             {areasHere.map((area) => <polygon key={area.id} points={attributes(area.outline)} fill={area.mode === "include" ? "var(--color-info)" : "var(--warning)"} fillOpacity={0.12}

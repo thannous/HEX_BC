@@ -95,6 +95,7 @@ export async function readPlanExportReceipts(input: { projectId: string; documen
 const updateAffaireBriefInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
   expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
+  projectObject: z.string().trim().min(1, "L’objet de l’étude est requis.").max(400).optional(),
   summary: z.string().trim().min(1, "Le résumé est requis.").max(900).optional(),
   lots: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
   scopeInstruction: scopeInstructionSchema.nullish(),
@@ -111,7 +112,7 @@ export type UpdateAffaireBriefInput = z.infer<
 const confirmAffaireBriefInputSchema = z.object({
   framing: z.strictObject({ choice: briefTakeoffChoiceSchema, preparationRevision: z.number().int().positive().nullable() }).optional(),
   reviewedSections: reviewedBriefSectionsSchema.refine(
-    sections => sections.length === BRIEF_REVIEW_SECTIONS.length, "Validez les quatre rubriques du brief."
+    sections => sections.length === BRIEF_REVIEW_SECTIONS.length, "Terminez la revue du brief."
   ),
   projectId: z.string().uuid("projectId invalide."),
   expectedUpdatedAt: z.string().datetime({ offset: true }),

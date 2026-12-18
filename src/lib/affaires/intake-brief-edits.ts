@@ -55,6 +55,7 @@ export function restoreBriefEdits(previous: Draft, generated: Draft, metadata: R
   if (current.summary) {
     edits.summary = true;
     draft.summary = previous.summary;
+    draft.summaryEdited = true;
     draft.sources = draft.sources.filter(source => source.blockKey !== "summary");
   }
   for (const block of BRIEF_REVIEW_SECTIONS) {

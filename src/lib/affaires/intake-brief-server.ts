@@ -1,3 +1,4 @@
+import { briefLotLabels, remapLotSources } from "./brief-lots";
 import { trackBriefEdits } from "./intake-brief-edits";
 import type { BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
@@ -31,8 +32,11 @@ function remapBriefSourcesForEditedDraft(input: {
   const previousSourcesByKey = new Map<string, AffaireIntakeBriefDraft["sources"]>();
 
   for (const source of input.previous.sources) {
+    if (source.blockKey === "lots") continue;
     const key = `${source.blockKey}:${source.entryIndex}`;
-    previousSourcesByKey.set(key, [...(previousSourcesByKey.get(key) ?? []), source]);
+    const list = previousSourcesByKey.get(key);
+    if (list) list.push(source);
+    else previousSourcesByKey.set(key, [source]);
   }
 
   const appendSources = (
@@ -52,8 +56,12 @@ function remapBriefSourcesForEditedDraft(input: {
     appendSources("summary", 0, 0);
   }
 
+  if (input.previous.projectObject === input.next.projectObject) {
+    appendSources("project_object", 0, 0);
+  }
+
   const remapListBlock = (
-    blockKey: "scope" | "lots" | "assumptions" | "vigilance_points" | "missing_elements",
+    blockKey: "scope" | "assumptions" | "vigilance_points" | "missing_elements",
     previousValues: ReadonlyArray<string>,
     nextValues: ReadonlyArray<string>
   ) => {
@@ -84,11 +92,12 @@ function remapBriefSourcesForEditedDraft(input: {
   );
 
   remapListBlock("missing_elements", input.previous.missingElements, input.next.missingElements);
-  remapListBlock("lots", input.previous.lots, input.next.lots);
+  nextSources.push(...remapLotSources(input.previous.lots, input.next.lots, input.previous.sources));
 
   for (const source of input.previous.sources) {
     if (
       source.blockKey !== "summary" &&
+      source.blockKey !== "project_object" &&
       source.blockKey !== "scope" &&
       source.blockKey !== "lots" &&
       source.blockKey !== "assumptions" &&
@@ -119,6 +128,7 @@ export async function resolveAffaireBriefPlanGap(input: {
 export async function updateAffaireBrief(input: {
   projectId: string;
   expectedUpdatedAt?: string;
+  projectObject?: string;
   summary?: string;
   scope?: string[];
   lots?: string[];
@@ -139,6 +149,7 @@ export async function updateAffaireBrief(input: {
   }
 
   const staleMessage = "Le brief a changé. Actualisez avant d’enregistrer vos modifications.";
+  if (input.projectObject !== undefined && !input.expectedUpdatedAt) throw conflict(staleMessage);
   if (input.expectedUpdatedAt && input.expectedUpdatedAt !== existing.draft.updatedAt) throw conflict(staleMessage);
 
   function editedList(value: string[] | undefined, previous: string[]) {
@@ -150,10 +161,11 @@ export async function updateAffaireBrief(input: {
   const resolvedPlanGapIndexes = missingElements.flatMap((item, index) => item === "Plans manquants" && resolvedPlans.has(item) ? [index] : []);
   const nextDraft = affaireIntakeBriefDraftSchema.parse({
     ...existing.draft,
+    projectObject: input.projectObject?.trim() ?? existing.draft.projectObject,
     summary: input.summary?.trim() ?? existing.draft.summary,
     scopeInstruction: input.scopeInstruction === undefined ? existing.draft.scopeInstruction : input.scopeInstruction ?? undefined,
     scope: editedList(input.scope, existing.draft.scope),
-    lots: input.lots === undefined ? existing.draft.lots : normalizeAffaireIntakeTextList(input.lots, { maxItems: 20, maxLength: 160 }),
+    lots: input.lots === undefined ? existing.draft.lots : briefLotLabels(input.lots),
     vigilancePoints: editedList(input.vigilancePoints, existing.draft.vigilancePoints),
     assumptions: editedList(input.assumptions, existing.draft.assumptions),
     missingElements,
@@ -184,12 +196,16 @@ export async function updateAffaireBrief(input: {
     p_changes: {
       summary: nextDraft.summary,
       scope: nextDraft.scope,
-      ...(input.lots !== undefined && { lots: nextDraft.lots }),
+      // The RPC replaces all links. Write compacted indexes and labels together,
+      // without turning an unrelated edit into a manual lot decision.
+      ...((input.lots !== undefined || JSON.stringify(existing.brief.lots) !== JSON.stringify(nextDraft.lots))
+        && { lots: nextDraft.lots }),
       vigilance_points: nextDraft.vigilancePoints,
       assumptions: nextDraft.assumptions,
       missing_elements: missingElements,
       generation_metadata: { ...existing.brief.generation_metadata, resolved_plan_gap_indexes: resolvedPlanGapIndexes,
         member_edits: trackBriefEdits(existing.draft, nextDraft, existing.brief.generation_metadata),
+        ...(nextDraft.projectObject !== existing.draft.projectObject && { study_object: nextDraft.projectObject }),
         ...(input.lots !== undefined && { lots_edited: true }),
         ...(input.scopeInstruction !== undefined && { scope_instruction: nextDraft.scopeInstruction ?? null }) } as Json,
     },
@@ -209,10 +225,12 @@ export async function updateAffaireBrief(input: {
     beforePayload: {
       status: existing.draft.status,
       summary: existing.draft.summary,
+      ...(nextDraft.projectObject !== existing.draft.projectObject && { project_object: existing.draft.projectObject }),
     },
     afterPayload: {
       status: "a_confirmer",
       summary: nextDraft.summary,
+      ...(nextDraft.projectObject !== existing.draft.projectObject && { project_object: nextDraft.projectObject }),
       scope_count: nextDraft.scope.length,
       assumption_count: nextDraft.assumptions.length,
     },

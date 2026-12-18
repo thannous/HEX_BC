@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AFFAIRE_INTAKE_BRIEF_BLOCK_LABELS, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
+import { briefLotLabels, remapLotSources } from "./brief-lots";
 import { generateAffaireBriefDraft, mergeGeneratedAffaireBriefWithFallback } from "@/lib/affaires/intake-brief-generation";
 import { normalizeAffaireBriefDraftFromRows, normalizeAffaireBriefRow } from "@/lib/affaires/intake-brief-store";
 
@@ -14,6 +15,60 @@ vi.mock("@/lib/supabase/service-role",()=>({createServiceRoleClient:()=>{
 }}));
 
 describe("affaire intake server brief regressions", () => {
+  it("keeps qualified lots distinct and never assigns an ambiguous code to one of them", () => {
+    const labels = ["Plomberie", "Plomberie – Bâtiment A", "Électricité", "Électricité (extérieur)",
+      "Chauffage (CVC)", "Ventilation (CVC)", "CVC", "08 · Sols", "09 · Sols"];
+    expect(briefLotLabels(labels)).toEqual(labels);
+    const source = { blockKey: "lots" as const, sourceDocumentId: DOC_ALPHA, sourceFileName: "Atelier.pdf",
+      entryIndex: 0, rationale: "Justificatif du dossier" };
+    expect(remapLotSources(["CVC"], labels.slice(4, 6), [source])).toEqual([]);
+    expect(remapLotSources(["CVC"], labels, [source])).toEqual([{ ...source, entryIndex: 6 }]);
+  });
+
+  it("unions the model and inventory by lot with no citation cap or matching by filename", () => {
+    const documents = Array.from({ length: 10 }, (_, index) => ({
+      id: `cd7d0cf6-37c3-4f98-98c8-${index.toString().padStart(12, "0")}`,
+      file_name: "Plan.pdf", document_kind: "plans" as const, confidence: 1, issues: [],
+      extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
+    }));
+    const ids = documents.map(doc => doc.id);
+    const summary = { text: "Dossier fictif", sourceDocumentIds: [] };
+    const common = { summary, projectObject: summary, scope: [], assumptions: [], vigilancePoints: [],
+      missingElements: [], receivedPieces: [] };
+    const result = mergeGeneratedAffaireBriefWithFallback({
+      documents,
+      fallback: { ...common, lots: [
+        { text: "Sols", sourceDocumentIds: [ids[9]] },
+        { text: "Ventilation (VMC)", sourceDocumentIds: ids.slice(3) },
+      ] },
+      generated: { ...common, lots: [
+        { text: "Ventilation (VMC).", sourceDocumentIds: [ids[0], ids[1], DOC_ALPHA] },
+        { text: "Lot VMC", sourceDocumentIds: [ids[2], ids[3]] },
+      ] },
+    });
+    expect(result.lots).toEqual([
+      { text: "Ventilation (VMC)", sourceDocumentIds: ids },
+      { text: "Sols", sourceDocumentIds: [ids[9]] },
+    ]);
+  });
+
+  it("persists every detected piece of a single lot beyond the model citation limit", async () => {
+    const documents = Array.from({ length: 9 }, (_, i) => ({
+      id: `cd7d0cf6-37c3-4f98-98c8-${i.toString().padStart(12, "0")}`,
+      file_name: "Plan.pdf", document_kind: "plans" as const, confidence: 1, issues: [],
+      extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(),
+        detectedLots: [i % 2 ? "Lot Électricité." : "electricite"] },
+    }));
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Atelier", reference: null,
+        client_name: null, lot_name: "Électricité", is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], documents, ai: { source: "rules_only", run: vi.fn() },
+    });
+    expect(draft.lots).toEqual(["Électricité"]);
+    expect(draft.sources.filter(source => source.blockKey === "lots").map(source => source.sourceDocumentId))
+      .toEqual(documents.map(doc => doc.id));
+  });
+
   it("uses the lot from the project without attributing it to an unrelated attachment", async () => {
     const draft = await generateAffaireBriefDraft({
       project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "École", reference: null, client_name: null,
@@ -291,18 +346,14 @@ describe("affaire intake server brief regressions", () => {
         ],
       });
 
-      expect(brief.scope).toEqual([
-        "Le projet semble porté pour Commune fictive.",
-        "Le périmètre détaillé reste à confirmer à partir des pièces reçues.",
-      ]);
+      expect(brief.scope).toEqual([]);
+      expect(brief.assumptions).toEqual(["Le projet semble porté pour Commune fictive."]);
       expect(brief.projectObject).toBe("Groupe scolaire fictif · périmètre à confirmer");
       expect(brief.summary).toBe(
         "Dossier Groupe scolaire fictif. Client détecté : Commune fictive. "
           + "2 pièces retenues. Le lotissement reste à préciser."
       );
-      expect(brief.assumptions).toEqual([
-        "Les lots concernés doivent être vérifiés avant le lancement du chiffrage détaillé.",
-      ]);
+      expect(brief.missingElements).toContain("Les lots concernés doivent être vérifiés avant le lancement du chiffrage détaillé.");
       expect(brief.vigilancePoints).toEqual([
         "1 pièce(s) doivent encore être confirmées ou reclassées avant le cadrage final.",
       ]);
@@ -322,7 +373,8 @@ describe("affaire intake server brief regressions", () => {
         "Dossier Groupe scolaire fictif. Client à confirmer. "
           + "1 pièce retenue. 2 lots identifiés."
       );
-      expect(brief.assumptions).toEqual(["Le client ou maître d'ouvrage reste à confirmer humainement."]);
+      expect(brief.scope).toEqual([]);
+      expect(brief.missingElements).toContain("Le client ou maître d'ouvrage reste à confirmer humainement.");
       expect(allTexts(brief).filter((text) => UNACCENTED.test(text))).toEqual([]);
     });
 

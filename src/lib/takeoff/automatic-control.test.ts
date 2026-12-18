@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { applyAutomaticControl, controlPrompt, automaticControlSchema } from "./automatic-control";
+import { compareAutomaticPlans } from "./automatic-marks";
+import { preparationMethod } from "./preparation-method";
+import type { TakeoffExchange } from "./types";
+
+const item = { designation: "Pompe P12", quantity: 37, unit: "u", evidence: "Local ouest", source_page: 1, confidence: 0.99 };
+const exchange: TakeoffExchange = {
+  items: [item], warnings: [],
+  metadata: { level: "C", prompt_version: "test", file_type: "application/pdf", schema_version: "v1" },
+};
+const reading = { page: 1, id: 1, evidence: "Local est", quantity: 36, unit: "u" };
+const pages = [{ page: 1, marks: [], issues: [{ kind: "omission" as const, evidence: "Vanne visible V1" }] }];
+
+describe("Métré sans liste", () => {
+  it("préserve une demande antérieure et ne contourne pas une DPGF en attente", () => {
+    const empty = { dpgf: { state: "none" as const }, ready: false, revision: 0, canWrite: true, current: null,
+      canProposeFromPlans: false, planSets: [] };
+    const previous = { kind: "automatic" as const, list_revision: 0 };
+    const proposal = { ...empty, dpgf: { state: "usable" as const, filename: "Essai.csv" }, proposalDigest: "a".repeat(64) };
+    expect(preparationMethod(proposal, undefined).needsConfirmation).toBe(true);
+    const confirmed = preparationMethod(proposal, undefined).method;
+    expect(confirmed?.proposal_digest).toBe(proposal.proposalDigest);
+    expect(preparationMethod(proposal, confirmed).needsConfirmation).toBe(false);
+    expect(preparationMethod({ ...proposal, proposalDigest: "b".repeat(64) }, confirmed).needsConfirmation).toBe(true);
+    expect(preparationMethod(empty, undefined).automatic).toBe(true);
+    expect(preparationMethod(empty, undefined, true).offered).toBe(false);
+    expect(preparationMethod({ ...empty, revision: 1 }, previous)).toMatchObject({ automatic: false, needsConfirmation: true });
+    for (const state of ["choose", "empty"] as const) {
+      expect(preparationMethod({ ...empty, dpgf: { state } }, previous)).toMatchObject({ automatic: false, needsConfirmation: true });
+    }
+  });
+
+  it("conserve le repère mais sépare les deux relevés et ne remplace aucune quantité", () => {
+    const prompt = controlPrompt("RDC", exchange);
+    expect(prompt).toContain("Pompe P12");
+    expect(prompt).not.toContain("37");
+    expect(prompt).not.toContain("Local ouest");
+    const result = applyAutomaticControl(exchange, automaticControlSchema.parse({ pages, readings: [reading] }), 1);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].quantity).toBe(37);
+    expect(result.items[0].evidence).toContain("Contrôle indépendant 36 u");
+    expect(result.items[0].confidence).toBeLessThan(0.8);
+    expect(result.warnings.map(row => row.message)).toEqual([
+      expect.stringContaining("Page 1 : Oubli possible"), expect.stringContaining("Relevé 37 u · Contrôle indépendant 36 u"),
+    ]);
+  });
+
+  it("refuse une couverture incomplète ou un contrôle dupliqué", () => {
+    expect(() => applyAutomaticControl(exchange, { pages, readings: [reading] }, 2)).toThrow();
+    expect(() => applyAutomaticControl(exchange, { pages, readings: [reading, reading] }, 1)).toThrow();
+    expect(() => applyAutomaticControl(exchange, { pages, readings: [{ ...reading, page: 2 }] }, 1)).toThrow();
+  });
+
+  it("conserve les deux preuves d’un éventuel doublon avant le regroupement des lignes", () => {
+    const result = applyAutomaticControl({ ...exchange, items: [item, { ...item, quantity: 7, evidence: "Salle B" }] },
+      { pages, readings: [reading, { ...reading, id: 2, quantity: 7 }] }, 1);
+    expect(result.warnings.some(row => /Double comptage.*37 u.*Local ouest.*7 u.*Salle B/.test(row.message))).toBe(true);
+  });
+
+  it("rapproche les repères d’une même demande, sans additionner les références", () => {
+    const plan = (file: string, reference: boolean, dn: number, request = "A") => ({ fileId: file, file, request, pages: [
+      { page: 3, reference, marks: [{ tag: "P12", dn, quantity: 2, unit: "u", evidence: "Liaison" }] },
+    ] });
+    const first = plan("Local", false, 40);
+    expect(compareAutomaticPlans([first, plan("Schéma", true, 40)])).toEqual([]);
+    expect(compareAutomaticPlans([first, plan("Ancienne version", true, 60, "B")])).toEqual([]);
+    const [homonyms] = compareAutomaticPlans([first, { ...first, fileId: "second" }]);
+    expect(homonyms.reasons).toEqual(["Double comptage possible"]);
+    expect(new Set(homonyms.sources).size).toBe(2);
+    const [mismatch] = compareAutomaticPlans([first, plan("Schéma", true, 32), plan("Niveau", false, 40)]);
+    expect(mismatch.reasons).toEqual(["Double comptage possible", "DN différents"]);
+    expect(mismatch.sources[1]).toContain("Schéma · p. 3 · référence sans cumul");
+  });
+});

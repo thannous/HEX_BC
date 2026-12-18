@@ -1,3 +1,5 @@
+import { hasEditedSummary, studyObjectOverride } from "./brief-context";
+import { briefLotLabels, remapLotSources } from "./brief-lots";
 import { restoreBriefEdits } from "./intake-brief-edits";
 import { readScopeInstruction } from "./scope-instruction";
 import { AFFAIRE_BRIEF_PROMPT_VERSION, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
@@ -149,7 +151,8 @@ export function normalizeAffaireBriefRow(row: unknown): AffaireBriefRow | null {
     summary: row.summary.trim(),
     project_object: row.project_object.trim(),
     scope: normalizeJsonTextArray(row.scope, 12, 280),
-    lots: normalizeJsonTextArray(row.lots, 20, 160),
+    // Keep historical indexes until the source links can be reindexed together.
+    lots: readJsonTextArray(row.lots).slice(0, 20),
     // Keep distinct documents with identical names in their original positions.
     received_pieces: readJsonTextArray(row.received_pieces).map((text) => text.trim().slice(0, 255).trim()).filter(Boolean),
     assumptions: normalizeJsonTextArray(row.assumptions, 12, 280),
@@ -200,13 +203,22 @@ export function normalizeAffaireBriefDraftFromRows(input: {
   brief: AffaireBriefRow;
   sources: AffaireBriefSourceRow[];
 }): AffaireIntakeBriefDraft {
+  const lots = briefLotLabels(input.brief.lots);
+  const sources = input.sources.map((source) => ({
+    blockKey: source.block_key,
+    entryIndex: source.entry_index,
+    sourceDocumentId: source.source_document_id,
+    sourceFileName: source.source_file_name,
+    rationale: source.rationale,
+  }));
   return affaireIntakeBriefDraftSchema.parse({
     status: input.brief.status,
     summary: input.brief.summary,
-    projectObject: input.brief.project_object,
+    ...(hasEditedSummary(input.brief.generation_metadata) && { summaryEdited: true }),
+    projectObject: studyObjectOverride(input.brief.generation_metadata) ?? input.brief.project_object,
     scope: input.brief.scope,
     scopeInstruction: readScopeInstruction(input.brief.generation_metadata),
-    lots: input.brief.lots,
+    lots,
     receivedPieces: input.brief.received_pieces,
     assumptions: input.brief.assumptions,
     vigilancePoints: input.brief.vigilance_points,
@@ -216,13 +228,10 @@ export function normalizeAffaireBriefDraftFromRows(input: {
           typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 12).slice(0, 12)
       : [],
     updatedAt: input.brief.updated_at,
-    sources: input.sources.map((source) => ({
-      blockKey: source.block_key,
-      entryIndex: source.entry_index,
-      sourceDocumentId: source.source_document_id,
-      sourceFileName: source.source_file_name,
-      rationale: source.rationale,
-    })),
+    sources: [
+      ...sources.filter(source => source.blockKey !== "lots"),
+      ...remapLotSources(input.brief.lots, lots, sources),
+    ],
     uploadId: input.brief.upload_id,
     lastGeneratedAt: input.brief.last_generated_at,
     confirmedAt: input.brief.confirmed_at,
@@ -327,8 +336,8 @@ function keepEditedLots(previous: AffaireIntakeBriefDraft, generated: AffaireInt
   const sources = generated.sources.filter(source => source.blockKey !== "lots");
   const inventory = new Map(sources.filter(source => source.blockKey === "received_pieces")
     .map(source => [source.sourceDocumentId, source.sourceFileName]));
-  for (const source of previous.sources) {
-    if (source.blockKey !== "lots" || !previous.lots[source.entryIndex]) continue;
+  const freshLinks = remapLotSources(generated.lots, previous.lots, generated.sources);
+  for (const source of remapLotSources(previous.lots, previous.lots, [...previous.sources, ...freshLinks])) {
     const sourceFileName = inventory.get(source.sourceDocumentId);
     if (sourceFileName) sources.push({ ...source, sourceFileName });
   }
@@ -350,6 +359,7 @@ export async function persistAffaireBriefDraft(input: {
 }) {
   const { existing } = input;
   const scopeInstruction = existing?.draft.scopeInstruction;
+  const studyObject = studyObjectOverride(existing?.brief.generation_metadata);
   const lotsEdited = existing?.brief.generation_metadata.lots_edited === true;
   const generated = input.draft && {
     ...input.draft, scopeInstruction,
@@ -358,13 +368,21 @@ export async function persistAffaireBriefDraft(input: {
   const { draft, edits } = generated && existing
     ? restoreBriefEdits(existing.draft, generated, existing.brief.generation_metadata)
     : { draft: generated, edits: {} };
+  if (draft && studyObject) {
+    draft.projectObject = studyObject;
+    draft.sources = draft.sources.filter(source => source.blockKey !== "project_object");
+  }
   const payload = draft ? {
     status: existing?.brief.status ?? "a_confirmer",
-    summary: draft.summary, project_object: draft.projectObject, scope: draft.scope, lots: draft.lots,
+    // The publication RPC compares raw columns for revalidation. Keep the
+    // original proposal stable while the manual decision is authoritative.
+    project_object: studyObject && existing ? existing.brief.project_object : draft.projectObject,
+    summary: draft.summary, scope: draft.scope, lots: draft.lots,
     received_pieces: draft.receivedPieces, assumptions: draft.assumptions,
     vigilance_points: draft.vigilancePoints, missing_elements: draft.missingElements,
     generation_metadata: { prompt_version: AFFAIRE_BRIEF_PROMPT_VERSION, generated_from_upload_id: input.uploadId,
       ...(scopeInstruction && { scope_instruction: scopeInstruction }),
+      ...(studyObject && { study_object: studyObject }),
       ...(lotsEdited && { lots_edited: true }),
       member_edits: edits, input_revision: input.expectedRevision, regenerated_by: input.actorUserId ?? null,
       ...(input.aiReceipt ? { ai: input.aiReceipt } : {}) },

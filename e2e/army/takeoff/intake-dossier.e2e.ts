@@ -153,17 +153,17 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await expect(brief.getByRole("button", "Modifier la consigne", { exact: true })).toBeEnabled();
   await browser.reload();
   await expect(brief.getByText(instruction, { exact: true })).toBeVisible();
-  await brief.getByRole("link", "Délimiter le périmètre sur le plan", { exact: true }).click();
-  const contour = screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true });
-  await expect(contour.getByText(instruction, { exact: true })).toBeVisible();
-  await browser.keyboard.press("Escape");
+  await brief.getByRole("link", "Vérifier le périmètre des plans", { exact: true }).click();
   const preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
-  const missingArea = preparation.getByRole("list", "Pour lancer le métré", { exact: true })
-    .getByRole("button", /^Délimiter sur le plan.*p\. 1/);
-  await expect(missingArea).toBeVisible();
+  await expect(preparation.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
+  const contour = screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true });
+  await expect(contour).toHaveCount(0);
+  const perimeter = preparation.getByRole("combobox", /^Périmètre de /);
+  await expect(perimeter).toHaveValue("whole");
   const roleProposal = preparation.getByRole("button", "Proposer les rôles avec l’IA", { exact: true });
   await expect(roleProposal).toHaveCount(0);
-  await missingArea.click();
+  await perimeter.selectOption({ value: "zone" });
+  await expect(contour.getByText(instruction, { exact: true })).toBeVisible();
   await contour.getByLabel("Nom de la zone", { exact: true }).fill("Atelier");
   const drawing = contour.getByRole("button", "Pointer sur le plan, page 1", { exact: true });
   await expect(drawing).toBeEnabled({ timeout: 45_000 });
@@ -204,7 +204,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   }
   await contour.getByRole("button", "Retenir le périmètre", { exact: true }).click();
   await expect(preparation.getByText("Atelier · À mesurer", { exact: true })).toBeVisible();
-  await expect(missingArea).toHaveCount(0);
+  await expect(perimeter).toHaveValue("zone");
   const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
   const thumbnail = scope.getByRole("button", /^Agrandir le tracé de Atelier/);
   await expect(thumbnail).toBeEnabled();

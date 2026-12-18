@@ -31,7 +31,7 @@ export function briefLaunchNotice(input: {
   /** The dossier's plans as the server read them for this launch; undefined when it was not asked. */
   plans: ReadonlyArray<Pick<BriefPlanOption, "state">> | undefined;
 }): string | null {
-  if (!input.canConfirm) return "Le métré se lance une fois les quatre rubriques du brief validées.";
+  if (!input.canConfirm) return "Terminez la revue du brief avant de lancer le métré.";
   if (input.choicesError) return "Les plans et la mention de paiement doivent être relus avant le lancement.";
   if (input.hold === "unread") return "L’état du métré de cette affaire n’est pas encore connu.";
   if (input.hold === "no_plan") return NO_PLAN;

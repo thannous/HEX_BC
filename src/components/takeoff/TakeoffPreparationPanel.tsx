@@ -1,5 +1,7 @@
 "use client";
 
+import { preparationMethod } from "@/lib/takeoff/preparation-method";
+
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -15,11 +17,11 @@ import { Button } from "@/components/ui/button";
 import { TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
 import { useTakeoffPreparation } from "@/components/takeoff/useTakeoffPreparation";
 import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparationProfiles";
-import { canOutlinePage } from "./preparation-scope";
 import { BriefDocumentFraming } from "./BriefDocumentFraming";
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
 import { TakeoffPageTriage } from "@/components/takeoff/TakeoffPageTriage";
 import { TakeoffLaunchPagesNotice } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
+import { proposalPlanScopeDigest } from "@/lib/takeoff/dossier-item-proposal";
 import { evaluateTakeoffPreparation, type TakeoffObjective, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import type { BriefPlanOption, BriefPlanSelection } from "@/lib/takeoff/brief-plan-choice";
 import { resolveDeducedPlanVersions, restorePlanSetOptions } from "@/lib/takeoff/preparation-from-dossier";
@@ -209,7 +211,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       : choosePlans ? new Set(chosen) : null;
     if (!ids) return effective.sources;
     return effective.sources.map((source) =>
-      source.kind === "plan" && !ids.has(source.document_id) ? { ...source, active: false } : source);
+      source.kind === "plan" && !ids.has(source.document_id) ? { ...source, active: false, selected_in_plan_set: source.active } : source);
   }, [effective, choosePlans, chosen, offeredBriefPlans]);
   const briefPlans = useMemo(() => {
     const active = new Set(launchSources?.filter((source) => source.active && source.kind === "plan").map((source) => source.document_id));
@@ -218,8 +220,9 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const briefPlanCountInvalid = Boolean(briefConfirmation && (!briefPlans.length || briefPlans.length > 20));
   // The plans the launch reads, as the seal compares them with a list approved from the plans (item-list-server.ts).
   const launchPlans = useMemo(() => JSON.stringify(launchSources?.filter((source) => source.active && source.kind === "plan")
-    .map(({ document_id, plan_set_id, content_hash, pages }) => ({ document_id, plan_set_id: plan_set_id ?? null, content_hash, pages })) ?? []),
-  [launchSources]);
+    .map(plan => ({ document_id: plan.document_id, plan_set_id: plan.plan_set_id ?? null, content_hash: plan.content_hash,
+      pages: plan.pages, scope_digest: effective && proposalPlanScopeDigest(effective.scope, plan) })) ?? []),
+  [launchSources, effective]);
   // Read again whenever a list is applied or accepted from the page (useRefreshItemList: its key's third entry is the affaire).
   // Keyed on the member reading, as the item table is: the answer carries their personal templates and their right to
   // write, and the app's cache outlives a sign-in as another member in this browser. Keyed on the plans the launch reads,
@@ -231,12 +234,14 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     { revalidateOnFocus: false, shouldRetryOnError: false });
   // A list that the launch would not find holds it, and so does a list not read yet for these plans, being read again, or
   // that could not be read: only a list read for the plans shown and found lets the launch go.
-  const itemListMissing = itemList?.ready === false;
+  const method = preparationMethod(itemList, effective?.measurement_method, launchDisabled && launchWaiting?.itemList);
+  const itemListMissing = itemList?.ready === false && !method.automatic;
   const itemListFailed = itemListRead && itemListError !== undefined && !itemListReading;
   const itemListUnsettled = itemListRead && (itemList === undefined || itemListReading || itemListError !== undefined);
   const readiness = useMemo(() => effective && launchSources
-    ? evaluateTakeoffPreparation({ ...effective, sources: launchSources }, { requireExplicitConfirmations: true })
-    : null, [effective, launchSources]);
+    ? evaluateTakeoffPreparation({ ...effective, sources: launchSources,
+      ...(method.needsConfirmation && { conventions: { ...effective.conventions, confirmed: false } }) }, { requireExplicitConfirmations: true })
+    : null, [effective, launchSources, method.needsConfirmation]);
   const needsAnalysisDestination = analysisOnly && (asPage || !preparationConfirmed) && effective?.destination.kind === "estimate_review";
   const needsTargetDestination = !preparationConfirmed && !analysisOnly && effective?.destination.kind === "estimate_review"
     && Boolean(estimateVersionId) && effective.destination.estimate_version_id !== estimateVersionId;
@@ -254,20 +259,12 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   useEffect(() => {
     refusedPagesNotice.current = refusedPagesKey ? `${refusedPagesKey.split("\n")[0]} Corrigez ou videz ce champ pour continuer.` : null;
   }, [refusedPagesKey]);
-  // A role can change after a contour was saved. Keep the trace until the user resolves the conflict.
-  const referenceContours = asPage ? (effective?.scope.plan_areas ?? []).flatMap(area => {
-    const source = launchById.get(area.document_id);
-    if (!source?.active || source.kind !== "plan" || (source.pages.length && !source.pages.includes(area.page))
-      || canOutlinePage(source, area.page)) return [];
-    return [{ key: `reference-area-${area.id}`, target: "scope" as const,
-      message: `« ${area.label} » est sur une vue de recoupement (${source.document_name}, p. ${area.page}). Vérifiez le rôle ou retirez ce contour.` }];
-  }) : [];
-  const canLaunch = Boolean(!referenceContours.length && readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination && !needsTargetDestination
+  const canLaunch = Boolean(readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination && !needsTargetDestination
     && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale && paymentReady && !itemListMissing && !itemListUnsettled);
   // « Confirmer sans lancer » (to measure by hand): the plans and answers the launch needs, without its payment, list or
   // destination, which a launch confirms again.
-  const canConfirmForHand = Boolean(!referenceContours.length && readiness?.can_launch && refusedPages.length === 0 && !locked && !emptyChoice && !briefPlanCountInvalid
+  const canConfirmForHand = Boolean(readiness?.can_launch && refusedPages.length === 0 && !locked && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
     const field = path.split(".")[0];
@@ -402,7 +399,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
 
   const paymentSummary = !keyPayment && !payment.hasExplicitSelection && !payment.choice && <p className="text-sm text-muted-foreground">
       {support.chatGpt ? `${support.chatGpt.model} · Effort ${support.chatGpt.reasoningEffort ? CHATGPT_REASONING_EFFORT_LABELS[support.chatGpt.reasoningEffort].toLocaleLowerCase("fr") : "par défaut"}.` : "Connectez votre forfait ChatGPT et choisissez un modèle dans Mon profil pour lancer le métré."}{" "}
-      <Link href="/dashboard/profile" className="underline">Gérer mon forfait ChatGPT</Link>
+      <Link href="/dashboard/profile#section-abonnement-chatgpt" target="_blank" rel="noopener noreferrer" className="underline">Gérer mon forfait ChatGPT<span className="sr-only"> (nouvel onglet)</span></Link>
     </p>;
   const describeRelaunchPlan = (id: string) => {
     if (!relaunchPlans) return null;
@@ -520,7 +517,6 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
 
   if (asPage) {
     const extraMissing: TakeoffPageMissing[] = [
-      ...referenceContours,
       ...(emptyChoice ? [{ key: "plans-choice", target: "plans" as const, message: !availablePlans.length ? "Aucun plan actif dans ce jeu de plans."
         : isRelaunch ? "Cochez au moins un plan à relancer." : "Cochez au moins un plan à lire." }] : []),
       ...(briefPlanCountInvalid ? [{ key: "brief-plans", target: "plans" as const, message: briefPlans.length ? "Choisissez au maximum 20 plans." : "Retenez au moins un plan disponible." }] : []),
@@ -528,7 +524,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
       ...(itemListMissing ? [{ key: "postes", target: "postes" as const, message: "Choisissez les postes à mesurer." }] : []),
       ...(itemListFailed ? [{ key: "postes-read", target: "launch" as const, message: "Relisez la liste des postes." }] : []),
-      ...refusedPages.map((source, index) => ({ key: `pages-${source.document_id}`, target: "pages" as const, message: refusedPageMessages[index]! })),
+      ...refusedPages.map((source, index) => ({ key: `pages-${source.document_id}`, documentId: source.document_id, target: "pages" as const, message: refusedPageMessages[index]! })),
     ];
     const itemListFailure = itemListFailed && <Alert variant="danger"><AlertDescription>
       {itemListError instanceof TakeoffActionError ? itemListError.message : "La liste des postes n’a pas pu être lue."}
@@ -551,6 +547,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     }
     return <TakeoffPreparationPage projectId={projectId} draft={draft} sources={displayedSources} availableSources={availableSources}
       onChange={updatePreparationDraft} locked={locked} analysisOnly={analysisOnly} estimateVersionId={estimateVersionId} orderedQuestionIds={orderedQuestionIds}
+      savedAreas={record?.revision ? record.draft.scope.plan_areas ?? [] : []}
       saveState={saveState === "saved" && !persistedRevision ? "pending" : saveState} briefPlans={briefConfirmation?.plans}
       unsaved={saveState === "saved" && !persistedRevision} onSaveNow={() => void saveOptions().catch(() => undefined)}
       documentControls={documentControls} destinationControls={destinationControls}

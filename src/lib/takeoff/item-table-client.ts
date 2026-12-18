@@ -55,6 +55,7 @@ export function fetchItemTable(projectId: string, address: ItemTableAddress, det
   params.set("gapUnit", "1");
   params.set("verticalPart", "1");
   params.set("drawingPages", "1");
+  params.set("quantityCheck", "1");
   if (address.filter.gap === "review") params.set("gapVersion", "1");
   if (options?.includeDpgfReference) params.set("includeDpgfReference", "1");
   if (options?.includeProofPlanRevisions) params.set("proofPlanRevisions", "1");
@@ -95,7 +96,7 @@ export function fetchItemHistory(projectId: string, itemId: string, page: { offs
 export function fetchItemLine(projectId: string, itemId: string, detail = false, options?: { signal?: AbortSignal }) {
   // The list's origin, the gap's unit and the vertical part are asked for by name: a tab still running the client from
   // before them refuses a property it does not know.
-  return call(`${base(projectId)}/${encodeURIComponent(itemId)}?${detail ? "detail=1&" : ""}listOrigin=1&gapUnit=1&verticalPart=1&drawingPages=1`, { method: "GET", signal: options?.signal }, itemTableLineResponseSchema, READ_FAILURE,
+  return call(`${base(projectId)}/${encodeURIComponent(itemId)}?${detail ? "detail=1&" : ""}listOrigin=1&gapUnit=1&verticalPart=1&drawingPages=1&quantityCheck=1`, { method: "GET", signal: options?.signal }, itemTableLineResponseSchema, READ_FAILURE,
     TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 

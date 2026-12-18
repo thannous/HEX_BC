@@ -30,6 +30,9 @@ function stepPattern(title: PreparationStep) {
 
 export async function openPreparationStep(page: Container, title: PreparationStep) {
   const step = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true }).getByRole("button", stepPattern(title));
+  if (title !== "Mes documents" && title !== "Vérifier et lancer" && !(await step.isVisible())) {
+    await page.getByRole("complementary", "Ce métré", { exact: true }).getByRole("button", "Quantités", { exact: true }).click();
+  }
   if ((await step.getAttribute("aria-current")) !== "step") await step.click();
   await expect(step).toHaveAttribute("aria-current", "step");
 }
@@ -87,7 +90,7 @@ export async function validateTakeoffPreparation(page: Container) {
 
 /** What each step's « Réglages avancés » holds, to tell them open. */
 const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
-  "Mes documents": "Pages et référence des plans",
+  "Mes documents": "Références communes à plusieurs indices",
   "Ce que je veux mesurer": "Usages des quantités",
   "Vérifier et lancer": "Réglages IA",
 };

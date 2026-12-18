@@ -178,7 +178,8 @@ async function sealAutomaticSnapshot(service: Service, input: {
   ];
   // Lot 4: the list of items the request seals, behind the second order's activation (the free extraction before it).
   const order = await sealedMeasuringOrder(service, { tenantId: input.tenantId, projectId: input.projectId, payerId: input.payerId,
-    perPlan: input.perPlan, plans: snapshot.preparation.sources });
+    perPlan: input.perPlan, plans: snapshot.preparation.sources,
+    method: snapshot.preparation.measurement_method, scope: snapshot.preparation.scope });
   if ("blocked" in order) return { state: "blocked", reason: order.blocked, pieces: [] };
   const manifest = buildTakeoffLaunchManifest({ intent: "initial", sources: snapshot.preparation.sources, intakeDocumentByPlanFile: intake,
     omittedPlans, omittedReferences: sealed.omittedReferences, withheldReferences: sealed.withheldPassages,

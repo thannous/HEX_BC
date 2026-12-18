@@ -98,6 +98,7 @@ type Props = {
   entryScopeActions?: ReactNode;
   measureRetention?: ReactNode;
   /** « Mesurer ce poste », under the quantities. */
+  writtenReview?: ReactNode;
   measure?: ReactNode;
   /** « Supprimer ce poste », on a poste added by hand. */
   removal?: ReactNode;
@@ -273,7 +274,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, removal = null, vectorLength = null, colorNetwork = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null, handAnalysis = null, neverReadMessage = ITEM_NEVER_READ_MESSAGE }, heading) {
+    decide, entryScopeActions, measureRetention, measure, writtenReview, removal = null, vectorLength = null, colorNetwork = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null, handAnalysis = null, neverReadMessage = ITEM_NEVER_READ_MESSAGE }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -486,6 +487,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           )}
         </p>
       ) : null}
+      {!earlier && !unavailable && writtenReview}
       {reading?.sent ? (
         <p role="status" className="rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="poste-detail-sent">
           Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.

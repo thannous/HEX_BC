@@ -7,6 +7,7 @@ import { AiAnalysisPreferencesCard } from "@/components/ai/AiAnalysisPreferences
 import { useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { ApiKeyAccessEntry } from "@/components/ai/ApiKeyAccessEntry";
 import { ChatGptConnectionCard, type ChatGptAnalysisOptions } from "@/components/ai/ChatGptConnectionCard";
+import { RevealOnHash } from "@/components/ui/reveal-on-hash";
 import { PageSection } from "@/components/layout/page-section";
 import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 
@@ -32,10 +33,14 @@ export function AiAccessCard() {
   }, [keyState, chatgpt]);
 
   return (
-    <PageSection title="Accès IA">
+    <PageSection title="Accès IA" className="[&_h3]:scroll-mt-6 [&_h3:target]:text-primary">
+      {/* The profile initially renders a loader. Revisit deep links once their sections mount. */}
+      <RevealOnHash targetId="section-abonnement-chatgpt" />
+      <RevealOnHash targetId="section-cle-api" />
       <div className="divide-y divide-border-subtle">
         {keyState || chatgpt ? (
           <div className="pb-6">
+            <RevealOnHash targetId="section-reglages-ia-par-defaut" />
             <AiAnalysisPreferencesCard keyState={keyState} chatgpt={chatgpt ?? null} onKeyStateChange={setKeyState} onChatGptChange={setChatGpt} />
           </div>
         ) : null}

@@ -87,7 +87,9 @@ const observationSchema = z.object({
 }).strict();
 
 const answerSchema = z.object({
-  drawingPages: z.array(z.object({ page, kind: drawingKindSchema, observed: z.literal(true).optional() }).strict()).optional(),
+  verifyOutline: z.literal(true).optional().describe("Le relevé concerne un contour à vérifier avant de choisir la quantité."),
+  compareWritten: z.literal(true).optional().describe("Contrôle écrit et relevé demandé sur ce poste, pour la version lue du plan accessible."),
+  drawingPages: z.array(z.object({ page, kind: z.enum([...drawingKindSchema.options, "reference"]), observed: z.literal(true).optional() }).strict()).optional(),
   answerId: uuid,
   revision: z.string().min(1).max(128).describe("Empreinte de la réponse lue ; une commande nomme la réponse par son identifiant."),
   jobId: z.string().min(1),

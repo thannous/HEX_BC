@@ -1,6 +1,7 @@
 "use client";
 import { useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { FileText, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import styles from "./TakeoffPlanSheet.module.css";
 import Link from "next/link";
@@ -27,6 +28,7 @@ import { PlanSheetHeader } from "./PlanSheetHeader";
 import { PlanSheetMenu } from "./PlanSheetMenu";
 import { PlanAttemptHistory } from "./PlanAttemptHistory";
 import { TakeoffZoneShown } from "./takeoff-zone-shown";
+import { launchProfileAction } from "@/lib/takeoff/launch-profile";
 import { WaitingReading } from "./WaitingReading";
 import { PlanReadingDialog } from "./PlanReadingDialog";
 import { useTakeoffActivityFeed, useFollowTakeoffActivity, viewerOfKey } from "./useTakeoffActivityFeed";
@@ -125,7 +127,9 @@ export function TakeoffPlanSheet({
   });
   const canLaunchPrepared = canLaunch && sheet.rows.some((row) => row.confirmed);
   const readingHintId = useId();
-  const showReadingHint = !canLaunchPrepared && displayed.some(({ row, effective }) =>
+  // A launch waiting on its payer is already prepared. The header still links to the settings.
+  const waitingForProfile = Boolean(launchProfileAction(sheet.held?.reason?.code));
+  const showReadingHint = !waitingForProfile && !canLaunchPrepared && displayed.some(({ row, effective }) =>
     !effective && !row.attempts.some((attempt) => attempt.sendAction));
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
@@ -151,9 +155,24 @@ export function TakeoffPlanSheet({
           item: items.find((item) => item.id === last?.itemId)?.label } : undefined}
         onReadAll={canLaunchPrepared
           ? () => setDialog({ openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true }) : undefined} />
-      {sheet.held && !zoneShown && <WaitingReading projectId={projectId} requestId={sheet.held.requestId}
-        held={sheet.held} waiting={null} onRequestChanged={() => router.refresh()} />}
-      {sheet.rows.length > 0 && (!canLaunch || sheet.rows.some((row) => !row.confirmed)) && (emptyAction ??
+      {!!sheet.automaticChecks?.length && <div className="mx-cell-edge rounded-control border border-warning p-4 text-sm">
+        <Disclosure label="Repères à recouper entre les vues" count={sheet.automaticChecks.length}>
+          <ul className="divide-y">
+            {sheet.automaticChecks.map((check, index) => <li key={index} className="space-y-1 py-2 wrap-anywhere">
+              <strong>{check.tag} · {check.reasons.join(" · ")}</strong>
+              {check.sources.map((source, i) => <p key={i} className="text-xs text-muted-foreground">{source}</p>)}
+            </li>)}
+          </ul>
+        </Disclosure>
+      </div>}
+      {sheet.held && !zoneShown && <div className="px-cell-edge">
+        <Alert variant="warning" role="group" aria-label="Métré en attente" className="gap-4">
+          <AlertTitle className="mb-1 text-foreground">Métré en attente</AlertTitle>
+          <WaitingReading projectId={projectId} requestId={sheet.held.requestId}
+            held={sheet.held} waiting={null} onRequestChanged={() => router.refresh()} />
+        </Alert>
+      </div>}
+      {!waitingForProfile && sheet.rows.length > 0 && (!canLaunch || sheet.rows.some((row) => !row.confirmed)) && (emptyAction ??
         (sheet.canPrepare && <Link className={buttonVariants({ variant: "primary" })}
           href={affaireTakeoffZoneHref(projectId, { openOptions: true })}>Préparer le métré</Link>))}
       {notice && <p role="status">{notice}</p>}

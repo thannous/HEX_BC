@@ -121,6 +121,11 @@ function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
   link: AffaireTakeoffZoneLink; onReviewBrief: () => void; onOpenDocuments: () => void; onAddDocuments: () => void;
 }) {
   const className = cn(buttonVariants({ variant: "outline", size: "md" }), ACTION_CLASS);
+  if (link.kind === "href" && link.key === "profile") return (
+    <Link href={link.href} className={className} target="_blank" rel="noopener noreferrer">
+      {link.label}<span className="sr-only"> dans Mon profil (nouvel onglet)</span>
+    </Link>
+  );
   if (link.kind === "href") return <Link href={link.href} className={className}>{link.label}</Link>;
   const onClick = link.kind === "brief" ? onReviewBrief : link.kind === "documents" ? onOpenDocuments : onAddDocuments;
   return <button type="button" className={className} onClick={onClick}>{link.label}</button>;
@@ -316,6 +321,8 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     </section>
   );
   if (!model) return null;
+  const waitingReason = model.gesture && model.message && shown?.request?.reason && model.links.some(link => link.key === "profile")
+    ? { code: shown.request.reason, message: model.message } : undefined;
   const coverage = shown?.request?.coverage ?? null;
   const omitted = coverage ? [
     ...coverage.plansOmitted.map((piece) => `${piece.name} (${OMITTED_PLAN[piece.reason]})`),
@@ -351,7 +358,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         <Badge variant={TONE_BADGE[model.tone]}>{model.status}</Badge>
       </div>
       <div aria-live="polite" className="mt-4 space-y-4">
-        {model.message ? (
+        {model.message && !waitingReason ? (
           <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message} /></p>
         ) : null}
         {factLine.length ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
@@ -400,7 +407,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             <TakeoffAssumeControls key={`${model.gesture.requestId}:${model.gesture.revision}`} projectId={projectId}
               requestId={model.gesture.requestId} revision={model.gesture.revision} action={model.gesture.kind}
               label={model.gesture.label} busyLabel="Prise en charge…" size="md" className={ACTION_CLASS} wrapperClassName="max-sm:w-full"
-              onSource={setGestureViaKey}
+              waitingReason={waitingReason} onSource={setGestureViaKey}
               onChanged={gestureChanged} />
           ) : null}
           {/* One next action in ink: the gesture when there is one, else the first review. */}
@@ -409,7 +416,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
               <ReviewName name={review.name} />
             </Link>
           ))}
-          {model.links.map((link) => (
+          {model.links.filter(link => !waitingReason || link.key !== "profile").map((link) => (
             <ZoneLink key={link.key} link={link} onReviewBrief={props.onReviewBrief} onOpenDocuments={props.onOpenDocuments}
               onAddDocuments={props.onAddDocuments} />
           ))}

@@ -56,6 +56,38 @@ async function pixel(data: string, x: number, y: number) {
   return { r, g, b, width: image.width, height: image.height };
 }
 
+describe("polygones du périmètre sur la feuille affichée", () => {
+  it("ne conserve que l’intersection du cadre et de la zone", SPAWN, async () => {
+    const result = await renderPdfPages(await twoSquares(0), { pages: [1], image: { mode: "each", maxScale: 1, maxEdgePx: 800,
+      mask: [
+        { mode: "frame", outline: [{ x: 0, y: 0 }, { x: .25, y: 0 }, { x: .25, y: 1 }, { x: 0, y: 1 }] },
+        { mode: "include", outline: [{ x: .125, y: .1 }, { x: .5, y: .1 }, { x: .5, y: .4 }, { x: .125, y: .4 }] },
+      ] } });
+    const image = result.pages[0].image!;
+    expect((await pixel(image.data, 50, 60)).b).toBeLessThan(60);
+    expect((await pixel(image.data, 100, 60)).b).toBeGreaterThan(230);
+  });
+
+  for (const rotate of [0, 90]) {
+    it("masque le hors-zone et les exclusions même dans le rectangle englobant, rotation " + rotate, SPAWN, async () => {
+      // The upper half of the blue square lies outside the L. The exclusion removes half the red one.
+      const orient = ([x, y]: number[]) => rotate ? { x: 1 - y, y: x } : { x, y };
+      const mask = [
+        { mode: "include" as const, outline: [[.125, .1], [.5, .1], [.5, .75], [.875, .75], [.875, .9], [.125, .9]].map(orient) },
+        { mode: "exclude" as const, outline: [[.25, .1], [.4, .1], [.4, .4], [.25, .4]].map(orient) },
+      ];
+      const result = await renderPdfPages(await twoSquares(rotate), { pages: [1], image: { mode: "each", maxEdgePx: 800, maxScale: 1, mask } });
+      const image = result.pages[0].image!;
+      expect([image.width, image.height]).toEqual(rotate ? [320, 450] : [450, 320]);
+      const at = (x: number, y: number) => rotate ? pixel(image.data, 360 - y, x - 75) : pixel(image.data, x - 75, y - 40);
+      expect((await at(125, 100)).b).toBeLessThan(60);
+      expect((await at(175, 100)).b).toBeGreaterThan(230);
+      expect((await at(450, 275)).r).toBeGreaterThan(230);
+      expect((await at(450, 325)).r).toBeLessThan(60);
+    });
+  }
+});
+
 describe("page crop of renderPdfPages", () => {
   for (const rotate of [0, 90]) {
     it(`renders the page-space box the extraction gives the red square (rotate ${rotate}), enlarged up to its maximum scale`, SPAWN, async () => {

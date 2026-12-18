@@ -54,6 +54,8 @@ test("brief document associations remain distinct from proof after edit and relo
   await browser.setViewport({ width: 390, height: 844 });
   await expect(brief).toBeVisible();
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(unsourcedRow).toBeVisible();
+  await expect(associatedRow).toBeVisible();
   await associatedRow.getByRole("button", "1 pièce", { exact: true }).tap();
   const associatedLink = sources.getByRole("link", FILE_NAME, { exact: true });
   await expect(associatedLink).toBeVisible();

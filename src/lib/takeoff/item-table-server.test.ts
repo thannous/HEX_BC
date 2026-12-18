@@ -418,6 +418,28 @@ describe("readRetainedItemPage", () => {
 });
 
 describe("readAffaireItemTable", () => {
+  it("only exposes a requested double reading for a current compatible and visible single sheet", async () => {
+    const row = tableRow(0);
+    tableRows = [row];
+    jobRows = [{ id: row.readings[0].job_id, prompt_version: "takeoff-c-postes-v11", objective: ["extract_quantities", "count"],
+      sources: [{ document_id: PLAN, document_name: "Plan fictif.pdf", active: true, confirmed: true, kind: "plan",
+        revision: "B", source_version: "v1", pages: [1] }] }];
+    const load = async () => (await readAffaireItemLine(PROJECT, itemId(0), true, false, false, false, "quantities"))!.line.readings[0].answer;
+    expect((await load())?.compareWritten).toBe(true);
+    expect((await load())?.verifyOutline).toBeUndefined();
+    const hash = "e".repeat(64);
+    jobRows[0].sources = [{ ...(jobRows[0].sources as object[])[0], content_hash: hash }];
+    jobRows[0].areas = [{ id: PLAN, document_id: PLAN, source_sha256: hash, page: 1, label: "Salle", mode: "include",
+      outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] }];
+    expect((await load())?.verifyOutline).toBe(true);
+    expect((await readAffaireItemLine(PROJECT, itemId(0)))!.line.readings[0].answer?.compareWritten).toBeUndefined();
+    jobRows[0].objective = ["extract_quantities", "measure_area"];
+    expect((await load())?.compareWritten).toBeUndefined();
+    jobRows[0].objective = ["extract_quantities", "count"];
+    visiblePlanFiles = [];
+    expect((await load())?.compareWritten).toBeUndefined();
+  });
+
   it("reads the page roles from the sealed job of the exact visible plan", async () => {
     const row = tableRow(0);
     row.readings[0].answer.searched_pages = [1, 2];
@@ -430,7 +452,12 @@ describe("readAffaireItemTable", () => {
     const loadViews = async () => (await readAffaireItemLine(PROJECT, itemId(0), false, false, false, false, true))!.line.readings[0].answer?.drawingPages;
     expect((await readAffaireItemLine(PROJECT, itemId(0)))!.line.readings[0].answer?.drawingPages).toBeUndefined();
     expect(reads).not.toContain("takeoff_jobs");
-    expect(await loadViews()).toEqual([{ page: 1, kind: "implantation", observed: true }, { page: 2, kind: "synoptique" }]);
+    const physicalViews = [{ page: 1, kind: "implantation", observed: true }, { page: 2, kind: "synoptique" }];
+    expect(await loadViews()).toEqual(physicalViews);
+    jobRows[0].sources = [{ ...(jobRows[0].sources as object[])[0], plan_scope: "reference" }];
+    expect(await loadViews()).toEqual(physicalViews);
+    const detailed = await readAffaireItemLine(PROJECT, itemId(0), false, false, false, false, "quantities");
+    expect(detailed!.line.readings[0].answer?.drawingPages).toEqual([{ page: 1, kind: "reference", observed: true }]);
     visiblePlanFiles = [];
     expect(await loadViews()).toBeUndefined();
   });
