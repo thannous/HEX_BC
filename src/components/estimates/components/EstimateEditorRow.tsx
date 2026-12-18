@@ -38,7 +38,6 @@ import {
   type LaborRole,
   type SupplyType,
   SPREADSHEET_COLUMN_KEYS,
-  formatMajorationPercentInput,
   getSpreadsheetColumnKeys,
   normalizeAidInput,
   readSourceMetadataText,
@@ -528,7 +527,6 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     );
   }
 
-  const hMoMajorationPercent = formatMajorationPercentInput(item.h_mo_majoration);
   const sourceLevel = readSourceMetadataText(item, [
     "source_level",
     "takeoff_level",
@@ -548,8 +546,6 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
   const isKFoVisible =
     isLaborSplitEnabled || !visibleColumns || visibleColumns.has("k_fo");
   const isSupplierVisible = visibleColumns?.has("supplier") === true;
-  const isHMoMajorationVisible =
-    isLaborSplitEnabled || !visibleColumns || visibleColumns.has("h_mo_majoration");
   const isLaborRoleVisible =
     !isLaborSplitEnabled && (!visibleColumns || visibleColumns.has("labor_role"));
   const isKMoVisible =
@@ -603,16 +599,6 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     : undefined;
   const hMoEditorProps = !isLaborSplitEnabled
     ? navigation.getEditorProps<HTMLInputElement>(hMoCell)
-    : undefined;
-  const hMoMajorationCell: SpreadsheetCell = {
-    rowId: clientKey,
-    columnKey: SPREADSHEET_COLUMN_KEYS.hMoMajoration,
-  };
-  const hMoMajorationCellProps = isHMoMajorationVisible
-    ? navigation.getCellProps(hMoMajorationCell)
-    : undefined;
-  const hMoMajorationEditorProps = isHMoMajorationVisible
-    ? navigation.getEditorProps<HTMLInputElement>(hMoMajorationCell)
     : undefined;
   const laborRoleCell: SpreadsheetCell = {
     rowId: clientKey,
@@ -740,9 +726,6 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
       hMoCell={hMoCell}
       hMoCellProps={hMoCellProps}
       hMoEditorProps={hMoEditorProps}
-      hMoMajorationCell={hMoMajorationCell}
-      hMoMajorationCellProps={hMoMajorationCellProps}
-      hMoMajorationEditorProps={hMoMajorationEditorProps}
       laborRoleCell={laborRoleCell}
       laborRoleCellProps={laborRoleCellProps}
       laborRoleEditorProps={laborRoleEditorProps}
@@ -792,7 +775,6 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
       lineTotal={v3Line ? v3Line.gross_ht_cents : (item.line_total_ht_cents ?? 0)}
       kFoValue={item.k_fo ?? 1}
       hMoValue={item.h_mo ?? 0}
-      hMoMajorationPercent={hMoMajorationPercent}
       kMoValue={item.k_mo ?? 1}
       sourceLevel={sourceLevel}
       sourceExtractedAt={sourceExtractedAt}

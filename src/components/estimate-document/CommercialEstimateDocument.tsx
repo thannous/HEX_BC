@@ -1,7 +1,7 @@
 import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./PreliminaryNotice";
-import { COMMERCIAL_TITLE, estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_LABEL, PRELIMINARY_STATUS, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
+import { estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_STATUS, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
 import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 import { kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
@@ -17,7 +17,7 @@ import {
 import {
   estimateAccordInstruction, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_FINANCIAL_SUMMARY_TITLE, ESTIMATE_RUBRIC_RECAP_TITLE, offerTextFor,
   ESTIMATE_SERVICE_LIMITS_TITLE,
-  ESTIMATE_VAT_REVERSE_CHARGE_NOTICE,
+  estimateReverseChargeNotice,
 } from "@/lib/estimates/document-copy";
 import { poseOnlyDesignation } from "@/lib/estimates/line-nature";
 import { offerClientContactLines } from "@/lib/estimates/offer-client-contact";
@@ -30,9 +30,10 @@ import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 import { maxPdfTextLines } from "@/lib/estimates/pdf-height-bound";
 import { ESTIMATE_DRAFT_TERMS_NOTICE, estimateTermsHeading, parseEstimateTermsClauses } from "@/lib/estimates/pdf-terms";
 import { PdfEstimateTotalsCard } from "@/lib/estimates/pdf-totals-card";
-import { PDF_V3_TOTALS_UNBREAKABLE_ROWS, PdfEstimateTotalsV3 } from "@/lib/estimates/pdf-v3-totals";
+import { PDF_V3_TOTALS_UNBREAKABLE_ROWS, PdfEstimateTotalsV3, PdfSummaryRows } from "@/lib/estimates/pdf-v3-totals";
 import {
   buildEstimateV3FooterRows,
+  preliminaryReverseChargeSummary,
   describeEstimateV3Rates,
   ESTIMATE_V3_STATUS_DOCUMENT_LABELS,
   footerFromClientContract2,
@@ -128,6 +129,16 @@ function headings(layout: EstimatePdfLayoutOptions): string[] {
 
 type FooterRow = { label: string; amount: string; emphasis?: EstimateV3FooterRow["emphasis"] };
 
+function coverAmount(c: ClientContract1 | ClientContract2) {
+  return formatCurrency(c.schemaVersion === 2 ? c.totals.netHtCents : c.totals.saleHtCents, c.version.currency);
+}
+
+function preliminarySummary(c: ClientContract1 | ClientContract2, compactPreliminary: boolean) {
+  return compactPreliminary && c.schemaVersion === 2
+    ? preliminaryReverseChargeSummary(footerFromClientContract2(c.totals), c.version.currency)
+    : null;
+}
+
 /** Pied HTML : contrat 2 (pied v3 du gel, avec l'emphase de chaque ligne) ou contrat 1 (inchangé). */
 function footerRows(contract: ClientContract1 | ClientContract2): FooterRow[] {
   if (contract.schemaVersion === 2) {
@@ -184,6 +195,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
   const { limits, references, preliminary } = preliminaryOffer(c.exclusions);
   // The portal must preserve any annex already sealed with a historical copy.
   const compactPreliminary = templateA && preliminary;
+  const summary = preliminarySummary(c, compactPreliminary && !input.issuedCopy);
   const showTerms = layout.includeTerms && (!compactPreliminary || input.issuedCopy);
   return (
     <BusinessDocumentFrame estimate company={c.company}>
@@ -195,7 +207,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           {c.issuer.displayRole ? <p>{offerText(c.issuer.displayRole)}</p> : null}
           {c.issuer.phone ? <p>{c.issuer.phone}</p> : null}{c.issuer.email ? <p>{c.issuer.email}</p> : null}
         </div>
-        <div className="text-center"><h1 className="text-xl uppercase font-bold text-brand-blue">{templateA ? COMMERCIAL_TITLE : estimateDocumentTitle(preliminary)}</h1>
+        <div className="text-center"><h1 className="text-xl uppercase font-bold text-brand-blue">{estimateDocumentTitle(preliminary, templateA)}</h1>
           {c.project.estimateReference ? <p className="font-semibold">{offerText(c.project.estimateReference)}</p> : null}
           {!compactPreliminary && <p>Le {formatDate(c.version.dateDevis)}</p>}<p>Version : V{c.version.number}</p>
         </div>
@@ -208,10 +220,13 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Client</h2>
           <p className="font-bold">{offerText(c.project.clientName ?? "Client à renseigner")}</p>
           {offerClientContactLines(c.project.clientContact).map((line, index) => <p key={`${index}:${line}`}>{offerText(line)}</p>)}
-          {c.project.reference ? <p>Référence projet : {offerText(c.project.reference)}</p> : null}
+          {!templateA && c.project.reference ? <p>Référence projet : {offerText(c.project.reference)}</p> : null}
         </section>
         <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">{offerText("Informations de l’offre")}</h2>
-          <p>Montant et conditions en fin de chiffrage.</p>
+          {templateA && c.project.reference && <p>Référence interne : {offerText(c.project.reference)}</p>}
+          {compactPreliminary && !input.issuedCopy
+            ? <p>Montant HT : <strong>{coverAmount(c)}</strong></p>
+            : <p>Montant et conditions en fin de chiffrage.</p>}
           {showTerms && terms && <p>Conditions générales de vente en annexe.</p>}<p>{offerText(c.project.siteAddress ?? "Adresse du chantier non renseignée")}</p>
         </section>
       </div>
@@ -231,12 +246,12 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         <div>
           <h3 className="bg-brand-blue py-1 text-center text-xs font-bold text-white">{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</h3>
       <dl className="mb-6 ml-auto w-full max-w-xs rounded-control border border-border bg-surface-subtle">
-        {footerRows(c).map((entry, index) => <div key={entry.label} data-emphasis={entry.emphasis}
+        {(summary ?? footerRows(c)).map((entry, index) => <div key={entry.label} data-emphasis={entry.emphasis}
           className={`flex justify-between px-4 py-2 ${footerRowStyle(entry, index)}`}>
           <dt>{entry.label}</dt><dd>{entry.amount}</dd>
         </div>)}
       </dl>
-      {c.version.contractorRole === "subcontractor" ? <p className="mb-5 text-xs">{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</p> : null}
+      {!summary && c.version.contractorRole === "subcontractor" ? <p className="mb-5 text-xs">{estimateReverseChargeNotice(compactPreliminary && !input.issuedCopy)}</p> : null}
           {offerSections(limits).delay && <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d’exécution")}</strong><br />{offerText(offerSections(limits).delay ?? "")}</p>}
         </div>
         {!preliminary && <OfferAgreement templateA={templateA} />}
@@ -322,7 +337,6 @@ const companyStyles = StyleSheet.create({
   brand: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8, minHeight: 66 },
   contact: { width: 270, textAlign: "right", fontSize: 9, lineHeight: 1.35, paddingTop: 4 },
   contactName: { fontSize: 12, fontWeight: 700, color: colors.brandBlue, marginBottom: 2 },
-  preliminaryLabel: { fontSize: 10, color: "#a0202c", fontWeight: 700, marginTop: 5 },
   logo: { width: 155, height: 66, objectFit: "contain", objectPosition: "left center" },
   company: { maxWidth: 320, fontSize: 15, fontWeight: 700, color: colors.brandBlue },
   coverTitle: { marginTop: 8, marginBottom: 10, textAlign: "center", textTransform: "uppercase", fontSize: 17, lineHeight: 1.2, fontWeight: 700, color: colors.brandBlue },
@@ -584,7 +598,7 @@ function createPdfTemplate(templateA: boolean) {
     return [word];
   }
 
-  function PdfBrand({ contract: c, preliminary }: { contract: ClientContract1 | ClientContract2; preliminary: boolean }) {
+  function PdfBrand({ contract: c }: { contract: ClientContract1 | ClientContract2 }) {
     if (!templateA) return <View style={pdfStyles.brand}>
       {c.company.logo ? <PdfImage src={c.company.logo} style={pdfStyles.logo} />
         : <Text style={pdfStyles.company} hyphenationCallback={hyphenatePdfIdentity}>{c.company.name}</Text>}
@@ -597,7 +611,6 @@ function createPdfTemplate(templateA: boolean) {
         {contact.name && <Text style={pdfStyles.contactName} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.name)}</Text>}
         {contact.address && <Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.address)}</Text>}
         {contact.phone && <Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.phone)}</Text>}
-        {preliminary && <Text style={pdfStyles.preliminaryLabel}>{PRELIMINARY_LABEL}</Text>}
       </View>
     </View>;
   }
@@ -668,8 +681,8 @@ function createPdfTemplate(templateA: boolean) {
     const validUntil = offerValidUntil(c.version.dateDevis, c.version.validiteJours);
     const issuerDetails = [c.issuer.displayRole, c.issuer.phone, c.issuer.email].filter((value): value is string => Boolean(value));
     return <>
-      <PdfBrand contract={c} preliminary={preliminary} />
-      <Text style={pdfStyles.coverTitle}>{templateA ? COMMERCIAL_TITLE : estimateDocumentTitle(preliminary)}</Text>
+      <PdfBrand contract={c} />
+      <Text style={pdfStyles.coverTitle}>{estimateDocumentTitle(preliminary, templateA)}</Text>
       {preliminary && !templateA && <View wrap={false} style={{ borderLeft: "3 solid #ae1c28", backgroundColor: "#fff1f2", padding: 9, marginBottom: 12, color: "#ae1c28" }}>
         <Text style={{ fontSize: 12, fontFamily: "Helvetica-Bold", marginBottom: 4 }}>{PRELIMINARY_TITLE}</Text>
         <Text style={{ fontSize: 10 }}>{PRELIMINARY_DOCUMENT_TEXT.replace("\n", " ")}</Text>
@@ -680,13 +693,14 @@ function createPdfTemplate(templateA: boolean) {
           <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>Client</Text>
           <Text style={pdfStyles.name} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.clientName ?? "Client à renseigner")}</Text>
           {offerClientContactLines(c.project.clientContact).map((line, index) => <Text key={`${index}:${line}`} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
-          {c.project.reference ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.cardGap}>Référence projet : {pdfText(c.project.reference)}</Text> : null}
+          {!templateA && c.project.reference ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.cardGap}>Référence projet : {pdfText(c.project.reference)}</Text> : null}
           <View style={pdfStyles.cardGap}><Text style={pdfStyles.muted}>Adresse du chantier</Text>
             <Text hyphenationCallback={hyphenatePdfIdentity}>{moveAddress ? seeDetails : address}</Text></View>
         </View>
         <View style={pdfStyles.card}>
           <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>{offerText("Informations de l’offre")}</Text>
           {c.project.estimateReference ? <PdfInfoRow label={compactPreliminary ? "Référence" : "Référence devis"}><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.estimateReference)}</Text></PdfInfoRow> : null}
+          {templateA && c.project.reference && <PdfInfoRow label="Référence interne"><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.reference)}</Text></PdfInfoRow>}
           <PdfInfoRow label="Version"><Text>{c.version.number}</Text></PdfInfoRow>
           {compactPreliminary ? <PdfInfoRow label="Statut">
             <Text style={{ color: "#a0202c" }}>{PRELIMINARY_STATUS}</Text>
@@ -700,7 +714,9 @@ function createPdfTemplate(templateA: boolean) {
             {issuerDetails.map((line, index) => <Text key={`${index}:${line}`} style={pdfStyles.infoDetail} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}</PdfInfoRow>
           <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE)}</Text></PdfInfoRow>
           {!compactPreliminary && model.layout.includeTerms && model.terms && <PdfInfoRow label="Annexe"><Text>Conditions générales de vente</Text></PdfInfoRow>}
-          <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_FINANCIAL_SUMMARY_TITLE)}</Text></PdfInfoRow>
+          {compactPreliminary
+            ? <PdfInfoRow label="Montant HT"><Text hyphenationCallback={keepPdfWords}>{pdfText(coverAmount(c))}</Text></PdfInfoRow>
+            : <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_FINANCIAL_SUMMARY_TITLE)}</Text></PdfInfoRow>}
           {compactPreliminary && <Text style={{ fontSize: 9, marginTop: 4 }} hyphenationCallback={keepPdfWords}>
             {PRELIMINARY_DOCUMENT_TEXT.replace("\n", " ")}
           </Text>}
@@ -835,6 +851,7 @@ function createPdfTemplate(templateA: boolean) {
     const { limits, preliminary } = preliminaryOffer(c.exclusions);
     const { body, delay } = offerSections(limits);
     const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
+    const summary = preliminarySummary(c, templateA && preliminary);
     const longCard = footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS;
     const timing = delay && <View wrap={false} minPresenceAhead={1}>
       <Text style={[pdfStyles.blockTitle, { marginTop: 8 }]}>{offerText("Délai d’exécution")}</Text>
@@ -863,8 +880,8 @@ function createPdfTemplate(templateA: boolean) {
       </> : <View wrap={false} style={{ flexDirection: "row", gap: 6 }}>
         <View style={{ width: footer ? 262 : 222 }}>
           <Text style={pdfStyles.blockTitle}>{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</Text>
-          <PdfTotals contract={c} separateRates={separateRates} />
-          {c.version.contractorRole === "subcontractor" && <Text style={pdfStyles.reverseCharge}>{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</Text>}
+          {summary ? <PdfSummaryRows rows={summary} /> : <PdfTotals contract={c} separateRates={separateRates} />}
+          {!summary && c.version.contractorRole === "subcontractor" && <Text style={pdfStyles.reverseCharge}>{estimateReverseChargeNotice(templateA && preliminary)}</Text>}
           {timing}
         </View>
         {!preliminary && <PdfAgreement />}
@@ -911,7 +928,7 @@ function createPdfTemplate(templateA: boolean) {
     const separateLimits = adjust.has("conditions") && Boolean(body);
     const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
     const separateRates = templateA && Boolean(footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS);
-    return <Document title={pdfText(`${estimateDocumentTitle(preliminary)} ${c.project.estimateReference ?? c.project.name}`)} author={pdfText(c.company.name)}>
+    return <Document title={pdfText(`${estimateDocumentTitle(preliminary, templateA)} ${c.project.estimateReference ?? c.project.name}`)} author={pdfText(c.company.name)}>
       <Page size="A4" style={[page, pdfStyles.cover]}>
         <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("cover")} />
         {pdfCover(model, cover, separateRates)}

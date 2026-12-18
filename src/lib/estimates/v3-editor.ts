@@ -37,6 +37,7 @@ import {
 export type EstimateV3LineIndex = ReadonlyMap<string, EstimateV3LineResult>;
 
 export type EstimateV3GridModel = {
+  reverseCharge?: boolean;
   /** Lignes calculées par le moteur pur pour l'aperçu courant (vide si l'aperçu est refusé). */
   lines: EstimateV3LineIndex;
   allowedTaxRatesBp: readonly number[];
@@ -491,6 +492,7 @@ export function resolveEstimateV3TaxRateOptions(
 /* ---------- Pied (D7, D8) ---------- */
 
 export type EstimateV3SummaryView = {
+  reverseCharge?: boolean;
   totalHtCents: number;
   totalTaxCents: number;
   payableTtcCents: number;
@@ -523,6 +525,7 @@ export function buildEstimateV3SummaryView(breakdown: EstimateV3Breakdown | null
   if (!breakdown) return null;
   const { totals } = breakdown;
   return {
+    ...(breakdown.params.reverse_charge ? { reverseCharge: true } : {}),
     totalHtCents: totals.total_ht_cents,
     totalTaxCents: totals.total_tax_cents,
     payableTtcCents: totals.total_ttc_cents,

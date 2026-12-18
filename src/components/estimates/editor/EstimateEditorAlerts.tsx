@@ -1,8 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
-import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { EstimateEditorAlertsProps } from "@/hooks/estimate-editor-view-props";
@@ -16,23 +14,13 @@ const ALERT_WITH_ACTION_CLASS = "flex flex-wrap items-center justify-between gap
 export function EstimateEditorAlerts({
   statusError,
   isViewerReadOnly,
-  canSend,
-  isSendBlockedForCurrentUser,
-  sendBlockingFlags = [],
-  sendBlockerLines = [],
-  onShowLine,
-  onOpenSettings,
-  onOpenVersionZero,
-  versionId = null,
-  projectId = null,
-  onBeforeGeneratePdf,
-  onPdfPrepared,
-  onPdfReady,
   isDraftLockedByOther,
   lockHolderLabel,
   isAdmin,
   isForcingDraftUnlock,
   onForceUnlockDraftLock,
+  onRecoverDraftLock,
+  isRecoveringDraftLock,
   draftLockError,
   conflictMessage,
   isReloadingVersion,
@@ -52,7 +40,13 @@ export function EstimateEditorAlerts({
   actionNotice,
   actionError,
   batchRecovery,
-}: EstimateEditorAlertsProps & SendBlockerNavigation) {
+}: EstimateEditorAlertsProps) {
+  const retry = onRecoverDraftLock && !isViewerReadOnly && !isStatusReadOnly ? (
+    <Button type="button" variant="outline" size="md" onClick={onRecoverDraftLock}
+      disabled={isRecoveringDraftLock || isReloadingVersion || isForcingDraftUnlock}>
+      {isDraftLockedByOther ? "Vérifier la disponibilité" : "Reprendre l’édition"}
+    </Button>
+  ) : null;
   return (
     <div data-testid="estimate-editor-alerts">
       {batchRecovery?.message ? <EstimateMutationRecoveryAlert recovery={batchRecovery} /> : null}
@@ -68,30 +62,6 @@ export function EstimateEditorAlerts({
         </Alert>
       ) : null}
 
-      {canSend && isSendBlockedForCurrentUser ? (
-        <Alert variant="warning" className="mb-6" data-testid="estimate-editor-alert-send-blocked">
-          {versionId && sendBlockingFlags.length > 0 ? (
-            <EstimateSendBlockers
-              flags={sendBlockingFlags}
-              lines={sendBlockerLines}
-              onShowLine={onShowLine}
-              onOpenSettings={onOpenSettings}
-              onOpenVersionZero={onOpenVersionZero}
-              versionId={versionId}
-              versionStatus="draft"
-              projectId={projectId}
-              showForceNote
-              collapsible
-              onBeforeGeneratePdf={onBeforeGeneratePdf}
-              onPdfPrepared={onPdfPrepared}
-              onPdfReady={onPdfReady}
-            />
-          ) : (
-            "Des anomalies bloquantes sont détectées. Corrigez-les avant l’envoi ou demandez à un administrateur de forcer l’envoi ; les lignes « Non chiffrée », elles, se classent, et une ligne exclue après « Non chiffrée » dit son motif interne : aucun forçage ne les laisse partir."
-          )}
-        </Alert>
-      ) : null}
-
       {isDraftLockedByOther && (
         <Alert
           variant="warning"
@@ -100,15 +70,14 @@ export function EstimateEditorAlerts({
         >
           <div className={ALERT_WITH_ACTION_CLASS}>
             <span>Verrouillé par {lockHolderLabel}.</span>
+            {retry}
             {isAdmin ? (
               <Button
                 type="button"
                 variant="outline"
                 size="md"
                 onClick={onForceUnlockDraftLock}
-                // Une tentative de reprise automatique du verrou tourne toutes
-                // les 5 s tant qu'il est détenu ailleurs : elle ne doit pas
-                // rendre le bouton de déverrouillage forcé intermittent.
+                // Les vérifications périodiques ne doivent pas masquer la commande de l’administrateur.
                 disabled={isForcingDraftUnlock}
                 data-testid="estimate-editor-alert-force-unlock-button"
               >
@@ -121,7 +90,10 @@ export function EstimateEditorAlerts({
 
       {draftLockError && !isDraftLockedByOther ? (
         <Alert variant="warning" className="mb-6" data-testid="estimate-editor-alert-draft-lock-error">
-          {draftLockError}
+          <div className={ALERT_WITH_ACTION_CLASS}>
+            <span>{draftLockError}</span>
+            {retry}
+          </div>
         </Alert>
       ) : null}
 

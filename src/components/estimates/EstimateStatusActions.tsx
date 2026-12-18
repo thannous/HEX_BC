@@ -36,6 +36,7 @@ type EstimateEmailDispatchProblem = {
 type EstimateStatusActionsProps = {
   preliminary?: boolean;
   initialBlockers?: InitialDeliveryBlockers;
+  approvalReason?: string;
   versionId: string;
   currentStatus: EstimateStatus;
   /** updated_at réel de la version, utilisé comme jeton de concurrence (If-Match). */
@@ -66,6 +67,7 @@ const SEND_ICON = <SendIcon aria-hidden="true" />;
 export function EstimateStatusActions({
   preliminary = false,
   initialBlockers,
+  approvalReason,
   versionId,
   currentStatus,
   updatedAt,
@@ -366,6 +368,7 @@ export function EstimateStatusActions({
           <AlertDescription>
             <EstimateSendBlockerList
               flags={sendBlockers}
+              approvalReason={approvalReason}
               versionId={versionId}
               versionStatus={currentStatus}
               projectId={projectId}

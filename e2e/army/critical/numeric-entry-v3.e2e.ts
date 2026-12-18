@@ -39,7 +39,7 @@ armyTest(
     await price.press("Tab");
     await expect(price).toHaveAttribute("aria-invalid", "true");
     const refusal = (await price.getAttribute("title")) ?? "";
-    expect(refusal).toMatch(/^Nombre invalide/);
+    expect(refusal).toMatch(/^Prix invalide/);
     await expect.poll(() => describedReason(byLabel(`Prix d’achat unitaire HT pour ${title}`))).toBe(refusal);
     await browser.reload();
     await expect(grid).toBeVisible();
@@ -79,7 +79,8 @@ armyTest(
     await screen.getByRole("button", "Fermer l’aide des colonnes", { exact: true }).click();
     await expect(help).toBeHidden();
 
-    // 4. Paste: the preview gives the same refusal for a "1.250" price and creates nothing.
+    // 4. Paste uses the numeric parser, while direct price entry also accepts formulas.
+    const numericRefusal = "Nombre invalide : utilisez une virgule décimale et des espaces pour les milliers.";
     // DOM paste as in numeric-entry.e2e.ts; the OS clipboard is not qualified.
     await screen.getByTestId("estimate-line-title-input", { visible: true }).click();
     await browser.evaluate(() => new Promise<boolean>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
@@ -98,7 +99,7 @@ armyTest(
     const pasteReason = screen.getByTestId("paste-preview-row-invalid-reason");
     await expect(pasteReason).toContainText("Nombre invalide");
     const pasteReasonText = await pasteReason.textContent();
-    await expect.soft(pasteReason).toContainText(refusal);
+    await expect.soft(pasteReason).toContainText(numericRefusal);
     await screen.getByTestId("paste-preview-dialog-cancel-button").click();
     await expect(pasteDialog).toBeHidden();
     expect((await readEstimate(browser, ids.versionId)).items.some((item) => item.title === pastedTitle)).toBe(false);
@@ -121,19 +122,13 @@ armyTest(
     const bulkMajoration = (await lineOf())?.h_mo_majoration;
     expect(bulkMajoration).toBe(1.5);
 
-    // 6. Grid « Majoration MO (%) » cell, same convention (P-11, E7, E9): « 112,5 % » → 1,125;
-    // emptied → ×1, never ×0; « 1 001 » (×10,01) refused and not saved. Hidden by every preset, the
-    // column is enabled for this step, then the personal columns are reset. « 112,5 % » comes first:
-    // right after a bulk action, a cell edit back to the pre-bulk value is dropped by the autosave
-    // (pre-existing defect outside 2.3, recorded in docs/testing/estimate-input-import-2.3.md).
+    // 6. The secondary adjustment stays in the line details. It is no longer a grid column.
     await screen.getByLabel(`Sélectionner la ligne ${title}`, { exact: true }).uncheck();
     await expect(bulkBar).toBeHidden();
-    const display = screen.getByTestId("estimate-editor-display-button", { visible: true });
-    await display.click();
-    await screen.getByRole("button", "Personnalisé", { exact: true }).click();
-    await screen.getByRole("checkbox", "Majoration MO (%)", { exact: true }).check();
-    await display.click();
-    const gridMajoration = screen.getByLabel(`Majoration de main-d’œuvre en pourcentage pour ${title}`, { exact: true });
+    await expect(screen.getByTestId("estimate-column-resize-h_mo_majoration")).toHaveCount(0);
+    const details = screen.getByRole("button", `Details de la ligne ${title}`, { exact: true });
+    await details.click();
+    const gridMajoration = screen.getByLabel("Majoration MO de la ligne", { exact: true });
     await expect(gridMajoration).toHaveValue("150");
     // Line autosave is debounced (60 s): Ctrl+S flushes it, as in commercial-rounding.e2e.ts.
     const savedMajoration = async (expected: number) => {
@@ -151,14 +146,13 @@ armyTest(
     await gridMajoration.fill("1 001");
     await gridMajoration.press("Tab");
     await expect(gridMajoration).toHaveAttribute("aria-invalid", "true");
-    await expect.poll(() => describedReason(byLabel(`Majoration de main-d’œuvre en pourcentage pour ${title}`))).toMatch(/^Nombre invalide/);
+    await expect.poll(() => describedReason(byLabel("Majoration MO de la ligne"))).toMatch(/^Nombre invalide/);
     await browser.reload();
     await expect(grid).toBeVisible();
+    await details.click();
     await expect(gridMajoration).toHaveValue("100");
     const persisted = await readEstimate(browser, ids.versionId);
-    await display.click();
-    await screen.getByRole("button", "Réinitialiser les colonnes et leurs largeurs", { exact: true }).click();
-    await display.click();
+    await details.click();
     await expect(gridMajoration).toBeHidden();
 
     // 7. Paste (2.3 review): quantity is numeric(12,3), so « 1,2345 » is refused as in the import
@@ -180,7 +174,7 @@ armyTest(
     const salePriceTarget = screen.getByLabel("Champ cible de la colonne Prix Unitaire", { exact: true });
     await expect(salePriceTarget).toHaveValue("");
     const preciseReason = screen.getByTestId("paste-preview-row-invalid-reason");
-    await expect(preciseReason).toContainText(`Quantité : ${refusal}`);
+    await expect(preciseReason).toContainText(`Quantité : ${numericRefusal}`);
     const preciseReasonText = await preciseReason.textContent();
     await screen.getByTestId("paste-preview-dialog-cancel-button").click();
     await expect(pasteDialog).toBeHidden();

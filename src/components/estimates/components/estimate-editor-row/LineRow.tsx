@@ -19,6 +19,7 @@ import { EstimateTypeCombobox } from "@/components/estimates/EstimateTypeCombobo
 import type { EstimateTypeOption } from "@/lib/estimates/type-search";
 
 import {
+  useId,
   useMemo,
   useState,
   type ChangeEvent,
@@ -29,11 +30,11 @@ import {
   type ReactNode,
 } from "react";
 
+import { parseMeasureFormula, parsePurchasePriceCents, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
 import { EditableCell } from "@/components/estimates/EditableCell";
 import { computeEstimateLineMargin, formatMarkupRatio } from "@/lib/estimates/line-margin";
 import { verticalLineProof, verticalProofLinks } from "@/lib/takeoff/vertical-line-source";
 import Link from "next/link";
-import { hasTakeoffSourceBadge } from "@/lib/takeoff/source-badge";
 import { Popover } from "@/components/ui-legacy/Popover";
 import { DpgfPostNumber } from "@/components/estimates/components/estimate-editor-row/DpgfPostNumber";
 import { LineStateBadges } from "@/components/estimates/components/estimate-editor-row/LineStateBadges";
@@ -46,7 +47,6 @@ import {
 import {
   formatCurrency,
   centsEditorValue,
-  parseCurrencyToCents,
   type SupportedEstimateCurrency,
 } from "@/lib/money";
 import {
@@ -130,9 +130,6 @@ type LineRowProps = {
   hMoCell: SpreadsheetCell;
   hMoCellProps?: SpreadsheetCellProps;
   hMoEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
-  hMoMajorationCell: SpreadsheetCell;
-  hMoMajorationCellProps?: SpreadsheetCellProps;
-  hMoMajorationEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   laborRoleCell: SpreadsheetCell;
   laborRoleCellProps?: SpreadsheetCellProps;
   laborRoleEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
@@ -182,7 +179,6 @@ type LineRowProps = {
   lineTotal: number;
   kFoValue: number;
   hMoValue: number;
-  hMoMajorationPercent: string;
   kMoValue: number;
   sourceLevel: string | null;
   sourceExtractedAt: string | null;
@@ -266,9 +262,6 @@ export function LineRow({
   hMoCell,
   hMoCellProps,
   hMoEditorProps,
-  hMoMajorationCell,
-  hMoMajorationCellProps,
-  hMoMajorationEditorProps,
   laborRoleCell,
   laborRoleCellProps,
   laborRoleEditorProps,
@@ -318,7 +311,6 @@ export function LineRow({
   lineTotal,
   kFoValue,
   hMoValue,
-  hMoMajorationPercent,
   kMoValue,
   sourceLevel,
   sourceExtractedAt,
@@ -359,15 +351,18 @@ export function LineRow({
     treeConnectorSegments.verticalSegments.length > 0 ||
     treeConnectorSegments.horizontalSegment !== null;
   const splitFields = readLaborSplitFields(item);
-  const { hideK, hideMajoration } = useGridView();
+  const { hideK, hideTax } = useGridView();
   const hideWorkshop = useWorkshopColumnsHidden();
   const useStandard = hideWorkshop && usesStandardLabor(item, isV3);
   const atelierHours = (isV3 ? item.h_mo_atelier_per_unit : splitFields.h_mo_atelier) ?? 0;
   const workshopUsed = hideWorkshop && (atelierHours > 0 || splitFields.k_mo_atelier !== 1 || !!splitFields.labor_role_atelier_id);
-  const adjustedMo = hideMajoration && (item.h_mo_majoration ?? 1) !== 1;
+  const majoration = item.h_mo_majoration ?? 1;
   const adjustedK = hideK && ((isV3 ? effectiveKfoValue(kFoValue, item.fo_provision) : kFoValue) !== 1 ||
     (isLaborSplitEnabled && !useStandard ? splitFields.k_mo_chantier : kMoValue) !== 1);
-  const detailMarker = workshopUsed || adjustedMo ? "Détail MO" : adjustedK ? "K" : null;
+  const markerId = useId();
+  const detailMarker = majoration !== 1
+    ? `Maj. MO ${majoration.toLocaleString("fr-FR", { style: "percent", maximumFractionDigits: 6 })}`
+    : workshopUsed ? "Détail MO" : adjustedK ? "K" : null;
   const isSupplierColumnVisible = visibleColumns?.has("supplier") === true;
   const { name: selectedSupplierName, reference: selectedSupplierReference } = selectedGridOffer(item, supplierComparison);
   const selectedSupplierLabel = selectedSupplierName
@@ -426,8 +421,9 @@ export function LineRow({
   const quantityOutlierActive =
     detectedOutlierFlags.includes("quantity_outlier") &&
     !dismissedOutlierSet.has("quantity_outlier");
-  const parsePurchasePriceCents = (value: string) =>
-    value.trim() === "" ? 0 : parseCurrencyToCents(value, estimateCurrency);
+  const readQuantity = (value: string) => value.trimStart().startsWith("=")
+    ? parseMeasureFormula(value, false) : parseQuantityInput(value);
+  const readUnitCost = (value: string) => parsePurchasePriceCents(value, estimateCurrency);
   const priceOutlierActive =
     detectedOutlierFlags.includes("price_outlier") &&
     !dismissedOutlierSet.has("price_outlier");
@@ -545,13 +541,6 @@ export function LineRow({
   // Contenus longs ou rares : ils vivent dans le menu « … » de la ligne au lieu
   // d'ajouter un rang de badges et de messages sous le titre.
   const vertical = verticalLineProof(sourceMetadata);
-  const hasLineDetails = hideMajoration || hideWorkshop ||
-    vertical !== null ||
-    siteCostLabel !== null ||
-    hasTakeoffSourceBadge(item.source_provider) ||
-    hasSupplierComparisonMismatch ||
-    actionableOutlierFlags.length > 0;
-
   return (
     <div
       ref={setNodeRef}
@@ -667,7 +656,7 @@ export function LineRow({
               />
               {linePath && <span hidden id={catalogueListboxId + "-path"}>{linePath}</span>}
               {vertical && <Link href={verticalProofLinks(vertical).rubrique} className="text-xs underline">Liaisons verticales</Link>}
-              {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
+              {isV3 ? <V3LineStateControls hideTax={hideTax} item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
               {item.selected_supplier_price_id && !isSupplierColumnVisible ? supplierOfferContent : null}
               {referenceWarning && <span role="status" className="whitespace-normal text-xs font-medium text-warning">{referenceWarning}</span>}
               {isKitArticleLine(item) ? (
@@ -723,13 +712,11 @@ export function LineRow({
             </div>
             <Popover
               placement="bottom"
-              fitEditor={hideWorkshop || hideMajoration}
+              fitEditor
               portal
-              className={`estimate-line-more${
-                hasLineDetails ? " estimate-line-more--available" : ""
-              }`}
+              className="estimate-line-more estimate-line-more--available"
               contentClassName="estimate-line-more__menu"
-              trigger={renderLineDetailsTrigger(item.title, detailMarker)}
+              trigger={renderLineDetailsTrigger(item.title, detailMarker, markerId)}
             >
               <LineMoreMenuBody
                 split={isLaborSplitEnabled && !useStandard}
@@ -767,6 +754,7 @@ export function LineRow({
       </div>
       <EditableCell
         cell={quantityCell}
+        formulaCell={{ item, field: "quantity" }}
         navigation={navigation}
         value={formatDecimalInput(item.quantity ?? 0)}
         readOnly={isReadOnly}
@@ -780,10 +768,8 @@ export function LineRow({
           }${!item.quantity ? " estimate-cell--required-empty" : ""}`,
         )}
         inputClassName="estimate-input"
-        // type=text + inputMode=decimal (comme la cellule Prix) pour accepter
-        // la virgule décimale FR ; un input number la rejette au pavé numérique.
         type="text"
-        inputMode="decimal"
+        inputMode="text"
         placeholder="Obligatoire"
         ariaLabel={`Quantité pour ${item.title || "sans titre"}`}
         formatDisplayValue={(value) =>
@@ -793,10 +779,10 @@ export function LineRow({
           })
         }
         // 2.3 review : même lecture qu'à l'import et au collage, trois décimales au plus.
-        isValidInput={(value) => parseQuantityInput(value) !== null}
+        isValidInput={(value) => readQuantity(value) !== null}
         onChange={() => undefined}
         onCommit={(value) => {
-          const quantity = parseQuantityInput(value);
+          const quantity = readQuantity(value);
           if (quantity === null) return;
           onPatchItem(item.id, { quantity }, { persist: true });
         }}
@@ -832,6 +818,7 @@ export function LineRow({
       </div>}
       <EditableCell
         cell={unitPriceCell}
+        formulaCell={{ item, field: "unit_price_ht_cents" }}
         navigation={navigation}
         value={centsEditorValue(item.unit_price_ht_cents, estimateCurrency)}
         readOnly={isReadOnly}
@@ -846,11 +833,12 @@ export function LineRow({
         )}
         inputClassName="estimate-input"
         type="text"
-        inputMode="decimal"
+        inputMode="text"
         placeholder="Obligatoire"
         ariaLabel={`Prix d’achat unitaire HT pour ${item.title || "sans titre"}`}
         // An emptied price is 0 €, as Suppr on the cell and the mobile field: the line shows what it stores.
-        isValidInput={(value) => parsePurchasePriceCents(value) !== null}
+        isValidInput={(value) => readUnitCost(value) !== null}
+        invalidInputMessage={PURCHASE_PRICE_ERROR}
         formatDisplayValue={(value) =>
           formatNumberDisplay(Number(String(value ?? "0").replace(",", ".")), {
             minDecimals: 2,
@@ -858,7 +846,7 @@ export function LineRow({
           })
         }
         onChange={(value) => {
-          const unitPriceCents = parsePurchasePriceCents(value);
+          const unitPriceCents = readUnitCost(value);
           if (unitPriceCents === null) return;
           onPatchItem(
             item.id,
@@ -867,7 +855,7 @@ export function LineRow({
           );
         }}
         onCommit={(value) => {
-          const unitPriceCents = parsePurchasePriceCents(value);
+          const unitPriceCents = readUnitCost(value);
           if (unitPriceCents === null) return;
           onPatchItem(
             item.id,
@@ -954,8 +942,6 @@ export function LineRow({
         </div>
       ) : null}
       {isLaborSplitEnabled ? (
-        hMoMajorationCellProps &&
-        hMoMajorationEditorProps &&
         hMoAtelierCellProps &&
         hMoAtelierEditorProps &&
         laborRoleAtelierCellProps &&
@@ -975,10 +961,6 @@ export function LineRow({
             qualityFlags={qualityFlags}
             laborRoles={laborRoles}
             isReadOnly={isReadOnly}
-            hMoMajorationPercent={hMoMajorationPercent}
-            hMoMajorationCell={hMoMajorationCell}
-            hMoMajorationCellProps={hMoMajorationCellProps}
-            hMoMajorationEditorProps={hMoMajorationEditorProps}
             hMoAtelierCell={hMoAtelierCell}
             hMoAtelierCellProps={hMoAtelierCellProps}
             hMoAtelierEditorProps={hMoAtelierEditorProps}
@@ -1009,14 +991,10 @@ export function LineRow({
           visibleColumns={visibleColumns}
           isReadOnly={isReadOnly}
           hMoValue={hMoValue}
-          hMoMajorationPercent={hMoMajorationPercent}
           kMoValue={kMoValue}
           hMoCell={hMoCell}
           hMoCellProps={hMoCellProps}
           hMoEditorProps={hMoEditorProps}
-          hMoMajorationCell={hMoMajorationCell}
-          hMoMajorationCellProps={hMoMajorationCellProps}
-          hMoMajorationEditorProps={hMoMajorationEditorProps}
           laborRoleCell={laborRoleCell}
           laborRoleCellProps={laborRoleCellProps}
           laborRoleEditorProps={laborRoleEditorProps}

@@ -338,6 +338,15 @@ describe("useDraftLock", () => {
     expect(mocks.acquireDraftLock).toHaveBeenCalledTimes(1);
     expect(result.current.isLockedByOther).toBe(false);
     expect(result.current.error).toContain("lecture seule");
+
+    // Manual retry first encounters a different holder, then the freed lease.
+    await act(async () => { expect(await result.current.acquire()).toBe(false); });
+    expect(result.current.isLockedByOther).toBe(true);
+    mocks.acquireDraftLock.mockResolvedValueOnce({ acquired: true, lock: createLock() });
+    await act(async () => { expect(await result.current.acquire()).toBe(true); });
+    expect(result.current.isOwnedByCurrentUser).toBe(true);
+    expect(result.current.error).toBeNull();
+    expect(mocks.takeoverDraftLock).not.toHaveBeenCalled();
   });
 
   it("waits for an old A release before reacquiring A after A to B to A", async () => {
@@ -672,6 +681,21 @@ describe("useDraftLock", () => {
     expect(mocks.releaseDraftLock).toHaveBeenCalledWith("version-1", {
       keepalive: true,
     });
+  });
+
+  it("keeps a takeover when an earlier lock check refuses late", async () => {
+    const pending = createDeferred<{ acquired: boolean; lock: EstimateDraftLock | null }>();
+    mocks.acquireDraftLock.mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() =>
+      useDraftLock({ versionId: "version-1", currentUserId: "user-1" })
+    );
+    await act(async () => {
+      expect(await result.current.forceUnlockAndAcquire()).toBe(true);
+      pending.resolve({ acquired: false, lock: null });
+      await pending.promise;
+    });
+    expect(result.current.isOwnedByCurrentUser).toBe(true);
+    expect(result.current.isLockedByOther).toBe(false);
   });
 
   it("takes over the lock atomically", async () => {

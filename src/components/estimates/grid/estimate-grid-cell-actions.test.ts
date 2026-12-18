@@ -197,7 +197,10 @@ describe("planEstimateGridPaste", () => {
       { h_mo_per_unit: 1, labor_role_id: "role-chef", k_mo: 1.1 },
       { h_mo_chantier_per_unit: 1, labor_role_chantier_id: "role-chef", k_mo_chantier: 1.1 },
     ]);
-    const fill = planEstimateGridFillDown(selection, rows, getItem, compact);
+    const fill = planEstimateGridFillDown(selection, rows, getItem, {
+      ...compact, formulas: { lookup: (_, field) => field === "h_mo_per_unit" ? "=1/2" : null },
+    });
+    expect(fill.formulas).toEqual([{ id: "b", field: "h_mo_chantier_per_unit", text: "=1/2" }]);
     expect(fill.writes.map(write => write.patch)).toEqual([
       { h_mo_chantier_per_unit: 0.5 }, { labor_role_chantier_id: "role-plombier" }, { k_mo_chantier: 1.35 },
     ]);
@@ -327,6 +330,33 @@ describe("planEstimateGridPaste", () => {
       ["b", { title: "Coude" }],
       ["b", { quantity: 4 }],
     ]);
+  });
+
+  it("accepte les calculs en PR FO, quantité et heures sans les étendre aux coefficients", () => {
+    const { rows, getItem } = grid([line("a")]);
+    const paste = (column: string, text: string) =>
+      planEstimateGridPaste(single("a", column), [[text]], rows, getItem, context);
+    expect(paste("unit_price", "=2*12,5").writes.map(w => w.patch)).toEqual([{ unit_price_ht_cents: 2500 }]);
+    expect(paste("unit_price", "=2*").writes).toEqual([]);
+    expect(paste("unit_price", "=1/0").rejected).toHaveLength(1);
+    expect(paste("quantity", "=2*3").writes.map(w => w.patch)).toEqual([{ quantity: 6 }]);
+    expect(paste("h_mo", "=1/3").writes.map(w => w.patch)).toEqual([{ h_mo_per_unit: 0.3333 }]);
+    expect(paste("k_fo", "=2*3").rejected).toHaveLength(1);
+  });
+
+  it("sépare les calculs des écritures, y compris lors d’une recopie, d’un effacement ou à résultat égal", () => {
+    const { rows, getItem } = grid([line("a"), line("b", { quantity: 4 })]);
+    const ctx = { ...context, formulas: { lookup: (item: EstimateItem) => item.id === "a" ? "=2*1" : null } };
+    const paste = (text: string) => planEstimateGridPaste(single("a", "quantity"), [[text]], rows, getItem, ctx);
+    expect(paste("=6/3").writes).toEqual([]);
+    expect(paste("=6/3").formulas).toEqual([{ id: "a", field: "quantity", text: "=6/3" }]);
+    expect(paste("=1/0").formulas).toBeUndefined();
+    expect(paste("2").formulas).toEqual([{ id: "a", field: "quantity", text: "2" }]);
+    expect(planEstimateGridClear(single("a", "quantity"), getItem, ctx).formulas)
+      .toEqual([{ id: "a", field: "quantity", text: "" }]);
+    expect(planEstimateGridFillDown(single("b", "quantity"), rows, getItem, ctx).formulas)
+      .toEqual([{ id: "b", field: "quantity", text: "=2*1" }]);
+    expect(serializeEstimateGridSelection(single("a", "quantity"), getItem, ctx)).toBe("2");
   });
 
   // The amounts are copied with the decimal mark of the estimate's currency, the one its price cell reads back.

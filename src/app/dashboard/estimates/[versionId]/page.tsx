@@ -191,6 +191,7 @@ async function readInitialBlockers(versionId: string, updatedAt: string) {
 }
 
 function EstimateDeliveryPanel({
+  approvalSummary,
   initialBlockers,
   version,
   projectName,
@@ -199,6 +200,7 @@ function EstimateDeliveryPanel({
   clientEmail,
 }: Readonly<{
   version: EstimateVersion;
+  approvalSummary: Awaited<ReturnType<typeof getEstimateApprovalSummary>> | null;
   projectName: string | null | undefined;
   canEditVersion: boolean;
   emailDispatch: EstimateEmailDispatchState;
@@ -206,6 +208,10 @@ function EstimateDeliveryPanel({
   /** TI-768: the recipient the send proposes: the affaire's interlocutor for a draft, the one its issued copy froze otherwise. */
   clientEmail: string | null;
 }>) {
+  // A rule violation alone can also be a margin or discount block. Only use confirmed workflow reasons.
+  const approvalReason = approvalSummary?.reasons.find((reason) =>
+    reason.approvalStatus === "missing" || reason.approvalStatus === "rejected" || reason.approvalStatus === "pending"
+  );
   const hasActions = canEditVersion && (version.status !== "archived" || Boolean(emailDispatch.problem));
   if (!hasActions && !emailDispatch.lastSend) return null;
 
@@ -214,6 +220,7 @@ function EstimateDeliveryPanel({
       <h2 className={reading.panelTitle}>Envoi du devis</h2>
       {hasActions ? (
         <EstimateStatusActions
+          approvalReason={approvalReason?.message}
           preliminary={preliminaryOffer(version.exclusions).preliminary}
           initialBlockers={initialBlockers}
           versionId={version.id}
@@ -368,7 +375,7 @@ async function renderEstimateV3Detail(input: {
       <div className={reading.detailColumns}>
         <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} initialBlockers={input.initialBlockers} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateDeliveryPanel version={version} approvalSummary={input.approvalSummary} initialBlockers={input.initialBlockers} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           <EstimateApprovalSection>
@@ -757,7 +764,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
           />
         </div>
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateDeliveryPanel version={version} approvalSummary={approvalSummary} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           <EstimateApprovalSection>
             {approvalSummary ? (
               <EstimateApprovalSummaryCard summary={approvalSummary}>

@@ -16,6 +16,14 @@ describe("useColumnVisibility", () => {
     localStorage.clear();
   });
 
+  it("ignore la majoration enregistrée dans les anciennes vues personnalisées", () => {
+    localStorage.setItem(STORAGE_KEY, "custom");
+    localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(["k_mo", "h_mo_majoration"]));
+    const { result } = renderHook(() => useColumnVisibility());
+    expect(result.current.allAdvancedColumns).not.toContain("h_mo_majoration");
+    expect([...result.current.visibleColumns]).toEqual(["k_mo"]);
+  });
+
   it("falls back safely when persisted values are malformed", () => {
     localStorage.setItem(STORAGE_KEY, "dense");
     localStorage.setItem(STORAGE_KEY_CUSTOM, "{not-json");

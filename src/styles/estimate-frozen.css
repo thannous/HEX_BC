@@ -2674,6 +2674,12 @@
   --range-l: 1px;
 }
 
+/* Le trait intérieur laisse tout le cadre à la sélection et ne décale pas les montants. */
+.estimate-table .estimate-cell:is([data-estimate-formula], :has(input[data-estimate-formula])):not(.estimate-cell--editing, .estimate-cell--active, .estimate-cell--selected),
+input[data-estimate-formula]:not(.estimate-input, :focus) {
+  box-shadow: inset 0 -2px 0 var(--blue-500, #3975b9);
+}
+
 /* Cellule active : trait plein, sans fondu, et sans teinte au sein de la plage. */
 .estimate-cell--focusable:focus-visible,
 .estimate-cell--active,

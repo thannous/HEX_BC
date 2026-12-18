@@ -144,7 +144,7 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await page.goto(`/dashboard/affaires/${projectId}?view=dossier`);
   const received = page.getByRole("table", { name: "Documents reçus", exact: true });
   await expect(received.getByRole("row", { name: /Confidence-IA.txt/ }).getByText("99 %", { exact: true })).toBeVisible();
-  await expect(received.getByRole("row", { name: /Confidence-format.txt/ }).getByText("99 %", { exact: true })).toHaveCount(0);
+  await expect(received.getByRole("row", { name: /Confidence-format.txt/ }).getByText("99 %", { exact: true })).toBeVisible();
   const inlineAiRow = received.getByRole("row", { name: /Confidence-IA.txt/ });
   const inlineAiCategory = inlineAiRow.getByRole("combobox", { name: `Catégorie de ${documents[0].name}`, exact: true });
   await expect(inlineAiCategory).toHaveValue("dpgf");
@@ -157,12 +157,20 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await expect(inlineAiRow.getByRole("button", { name: `Valider la classification de ${documents[0].name}`, exact: true })).toBeDisabled();
   await inlineAiCategory.selectOption({ value: "dpgf" });
   await expect(inlineAiRow.getByText("99 %", { exact: true })).toBeVisible();
+  const splitGrip = page.getByRole("separator", { name: "Largeur de la liste des pièces", exact: true });
+  await expect(splitGrip).toBeVisible();
   await page.app.screenshot("confidence-dossier-desktop");
   await page.browser.setViewport({ width: 390, height: 844 });
+  // The category is visible in both layouts. ResizeObserver removes the grip when the panes stack.
+  await expect(splitGrip).toHaveCount(0);
   await expect(received.getByRole("row", { name: /Confidence-IA.txt/ }).getByText("99 %", { exact: true })).toBeVisible();
+  expect(await page.browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.app.screenshot("confidence-dossier-mobile");
   await page.browser.setViewport({ width: 1440, height: 1024 });
   await page.getByRole("button", { name: documents[0].name, exact: true }).click();
+  await expect(page.getByRole("region", { name: "Dossier de consultation", exact: true })).toBeVisible();
+  // The shared list previews in place. The direct link still opens the independent drawer.
+  await page.goto("/dashboard/affaires/" + projectId + "?intakeDocument=" + documents[0].id + "#intake");
   const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
   const aiRow = drawer.getByRole("row", { name: /Confidence-IA.txt/ });
   await expect(aiRow.getByText("99 %", { exact: true })).toBeVisible();
@@ -194,8 +202,8 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await expect(aiRow.getByText("99 %", { exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: /^Validés/ })).toContainText("2");
   await drawer.getByRole("button", { name: "Fermer", exact: true }).click();
-  await expect(inlineAiCategory).toHaveValue("cctp");
   await page.goto(`/dashboard/affaires/${projectId}?view=dossier`);
+  await expect(inlineAiCategory).toHaveValue("cctp");
   const inlineRow = received.getByRole("row", { name: /Confidence-format.txt/ });
   const inlineCategory = inlineRow.getByRole("combobox", { name: `Catégorie de ${documents[1].name}`, exact: true });
   const original = await client.from("affaire_intake_documents").select("storage_path,file_name,size_bytes,extracted_metadata")
@@ -217,7 +225,9 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await expect(inlineRow.getByText("Validé", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Documents du dossier", exact: true })).not.toBeVisible();
   await page.app.screenshot("inline-classification-saved-desktop");
+  await expect(splitGrip).toBeVisible();
   await page.browser.setViewport({ width: 390, height: 844 });
+  await expect(splitGrip).toHaveCount(0);
   await expect(inlineCategory).toBeVisible();
   expect(await page.browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.app.screenshot("inline-classification-saved-mobile");

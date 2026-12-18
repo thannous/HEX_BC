@@ -1803,13 +1803,14 @@ export function useEstimateEditorState({
     handleOpenSettingsDrawer,
   });
 
+  const reverseCharge = v3Breakdown?.params.reverse_charge ?? (v3Settings?.draft?.contractor_role === "subcontractor");
   const v3Grid = useMemo<EstimateV3GridModel | null>(
     () => (v3Breakdown === undefined ? null : {
-      lines: v3Lines, allowedTaxRatesBp,
+      lines: v3Lines, allowedTaxRatesBp, reverseCharge,
       saleCoefficientFo: v3Breakdown?.params.sale_coefficient_fo ?? null,
       offerReserve: { canDeclare: canDeclareOfferReserve, save: saveOfferChoice, suggestEstablishedOn },
     }),
-    [v3Breakdown, v3Lines, allowedTaxRatesBp, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
+    [v3Breakdown, v3Lines, allowedTaxRatesBp, reverseCharge, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
   );
   const closeEstimateStructureDraftDialog = useCallback(
     (result?: { createdItemIds?: string[]; mergedItemIds?: string[] }) => {
@@ -1965,6 +1966,10 @@ export function useEstimateEditorState({
       isAdmin,
       isForcingDraftUnlock,
       onForceUnlockDraftLock: handleForceUnlockDraftLock,
+      isRecoveringDraftLock: isDraftLockAcquiring,
+      onRecoverDraftLock: (isDraftLockPending || isDraftLockedByOther) && !isViewerReadOnly
+        ? () => { void recoverDraftLock(); }
+        : undefined,
       draftLockError,
       conflictMessage: conflictState?.message ?? null,
       isReloadingVersion,
@@ -1997,6 +2002,9 @@ export function useEstimateEditorState({
       canSend,
       conflictState?.message,
       draftLockError,
+      isDraftLockPending,
+      isDraftLockAcquiring,
+      recoverDraftLock,
       handleForceUnlockDraftLock,
       handleReloadAfterConflict,
       handleRestoreConflictDraft,

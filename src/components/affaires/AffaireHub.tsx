@@ -4,7 +4,7 @@ import { deadlineForInput } from "@/lib/affaires/submission-deadline";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useActionFeedback, useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Activity, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -115,6 +115,11 @@ import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRea
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
 
+
+const EmbeddedDocumentDesk = dynamic(
+  () => import("./AffaireDocumentDesk").then(module => module.AffaireDocumentDesk),
+  { ssr: false, loading: () => <p role="status">Chargement des pièces…</p> },
+);
 
 const AffaireDocumentsDrawer = dynamic(
   () => import("./AffaireDocumentsDrawer").then((module) => module.AffaireDocumentsDrawer),
@@ -1201,6 +1206,7 @@ export function AffaireHub({
     writeRouterHistory("replace", url);
     requestAnimationFrame(() => document.getElementById("brief")?.scrollIntoView({ block: "start" }));
   };
+  const sharedDossier = liveDossier && intakeWorkspace && intakeWorkspace.documents.length > 0 ? intakeWorkspace : null;
   const intakeAnalysis = !showImportFlow && !documents.open && intakeWorkspace && activeSection === "dossier"
     ? <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />
     : null;
@@ -1370,7 +1376,7 @@ export function AffaireHub({
           <p>{activeSection === "register" ? "Ajoutez les pièces et précisez le périmètre du dossier pour organiser les points à suivre." : "Le devis n’est pas encore chiffré. Préparez le dossier et ses lignes avant la validation et l’envoi."}</p>
           <Button className="mt-6" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
         </section> : null}
-        {(briefDraft || isFreshStartState || detailsOpen) && intakeAnalysis}
+        {((briefDraft && !sharedDossier) || isFreshStartState || detailsOpen) && intakeAnalysis}
         {!showImportFlow && !isFreshStartState ? <div hidden={activeSection !== "dossier" || detailsOpen}>
           <AffaireDossierOverview
             workspace={intakeWorkspace}
@@ -1380,7 +1386,17 @@ export function AffaireHub({
             registerSummary={registerSummary}
             registerEntries={registerPage?.items ?? []}
             isReadOnly={isReadOnlyReview}
-            briefPreparation={detailsOpen ? null : intakeAnalysis}
+            briefPreparation={detailsOpen || sharedDossier ? null : intakeAnalysis}
+            sharedDesk={sharedDossier && (
+              <Activity mode={activeSection === "dossier" && !detailsOpen && !documents.open ? "visible" : "hidden"}>
+                <EmbeddedDocumentDesk key={summary.project.id} embedded
+                  projectId={summary.project.id} projectName={summary.project.name}
+                  workspace={sharedDossier} canManage={Boolean(sharedDossier.canManageDocuments && !isReadOnlyReview)}
+                  onOverview={reviewBrief} uploadFeedback={uploadFeedback}
+                  onReload={dossier.reloadDocuments} onImportDpgf={importDpgfPiece}
+                  plansHref={takeoffEnabled ? `/dashboard/affaires/${summary.project.id}/plans` : undefined} />
+              </Activity>
+            )}
             plansHref={takeoffEnabled ? `/dashboard/affaires/${summary.project.id}/plans` : undefined}
             onOpenDocuments={openDocuments}
             onAddDocuments={addDocuments}

@@ -36,3 +36,8 @@ export function estimateAccordInstruction(templateA = false) {
  */
 export const ESTIMATE_VAT_REVERSE_CHARGE_NOTICE =
   "Autoliquidation - TVA due par le preneur (article 283, 2 nonies du CGI)";
+
+/** Seul le récapitulatif indicatif de la trame A utilise la forme courte. */
+export function estimateReverseChargeNotice(compactPreliminary: boolean) {
+  return compactPreliminary ? "TVA : Autoliquidation" : ESTIMATE_VAT_REVERSE_CHARGE_NOTICE;
+}

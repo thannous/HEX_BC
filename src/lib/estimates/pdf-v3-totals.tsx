@@ -55,6 +55,19 @@ function pdfText(value: string): string {
   return value.replace(/[  ]/g, " ").replace(/−/g, "-");
 }
 
+type SummaryRow = { label: string; amount: string; emphasis: "net" | "payable" | "detail" };
+
+function pdfRow(key: string, row: SummaryRow) {
+  return <View key={key} style={row.emphasis === "net" ? styles.net : [styles.row, ...(row.emphasis === "payable" ? [styles.payable] : [])]} wrap={false}>
+    <Text>{pdfText(row.label)}</Text>
+    {row.amount ? <Text>{pdfText(row.amount)}</Text> : null}
+  </View>;
+}
+
+export function PdfSummaryRows({ rows }: { rows: readonly SummaryRow[] }) {
+  return <View style={styles.card} wrap={false}>{rows.map(row => pdfRow(row.label, row))}</View>;
+}
+
 /**
  * Au-delà de ce nombre de lignes (dès cinq taux de TVA avec remise et arrondi, sept sans), la carte se coupe entre
  * deux lignes au lieu de rester entière : plus haute qu'une page, une carte insécable serait tronquée (lignes, total
@@ -83,12 +96,7 @@ export function PdfEstimateTotalsV3({
 }) {
   const rows = buildEstimateV3FooterRows(footer, currency)
     .filter(row => part === "all" || row.key.startsWith("tax-") === (part === "rates"))
-    .map((row) => (
-    <View key={row.key} style={row.emphasis === "net" ? styles.net : [styles.row, ...(row.emphasis === "payable" ? [styles.payable] : [])]} wrap={false}>
-      <Text>{pdfText(row.label)}</Text>
-      <Text>{pdfText(formatEstimateV3FooterAmount(row, currency, "-"))}</Text>
-    </View>
-  ));
+    .map(row => pdfRow(row.key, { ...row, amount: formatEstimateV3FooterAmount(row, currency, "-") }));
   if (part === "rates") return <View style={styles.card}>{rows}</View>;
   if (rows.length <= PDF_V3_TOTALS_UNBREAKABLE_ROWS) return <View style={styles.card} wrap={false}>{rows}</View>;
   return (

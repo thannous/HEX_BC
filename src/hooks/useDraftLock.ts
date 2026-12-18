@@ -44,7 +44,7 @@ const HEARTBEAT_RETRY_INTERVAL_MS = DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS;
 const HEARTBEAT_STALL_MS = DRAFT_LOCK_HEARTBEAT_STALL_MS;
 const ACQUIRE_RETRY_INTERVAL_MS = DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS;
 const DRAFT_LOCK_LOST_MESSAGE =
-  "Votre verrou d'édition a été libere. Cette page est repassee en lecture seule le temps de le reprendre.";
+  "Le verrou n’a pas pu être renouvelé. Ce brouillon est en lecture seule.";
 
 function isDocumentHidden() {
   return document.visibilityState === "hidden";
@@ -141,6 +141,8 @@ export function useDraftLock({
   const targetGenerationRef = useRef(0);
   const activeTargetRef = useRef<DraftLockTarget | null>(null);
   const acquisitionInFlightRef = useRef(new Set<number>());
+  const takeoverEpochRef = useRef(0);
+  const pendingTakeoverRef = useRef<number | null>(null);
   const releaseQueueByVersionRef = useRef(
     new Map<string, Promise<unknown>>()
   );
@@ -269,11 +271,15 @@ export function useDraftLock({
   const acquireForTarget = useCallback(async (target: DraftLockTarget) => {
     if (
       !isCurrentTarget(target) ||
+      pendingTakeoverRef.current === target.generation ||
       acquisitionInFlightRef.current.has(target.generation)
     ) {
       return false;
     }
 
+    // A takeover supersedes any pending result, even on the same version.
+    const epoch = takeoverEpochRef.current;
+    const isLatest = () => isCurrentTarget(target) && epoch === takeoverEpochRef.current;
     acquisitionInFlightRef.current.add(target.generation);
     setIsAcquiring(true);
     setError(null);
@@ -282,15 +288,15 @@ export function useDraftLock({
       const releaseBarrier = waitForQueuedReleases(target.versionId);
       if (releaseBarrier) {
         await releaseBarrier;
-        if (!isCurrentTarget(target)) return false;
+        if (!isLatest()) return false;
       }
 
       let result = await acquireEstimateDraftLock(target.versionId);
       if (
         !result.acquired &&
-        isCurrentTarget(target) &&
+        isLatest() &&
         (await releaseOrphanedTabDraftLock(target.versionId, result.lock)) &&
-        isCurrentTarget(target)
+        isLatest()
       ) {
         result = await acquireEstimateDraftLock(target.versionId);
       }
@@ -305,6 +311,7 @@ export function useDraftLock({
         return false;
       }
 
+      if (!isLatest()) return false;
       setLock(result.lock);
       updateOwnershipState(ownsLock);
       setIsLockedByOther(lockedByOther);
@@ -317,7 +324,7 @@ export function useDraftLock({
 
       return ownsLock;
     } catch (acquireError) {
-      if (!isCurrentTarget(target)) return false;
+      if (!isLatest()) return false;
 
       updateOwnershipState(false);
       setIsLockedByOther(false);
@@ -421,6 +428,9 @@ export function useDraftLock({
     const target = activeTargetRef.current;
     if (!versionId || !target || target.versionId !== versionId) return false;
 
+    if (pendingTakeoverRef.current === target.generation) return false;
+    pendingTakeoverRef.current = target.generation;
+    takeoverEpochRef.current += 1;
     setIsForcingUnlock(true);
     setError(null);
 
@@ -459,6 +469,7 @@ export function useDraftLock({
       }
       return false;
     } finally {
+      if (pendingTakeoverRef.current === target.generation) pendingTakeoverRef.current = null;
       if (isCurrentTarget(target)) {
         setIsForcingUnlock(false);
       }

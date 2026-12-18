@@ -192,10 +192,10 @@ function V3Summary({ breakdown, currency }: Readonly<{ breakdown: EstimateV3Brea
         <SummaryRow label="Arrondi commercial" value={`−${money(totals.commercial_rounding_cents)}`} />
       ) : null}
       <SummaryRow label="Total HT" value={money(totals.total_ht_cents)} className="estimate-summary__row--bold" />
-      {totals.tax_breakdown.map((row) => (
+      {!breakdown.params.reverse_charge && totals.tax_breakdown.map((row) => (
         <SummaryRow key={row.rate_bp} label={`TVA ${formatEstimateV3RatePercent(row.rate_bp)} %`} value={money(row.tax_cents)} />
       ))}
-      <SummaryRow label="TVA" value={money(totals.total_tax_cents)} />
+      <SummaryRow label={breakdown.params.reverse_charge ? "TVA en autoliquidation" : "TVA"} value={money(totals.total_tax_cents)} />
       <SummaryRow label="TTC à payer" value={money(totals.total_ttc_cents)} className="estimate-summary__row--total" />
       <SummaryRow label="Coefficient de vente réalisé" value={formatRealizedCoefficient(totals.realized_sale_coefficient)} />
     </div>
@@ -251,8 +251,8 @@ export function EstimateV3SettingsSection({
                 l&apos;autre. Champ vidé : plus de remise.
               </p>
               <p>
-                <strong>TVA.</strong> Chaque ligne garde son propre taux (colonne « TVA % ») ; le pied
-                additionne la TVA par taux.
+                <strong>TVA.</strong> Dans « Affichage », cochez « Afficher la TVA par ligne » pour voir les taux.
+                En autoliquidation, le devis affiche 0 % et conserve les taux initiaux.
               </p>
               <p>
                 <strong>Arrondi.</strong> Le HT net est arrondi au palier inférieur ; l’écart est une remise HT

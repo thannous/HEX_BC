@@ -3,6 +3,7 @@
 import {
   useCallback,
   useId,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +17,8 @@ import type {
   SpreadsheetCell,
   useSpreadsheetNavigation,
 } from "@/hooks/useSpreadsheetNavigation";
+import { useCellFormula, type FormulaCell } from "./context/EstimateFormulas";
+import { MEASURE_FORMULA_ERROR } from "@/lib/estimates/purchase-price-input";
 import { InvalidDraftReason } from "@/components/ui/invalid-draft-reason";
 import { NUMERIC_INPUT_ERROR } from "@/lib/numeric-input/parsers";
 
@@ -24,6 +27,7 @@ type EditableCellValue = string | number | null | undefined;
 
 export type EditableCellProps<TCommitValue = string> = {
   cell: SpreadsheetCell;
+  formulaCell?: FormulaCell;
   navigation: ReturnType<typeof useSpreadsheetNavigation>;
   value: EditableCellValue;
   onChange: (value: string) => void;
@@ -36,6 +40,7 @@ export type EditableCellProps<TCommitValue = string> = {
   formatDisplayValue?: (value: EditableCellValue) => string;
   parseOnCommit?: (value: string) => TCommitValue;
   isValidInput?: (value: string) => boolean;
+  invalidInputMessage?: string;
   type?: EditableCellInputType;
   inputMode?: "decimal" | "numeric" | "text";
   step?: number | string;
@@ -64,6 +69,7 @@ function toInputValue(value: EditableCellValue) {
 
 export function EditableCell<TCommitValue = string>({
   cell,
+  formulaCell,
   navigation,
   value,
   onChange,
@@ -76,6 +82,7 @@ export function EditableCell<TCommitValue = string>({
   formatDisplayValue,
   parseOnCommit,
   isValidInput,
+  invalidInputMessage: inputError = NUMERIC_INPUT_ERROR,
   type = "text",
   inputMode,
   step,
@@ -95,9 +102,24 @@ export function EditableCell<TCommitValue = string>({
   // The draft refused when the cell was left, announced once (see InvalidDraftReason).
   const [refusedDraft, setRefusedDraft] = useState<string | null>(null);
   const errorId = useId();
+  const cancelling = useRef(false);
+  const edited = useRef(false);
+  const openedFormula = useRef(false);
+  const formula = useCellFormula(formulaCell);
+  const invalidInputMessage = formulaCell?.field === "quantity" && localEditingValue?.trimStart().startsWith("=")
+    ? MEASURE_FORMULA_ERROR : inputError;
   const invalid = localEditingValue !== null && isValidInput !== undefined && !isValidInput(localEditingValue);
 
-  const inputValue = (isEditing || invalid) && localEditingValue !== null
+  // A draft can be revalidated while the editor is closed (e.g. the currency changed).
+  useEffect(() => {
+    if (refusedDraft !== null) {
+      inputRef.current?.setCustomValidity(invalid ? invalidInputMessage : "");
+    }
+  }, [invalid, invalidInputMessage, refusedDraft]);
+
+  // Keep a refused draft available for correction until the user commits or cancels it.
+  const showDraft = isEditing || invalid || refusedDraft !== null;
+  const inputValue = showDraft && localEditingValue !== null
     ? localEditingValue
     : propInputValue;
 
@@ -154,11 +176,17 @@ export function EditableCell<TCommitValue = string>({
     (event: FocusEvent<HTMLInputElement>) => {
       editorProps.onBlur(event);
 
-      // Read the DOM value: a blur triggered inside the keydown that restored
-      // the cell (Escape) runs before React re-renders this closure.
+      // A reopened invalid price is itself the grid's initial text. Escape must
+      // discard that draft without writing a stale value back to the estimate.
+      if (cancelling.current) {
+        event.currentTarget.setCustomValidity("");
+        setLocalEditingValue(null);
+        setRefusedDraft(null);
+        return;
+      }
       const nextValue = event.currentTarget.value;
       if (isValidInput && !isValidInput(nextValue)) {
-        event.currentTarget.setCustomValidity(NUMERIC_INPUT_ERROR);
+        event.currentTarget.setCustomValidity(invalidInputMessage);
         setRefusedDraft(nextValue);
         // Leave the invalid draft visible without stealing focus from the next control.
         return;
@@ -166,6 +194,8 @@ export function EditableCell<TCommitValue = string>({
       event.currentTarget.setCustomValidity("");
       setLocalEditingValue(null);
       setRefusedDraft(null);
+      if (!edited.current && openedFormula.current) return;
+      if (edited.current) formula.remember(nextValue);
       if (parseOnCommit) {
         onCommit(parseOnCommit(nextValue));
         return;
@@ -173,7 +203,7 @@ export function EditableCell<TCommitValue = string>({
 
       onCommit(nextValue as TCommitValue);
     },
-    [editorProps, isValidInput, onCommit, parseOnCommit]
+    [editorProps, formula, invalidInputMessage, isValidInput, onCommit, parseOnCommit]
   );
 
   return (
@@ -184,9 +214,11 @@ export function EditableCell<TCommitValue = string>({
       onClick={handleCellClick}
       className={className}
       style={{ position: "relative" }}
+      data-estimate-formula={formula.source && !invalid ? "" : undefined}
+      title={invalid ? undefined : formula.source ?? undefined}
       aria-readonly={readOnly || undefined}
     >
-      {!isEditing && !invalid ? (
+      {!showDraft ? (
         <span
           className={joinClassNames(
             "editable-cell__display",
@@ -207,31 +239,41 @@ export function EditableCell<TCommitValue = string>({
         aria-label={ariaLabel}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? errorId : undefined}
-        title={invalid ? NUMERIC_INPUT_ERROR : undefined}
+        title={invalid ? invalidInputMessage : undefined}
         step={type === "number" ? step : undefined}
         min={type === "number" ? min : undefined}
         max={type === "number" ? max : undefined}
         disabled={readOnly}
         onFocus={(event) => {
+          edited.current = false;
+          openedFormula.current = !!formula.source && refusedDraft === null && !invalid;
+          if (openedFormula.current && formula.source) {
+            event.currentTarget.value = formula.source;
+          }
           setLocalEditingValue(event.currentTarget.value);
           editorProps.onFocus(event);
         }}
         onBlur={handleInputBlur}
-        onKeyDown={editorProps.onKeyDown}
+        onKeyDown={(event) => {
+          cancelling.current = !!isValidInput && event.key === "Escape";
+          editorProps.onKeyDown(event);
+          cancelling.current = false;
+        }}
         onChange={(event) => {
+          edited.current = true;
           const next = event.target.value;
           setLocalEditingValue(next);
           // A new draft is not the refused one: only leaving the cell announces a refusal.
           setRefusedDraft(null);
-          event.currentTarget.setCustomValidity(isValidInput && !isValidInput(next) ? NUMERIC_INPUT_ERROR : "");
+          event.currentTarget.setCustomValidity(isValidInput && !isValidInput(next) ? invalidInputMessage : "");
           // Numeric drafts commit atomically on blur: a valid prefix of a later
           // invalid token must not enter autosave while the user is still typing.
           if (!isValidInput) onChange(next);
         }}
-        style={isEditing || invalid ? undefined : HIDDEN_EDITOR_STYLE}
+        style={showDraft ? undefined : HIDDEN_EDITOR_STYLE}
       />
       {invalid ? (
-        <InvalidDraftReason id={errorId} refusedDraft={refusedDraft}>{NUMERIC_INPUT_ERROR}</InvalidDraftReason>
+        <InvalidDraftReason id={errorId} refusedDraft={refusedDraft}>{invalidInputMessage}</InvalidDraftReason>
       ) : null}
     </div>
   );

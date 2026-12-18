@@ -1,4 +1,4 @@
-#dashboard-main-content:has(.affaire-document-desk) > div { padding: 0; }
+#dashboard-main-content:has(.affaire-document-desk:not(.dossier-embedded)) > div { padding: 0; }
 .affaire-document-desk { height: calc(100dvh - var(--shell-gutter) - var(--shell-bottom-offset)); display: flex; flex-direction: column; min-height: 0; padding: var(--space-4) var(--space-6) var(--space-6); color: var(--foreground); }
 .affaire-document-desk button, .affaire-document-desk select { cursor: pointer; }
 .affaire-document-desk button:disabled, .affaire-document-desk select:disabled { cursor: default; opacity: .5; }

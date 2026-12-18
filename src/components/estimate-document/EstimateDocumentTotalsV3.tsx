@@ -1,6 +1,7 @@
-import { ESTIMATE_VAT_REVERSE_CHARGE_NOTICE } from "@/lib/estimates/document-copy";
+import { estimateReverseChargeNotice } from "@/lib/estimates/document-copy";
 import {
   buildEstimateV3FooterRows,
+  preliminaryReverseChargeSummary,
   formatEstimateV3FooterAmount,
   type EstimateV3DocumentFooter,
 } from "@/lib/estimates/v3-document-presentation";
@@ -16,29 +17,33 @@ import type { SupportedEstimateCurrency } from "@/lib/money";
 export function EstimateDocumentTotalsV3({
   footer,
   currency,
-}: Readonly<{ footer: EstimateV3DocumentFooter; currency: SupportedEstimateCurrency }>) {
+  compactPreliminary = false,
+}: Readonly<{ footer: EstimateV3DocumentFooter; currency: SupportedEstimateCurrency; compactPreliminary?: boolean }>) {
+  const summary = compactPreliminary ? preliminaryReverseChargeSummary(footer, currency) : null;
+  const rows = summary ?? buildEstimateV3FooterRows(footer, currency)
+    .map(row => ({ label: row.label, amount: formatEstimateV3FooterAmount(row, currency), emphasis: row.emphasis }));
   return (
     <div className="mb-8 flex justify-end print:mb-4">
       <dl className="w-full max-w-[360px] overflow-hidden rounded-card border border-border" data-testid="estimate-v3-document-totals">
-        {buildEstimateV3FooterRows(footer, currency).map((row) =>
+        {rows.map((row) =>
           row.emphasis === "net" ? (
-            <div key={row.key} className="flex items-center justify-between gap-4 bg-brand-blue px-5 py-3 print-color-adjust">
+            <div key={row.label} className="flex items-center justify-between gap-4 bg-brand-blue px-5 py-3 print-color-adjust">
               <dt className="text-sm font-bold text-white/90">{row.label}</dt>
-              <dd className="text-xl font-bold text-white">{formatEstimateV3FooterAmount(row, currency)}</dd>
+              <dd className="text-xl font-bold text-white">{row.amount}</dd>
             </div>
           ) : (
-            <div key={row.key} className="flex items-center justify-between gap-4 border-b border-border bg-surface-subtle px-5 py-2 last:border-b-0">
+            <div key={row.label} className="flex items-center justify-between gap-4 border-b border-border bg-surface-subtle px-5 py-2 last:border-b-0">
               <dt className="text-xs font-medium text-muted-foreground">{row.label}</dt>
               <dd className={`text-sm text-slate-600 ${row.emphasis === "payable" ? "font-semibold" : "font-medium"}`}>
-                {formatEstimateV3FooterAmount(row, currency)}
+                {row.amount}
               </dd>
             </div>
           )
         )}
-        {footer.reverseCharge ? (
+        {footer.reverseCharge && !summary ? (
           <div className="bg-surface-subtle px-5 py-2 text-xs font-medium text-slate-600">
-            <dt className="sr-only">TVA</dt>
-            <dd>{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</dd>
+            <dt className="sr-only">{compactPreliminary ? "Régime" : "TVA"}</dt>
+            <dd>{estimateReverseChargeNotice(compactPreliminary)}</dd>
           </div>
         ) : null}
       </dl>

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { roleAllows } from "@/lib/auth/role-policy-server";
 import type { EstimateReviewDecision, EstimateVersionApprovalStatus, EstimateReviewCorrectionItemRow, EstimateRiskAlertTargetRow, Supabase, AuthenticatedContext, EmbeddedApprovalProjectAccess, VersionAccessRow, EstimateReviewCycleWithProfilesRow, RulesEngineVersion, RulesEngineProject, RulesEngineItemAccess, EstimateRuleViolation, EvaluateRulesResult, EstimateApprovalCorrectionEvent, EstimateApprovalCorrectionItem, EstimateApprovalReviewComment, EstimateApprovalSubmissionSignal, EstimateApprovalSummaryCore, EstimateApprovalSummary, ApprovalAuditTrigger, EstimateRulesWithApprovals } from "@/lib/estimates/approval-types";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
@@ -511,6 +513,23 @@ async function enrichEstimateApprovalSummary(input: {
     requestableRuleIds.length > 0 &&
     (!correctionSourceCycle || allCorrectionsTreated) &&
     submissionBlockers.length === 0;
+  // La clé détecte une vue périmée. Elle ne remplace jamais le contrôle des droits au clic.
+  const directApprovalKey =
+    canRequest && input.context.tenantRole === "admin" && input.version.status === "draft" &&
+    !input.project.is_archived && input.version.content_revision != null &&
+    input.summary.approvalStatus === "required" && !correctionSourceCycle &&
+    input.items.some((item) => item.item_type === "line") &&
+    availableReviewers.some((reviewer) => reviewer.userId === input.context.userId) &&
+    await roleAllows(input.context, "approve")
+      ? createHash("sha256").update(JSON.stringify([
+          input.context.tenantId, input.context.userId, input.version.id, input.version.content_revision,
+          input.version.total_ht_cents, cycleRows[0]?.id ?? null,
+          input.summary.reasons.map((reason) => [
+            reason.ruleId, reason.action, reason.signalKey, reason.thresholdValue,
+            reason.actualValue, reason.approvalStatus, reason.approvalId,
+          ]).sort(([a], [b]) => String(a).localeCompare(String(b))),
+        ])).digest("hex")
+      : null;
   const canDecide =
     hasEstimateApprovalRole(input.context.tenantRole, "approve") &&
     activeCycleRow !== null &&
@@ -593,6 +612,7 @@ async function enrichEstimateApprovalSummary(input: {
       canPrepareRequest,
       canRequest,
       canDecide,
+      ...(directApprovalKey ? { directApprovalKey } : {}),
     },
     activeCycle,
     reviewHistory,
@@ -691,7 +711,8 @@ export async function syncEstimateApprovalSummary(input: {
   context: AuthenticatedContext;
   version: VersionAccessRow;
   project: EmbeddedApprovalProjectAccess;
-  trigger: ApprovalAuditTrigger;
+  /** null pour revérifier les conditions sans écrire de résumé ni d’événement. */
+  trigger: ApprovalAuditTrigger | null;
 }): Promise<EstimateApprovalSummary> {
   // Lot 2, sous-lot 2.5 : une v3 a sa preuve de marque nette (D5) ; le moteur reste exigé en clair.
   requireEstimateEngineVersion(input.version);
@@ -753,7 +774,7 @@ export async function syncEstimateApprovalSummary(input: {
   // (guard_estimate_versions_readonly refuse toute colonne hors statut et sceau). Son résumé se
   // calcule pour l'affichage, sans l'écriture vouée au refus qui vidait le panneau d'approbation
   // d'une version jamais évaluée en brouillon (envoi par l'API).
-  if (summaryChanged && input.version.status === "draft") {
+  if (input.trigger !== null && summaryChanged && input.version.status === "draft") {
     const serviceRoleClient = requireApprovalProjectionClient();
     if (serviceRoleClient) {
       // A service-role write past RLS, logged under this member: Auth confirms the session

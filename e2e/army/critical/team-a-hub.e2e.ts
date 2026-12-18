@@ -276,15 +276,16 @@ armyTest("HUB13 the editor names the missing PDF among the send's blockers, and 
   await waitForHydration(browser);
   const alert = screen.getByTestId("estimate-editor-alert-send-blocked");
   await expect(alert).toBeVisible({ timeout: 30_000 });
-  // One line whatever the blockers (the grid under it never moves); the detail opens on demand.
-  await expect(alert.getByText("Un point bloque l’envoi.", { exact: true })).toBeVisible();
-  await alert.getByText("Voir le détail", { exact: true }).click();
-  await expect(alert.getByRole("list", "Points bloquant l’envoi", { exact: true })).toBeVisible();
+  await expect(screen.getByTestId("estimate-page-toolbar-send-button")).toHaveText("Finaliser");
+  await expect(alert).toHaveText("1");
+  await alert.click();
+  const details = screen.getByTestId("estimate-send-blockers");
+  await expect(details.getByRole("list", "Points bloquant l’envoi", { exact: true })).toBeVisible();
   expect(await namedBlockers(browser)).toEqual([MISSING_PDF]);
   // « PDF absent » may be forced by an administrator: the alert says so, and no more.
-  await expect(alert.getByText("Un administrateur peut aussi forcer l’envoi.", { exact: true })).toBeVisible();
+  await expect(details.getByText("Un administrateur peut aussi forcer l’envoi.", { exact: true })).toBeVisible();
   await app.screenshot("HUB13-editor-send-blocked-named");
-  await alert.getByRole("button", "Générer le PDF", { exact: true }).click();
+  await details.getByRole("button", "Générer le PDF", { exact: true }).click();
   await generatePdfFromDialog(screen);
   // The gating is read again once the PDF is ready: nothing blocks the send any more.
   await expect(alert).toHaveCount(0, { timeout: 120_000 });
@@ -392,6 +393,9 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
   await page.getByRole("button", { name: "Ajouter au registre", exact: true }).click();
   await expect.poll(async () => (await activeGaps()).filter((entry) => entry.severity === "critical").length).toBe(1);
   await page.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+  const brief = page.getByRole("button", { name: /^Brief de l’affaire.*1 point critique/ });
+  await expect(brief).toBeVisible();
+  await brief.click();
   await expect(page.getByText("À arbitrer avant remise", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Dossier de l'affaire", exact: true }).getByText("Accord écrit explicitement requis par le chargé d’étude", { exact: true })).toBeVisible();
 

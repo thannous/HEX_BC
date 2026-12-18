@@ -52,6 +52,34 @@ it("distinguishes a missing PU from an explicit zero and non-priced statuses", (
   expect(mobileSale({ ...line, imposed_pu_ht_cents: 1000 }, true, "EUR").price).toContain("PU imposé HT 10,00");
 });
 
+it("accepte le clavier complet et les formules sur PR FO, quantité et heures", () => {
+  const { quantity } = openLine(true);
+  const price = screen.getByLabelText("Prix d’achat unitaire HT pour Collecteur");
+  expect(price).toHaveAttribute("inputmode", "text");
+  expect(quantity).toHaveAttribute("inputmode", "text");
+  const hours = screen.getByLabelText("Heures de main-d’œuvre par unité pour Collecteur");
+  expect(hours).toHaveAttribute("inputmode", "text");
+  act(() => price.focus());
+  fireEvent.input(price, { target: { value: "=48*3+" } });
+  expect(price).toBeInvalid();
+  expect(screen.getByText("Montants avant saisie")).toBeInTheDocument();
+  fireEvent.input(price, { target: { value: "=48*3+0,70" } });
+  expect(save).not.toHaveBeenCalled();
+  act(() => price.blur());
+  expect(save).toHaveBeenLastCalledWith(line.id, { unit_price_ht_cents: 14470 }, { persist: true });
+  save.mockClear();
+  act(() => quantity.focus());
+  fireEvent.input(quantity, { target: { value: "=11*3" } });
+  act(() => quantity.blur());
+  expect(save).toHaveBeenLastCalledWith(line.id, { quantity: 33 }, { persist: true });
+  save.mockClear();
+  act(() => hours.focus());
+  fireEvent.input(hours, { target: { value: "=1/3" } });
+  act(() => hours.blur());
+  expect(save).toHaveBeenLastCalledWith(line.id, { h_mo_per_unit: 0.3333 }, { persist: true });
+  expect(save.mock.calls.filter(([, , options]) => options.persist)).toHaveLength(1);
+});
+
 it("commits once before overlay dismissal, even when the input still has focus", () => {
   const { close, quantity } = openLine();
   act(() => quantity.focus());
