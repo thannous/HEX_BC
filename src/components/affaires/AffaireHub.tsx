@@ -560,6 +560,12 @@ export function AffaireHub({
     (intakeWorkspace?.pendingUploadIds?.length ?? 0) > 0);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [showImportFlow, setShowImportFlow] = useState(false);
+  // Buttons inside the hub can switch panels without a link or a page unload.
+  const notesExit = useRef<((navigate: () => void) => Promise<void>) | null>(null);
+  const registerNotesExit = useCallback((exit: typeof notesExit.current) => {
+    notesExit.current = exit;
+  }, []);
+  const openImportFlow = () => throughPreparationExit(notesExit.current, () => setShowImportFlow(true));
   const [activeSection, setActiveSection] = useState<AffaireWorkbenchSection>(() => affaireSectionFromLocation(new URLSearchParams(documentSearchParams.toString()), ""));
   const documents = useAffaireDocumentsDrawer({ scope: `${documentSearchParams.get("intakeDocument") ?? ""}:${documentSearchParams.get("intakeFilter") ?? ""}`,
     onBriefReturn: () => { setDetailsOpen(true); setActiveSection("dossier"); } });
@@ -567,19 +573,19 @@ export function AffaireHub({
   const [takeoffZoneFocusRequest, setTakeoffZoneFocusRequest] = useState(0);
   // The overview's tab, in the address (`tab`) so that it can be shared and survives a reload.
   const [overviewTab, setOverviewTab] = useState(() => affaireOverviewTabFromParam(documentSearchParams.get("tab")));
-  const selectOverviewTab = useCallback((tab: AffaireOverviewTab) => {
+  const selectOverviewTab = useCallback((tab: AffaireOverviewTab) => throughPreparationExit(notesExit.current, () => {
     setOverviewTab(tab);
     const url = new URL(window.location.href);
     if (tab === "avancement") url.searchParams.delete("tab"); else url.searchParams.set("tab", tab);
     if (url.href !== window.location.href) writeRouterHistory("replace", url);
-  }, []);
+  }), []);
   const [journeyRequested, setJourneyRequested] = useState(activeSection === "overview" || activeSection === "submission");
   useEffect(() => {
     if (activeSection === "overview" || activeSection === "submission") setJourneyRequested(true);
   }, [activeSection]);
   // The route tree the router wrote for the hub, for the entries it has not written (router-history.ts).
   useEffect(() => { markRouterEntry(); }, [documentSearchParams]);
-  const selectSection = useCallback((section: AffaireWorkbenchSection) => {
+  const selectSection = useCallback((section: AffaireWorkbenchSection) => throughPreparationExit(notesExit.current, () => {
     setActiveSection(section);
     setDetailsOpen(false);
     setTakeoffZoneFocusRequest(0);
@@ -591,7 +597,7 @@ export function AffaireHub({
     url.hash = "";
     setShowImportFlow(false);
     writeRouterHistory("push", url);
-  }, []);
+  }), []);
   const takeoffTabRequested = documentSearchParams.get("view") === "takeoff";
   const preparationExit = useRef<((navigate: () => void) => Promise<void>) | null>(null);
   const importExit = useRef<typeof preparationExit.current>(null);
@@ -616,7 +622,7 @@ export function AffaireHub({
   const estimating = canCreateEstimate && !summary.acceptedVersion && summary.currentVersion?.status === "draft" &&
     summary.currentVersion.calcEngineVersion != null && usesSaleCoefficients(summary.currentVersion.calcEngineVersion);
   const openPurchasing = useCallback(() => {
-    const leave = importExit.current ?? preparationExit.current;
+    const leave = importExit.current ?? preparationExit.current ?? notesExit.current;
     if (!leave) return false;
     void leave(() => router.push(affairePurchasingHref(projectId, estimating)));
   }, [router, projectId, estimating]);
@@ -665,7 +671,7 @@ export function AffaireHub({
   const acceptedVersionId = summary.acceptedVersion?.id ?? null;
   // Every former « Préparer le métré » of the affaire (the « Plus » menu, the cockpit and its hierarchy, the plans card)
   // leads to the takeoff's zone and focuses it once its section is shown; none of them launches anything.
-  const revealTakeoffZone = useCallback(() => {
+  const revealTakeoffZone = useCallback(() => throughPreparationExit(notesExit.current, () => {
     const url = new URL(window.location.href);
     const section = affaireSectionFromLocation(url.searchParams, url.hash) === "estimate" ? "estimate" : "takeoff";
     url.searchParams.set("view", section);
@@ -675,7 +681,7 @@ export function AffaireHub({
     setDetailsOpen(false);
     setActiveSection(section);
     setTakeoffZoneFocusRequest((request) => request + 1);
-  }, []);
+  }), []);
   useEffect(() => {
     if (!showTakeoffZone || takeoffZoneFocusRequest === 0 || takeoffOptionsRequested) return;
     const zone = document.getElementById(AFFAIRE_TAKEOFF_ZONE_ID);
@@ -905,18 +911,20 @@ export function AffaireHub({
         revealTakeoffZone();
         return;
       }
-      setDetailsOpen(true);
-      setActiveSection(surfaceId === "approval-submit" ? "submission" : "dossier");
-      const sectionId = sectionBySurface[surfaceId];
-      requestAnimationFrame(() => document.getElementById(sectionId)?.scrollIntoView({
-        block: "start",
-        behavior: "smooth",
-      }));
+      throughPreparationExit(notesExit.current, () => {
+        setDetailsOpen(true);
+        setActiveSection(surfaceId === "approval-submit" ? "submission" : "dossier");
+        const sectionId = sectionBySurface[surfaceId];
+        requestAnimationFrame(() => document.getElementById(sectionId)?.scrollIntoView({
+          block: "start",
+          behavior: "smooth",
+        }));
 
-      dispatchCockpitOpenSurface({
-        projectId: summary.project.id,
-        actionId,
-        surfaceId,
+        dispatchCockpitOpenSurface({
+          projectId: summary.project.id,
+          actionId,
+          surfaceId,
+        });
       });
     },
     [summary.project.id, openDocuments, revealTakeoffZone],
@@ -925,7 +933,8 @@ export function AffaireHub({
   const handleOpenCockpitSurface = useCallback(
     (suggestion: CockpitSuggestion) => {
       if (suggestion.target.kind === "navigate") {
-        router.push(suggestion.target.href);
+        const href = suggestion.target.href;
+        throughPreparationExit(notesExit.current, () => router.push(href));
         return;
       }
 
@@ -1087,7 +1096,7 @@ export function AffaireHub({
     setIntakeDpgfCandidates([{ documentId, fileName: document.fileName, label: document.fileName }]);
     documents.closeDocuments();
     setImportResult(null);
-    setShowImportFlow(true);
+    openImportFlow();
   };
   const startIntakeDpgfImport = () => {
     setDirectDpgf(false);
@@ -1100,7 +1109,7 @@ export function AffaireHub({
         fileName: document.fileName,
         label: `${document.fileName}${document.documentPriority === "primary" ? " · principale" : ""}${document.driveSource ? ` · ${document.driveSource.folderName ?? "Drive"} · version ${document.driveSource.revision}` : ""} · copie ${document.documentId.slice(-8)}`,
       })));
-    setShowImportFlow(true);
+    openImportFlow();
   };
 
   const journey = buildAffaireJourney({ totalHtCents: summary.currentVersion?.totalHtCents, intakeWorkspace: intakeWorkspace ?? null, dpgfSource, plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, currentVersion: summary.currentVersion ?? null, lineCount: summary.lineCount, structureMode: summary.structureMode, finishLineSummary, takeoffEnabled, plansError });
@@ -1239,9 +1248,14 @@ export function AffaireHub({
         return;
       }
       if (["#brief", "#register", "#approval", "#timeline", "#plans", "#financial", "#finish-line-output", "#finish-line-orders"].includes(url.hash)) {
-        setDetailsOpen(true);
-        setActiveSection(affaireSectionFromLocation(url.searchParams, url.hash));
-        requestAnimationFrame(() => document.getElementById(url.hash.slice(1))?.scrollIntoView({ block: "start" }));
+        const exit = notesExit.current;
+        if (exit) event.preventDefault();
+        throughPreparationExit(exit, () => {
+          setDetailsOpen(true);
+          setActiveSection(affaireSectionFromLocation(url.searchParams, url.hash));
+          if (exit && url.href !== window.location.href) writeRouterHistory("push", url);
+          requestAnimationFrame(() => document.getElementById(url.hash.slice(1))?.scrollIntoView({ block: "start" }));
+        });
       }
     }}>
       {intakeWorkspace?.canManageDocuments && intakeWorkspace.uploadId && !isReadOnlyReview ? (
@@ -1294,7 +1308,7 @@ export function AffaireHub({
           onOpenImportFlow={() => {
             setShowOnboardingBanner(false);
             setIntakeDpgfCandidates([]);
-            setShowImportFlow(true);
+            openImportFlow();
           }}
         />
       )}
@@ -1427,6 +1441,7 @@ export function AffaireHub({
           {!canUseDeposits && emptyStep}
           {journeyRequested ? <div hidden={isFreshStartState && activeSection !== "overview"}>
             <AffaireOverview {...journeyProps} section={!isFreshStartState && activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
+              notesViewer={viewerProfileId ? { id: viewerProfileId, canEdit: summary.project.canEditFiche === true, registerExit: registerNotesExit } : undefined}
               readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} canAddPieces={intakeWorkspace?.canManageDocuments === true} freshStart={isFreshStartState} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={() => dossier.reload({ itemDecisions: true })}
               registerSummary={registerSummary ?? null} registerEntries={registerPage?.items ?? []} registerTimeline={registerTimeline ?? []}
               approvalJournal={approvalJournal ?? null} takeoffZone={takeoffZone} versionsCount={summary.versionsCount} acceptedVersionId={acceptedVersionId}
@@ -1507,7 +1522,7 @@ export function AffaireHub({
                       : () => {
                           setImportResult(null);
                           setIntakeDpgfCandidates([]);
-                          setShowImportFlow(true);
+                          openImportFlow();
                         }
                   }
                 />
@@ -1623,14 +1638,14 @@ export function AffaireHub({
           projectName={summary.project.name}
           workspace={intakeWorkspace}
           canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)}
-          onOverview={(anchor) => {
+          onOverview={(anchor) => throughPreparationExit(notesExit.current, () => {
             documents.closeDocuments(anchor);
             if (anchor) {
               setActiveSection(affaireSectionFromLocation(new URLSearchParams(), `#${anchor}`));
               setDetailsOpen(true);
               requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView({ block: "start" }));
             }
-          }}
+          })}
           onImportDpgf={importDpgfPiece}
         />
       ) : null}
