@@ -110,7 +110,7 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
 
   // Reuse the displayed PDF for older proposals. No second request or persisted change.
   useEffect(() => {
-    if (!onQuoteCover || page !== 1 || !ready || !paintedPage?.streamTextContent) return;
+    if (!onQuoteCover || page !== 1 || !ready || !paintedPage?.streamTextContent || paintedPage.destroyed) return;
     const reader = paintedPage.streamTextContent().getReader();
     let active = true;
     async function readCover() {
@@ -221,7 +221,7 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
     };
   }, [url]);
   useEffect(() => {
-    if (!pdf || target === previousTarget.current) return;
+    if (!pdf || pdf.loadingTask.destroyed || target === previousTarget.current) return;
     previousTarget.current = target;
     if (target && target.page >= 1 && target.page <= pdf.numPages) {
       restore.current = undefined;
@@ -234,7 +234,9 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
     }
   }, [pdf, target]);
   useEffect(() => {
-    if (!pdf) return;
+    // Activity restores the old React state before the new PDF.js task resolves.
+    // The previous task lost its transport when the dossier was hidden.
+    if (!pdf || pdf.loadingTask.destroyed) return;
     let active = true;
     setError("");
     void pdf
@@ -254,7 +256,7 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
   const backing = currentPage ? pdfCanvasScale(currentPage.size, scale, window.devicePixelRatio, budget) : 0;
   useEffect(() => {
     const element = canvas.current;
-    if (!currentPage || !(backing > 0) || !element) return;
+    if (!currentPage || currentPage.pdf.loadingTask.destroyed || !(backing > 0) || !element) return;
     const { source } = currentPage;
     const alreadyPainted = displayedPage.current === source;
     let active = true;
