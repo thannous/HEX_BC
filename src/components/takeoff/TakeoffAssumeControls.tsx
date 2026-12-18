@@ -75,16 +75,28 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
     (viaKey ? settings.sources.personal_api_key?.available
       : settings.value.source === "chatgpt_plan" && settings.sources.chatgpt_plan?.available &&
         settings.sources.chatgpt_plan.models?.some(model => model.id === settings.shown.preferences?.model));
-  const remedy = matchesSource && !connected ? profile : null;
+  // The request can predate a change of profile. A different source still requires an explicit choice.
+  const planHeld = waitingReason?.code === "CHATGPT_NOT_CONNECTED" && !errorCode;
+  const chooseSource = planHeld && Boolean(settings.data) && !viaKey && !settings.sources.chatgpt_plan?.available
+    && settings.sources.personal_api_key?.available === true;
+  const sourceReady = planHeld && settings.ready && settings.explicitChoice && !settings.loading;
+  const remedy = chooseSource
+    ? { href: "/dashboard/profile#section-reglages-ia-par-defaut", label: "Choisir ma source par défaut" }
+    : matchesSource && !connected && !sourceReady && !(planHeld && settings.loading) ? profile : null;
   const reason = waitingReason && (errorCode && matchesSource ? error?.message
-    : connected ? "Réglages IA disponibles. Reprenez le métré pour démarrer la lecture."
+    : chooseSource || (planHeld && (settings.loading || error)) ? null
+    : connected || sourceReady ? "Réglages IA disponibles. Reprenez le métré pour démarrer la lecture."
     : waitingMessage(waitingReason, viaKey));
   const repeated = error && error.message === reason;
+  useEffect(() => {
+    if (error && error.message === reason) profileLink.current?.focus();
+  }, [error, reason]);
   // The source comes with the options, read after the first render, or from the member's own choice.
   useEffect(() => { onSource?.(viaKey); }, [onSource, viaKey]);
 
-  const blocked = disabled || busy || !settings.ready || Boolean(error?.reloadSettings) || (checkedProfile && settings.loading);
-  const actionLabel = !settings.value.source && !settings.ready && code === "API_KEY_CONNECTION_CHANGED"
+  const waitingForChoice = chooseSource || (planHeld && settings.loading);
+  const blocked = disabled || busy || waitingForChoice || !settings.ready || Boolean(error?.reloadSettings) || (checkedProfile && settings.loading);
+  const actionLabel = waitingForChoice || (!settings.value.source && !settings.ready && code === "API_KEY_CONNECTION_CHANGED")
     ? action === "resume" ? "Reprendre le métré" : "Prendre en charge le métré"
     : viaKey ? action === "resume" ? "Reprendre avec ma clé API" : "Prendre en charge avec ma clé API" : label;
   async function confirm() {
@@ -103,7 +115,6 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
         action, ...(choice && { paymentChoice: choice }) });
       if (!result.ok) {
         setError(result.error);
-        if (result.error.message === reason) profileLink.current?.focus();
         if (result.error.code === TAKEOFF_PAYMENT_CHOICE_REQUIRED) setExplicitRequired(true);
       }
       if (result.ok) wakeAnalysisProgress();
@@ -120,7 +131,7 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
     {reason && <p role="status" className="text-sm leading-relaxed text-foreground-secondary">
       <TakeoffReasonText message={reason} />
     </p>}
-    <TakeoffPaymentFields settings={settings} disabled={disabled || busy} stale={error?.reloadSettings}
+    <TakeoffPaymentFields settings={settings} offerKey={chooseSource} disabled={disabled || busy} stale={error?.reloadSettings}
       ceilingScope={action === "resume" ? "les lectures reprises" : "les lectures que vous prenez en charge"}
       onChange={() => { if (!error?.reloadSettings) setError(null); }}
       onReload={() => { setError(null); settings.reload({ live: true }); }} />

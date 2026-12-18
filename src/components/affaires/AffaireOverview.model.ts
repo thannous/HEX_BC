@@ -187,7 +187,11 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
   }
   if (request) {
     const said = describeAffaireTakeoffRequest(request);
-    const base = { result: null, jobs: [], message: said.message ?? said.status, startedAt: request.createdAt, finishedAt: null };
+    // The stored reason describes the last attempt. Only the takeoff screen reads the viewer’s current sources.
+    const message = request.state === "blocked" && request.reason === "CHATGPT_NOT_CONNECTED"
+      ? "Métré en attente — vérifiez la source IA."
+      : said.message ?? said.status;
+    const base = { result: null, jobs: [], message, startedAt: request.createdAt, finishedAt: null };
     if (request.state === "admitted" || request.jobs.some((job) => isTakeoffVisibleJobInFlight(job.status))) {
       return { ...base, message: said.message, phase: "running" };
     }

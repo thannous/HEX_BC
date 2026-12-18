@@ -483,6 +483,13 @@ describe("the plan reading, as the takeoff zone says it", () => {
     expect(steps()[2]).not.toHaveTextContent("Lecture terminée");
   });
 
+  it("directs the viewer to the current sources instead of prescribing the last attempt’s plan", () => {
+    renderReading(zoneWith({ state: "blocked", reason: "CHATGPT_NOT_CONNECTED", action: "resume" }));
+    expect(within(card()).getByText("Métré en attente — vérifiez la source IA.")).toBeVisible();
+    expect(card()).not.toHaveTextContent("Forfait ChatGPT non connecté");
+    expect(within(card()).getByRole("link", { name: "Ouvrir le métré" })).toBeVisible();
+  });
+
   it("stops at the preparation, its content shown, when the request needs a gesture to start", () => {
     renderReading(zoneWith({ state: "blocked", reason: "MANDATE_REQUIRED" }));
     expect(currentStep()).toHaveTextContent("Préparation du métré");

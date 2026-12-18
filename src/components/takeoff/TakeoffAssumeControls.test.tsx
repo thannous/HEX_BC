@@ -46,6 +46,43 @@ describe("métré en attente des réglages du profil", () => {
       waitingReason={{ code, message: describeTakeoffLaunchReason(code) }} />);
   }
 
+  it("propose la clé sans la sélectionner quand le forfait par défaut est indisponible", async () => {
+    const options = fixtureTakeoffPaymentOptions("chatgpt_plan");
+    if (!options.ok) throw new Error("fixture");
+    options.data.chatGptConnectionId = null;
+    readPayment.mockResolvedValue(options);
+    show("CHATGPT_NOT_CONNECTED");
+    const source = await screen.findByLabelText("Source IA");
+    expect(source).toHaveValue("");
+    expect(source).toHaveAccessibleDescription(/Choisissez votre clé API/);
+    expect(screen.queryByText(/Forfait ChatGPT non connecté/)).toBeNull();
+    expect(screen.getByRole("link", { name: /Choisir ma source par défaut/ }))
+      .toHaveAttribute("href", "/dashboard/profile#section-reglages-ia-par-defaut");
+    expect(screen.getByRole("button", { name: "Reprendre le métré" })).toBeDisabled();
+    fireEvent.change(source, { target: { value: "personal_api_key" } });
+    expect(screen.getByRole("button", { name: "Reprendre avec ma clé API" })).toBeEnabled();
+    expect(screen.getByText(/Plafond pour les lectures reprises/)).toBeVisible();
+    expect(assume).not.toHaveBeenCalled();
+  });
+
+  it("laisse corriger un forfait mémorisé devenu indisponible sans engager la clé", async () => {
+    const options = fixtureTakeoffPaymentOptions("chatgpt_plan");
+    if (!options.ok) throw new Error("fixture");
+    options.data.chatGptConnectionId = null;
+    readPayment.mockResolvedValue(options);
+    localStorage.setItem("mergeone:takeoff:ai-request-settings:v1:" + JSON.stringify([profile.tenant_id, profile.id]),
+      JSON.stringify({ source: "chatgpt_plan", preferences: options.data.planSetting }));
+    render(<UserProvider initialUserEmail="camille@example.test" initialProfile={profile} aiDefaultSource="chatgpt_plan">
+      <TakeoffAssumeControls projectId={PROJECT} requestId={REQUEST} revision={4} action="resume"
+        label="Reprendre avec mon forfait" busyLabel="Reprise…" onChanged={vi.fn()}
+        waitingReason={{ code: "CHATGPT_NOT_CONNECTED", message: describeTakeoffLaunchReason("CHATGPT_NOT_CONNECTED") }} />
+    </UserProvider>);
+    expect(await screen.findByLabelText("Source IA")).toHaveValue("chatgpt_plan");
+    expect(screen.getByRole("link", { name: /Choisir ma source par défaut/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Reprendre le métré" })).toBeDisabled();
+    expect(assume).not.toHaveBeenCalled();
+  });
+
   it("présente une seule fois le refus de reprise et garde une erreur différente visible", async () => {
     readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan"));
     const message = describeTakeoffLaunchReason("CHATGPT_NOT_CONNECTED");
@@ -53,16 +90,18 @@ describe("métré en attente des réglages du profil", () => {
       .mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "Lecture indisponible." } });
     const { container } = show("CHATGPT_NOT_CONNECTED");
     await screen.findByLabelText("Source IA");
-    const profile = screen.getByRole("link", { name: /Connecter mon forfait/ });
-    expect(profile).toHaveAttribute("href", "/dashboard/profile#section-abonnement-chatgpt");
-    expect(profile).toHaveAttribute("target", "_blank");
     const resume = screen.getByRole("button", { name: "Reprendre avec mon forfait" });
     fireEvent.click(resume);
+    const profile = await screen.findByRole("link", { name: /Connecter mon forfait/ });
+    expect(profile).toHaveAttribute("href", "/dashboard/profile#section-abonnement-chatgpt");
+    expect(profile).toHaveAttribute("target", "_blank");
     await waitFor(() => expect(profile).toHaveFocus());
     expect(screen.getAllByText(message)).toHaveLength(1);
     expect(within(container).queryByRole("alert")).toBeNull();
     fireEvent.click(resume);
     expect(await within(container).findByRole("alert")).toHaveTextContent("Lecture indisponible.");
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Connecter mon forfait/ })).toBeNull();
   });
 
   it("relit le profil au retour de l’onglet sans relancer le métré", async () => {
