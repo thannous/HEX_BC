@@ -1108,9 +1108,9 @@ offerTest("PDFL4 read-only print layout never acquires a draft lease", options, 
   const witness = await observePdfLease(ui, p.ids.versionId);
   try {
     await openPage(ui, `/dashboard/estimates/${p.ids.versionId}/print`);
-    await ui.screen.getByRole("button", "Mise en page / imprimer", { exact: true }).click();
+    await ui.screen.getByRole("button", "Mise en page", { exact: true }).click();
     const modal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
-    const confirm = modal.getByRole("button", "Appliquer et imprimer", { exact: true });
+    const confirm = modal.getByRole("button", "Appliquer", { exact: true });
     await expect(confirm).toBeEnabled();
     await modal.getByRole("button", /Devis synthétique/).click();
     await confirm.click();

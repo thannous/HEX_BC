@@ -1,6 +1,8 @@
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { createHash } from "node:crypto";
 import { preliminaryOffer } from "./preliminary";
+import { loadVerifiedOfferDocument } from "./offer-document";
+import { loadEstimateV3DocumentSource } from "./v3-document-server";
 import { usesEstimateTemplateA } from "./estimate-template";
 import { loadOfferCompany } from "./offer-company-server";
 import { setImmediate } from "node:timers/promises";
@@ -678,7 +680,7 @@ export async function generateEstimatePdfNow(
   const access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
     context.supabase, versionId, context, PDF_VERSION_ACCESS
   );
-  const engine = requireEstimateEngineVersion(access.version);
+  requireEstimateEngineVersion(access.version);
 
   const existing = await getDocumentRow({
     supabase: context.supabase,
@@ -739,60 +741,108 @@ export async function generateEstimatePdfNow(
     }));
 
   try {
-    const [items, termsTemplate] = await Promise.all([
-      loadItems({
-        supabase: context.supabase,
-        tenantId: context.tenantId,
+    const offer = await prepareOfferPdf({
+      context, access, versionId, existing, layout: options.layout, publication: { claim, publicationClient },
+    });
+    return await renderAndPublishOfferPdf({ context, access, versionId, claim, publicationClient, ...offer });
+  } catch (error) {
+    try {
+      const message =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message.trim()
+          : "Échec generation PDF";
+
+      await failEstimatePdfGeneration({
+        client: publicationClient,
         versionId,
-        sizeHint: access.version,
-      }),
-      loadEstimateTermsTemplate({
-        version: access.version,
-        supabase: context.supabase,
         tenantId: context.tenantId,
-      }),
-    ]);
-    const allowDevelopmentTerms = canUseDevelopmentEstimateTerms();
-    const termsConfiguration = toEstimatePdfTermsConfiguration(termsTemplate);
-    const storedLayout = normalizeEstimatePdfLayoutOptions(
-      existing?.layout_options ?? DEFAULT_ESTIMATE_PDF_LAYOUT,
-    );
-    const requestedLayout = normalizeEstimatePdfLayoutOptions(
-      options.layout ?? storedLayout,
-    );
-    let effectiveLayout = applyEstimateTermsPolicy(
-      requestedLayout,
-      termsConfiguration,
-    );
-    const stored = capturedTerms(existing, allowDevelopmentTerms);
-    const termsSnapshot = effectiveLayout.includeTerms
-      ? termsForNewPdf(stored, termsTemplate)
-      : usesEstimateTemplateA(access.version.quote_tenant) && preliminaryOffer(access.version.exclusions).preliminary ? null : stored;
-    const publish = (clientContract: ClientContract1 | ClientContract2) => renderAndPublishOfferPdf({
-      context, access, versionId, claim, publicationClient, allowDevelopmentTerms,
-      clientContract, layout: effectiveLayout, termsSnapshot });
-    const identity = () => resolveOfferIdentity({ context, access, versionId, claim, publicationClient });
-    const amountsSource = resolveEstimateAmountsSource(engine, access.version);
-    if (usesSaleCoefficients(engine)) {
-      // Lot 2, sous-lot 2.7 (D7, D8, D14) : le document d'une v3 relit son gel (aucun recalcul) et
-      // se publie sous le contrat client 2, rendu par le même document commercial. L'émission fige
-      // d'abord : un gel qui ne décrit plus la révision courante n'est jamais imprimé.
-      if (amountsSource !== "frozen") {
-        throw conflict("Le devis a changé pendant la préparation du PDF.", undefined, "VERSION_CONFLICT");
-      }
-      const { version } = access;
-      const prepared = prepareEstimateV3DocumentData({ calcEngineVersion: 3, items, currency: version.currency,
-        version: { ...version, gross_ht_cents: version.gross_ht_cents ?? null, discount_applied_cents: version.discount_applied_cents ?? null,
-          commercial_rounding_cents: version.commercial_rounding_cents ?? null },
-        validiteJours: version.validite_jours, layout: effectiveLayout });
-      effectiveLayout = prepared.layout;
-      const captured = await identity();
-      await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
-      return await publish(buildClientContract2({
-        version: { ...offerContractVersion({ access, versionId, claim, tenantId: context.tenantId }), calcEngineVersion: 3 },
-        ...captured, sourceRows: items, prepared, exclusions: access.version.exclusions,
-      }));
+        actorUserId: context.userId,
+        claim,
+        message,
+      });
+    } catch {
+      // Best effort status update when generation fails.
     }
+
+    throw error;
+  }
+}
+
+type Publication = { claim: EstimatePdfGenerationClaim; publicationClient: Supabase };
+
+/** A preview uses the same calculation, issuer, layout and terms as publication.
+ * Only a draft preview may project V3 amounts in memory without a stored freeze. */
+async function prepareOfferPdf(input: {
+  context: AuthenticatedContext;
+  access: VersionAccess;
+  versionId: string;
+  existing: EstimateDocumentRow | null;
+  layout?: EstimatePdfLayoutOptions;
+  publication?: Publication;
+}) {
+  const { context, access, versionId, existing, layout, publication } = input;
+  const engine = requireEstimateEngineVersion(access.version);
+  const preview = !publication && usesSaleCoefficients(engine)
+    ? await loadEstimateV3DocumentSource({ supabase: context.supabase, tenantId: context.tenantId, versionId })
+    : null;
+  const [items, termsTemplate] = await Promise.all([
+    preview?.items ?? loadItems({
+      supabase: context.supabase,
+      tenantId: context.tenantId,
+      versionId,
+      sizeHint: access.version,
+    }),
+    loadEstimateTermsTemplate({
+      version: access.version,
+      supabase: context.supabase,
+      tenantId: context.tenantId,
+    }),
+  ]);
+  const allowDevelopmentTerms = canUseDevelopmentEstimateTerms();
+  const termsConfiguration = toEstimatePdfTermsConfiguration(termsTemplate);
+  const requestedLayout = layout ?? (publication
+    ? normalizeEstimatePdfLayoutOptions(existing?.layout_options ?? DEFAULT_ESTIMATE_PDF_LAYOUT)
+    : defaultPreviewLayout(existing, termsConfiguration));
+  let effectiveLayout = applyEstimateTermsPolicy(normalizeEstimatePdfLayoutOptions(requestedLayout), termsConfiguration);
+  const stored = capturedTerms(existing, allowDevelopmentTerms);
+  const termsSnapshot = effectiveLayout.includeTerms
+    ? termsForNewPdf(stored, termsTemplate)
+    : usesEstimateTemplateA(access.version.quote_tenant) && preliminaryOffer(access.version.exclusions).preliminary ? null : stored;
+  // Only the renderer of a draft can distinguish blanks from actual zeros.
+  // Adapt a disposable copy after calculation. Publication always receives
+  // the original quantities and the strict contract checks them unchanged.
+  const draftMissingQuantities = publication ? undefined : new Set<string>();
+  const rowsForContract = (mayBeBlank: (id: string) => boolean) => !draftMissingQuantities ? items : items.map(item => {
+    if (item.item_type !== "line" || item.quantity !== null || !mayBeBlank(item.id)) return item;
+    draftMissingQuantities.add(item.id);
+    return { ...item, quantity: 0 };
+  });
+  const offer = (clientContract: ClientContract1 | ClientContract2) =>
+    ({ clientContract, layout: effectiveLayout, termsSnapshot, allowDevelopmentTerms,
+      ...(draftMissingQuantities ? { draftMissingQuantities } : {}) });
+  const identity = () => resolveOfferIdentity({ context, access, versionId, publication });
+  const contentRevision = publication?.claim.contentRevision ?? access.version.content_revision;
+  const amountsSource = resolveEstimateAmountsSource(engine, access.version);
+  if (usesSaleCoefficients(engine)) {
+    // Publication still requires the frozen V3 amounts of this exact revision.
+    // A read-only draft uses the same in-memory projection as its preview.
+    if (!preview && amountsSource !== "frozen") {
+      throw conflict("Le devis a changé pendant la préparation du PDF.", undefined, "VERSION_CONFLICT");
+    }
+    const version = preview?.version ?? access.version;
+    const prepared = prepareEstimateV3DocumentData({ calcEngineVersion: 3, items, currency: version.currency,
+      version: { ...version, gross_ht_cents: version.gross_ht_cents ?? null, discount_applied_cents: version.discount_applied_cents ?? null,
+        commercial_rounding_cents: version.commercial_rounding_cents ?? null },
+      validiteJours: version.validite_jours, layout: effectiveLayout });
+    effectiveLayout = prepared.layout;
+    const captured = await identity();
+    await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
+    return offer(buildClientContract2({
+      version: { ...offerContractVersion({ access, versionId, contentRevision, tenantId: context.tenantId }), calcEngineVersion: 3 },
+      ...captured, sourceRows: rowsForContract(id => prepared.v3.linesById[id].pricingStatus !== "priced"),
+      prepared, exclusions: access.version.exclusions,
+    }));
+  } else {
     const calcEngineVersion = requireHistoricalEngine(engine);
     const lineItems = items.filter((item) => item.item_type === "line");
     const preserveStoredSnapshot = amountsSource === "frozen";
@@ -959,47 +1009,62 @@ export async function generateEstimatePdfNow(
     const { project: capturedProject, issuer: capturedIssuer, company: capturedCompany } = await identity();
     await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
     const clientContract = captureOfferClientContract({
-      version: { ...offerContractVersion({ access, versionId, claim, tenantId: context.tenantId }), calcEngineVersion },
+      version: { ...offerContractVersion({ access, versionId, contentRevision, tenantId: context.tenantId }), calcEngineVersion },
       project: capturedProject, issuer: capturedIssuer, company: capturedCompany,
-      sourceRows: items, prepared, sourceLineIds: new Set(documentBreakdown.lineById.keys()),
+      sourceRows: rowsForContract(() => true), prepared, sourceLineIds: new Set(documentBreakdown.lineById.keys()),
       footer: { totalHtCents, actualVatCents: totalTaxCents, amountDueCents: totalTtcCents, roundingAdjustmentCents },
       exclusions: access.version.exclusions,
     });
-    return await publish(clientContract);
-  } catch (error) {
-    try {
-      const message =
-        error instanceof Error && error.message.trim().length > 0
-          ? error.message.trim()
-          : "Échec generation PDF";
-
-      await failEstimatePdfGeneration({
-        client: publicationClient,
-        versionId,
-        tenantId: context.tenantId,
-        actorUserId: context.userId,
-        claim,
-        message,
-      });
-    } catch {
-      // Best effort status update when generation fails.
-    }
-
-    throw error;
+    return offer(clientContract);
   }
+}
+
+/** A direct download and a preview without options retain the prepared layout.
+ * Only a first preview uses the company's default for optional terms. */
+function defaultPreviewLayout(existing: EstimateDocumentRow | null, terms: ReturnType<typeof toEstimatePdfTermsConfiguration>) {
+  return normalizeEstimatePdfLayoutOptions(existing?.layout_options, {
+    ...DEFAULT_ESTIMATE_PDF_LAYOUT, includeTerms: terms.policy === "default",
+  });
+}
+
+/** Read-only output. Never reserve, freeze, publish, issue or replace a document here. */
+export async function readNativeEstimatePdf(versionId: string, revision: number, layout?: EstimatePdfLayoutOptions) {
+  const context = await getAuthenticatedContext();
+  const access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
+    context.supabase, versionId, context, PDF_VERSION_ACCESS,
+  );
+  const query = { supabase: context.supabase, tenantId: context.tenantId, versionId };
+  if (revision !== access.version.content_revision) {
+    throw conflict("La version a changé. Rechargez l'aperçu.", undefined, "VERSION_CONFLICT");
+  }
+  if (access.version.status !== "draft") {
+    const { buffer, proof, documentFilename } = await loadVerifiedOfferDocument(query);
+    if (proof.publishedContentRevision !== revision) {
+      throw conflict("La copie a changé. Rechargez l'aperçu.", undefined, "VERSION_CONFLICT");
+    }
+    return { buffer, filename: documentFilename ?? offerPdfFilenameFromSnapshot(proof.clientContractSnapshot) };
+  }
+
+  const existing = await getDocumentRow(query);
+  const offer = await prepareOfferPdf({ context, access, versionId, existing, layout });
+  const buffer = await renderOfferPdf({ access, ...offer });
+  await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
+  const storedName = existing?.status === "ready" && !existing.last_error &&
+    existing.published_content_revision === revision ? existing.document_filename : null;
+  return { buffer, filename: storedName ?? offerPdfFilename(offer.clientContract.project) };
 }
 
 /** Bloc `version` commun aux contrats client 1 et 2, sans le moteur (posé par l'appelant). */
 function offerContractVersion(input: {
   access: VersionAccess;
   versionId: string;
-  claim: EstimatePdfGenerationClaim;
+  contentRevision: number;
   tenantId: string;
 }): Omit<ClientContract1["version"], "calcEngineVersion"> {
   const { version, project } = input.access;
   return {
     id: input.versionId, tenantId: input.tenantId, projectId: project.id,
-    number: version.version_number, contentRevision: input.claim.contentRevision,
+    number: version.version_number, contentRevision: input.contentRevision,
     dateDevis: version.date_devis, validiteJours: version.validite_jours,
     currency: normalizeEstimateCurrency(version.currency) ?? "EUR",
     contractorRole: version.contractor_role === "subcontractor" ? "subcontractor" : "principal", taxRateBp: version.tax_rate_bp,
@@ -1011,10 +1076,9 @@ async function resolveOfferIdentity(input: {
   context: AuthenticatedContext;
   access: VersionAccess;
   versionId: string;
-  claim: EstimatePdfGenerationClaim;
-  publicationClient: Supabase;
+  publication?: Publication;
 }): Promise<Pick<ClientContract1, "project" | "issuer" | "company">> {
-  const { context, access, versionId, claim, publicationClient } = input;
+  const { context, access, versionId, publication } = input;
   // TI-768 : l'interlocuteur de l'affaire, absent sans interlocuteur, comme public.capture_estimate_offer_identity.
   const capturedProject: ClientContract1["project"] = withOfferClientContact({
     name: access.project.name,
@@ -1023,7 +1087,8 @@ async function resolveOfferIdentity(input: {
     clientName: access.project.client_name?.trim() || null,
     siteAddress: access.project.site_address?.trim() || null,
   }, embeddedOfferClientContact(access.project.customer_contact));
-  if (claim.purpose === "email") {
+  if (publication?.claim.purpose === "email") {
+    const { claim, publicationClient } = publication;
     const { data: dispatch, error } = await publicationClient.from("estimate_emails")
       .select("request_contract_version, offer_identity_snapshot, status")
       .eq("tenant_id", context.tenantId).eq("version_id", versionId)
@@ -1050,6 +1115,27 @@ async function resolveOfferIdentity(input: {
   } };
 }
 
+async function renderOfferPdf(input: Awaited<ReturnType<typeof prepareOfferPdf>> & { access: VersionAccess }) {
+  const { access, clientContract, layout: effectiveLayout, termsSnapshot, allowDevelopmentTerms } = input;
+  const presentation = parseOfferPresentation({ contract: clientContract, layout: effectiveLayout, terms: termsSnapshot },
+    { allowDevelopmentTerms });
+  const pdfInput = {
+    templateA: usesEstimateTemplateA(access.version.quote_tenant),
+    ...presentation,
+    draftMissingQuantities: input.draftMissingQuantities,
+    allowDevelopmentTerms,
+  };
+
+  try {
+    return await renderCommercialEstimatePdf(pdfInput);
+  } catch (error) {
+    if (error instanceof EstimateSheetOverflow) {
+      throw unprocessableEntity(error.message, undefined, "ESTIMATE_PDF_PAGE_OVERFLOW");
+    }
+    throw internalError("Impossible de générer le binaire PDF.", error);
+  }
+}
+
 /** Rendu, dépôt immuable et publication d'une copie commerciale (contrat 1 ou 2). */
 async function renderAndPublishOfferPdf(input: {
   context: AuthenticatedContext;
@@ -1062,28 +1148,11 @@ async function renderAndPublishOfferPdf(input: {
   layout: EstimatePdfLayoutOptions;
   termsSnapshot: EstimateTermsSnapshot | null;
 }): Promise<PdfReadyPayload> {
-  const { context, access, versionId, claim, publicationClient, allowDevelopmentTerms, clientContract } = input;
+  const { context, access, versionId, claim, publicationClient, clientContract } = input;
   const effectiveLayout = input.layout;
   const termsSnapshot = input.termsSnapshot;
   const storageClient = publicationClient;
-  const presentation = parseOfferPresentation({ contract: clientContract, layout: effectiveLayout, terms: termsSnapshot },
-    { allowDevelopmentTerms });
-  const pdfInput = {
-    templateA: usesEstimateTemplateA(access.version.quote_tenant),
-    ...presentation,
-    allowDevelopmentTerms,
-  };
-
-  let pdfBuffer: Buffer;
-  try {
-    pdfBuffer = await renderCommercialEstimatePdf(pdfInput);
-  } catch (error) {
-    if (error instanceof EstimateSheetOverflow) {
-      throw unprocessableEntity(error.message, undefined, "ESTIMATE_PDF_PAGE_OVERFLOW");
-    }
-    throw internalError("Impossible de générer le binaire PDF.", error);
-  }
-
+  const pdfBuffer = await renderOfferPdf(input);
   const sha256Hash = createHash("sha256")
     .update(pdfBuffer)
     .digest("hex")
@@ -1197,7 +1266,7 @@ export async function getEstimatePdfLayoutConfiguration(
 
 export async function resolveEstimatePdfPreviewLayout(
   versionId: string,
-  requestedLayout: EstimatePdfLayoutOptions,
+  requestedLayout?: EstimatePdfLayoutOptions,
 ) {
   const context = await getAuthenticatedContext();
   const access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
@@ -1221,7 +1290,8 @@ export async function resolveEstimatePdfPreviewLayout(
     }
     return { layout, terms: layout.includeTerms ? stored : null, templateA };
   }
-  const layout = applyEstimateTermsPolicy(requestedLayout, toEstimatePdfTermsConfiguration(termsTemplate));
+  const configuration = toEstimatePdfTermsConfiguration(termsTemplate);
+  const layout = applyEstimateTermsPolicy(requestedLayout ?? defaultPreviewLayout(existing, configuration), configuration);
   const terms = layout.includeTerms ? termsForNewPdf(stored, termsTemplate) : null;
   return { layout, terms, templateA };
 }
