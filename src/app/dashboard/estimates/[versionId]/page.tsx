@@ -6,7 +6,7 @@ import { getEstimateSendBlockers } from "@/lib/estimates/version-lifecycle-serve
 import Link from "next/link";
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { notFound } from "next/navigation";
-import { GitCompareArrowsIcon, PencilIcon, PrinterIcon } from "lucide-react";
+import { GitCompareArrowsIcon, PencilIcon } from "lucide-react";
 
 import { renderInitialEstimate } from "./initial-estimate";
 import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { NativePdfActions } from "./print/NativePdfActions";
 import { EstimateDetailActionsMenu } from "@/components/estimates/EstimateDetailActionsMenu";
 import { EstimateApprovalActions } from "@/components/estimates/EstimateApprovalActions";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
@@ -320,10 +321,7 @@ async function renderEstimateV3Detail(input: {
                 Comparer
               </Link>
             ) : null}
-            <Link className={buttonVariants({ variant: "outline", size: "md" })} href={`/dashboard/estimates/${versionId}/print`}>
-              <PrinterIcon aria-hidden="true" />
-              Imprimer
-            </Link>
+            <NativePdfActions versionId={versionId} revision={version.content_revision} />
             <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={input.canEditVersion} />
             {input.canEditVersion ? (
               <NavigationLink className={buttonVariants({ variant: "primary", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
@@ -670,13 +668,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
                 Comparer
               </Link>
             ) : null}
-            <Link
-              className={buttonVariants({ variant: "outline", size: "md" })}
-              href={`/dashboard/estimates/${versionId}/print`}
-            >
-              <PrinterIcon aria-hidden="true" />
-              Imprimer
-            </Link>
+            <NativePdfActions versionId={versionId} revision={version.content_revision} />
             <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion} />
             {canEditVersion ? (
               <NavigationLink

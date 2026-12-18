@@ -26,6 +26,7 @@ export function EstimateDetailActionsMenu({
   canEditVersion,
 }: Readonly<EstimateDetailActionsMenuProps>) {
   const router = useRouter();
+  if (!canEditVersion && versionStatus !== "draft") return null;
   return (
     <Popover>
       <PopoverTrigger
@@ -46,7 +47,8 @@ export function EstimateDetailActionsMenu({
         aria-label="Autres actions sur la version"
       >
         {/* A PDF prepared here lifts « PDF absent »: the page is read again, its send blockers with it (TI-691). */}
-        <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus} onSuccess={() => router.refresh()} />
+        {versionStatus === "draft" && <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus}
+          label="Préparer le PDF pour l'envoi" onSuccess={() => router.refresh()} />}
         {canEditVersion ? <SaveAsTemplateButton versionId={versionId} /> : null}
         {canEditVersion ? <DuplicateEstimateButton versionId={versionId} /> : null}
       </PopoverContent>

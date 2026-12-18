@@ -181,6 +181,12 @@ export function applyEstimateTermsPolicy(
 
 type SearchParamValue = string | string[] | undefined;
 
+/** No options means "reuse the prepared layout", distinct from a deliberate detailed preset. */
+export function requestedEstimatePdfLayout(params: Record<string, SearchParamValue>) {
+  return ["preset", "detail_level", "max_level", "price_mode", "density", "numbering", "subtotals", "conditions", "terms"]
+    .some(key => params[key] !== undefined) ? parseEstimatePdfLayoutSearchParams(params) : undefined;
+}
+
 export function parseEstimatePdfLayoutSearchParams(
   searchParams: Record<string, SearchParamValue>
 ): EstimatePdfLayoutOptions {
