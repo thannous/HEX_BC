@@ -223,7 +223,11 @@ describe("captured commercial company — real HTML/PDF integration before rende
     for (const text of [html, ...pages]) {
       expect(text).toContain("Préchiffrage");
       expect(text).toContain("Document non contractuel");
-      expect(text).not.toMatch(/signature|validité|valable jusqu'au|émission|13\/10\/2026|27\/11\/2026|annexe|CGV|CAPTURED CLAUSE A|CAPTURED SYNTHETIC TERMS/iu);
+      expect(text).not.toMatch(/signature|validité|valable jusqu'au|émission|27\/11\/2026|annexe|CGV|CAPTURED CLAUSE A|CAPTURED SYNTHETIC TERMS/iu);
+    }
+    for (const cover of [htmlText(html), pages[0]]) {
+      expect(cover).toContain("Date d'établissement 13/10/2026");
+      expect(cover.match(/13\/10\/2026/g)).toHaveLength(1);
     }
     for (const text of [html, pages.join(" ")]) {
       expect(text).not.toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
@@ -240,6 +244,8 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const other = { ...input, templateA: false };
     const standardPages = await pdfText(await renderer.renderCommercialEstimatePdf(other));
     expect(standardPages[0]).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    expect(standardPages[0]).toContain("Date d’émission 13/10/2026");
+    expect(standardPages[0]).not.toContain("Date d'établissement");
     expect(standardPages[0]).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
     expect(standardPages.at(-1)).toContain("CAPTURED CLAUSE A");
     expect(standardPages.join(" ")).not.toContain("Bon pour accord");
@@ -307,6 +313,9 @@ describe("captured commercial company — real HTML/PDF integration before rende
       const [cover, table, conditions, cgv] = pages as [string, string, string, string];
       expect(cover).toContain("PROPOSITION COMMERCIALE CAPTURED PROJECT A");
       expect(cover).toContain("Référence devis CAPTURED_OFFER_A_V2");
+      expect(cover).toContain("Version 2 Date d'établissement 13/10/2026");
+      expect(cover.match(/13\/10\/2026/g)).toHaveLength(1);
+      expect(cover).not.toMatch(/date d.émission/i);
       // 2026-10-13 + 45 days, in UTC; the version's VAT rate right below (review of 2283fff9f).
       expect(cover).toContain("Valable jusqu'au 27/11/2026 TVA 20 %");
       // Section titles, never page positions (review of 2283fff9f).
@@ -718,12 +727,16 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(new Set(pages.slice(1).join(" ").split(" "))).toContain("ADR-58");
   }, 20_000);
 
-  // Review of 366bef7e0: the portal and print HTML keep their historical date formatter (byte-identical to main).
-  it("keeps the HTML document date of the historical formatter", () => {
+  it("uses the captured date once on template A and preserves the historical HTML date elsewhere", () => {
     const contract = captured();
     contract.version.dateDevis = "0099-01-20";
-    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
-      { contract, layout: layout(), terms: terms() })));
+    const render = (templateA: boolean) => htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
+      { templateA, issuedCopy: true, contract, layout: layout(), terms: terms() })));
+    const capturedHtml = render(true);
+    expect(capturedHtml).toContain("Informations de l'offre Date d'établissement 20/01/0099");
+    expect(capturedHtml.match(/20\/01\/0099/g)).toHaveLength(1);
+    expect(capturedHtml).not.toContain("Le 20/01/");
+    const html = render(false);
     const historical = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
     expect(html).toContain(`Le ${historical.format(new Date("0099-01-20"))}`);
     expect(html).not.toContain("20/01/0099");

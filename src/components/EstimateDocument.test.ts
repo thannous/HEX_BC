@@ -206,11 +206,23 @@ it("keeps the commercial title and only requests a signature on a firm quote", (
   expect(preliminary).toContain("Proposition commerciale");
   expect(preliminary).toContain("Préchiffrage");
   expect(preliminary).toContain("Document non contractuel");
-  expect(preliminary).not.toMatch(/annexe|CGV|Clause témoin|Validité|01\/01\/2026|PRÉCHIFFRAGE SANS VALEUR/u);
+  expect(preliminary).not.toMatch(/annexe|CGV|Clause témoin|Validité|PRÉCHIFFRAGE SANS VALEUR/u);
   expect(renderEstimateDocument([], { ...options, issuedEstimateReference: null })).not.toContain("Clause témoin");
   expect(preliminary).toContain("Cette estimation ne nous engage pas");
   expect(preliminary).toContain("une étude plus complète");
   expect(preliminary).not.toMatch(/Bon pour accord|Cachet et signature/iu);
+});
+
+it.each([false, true])("prints the version date only in the offer information on template A (preliminary %s)", preliminary => {
+  const exclusions = preliminary ? togglePreliminary("") : "";
+  const print = (templateA: boolean) => renderEstimateDocument([], { templateA, exclusions, dateDevis: "2024-02-29" })
+    .replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+  const text = print(true);
+  expect(text).toContain("Informations de l'offre Date d'établissement 29/02/2024");
+  expect(text.match(/29\/02\/2024/g)).toHaveLength(1);
+  expect(text).not.toMatch(/date d.émission/i);
+  expect(text.includes("Validité")).toBe(!preliminary);
+  expect(print(false)).not.toContain("Date d'établissement");
 });
 
 describe("EstimateDocument - EST-121", () => {

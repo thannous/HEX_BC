@@ -1,4 +1,4 @@
-import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
+import { ESTABLISHMENT_DATE_LABEL, OfferAgreement, OfferConditions, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./PreliminaryNotice";
 import { COMMERCIAL_TITLE, estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_LABEL, PRELIMINARY_STATUS, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
@@ -197,7 +197,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         </div>
         <div className="text-center"><h1 className="text-xl uppercase font-bold text-brand-blue">{templateA ? COMMERCIAL_TITLE : estimateDocumentTitle(preliminary)}</h1>
           {c.project.estimateReference ? <p className="font-semibold">{offerText(c.project.estimateReference)}</p> : null}
-          {!compactPreliminary && <p>Le {formatDate(c.version.dateDevis)}</p>}<p>Version : V{c.version.number}</p>
+          {!templateA && <p>Le {formatDate(c.version.dateDevis)}</p>}<p>Version : V{c.version.number}</p>
         </div>
       </div>
       {preliminary && <PreliminaryNotice templateA={templateA} />}
@@ -211,11 +211,12 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           {c.project.reference ? <p>Référence projet : {offerText(c.project.reference)}</p> : null}
         </section>
         <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">{offerText("Informations de l’offre")}</h2>
+          {templateA && <OfferEstablishmentDate dateDevis={c.version.dateDevis} />}
           <p>Montant et conditions en fin de chiffrage.</p>
           {showTerms && terms && <p>Conditions générales de vente en annexe.</p>}<p>{offerText(c.project.siteAddress ?? "Adresse du chantier non renseignée")}</p>
         </section>
       </div>
-      <OfferSummary templateA={templateA} limits={limits} references={references} version={c.version.number} date={compactPreliminary ? null : formatDate(c.version.dateDevis)}
+      <OfferSummary templateA={templateA} limits={limits} references={references} version={c.version.number} date={templateA ? null : formatDate(c.version.dateDevis)}
         lots={visibleRows(model).filter(row => row.kind === "section" && row.depth === 0).map(row => row.title)} />
       {!preliminary && <h2 className="mb-2 text-lg font-bold text-brand-blue">Devis</h2>}
       <div className="overflow-x-auto"><table className="mb-5 w-full text-sm">
@@ -688,13 +689,14 @@ function createPdfTemplate(templateA: boolean) {
           <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>{offerText("Informations de l’offre")}</Text>
           {c.project.estimateReference ? <PdfInfoRow label={compactPreliminary ? "Référence" : "Référence devis"}><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.estimateReference)}</Text></PdfInfoRow> : null}
           <PdfInfoRow label="Version"><Text>{c.version.number}</Text></PdfInfoRow>
-          {compactPreliminary ? <PdfInfoRow label="Statut">
+          <PdfInfoRow label={templateA ? ESTABLISHMENT_DATE_LABEL : offerText("Date d’émission")}>
+            <Text>{formatOfferDate(c.version.dateDevis)}</Text>
+          </PdfInfoRow>
+          {compactPreliminary && <PdfInfoRow label="Statut">
             <Text style={{ color: "#a0202c" }}>{PRELIMINARY_STATUS}</Text>
-          </PdfInfoRow> : <>
-            <PdfInfoRow label={offerText("Date d’émission")}><Text>{formatOfferDate(c.version.dateDevis)}</Text></PdfInfoRow>
-            {!preliminary && (validUntil ? <PdfInfoRow label={offerText("Valable jusqu’au")}><Text style={{ color: templateA ? "#a34308" : "#bd510c" }}>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
-              : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>)}
-          </>}
+          </PdfInfoRow>}
+          {!preliminary && (validUntil ? <PdfInfoRow label={offerText("Valable jusqu’au")}><Text style={{ color: templateA ? "#a34308" : "#bd510c" }}>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
+            : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>)}
           <PdfInfoRow label="TVA"><Text>{separateRates ? "Voir le détail de la TVA par taux" : pdfText(pdfTaxRate(c))}</Text></PdfInfoRow>
           <PdfInfoRow label="Émetteur"><Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.issuer.displayName)}</Text>
             {issuerDetails.map((line, index) => <Text key={`${index}:${line}`} style={pdfStyles.infoDetail} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}</PdfInfoRow>
@@ -709,7 +711,7 @@ function createPdfTemplate(templateA: boolean) {
       <Text style={pdfStyles.strip} minPresenceAhead={1}>{offerText("Résumé de l’offre et historique des versions")}</Text>
       <View style={pdfStyles.summary}>
         {moveSummary ? <Text>{seeDetails}</Text> : summaryText}
-        <Text style={{ fontWeight: 700 }}>Version {c.version.number}{!compactPreliminary && ` du ${formatOfferDate(c.version.dateDevis)}`}</Text>
+        <Text style={{ fontWeight: 700 }}>Version {c.version.number}{!templateA && ` du ${formatOfferDate(c.version.dateDevis)}`}</Text>
       </View>
       {moveReferences ? <>
         <Text style={pdfStyles.strip}>{BASIS_TITLE}</Text>
