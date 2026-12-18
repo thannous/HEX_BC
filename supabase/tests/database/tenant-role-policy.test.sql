@@ -30,6 +30,15 @@ create function pg_temp.fixture() returns jsonb language sql immutable as $$
 $$;
 
 set local role authenticated;
+select set_config('request.jwt.claim.sub', pg_temp.rid(2)::text, true);
+select lives_ok($t$insert into public.affaire_notes (tenant_id, project_id, body)
+  values (pg_temp.rid(101),pg_temp.rid(201),'Rappel fictif')$t$, 'owner engineer writes project notes');
+select set_config('test.notes_revision', (select revision::text from public.affaire_notes where project_id = pg_temp.rid(201)), true);
+select set_config('request.jwt.claim.sub', pg_temp.rid(3)::text, true);
+select is((select body from public.affaire_notes where project_id = pg_temp.rid(201)), 'Rappel fictif', 'director can read');
+with changed as (update public.affaire_notes set body='Interdit' where project_id=pg_temp.rid(201) returning body)
+select is((select count(*) from changed), 0::bigint,
+  'director cannot write by default');
 select set_config('request.jwt.claim.sub', pg_temp.rid(1)::text, true);
 select is(public.read_role_policy(pg_temp.rid(101)), null::jsonb, 'no overrides initially');
 select throws_ok($t$select public.save_role_policy(pg_temp.rid(102),0,pg_temp.fixture())$t$,
@@ -49,6 +58,9 @@ select is((select public.affaire_role_policy(m) from public.tenant_memberships m
 select throws_ok($t$select public.read_role_history(pg_temp.rid(101))$t$, '42501', null, 'history is private');
 select throws_ok($t$select public.save_role_policy(pg_temp.rid(101),1,pg_temp.fixture())$t$, '42501', null, 'only admin writes');
 select is(public.read_affaire_assignment(pg_temp.rid(101),pg_temp.rid(201))->'candidates', '[]'::jsonb, 'no candidate list without assign');
+with changed as (update public.affaire_notes set body='Interdit' where project_id=pg_temp.rid(201) returning body)
+select is((select count(*) from changed), 0::bigint,
+  'owner without edit cannot update notes');
 select is(public.update_affaire_fiche(pg_temp.rid(101),pg_temp.rid(201),'{"name":"Refus"}'), false, 'owner has no edit right');
 select throws_ok($t$update public.estimate_projects set name = 'Refus' where id = pg_temp.rid(201)$t$,
   '42501', null, 'direct update cannot bypass edit scope');
@@ -66,6 +78,13 @@ select lives_ok($t$insert into public.estimate_projects(tenant_id,user_id,name)
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.rid(3)::text, true);
+with changed as (update public.affaire_notes set body='' where project_id=pg_temp.rid(201)
+  and revision=current_setting('test.notes_revision')::uuid returning body)
+select is((select body from changed), '', 'delegated editor can clear notes');
+with changed as (update public.affaire_notes set body='Ancienne saisie' where project_id=pg_temp.rid(201)
+  and revision=current_setting('test.notes_revision')::uuid returning body)
+select is((select count(*) from changed), 0::bigint, 'old revision cannot resurrect cleared notes');
+select throws_ok($t$update public.affaire_notes set project_id=pg_temp.rid(202)$t$, '42501', null, 'no moving notes');
 select is(public.update_affaire_fiche(pg_temp.rid(101),pg_temp.rid(201),'{"name":"Nouveau nom"}'), true, 'delegated fiche edit');
 select throws_ok($t$select public.update_affaire_fiche(pg_temp.rid(101),pg_temp.rid(201),'{"user_id":null}')$t$,
   '22023', null, 'editing is not a transfer');
@@ -74,10 +93,14 @@ select is(public.transfer_affaire(pg_temp.rid(101),pg_temp.rid(201),pg_temp.rid(
 select is(public.transfer_affaire(pg_temp.rid(101),pg_temp.rid(201),pg_temp.rid(1),pg_temp.rid(2)),
   null::jsonb, 'stale transfer has no effect');
 select set_config('request.jwt.claim.sub', pg_temp.rid(2)::text, true);
+select is_empty($t$select body from public.affaire_notes where project_id=pg_temp.rid(201)$t$, 'transfer removes access to notes');
 select is((select count(*) from public.estimate_projects where id = pg_temp.rid(201)), 0::bigint, 'previous owner no longer sees project');
 select set_config('request.jwt.claim.sub', pg_temp.rid(4)::text, true);
 select throws_ok($t$select public.read_affaire_assignment(pg_temp.rid(101),pg_temp.rid(201))$t$, '42501', null, 'blocked viewer sees no owner');
 select set_config('request.jwt.claim.sub', pg_temp.rid(5)::text, true);
+select is_empty($t$select body from public.affaire_notes where project_id=pg_temp.rid(201)$t$, 'other tenant cannot see notes');
+select throws_ok($t$insert into public.affaire_notes (tenant_id,project_id,body)
+  values (pg_temp.rid(101),pg_temp.rid(201),'Interdit')$t$, '42501', null, 'other tenant cannot write');
 select is(public.affaire_role_policy(jsonb_populate_record(null::public.tenant_memberships,
   jsonb_build_object('user_id',pg_temp.rid(5),'tenant_id',pg_temp.rid(101)))), null::jsonb,
   'a fabricated membership cannot disclose another organisation’s policy');
