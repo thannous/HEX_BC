@@ -416,8 +416,10 @@ describe("Paid takeoff request settings", () => {
       await resume.scrollIntoView();
       // With the zone on the page the gesture is the zone's alone: never offered twice.
       await expect(gestures).toHaveCount(1);
-      // Beside a gesture that names the key, the reason does not tell the member to resume with a plan.
-      await expect(zone.getByText("Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.", { exact: true })).toBeVisible();
+      // The current key is ready. The previous attempt’s disconnected plan no longer describes this gesture.
+      await expect(zone.getByText("Réglages IA disponibles. Reprenez le métré pour démarrer la lecture.", { exact: true })).toBeVisible();
+      await expect(zone.getByText(/Forfait ChatGPT non connecté/)).toHaveCount(0);
+      expect((await providerReads()).slice(before)).toEqual([]);
       // The button, its wrapper and the row of the zone's actions share one width, and the page does not scroll sideways.
       const widths = await ui.browser.evaluate(() => {
         const button = [...document.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === "Reprendre avec ma clé API");
