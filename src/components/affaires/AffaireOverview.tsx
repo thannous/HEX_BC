@@ -37,6 +37,7 @@ import {
 import {
   OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, registerSummaryListed, SectionLink,
 } from "./AffaireOverviewCards";
+import { AffaireNotesCard, type NotesExit } from "./AffaireNotesCard";
 import { AffaireOverviewAddPieces } from "./AffaireOverviewAddPieces";
 import { buildAffaireActivity, OverviewActivityPanel, OverviewVersionsPanel } from "./AffaireOverviewHistory";
 import { affaireManualEstimateHref } from "./useAffairePieceSources";
@@ -45,6 +46,7 @@ import { criticalCountLabel } from "./affaire-page-navigation";
 import "./AffaireOverview.css";
 
 export type AffaireOverviewProps = JourneyStageProps & {
+  notesViewer?: { id: string; canEdit: boolean; registerExit?: (exit: NotesExit | null) => void };
   submissionDeadlineAt?: string | null;
   onImportDpgfPiece?: (documentId: string) => void;
   registerSummary: AffaireRegisterSummary | null;
@@ -430,9 +432,15 @@ export function AffaireOverview(props: AffaireOverviewProps) {
             />
           </div>
           {/* A dossier read without any piece has no table: its « Pièces reçues » step says so and offers to add them. */}
-          {documents === null || keptDocuments(documents).length > 0 ? <div className="affaire-overview-pieces-slot">
-            <OverviewPiecesCard onImport={props.onImportDpgfPiece} projectId={projectId} documents={documents} onSelectSection={onSelectSection} />
-          </div> : null}
+          <div className="affaire-overview-pieces-slot">
+            {documents === null || keptDocuments(documents).length > 0 ? (
+              <OverviewPiecesCard onImport={props.onImportDpgfPiece} projectId={projectId} documents={documents} onSelectSection={onSelectSection} />
+            ) : null}
+            {props.notesViewer && (
+              <AffaireNotesCard key={projectId + ":" + props.notesViewer.id} projectId={projectId}
+                viewerId={props.notesViewer.id} canEdit={props.notesViewer.canEdit} registerExit={props.notesViewer.registerExit} />
+            )}
+          </div>
         </div>
       </TabsContent>
       <TabsContent value="activite">
