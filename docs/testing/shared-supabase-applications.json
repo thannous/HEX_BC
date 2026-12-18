@@ -2183,6 +2183,22 @@
         "Parmi ces trois rôles, seul service_role peut exécuter les deux fonctions. Le point d’entrée public est invoker, la fonction privée est definer et leurs chemins de recherche sont vides.",
         "La cible reste ACTIVE_HEALTHY. Les 164 avertissements de sécurité sont stables par catégorie. Les avis INFO passent de 57 à 58. Le nouvel avis rls_enabled_no_policy sur private.takeoff_plan_annotations correspond au refus intentionnel d’accès direct."
       ]
+    },
+    {
+      "date": "2026-12-18",
+      "title": "Devis · lecture des postes par blocs pour les gros devis",
+      "migrations": [
+        "20261214122724_pack_estimate_item_reads"
+      ],
+      "checks": [
+        "La PR #1468 a été revue et fusionnée dans main au commit e02e7d89f9671c62aca126d578c7f8c2228942d6 après réussite des contrôles obligatoires. Le propriétaire a donné son accord pour cette seule migration le 18 décembre. https://github.com/thannous/HEX_BC/pull/1468",
+        "La cible était ACTIVE_HEALTHY. Le registre comptait 572 entrées et s’arrêtait à la version distante 20261212193212. La fonction read_estimate_version_item_blocks était absente, read_estimate_version_items renvoyait des lignes estimate_items et cette table comptait les 58 colonnes lues par la migration.",
+        "Le connecteur apply_migration a appliqué le fichier seul sous son nom complet. Le registre est passé à 573 entrées. La version distante 20261218232629 contient un seul bloc SQL de 15 226 octets dont le SHA-256 834759248ef1e89f6c550c98bb0cad1b7a4906b06b103cac0b6bfbb1ce6ed1c2 correspond au fichier de main 66980369e et au manifeste. L’empreinte des 572 entrées précédentes est inchangée.",
+        "La fonction est en langage sql, stable et invoker, avec un chemin de recherche vide. Les ACL et has_function_privilege confirment qu’elle est exécutable par authenticated et service_role, et par aucun de PUBLIC et anon.",
+        "Une sonde anonyme de PostgREST sur la nouvelle fonction a renvoyé 401 avec SQLSTATE 42501, alors qu’un nom inexistant renvoie 404 PGRST202 : le cache de schéma connaît la fonction. Aucune lecture n’a été faite sous un compte connecté sur la cible. L’identité des postes lus par blocs et par pages a été prouvée en local sur un devis fictif de 2 031 postes pour la PR #1487. https://github.com/thannous/HEX_BC/pull/1487",
+        "La cible reste ACTIVE_HEALTHY. Les 222 avis de sécurité (58 INFO et 164 WARN) sont stables par catégorie et aucun ne cite la nouvelle fonction.",
+        "La migration a été appliquée avant vingt-quatre autres fichiers de main absents du registre, sans en dépendre : 20261210055241_custom_takeoff_plan_reading, 20261212023300_document_code_rules, 20261212042000_prefer_full_document_codes, les six fichiers de 20261212224001_affaire_preparation à 20261214110435_validate_intake_personal_batch_ceiling et les quinze fichiers de 20261214133103_finance_plans à 20261218121428_affaire_notes. Ils restent à appliquer sur accord, en plus de l’abandon consigné dans sharedMigrationDecisions."
+      ]
     }
   ]
 }
