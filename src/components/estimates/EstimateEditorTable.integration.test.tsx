@@ -18,6 +18,8 @@ import userEvent from "@testing-library/user-event";
 import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { EstimateV3GridProvider } from "./v3/V3LineCells";
+import { EstimateSettingsSummaryBar } from "./EstimateSettingsSummaryBar";
 import { UserProvider } from "@/lib/auth/user-context";
 import { EstimateEditorTable } from "@/components/estimates/EstimateEditorTable";
 import { useEstimateEditorRowActions } from "@/components/estimates/context/EstimateEditorRowActionsContext";
@@ -131,7 +133,7 @@ function createItem(partial: Partial<EditorEstimateItem>): EditorEstimateItem {
   } as EstimateItem;
 }
 
-function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems?: Promise<EstimateItem[]>; laborSplit?: boolean }) {
+function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems?: Promise<EstimateItem[]>; laborSplit?: boolean; reverseCharge?: boolean }) {
   const onPatchItem = vi.fn();
   const createNode = (nextItems: EstimateItem[]) => {
     const lineCount = nextItems.filter((item) => item.item_type === "line").length;
@@ -150,6 +152,9 @@ function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems
         tenant_role: "admin",
       }}
     >
+      <EstimateV3GridProvider value={options.reverseCharge === undefined ? null : {
+        reverseCharge: options.reverseCharge, allowedTaxRatesBp: [2000, 1000], lines: new Map(),
+      }}>
       <EstimateEditorTable
         versionId="version-1"
         currency="EUR"
@@ -226,6 +231,7 @@ function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems
         onReorder={vi.fn()}
         onMoveItem={vi.fn()}
       />
+      </EstimateV3GridProvider>
       </UserProvider>
     );
   };
@@ -255,6 +261,26 @@ describe("EstimateEditorTable integration", () => {
     vi.unstubAllGlobals();
   });
 
+  it("ignore une ancienne colonne de majoration personnalisée et signale uniquement les écarts", () => {
+    rowMode.real = true;
+    localStorage.setItem("est-col-vis:user-1", "custom");
+    localStorage.setItem("est-col-custom:user-1", JSON.stringify(["h_mo_majoration", "k_mo"]));
+    localStorage.setItem("est-col-order-v1:user-1", JSON.stringify(["h_mo_majoration", "k_mo"]));
+    const items = [undefined, 1, 0, 1.125].map((value, i) => createItem({
+      id: "pose-" + i, title: "Pose " + i, item_type: "line", h_mo_majoration: value,
+    }));
+    const { onPatchItem } = renderEstimateEditorTable({ items, laborSplit: false });
+    expect(screen.queryByTestId("estimate-column-resize-h_mo_majoration")).toBeNull();
+    expect(screen.queryByLabelText(/Majoration de main-d’œuvre/)).toBeNull();
+    const details = (i: number) => screen.getByRole("button", { name: "Details de la ligne Pose " + i });
+    expect(details(0)).not.toHaveTextContent("Maj. MO");
+    expect(details(1)).not.toHaveTextContent("Maj. MO");
+    expect(details(2)).toHaveTextContent("Maj. MO 0 %");
+    expect(details(3)).toHaveTextContent("Maj. MO 112,5 %");
+    expect(details(3)).toHaveAccessibleDescription(/Maj\. MO 112,5\s%/);
+    expect(onPatchItem).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])("change de vue sans recalculer les lignes et édite le bon coefficient (atelier %s)", async (laborSplit) => {
     rowMode.real = true;
     const user = userEvent.setup();
@@ -265,8 +291,15 @@ describe("EstimateEditorTable integration", () => {
     const head = screen.getByTestId("estimate-editor-table-head");
     const display = screen.getByTestId("estimate-editor-display-button");
     const col = (id: string) => head.querySelector('[data-testid="estimate-column-resize-' + id + '"]');
+    const checkColumns = () => {
+      expect(col("h_mo_majoration")).toBeNull();
+      expect(document.querySelector('[data-estimate-column="h_mo_majoration"]')).toBeNull();
+      expect(screen.getByRole("button", { name: "Details de la ligne Pose" })).toHaveTextContent("Maj. MO 110 %");
+    };
+    checkColumns();
     const choose = async (name: string) => {
       await user.click(screen.getByRole("button", { name }));
+      checkColumns();
       expect(document.querySelector(".estimate-row--section")!.children.length).toBe(head.children.length);
       expect(document.querySelector('[data-estimate-item-id="pose"]')!.children.length).toBe(head.children.length);
     };
@@ -277,10 +310,8 @@ describe("EstimateEditorTable integration", () => {
     await choose("Compacte");
     expect(col("k_fo")).toBeTruthy();
     expect(col(laborSplit ? "k_mo_site" : "k_mo")).toBeTruthy();
-    expect(col("h_mo_majoration")).toBeNull();
     expect(col("labor_hours_workshop")).toBeNull();
     await choose("Détaillée");
-    expect(col("h_mo_majoration")).toBeTruthy();
     expect(Boolean(col("labor_hours_workshop"))).toBe(laborSplit);
     await choose("Essentielle");
     expect(col("k_fo")).toBeNull();
@@ -291,7 +322,7 @@ describe("EstimateEditorTable integration", () => {
     await user.click(screen.getByRole("button", { name: "Details de la ligne Pose" }));
     const factor = await screen.findByLabelText("K MO de la ligne");
     expect(screen.getByLabelText("K FO de la ligne")).toBeVisible();
-    expect(screen.getByLabelText("Majoration MO de la ligne")).toBeVisible();
+    expect(screen.getByLabelText("Majoration MO de la ligne")).toHaveValue("110");
     expect(onPatchItem).not.toHaveBeenCalled();
     await user.clear(factor);
     await user.type(factor, "1,35");
@@ -321,6 +352,53 @@ describe("EstimateEditorTable integration", () => {
     await user.type(detail, "1,35");
     await user.click(document.body);
     expect(onPatchItem).toHaveBeenLastCalledWith("pose", { k_mo: 1.35 }, { persist: true });
+  });
+
+  it("regroupe la TVA en autoliquidation uniquement, y compris avec des taux historiques différents", () => {
+    const summary = {
+      totalHtCents: 20000, grossHtCents: 20000, totalTaxCents: 0, payableTtcCents: 20000,
+      discountAppliedCents: 0, commercialRoundingCents: 0, costSubtotalCents: null,
+      taxByRate: [0, 2000].map(rateBp => ({ rateBp, baseCents: 10000, taxCents: 0 })),
+    };
+    const bar = (reverseCharge: boolean) => (
+      <EstimateSettingsSummaryBar totals={null} currency="EUR" taxRateBp={0} isExpert
+        onOpenSettings={vi.fn()} v3Summary={{ ...summary, reverseCharge }} />
+    );
+    const { rerender } = render(bar(true));
+    expect(screen.getAllByRole("button", { name: /^TVA/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /TVA en autoliquidation.*0,00/ })).toBeInTheDocument();
+    rerender(bar(false));
+    expect(screen.getByText("TVA 20 %")).toBeInTheDocument();
+    expect(screen.getByText("TVA 0 %")).toBeInTheDocument();
+    expect(screen.queryByText("TVA en autoliquidation")).toBeNull();
+  });
+
+  it.each([false, true])("affiche la TVA effective et mémorise la visibilité sans modifier les taux (autoliquidation %s)", async (reverseCharge) => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const lot = createItem({ id: "lot", title: "Lot", item_type: "section" });
+    const line = createItem({ id: "pose", parent_id: lot.id, title: "Pose", item_type: "line", tax_rate_bp: 2000 });
+    const { onPatchItem } = renderEstimateEditorTable({ items: [lot, line], reverseCharge });
+    const tax = () => screen.queryByLabelText("Taux de TVA pour Pose");
+    const toggle = () => screen.getByRole("checkbox", { name: "Afficher la TVA par ligne" });
+    expect(Boolean(tax())).toBe(!reverseCharge);
+    expect(screen.queryByText("TVA 0 %")).toBeNull();
+    await user.click(screen.getByTestId("estimate-editor-display-button"));
+    expect(toggle()).toHaveProperty("checked", !reverseCharge);
+    await user.click(toggle());
+    expect(localStorage.getItem("est-show-tax:version-1:user-1")).toBe(String(reverseCharge));
+    expect(tax()).toBeNull();
+    expect(Boolean(screen.queryByText("TVA 0 %"))).toBe(reverseCharge);
+    expect(screen.getByLabelText("Statut de chiffrage pour Pose")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les colonnes et leurs largeurs" }));
+    expect(localStorage.getItem("est-show-tax:version-1:user-1")).toBeNull();
+    expect(Boolean(tax())).toBe(!reverseCharge);
+    expect(screen.queryByText("TVA 0 %")).toBeNull();
+    expect(onPatchItem).not.toHaveBeenCalled();
+    if (!reverseCharge) {
+      await user.selectOptions(tax()!, "1000");
+      expect(onPatchItem).toHaveBeenCalledWith("pose", { tax_rate_bp: 1000 }, { persist: true });
+    }
   });
 
   it("masque les trois colonnes atelier par version sans modifier les lignes", async () => {
@@ -380,6 +458,164 @@ describe("EstimateEditorTable integration", () => {
     // Same cost, but typed by hand: no offer is retained, so the applicable one is signalled.
     rerenderItems([{ ...line, quantity: 150, unit_price_ht_cents: 200, selected_supplier_price_id: null }]);
     expect(await screen.findByText(hint)).toBeVisible();
+  });
+
+  it.each([
+    ["Quantité", "quantity", "=10/3", 3.333, false, false],
+    ["Prix d’achat unitaire HT", "unit_price_ht_cents", "=24*3+1", 7300, false, true],
+    ["Heures de main-d’œuvre", "h_mo", "=2/3", 0.667, false, false],
+    ["Heures de main-d’œuvre par unité", "h_mo_per_unit", "=1/3", 0.3333, false, true],
+    ["Heures de main-d’œuvre sur chantier par unité", "h_mo_chantier_per_unit", "=0,27+0,2", 0.47, true, true],
+    ["Heures de main-d’œuvre en atelier par unité", "h_mo_atelier_per_unit", "=3/4", 0.75, true, true],
+  ] as const)("reprend %s au double-clic après réouverture, annule et remplace la formule", async (label, field, raw, result, split, v3) => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    localStorage.setItem("est-grid-view:version-1:user-1", "detailed");
+    const line = createItem({ id: "ligne", title: "Exemple" });
+    const options = { laborSplit: split, reverseCharge: v3 ? false : undefined };
+    const cell = () => screen.getByLabelText(label + " pour Exemple").closest<HTMLElement>("[data-cell-id]")!;
+    const input = () => screen.getByLabelText(label + " pour Exemple");
+    const { onPatchItem } = renderEstimateEditorTable({ items: [line], ...options });
+    await user.dblClick(cell());
+    await user.clear(input());
+    await user.paste(raw);
+    expect(onPatchItem).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(onPatchItem).toHaveBeenCalledWith(line.id, { [field]: result }, { persist: true });
+    cleanup();
+    const saved = { ...line, [field]: result };
+    const reopened = renderEstimateEditorTable({ items: [saved], ...options });
+    expect(input().closest("[data-estimate-formula]")).toHaveAttribute("title", raw);
+    await user.dblClick(cell());
+    expect(input()).toHaveValue(raw);
+    await user.clear(input());
+    await user.paste("=10/0");
+    await user.keyboard("{Escape}");
+    expect(reopened.onPatchItem).not.toHaveBeenCalled();
+    await user.dblClick(cell());
+    expect(input()).toHaveValue(raw);
+    await user.clear(input());
+    await user.paste("=4+1");
+    await user.keyboard("{Tab}");
+    expect(reopened.onPatchItem).toHaveBeenCalledWith(line.id,
+      { [field]: field === "unit_price_ht_cents" ? 500 : 5 }, { persist: true });
+    reopened.rerenderItems([{ ...line, [field]: field === "unit_price_ht_cents" ? 500 : 5 }]);
+    expect(input().closest("[data-estimate-formula]")).toHaveAttribute("title", "=4+1");
+    await user.dblClick(cell());
+    await user.clear(input());
+    await user.paste("5");
+    await user.keyboard("{Enter}");
+    expect(input().closest("[data-estimate-formula]")).toBeNull();
+  });
+
+  it("réouvre une formule de PU au double-clic, la modifie et rétablit le calcul par Suppr", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const line = createItem({ id: "pose", title: "Pose", pricing_status: "priced", pu_ht_cents: 1400 });
+    const options = { laborSplit: true, reverseCharge: false };
+    const input = () => screen.getByLabelText("Prix de vente unitaire HT pour Pose");
+    const cell = () => input().closest<HTMLElement>("[data-cell-id]")!;
+    const first = renderEstimateEditorTable({ items: [line], ...options });
+    await user.dblClick(cell());
+    await user.clear(input());
+    await user.paste("=3*5");
+    await user.keyboard("{Enter}");
+    expect(first.onPatchItem).toHaveBeenCalledExactlyOnceWith("pose", { imposed_pu_ht_cents: 1500 }, { persist: true });
+    cleanup();
+    const saved = { ...line, imposed_pu_ht_cents: 1500, pu_ht_cents: 1500 };
+    const reopened = renderEstimateEditorTable({ items: [saved], ...options });
+    expect(input()).toHaveAttribute("data-estimate-formula");
+    expect(input().getAttribute("title")).toContain("=3*5");
+    expect(input()).toHaveValue("15,00");
+    await user.dblClick(cell());
+    expect(input()).toHaveValue("=3*5");
+    await user.clear(input());
+    await user.paste("=1/0");
+    await user.keyboard("{Escape}");
+    expect(reopened.onPatchItem).not.toHaveBeenCalled();
+    await user.dblClick(cell());
+    expect(input()).toHaveValue("=3*5");
+    await user.clear(input());
+    await user.paste("=4*4");
+    await user.keyboard("{Tab}");
+    expect(reopened.onPatchItem).toHaveBeenCalledWith("pose", { imposed_pu_ht_cents: 1600 }, { persist: true });
+    reopened.rerenderItems([{ ...saved, imposed_pu_ht_cents: 1600, pu_ht_cents: 1600 }]);
+    expect(input().getAttribute("title")).toContain("=4*4");
+    await user.click(cell());
+    await user.keyboard("{Delete}");
+    expect(reopened.onPatchItem).toHaveBeenLastCalledWith("pose", { imposed_pu_ht_cents: null }, { persist: true });
+    expect(input()).not.toHaveAttribute("data-estimate-formula");
+  });
+
+  it("ne réécrit pas un ancien calcul consulté si la valeur change en cours de lecture", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const line = createItem({ id: "ligne", title: "Exemple", quantity: 6 });
+    localStorage.setItem("est-formulas:v1:tenant-1:user-1:version-1", JSON.stringify({ "ligne:quantity": "=3*2" }));
+    const { onPatchItem, rerenderItems } = renderEstimateEditorTable({ items: [line] });
+    const input = screen.getByLabelText("Quantité pour Exemple");
+    await user.dblClick(input.closest<HTMLElement>("[data-cell-id]")!);
+    expect(input).toHaveValue("=3*2");
+    rerenderItems([{ ...line, quantity: 8 }]);
+    await user.click(document.body);
+    expect(input).toHaveValue("8");
+    expect(input.closest("[data-estimate-formula]")).toBeNull();
+    expect(onPatchItem).not.toHaveBeenCalled();
+  });
+
+  it("calcule le PR FO à la validation, avant la quantité, sans enregistrer les étapes du calcul", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const line = createItem({ id: "loc", title: "Location", quantity: 2, unit_price_ht_cents: 4700 });
+    const { onPatchItem, rerenderItems } = renderEstimateEditorTable({ items: [line], laborSplit: true });
+    const price = screen.getByLabelText("Prix d’achat unitaire HT pour Location");
+    await user.click(price.closest<HTMLElement>("[data-cell-id]")!);
+    await user.keyboard("=48*20*3+165");
+    expect(price).toHaveValue("=48*20*3+165");
+    expect(onPatchItem).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(onPatchItem).toHaveBeenCalledTimes(1);
+    expect(onPatchItem).toHaveBeenCalledWith("loc", { unit_price_ht_cents: 304500 }, { persist: true });
+    rerenderItems([{ ...line, unit_price_ht_cents: 304500 }]);
+    expect(price).toHaveValue("3045");
+  });
+
+  it("garde le prix précédent si la formule échoue, puis accepte une correction avec Tab", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const line = createItem({ id: "tube", title: "Tube", unit_price_ht_cents: 1250 });
+    const { onPatchItem } = renderEstimateEditorTable({ items: [line] });
+    const price = screen.getByLabelText("Prix d’achat unitaire HT pour Tube");
+    const cell = price.closest<HTMLElement>("[data-cell-id]")!;
+    await user.dblClick(cell);
+    await user.clear(price);
+    await user.paste("=10/0");
+    await user.click(document.body);
+    expect(price).toHaveValue("=10/0");
+    expect(price).toHaveAccessibleDescription(/Prix invalide/);
+    expect(onPatchItem).not.toHaveBeenCalled();
+    await user.dblClick(cell);
+    await user.clear(price);
+    await user.keyboard("=(10+0,50)/2{Tab}");
+    expect(onPatchItem).toHaveBeenCalledTimes(1);
+    expect(onPatchItem).toHaveBeenCalledWith("tube", { unit_price_ht_cents: 525 }, { persist: true });
+  });
+
+  it("annule avec Échap même après avoir rouvert une formule refusée", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const line = createItem({ id: "loc", title: "Location", unit_price_ht_cents: 4700 });
+    const { onPatchItem } = renderEstimateEditorTable({ items: [line] });
+    const price = screen.getByLabelText("Prix d’achat unitaire HT pour Location");
+    const cell = price.closest<HTMLElement>("[data-cell-id]")!;
+    await user.click(cell);
+    await user.keyboard("=48*{Tab}");
+    expect(price).toBeInvalid();
+    await user.dblClick(cell);
+    await user.keyboard("{Escape}");
+    expect(price).toBeValid();
+    expect(price).toHaveValue("47");
+    expect(onPatchItem).not.toHaveBeenCalled();
   });
 
   // A double-click edits the price where it stands, like a spreadsheet: the editor holds the stored amount as typed

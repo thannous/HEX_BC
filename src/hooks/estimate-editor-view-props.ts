@@ -139,6 +139,8 @@ export type EstimateEditorAlertsProps = {
   isAdmin: boolean;
   isForcingDraftUnlock: boolean;
   onForceUnlockDraftLock: () => void;
+  onRecoverDraftLock?: () => void;
+  isRecoveringDraftLock?: boolean;
   draftLockError: string | null;
   conflictMessage: string | null;
   isReloadingVersion: boolean;

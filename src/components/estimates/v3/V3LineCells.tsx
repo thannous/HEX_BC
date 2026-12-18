@@ -311,6 +311,7 @@ function useEstimateV3StoreSelector<T>(
 
 const selectV3Snapshot = (store: EstimateV3GridStore) => store.getSnapshot();
 const selectV3IsActive = (store: EstimateV3GridStore) => store.getIsActive();
+const selectReverseCharge = (store: EstimateV3GridStore) => store.getSnapshot()?.reverseCharge === true;
 const selectV3SaleCoefficientFo = (store: EstimateV3GridStore) => store.getSaleCoefficientFo();
 const selectV3LineStateConfig = (store: EstimateV3GridStore) => store.getLineStateConfig();
 
@@ -322,6 +323,10 @@ export function useEstimateV3Grid(): EstimateV3GridModel | null {
 /** Vrai quand la grille est sur une version moteur 3, sans souscrire aux recalculs de lignes. */
 export function useEstimateV3IsActive(): boolean {
   return useEstimateV3StoreSelector(selectV3IsActive, false);
+}
+
+export function useEstimateV3ReverseCharge(): boolean {
+  return useEstimateV3StoreSelector(selectReverseCharge, false);
 }
 
 /** Coefficient de vente FO de l'aperçu v3 courant, sans souscrire aux autres lignes. */
@@ -543,6 +548,7 @@ export function V3LaborHoursCellContent({
         className="estimate-input estimate-input--compact-number"
         ref={editorProps.ref}
         tabIndex={editorProps.tabIndex}
+        formulaCell={{ item, field: "h_mo_per_unit" }}
         value={item.h_mo_per_unit ?? null}
         emptyValue={0}
         parseValue={parseHoursPerUnit}
@@ -572,6 +578,7 @@ export function V3LaborHoursCellContent({
  * son motif interne. Le statut s'enregistre de toute façon ; seul l'envoi attend le motif.
  */
 export function V3LineStateControls({
+  hideTax = false,
   item,
   isReadOnly,
   onPatchItem,
@@ -579,7 +586,9 @@ export function V3LineStateControls({
   item: EstimateItem;
   isReadOnly: boolean;
   onPatchItem: PatchItem;
+  hideTax?: boolean;
 }) {
+  const reverseCharge = useEstimateV3ReverseCharge();
   const status = isEstimateV3PricingStatus(item.pricing_status) ? item.pricing_status : "priced";
   const { allowedTaxRatesBp: allowedRates, canDeclareOfferReserve } = useEstimateV3LineStateConfig();
   const taxRates = resolveEstimateV3TaxRateOptions(allowedRates, item.tax_rate_bp);
@@ -681,27 +690,34 @@ export function V3LineStateControls({
           {provisional ? "Q. prov." : "Hypothèse"}
         </button>
       ) : null}
-      <select
-        className="estimate-input h-6 w-auto py-0 text-xs"
-        aria-label={`Taux de TVA pour ${lineLabel(item)}`}
-        value={item.tax_rate_bp === null ? "" : String(item.tax_rate_bp)}
-        disabled={isReadOnly}
-        onChange={(event) => {
-          const rateBp = Number(event.target.value);
-          if (!Number.isInteger(rateBp)) return;
-          onPatchItem(item.id, { tax_rate_bp: rateBp }, { persist: true });
-        }}
-      >
-        {item.tax_rate_bp === null ? <option value="">TVA</option> : null}
-        {taxRates.map((rateBp) => {
-          const retired = !allowedRates.includes(rateBp);
-          return (
-            <option key={rateBp} value={String(rateBp)} disabled={retired}>
-              {`TVA ${formatEstimateV3TaxRate(rateBp)} %${retired && !isReadOnly ? " (retiré)" : ""}`}
-            </option>
-          );
-        })}
-      </select>
+      {!hideTax && (reverseCharge ? (
+        <span className="whitespace-nowrap px-1 text-xs text-muted-foreground"
+          title="Autoliquidation active sur le devis. Le taux initial de la ligne est conservé.">
+          TVA 0 %
+        </span>
+      ) : (
+        <select
+          className="estimate-input h-6 w-auto py-0 text-xs"
+          aria-label={`Taux de TVA pour ${lineLabel(item)}`}
+          value={item.tax_rate_bp === null ? "" : String(item.tax_rate_bp)}
+          disabled={isReadOnly}
+          onChange={(event) => {
+            const rateBp = Number(event.target.value);
+            if (!Number.isInteger(rateBp)) return;
+            onPatchItem(item.id, { tax_rate_bp: rateBp }, { persist: true });
+          }}
+        >
+          {item.tax_rate_bp === null ? <option value="">TVA</option> : null}
+          {taxRates.map((rateBp) => {
+            const retired = !allowedRates.includes(rateBp);
+            return (
+              <option key={rateBp} value={String(rateBp)} disabled={retired}>
+                {`TVA ${formatEstimateV3TaxRate(rateBp)} %${retired && !isReadOnly ? " (retiré)" : ""}`}
+              </option>
+            );
+          })}
+        </select>
+      ))}
     </span>
   );
 }

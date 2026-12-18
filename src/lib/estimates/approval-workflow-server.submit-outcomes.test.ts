@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth/role-policy-server", () => import("@/test/default-role-policy"));
+vi.mock("@/lib/auth/role-policy-server", async () => {
+  const policy = await import("@/test/default-role-policy");
+  return { ...policy, roleAllows: vi.fn(policy.roleAllows) };
+});
 
 import { createInMemoryRestApi, type InMemoryRestRequest } from "@/test/in-memory-rest-api";
 
@@ -30,12 +33,14 @@ vi.mock("@/lib/estimates/review-cycle-submission", () => ({
   openEstimateReviewCycle: vi.fn(),
 }));
 
-import { submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
+import { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-server";
+import { roleAllows } from "@/lib/auth/role-policy-server";
+import { approveEstimateDirectly, submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import { sendApprovalReviewRequestNotification } from "@/lib/email/send-approval-review-request";
 import { freezeApprovalDraftIfRequired } from "@/lib/estimates/approval-snapshot";
 import { openEstimateReviewCycle } from "@/lib/estimates/review-cycle-submission";
-import { createOptionalServiceRoleClient } from "@/lib/supabase/service-role";
+import { createOptionalServiceRoleClient, createServiceRoleClient } from "@/lib/supabase/service-role";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 // Characterises every outcome of submitEstimateApproval through its public entry point, over
@@ -784,6 +789,129 @@ describe("submitEstimateApproval submit_for_review", () => {
       notificationChannels: { inApp: true, email: false },
     });
     expect(harness.writes()).toEqual(["CALL openEstimateReviewCycle", ...SUMMARY_PROJECTION]);
+  });
+});
+
+describe("Validation directe", () => {
+  function tables() {
+    return {
+      estimate_rules: [ruleRow()],
+      estimate_items: [{ id: ITEM_ID, item_type: "line", title: "Tube", position: 1, category_id: null }],
+      "rpc/decide_estimate_review_cycle": [
+        { cycle_id: CYCLE_ID, cycle_number: 1, approval_ids: [APPROVAL_ID], rule_ids: [RULE_ID], comment_count: 1 },
+      ],
+    };
+  }
+
+  async function loadRequest() {
+    const { permissions } = await getEstimateApprovalSummary(VERSION_ID);
+    expect(permissions.directApprovalKey).toMatch(/^[a-f0-9]{64}$/);
+    return { versionId: VERSION_ID, expectedKey: permissions.directApprovalKey! };
+  }
+
+  afterEach(() => {
+    expect(sendApprovalReviewRequestNotification).not.toHaveBeenCalled();
+  });
+
+  it("affecte la revue à l’administrateur et journalise uniquement la décision sur le cycle créé", async () => {
+    const harness = setup({ role: "admin", tables: tables() });
+    const request = await loadRequest();
+    vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValueOnce(true);
+    await expect(approveEstimateDirectly(request)).resolves.toEqual({ projectId: PROJECT_ID });
+    expect(openEstimateReviewCycle).toHaveBeenCalledExactlyOnceWith({
+      versionId: VERSION_ID, tenantId: TENANT_ID, actorUserId: USER_ID, assignedReviewerId: USER_ID,
+      ruleIds: [RULE_ID], directApproval: { expectedRevision: "1", previousCycleId: null },
+      eventMetadata: expect.objectContaining({ notificationChannels: { email: false, inApp: false } }),
+    });
+    expect(harness.rpcBodies("decide_estimate_review_cycle")).toEqual([{
+      p_cycle_id: CYCLE_ID, p_decision: "approved",
+      p_comments: [{ scope_type: "project", scope_id: null, scope_label: "Affaire test",
+        comment: "Validation directe par l’administrateur, sans envoi de mail." }],
+    }]);
+  });
+
+  it.each(["engineer", "director"] as const)("refuse un accès direct pour le rôle %s", async (role) => {
+    const harness = setup({ role, tables: tables() });
+    await expect(approveEstimateDirectly({ versionId: VERSION_ID, expectedKey: "a".repeat(64) }))
+      .rejects.toMatchObject({ status: 403 });
+    expect(harness.writes()).toEqual([]);
+    expect(freezeApprovalDraftIfRequired).not.toHaveBeenCalled();
+  });
+
+  it("revérifie le droit de statuer de l’administrateur", async () => {
+    setup({ role: "admin", tables: tables() });
+    const request = await loadRequest();
+    vi.mocked(roleAllows).mockResolvedValueOnce(false);
+    await expect(approveEstimateDirectly(request)).rejects.toMatchObject({ status: 403 });
+    expect(freezeApprovalDraftIfRequired).not.toHaveBeenCalled();
+  });
+
+  it.each(["revision", "seuil", "revue", "vide", "blocage", "clôture"])(
+    "ne lance aucune revue après un changement de type %s", async (change) => {
+      const { tables: db } = setup({ role: "admin", tables: tables() });
+      const request = await loadRequest();
+      if (change === "revision") db.estimate_versions[0].content_revision = 2;
+      if (change === "seuil") db.estimate_rules[0].threshold_value = 200000;
+      if (change === "revue") db.estimate_review_cycles = [cycleRow()];
+      if (change === "vide") db.estimate_items = [];
+      if (change === "blocage") db.estimate_rules.push(
+        ruleRow({ id: MARGIN_RULE_ID, ruleType: "critical_exceptions_max", threshold: 0, action: "block" })
+      );
+      if (change === "clôture") db.estimate_versions[0].status = "sent";
+      await expect(approveEstimateDirectly(request)).rejects.toMatchObject({ status: 409 });
+      expect(openEstimateReviewCycle).not.toHaveBeenCalled();
+    }
+  );
+
+  it("transmet les conditions de concurrence au serveur et refuse une revue concurrente", async () => {
+    const harness = setup({ role: "admin", tables: tables() });
+    const request = await loadRequest();
+    const rpc = vi.fn().mockResolvedValue({ error: { code: "40001", message: "ESTIMATE_DIRECT_REVIEW_CONFLICT" } });
+    vi.mocked(createServiceRoleClient).mockReturnValueOnce({ rpc } as never);
+    const real = await vi.importActual<typeof import("./review-cycle-submission")>("./review-cycle-submission");
+    vi.mocked(openEstimateReviewCycle).mockImplementationOnce(real.openEstimateReviewCycle);
+    await expect(approveEstimateDirectly(request)).rejects.toMatchObject({ status: 409 });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("open_estimate_review_cycle", {
+      p_version_id: VERSION_ID, p_tenant_id: TENANT_ID, p_actor_user_id: USER_ID,
+      p_assigned_reviewer_id: null, p_rule_ids: [RULE_ID], p_submission_message: null,
+      p_event_metadata: expect.objectContaining({
+        source: "admin_direct", expectedRevision: "1", previousCycleId: null,
+        notificationChannels: { email: false, inApp: false },
+      }),
+    });
+    expect(harness.rpcBodies("decide_estimate_review_cycle")).toEqual([]);
+  });
+
+  it("laisse la revue ouverte si la décision échoue, sans nouvelle demande ni notification", async () => {
+    const harness = setup({ role: "admin", tables: tables(), rpcErrors: {
+      decide_estimate_review_cycle: { code: "40001", message: "ESTIMATE_REVIEW_SNAPSHOT_STALE" },
+    } });
+    const request = await loadRequest();
+    await expect(approveEstimateDirectly(request)).rejects.toMatchObject({ status: 409 });
+    expect(harness.tables.estimate_review_cycles).toHaveLength(1);
+    expect(harness.tables.estimate_review_cycles[0].decision).toBeNull();
+    await expect(approveEstimateDirectly(request)).rejects.toMatchObject({ status: 409 });
+    expect(openEstimateReviewCycle).toHaveBeenCalledOnce();
+    expect(harness.rpcBodies("decide_estimate_review_cycle")).toHaveLength(1);
+  });
+
+  it("ne décide jamais un cycle obtenu par rejeu", async () => {
+    const harness = setup({ role: "admin", tables: tables() });
+    const request = await loadRequest();
+    vi.mocked(openEstimateReviewCycle).mockResolvedValueOnce({ created: false, cycle: cycleRow(), approvals: [] } as never);
+    await expect(approveEstimateDirectly(request)).rejects.toMatchObject({ status: 409 });
+    expect(harness.rpcBodies("decide_estimate_review_cycle")).toEqual([]);
+  });
+
+  it("refuse une version qui change pendant le gel", async () => {
+    const harness = setup({ role: "admin", tables: tables() });
+    const request = await loadRequest();
+    vi.mocked(freezeApprovalDraftIfRequired).mockImplementationOnce(async () => {
+      harness.tables.estimate_versions[0].content_revision = 2;
+      return true;
+    });
+    await expect(approveEstimateDirectly(request)).rejects.toMatchObject({ status: 409 });
+    expect(openEstimateReviewCycle).not.toHaveBeenCalled();
   });
 });
 

@@ -2,6 +2,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
 import {
+  approveEstimateDirectlyAction,
   decideEstimateApprovalAction,
   submitEstimateForReviewAction,
   updateEstimateReviewCorrectionItemStatusAction,
@@ -27,10 +28,12 @@ import {
 } from "./shared";
 
 export function useEstimateApprovalActions({
+  openFromBlocker = false,
   versionId,
   projectId,
   summary,
 }: Readonly<{
+  openFromBlocker?: boolean;
   versionId: string;
   projectId: string;
   summary: EstimateApprovalSummary;
@@ -81,13 +84,13 @@ export function useEstimateApprovalActions({
 
     const syncFromUrl = () => {
       const url = new URL(window.location.href);
-      setShowSubmitPanel(url.searchParams.get(SUBMIT_PANEL_QUERY_PARAM) === "open");
+      setShowSubmitPanel(openFromBlocker || url.searchParams.get(SUBMIT_PANEL_QUERY_PARAM) === "open");
     };
 
     syncFromUrl();
     window.addEventListener("popstate", syncFromUrl);
     return () => window.removeEventListener("popstate", syncFromUrl);
-  }, []);
+  }, [openFromBlocker]);
 
   useEffect(() => {
     if (typeof document === "undefined" || !summary.permissions.canPrepareRequest) {
@@ -194,11 +197,8 @@ export function useEstimateApprovalActions({
 
   function toggleSubmitPanel() {
     setFormError(null);
-    setShowSubmitPanel((current) => {
-      const nextOpen = !current;
-      setSubmitPanelUrlState(nextOpen);
-      return nextOpen;
-    });
+    setShowSubmitPanel(!showSubmitPanel);
+    setSubmitPanelUrlState(!showSubmitPanel, openFromBlocker);
   }
 
   function runCorrectionItemUpdate(
@@ -233,6 +233,28 @@ export function useEstimateApprovalActions({
           });
         }
       })();
+    });
+  }
+
+  function runDirectApproval() {
+    const expectedKey = summary.permissions.directApprovalKey;
+    if (!expectedKey || isPending) return;
+
+    startTransition(async () => {
+      try {
+        await approveEstimateDirectlyAction({ versionId, expectedKey });
+        toast.success({
+          title: "Devis validé",
+          description: "Décision enregistrée dans l’historique. Aucun mail envoyé.",
+        });
+      } catch {
+        toast.error({
+          title: "Validation non confirmée",
+          description: "Vérifiez la dernière décision ou la revue en cours avant de réessayer.",
+        });
+      } finally {
+        router.refresh();
+      }
     });
   }
 
@@ -379,6 +401,7 @@ export function useEstimateApprovalActions({
     removeDraftComment,
     toggleSubmitPanel,
     runCorrectionItemUpdate,
+    runDirectApproval,
     runSubmitAction,
     runDecision,
     prepareChangesRequestedDecision,

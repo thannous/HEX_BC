@@ -35,14 +35,15 @@ async function openMajorationLine(ui: Ui, army: ArmyState, label: string, labour
   await browser.reload();
   const grid = screen.getByRole("grid", "Lignes de devis", { exact: true });
   await expect(grid).toBeVisible();
-  // Hidden by every preset: enabled for this journey, reset by resetColumns().
-  const display = screen.getByTestId("estimate-editor-display-button", { visible: true });
-  await display.click();
-  await screen.getByRole("button", "Personnalisé", { exact: true }).click();
-  await screen.getByRole("checkbox", "Majoration MO (%)", { exact: true }).check();
-  await display.click();
-  const cell = screen.getByLabel(`Majoration de main-d’œuvre en pourcentage pour ${title}`, { exact: true });
-  await expect(cell).toHaveValue("100");
+  const details = screen.getByRole("button", `Details de la ligne ${title}`, { exact: true });
+  const cell = screen.getByLabel("Majoration MO de la ligne", { exact: true });
+  async function expectAdjustment(value: string) {
+    await details.click();
+    await expect(cell).toHaveValue(value);
+    await details.click();
+    await expect(cell).toBeHidden();
+  }
+  await expectAdjustment("100");
   const persistedLine = async () => (await readEstimate(browser, ids.versionId)).items.find((item) => item.id === line.id);
   const persisted = async () => (await persistedLine())?.h_mo_majoration;
   const persistedRole = async () => (await persistedLine())?.labor_role_id ?? null;
@@ -85,6 +86,7 @@ async function openMajorationLine(ui: Ui, army: ArmyState, label: string, labour
     },
     // Line autosave is debounced (60 s): Ctrl+S flushes it, as in commercial-rounding.e2e.ts.
     async editCellAndSave(step: string, value: string, expected: number) {
+      await details.click();
       await cell.fill(value);
       await cell.press("Tab");
       await browser.keyboard.press("ControlOrMeta+s");
@@ -106,15 +108,13 @@ async function openMajorationLine(ui: Ui, army: ArmyState, label: string, labour
     async expectAfterReload(value: string, expected: number) {
       await browser.reload();
       await expect(grid).toBeVisible();
-      await expect(cell).toHaveValue(value);
+      await expectAdjustment(value);
       expect(await persisted()).toBe(expected);
     },
-    async resetColumns() {
-      await display.click();
-      await screen.getByRole("button", "Réinitialiser les colonnes et leurs largeurs", { exact: true }).click();
-      await display.click();
-      await expect(cell).toBeHidden();
+    async expectNoAdjustmentColumn() {
+      await expect(screen.getByTestId("estimate-column-resize-h_mo_majoration")).toHaveCount(0);
     },
+    expectAdjustment,
   };
 }
 
@@ -126,10 +126,10 @@ armyTest(
     await journey.bulkMajoration("150", 1.5);
     // BT1: the bulk write stores the version totals of its lines, not a later save.
     await expectStoredTotals(browser, army, { estimate: journey.ids, step: "bulk-sync-d1-majoration", expected: LABOUR_AT_150 });
-    await expect(journey.cell).toHaveValue("150");
+    await journey.expectAdjustment("150");
     await journey.editCellAndSave("d1-edit-back", "100", 1);
     await journey.expectAfterReload("100", 1);
-    await journey.resetColumns();
+    await journey.expectNoAdjustmentColumn();
   },
 );
 
@@ -146,13 +146,13 @@ armyTest(
     });
     await journey.history("Annuler", 1);
     await expectStoredTotals(browser, army, { estimate: journey.ids, step: "bulk-sync-d2-undo", expected: LABOUR_AT_100 });
-    await expect(journey.cell).toHaveValue("100");
+    await journey.expectAdjustment("100");
     await journey.history("Rétablir", 1.5);
     await expectStoredTotals(browser, army, { estimate: journey.ids, step: "bulk-sync-d2-redo", expected: LABOUR_AT_150 });
-    await expect(journey.cell).toHaveValue("150");
+    await journey.expectAdjustment("150");
     await journey.editCellAndSave("d2-edit-back-after-redo", "100", 1);
     await journey.expectAfterReload("100", 1);
-    await journey.resetColumns();
+    await journey.expectNoAdjustmentColumn();
   },
 );
 
@@ -163,10 +163,10 @@ armyTest(
     const journey = await openMajorationLine({ app, screen, browser }, army, "bulk sync D3");
     await journey.bulkMajoration("150", 1.5);
     await journey.history("Annuler", 1);
-    await expect(journey.cell).toHaveValue("100");
+    await journey.expectAdjustment("100");
     await journey.editCellAndSave("d3-edit-to-bulk-after-undo", "150", 1.5);
     await journey.expectAfterReload("150", 1.5);
-    await journey.resetColumns();
+    await journey.expectNoAdjustmentColumn();
   },
 );
 
@@ -182,6 +182,6 @@ armyTest(
     await expectStoredTotals(browser, army, { estimate: journey.ids, step: "bulk-sync-d4-undo", expected: NO_ROLE });
     await journey.history("Rétablir", journey.role.id, journey.persistedRole);
     await expectStoredTotals(browser, army, { estimate: journey.ids, step: "bulk-sync-d4-redo", expected: LABOUR_AT_100 });
-    await journey.resetColumns();
+    await journey.expectNoAdjustmentColumn();
   },
 );

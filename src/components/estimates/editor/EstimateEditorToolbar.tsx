@@ -383,7 +383,7 @@ function MoreActionsDropdown({
                 }}
                 disabled={isStatusActionsDisabled}
               >
-                Envoyer le chiffrage
+                Finaliser
               </button>
             ) : null}
             {canAccept ? (
@@ -578,6 +578,7 @@ export function EstimateEditorToolbar({
   projectName,
   versionNumber,
   preliminary = false,
+  sendBlockers,
   status,
   autoSaveStatus,
   autoSaveStatusLabel,
@@ -620,7 +621,7 @@ export function EstimateEditorToolbar({
   isImportingDpgfSource,
   isImportDpgfSourceDisabled,
   versionId,
-}: EstimateEditorToolbarProps & ReviewAction) {
+}: EstimateEditorToolbarProps & ReviewAction & { sendBlockers?: React.ReactNode }) {
   const profile = useOptionalUserContext()?.profile;
   const canSend = canSendEstimate && (!profile || allows(profile, "send"));
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
@@ -750,6 +751,7 @@ export function EstimateEditorToolbar({
             loading={isExporting}
             loadingLabel={exportLoadingLabel}
           />
+          {canSend ? sendBlockers : null}
           {canSend ? (
             <Button
               type="button"
@@ -759,7 +761,7 @@ export function EstimateEditorToolbar({
               disabled={isStatusActionsDisabled}
               data-testid="estimate-page-toolbar-send-button"
             >
-              Envoyer
+              Finaliser
             </Button>
           ) : null}
           {canAccept ? (

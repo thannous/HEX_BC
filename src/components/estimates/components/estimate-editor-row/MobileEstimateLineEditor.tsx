@@ -1,5 +1,6 @@
 "use client";
 import { effectiveKfoValue, KFO_HELP } from "@/lib/estimates/unified-kfo";
+import { parsePurchasePriceCents, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
 import { parseKfoDraft } from "@/lib/estimates/editor-values";
 
 import { EstimateTypeCombobox } from "@/components/estimates/EstimateTypeCombobox";
@@ -118,6 +119,7 @@ export function MobileEstimateLineEditor({
   ) => (
     <DecimalDraftInput
       className={inputClassName}
+      formulaCell={{ item, field }}
       value={item[field] ?? null}
       emptyValue={0}
       disabled={isReadOnly}
@@ -218,7 +220,8 @@ export function MobileEstimateLineEditor({
             // A capture-phase render restores the old controlled value before the input's onChange.
             onInput={event => {
               setRefused(false);
-              setEditing(event.target instanceof HTMLInputElement && event.target.inputMode === "decimal");
+              setEditing(event.target instanceof HTMLInputElement &&
+                (event.target.inputMode === "decimal" || event.target.hasAttribute("data-formula-input")));
             }}
             onBlurCapture={event => {
               setEditing(false);
@@ -251,6 +254,7 @@ export function MobileEstimateLineEditor({
               <Field label="Quantité">
                 <DecimalDraftInput
                   className={inputClassName}
+                  formulaCell={{ item, field: "quantity" }}
                   value={item.quantity ?? 0}
                   disabled={isReadOnly}
                   parseValue={parseQuantityInput}
@@ -288,9 +292,17 @@ export function MobileEstimateLineEditor({
             <Field label="Prix d’achat unitaire HT">
               <DecimalDraftInput
                 className={inputClassName}
+                formulaCell={{ item, field: "unit_price_ht_cents" }}
                 value={(item.unit_price_ht_cents ?? 0) / 100}
                 disabled={isReadOnly}
-                parseValue={parseAmountDraft}
+                data-unit-cost=""
+                inputMode="text"
+                invalidInputMessage={PURCHASE_PRICE_ERROR}
+                parseValue={(raw) => {
+                  if (!raw.trimStart().startsWith("=")) return parseAmountDraft(raw);
+                  const cents = parsePurchasePriceCents(raw, estimateCurrency);
+                  return cents === null ? null : cents / 100;
+                }}
                 aria-label={`Prix d’achat unitaire HT pour ${lineLabel}`}
                 onValueChange={(value) =>
                   onPatchItem(
@@ -383,6 +395,7 @@ export function MobileEstimateLineEditor({
                 <Field label="Heures atelier">
                   <DecimalDraftInput
                     className={inputClassName}
+                    formulaCell={{ item, field: "h_mo_atelier" }}
                     value={item.h_mo_atelier ?? 0}
                     disabled={isReadOnly}
                     parseValue={parseLineHoursDraft}
@@ -398,6 +411,7 @@ export function MobileEstimateLineEditor({
                 <Field label="Heures chantier">
                   <DecimalDraftInput
                     className={inputClassName}
+                    formulaCell={{ item, field: "h_mo_chantier" }}
                     value={item.h_mo_chantier ?? 0}
                     disabled={isReadOnly}
                     parseValue={parseLineHoursDraft}
@@ -415,6 +429,7 @@ export function MobileEstimateLineEditor({
               <Field label="Heures de main d’œuvre">
                 <DecimalDraftInput
                   className={inputClassName}
+                  formulaCell={{ item, field: "h_mo" }}
                   value={item.h_mo ?? 0}
                   disabled={isReadOnly}
                   parseValue={parseLineHoursDraft}

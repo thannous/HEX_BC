@@ -141,13 +141,13 @@ function V3SummaryItems({
     ...(summary.commercialRoundingCents > 0
       ? [{ key: "rounding", label: "Arrondi commercial", value: formatSignedCurrency(-summary.commercialRoundingCents, currency), section: "rounding" as const }]
       : []),
-    ...summary.taxByRate.map((row) => ({
+    ...(summary.reverseCharge ? [] : summary.taxByRate).map((row) => ({
       key: `tax-${row.rateBp}`, label: `TVA ${formatEstimateV3TaxRate(row.rateBp)} %`, value: money(row.taxCents), section: "tax" as const,
     })),
     // Avec un seul taux, « TVA 20 % » porte déjà le total : le total « TVA » ne s'affiche qu'à plusieurs taux (ou aucun).
-    ...(summary.taxByRate.length === 1
+    ...(!summary.reverseCharge && summary.taxByRate.length === 1
       ? []
-      : [{ key: "tax", label: "TVA", value: money(summary.totalTaxCents), section: "tax" as const }]),
+      : [{ key: "tax", label: summary.reverseCharge ? "TVA en autoliquidation" : "TVA", value: money(summary.totalTaxCents), section: "tax" as const }]),
     { key: "ttc", label: "TTC à payer", value: money(summary.payableTtcCents), section: "rounding", variant: "highlight" },
   ];
   const totalHt = { label: "Total HT", value: money(summary.totalHtCents) };

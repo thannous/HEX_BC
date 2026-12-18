@@ -143,12 +143,15 @@ describe("the lines of the send check", () => {
   it.each([
     { flags: [priceFlag], title: "Un point bloque l’envoi." },
     { flags: [priceFlag, flag("no_pdf_generated", "PDF absent")], title: "2 points bloquent l’envoi." },
-  ])("résume les motifs de blocage de l’éditeur en une phrase ($title)", ({ flags, title }) => {
+  ])("affiche uniquement le compteur avant ouverture ($title)", async ({ flags, title }) => {
     render(<EstimateSendBlockers collapsible versionId={versionId} versionStatus="draft" lines={orderedLines} flags={flags} />);
-    const summary = screen.getByText(title).closest("summary");
-    expect(summary).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Voir le détail"));
-    expect(screen.getByRole("list", { name: "Points bloquant l’envoi" }).children).toHaveLength(flags.length);
+    const trigger = screen.getByRole("button", { name: title });
+    expect(trigger).toHaveTextContent(String(flags.length));
+    expect(screen.queryByText(title)).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect((await screen.findByRole("list", { name: "Points bloquant l’envoi" })).children).toHaveLength(flags.length);
+    fireEvent.click(trigger);
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
   });
 
   it.each([[], [priceFlag]])("ouvre la revue sans confirmer ni forcer l’envoi", (...flags) => {

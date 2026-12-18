@@ -4,10 +4,8 @@ import { readEstimateEditorUnit } from "@/lib/estimates/editor-items";
 import { parseKfoDraft } from "@/lib/estimates/editor-values";
 import {
   SPREADSHEET_COLUMN_KEYS,
-  formatMajorationPercentInput,
   parseCoefficientDraft,
   parseLineHoursDraft,
-  parseMajorationPercentToCoefficient,
   parseQuantityInput,
   type EstimateItem,
 } from "@/components/estimates/components/estimate-editor-row/shared";
@@ -18,7 +16,9 @@ import { resolveUniqueEstimateType, type EstimateTypeOption } from "@/lib/estima
 import { uiString } from "@/components/i18n/ui-copy";
 import { PU_COLUMN_WRITE_REFUSAL_LABEL } from "@/lib/estimates/imposed-pu-copy";
 import { resolveEstimateV3UnitInput } from "@/lib/estimates/v3-editor";
-import { centsEditorValue, parseCurrencyToCents, type SupportedEstimateCurrency } from "@/lib/money";
+import type { FormulaStore } from "../context/EstimateFormulas";
+import { formulaFields, type FormulaField, parseMeasureFormula, parsePurchasePriceCents, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
+import { centsEditorValue, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput, parseHoursPerUnit } from "@/lib/numeric-input/parsers";
 
 // Cell-level clipboard, fill down and clear for the estimate grid. Everything
@@ -33,6 +33,7 @@ export type EstimateGridCellContext = {
   /** Engine 3 grid: units come from the referential, hours are per unit. */
   isV3: boolean;
   hideWorkshop?: boolean;
+  formulas?: Pick<FormulaStore, "lookup">;
   currency: SupportedEstimateCurrency;
   supplyTypeOptions: readonly EstimateTypeOption[];
   laborRoleOptions: readonly EstimateTypeOption[];
@@ -51,6 +52,8 @@ export type EstimateGridCellWrite = {
 
 export type EstimateGridWritePlan = {
   writes: EstimateGridCellWrite[];
+  /** Kept out of the numeric patch, even when only the expression changed. */
+  formulas?: Array<{ id: string; field: FormulaField; text: string }>;
   /** Cells left untouched because their text could not be read. */
   rejected: Array<{ rowId: string; columnKey: string; message: string }>;
   /** Cells left untouched because the column is computed. */
@@ -129,7 +132,9 @@ function hoursColumn(options: {
     read: (item, context) => formatDecimalInput(Number(item[fieldOf(context)] ?? 0)),
     parse: (text, _item, context) => {
       if (text.trim() === "") return ok(patchOf(fieldOf(context), 0));
-      const value = context.isV3 ? parseHoursPerUnit(text) : parseLineHoursDraft(text);
+      const value = text.trimStart().startsWith("=")
+        ? parseMeasureFormula(text, context.isV3)
+        : context.isV3 ? parseHoursPerUnit(text) : parseLineHoursDraft(text);
       return value === null
         ? refuse(`${options.label} : « ${text.trim()} » n'est pas un nombre accepté.`)
         : ok(patchOf(fieldOf(context), value));
@@ -179,7 +184,7 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
   [K.quantity]: numberColumn({
     field: "quantity",
     read: (item) => item.quantity,
-    parse: parseQuantityInput,
+    parse: (text) => text.trimStart().startsWith("=") ? parseMeasureFormula(text, false) : parseQuantityInput(text),
     emptyValue: 0,
     label: "Quantité",
   }),
@@ -200,10 +205,9 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
   [K.unitPrice]: {
     read: (item, context) => centsEditorValue(item.unit_price_ht_cents ?? null, context.currency),
     parse: (text, _item, context) => {
-      if (text.trim() === "") return ok({ unit_price_ht_cents: 0 });
-      const cents = parseCurrencyToCents(text, context.currency);
-      return cents === null || cents < 0
-        ? refuse(`Prix FO : « ${text.trim()} » n'est pas un montant accepté.`)
+      const cents = parsePurchasePriceCents(text, context.currency);
+      return cents === null
+        ? refuse(`Prix FO « ${text.trim()} ». ${PURCHASE_PRICE_ERROR}`)
         : ok({ unit_price_ht_cents: cents });
     },
     fields: () => ["unit_price_ht_cents"],
@@ -234,17 +238,6 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
     perUnitField: "h_mo_chantier_per_unit",
     label: "Heures chantier",
   }),
-  [K.hMoMajoration]: {
-    read: (item) => formatMajorationPercentInput(item.h_mo_majoration).replace(".", ","),
-    parse: (text) => {
-      if (text.trim() === "") return ok({ h_mo_majoration: 1 });
-      const coefficient = parseMajorationPercentToCoefficient(text);
-      return coefficient === null
-        ? refuse(`Majoration MO : « ${text.trim()} » n'est pas un pourcentage accepté.`)
-        : ok({ h_mo_majoration: coefficient });
-    },
-    fields: () => ["h_mo_majoration"],
-  },
   [K.laborRole]: typeColumn({
     field: "labor_role_id",
     options: (context) => context.laborRoleOptions,
@@ -338,10 +331,23 @@ function pushResult(
   cell: PlanCell,
   item: EstimateItem,
   result: ParseResult,
+  context: EstimateGridCellContext,
+  source: string | EstimateItem = "",
 ) {
   if (!result.ok) {
     plan.rejected.push({ ...cell, message: result.message });
     return;
+  }
+  if (context.formulas) {
+    const field = formulaFields.find((name) => Object.hasOwn(result.patch, name));
+    if (field) {
+      // A compact labour column can map to different fields on source and target.
+      const original = typeof source === "string" ? null
+        : descriptorOf(source, cell.columnKey, context)?.fields?.(context)[0];
+      const sourceField = formulaFields.find((name) => name === original) ?? field;
+      const text = typeof source === "string" ? source : context.formulas.lookup(source, sourceField) ?? "";
+      (plan.formulas ??= []).push({ id: item.id, field, text });
+    }
   }
   const patch = keepChangedFields(item, result.patch);
   if (!patch) return;
@@ -373,7 +379,7 @@ function writeText(
     plan.readOnlyCount += 1;
     return;
   }
-  pushResult(plan, cell, item, descriptor.parse(text, item, context));
+  pushResult(plan, cell, item, descriptor.parse(text, item, context), context, text);
 }
 
 /**
@@ -395,7 +401,7 @@ export function planEstimateGridClear(
       if (!descriptor) continue;
       const cleared = descriptor.clear?.(item, context);
       if (cleared) {
-        pushResult(plan, cell, item, cleared);
+        pushResult(plan, cell, item, cleared, context);
         continue;
       }
       if (!descriptor.parse) {
@@ -403,7 +409,7 @@ export function planEstimateGridClear(
         continue;
       }
       // An emptied designation takes the editor's default name, as when it is typed empty.
-      pushResult(plan, cell, item, descriptor.parse("", item, context));
+      pushResult(plan, cell, item, descriptor.parse("", item, context), context);
     }
   }
   return plan;
@@ -442,7 +448,7 @@ export function planEstimateGridFillDown(
       return;
     }
     if (cell.columnKey === K.kFo) {
-      pushResult(plan, cell, target, descriptor.parse(sourceDescriptor.read(source, context), target, context));
+      pushResult(plan, cell, target, descriptor.parse(sourceDescriptor.read(source, context), target, context), context, source);
       return;
     }
     const sourceRecord = source as unknown as Record<string, unknown>;
@@ -454,7 +460,7 @@ export function planEstimateGridFillDown(
     const legacyUnitDraft =
       cell.columnKey === K.unit && !context.isV3 ? sourceDescriptor.read(source, context) : undefined;
     if (legacyUnitDraft !== undefined) patch.description = legacyUnitDraft.trim() || null;
-    pushResult(plan, cell, target, ok(patch as ItemPatch, legacyUnitDraft));
+    pushResult(plan, cell, target, ok(patch as ItemPatch, legacyUnitDraft), context, source);
   };
 
   if (selection.rows.length > 1) {

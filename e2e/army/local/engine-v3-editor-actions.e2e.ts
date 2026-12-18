@@ -1359,9 +1359,9 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     const quickSearch = screen.getByRole("searchbox", "Rechercher dans le chiffrage", { exact: true });
     const blockedAlert = screen.getByTestId("estimate-editor-alert-send-blocked");
     await expect(blockedAlert).toBeVisible({ timeout: 30_000 });
-    await blockedAlert.getByText("Voir le détail", { exact: true }).click();
-    await expect(blockedAlert.getByRole("link", title("N"), { exact: true })).toBeVisible();
-    await blockedAlert.getByText("Masquer le détail", { exact: true }).click();
+    await blockedAlert.click();
+    await expect(screen.getByTestId("estimate-send-blockers").getByRole("link", title("N"), { exact: true })).toBeVisible();
+    await blockedAlert.click();
     await sectionRow.getByRole("button", "Replier la section", { exact: true }).click();
     await expect(sectionRow.getByRole("button", "Deplier la section", { exact: true })).toBeVisible();
     await quickSearch.fill("Aucun résultat pour cette recherche");
@@ -1410,7 +1410,7 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     await mobileSection.getByRole("button", /Replier/).click();
     await expect(mobileLine).toBeHidden();
     await screen.getByRole("button", "Plus d'actions", { exact: true }).click();
-    await screen.getByRole("menuitem", "Envoyer le chiffrage", { exact: true }).click();
+    await screen.getByRole("menuitem", "Finaliser", { exact: true }).click();
     await expect(correction).toBeVisible({ timeout: 30_000 });
     await correction.click();
     await expect(sendWindow).toBeHidden();

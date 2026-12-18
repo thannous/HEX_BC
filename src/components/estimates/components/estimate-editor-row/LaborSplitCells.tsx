@@ -30,7 +30,6 @@ import {
   type SpreadsheetNavigationResult,
   parseCoefficientDraft,
   parseLineHoursDraft,
-  parseMajorationPercentToCoefficient,
   toCellClassName,
   toCellKeyDownHandler,
 } from "@/components/estimates/components/estimate-editor-row/shared";
@@ -54,10 +53,6 @@ type LaborSplitCellsProps = {
   qualityFlags: EstimateQualityFlagKey[];
   laborRoles: LaborRole[];
   isReadOnly: boolean;
-  hMoMajorationPercent: string;
-  hMoMajorationCell: SpreadsheetCell;
-  hMoMajorationCellProps: SpreadsheetCellProps;
-  hMoMajorationEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
   hMoAtelierCell: SpreadsheetCell;
   hMoAtelierCellProps: SpreadsheetCellProps;
   hMoAtelierEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
@@ -90,10 +85,6 @@ export function LaborSplitCells({
   qualityFlags,
   laborRoles,
   isReadOnly,
-  hMoMajorationPercent,
-  hMoMajorationCell,
-  hMoMajorationCellProps,
-  hMoMajorationEditorProps,
   hMoAtelierCell,
   hMoAtelierCellProps,
   hMoAtelierEditorProps,
@@ -117,7 +108,7 @@ export function LaborSplitCells({
   const hasIncompleteSplit = qualityFlags.includes("labor_split_incomplete");
   // Lot 2, sous-lot 2.6 : sur une v3, l'atelier et le chantier se saisissent aussi par unité (D4).
   const hideWorkshop = useWorkshopColumnsHidden();
-  const { hideK, hideMajoration } = useGridView();
+  const { hideK } = useGridView();
   const perUnit = useEstimateV3IsActive();
   const standard = hideWorkshop && usesStandardLabor(item, perUnit);
   const atelierRoleOptions = useMemo(
@@ -153,38 +144,6 @@ export function LaborSplitCells({
 
   return (
     <EstimateOrderedCells>
-      {!hideMajoration && (
-      <div
-        {...hMoMajorationCellProps}
-        data-estimate-column="h_mo_majoration"
-        role="gridcell"
-        onKeyDown={toCellKeyDownHandler(hMoMajorationCellProps.onKeyDown)}
-        className={toCellClassName(
-          navigation,
-          hMoMajorationCell,
-          "estimate-cell estimate-col--mo"
-        )}
-      >
-        <DecimalDraftInput
-          className="estimate-input"
-          ref={hMoMajorationEditorProps.ref}
-          tabIndex={hMoMajorationEditorProps.tabIndex}
-          step="0.1"
-          min={0}
-          value={Number(hMoMajorationPercent)}
-          // P-11 : « % » saisi (100 = neutre) → coefficient borné à [0 ; 10] ; vidé → ×1, jamais ×0.
-          parseValue={parseMajorationPercentToCoefficient}
-          emptyValue={1}
-          aria-label={`Majoration de main-d’œuvre en pourcentage pour ${item.title || "sans titre"}`}
-          onFocus={hMoMajorationEditorProps.onFocus}
-          onKeyDown={hMoMajorationEditorProps.onKeyDown}
-          onValueCommit={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: true })}
-          onBlur={hMoMajorationEditorProps.onBlur}
-          placeholder="100"
-          disabled={isReadOnly}
-        />
-      </div>
-      )}
       {!hideWorkshop && <>
       <div
         {...hMoAtelierCellProps}
@@ -205,6 +164,7 @@ export function LaborSplitCells({
           tabIndex={hMoAtelierEditorProps.tabIndex}
           step="0.1"
           min={0}
+          formulaCell={{ item, field: perUnit ? "h_mo_atelier_per_unit" : "h_mo_atelier" }}
           value={atelierHours.value}
           parseValue={atelierHours.parseValue}
           aria-label={`Heures de main-d’œuvre en atelier${atelierHours.suffix} pour ${item.title || "sans titre"}`}
@@ -285,6 +245,9 @@ export function LaborSplitCells({
           tabIndex={hMoChantierEditorProps.tabIndex}
           step="0.1"
           min={0}
+          formulaCell={{ item, field: standard
+            ? (perUnit ? "h_mo_per_unit" : "h_mo")
+            : (perUnit ? "h_mo_chantier_per_unit" : "h_mo_chantier") }}
           value={chantierHours.value}
           parseValue={chantierHours.parseValue}
           aria-label={`Heures de main-d’œuvre${standard ? "" : " sur chantier"}${chantierHours.suffix} pour ${item.title || "sans titre"}`}

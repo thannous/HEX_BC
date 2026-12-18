@@ -184,7 +184,7 @@ export function formatCurrencyDelta(value: number | null) {
   }).format(value / 100);
 }
 
-export function setSubmitPanelUrlState(nextOpen: boolean) {
+export function setSubmitPanelUrlState(nextOpen: boolean, clearApprovalTarget = false) {
   if (typeof window === "undefined") {
     return;
   }
@@ -196,7 +196,14 @@ export function setSubmitPanelUrlState(nextOpen: boolean) {
     nextUrl.searchParams.delete(SUBMIT_PANEL_QUERY_PARAM);
   }
 
+  const previous = window.location.href;
+  const clearHash = !nextOpen && clearApprovalTarget && nextUrl.hash === "#approval";
+  if (clearHash) nextUrl.hash = "";
   window.history.replaceState(window.history.state, "", nextUrl);
+  // replaceState does not notify listeners. Release the target so the same link can reopen the form.
+  if (clearHash) {
+    window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: previous, newURL: nextUrl.href }));
+  }
 }
 
 function buildRegisterHref(projectId: string, signalId: string) {

@@ -253,7 +253,7 @@ export function SectionRow({
   treeConnectorMeta,
 }: SectionRowProps) {
   const hideWorkshop = useWorkshopColumnsHidden();
-  const { hideK, hideMajoration } = useGridView();
+  const { hideK } = useGridView();
   const togglePressBounds = useRef<DOMRect | null>(null);
   const isOuvrage = isKitSection(item);
   const defaultSectionTitle = getDefaultSectionTitleForLevel(sectionLevel ?? 1);
@@ -489,7 +489,6 @@ export function SectionRow({
         <>
           <div />
           {!hideK && <div />}
-          {!hideMajoration && <div />}
           {!hideWorkshop && <>
             <div className="estimate-section-total-cell estimate-section-total-cell--mo">
               MO at. {formatCurrency(sectionTotals?.moAtelierTotalCents ?? 0, estimateCurrency)}
@@ -512,7 +511,6 @@ export function SectionRow({
           <div className="estimate-section-total-cell estimate-section-total-cell--mo">
             MO {formatCurrency(sectionTotals?.moTotalCents ?? 0, estimateCurrency)}
           </div>
-          {(!visibleColumns || visibleColumns.has("h_mo_majoration")) ? <div /> : null}
           {(!visibleColumns || visibleColumns.has("labor_role")) ? <div /> : null}
           {(!visibleColumns || visibleColumns.has("k_mo")) ? <div /> : null}
         </>

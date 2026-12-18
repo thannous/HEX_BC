@@ -867,6 +867,85 @@ async function decidePendingApproval(input: {
   };
 }
 
+/**
+ * Décision interne uniquement. Le client ne choisit ni les règles, ni l’acteur,
+ * ni le cycle. Le parcours de demande avec notification reste indépendant.
+ */
+export async function approveEstimateDirectly(input: {
+  versionId: string;
+  expectedKey: string;
+}) {
+  const context = await getAuthenticatedContext();
+  if (context.tenantRole !== "admin") {
+    throw forbidden("La validation directe est réservée aux administrateurs.");
+  }
+  await assertApproverRole(context);
+  const { versionId } = input;
+  const readDraft = async (afterWrite: boolean) => {
+    const access = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedApprovalProjectAccess>(
+      context.supabase, versionId, context,
+      { ...APPROVAL_VERSION_ACCESS, mode: "owner_or_admin_on_active_project", afterWrite }
+    );
+    assertCanRequestApproval({ context, access });
+    if (access.version.status !== "draft") {
+      throw conflict("Seul un brouillon peut être validé.");
+    }
+    const summary = await syncEstimateApprovalSummary({ context, ...access, trigger: null });
+    if (!summary.permissions.directApprovalKey || summary.permissions.directApprovalKey !== input.expectedKey) {
+      throw conflict("Le devis ou ses conditions de validation ont changé. Vérifiez la version actualisée.");
+    }
+    return { ...access, summary };
+  };
+
+  const draft = await readDraft(false);
+  const { version, project, summary } = await freezeApprovalDraftIfRequired(context, draft.version)
+    ? await readDraft(true)
+    : draft;
+  const reviewer = summary.availableReviewers.find((entry) => entry.userId === context.userId);
+  const rules = summary.reasons.filter((reason) => reason.approvalStatus === "missing");
+  if (!reviewer || !rules.length || (await listPendingApprovalsForVersion({ context, versionId })).length) {
+    throw conflict("Vérifiez les demandes de validation en cours.");
+  }
+  const previousCycleId = summary.reviewHistory[0]?.id ?? null;
+  const latest = await findLatestReviewCycle({ context, versionId });
+  if ((latest?.id ?? null) !== previousCycleId) {
+    throw conflict("La revue a changé. Vérifiez la dernière décision.");
+  }
+  const { created, cycle } = await openEstimateReviewCycle({
+    versionId,
+    tenantId: context.tenantId,
+    actorUserId: context.userId,
+    assignedReviewerId: context.userId,
+    ruleIds: rules.map((reason) => reason.ruleId),
+    directApproval: { expectedRevision: String(version.content_revision), previousCycleId },
+    eventMetadata: {
+      requestedRuleLabels: rules.map((reason) => reason.label),
+      assignedReviewerName: reviewer.fullName,
+      notificationChannels: { inApp: false, email: false },
+    },
+  });
+
+  // Deux opérations existantes. Ne jamais décider une demande déjà ouverte,
+  // un cycle concurrent ou une nouvelle révision arrivée entre les deux.
+  if (!created || cycle.carried_over_from_cycle_id !== previousCycleId ||
+      String(cycle.requested_content_revision) !== String(version.content_revision)) {
+    throw conflict("La revue a changé. Vérifiez le cycle en cours dans l’historique.");
+  }
+  await decideReviewCycleAtomically({
+    context,
+    cycleId: cycle.id,
+    decision: "approved",
+    comments: [{
+      scopeType: "project",
+      scopeId: null,
+      scopeLabel: summary.commentTargets.project.label,
+      comment: "Validation directe par l’administrateur, sans envoi de mail.",
+    }],
+  });
+  await syncEstimateApprovalSummary({ context, version, project, trigger: "approval_decision" });
+  return { projectId: project.id };
+}
+
 export async function submitEstimateApproval(
   input: SubmitEstimateApprovalInput
 ): Promise<SubmitEstimateApprovalResult> {

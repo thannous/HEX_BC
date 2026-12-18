@@ -14,6 +14,7 @@ import { EstimateSettingsSummaryBar } from "@/components/estimates/EstimateSetti
 import {
   EstimateLineFocusContext, EstimateLinesToPriceContext, GridSelectionContext, findDesktopEstimateRow, type GridSelection, type LineFocus, type LinesToPrice,
 } from "@/components/estimates/editor/estimate-line-focus-context";
+import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
 import { EstimateEditorAlerts } from "@/components/estimates/editor/EstimateEditorAlerts";
 import { EstimateEditorHistoryFeedback } from "@/components/estimates/editor/EstimateEditorHistoryFeedback";
 import { editorHasPendingChanges, editorIsWritable } from "./editor-write-state";
@@ -333,11 +334,10 @@ export function EstimateEditorPage({
     () =>
       alertsProps ? (
         <div data-testid="estimate-editor-alerts-region">
-          <MemoizedEstimateEditorAlerts {...alertsProps} onShowLine={showLine}
-            onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
+          <MemoizedEstimateEditorAlerts {...alertsProps} />
         </div>
       ) : null,
-    [alertsProps, showLine, onOpenSettings, onOpenVersionZero]
+    [alertsProps]
   );
   const { preliminary } = preliminaryOffer(
     (drawerProps?.v3Settings?.draft ?? drawerProps?.settings)?.exclusions
@@ -348,6 +348,23 @@ export function EstimateEditorPage({
         <EstimateEditorToolbar
           {...toolbarProps}
           preliminary={preliminary}
+          sendBlockers={alertsProps?.canSend && alertsProps.isSendBlockedForCurrentUser ? (
+            <EstimateSendBlockers
+              flags={alertsProps.sendBlockingFlags ?? []}
+              lines={alertsProps.sendBlockerLines ?? []}
+              versionId={versionId}
+              versionStatus="draft"
+              projectId={projectId}
+              onShowLine={showLine}
+              onOpenSettings={onOpenSettings}
+              onOpenVersionZero={onOpenVersionZero}
+              onBeforeGeneratePdf={alertsProps.onBeforeGeneratePdf}
+              onPdfPrepared={alertsProps.onPdfPrepared}
+              onPdfReady={alertsProps.onPdfReady}
+              showForceNote
+              collapsible
+            />
+          ) : null}
           onStudy={reviewAllowed ? () => setBeforeSend({ scope: reviewScope, open: true }) : undefined}
           onReview={canReadSendControl && reviewAllowed ? () => setReview(reviewKey) : undefined}
           reviewDisabled={!reviewKey}
@@ -363,7 +380,7 @@ export function EstimateEditorPage({
           projectId={projectId}
         />
       ) : null,
-    [historyFeedback, historyRecovery, preliminary, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
+    [alertsProps, versionId, showLine, onOpenSettings, onOpenVersionZero, historyFeedback, historyRecovery, preliminary, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
   );
   // Les totaux de la version sont lus au pied du tableau, là où ses colonnes s'additionnent.
   const totalsFooter = useMemo(

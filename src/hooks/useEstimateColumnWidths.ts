@@ -14,7 +14,6 @@ export type EstimateColumnId =
   | "fo_provision"
   | "k_fo"
   | "labor_hours"
-  | "h_mo_majoration"
   | "labor_hours_workshop"
   | "labor_role_workshop"
   | "k_mo_workshop"
@@ -42,7 +41,6 @@ const COLUMN_IDS = new Set<EstimateColumnId>([
   "fo_provision",
   "k_fo",
   "labor_hours",
-  "h_mo_majoration",
   "labor_hours_workshop",
   "labor_role_workshop",
   "k_mo_workshop",

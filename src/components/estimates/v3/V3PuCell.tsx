@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 
 import {
   type EstimateItem,
@@ -19,6 +19,9 @@ import { useEstimateV3Line, useEstimateV3SaleCoefficientFo } from "@/components/
 import type { SpreadsheetCellProps, SpreadsheetEditorProps } from "@/hooks/useSpreadsheetNavigation";
 import { readImposedPuGap } from "@/lib/estimate-quality";
 import { resolveEstimateLineNature } from "@/lib/estimates/line-nature";
+import { useCellFormula } from "../context/EstimateFormulas";
+import { parsePurchasePriceCents } from "@/lib/estimates/purchase-price-input";
+import { MAX_CENTS, type SupportedEstimateCurrency } from "@/lib/money";
 import { parseAmountCents } from "@/lib/numeric-input/parsers";
 
 type PatchItem = (itemId: string, patch: ItemPatch, options?: { persist?: boolean }) => void;
@@ -31,9 +34,9 @@ const priceText = (cents: number | null) => (cents === null ? "" : formatNumberD
 const factorText = (value: number) => formatNumberDisplay(value, { minDecimals: 2, maxDecimals: 6 });
 
 /** Un PU saisi : centimes entiers > 0 ; 0, un signe négatif ou plus de deux décimales sont refusés. */
-function parseImposedPuCents(raw: string): number | null {
-  const cents = parseAmountCents(raw);
-  return cents === null || cents <= 0 ? null : cents;
+function parseImposedPuCents(raw: string, currency: SupportedEstimateCurrency): number | null {
+  const cents = raw.trimStart().startsWith("=") ? parsePurchasePriceCents(raw, currency) : parseAmountCents(raw);
+  return cents === null || cents <= 0 || cents > MAX_CENTS ? null : cents;
 }
 
 const fill = (template: string, values: Readonly<Record<string, string>>) =>
@@ -93,20 +96,27 @@ function useImposedPuCopy() {
  * avait à l'entrée (même si le PU stocké a changé entre-temps) ; un brouillon refusé revient à la valeur stockée et
  * sa raison est annoncée.
  */
-function useImposedPuDraft(shown: string, commit: (cents: number | null) => void) {
+function useImposedPuDraft(item: EstimateItem, shown: string, commit: (cents: number | null, byFormula: boolean) => void) {
+  const formula = useCellFormula({ item, field: "imposed_pu_ht_cents" });
   const [draft, setDraft] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const atFocus = useRef<string | null>(null);
   const edited = useRef(false);
   const escaped = useRef(false);
-  const invalid = draft !== null && draft.trim() !== "" && parseImposedPuCents(draft) === null;
+  const invalid = draft !== null && draft.trim() !== "" && parseImposedPuCents(draft, formula.currency) === null;
   return {
+    source: formula.source,
     value: draft ?? shown,
     hasDraft: draft !== null,
     invalid,
     refused,
-    onFocus: () => {
-      atFocus.current = shown;
+    onFocus: (event: FocusEvent<HTMLInputElement>) => {
+      atFocus.current = formula.source ?? shown;
+      if (formula.source) {
+        // The grid snapshots the original text on focus, before the first keystroke.
+        event.currentTarget.value = formula.source;
+        setDraft(formula.source);
+      }
       edited.current = false;
       escaped.current = false;
     },
@@ -130,15 +140,17 @@ function useImposedPuDraft(shown: string, commit: (cents: number | null) => void
         return;
       }
       if (raw.trim() === "") {
-        commit(null);
+        formula.remember("");
+        commit(null, false);
         return;
       }
-      const cents = parseImposedPuCents(raw);
+      const cents = parseImposedPuCents(raw, formula.currency);
       if (cents === null) {
         setRefused(raw);
         return;
       }
-      commit(cents);
+      formula.remember(raw);
+      commit(cents, raw.trimStart().startsWith("="));
     },
   };
 }
@@ -180,12 +192,13 @@ export function V3PuCell({
   const describedId = `${ids}-imposed`;
   const refusedId = `${ids}-refused`;
   const description = copy.description(imposed, line);
-  const draft = useImposedPuDraft(priceText(item.pu_ht_cents), (cents) => {
+  const draft = useImposedPuDraft(item, priceText(item.pu_ht_cents), (cents, byFormula) => {
     if (cents === null) {
       if (imposed !== null) onPatchItem(item.id, { imposed_pu_ht_cents: null }, { persist: true });
       return;
     }
-    if (cents === imposed || (imposed === null && cents === item.pu_ht_cents)) return;
+    // A deliberate formula fixes the PU even if its result happens to match today's computed price.
+    if (cents === imposed || (!byFormula && imposed === null && cents === item.pu_ht_cents)) return;
     onPatchItem(item.id, { imposed_pu_ht_cents: cents }, { persist: true });
   });
   // Reprendre les facteurs de l’aperçu uniquement quand il correspond au PU affiché.
@@ -195,7 +208,7 @@ export function V3PuCell({
     ? copy.supplyHint(item, saleCoefficientFo, isReadOnly)
     : null;
   const title = imposed !== null
-    ? `${description} ${copy.clearHint}`
+    ? [draft.source, description, copy.clearHint].filter(Boolean).join("\n")
     : supplyHint ?? copy.computedHint;
 
   const input = (
@@ -207,7 +220,9 @@ export function V3PuCell({
       ref={editorProps.ref}
       tabIndex={editorProps.tabIndex}
       type="text"
-      inputMode="decimal"
+      inputMode="text"
+      data-formula-input=""
+      data-estimate-formula={draft.source && !draft.invalid ? "" : undefined}
       value={draft.value}
       aria-label={copy.cellLabel(label)}
       aria-invalid={draft.invalid || undefined}
@@ -219,7 +234,7 @@ export function V3PuCell({
       title={draft.invalid ? copy.refusal(draft.value) : hintAnchor && supplyHint ? undefined : title}
       onFocus={(event) => {
         if (supplyHint) setHintAnchor(event.currentTarget);
-        draft.onFocus();
+        draft.onFocus(event);
         editorProps.onFocus(event);
       }}
       onKeyDown={(event) => {
@@ -305,15 +320,19 @@ export function V3ImposedPuField({
   const describedId = `${ids}-imposed`;
   const refusedId = `${ids}-refused`;
   const description = copy.description(imposed, line);
-  const draft = useImposedPuDraft(priceText(imposed), (cents) => {
-    if (cents !== imposed) onPatchItem(item.id, { imposed_pu_ht_cents: cents }, { persist: true });
+  const draft = useImposedPuDraft(item, priceText(imposed), (cents, byFormula) => {
+    if (cents === imposed || (!byFormula && imposed === null && cents === item.pu_ht_cents)) return;
+    onPatchItem(item.id, { imposed_pu_ht_cents: cents }, { persist: true });
   });
   return (
     <>
       <Input
         className={className}
         type="text"
-        inputMode="decimal"
+        inputMode="text"
+        data-formula-input=""
+        data-estimate-formula={draft.source && !draft.invalid ? "" : undefined}
+        title={draft.invalid ? copy.refusal(draft.value) : draft.source ?? undefined}
         value={draft.value}
         aria-label={copy.fieldLabel(item.title || copy.untitled)}
         aria-invalid={priced && (draft.invalid || draft.refused !== null) || undefined}

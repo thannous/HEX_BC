@@ -9,6 +9,8 @@ import {
   type InputHTMLAttributes,
 } from "react";
 
+import { useCellFormula, type FormulaCell } from "../../context/EstimateFormulas";
+import { MEASURE_FORMULA_ERROR, parseMeasureFormula } from "@/lib/estimates/purchase-price-input";
 import { parseDecimalDraft } from "@/components/estimates/components/estimate-editor-row/shared";
 import { describedByIds, InvalidDraftReason } from "@/components/ui/invalid-draft-reason";
 import { formatDecimalInput, NUMERIC_INPUT_ERROR } from "@/lib/numeric-input/parsers";
@@ -24,6 +26,7 @@ type DecimalDraftInputProps = Omit<
   | "value"
 > & {
   value: number | null;
+  formulaCell?: FormulaCell;
   onValueChange?: (value: number) => void;
   onValueCommit: (value: number) => void;
   onFocus?: FocusEventHandler<HTMLInputElement>;
@@ -49,6 +52,8 @@ type DecimalDraftInputProps = Omit<
    * announcement when the field is left). `false` when the caller already links its own reason.
    */
   describesInvalidDraft?: boolean;
+  inputMode?: "decimal" | "text";
+  invalidInputMessage?: string;
 };
 
 export const DecimalDraftInput = forwardRef<
@@ -57,6 +62,7 @@ export const DecimalDraftInput = forwardRef<
 >(function DecimalDraftInput(
   {
     value,
+    formulaCell,
     onValueChange,
     onValueCommit,
     onFocus,
@@ -65,17 +71,28 @@ export const DecimalDraftInput = forwardRef<
     commitOnUnchangedBlur = true,
     parseValue = parseDecimalDraft,
     describesInvalidDraft = true,
+    inputMode = "decimal",
+    invalidInputMessage: inputError = NUMERIC_INPUT_ERROR,
     ...inputProps
   },
   ref,
 ) {
   const edited = useRef(false);
+  const openedFormula = useRef(false);
+  const cancelling = useRef(false);
+  const formula = useCellFormula(formulaCell);
   const [draftValue, setDraftValue] = useState<string | null>(null);
   // The draft refused when the field was left, announced once (see InvalidDraftReason).
   const [refusedDraft, setRefusedDraft] = useState<string | null>(null);
   const errorId = useId();
 
+  const measure = formulaCell && formulaCell.field !== "unit_price_ht_cents";
+  const invalidInputMessage = measure && draftValue?.trimStart().startsWith("=")
+    ? MEASURE_FORMULA_ERROR : inputError;
   const resolve = (raw: string): number | null => {
+    if (measure && raw.trimStart().startsWith("=")) {
+      return parseMeasureFormula(raw, formulaCell.field.endsWith("_per_unit"));
+    }
     return raw.trim() === "" ? emptyValue ?? 0 : parseValue(raw);
   };
   const invalid = draftValue !== null && resolve(draftValue) === null;
@@ -87,13 +104,25 @@ export const DecimalDraftInput = forwardRef<
         {...inputProps}
         ref={ref}
         type="text"
-        inputMode="decimal"
+        inputMode={formulaCell ? "text" : inputMode}
+        data-formula-input={formulaCell ? "" : undefined}
+        data-estimate-formula={formula.source && !invalid ? "" : undefined}
         value={draftValue ?? formatDecimalInput(value)}
         aria-invalid={invalid || inputProps["aria-invalid"]}
         aria-describedby={describedByIds(inputProps["aria-describedby"], describesReason && errorId)}
-        title={invalid ? NUMERIC_INPUT_ERROR : inputProps.title}
+        title={invalid ? invalidInputMessage : formula.source ?? inputProps.title}
+        onKeyDown={(event) => {
+          cancelling.current = !!formulaCell && event.key === "Escape" && !event.nativeEvent.isComposing;
+          inputProps.onKeyDown?.(event);
+          if (cancelling.current && !event.defaultPrevented) event.currentTarget.blur();
+          cancelling.current = false;
+        }}
         onFocus={(event) => {
           edited.current = false;
+          openedFormula.current = !!formula.source && refusedDraft === null && !invalid;
+          if (openedFormula.current && formula.source) {
+            event.currentTarget.value = formula.source;
+          }
           setDraftValue(event.currentTarget.value);
           onFocus?.(event);
         }}
@@ -104,11 +133,17 @@ export const DecimalDraftInput = forwardRef<
           // A new draft is not the refused one: only leaving the field announces a refusal.
           setRefusedDraft(null);
           const parsed = resolve(nextValue);
-          event.currentTarget.setCustomValidity(parsed === null ? NUMERIC_INPUT_ERROR : "");
+          event.currentTarget.setCustomValidity(parsed === null ? invalidInputMessage : "");
         }}
         onBlur={(event) => {
           const nextValue = event.currentTarget.value;
           onBlur?.(event);
+          if (cancelling.current || (!edited.current && openedFormula.current)) {
+            event.currentTarget.setCustomValidity("");
+            setDraftValue(null);
+            setRefusedDraft(null);
+            return;
+          }
           if (!commitOnUnchangedBlur && !edited.current) {
             setDraftValue(null);
             setRefusedDraft(null);
@@ -116,7 +151,7 @@ export const DecimalDraftInput = forwardRef<
           }
           const parsed = resolve(nextValue);
           if (parsed === null) {
-            event.currentTarget.setCustomValidity(NUMERIC_INPUT_ERROR);
+            event.currentTarget.setCustomValidity(invalidInputMessage);
             setRefusedDraft(nextValue);
             // Leave the invalid draft visible without stealing focus from the next control.
             return;
@@ -124,12 +159,13 @@ export const DecimalDraftInput = forwardRef<
           event.currentTarget.setCustomValidity("");
           setDraftValue(null);
           setRefusedDraft(null);
+          if (edited.current) formula.remember(nextValue);
           onValueChange?.(parsed);
           onValueCommit(parsed);
         }}
       />
       {describesReason ? (
-        <InvalidDraftReason id={errorId} refusedDraft={refusedDraft}>{NUMERIC_INPUT_ERROR}</InvalidDraftReason>
+        <InvalidDraftReason id={errorId} refusedDraft={refusedDraft}>{invalidInputMessage}</InvalidDraftReason>
       ) : null}
     </>
   );

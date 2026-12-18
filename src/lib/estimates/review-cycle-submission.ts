@@ -76,6 +76,7 @@ export type OpenEstimateReviewCycleInput = {
   ruleIds: string[];
   submissionMessage?: string | null;
   eventMetadata?: Json;
+  directApproval?: { expectedRevision: string; previousCycleId: string | null };
 };
 
 function normalizeUuid(value: string, label: string) {
@@ -94,7 +95,7 @@ function normalizeRuleIds(ruleIds: string[]) {
   return normalized;
 }
 
-function normalizeEventMetadata(metadata: Json | undefined): Json {
+function normalizeEventMetadata(metadata: Json | undefined) {
   if (metadata === undefined) return {};
   if (metadata === null || Array.isArray(metadata) || typeof metadata !== "object") {
     throw badRequest("Les metadonnees de soumission sont invalides.");
@@ -120,6 +121,10 @@ function mapReviewSubmissionError(error: SupabaseErrorLike) {
       { code: error.code },
       "VERSION_CONFLICT"
     );
+  }
+
+  if (message.includes("ESTIMATE_DIRECT_REVIEW_CONFLICT")) {
+    throw conflict("Le devis ou la revue a changé. Actualisez la page avant de valider.");
   }
 
   if (message.includes("ESTIMATE_REVIEW_OPEN_FORBIDDEN")) {
@@ -211,15 +216,21 @@ export async function openEstimateReviewCycle(
   const ruleIds = normalizeRuleIds(input.ruleIds);
   const submissionMessage = normalizeSubmissionMessage(input.submissionMessage);
   const eventMetadata = normalizeEventMetadata(input.eventMetadata);
+  if (input.directApproval && assignedReviewerId !== actorUserId) {
+    throw forbidden("La validation directe doit être effectuée par son auteur.");
+  }
   const client = createServiceRoleClient();
   const { data, error } = await client.rpc("open_estimate_review_cycle", {
     p_version_id: versionId,
     p_tenant_id: tenantId,
     p_actor_user_id: actorUserId,
-    p_assigned_reviewer_id: assignedReviewerId,
+    // A server without the direct-review guard must refuse, never replace another request.
+    p_assigned_reviewer_id: input.directApproval ? null : assignedReviewerId,
     p_rule_ids: ruleIds,
     p_submission_message: submissionMessage,
-    p_event_metadata: eventMetadata,
+    p_event_metadata: input.directApproval
+      ? { ...eventMetadata, ...input.directApproval, source: "admin_direct" }
+      : eventMetadata,
   });
 
   if (error) {

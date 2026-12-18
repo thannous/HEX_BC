@@ -9,6 +9,7 @@ import { EstimateAutomaticKfoNotice } from "@/components/estimates/components/Es
 import { catalogueSelectionOptions } from "@/lib/estimates/reference-quantity";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
+import { FormulaContext, useEstimateFormulas } from "./context/EstimateFormulas";
 import { GridViewContext, useGridViewPreference } from "./context/EstimateGridView";
 import { useViewportColumns } from "./editor/grid-column-context";
 import dynamic from "next/dynamic";
@@ -55,7 +56,7 @@ import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggest
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { resolveSuggestedKfo } from "@/lib/estimates/bulk-suggest";
 import { ESTIMATE_V3_LINE_TO_SECTION_NOTICE, ESTIMATE_V3_SECTION_TO_LINE_NOTICE, resolveEstimateArticleSheetUnit, resolveEstimateRuleUnitPatch, resolveEstimateV3ArticleAssociation, resolveEstimateV3MobileLineMeta } from "@/lib/estimates/v3-editor";
-import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive, useEstimateV3ReverseCharge } from "@/components/estimates/v3/V3LineCells";
 import type { EstimateTypeOption } from "@/lib/estimates/type-search";
 import type { EstimateOutlierFlagKey } from "@/lib/estimates/outlier-detection";
 import type { MultiSelectItemInteraction } from "@/hooks/useMultiSelect";
@@ -453,7 +454,6 @@ export function resolveEstimateEditorGridStyle(
     pushFixed("supply_type", 86, 80); // Type FO
     addOptionalColumn("k_fo", 52, 50); // K FO
     addOptionalColumn("supplier", 180, 160);
-    addOptionalColumn("h_mo_majoration", 76, 70); // Majoration MO
     pushFixed("labor_hours_workshop", 84, 76); // h MO atelier
     pushFixed("labor_role_workshop", 104, 96); // Type MO atelier
     pushFixed("k_mo_workshop", 68, 64); // K MO atelier
@@ -465,7 +465,6 @@ export function resolveEstimateEditorGridStyle(
     addOptionalColumn("k_fo", 52, 50);
     addOptionalColumn("supplier", 180, 160);
     pushFixed("labor_hours", 56, 56); // h MO
-    addOptionalColumn("h_mo_majoration", 104, 96);
     addOptionalColumn("labor_role", 90, 84);
     addOptionalColumn("k_mo", 56, 56);
   }
@@ -591,8 +590,10 @@ export function EstimateEditorTable({
   const [workshopHidden, setWorkshopHidden] = useEstimatePreferenceStorage(
     workshopKey, (stored) => stored === "true"
   );
+  const isV3Grid = useEstimateV3IsActive();
+  const reverseCharge = useEstimateV3ReverseCharge();
   const { control: gridView, visible: viewColumns } = useGridViewPreference(
-    versionId, columnVisibility.visibleColumns, isLaborSplitEnabled
+    versionId, columnVisibility.visibleColumns, isLaborSplitEnabled, isV3Grid ? reverseCharge : undefined
   );
   const hideWorkshop = isLaborSplitEnabled && (gridView.view ? gridView.view !== "detailed" : workshopHidden);
   const {
@@ -748,7 +749,6 @@ export function EstimateEditorTable({
   );
   const hasVisibleRowsForRender = getVisibleItemsForRender(null).length > 0;
   // Lot 2, sous-lot 2.6 (revue) : une ligne v3 a son unité dans unit_code (copie, association d'article).
-  const isV3Grid = useEstimateV3IsActive();
   const kfoRefresh = useEstimateAutomaticKfo({ enabled: isV3Grid, isReadOnly, items, supplyTypes, onPatchItem });
   const dynamicGridStyle = useMemo(
     () =>
@@ -771,7 +771,6 @@ export function EstimateEditorTable({
         hidden.add("k_mo");
         hidden.add("k_mo_site");
       }
-      if (gridView.view === "essential" || gridView.view === "compact") hidden.add("h_mo_majoration");
       moveColumnInOrder(id, direction, hidden);
     },
     [isV3Grid, moveColumnInOrder, gridView.view],
@@ -873,8 +872,7 @@ export function EstimateEditorTable({
       // The provision is part of the price cell, not a separate grid track.
       const foSpan = 2 + Number(viewportVisibleColumns.has("k_fo")) + supplierSpan;
       const moStart = foStart + foSpan;
-      const moSpan = (hideWorkshop ? 2 : 5) + Number(viewportVisibleColumns.has("k_mo")) +
-        Number(viewportVisibleColumns.has("h_mo_majoration"));
+      const moSpan = (hideWorkshop ? 2 : 5) + Number(viewportVisibleColumns.has("k_mo"));
       return {
         foStart,
         foSpan,
@@ -890,7 +888,6 @@ export function EstimateEditorTable({
     const moStart = foStart + foSpan;
     const moSpan =
       1 +
-      (viewportVisibleColumns.has("h_mo_majoration") ? 1 : 0) +
       (viewportVisibleColumns.has("labor_role") ? 1 : 0) +
       (viewportVisibleColumns.has("k_mo") ? 1 : 0);
     const puStart = moStart + moSpan + priceBreakdownSpan;
@@ -1691,7 +1688,6 @@ export function EstimateEditorTable({
       const hidden = new Set<string>(viewportVisibleColumns.has("supplier") ? [] : ["supplier"]);
       if (!viewportVisibleColumns.has("k_fo")) hidden.add("k_fo");
       if (!viewportVisibleColumns.has("k_mo")) hidden.add("k_mo_chantier");
-      if (!viewportVisibleColumns.has("h_mo_majoration")) hidden.add("h_mo_majoration");
       if (hideWorkshop) {
         hidden.add("h_mo_atelier");
         hidden.add("labor_role_atelier");
@@ -1707,7 +1703,6 @@ export function EstimateEditorTable({
       supply_type: "supply_type",
       k_fo: "k_fo",
       supplier: "supplier",
-      h_mo_majoration: "h_mo_majoration",
       labor_role: "labor_role",
       k_mo: "k_mo",
     };
@@ -1774,7 +1769,9 @@ export function EstimateEditorTable({
     (message: { title: string; description: string }) => toast.error(message),
     [toast],
   );
+  const formulas = useEstimateFormulas(versionId, currency, items);
   const gridCellActions = useEstimateGridCellActions({
+    formulas,
     hideWorkshop,
     isReadOnly,
     isV3: isV3Grid,
@@ -2261,6 +2258,7 @@ export function EstimateEditorTable({
   }, []);
 
   return (
+    <FormulaContext value={formulas}>
     <GridViewContext value={gridView}>
     <WorkshopColumnsHiddenContext value={hideWorkshop}>
     <EstimateColumnOrderContext.Provider value={columnOrder.order}>
@@ -2371,6 +2369,7 @@ export function EstimateEditorTable({
                 }}
                 onResetColumns={() => {
                   gridView.select(null);
+                  gridView.setShowTax?.(null);
                   if (isLaborSplitEnabled) setWorkshopHidden(false);
                   columnVisibility.resetColumns();
                   resetColumnWidths();
@@ -2620,5 +2619,6 @@ export function EstimateEditorTable({
     </EstimateColumnOrderContext.Provider>
     </WorkshopColumnsHiddenContext>
     </GridViewContext>
+    </FormulaContext>
   );
 }

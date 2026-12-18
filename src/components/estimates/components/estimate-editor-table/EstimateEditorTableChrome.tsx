@@ -96,7 +96,6 @@ const NUMERIC_COLUMN_IDS: ReadonlySet<EstimateColumnId> = new Set<EstimateColumn
   "labor_hours",
   "labor_hours_workshop",
   "labor_hours_site",
-  "h_mo_majoration",
   "k_mo",
   "k_mo_workshop",
   "k_mo_site",
@@ -253,7 +252,7 @@ export function EstimateEditorTableChrome({
   // and before the labour columns. The header's cells are only reordered for an order the member chose
   // (EstimateOrderedCells), so their order here is the default order's.
   const hideWorkshop = useWorkshopColumnsHidden();
-  const { hideK, hideMajoration } = useGridView();
+  const { hideK } = useGridView();
   const supplierHeader = visibleColumns.has("supplier") ? (
     <ResizableColumnHeader
       columnId="supplier"
@@ -469,16 +468,6 @@ export function EstimateEditorTableChrome({
                   />
                   )}
                   {supplierHeader}
-                  {!hideMajoration && (
-                  <ResizableColumnHeader
-                    columnId="h_mo_majoration"
-                    label="Majoration MO (%)"
-                    shortLabel="Maj. MO %"
-                    allowWrap
-                    className="estimate-col--mo"
-                    {...columnResizeHandlers}
-                  />
-                  )}
                   {!hideWorkshop && <>
                   <ResizableColumnHeader
                     columnId="labor_hours_workshop"
@@ -558,15 +547,6 @@ export function EstimateEditorTableChrome({
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
                   />
-                  {visibleColumns.has("h_mo_majoration") ? (
-                    <ResizableColumnHeader
-                      columnId="h_mo_majoration"
-                      label="Majoration MO (%)"
-                      allowWrap
-                      className="estimate-col--mo"
-                      {...columnResizeHandlers}
-                    />
-                  ) : null}
                   {visibleColumns.has("labor_role") ? (
                     <ResizableColumnHeader
                       columnId="labor_role"
@@ -669,7 +649,6 @@ export function EstimateEditorTableChrome({
                 {visibleColumns.has("supplier") ? <div data-estimate-column="supplier" /> : null}
                 {isLaborSplitEnabled ? (
                   <>
-                    {!hideMajoration && <div data-estimate-column="h_mo_majoration" />}
                     {!hideWorkshop && <>
                     <div data-estimate-column="labor_hours_workshop" />
                     <div data-estimate-column="labor_role_workshop" />
@@ -684,7 +663,6 @@ export function EstimateEditorTableChrome({
                     <div data-estimate-column="labor_hours" className="text-right font-medium" title="Total Main d'œuvre">
                       {formatCurrency(grandTotals.moTotal, currency)}
                     </div>
-                    {visibleColumns.has("h_mo_majoration") ? <div data-estimate-column="h_mo_majoration" /> : null}
                     {visibleColumns.has("labor_role") ? <div data-estimate-column="labor_role" /> : null}
                     {visibleColumns.has("k_mo") ? <div data-estimate-column="k_mo" /> : null}
                   </>

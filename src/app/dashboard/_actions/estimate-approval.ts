@@ -1,7 +1,7 @@
 "use server";
 
 import { updateEstimateReviewCorrectionItemStatus } from "@/lib/estimates/approval-review-server";
-import { submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
+import { approveEstimateDirectly, submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
 import type {
   EstimateApprovalDecisionCommentInput,
   SubmitEstimateReviewRequestResult,
@@ -9,6 +9,7 @@ import type {
   EstimateReviewCorrectionStatus,
 } from "@/lib/estimates/approval-types";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
 function revalidateApprovalPaths(versionId: string, projectId: string) {
   revalidatePath(`/dashboard/estimates/${versionId}`);
@@ -42,6 +43,17 @@ export async function submitEstimateForReviewAction(input: {
     requestedApprovalCount: result.requestedApprovalCount,
     requestedRuleIds: result.requestedRuleIds,
   };
+}
+
+const directApprovalInput = z.object({
+  versionId: z.uuid(),
+  expectedKey: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+
+export async function approveEstimateDirectlyAction(input: z.infer<typeof directApprovalInput>) {
+  const request = directApprovalInput.parse(input);
+  const result = await approveEstimateDirectly(request);
+  revalidateApprovalPaths(request.versionId, result.projectId);
 }
 
 export async function decideEstimateApprovalAction(input: {

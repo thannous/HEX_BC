@@ -205,7 +205,7 @@ export type EmbeddedReviewerProfile = Pick<
 export type EmbeddedApprovalProjectAccess = Pick<
   EstimateProjectRow,
   "id" | "tenant_id" | "user_id" | "name" | "client_name"
->;
+> & { is_archived?: boolean };
 
 export type VersionAccessRow = Pick<
   EstimateVersionRow,
@@ -582,6 +582,8 @@ export type EstimateApprovalSummary = EstimateApprovalSummaryCore & {
     canPrepareRequest: boolean;
     canRequest: boolean;
     canDecide: boolean;
+    /** État du devis et des règles que l’administrateur a vus avant le clic. */
+    directApprovalKey?: string;
   };
   activeCycle: {
     id: string;

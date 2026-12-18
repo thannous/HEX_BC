@@ -3,8 +3,11 @@
 import Link from "next/link";
 import { useId } from "react";
 
+import { useApprovalTarget } from "../EstimateApprovalSection";
+
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -147,6 +150,7 @@ export function EstimateApprovalSubmissionPanel({
   onAssignedReviewerUserIdChange,
   onSubmissionMessageChange,
   onTogglePanel,
+  onApproveDirectly,
   onSubmit,
 }: Readonly<{
   versionId: string;
@@ -165,8 +169,10 @@ export function EstimateApprovalSubmissionPanel({
   onAssignedReviewerUserIdChange: (value: string | null) => void;
   onSubmissionMessageChange: (value: string) => void;
   onTogglePanel: () => void;
+  onApproveDirectly?: () => void;
   onSubmit: () => void;
 }>) {
+  const targeted = useApprovalTarget();
   const fieldId = useId();
   const emptyHintId = `${fieldId}-empty-hint`;
   const reviewerId = `${fieldId}-reviewer`;
@@ -181,20 +187,61 @@ export function EstimateApprovalSubmissionPanel({
         summary.availableReviewers.length === 0);
   const blockerGroups = groupSubmissionSignals(summary.submissionReadiness.blockers);
   const alertGroups = groupSubmissionSignals(summary.submissionReadiness.alerts);
+  const alerts = alertGroups.length > 0 && (
+    <Disclosure
+      className="rounded-control border border-warning-border bg-warning-subtle px-2"
+      label={<span className="font-medium text-warning">
+        {summary.submissionReadiness.alerts.length === 1
+          ? `1 alerte · ${alertGroups[0].label}`
+          : `${summary.submissionReadiness.alerts.length} alertes`}
+      </span>}
+    >
+      <p className="text-xs text-foreground-secondary">
+        Ces alertes ne bloquent pas la validation interne. Certaines peuvent empêcher l’envoi au client.
+      </p>
+      <SubmissionSignalList projectId={projectId} groups={alertGroups} tone="warning" />
+    </Disclosure>
+  );
+  const directHintId = `${fieldId}-direct-hint`;
+
+  if (onApproveDirectly && !showSubmitPanel) {
+    return (
+      <section className="space-y-2">
+        {alerts}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="primary" disabled={isPending}
+            aria-describedby={directHintId} onClick={onApproveDirectly}>
+            {isPending ? "Validation en cours…" : "Valider directement"}
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={isPending}
+            aria-controls={submitPanelId} aria-expanded={false} onClick={onTogglePanel}>
+            Demander une revue
+          </Button>
+        </div>
+        <p id={directHintId} className="text-xs text-muted-foreground">
+          La validation directe inscrit votre décision dans l’historique sans envoyer de mail.
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section className="@container rounded-control border border-border bg-surface-subtle p-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="text-sm font-semibold text-foreground">
-            Demander une revue interne
+            {showSubmitPanel ? "Préparer la validation interne" : "Demander une revue interne"}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            La demande va au valideur. Le responsable du chiffrage reste le même et le client ne reçoit rien.
+            {showSubmitPanel && !isResubmission && summary.submissionReadiness.blockers.length > 0
+              ? "Corrigez les points ci-dessous pour pouvoir soumettre le devis."
+              : showSubmitPanel && summary.availableReviewers.length > 0 && !isResubmission
+                ? "À la confirmation, le validateur peut recevoir un mail. Le client ne reçoit rien."
+                : "La demande reste interne. Le client ne reçoit rien."}
           </p>
         </div>
         <Button
-          variant="outline"
+          variant={targeted && !showSubmitPanel ? "primary" : "outline"}
           size="sm"
           disabled={isPending || isEmpty || summary.activeCycle !== null}
           aria-expanded={showSubmitPanel}
@@ -221,99 +268,7 @@ export function EstimateApprovalSubmissionPanel({
           id={submitPanelId}
           className="mt-4 space-y-4 border-t border-border pt-4"
         >
-          <div className="grid gap-4 @sm:grid-cols-2">
-            <article className="rounded-control border border-border bg-surface px-4 py-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Couverture
-              </p>
-              <p className="mt-2 text-lg font-semibold text-foreground">
-                {formatPercent(submissionOverview.coveragePercent)}
-              </p>
-              {submissionOverview.coveragePercent === null ? (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Analyse métrés indisponible.{" "}
-                  <Link
-                    href={`/dashboard/affaires/${projectId}/takeoff`}
-                    className={INLINE_LINK_CLASS}
-                  >
-                    Ouvrir Plans & métrés
-                  </Link>
-                  .
-                </p>
-              ) : null}
-            </article>
-            <article className="rounded-control border border-border bg-surface px-4 py-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Exceptions
-              </p>
-              <p className="mt-2 text-lg font-semibold text-foreground">
-                {formatCount(submissionOverview.exceptionCount)}
-              </p>
-              {submissionOverview.exceptionCount === null ? (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Revue des écarts indisponible.{" "}
-                  <Link
-                    href={`/dashboard/affaires/${projectId}/takeoff`}
-                    className={INLINE_LINK_CLASS}
-                  >
-                    Ouvrir Plans & métrés
-                  </Link>
-                  .
-                </p>
-              ) : null}
-            </article>
-            <article className="rounded-control border border-border bg-surface px-4 py-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Hypothèses ouvertes
-              </p>
-              <p className="mt-2 text-lg font-semibold text-foreground">
-                {formatCount(submissionOverview.openAssumptionCount)}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {submissionOverview.openMissingPieceCount === null ||
-                submissionOverview.clarifyWithClientCount === null ? (
-                  <>
-                    Registre affaire indisponible.{" "}
-                    <Link
-                      href={`/dashboard/affaires/${projectId}?registerStatus=open`}
-                      className={INLINE_LINK_CLASS}
-                    >
-                      Ouvrir le registre
-                    </Link>
-                    .
-                  </>
-                ) : (
-                  <>
-                    Pièces manquantes :{" "}
-                    {formatCount(submissionOverview.openMissingPieceCount)}. Clarifications
-                    client : {formatCount(submissionOverview.clarifyWithClientCount)}.
-                  </>
-                )}
-              </p>
-            </article>
-            <article className="rounded-control border border-border bg-surface px-4 py-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Marge
-              </p>
-              <p className="mt-2 text-lg font-semibold text-foreground">
-                {formatPercent(submissionOverview.marginPercent)}
-              </p>
-              {submissionOverview.marginPercent === null ? (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Marge indisponible.{" "}
-                  <Link
-                    href={`/dashboard/estimates/${versionId}/edit`}
-                    className={INLINE_LINK_CLASS}
-                  >
-                    Ouvrir le devis
-                  </Link>
-                  .
-                </p>
-              ) : null}
-            </article>
-          </div>
-
-          <div className="grid gap-4">
+          {blockerGroups.length > 0 && (
             <section className="rounded-control border border-danger-border bg-danger-subtle p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
@@ -328,73 +283,9 @@ export function EstimateApprovalSubmissionPanel({
                   {summary.submissionReadiness.blockers.length}
                 </Badge>
               </div>
-              {summary.submissionReadiness.blockers.length > 0 ? (
-                <SubmissionSignalList projectId={projectId} groups={blockerGroups} tone="danger" />
-              ) : (
-                <p className="mt-4 text-sm text-foreground-secondary">
-                  Aucun point bloquant détecté.
-                </p>
-              )}
+              <SubmissionSignalList projectId={projectId} groups={blockerGroups} tone="danger" />
             </section>
-
-            <section className="rounded-control border border-warning-border bg-warning-subtle p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <h4 className="text-sm font-semibold text-warning">
-                    Alertes
-                  </h4>
-                  <p className="mt-1 text-xs text-foreground-secondary">
-                    Visibles pour la validation interne. Certaines alertes devront être traitées avant l&apos;envoi client.
-                  </p>
-                </div>
-                <Badge variant="warning" size="sm">
-                  {summary.submissionReadiness.alerts.length}
-                </Badge>
-              </div>
-              {summary.submissionReadiness.alerts.length > 0 ? (
-                <SubmissionSignalList projectId={projectId} groups={alertGroups} tone="warning" />
-              ) : (
-                <p className="mt-4 text-sm text-foreground-secondary">
-                  Aucune alerte complémentaire.
-                </p>
-              )}
-            </section>
-          </div>
-
-          <section className="rounded-control border border-border bg-surface p-4">
-            <h4 className="text-sm font-semibold text-foreground">
-              Règles déclenchées
-            </h4>
-            {summary.reasons.length > 0 ? (
-              <ul className="mt-4 space-y-2">
-                {summary.reasons.map((reason) => {
-                  const status = resolveReasonStatus(reason.approvalStatus);
-                  return (
-                    <li
-                      key={`${reason.ruleId}-${reason.approvalId ?? "pending"}`}
-                      className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <p className="min-w-0 break-words text-sm font-semibold text-foreground">
-                          {reason.label}
-                        </p>
-                        <Badge variant={status.variant} size="sm">
-                          {status.label}
-                        </Badge>
-                      </div>
-                      <p className="mt-1 break-words text-sm text-foreground-secondary">
-                        {reason.message}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="mt-4 text-sm text-muted-foreground">
-                Aucune règle d&apos;approbation active sur cette version.
-              </p>
-            )}
-          </section>
+          )}
 
           <div className="grid gap-4">
             {summary.availableReviewers.length > 0 ? (
@@ -413,7 +304,7 @@ export function EstimateApprovalSubmissionPanel({
                   {summary.availableReviewers.map((reviewer) => (
                     <option key={reviewer.userId} value={reviewer.userId}>
                       {reviewer.fullName}
-                      {reviewer.workEmail ? ` — ${reviewer.workEmail}` : ""}
+                      {reviewer.workEmail && reviewer.workEmail !== reviewer.fullName ? ` (${reviewer.workEmail})` : ""}
                     </option>
                   ))}
                 </NativeSelect>
@@ -425,18 +316,153 @@ export function EstimateApprovalSubmissionPanel({
             )}
 
             <div className="flex min-w-0 flex-col gap-2">
-              <FieldLabel htmlFor={messageId}>Message de contexte</FieldLabel>
+              <div className="flex flex-wrap items-baseline justify-between gap-1">
+                <FieldLabel htmlFor={messageId}>Message de contexte</FieldLabel>
+                <span className="text-xs text-muted-foreground">Facultatif</span>
+              </div>
               <Textarea
                 id={messageId}
-                className="min-h-[112px] resize-y text-sm"
+                className="min-h-20 resize-y text-sm"
                 name="submissionMessage"
                 autoComplete="off"
                 value={submissionMessage}
                 onChange={(event) => onSubmissionMessageChange(event.target.value)}
-                placeholder="Ex. Prioriser les exceptions CFO, les arbitrages déjà faits et ce qui reste à confirmer…"
+                placeholder="Précisez les points à vérifier."
               />
             </div>
           </div>
+
+          {alerts}
+          <Disclosure label="Indicateurs et règles de validation">
+            <div className="mt-2 space-y-2">
+              <div className="grid gap-4 @sm:grid-cols-2">
+                <article className="rounded-control border border-border bg-surface px-4 py-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Couverture
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-foreground">
+                    {formatPercent(submissionOverview.coveragePercent)}
+                  </p>
+                  {submissionOverview.coveragePercent === null ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Analyse métrés indisponible.{" "}
+                      <Link
+                        href={`/dashboard/affaires/${projectId}/takeoff`}
+                        className={INLINE_LINK_CLASS}
+                      >
+                        Ouvrir Plans & métrés
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
+                </article>
+                <article className="rounded-control border border-border bg-surface px-4 py-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Exceptions
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-foreground">
+                    {formatCount(submissionOverview.exceptionCount)}
+                  </p>
+                  {submissionOverview.exceptionCount === null ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Revue des écarts indisponible.{" "}
+                      <Link
+                        href={`/dashboard/affaires/${projectId}/takeoff`}
+                        className={INLINE_LINK_CLASS}
+                      >
+                        Ouvrir Plans & métrés
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
+                </article>
+                <article className="rounded-control border border-border bg-surface px-4 py-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Hypothèses ouvertes
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-foreground">
+                    {formatCount(submissionOverview.openAssumptionCount)}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {submissionOverview.openMissingPieceCount === null ||
+                    submissionOverview.clarifyWithClientCount === null ? (
+                      <>
+                        Registre affaire indisponible.{" "}
+                        <Link
+                          href={`/dashboard/affaires/${projectId}?registerStatus=open`}
+                          className={INLINE_LINK_CLASS}
+                        >
+                          Ouvrir le registre
+                        </Link>
+                        .
+                      </>
+                    ) : (
+                      <>
+                        Pièces manquantes :{" "}
+                        {formatCount(submissionOverview.openMissingPieceCount)}. Clarifications
+                        client : {formatCount(submissionOverview.clarifyWithClientCount)}.
+                      </>
+                    )}
+                  </p>
+                </article>
+                <article className="rounded-control border border-border bg-surface px-4 py-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Marge
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-foreground">
+                    {formatPercent(submissionOverview.marginPercent)}
+                  </p>
+                  {submissionOverview.marginPercent === null ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Marge indisponible.{" "}
+                      <Link
+                        href={`/dashboard/estimates/${versionId}/edit`}
+                        className={INLINE_LINK_CLASS}
+                      >
+                        Ouvrir le devis
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
+                </article>
+              </div>
+
+              <section className="rounded-control border border-border bg-surface p-4">
+                <h4 className="text-sm font-semibold text-foreground">
+                  Règles déclenchées
+                </h4>
+                {summary.reasons.length > 0 ? (
+                  <ul className="mt-4 space-y-2">
+                    {summary.reasons.map((reason) => {
+                      const status = resolveReasonStatus(reason.approvalStatus);
+                      return (
+                        <li
+                          key={`${reason.ruleId}-${reason.approvalId ?? "pending"}`}
+                          className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <p className="min-w-0 break-words text-sm font-semibold text-foreground">
+                              {reason.label}
+                            </p>
+                            <Badge variant={status.variant} size="sm">
+                              {status.label}
+                            </Badge>
+                          </div>
+                          <p className="mt-1 break-words text-sm text-foreground-secondary">
+                            {reason.message}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Aucune règle d&apos;approbation active sur cette version.
+                  </p>
+                )}
+              </section>
+            </div>
+          </Disclosure>
 
           <div
             className="flex flex-wrap items-center gap-2 border-t border-border pt-4"

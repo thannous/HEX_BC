@@ -845,6 +845,13 @@ export function EstimateEditorCommandBar({
                     </p>}
                   </div>
                 )}
+                {control?.setShowTax && (
+                  <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox" className="size-4 accent-primary" checked={control.showTax}
+                      onChange={(event) => control.setShowTax?.(event.target.checked)} />
+                    Afficher la TVA par ligne
+                  </label>
+                )}
                 {isLaborSplitEnabled && onWorkshopHiddenChange ? (
                   <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
                     <input type="checkbox" className="size-4 accent-primary" checked={!hideWorkshop}
