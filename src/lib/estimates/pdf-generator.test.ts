@@ -1,5 +1,5 @@
 import { togglePreliminary } from "./preliminary";
-import { DEFAULT_ESTIMATE_PDF_LAYOUT } from "./pdf-layout";
+import { DEFAULT_ESTIMATE_PDF_LAYOUT, ESTIMATE_PDF_PRESETS, requestedEstimatePdfLayout } from "./pdf-layout";
 import { createHash } from "node:crypto";
 import { Worker } from "node:worker_threads";
 import { createClient } from "@supabase/supabase-js";
@@ -37,6 +37,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 
 import {
   generateEstimatePdfNow,
+  readNativeEstimatePdf,
   getEstimatePdfLayoutConfiguration,
   resolveEstimatePdfPreviewLayout,
   getEstimatePdfStatus,
@@ -492,6 +493,55 @@ describe("estimate pdf generator", () => {
         "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.",
       );
     });
+  });
+
+  it.each([false, true])("renders the native draft without publishing, issuing or obtaining a lease (preliminary %s)", async preliminary => {
+    const { authenticatedSupabase } = usePdfClients({
+      tenantSlug: "hydro-express", exclusions: preliminary ? togglePreliminary("") : "Peinture exclue.", contentRevision: 5,
+    });
+    const bytes = Buffer.from("%PDF-1.7");
+    vi.mocked(renderToBuffer).mockResolvedValue(bytes as never);
+    const result = await readNativeEstimatePdf(VERSION_ID, 5, DEFAULT_ESTIMATE_PDF_LAYOUT);
+    expect(result).toEqual({ buffer: bytes, filename: "HEX_D26001MM.pdf" });
+    const doc = vi.mocked(renderToBuffer).mock.calls.at(-1)![0];
+    expect(doc.props.title).toBe((preliminary ? "Préchiffrage" : "Devis") + " HEX_D26001MM");
+    expect(doc.props.creationDate).toEqual(new Date("2026-02-21T00:00:00Z"));
+    expect(createServiceRoleClient).not.toHaveBeenCalled();
+    expect(authenticatedSupabase.__mocks.upload).not.toHaveBeenCalled();
+    expect(authenticatedSupabase.__mocks.documentState.value).toBeNull();
+  });
+
+  it.each([true, false])("reuses a prepared summary and its optional annex on direct download (%s)", async includeTerms => {
+    const layout = { ...ESTIMATE_PDF_PRESETS.decision_summary, includeTerms };
+    usePdfClients({
+      existingDocument: { status: "ready", published_content_revision: 1, layout_options: layout },
+      termsTemplate: { id: GENERATION_TOKEN, tenant_id: TENANT_ID, title: "Conditions", body: "Clause de test",
+        version: 3, policy: "optional", legal_reviewed_at: "2026-10-01T12:00:00Z" },
+    });
+    const requested = requestedEstimatePdfLayout({ revision: "1", download: "1" });
+    expect(requested).toBeUndefined();
+    expect((await resolveEstimatePdfPreviewLayout(VERSION_ID, requested)).layout).toEqual(layout);
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("%PDF-1.7") as never);
+    await readNativeEstimatePdf(VERSION_ID, 1, requested);
+    const printed = JSON.stringify(vi.mocked(renderToBuffer).mock.calls.at(-1)![0]);
+    expect(printed.includes("Clause de test")).toBe(includeTerms);
+    expect(printed).not.toContain("PU HT");
+  });
+
+  it.each([false, true])("includes default terms unless deselected (empty reservation %s)", async reserved => {
+    usePdfClients({ existingDocument: reserved ? { status: "failed", layout_options: {} } : null, termsTemplate: { id: GENERATION_TOKEN, tenant_id: TENANT_ID, title: "Conditions",
+      body: "Clause initiale", version: 1, policy: "default", legal_reviewed_at: "2026-10-01T12:00:00Z" } });
+    expect((await resolveEstimatePdfPreviewLayout(VERSION_ID)).layout.includeTerms).toBe(true);
+    const explicit = requestedEstimatePdfLayout({ terms: "0" });
+    expect((await resolveEstimatePdfPreviewLayout(VERSION_ID, explicit)).layout.includeTerms).toBe(false);
+  });
+
+  it("refuses a native download for an outdated revision before reading the rows", async () => {
+    usePdfClients({ contentRevision: 7 });
+    await expect(readNativeEstimatePdf(VERSION_ID, 6, DEFAULT_ESTIMATE_PDF_LAYOUT))
+      .rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+    expect(createServiceRoleClient).not.toHaveBeenCalled();
+    expect(renderToBuffer).not.toHaveBeenCalled();
   });
 
   it("uploads once after a CPU render outlives the pooled connection", async () => {

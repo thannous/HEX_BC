@@ -913,7 +913,9 @@ function createPdfTemplate(templateA: boolean) {
     const separateLimits = adjust.has("conditions") && Boolean(body);
     const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
     const separateRates = templateA && Boolean(footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS);
-    return <Document title={pdfText(`${estimateDocumentTitle(preliminary)} ${c.project.estimateReference ?? c.project.name}`)} author={pdfText(c.company.name)}>
+    const title = `${preliminary ? PRELIMINARY_LABEL : "Devis"} ${c.project.estimateReference ?? c.project.name}`;
+    return <Document title={pdfText(title)} author={pdfText(c.company.name)}
+      creationDate={new Date(c.version.dateDevis + "T00:00:00Z")}>
       <Page size="A4" style={[page, pdfStyles.cover]}>
         <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("cover")} />
         {pdfCover(model, cover, separateRates)}

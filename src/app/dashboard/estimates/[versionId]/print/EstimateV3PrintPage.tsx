@@ -21,6 +21,7 @@ import { loadEstimateV3DocumentSource, type EstimateV3DocumentSource } from "@/l
 import { normalizeEstimateCurrency } from "@/lib/money";
 import type { Database } from "@/types/database";
 
+import { NativePdfPreview } from "./NativePdfActions";
 import { EstimatePrintLayoutButton } from "./EstimatePrintLayoutButton";
 
 /**
@@ -62,7 +63,6 @@ type EstimateV3PrintPageProps = {
   project: PrintProject | null;
   issuer: { name?: string | null; role?: string | null; phone?: string | null; email?: string | null };
   previewLayout: { templateA?: boolean; layout: EstimatePdfLayoutOptions; terms: EstimateTermsSnapshot | null };
-  autoPrint: boolean;
   portalUrl: string | null;
 };
 
@@ -144,7 +144,6 @@ export async function EstimateV3PrintPage({
   project,
   issuer,
   previewLayout,
-  autoPrint,
   portalUrl,
 }: Readonly<EstimateV3PrintPageProps>) {
   let source: EstimateV3DocumentSource | null = null;
@@ -201,7 +200,7 @@ export async function EstimateV3PrintPage({
             { label: `V${version.version_number}`, href: `/dashboard/estimates/${versionId}` },
             { label: "Impression" },
           ]}
-          title="Aperçu avant impression"
+          title="Aperçu du document"
           meta={
             <>
               <span className="font-medium text-foreground-secondary">{previewLayout.templateA && preliminaryOffer(identity.exclusions).preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</span>
@@ -209,12 +208,14 @@ export async function EstimateV3PrintPage({
               <span className="text-muted-foreground">Configuration : {describeEstimatePdfLayout(layout)}</span>
             </>
           }
-          actions={<EstimatePrintLayoutButton versionId={versionId} initialLayout={layout} autoPrint={autoPrint}
+          actions={<EstimatePrintLayoutButton versionId={versionId} initialLayout={layout} revision={version.content_revision}
             locked={issuedCopy !== null} />}
         />
       </div>
 
-      <div className="py-8 print:py-0">
+      {previewLayout.templateA ? (
+        <NativePdfPreview versionId={versionId} revision={version.content_revision} layout={layout} />
+      ) : <div className="py-8 print:py-0">
         <EstimateDocument
           {...identity}
           v3Version={version}
@@ -234,7 +235,7 @@ export async function EstimateV3PrintPage({
           layout={layout}
           terms={terms}
         />
-      </div>
+      </div>}
       <div className="print-page-footer" aria-hidden>
         <span className="print-page-counter" />
       </div>

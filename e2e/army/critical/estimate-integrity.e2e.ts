@@ -395,7 +395,7 @@ armyTest(
     await recordEvidence(army, "bdc-xlsx", { artifact: bdc.artifact, worksheets: bdc.workbook.worksheets.map(item => item.name) });
     await browser.goto(`/dashboard/estimates/${ids.versionId}/print?price_mode=unit_and_total&detail_level=lines`, { waitUntil: "domcontentloaded" });
     await expect(screen.getByRole("heading", "Devis", { exact: true })).toBeVisible();
-    await expect(screen.getByRole("button", "Mise en page / imprimer", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("button", "Mise en page", { exact: true })).toBeVisible();
     await expect(screen.getByText(army.projectName, { exact: true }).last()).toBeVisible();
     for (const line of expected) await expect(screen.getByText(line.title, { exact: true })).toBeVisible();
     const print = await browser.evaluate(() => {
