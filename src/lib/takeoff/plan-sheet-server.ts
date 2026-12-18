@@ -14,6 +14,7 @@ import { readAffaireTakeoffLaunchState, sealedPlanSetId } from "./launch-request
 import { loadTakeoffLevelStack } from "./level-stack-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
 import { manifestReadingFiles, tracedReadingFiles, type ReadingFile } from "./plan-reading-provenance";
+import { compareAutomaticPlans } from "./automatic-marks";
 import { planReadingChoicesSchema } from "./plan-reading-choices";
 import {
   comparePlanOrder,
@@ -57,7 +58,7 @@ export async function readPlanSheet(
       supabase
         .from("takeoff_jobs")
         .select(
-          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,choices:preparation_snapshot->plan_reading_choices",
+          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,method:preparation_snapshot->preparation->measurement_method->>kind,choices:preparation_snapshot->plan_reading_choices",
           { count: "exact" },
         )
         .eq("tenant_id", tenantId)
@@ -80,6 +81,8 @@ export async function readPlanSheet(
     (a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
   );
   const held = launch?.request;
+  const automatic = snapshot?.preparation?.measurement_method?.kind === "automatic";
+  const launchList = automatic ? null : lists;
   const result: PlanSheet = {
     ...(held && !held.admittedAt && held.actionLabel && { held: { requestId: held.id,
       reason: held.reason && held.message ? { code: held.reason, message: held.message } : null,
@@ -91,8 +94,8 @@ export async function readPlanSheet(
     objective: snapshot?.preparation?.objective ?? null,
     predecessor: sortedJobs.find((job) => job.execution_provider !== "hand")?.id ?? null,
     tokenCeiling: config.maxTotalTokens,
-    listRevisionId: lists?.row.id ?? null,
-    items: lists?.entries.map((item) => ({ id: item.item_id, label: item.label })) ?? [],
+    listRevisionId: launchList?.row.id ?? null,
+    items: launchList?.entries.map((item) => ({ id: item.item_id, label: item.label })) ?? [],
     rows: [],
     canPrepare: stack.can_write,
     handOffered: hand.offered,
@@ -352,14 +355,29 @@ export async function readPlanSheet(
   result.rows = placed.map(({ row }) => row);
   // The launch dialog must not offer items without list ordering. Read only the member's
   // existing list for the summary and resume label, as in the list of postes.
-  if (!listActive && result.rows.some((row) => row.attempts.some((a) => a.listRevisionId && a.state === "succeeded"))) {
-    const stored = await readStoredItemList(supabase, scope);
+  if ((!listActive || automatic) && result.rows.some((row) => row.attempts.some((a) => a.listRevisionId && a.state === "succeeded"))) {
+    const stored = lists ?? await readStoredItemList(supabase, scope);
     if (stored) result.reviewList = { revisionId: stored.row.id, items: stored.entries.map(({ item_id, label }) => ({ id: item_id, label })) };
   }
   const effective = result.rows.flatMap((row) => {
     const { effective: job } = planReadingState(row.attempts);
     return job ? [{ row, job }] : [];
   });
+  // Proof belongs to the successful job, even after a new draft has invalidated the launch snapshot.
+  // Attempts follow a logical plan across revisions, but marks belong only to the file actually read.
+  const automaticFiles = new Map(sortedJobs.filter(job => job.method === "automatic").map(job => [job.id, job.launch_unit_key]));
+  const jobs = new Map(effective.flatMap(({ row, job }) => job.requestId && !job.listRevisionId && automaticFiles.get(job.id) === "plan:" + row.id
+    ? [[job.id, { request: job.requestId, fileId: row.id, file: row.name }] as const] : []));
+  if (jobs.size) {
+    const marks = await readAllRowsInChunks([...jobs.keys()], chunk => supabase.from("takeoff_results")
+      .select("job_id,pages:provider_meta->automatic_marks", { count: "exact" })
+      .eq("tenant_id", tenantId).in("job_id", chunk), { primaryKey: "job_id" });
+    if (marks.error) throw mapSupabaseError(marks.error, READ_ERROR);
+    result.automaticChecks = compareAutomaticPlans((marks.data ?? []).flatMap(({ job_id, pages }) => {
+      const plan = jobs.get(job_id);
+      return plan ? [{ ...plan, pages }] : [];
+    }));
+  }
   const proposals = await readAllRowsInChunks(
     effective.flatMap(({ row }) =>
       row.attempts.filter((a) => a.listRevisionId && a.state === "succeeded").map((a) => a.id),
@@ -418,7 +436,7 @@ export async function readPlanSheet(
     for (const key of uncertain) absent.add(key);
     for (const { value } of present.data ?? []) absent.delete(value.toLowerCase());
   }
-  const labels = new Map(result.items.map((item) => [item.id, item.label]));
+  const labels = new Map((result.reviewList?.items ?? result.items).map((item) => [item.id, item.label]));
   await readCounters(effective, async ({ row, job }) => {
     for (const attempt of row.attempts) {
       if (byJob.has(attempt.id)) attempt.sendAction = null;

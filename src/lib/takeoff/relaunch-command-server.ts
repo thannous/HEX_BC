@@ -207,10 +207,15 @@ async function relaunchSeal(service: Service, input: RelaunchInput) {
  * The measuring order a member's command seals (lot 4): the list of items behind the second order's activation, the free
  * extraction before it; a list still to prepare refuses the command.
  */
-async function relaunchOrder(service: Service, context: Context, projectId: string, perPlan: boolean, snapshot: TakeoffPreparationSnapshot) {
-  const order = await sealedMeasuringOrder(service, { tenantId: context.tenantId, projectId, payerId: context.userId, perPlan, plans: snapshot.preparation.sources });
+async function relaunchOrder(service: Service, context: Context, projectId: string, perPlan: boolean,
+  snapshot: TakeoffPreparationSnapshot, approvedScope = snapshot.preparation.scope) {
+  const order = await sealedMeasuringOrder(service, { tenantId: context.tenantId, projectId, payerId: context.userId, perPlan, plans: snapshot.preparation.sources,
+    method: snapshot.preparation.measurement_method, scope: approvedScope });
   if ("blocked" in order) {
-    throw conflict("Validez la liste des postes avant la mesure détaillée.", undefined, "ITEM_LIST_TO_PREPARE");
+    if (order.blocked === "PREPARATION_NEEDS_REVIEW") {
+      throw conflict("Les sources du métré ont changé. Vérifiez la méthode et confirmez à nouveau.", undefined, order.blocked);
+    }
+    throw conflict("Validez la liste des postes avant la mesure détaillée.", undefined, order.blocked);
   }
   return order;
 }
@@ -346,7 +351,8 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   // except the plans it reads again, at any copy (a plan of the dossier replaced since is read at its new copy).
   // A plan read before is one of the plan set now (a plan whose copy and piece left it is not left out by this command,
   // and its removal is not told again); a revision the member set aside in the confirmed preparation stays set aside.
-  const order = await relaunchOrder(service, context, input.projectId, true, snapshot);
+  // A targeted reread can narrow pages without changing the contours approved on the other pages.
+  const order = await relaunchOrder(service, context, input.projectId, true, snapshot, confirmed.preparation.scope);
   if (input.choices) {
     const { itemIds, listRevisionId } = input.choices;
     const revision = order.order.kind === "item_list" ? order.order.list.revision_id : null;

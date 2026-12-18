@@ -2,27 +2,42 @@
 
 import Link from "next/link";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { BriefDocuments, buildBriefSourceHref } from "./BriefDocuments";
 import { ConsultationRulesCheck } from "./ConsultationRulesCheck";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { useSearchParams } from "next/navigation";
 import { useState, useRef, type ReactNode } from "react";
-import { SquarePenIcon, CheckIcon, ChevronDownIcon, FileTextIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ChevronDownIcon, FileTextIcon, MapIcon, MapPinIcon, SquarePenIcon } from "lucide-react";
 
+import { briefScopeDisplay } from "./brief-scope-display";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import {
   AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
-  BRIEF_REVIEW_SECTIONS,
   type AffaireIntakeBriefBlockKey,
   type AffaireIntakeBriefDraft,
   type AffaireIntakeBriefSource,
   type BriefReviewSection,
 } from "@/lib/affaires/intake";
 
+export type EditableSection = BriefReviewSection | "project_object" | "summary" | "instruction" | "lots";
+
+type ReviewTab = Exclude<BriefReviewSection, "missing_elements">;
+const reviewKeys = {
+  scope: ["scope"], assumptions: ["assumptions"], vigilance_points: ["vigilance_points", "missing_elements"],
+} as const satisfies Record<ReviewTab, readonly BriefReviewSection[]>;
+
+function reviewSection(block?: string | null): ReviewTab | null {
+  if (block === "missing_elements") return "vigilance_points";
+  if (block === "instruction" || block === "lots" || block === "received_pieces" ||
+      block === "project_object" || block === "summary") return "scope";
+  return block === "scope" || block === "assumptions" || block === "vigilance_points" ? block : null;
+}
+
 export const BRIEF_REVIEW_LABELS: Record<AffaireIntakeBriefBlockKey, string> = {
-  summary: "Synthèse",
-  project_object: "Objet du projet",
+  summary: "Précision de l’équipe",
+  project_object: "Objet de l’étude",
   scope: "Périmètre",
   lots: "Lots concernés",
   received_pieces: "Pièces reçues",
@@ -61,16 +76,8 @@ function countReceivedPieces(pieces: readonly string[]) {
   });
 }
 
-function buildBriefSourceHref(projectId: string, source: AffaireIntakeBriefSource) {
-  const params = new URLSearchParams({
-    intakeDocument: source.sourceDocumentId,
-    briefBlock: source.blockKey,
-    briefEntry: String(source.entryIndex),
-  });
-  return `/dashboard/affaires/${projectId}?${params.toString()}#intake`;
-}
-
-export function BriefSourceAnnotation({ projectId, sources }: {
+export function BriefSourceAnnotation({ projectId, sources, location = false }: {
+  location?: boolean;
   projectId: string;
   sources: AffaireIntakeBriefSource[];
 }) {
@@ -80,11 +87,11 @@ export function BriefSourceAnnotation({ projectId, sources }: {
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="link" size="xs" />} className="brief-source-trigger">
-        {uniqueSources.length} pièce{uniqueSources.length > 1 ? "s" : ""}
+        {uniqueSources.length} {location ? "source" : "pièce"}{uniqueSources.length > 1 ? "s" : ""}
         <ChevronDownIcon aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
-        <PopoverTitle>Pièces associées</PopoverTitle>
+        <PopoverTitle>{location ? "Sources de la localisation" : "Pièces associées"}</PopoverTitle>
         <ul className="brief-source-links">
           {uniqueSources.map((source) => (
             <li key={source.sourceDocumentId}>
@@ -100,7 +107,7 @@ export function BriefSourceAnnotation({ projectId, sources }: {
   );
 }
 
-export function BriefReceivedPieces({ projectId, pieces, onOpenDocuments }: {
+function BriefReceivedPieces({ projectId, pieces, onOpenDocuments }: {
   projectId: string;
   pieces: string[];
   onOpenDocuments?: () => void;
@@ -122,7 +129,7 @@ export function BriefReceivedPieces({ projectId, pieces, onOpenDocuments }: {
 }
 
 export function BriefReviewPanel({
-  documents,
+  documents, onOpenDocuments,
   projectId, briefDraft, briefOutdated = false, sourceLookup, hasPlans, onResolvePlanGap, canPrepare,
   reviewedSections, onToggleReview, reviewPending, onEdit, editingSection, editor,
 }: {
@@ -130,12 +137,13 @@ export function BriefReviewPanel({
   briefDraft: AffaireIntakeBriefDraft;
   briefOutdated?: boolean;
   documents?: readonly DossierDocument[];
+  onOpenDocuments?: () => void;
   reviewedSections: readonly BriefReviewSection[];
-  onToggleReview?: (key: BriefReviewSection) => void;
+  onToggleReview?: (keys: readonly BriefReviewSection[], approved: boolean) => boolean;
   reviewPending: boolean;
   canPrepare?: boolean;
-  onEdit?: (section: BriefReviewSection | "summary" | "instruction" | "lots") => void;
-  editingSection?: BriefReviewSection | "summary" | "instruction" | "lots";
+  onEdit?: (section: EditableSection) => void;
+  editingSection?: EditableSection;
   editor: ReactNode;
   sourceLookup: Map<string, AffaireIntakeBriefSource[]>;
   hasPlans: boolean;
@@ -143,46 +151,58 @@ export function BriefReviewPanel({
 }) {
   // Closing a linked document removes briefBlock from the URL. Keep the originating rubric open.
   const sourceBlock = useSearchParams().get("briefBlock");
-  const [selected, setSelected] = useState<BriefReviewSection | null>(() =>
-    BRIEF_REVIEW_SECTIONS.find(section => section === sourceBlock) ?? null);
+  const [selected, setSelected] = useState(() => reviewSection(sourceBlock));
   const tabList = useRef<HTMLDivElement>(null);
   const confirmed = briefDraft.status === "confirme";
-  const isValidated = (key: BriefReviewSection) => !briefOutdated && (confirmed || reviewedSections.includes(key));
+  const isValidated = (key: ReviewTab) => !briefOutdated && (confirmed || reviewKeys[key].every(k => reviewedSections.includes(k)));
   const reviewGroups = [
-    { key: "scope", label: "Périmètre", items: briefDraft.scope, empty: "Périmètre à préciser.",
-      help: null },
-    { key: "assumptions", label: "Hypothèses", items: briefDraft.assumptions, empty: "Aucune hypothèse formulée.",
-      help: "Ce qu’on retient provisoirement pour chiffrer." },
-    { key: "vigilance_points", label: "Points de vigilance", items: briefDraft.vigilancePoints, empty: "Aucun point de vigilance signalé.", help: null },
-    { key: "missing_elements", label: "Réserves", items: briefDraft.missingElements, empty: "Aucune réserve signalée.", help: null },
+    { key: "scope", label: "Périmètre", count: briefDraft.receivedPieces.length },
+    { key: "assumptions", label: "Hypothèses", count: briefDraft.assumptions.length },
+    { key: "vigilance_points", label: "Points à vérifier", count: briefDraft.vigilancePoints.length + briefDraft.missingElements.length },
   ] as const;
+  const needsReview = (group: typeof reviewGroups[number]) => group.key === "scope" || group.count > 0;
 
   const instruction = briefDraft.scopeInstruction;
-  const activeSection = editingSection === "instruction" || editingSection === "lots" ? "scope" : editingSection && editingSection !== "summary" ? editingSection
-    : selected ?? reviewGroups.find(group => !isValidated(group.key))?.key ?? "scope";
+  const activeSection = reviewSection(editingSection) ?? selected ??
+    reviewGroups.find(group => needsReview(group) && !isValidated(group.key))?.key ?? "scope";
 
-  function toggleSection(key: BriefReviewSection) {
-    onToggleReview?.(key);
-    const next = !isValidated(key) && reviewGroups.find(group => group.key !== key && !isValidated(group.key));
+  function toggleSection(key: ReviewTab) {
+    if (!onToggleReview?.(reviewKeys[key], !isValidated(key))) return;
+    const next = !isValidated(key) && reviewGroups.find(group => group.key !== key && needsReview(group) && !isValidated(group.key));
     setSelected(next ? next.key : key);
     if (next) tabList.current?.querySelector<HTMLButtonElement>(`[data-section="${next.key}"]`)?.focus();
   }
 
-  function editButton(section: BriefReviewSection | "summary" | "lots", label: string) {
+  function editButton(section: Exclude<EditableSection, "instruction">, label: string) {
     return onEdit && <Button variant="ghost" size="sm" disabled={reviewPending} data-edit-section={section}
       aria-label={`Modifier – ${label}`} onClick={() => onEdit(section)}>
-      <SquarePenIcon aria-hidden="true" />Modifier
+      <SquarePenIcon aria-hidden="true" />{section === "lots" ? "Modifier les lots" : "Modifier"}
     </Button>;
   }
 
-  function renderEntries(blockKey: AffaireIntakeBriefBlockKey, items: string[]) {
-    const unsourced = items.filter((_, index) => !sourceLookup.has(`${blockKey}:${index}`)).length;
+  function renderScopeText(block: "project_object" | "summary", text: string) {
+    const label = BRIEF_REVIEW_LABELS[block];
+    return (
+      <div className="grid gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="font-semibold">{label}</h4>
+          {editingSection !== block && editButton(block, label)}
+        </div>
+        {editingSection === block ? editor : renderEntries(block, [text])}
+      </div>
+    );
+  }
+
+  function renderEntries(blockKey: AffaireIntakeBriefBlockKey, items: string[], indexes?: number[]) {
+    const entries = indexes ?? items.map((_, index) => index);
+    const unsourced = entries.filter(index => !sourceLookup.has(`${blockKey}:${index}`)).length;
     return (
       <ul className="brief-entry-list">
         {unsourced > 0 && items.length > 1 && <li className="brief-empty-text">
           {unsourced} constat{unsourced > 1 ? "s" : ""} sans pièce associée · à vérifier
         </li>}
-        {items.map((text, index) => {
+        {entries.map(index => {
+          const text = items[index];
           const sources = sourceLookup.get(`${blockKey}:${index}`) ?? [];
           const planGap = blockKey === "missing_elements" && text === "Plans manquants" && hasPlans;
           const resolved = planGap && briefDraft.resolvedPlanGapIndexes?.includes(index);
@@ -203,6 +223,25 @@ export function BriefReviewPanel({
     );
   }
 
+  const scope = briefScopeDisplay(briefDraft, sourceLookup);
+  function scopeObservations() {
+    if (editingSection === "scope") return editor;
+    return <>
+      {scope.locations.length > 0 && (
+        <ul className="brief-locations" aria-label="Lieux repérés dans les pièces">
+          {scope.locations.map(({ label, rooms, sources }) => (
+            <li key={label}>
+              <MapPinIcon size={16} aria-hidden="true" />
+              <p><strong>{label}</strong>{rooms.size > 0 && " · " + [...rooms].join(", ")}</p>
+              <BriefSourceAnnotation projectId={projectId} location sources={sources} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {scope.remaining.length > 0 && renderEntries("scope", briefDraft.scope, scope.remaining)}
+    </>;
+  }
+
   return (
     <div className="brief-review-body">
       <Tabs orientation="vertical" className="brief-review-tabs" value={activeSection}
@@ -213,14 +252,16 @@ export function BriefReviewPanel({
         <TabsList ref={tabList} aria-label="Rubriques du brief" className="brief-review-list">
           {reviewGroups.map((group, index) => {
             const validated = isValidated(group.key);
+            const count = group.count;
+            const unit = group.key === "scope" ? "pièce" : "élément";
             return (
               <TabsTrigger key={group.key} value={group.key} data-section={group.key}
-                aria-label={`${group.label}, ${group.items.length} élément${group.items.length > 1 ? "s" : ""}, ${briefOutdated ? "à actualiser" : validated ? "validée" : "à valider"}`}
+                aria-label={`${group.label}, ${count} ${unit}${count > 1 ? "s" : ""}, ${briefOutdated ? "à actualiser" : !needsReview(group) ? "vide" : validated ? "validée" : "à relire"}`}
                 disabled={Boolean(editingSection && group.key !== activeSection)}
                 className="brief-review-tab" data-validated={validated}>
                 <span className="brief-step" aria-hidden="true">{validated ? <CheckIcon /> : index + 1}</span>
                 {group.label}
-                <span className="brief-item-count">{group.items.length}</span>
+                <span className="brief-item-count">{count}</span>
               </TabsTrigger>
             );
           })}
@@ -231,11 +272,13 @@ export function BriefReviewPanel({
             <TabsContent key={group.key} value={group.key} className="brief-review-panel">
               <section aria-label={group.key === "scope" ? "Périmètre du brief" : group.label}
                 className="brief-section-card">
-                <header>
+                <header className={group.key === "scope" ? "sr-only" : undefined}>
                   <h3>{group.label}</h3>
-                  {group.help && <p className="brief-section-explanation">{group.help}</p>}
+                  {group.key === "assumptions" && <p className="brief-section-explanation">Ce qu’on retient provisoirement pour chiffrer.</p>}
                 </header>
                 {group.key === "scope" && <>
+                  {renderScopeText("project_object", briefDraft.projectObject)}
+                  {briefDraft.summaryEdited && renderScopeText("summary", briefDraft.summary)}
                   {editingSection === "instruction" ? editor : (onEdit || instruction) && (
                     <div className="grid gap-2 rounded-control border border-border bg-surface-subtle p-4">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -244,28 +287,50 @@ export function BriefReviewPanel({
                           onClick={() => onEdit("instruction")}>{instruction ? "Modifier la consigne" : "Définir ma consigne"}</Button>}
                       </div>
                       {instruction && <p className="whitespace-pre-line wrap-anywhere font-semibold text-primary">{instruction.text}</p>}
-                      <p className="text-muted-foreground">{instruction
-                        ? "Prioritaire sur les constats. " + (instruction.mode === "areas" ? "Un contour est requis sur chaque page à mesurer." : "Un filtre de métré est requis.")
+                      <p className="brief-empty-text">{instruction
+                        ? "Consigne prioritaire. " + (instruction.mode === "areas" ? "Sans tracé, la page de mesure est prise en entier." : "Un filtre de métré est requis.")
                         : "Indiquez ici ce qui doit être chiffré. Votre consigne prime sur les constats du dossier."}</p>
-                      {canPrepare && !reviewPending && <Link className="journey-text-action justify-self-start" prefetch={false}
-                        href={affaireTakeoffZoneHref(projectId, { outline: true })}>Délimiter le périmètre sur le plan</Link>}
                     </div>
                   )}
-                  <div className="flex items-center gap-2"><h4 className="font-semibold">Lots concernés</h4>
-                    {editingSection !== "lots" && editButton("lots", "Lots concernés")}</div>
-                  {editingSection === "lots" ? editor : briefDraft.lots.length ? renderEntries("lots", briefDraft.lots)
-                    : <p className="brief-empty-text">Précisez le numéro et le nom du lot.</p>}
-                  <h4 className="font-semibold">Zones et niveaux regroupés par constat</h4>
+                  {scopeObservations()}
+                  {editingSection === "lots"
+                    ? <><h4 className="font-semibold">Lots concernés</h4>{editor}</>
+                    : <BriefDocuments projectId={projectId} draft={briefDraft} documents={documents} scopeDetails={scope.details}
+                        inventory={<BriefReceivedPieces projectId={projectId} pieces={briefDraft.receivedPieces} onOpenDocuments={onOpenDocuments} />}
+                        editAction={editButton("lots", "Lots concernés")} />}
                 </>}
-                {group.key === "missing_elements" && group.items.length > 0 &&
-                  <ConsultationRulesCheck projectId={projectId} documents={documents} />}
-                {editingSection === group.key ? editor : group.items.length > 0 ? renderEntries(group.key, group.items) : <p className="brief-empty-text">
-                  {group.empty}{group.key !== "scope" && onToggleReview && !validated &&
-                    " Validez si la rubrique doit rester vide."}</p>}
-                {editingSection !== group.key && (onEdit || onToggleReview) && (
+                {group.key === "assumptions" && (editingSection === "assumptions" ? editor
+                  : group.count ? renderEntries("assumptions", briefDraft.assumptions)
+                  : <p className="brief-empty-text">Aucune hypothèse formulée.</p>)}
+                {group.key === "vigilance_points" && <>
+                  {reviewKeys.vigilance_points.map(key => {
+                    const items = key === "vigilance_points" ? briefDraft.vigilancePoints : briefDraft.missingElements;
+                    const label = key === "vigilance_points" ? "Points de vigilance" : "Réserves";
+                    return <section key={key} aria-label={label} className="grid min-w-0 gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="font-semibold">{label}</h4>
+                        {editingSection !== key && editButton(key, label)}
+                      </div>
+                      {key === "missing_elements" && items.length > 0 && <ConsultationRulesCheck projectId={projectId} documents={documents} />}
+                      {editingSection === key ? editor : items.length ? renderEntries(key, items)
+                        : <p className="brief-empty-text">{key === "vigilance_points" ? "Aucun point de vigilance." : "Aucune réserve signalée."}</p>}
+                    </section>;
+                  })}
+                  {group.count > 0 && <p className="brief-section-explanation">Valider la lecture laisse ces points ouverts pour le suivi.</p>}
+                </>}
+                {!editingSection && ((group.key !== "vigilance_points" && onEdit) || (onToggleReview && needsReview(group)) || (group.key === "scope" && canPrepare)) && (
                   <footer>
-                    {editButton(group.key, group.label)}
-                    {onToggleReview && (
+                    {group.key === "scope" && canPrepare && !reviewPending && (
+                      <Link prefetch={false} href={affaireTakeoffZoneHref(projectId, { step: "plans" })}
+                        className={buttonVariants({ variant: "secondary",
+                          className: "me-auto h-auto min-h-11 max-w-full bg-primary/5 py-2 text-center whitespace-normal hover:bg-primary/10" })}>
+                        <MapIcon aria-hidden="true" />
+                        Vérifier le périmètre des plans
+                        <ArrowRightIcon aria-hidden="true" />
+                      </Link>
+                    )}
+                    {group.key !== "vigilance_points" && editButton(group.key, group.label)}
+                    {onToggleReview && needsReview(group) && (
                       <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending} onClick={() => toggleSection(group.key)}
                         aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
                         {validated ? "Annuler la validation" : "Valider la rubrique"}
@@ -278,15 +343,6 @@ export function BriefReviewPanel({
           );
         })}
       </Tabs>
-      <details className="brief-context">
-        <summary>Synthèse et objet</summary>
-        <div className="brief-context-content">
-          <div className="flex items-baseline gap-2"><h4>Synthèse du dossier</h4>{editingSection !== "summary" && editButton("summary", "Synthèse")}</div>
-          {editingSection === "summary" ? editor : renderEntries("summary", [briefDraft.summary])}
-          <h4>Objet du projet</h4>
-          {renderEntries("project_object", [briefDraft.projectObject])}
-        </div>
-      </details>
     </div>
   );
 }

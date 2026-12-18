@@ -199,7 +199,7 @@ describe("persisted preparation server boundary", () => {
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({ briefDocumentIds: [f.file.id] }));
   });
 
-  it("binds the human perimeter to the brief, rejects a stale launch and blocks an unbounded dossier", async () => {
+  it("binds the human perimeter to the brief, rejects a stale launch and accepts a confirmed whole sheet", async () => {
     const f = fixture();
     const previous = await confirmPlanSet(M3_PLAN_SET_ID);
     const rule = { text: "Atelier uniquement", mode: "areas" };
@@ -207,19 +207,20 @@ describe("persisted preparation server boundary", () => {
     const updated = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
     expect(updated.confirmedAt).toBeNull();
     expect(updated.draft.scope).toMatchObject({ instruction: rule, confirmed: false });
-    expect(updated.readiness.blockers).toContainEqual(expect.objectContaining({ code: "scope_instruction_conflict" }));
+    expect(updated.readiness.blockers).toContainEqual(expect.objectContaining({ code: "scope_confirmation_required" }));
     await expect(launchPlanSet(f, M3_PLAN_SET_ID, previous.revision)).rejects.toThrow("consigne");
     await expect(saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: previous.draft, expectedRevision: updated.revision }))
       .rejects.toThrow("consigne");
     updated.draft.scope.confirmed = true;
     const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: updated.draft, expectedRevision: updated.revision });
-    await expect(confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! })).rejects.toThrow("Délimitez");
+    const whole = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! });
+    expect(whole.draft.scope.plan_areas ?? []).toEqual([]);
     saved.draft.scope.plan_areas = [{
       id: "88888888-8888-4888-8888-888888888888", document_id: f.file.id,
       source_sha256: createHash("sha256").update(f.content).digest("hex"), page: 1, mode: "include", label: "Atelier",
       outline: [{ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.1 }, { x: 0.8, y: 0.6 }],
     }];
-    const bounded = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: saved.draft, expectedRevision: saved.revision });
+    const bounded = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: saved.draft, expectedRevision: whole.revision });
     const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: bounded.revision! });
     const snapshot = await launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision);
     expect(snapshot.preparation.scope.instruction).toEqual(rule);

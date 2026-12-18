@@ -1,24 +1,31 @@
 "use client";
 
-import { useId, useState } from "react";
-import { getTakeoffPreparationSourcePreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
-import { Button } from "@/components/ui/button";
-import { Disclosure } from "@/components/ui/disclosure";
-import { Input } from "@/components/ui/input";
-import { OneLine } from "@/components/ui/one-line";
-import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
-import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
-import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
-import type { TakeoffPreparation, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
-import { sheetScaleOrigins } from "@/lib/takeoff/sheet-scale-retained";
-import { formatSheetScaleDenominator, SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
-import { sheetScalesAppliedMessage } from "@/lib/takeoff/sheet-scales-message";
-import { plural } from "@/lib/text/plural";
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
+import { ArrowUpRight, BookOpen, Check, Map as MapIcon, Scan } from "lucide-react";
 
-type Scale = NonNullable<TakeoffPreparationSource["sheet_scales"]>;
+import { getTakeoffPreparationSourcePreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
+import { Disclosure } from "@/components/ui/disclosure";
+import { Button } from "@/components/ui/button";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
+import { checkBriefTakeoffScale, type BriefTakeoffCalibration, type BriefTakeoffCalibrationTarget } from "@/lib/takeoff/brief-takeoff-framing";
+import { drawingPurpose } from "@/lib/takeoff/drawing-view";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
+import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
+import type { TakeoffPreparation, TakeoffPreparationSource as Source } from "@/lib/takeoff/preparation";
+import { planFingerprint } from "@/lib/takeoff/read-sheet-zones";
+import { measurementPages } from "@/lib/takeoff/scope-restrictions";
+import { formatSheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
+import { sheetScaleOrigins, withConfirmedSheetScale, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
+import { scaleBook, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
+import { plural } from "@/lib/text/plural";
+import { retainedContour, scaleExemptions } from "./preparation-scope";
+import { mergeReadings, persistReadings, restoreReadings, type Inspection } from "./sheet-scale-readings";
+import type { ScaleReading } from "./TakeoffCalibrationReferencePicker";
+import { TakeoffScaleDialog } from "./TakeoffScaleDialog";
+
 export function SheetScalesRecap({ plans, calibration }: {
-  plans: TakeoffPreparationSource[];
+  plans: Source[];
   calibration?: TakeoffPreparation["conventions"]["calibration"];
 }) {
   const reviews = plans.map((plan) => ({ plan, ...sheetScaleOrigins(plan, calibration) }));
@@ -37,334 +44,224 @@ export function SheetScalesRecap({ plans, calibration }: {
   );
 }
 
-type Row = {
-  id: string;
-  name: string;
-  page: number;
-  hash: string;
-  value: string;
-  /** The ratio read with cartouche and format agreeing: retained as « cartouche_format » only while kept as is. */
-  auto: number | null;
-  /** The ratio already retained in the preparation for this sheet of this file. */
-  saved: number | null;
-  multiple: boolean;
-  candidates: number[];
-};
-type StateKey = "read" | "retained" | "check" | "blank" | "several";
-type State = { key: StateKey; label: string; sign: StateSignKind };
+const ratio = (value: number) => "1/" + formatSheetScaleDenominator(value);
+const pageKey = (source: Source, page: number) => source.document_id + "/" + page;
 
-const STATES = {
-  read: { key: "read", label: "Lue", sign: "validated" },
-  retained: { key: "retained", label: "Retenue", sign: "validated" },
-  check: { key: "check", label: "À vérifier", sign: "proposed" },
-  blank: { key: "blank", label: "À saisir", sign: "manual" },
-  several: { key: "several", label: "Plusieurs échelles", sign: "manual" },
-} as const satisfies Record<StateKey, State>;
-
-/**
- * What a sheet's ratio asks of the estimator: read with cartouche and format agreeing (« Lue »), already retained
- * (« Retenue »), proposed from the cartouche's only candidate or changed by hand (« À vérifier »), nothing read or
- * several candidates to choose from (« À saisir »), several local scales on the sheet.
- */
-function stateOf(row: Row): State {
-  // The list offers no ratio for a sheet with several local scales; a cote pointed in the scale check may retain one.
-  if (row.multiple) return row.saved !== null ? STATES.retained : STATES.several;
-  if (!row.value.trim()) return STATES.blank;
-  // A text that is no ratio (« 2/100 ») is one to check: retaining refuses it and says what to type.
-  const value = sheetScaleDenominator(row.value);
-  if (row.auto !== null && value === row.auto) return STATES.read;
-  if (row.saved !== null && value === row.saved) return STATES.retained;
-  return STATES.check;
+function pageScope(source: Source, page: number, areas: readonly TakeoffPlanArea[]) {
+  const local = areas.filter(area => area.page === page && retainedContour(source, area));
+  const labels = local.filter(a => a.mode === "include").map(a => a.label);
+  const included = labels.length ? "Zone " + labels.join(", ") : "Plan entier";
+  return local.some(a => a.mode === "exclude") ? included + " avec exclusions" : included;
 }
 
-/**
- * « Échelles des feuilles »: MergeOne reads the ratio of every active plan sheet; each comes back pre-filled (the
- * ratio retained before, the one read, else the cartouche's only candidate), the estimator checks the column and
- * retains it in one click. A cartouche naming several ratios pre-fills nothing — retaining the wrong one as confirmed
- * would put every length off by their quotient — and offers each as a one-tap choice.
- */
-type BatchProps = {
+type Props = {
   projectId: string;
-  sources: TakeoffPreparationSource[];
-  onApply(values: Map<string, Scale>): void;
+  sources: Source[];
+  retainedSources?: readonly Source[];
+  areas?: readonly TakeoffPlanArea[];
+  calibration?: BriefTakeoffCalibration;
+  target?: BriefTakeoffCalibrationTarget | null;
+  onCalibrate?: (value: BriefTakeoffCalibration) => void;
+  onWarning?: (message: string | null) => void;
+  onApply(values: Map<string, SheetScales>): void;
+  onRemoveZones: (documentId: string, page: number) => void;
+  onRetainZones: (documentId: string, hash: string, sheet: ZoneSheet) => string | void;
 };
 
-export function BatchSheetScales(props: BatchProps) {
-  // A new file also invalidates a read still in flight and edits not yet retained.
-  const files = props.sources.filter((s) => s.active && s.kind === "plan");
-  const key = JSON.stringify([props.projectId, files.map((s) => [s.document_id, s.source_version, s.content_hash])]);
-  return <ScaleReading key={key} {...props} />;
+export function BatchSheetScales(props: Props) {
+  const user = useOptionalUserContext();
+  const owner = user?.tenantId && user.profile?.id ? JSON.stringify([user.tenantId, user.profile.id, props.projectId]) : null;
+  const key = JSON.stringify([owner, props.projectId, props.sources.map(s =>
+    [s.document_id, s.source_version, s.content_hash, s.pages, s.page_count, s.sealed_page_count])]);
+  return <ScaleRegister key={key} owner={owner} {...props} />;
 }
 
-function ScaleReading({ projectId, sources, onApply }: BatchProps) {
-  const id = useId();
-  const [rows, setRows] = useState<Row[]>([]),
-    [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(""),
-    [warning, setWarning] = useState(false),
-    // The sheet whose typed ratio the last « Retenir » refused, until it is typed again.
-    [refused, setRefused] = useState<string | null>(null);
-  const rowKey = (row: Row) => row.id + "/" + row.page;
-  // A ratio retained outside the list (a cote pointed in the scale check) reaches the sheets already read: left as
-  // they were, « Retenir les échelles » would write the list back without it.
-  const retainedKey = JSON.stringify(sources.map((source) => [source.document_id, source.sheet_scales ?? null]));
-  const [seenRetainedKey, setSeenRetainedKey] = useState(retainedKey);
-  /** The pages retained for a row's file, when retained on the bytes the row was read from. */
-  const retainedPages = (row: Pick<Row, "id" | "hash">) => {
-    const scales = sources.find((source) => source.document_id === row.id)?.sheet_scales;
-    return scales?.sha256 === row.hash ? scales.pages : [];
+function ScaleRegister({ owner, projectId, sources, retainedSources = sources, areas = [], calibration, target,
+  onCalibrate, onApply, onRetainZones, onRemoveZones, onWarning }: Props & { owner: string | null }) {
+  const [checking, setChecking] = useState<{ key: string; initial?: ScaleReading } | null>(null);
+  const [readings, setReadings] = useState(() => restoreReadings(owner, sources));
+  const [storageFailed, setStorageFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const plans = sources.filter(s => s.active && s.kind === "plan" && s.plan_scope !== "reference");
+  const counted = (source: Source) => {
+    const count = readings.get(source.document_id)?.count;
+    return count ? { ...source, sealed_page_count: count } : source;
   };
-  if (seenRetainedKey !== retainedKey) {
-    setSeenRetainedKey(retainedKey);
-    const synced = rows.map((row) => {
-      const saved = retainedPages(row).find(({ page }) => page === row.page)?.denominator ?? null;
-      return saved === row.saved ? row : { ...row, saved, value: formatSheetScaleDenominator(saved) };
+  const retained = retainedSources.filter(s => s.active).map(counted);
+  const measured = plans.map(counted).map(s => {
+    const pages = new Set(measurementPages(s));
+    if (!s.pages.length && !(s.sealed_page_count ?? s.page_count)) {
+      for (const area of areas) if (retainedContour(s, area)) pages.add(area.page);
+    }
+    return { ...s, pages: [...pages].sort((a, b) => a - b) };
+  }).filter(s => s.pages.length);
+  const exemptions = scaleExemptions(retained, measured);
+  const rows = measured.flatMap(source => {
+    const id = source.document_id;
+    const book = scaleBook(source);
+    const saved = source.sheet_scales;
+    const inspected = readings.get(id);
+    return source.pages.map(page => {
+      const info = inspected?.pages.get(page);
+      const hash = info?.hash ?? source.content_hash;
+      const stale = !!hash && [book?.sha256, source.content_hash].some(value => value && value !== hash);
+      const frame = book?.sheets.find(s => s.page === page);
+      const included = frame?.zones.filter(z => z.include).map(z => z.ratio) ?? [];
+      const multiple = !!frame || drawingPurpose(source, page) === "mixte" || !!info?.multiple || (info?.candidates.length ?? 0) > 1;
+      const calibrationHere = calibration?.documentId === id && calibration.page === page
+        && (!hash || calibration.referenceLine.source_sha256 === hash) ? calibration : undefined;
+      const confirmed = (!hash || saved?.sha256 === hash) && saved?.pages.find(p => p.page === page);
+      const kept = calibrationHere ? checkBriefTakeoffScale(calibrationHere)?.denominator : confirmed && confirmed.denominator;
+      const value = kept || info?.denominator || info?.candidates[0];
+      const accepted = !stale && (multiple ? !!frame : !!kept);
+      const label = stale ? "Version à vérifier" : frame ? included.length
+        ? [...new Set(included)].map(ratio).join(" · ") : "Aucune vue incluse"
+        : multiple ? "Plusieurs échelles" : value ? ratio(value) : info ? "À saisir" : "—";
+      return { key: pageKey(source, page), source, page, info, accepted, label, multiple, stale, calibrationHere,
+        views: frame ? plural(included.length, "vue incluse", "vues incluses") : null };
     });
-    setRows(synced);
-    // A refusal named the text of its row: replaced, the text it refused is gone.
-    if (synced.some((row, index) => row !== rows[index] && rowKey(row) === refused)) {
-      setRefused(null);
-      setMessage("");
-      setWarning(false);
+  });
+  const open = rows.find(row => row.key === checking?.key);
+  const staleScales = new Map<string, SheetScales>();
+  for (const source of plans) {
+    const hash = readings.get(source.document_id)?.hash ?? source.content_hash;
+    if (hash && source.sheet_scales?.pages.length && source.sheet_scales.sha256 !== hash) {
+      staleScales.set(source.document_id, { sha256: hash, pages: [] });
     }
   }
+  const pending = rows.filter(row => !row.accepted);
+  const automatic = pending.filter(row => !row.multiple && !row.stale && !row.info?.cached && row.info?.denominator);
+  const unknown = plans.some(s => !s.pages.length && !s.page_count && !s.sealed_page_count && !readings.has(s.document_id));
+  const byView = pending.filter(row => row.multiple).length;
+  const simple = pending.length - byView;
+  // Include restored readings: a PDF can have several scales even when its
+  // inventory only identifies a single plan type.
+  const attention = rows.filter(row => row.stale || staleScales.has(row.source.document_id) || (row.multiple && !row.accepted));
+  const first = attention[0];
+  const warning = first ? `${first.source.document_name} · p. ${first.page} · ${first.stale || staleScales.has(first.source.document_id)
+    ? "Version de l’échelle à vérifier" : "Plusieurs échelles, vues à délimiter"}` +
+    (attention.length > 1 ? ` · ${plural(attention.length - 1, "autre page à vérifier", "autres pages à vérifier")}` : "") : null;
+  useEffect(() => { onWarning?.(warning); }, [onWarning, warning]);
+  const summary = [
+    retained.length ? plural(retained.length, "document retenu", "documents retenus") : "Aucun document retenu",
+    simple ? plural(simple, "échelle à vérifier", "échelles à vérifier") : null,
+    byView ? plural(byView, "feuille à cadrer", "feuilles à cadrer") : null,
+    !unknown && !pending.length && rows.length ? "Échelles vérifiées" : null,
+  ].filter(Boolean).join(" · ");
+
+  function remember(source: Source, next: Inspection) {
+    const id = source.document_id;
+    const combined = mergeReadings(readings.get(id), next);
+    if (!persistReadings(owner, source, combined)) setStorageFailed(true);
+    setReadings(current => new Map(current).set(id, combined));
+  }
+
   async function inspect() {
     setBusy(true);
     setMessage("");
-    setWarning(false);
-    setRefused(null);
-    setRows([]);
+    setStorageFailed(false);
+    let total = 0, failed = false;
     try {
-      const results: Row[] = [];
-      for (const source of sources.filter((s) => s.active && s.kind === "plan")) {
-        const { url } = unwrapTakeoffActionResult(
-          await getTakeoffPreparationSourcePreviewAction({ projectId, documentId: source.document_id }),
-        );
-        const task = await openPlanPdf(url);
+      for (const source of plans) {
+        const documentId = source.document_id;
         try {
-          const doc = await task.promise,
-            bytes = new Uint8Array(await doc.getData());
-          const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) =>
-            v.toString(16).padStart(2, "0"),
-          ).join("");
-          const numbers = source.pages.length
-            ? source.pages
-            : Array.from({ length: doc.numPages }, (_, i) => i + 1);
-          if (results.length + numbers.length > 2000)
-            throw new Error("Sélectionnez au plus 2 000 feuilles par revue.");
-          for (const page of numbers) {
-            const sheet = await doc.getPage(page),
-              info = await inspectPlanPage(sheet, task);
-            sheet.cleanup();
-            const saved =
-              source.sheet_scales?.sha256 === hash
-                ? (source.sheet_scales.pages.find((p) => p.page === page)?.denominator ?? null)
-                : null;
-            // A sheet with dimension texts leaves its ratio unverified; the cartouche's only ratio still saves typing.
-            // Several ratios (1/50 and 1/100) are offered as choices, never pre-filled: one click would confirm a guess.
-            const proposed = !info.multiple && info.candidates.length === 1 ? info.candidates[0] : null;
-            results.push({
-              id: source.document_id,
-              name: source.document_name,
-              page,
-              hash,
-              auto: info.denominator,
-              saved,
-              multiple: info.multiple,
-              value: formatSheetScaleDenominator(saved ?? info.denominator ?? proposed),
-              candidates: info.candidates,
-            });
-          }
-        } finally {
-          await task.destroy();
-        }
+          const { url } = unwrapTakeoffActionResult(await getTakeoffPreparationSourcePreviewAction({ projectId, documentId }));
+          const task = await openPlanPdf(url);
+          try {
+            const doc = await task.promise;
+            if ((total += source.pages.length || doc.numPages) > 2000) {
+              setMessage("Sélectionnez au plus 2 000 feuilles par revue.");
+              break;
+            }
+            const hash = await planFingerprint(doc);
+            const pages = new Map<number, ScaleReading>();
+            for (const number of measurementPages({ ...source, sealed_page_count: doc.numPages })) {
+              try {
+                const sheet = await doc.getPage(number);
+                try {
+                  const { denominator, multiple, candidates } = await inspectPlanPage(sheet, task);
+                  pages.set(number, { hash, pageCount: doc.numPages, denominator, multiple, candidates });
+                } finally { sheet.cleanup(); }
+              } catch { failed = true; }
+            }
+            remember(source, { hash, count: doc.numPages, pages });
+          } finally { await task.destroy(); }
+        } catch { failed = true; }
       }
-      setRows(results);
-      // The reading took the ratios retained when it started: one retained meanwhile is taken at the next render.
-      setSeenRetainedKey("");
-      if (!results.length) setMessage("Aucune feuille active à vérifier.");
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Impossible de lire les échelles.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  function apply() {
-    const values = new Map<string, Scale>();
-    let blank = 0,
-      several = 0;
-    for (const row of rows) {
-      // The list decides the sheets it shows with a field. A ratio retained elsewhere for the same file stays: a page
-      // read after the list, or a sheet with several local scales confirmed by a cote.
-      const group = values.get(row.id) ?? { sha256: row.hash, pages: retainedPages(row).filter(({ page }) =>
-        rows.every((other) => other.id !== row.id || other.page !== page || other.multiple)) };
-      values.set(row.id, group);
-      if (row.multiple) several += row.saved === null ? 1 : 0;
-      else if (!row.value.trim()) blank += 1;
-      if (row.multiple || !row.value.trim()) continue;
-      // The denominator alone or the ratio as the title block prints it (« 1/100 »): anything else is refused, never guessed.
-      const value = sheetScaleDenominator(row.value);
-      if (value === null) {
-        setMessage("Rapport d’échelle invalide sur " + row.name + " p. " + row.page + " : " + SHEET_SCALE_INPUT_HINT);
-        setWarning(true);
-        setRefused(rowKey(row));
-        return;
-      }
-      // A ratio confirmed before (by a cote, or typed) stays confirmed when the reading agrees with it.
-      const confirmed = retainedPages(row).some((kept) => kept.page === row.page && kept.denominator === value && kept.basis === "confirmed");
-      group.pages.push({
-        page: row.page,
-        denominator: value,
-        basis: value === row.auto && !confirmed ? "cartouche_format" : "confirmed",
-      });
-    }
-    for (const group of values.values()) group.pages.sort((left, right) => left.page - right.page);
-    const retained = rows.length - blank - several;
-    // Nothing retained changes nothing: the ratios retained before stay, and no sheet loses its confirmation.
-    if (retained > 0) {
-      onApply(values);
-      setRows(rows.map((row) => (row.multiple || !row.value.trim() ? row : { ...row, saved: sheetScaleDenominator(row.value) })));
-    }
-    setRefused(null);
-    setMessage(sheetScalesAppliedMessage(retained, blank, several));
-    setWarning(retained === 0);
+      if (failed) setMessage("Lecture partielle. Les lectures précédentes des feuilles illisibles ont été conservées si le PDF est identique.");
+    } finally { setBusy(false); }
   }
 
-  // A replacement can be a scan with no ratio to retain. Let the member explicitly leave the new file unscaled.
-  const stale = new Map<string, Scale>();
-  for (const source of sources) {
-    if (!source.sheet_scales?.pages.length) continue;
-    const row = rows.find((entry) => entry.id === source.document_id);
-    if (row && source.sheet_scales.sha256 !== row.hash) stale.set(row.id, { sha256: row.hash, pages: [] });
+  function retainAutomatic() {
+    const values = new Map<string, SheetScales>();
+    for (const { source, page, info } of automatic) {
+      if (!info?.denominator) continue;
+      const group = withConfirmedSheetScale(values.get(source.document_id) ?? source.sheet_scales,
+        { page, denominator: info.denominator, sha256: info.hash });
+      group.pages.find(row => row.page === page)!.basis = "cartouche_format";
+      values.set(source.document_id, group);
+    }
+    if (values.size) onApply(values);
   }
-  const states = rows.map(stateOf);
-  const count = (key: StateKey) => states.filter((state) => state.key === key).length;
-  const summary = [
-    plural(rows.length, "feuille"),
-    count("read") ? plural(count("read"), "lue") : null,
-    count("retained") ? plural(count("retained"), "retenue") : null,
-    count("check") ? `${count("check")} à vérifier` : null,
-    count("blank") ? `${count("blank")} à saisir` : null,
-    count("several") ? `${count("several")} à plusieurs échelles` : null,
-  ].filter(Boolean).join(" · ");
 
-  return (
-    <section aria-labelledby={`${id}-title`} className="takeoff-prep-scale-block">
-      <div className="takeoff-prep-scale-head">
-        <h4 id={`${id}-title`} className="text-sm font-semibold">Échelles des feuilles</h4>
-        <Button type="button" size="sm" variant="outline" className="pointer-coarse:h-11" disabled={busy} onClick={() => void inspect()}>
-          {busy ? "Lecture des feuilles…" : rows.length ? "Relire" : "Lire les échelles"}
-        </Button>
-      </div>
-      {rows.length === 0 && !busy && (
-        <p className="takeoff-prep-note">MergeOne lit l’échelle de chaque feuille ; vous vérifiez, puis retenez.</p>
-      )}
-      {rows.length > 0 && (
-        <>
-          <p className="text-sm text-muted-foreground">{summary}</p>
-          <div className="takeoff-prep-table takeoff-sheet-scales">
-            <table className="register-table" aria-labelledby={`${id}-title`}>
-              <thead>
-                <tr>
-                  <th scope="col">Feuille</th>
-                  <th scope="col">Échelle</th>
-                  <th scope="col">État</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => {
-                  const state = states[i];
-                  const picks = r.candidates.length > 1 ? r.candidates : [];
-                  const typed = sheetScaleDenominator(r.value);
-                  const others = r.candidates.filter((candidate) => candidate !== typed);
-                  const fill = (value: string) => {
-                    // The refusal is about the text it named: typing it again withdraws it.
-                    if (refused === rowKey(r)) {
-                      setRefused(null);
-                      setMessage("");
-                      setWarning(false);
-                    }
-                    setRows(rows.map((p, j) => (i === j ? { ...p, value } : p)));
-                  };
-                  return (
-                    <tr key={r.id + "/" + r.page}>
-                      <th scope="row" className="takeoff-prep-name">
-                        <OneLine>{`${r.name} · p. ${r.page}`}</OneLine>
-                      </th>
-                      <td>
-                        {r.multiple ? (
-                          <span className="text-muted-foreground">{r.saved === null ? "—" : `1/${formatSheetScaleDenominator(r.saved)}`}</span>
-                        ) : (
-                          <span className="flex items-center gap-1">
-                            <span aria-hidden="true">1/</span>
-                            <Input
-                              inputMode="decimal"
-                              size="sm"
-                              className="w-24 px-2 pointer-coarse:h-11"
-                              aria-label={"Dénominateur " + r.name + " page " + r.page}
-                              aria-invalid={refused === rowKey(r) || undefined}
-                              aria-describedby={refused === rowKey(r) ? `${id}-message` : undefined}
-                              value={r.value}
-                              onChange={(e) => fill(e.target.value)}
-                            />
-                            {picks.map((candidate) => (
-                              <Button
-                                key={candidate}
-                                type="button"
-                                size="xs"
-                                variant="outline"
-                                className="pointer-coarse:h-11"
-                                aria-label={`Utiliser 1/${candidate} pour ${r.name} page ${r.page}`}
-                                aria-pressed={typed === candidate}
-                                onClick={() => fill(formatSheetScaleDenominator(candidate))}
-                              >
-                                1/{candidate}
-                              </Button>
-                            ))}
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <span className="takeoff-prep-state">
-                          <StateSign kind={state.sign} />
-                          <OneLine>
-                            {state.key === "check" && others.length && !picks.length
-                              ? `${state.label} · aussi ${others.map((s) => "1/" + s).join(", ")}`
-                              : r.multiple && state.key === "retained" ? `${state.label} · plusieurs échelles`
-                              : state.label}
-                          </OneLine>
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {stale.size > 0 && (
-            <p className="text-sm text-warning">Le fichier a changé. Vérifiez les nouvelles échelles ou retirez les anciennes.</p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" className="pointer-coarse:h-11" onClick={apply}>
-              Retenir les échelles
-            </Button>
-            {stale.size > 0 && (
-              <Button type="button" size="sm" variant="outline" onClick={() => {
-                onApply(stale);
-                setMessage("Anciennes échelles retirées. Les nouvelles feuilles restent à confirmer.");
-                setWarning(false);
-                setRefused(null);
-              }}>Retirer les échelles périmées</Button>
-            )}
-          </div>
-        </>
-      )}
-      {/* Its own element per role: an alert mounted fresh is announced, a status turned alert would not be. */}
-      {message && (
-        <p id={`${id}-message`} key={warning ? "alert" : "status"} role={warning ? "alert" : "status"} className={cn("text-sm", warning && "text-warning")}>
-          {message}
-        </p>
-      )}
-    </section>
-  );
+  const canCalibrate = open && target?.documentId === open.source.document_id && target.page === open.page
+    && (!target.requireSinglePagePdf || (open.source.sealed_page_count ?? open.source.page_count ?? 1) === 1);
+  return <section className="takeoff-prep-scale-block" aria-label="Échelles des plans">
+    <div className="takeoff-prep-scale-head">
+      <div><h4 className="text-sm font-semibold">Échelles des plans</h4>
+        <p role="status" className="takeoff-prep-note">{summary}</p></div>
+      {!!plans.length && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={inspect}>
+        {busy ? "Lecture…" : readings.size && !unknown && rows.every(row => row.info || row.accepted) ? "Relire" : "Lire les échelles"}
+      </Button>}
+    </div>
+    {unknown && <p className="takeoff-prep-note">Nombre de pages à confirmer à la lecture.</p>}
+    {storageFailed && <p role="alert" className="text-sm text-warning">Le navigateur n’a pas pu mémoriser toutes les lectures. Vérifiez les échelles avant de quitter cette page.</p>}
+    {message && <p role="alert" className="text-sm text-warning">{message}</p>}
+    <ul className="takeoff-scale-list">
+      {rows.map(({ key, source, page, label, info, accepted, views }) => {
+        const scope = pageScope(source, page, areas);
+        const Icon = scope === "Plan entier" ? MapIcon : Scan;
+        const action = accepted ? "Retenue" : "Vérifier";
+        return <li key={key}>
+          <Icon className="takeoff-scale-icon" aria-hidden="true" />
+          <div className="min-w-0 wrap-anywhere"><strong className="font-medium">{source.document_name}</strong>
+            <p className="takeoff-prep-note">{["Page " + page, scope, views].filter(Boolean).join(" · ")}</p></div>
+          <span className="takeoff-scale-value">{label}</span>
+          <Button type="button" size="sm" variant={accepted ? "ghost" : "outline"}
+            className={accepted ? "text-success" : "text-primary"} disabled={busy}
+            aria-label={action + " · " + source.document_name + " · page " + page}
+            onClick={() => setChecking({ key, initial: info })}>
+            {accepted ? <Check aria-hidden="true" /> : <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />}
+            {action}<ArrowUpRight aria-hidden="true" />
+          </Button>
+        </li>;
+      })}
+      {exemptions.map(item => <li key={"ref-" + item.id}>
+        <BookOpen className="takeoff-scale-icon" aria-hidden="true" />
+        <div className="min-w-0 wrap-anywhere"><strong className="font-medium">{item.name}</strong>
+          <p className="takeoff-prep-note">{item.reason}</p></div>
+        <span className="takeoff-prep-note takeoff-scale-reference">Sans échelle requise</span>
+      </li>)}
+    </ul>
+    {staleScales.size > 0 && <div className="flex flex-wrap items-center gap-2 text-sm text-warning">
+      Le fichier a changé. Vérifiez les nouvelles échelles ou retirez les anciennes.
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onApply(staleScales)}>
+        Retirer les échelles périmées
+      </Button>
+    </div>}
+    {automatic.length > 1 && <Button type="button" size="sm" className="justify-self-start" variant="outline"
+      disabled={busy} onClick={retainAutomatic}>Retenir les {automatic.length} échelles concordantes</Button>}
+    {open && <TakeoffScaleDialog projectId={projectId} source={open.source} initial={checking?.initial}
+      areas={areas.filter(area => area.page === open.page && retainedContour(open.source, area))}
+      target={{ documentId: open.source.document_id, name: open.source.document_name, page: open.page,
+        requireSinglePagePdf: !!canCalibrate && !!target?.requireSinglePagePdf }}
+      calibration={open.calibrationHere} onApply={canCalibrate ? onCalibrate : undefined}
+      onInspect={reading => remember(open.source, { hash: reading.hash, count: reading.pageCount,
+        pages: new Map([[open.page, reading]]) })}
+      onRetain={value => onApply(new Map([[value.documentId, withConfirmedSheetScale(open.source.sheet_scales, value)]]))}
+      onRemoveZones={() => onRemoveZones(open.source.document_id, open.page)}
+      onRetainZones={(hash, sheet) => onRetainZones(open.source.document_id, hash, sheet)}
+      close={() => setChecking(null)} />}
+  </section>;
 }

@@ -309,10 +309,15 @@ async function processTakeoffLevel(
       level,
     });
     const preparation = sourceFile.preparationSnapshot?.preparation;
-    if (preparation && scopeForSelectedPlans(preparation.scope, preparation.sources).plan_areas?.length
-        && (level !== TAKEOFF_LEVEL_C || !itemList.order)) {
+    const automatic = preparation?.measurement_method?.kind === "automatic";
+    if (automatic && (level !== TAKEOFF_LEVEL_C || itemList.order)) {
       throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, retryable: false, jobId: job.id,
-        message: "Les contours confirmés s’appliquent à la lecture détaillée poste par poste et au métré à la main." });
+        message: "La méthode confirmée requiert une lecture automatique détaillée. Vérifiez la préparation." });
+    }
+    if (preparation && scopeForSelectedPlans(preparation.scope, preparation.sources).plan_areas?.length
+        && (level !== TAKEOFF_LEVEL_C || (!itemList.order && !automatic))) {
+      throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, retryable: false, jobId: job.id,
+        message: "Les contours confirmés requièrent un métré détaillé automatique, par liste ou à la main." });
     }
     if (level === TAKEOFF_LEVEL_C) {
       levelCSourceFileName = sourceFile.fileName;

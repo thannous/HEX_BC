@@ -1,20 +1,24 @@
 import { z } from "zod";
-import { zoneBookSchema } from "./sheet-zones.ts";
+import { scaleBook, zoneBookSchema, type ZoneBook } from "./sheet-zones.ts";
 
 export const drawingKindSchema = z.enum(["implantation", "synoptique", "coupe", "detail", "mixte", "autre"]);
 export type DrawingKind = z.infer<typeof drawingKindSchema>;
+// A document can be retained as evidence regardless of its physical drawing type.
+export type ReadingView = DrawingKind | "reference";
 export const drawingLabels = {
+  reference: "Référence uniquement",
   implantation: "Plan d’implantation", synoptique: "Synoptique", coupe: "Plan de coupe", detail: "Plan de détail",
   mixte: "Plan à vues multiples", autre: "Plan",
-} satisfies Record<DrawingKind, string>;
+} satisfies Record<ReadingView, string>;
 export const drawingMethod = {
+  reference: "Lire toute la page pour recouper les repères et signaler les écarts. Ne produire aucune quantité autonome.",
   implantation: "Mesurer les tracés à l’échelle contrôlée et compter les équipements.",
   synoptique: "Vérifier les repères, DN et liaisons. Ne pas mesurer les traits ni ajouter les quantités au plan.",
   coupe: "Relever les niveaux, hauteurs et cotes verticales. Vérifier les remontées avant de les retenir.",
   detail: "Vérifier les cotes locales sans recompter les éléments du plan d’ensemble.",
   mixte: "Identifier les vues par page. Vérifier les quantités des vues non séparées avant de les retenir.",
   autre: "Vérifier le type de vue et l’échelle avant de mesurer.",
-} satisfies Record<DrawingKind, string>;
+} satisfies Record<ReadingView, string>;
 
 // Reviewed zones travel with the source and are tied to the exact PDF.
 export const drawingViewSchema = z.strictObject({
@@ -40,12 +44,13 @@ export function detectDrawingKind(text: string): DrawingKind | undefined {
 type Plan = {
   document_name: string;
   drawing_view?: DrawingView;
+  view_scales?: ZoneBook;
   page_triage?: { accepted: boolean; pages: readonly { page: number; type: string | null; proposal: string }[] } | null;
 };
 
 export function drawingPageKind(plan: Plan, page: number): DrawingKind | undefined {
   // An unlocated reading cannot distinguish the main view from another depiction of the same item.
-  if (plan.drawing_view?.scaleSheets?.sheets.some(s => s.page === page)) return "mixte";
+  if (scaleBook(plan)?.sheets.some(s => s.page === page)) return "mixte";
   return drawingPurpose(plan, page);
 }
 
@@ -69,6 +74,10 @@ export function drawingPurpose(plan: Plan, page: number): DrawingKind | undefine
   return view?.pages?.find(row => row.page === page)?.kind ?? fallback;
 }
 
-export function isSupportingView(view: DrawingKind | undefined) {
-  return view === "detail" || view === "synoptique" || view === "coupe" || view === "mixte";
+export function readingView(plan: Plan & { plan_scope?: string }, page: number): ReadingView | undefined {
+  return plan.plan_scope === "reference" ? "reference" : drawingPageKind(plan, page);
+}
+
+export function isSupportingView(view: ReadingView | undefined) {
+  return view === "reference" || view === "detail" || view === "synoptique" || view === "coupe" || view === "mixte";
 }

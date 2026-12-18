@@ -158,10 +158,9 @@ function createSourceRows() {
   ];
 }
 
-function createSupabaseContext() {
+function createSupabaseContext(briefRow = createBriefRow(),
+  sourceRows: Parameters<typeof normalizeAffaireBriefDraftFromRows>[0]["sources"] = createSourceRows()) {
   const projectRow = createProjectRow();
-  const briefRow = createBriefRow();
-  const sourceRows = createSourceRows();
   const insertedEventPayloads: Array<Record<string, unknown>> = [];
   const rpc = vi.fn(async (name: string, input: {
     p_project_id: string; p_brief_id: string; p_expected_updated_at: string; p_sources: unknown[];
@@ -268,6 +267,44 @@ describe("affaire intake server brief regressions", () => {
     const { confirmAffaireBriefWithTakeoff } = await import("@/lib/takeoff/launch-request-server");
     expect(vi.mocked(confirmAffaireBriefWithTakeoff)).toHaveBeenCalledWith(expect.objectContaining({
       projectId: PROJECT_ID, expectedUpdatedAt: "2026-01-01T00:00:00.000Z", notice: null }));
+  });
+
+  it.each([undefined, "2026-03-05T07:00:00.000Z"])("requires the revision that was edited for a change of object (%s)", async expectedUpdatedAt => {
+    const { context, rpc } = createSupabaseContext();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    await expect(updateAffaireBrief({ projectId: PROJECT_ID, expectedUpdatedAt, projectObject: "Atelier" }))
+      .rejects.toMatchObject({ status: 409 });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("keeps a corrected object on reload and regeneration without attributing it to the original source", async () => {
+    const row = { ...createBriefRow(), generation_metadata: { scope_instruction: { text: "Atelier uniquement", mode: "areas" } } };
+    const source = createSourceRows()[0];
+    const inventory = { ...source, block_key: "received_pieces" as const };
+    const { context, rpc } = createSupabaseContext(row, [inventory, { ...source, id: "10000000-0000-4000-8000-000000000007", block_key: "project_object" }]);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    const projectObject = "Rénovation de l’atelier";
+    await updateAffaireBrief({ projectId: PROJECT_ID, expectedUpdatedAt: NOW, projectObject });
+    const { p_changes, p_sources } = rpc.mock.calls[0][1];
+    expect(p_changes.generation_metadata).toMatchObject({ study_object: projectObject, scope_instruction: row.generation_metadata.scope_instruction });
+    expect(p_sources).toEqual([expect.objectContaining({ blockKey: "received_pieces", sourceDocumentId: DOC_SUMMARY })]);
+    const brief = { ...row, ...p_changes };
+    const draft = normalizeAffaireBriefDraftFromRows({ brief, sources: [inventory] });
+    expect(draft.projectObject).toBe(projectObject);
+    const publish = vi.fn().mockResolvedValue({ error: null });
+    const refreshed = await persistAffaireBriefDraft({
+      supabase: context.supabase as never, service: { rpc: publish } as never, project: createProjectRow(),
+      uploadId: UPLOAD_ID, expectedRevision: "nouveau dossier", expectedBriefUpdatedAt: NOW, leaseToken: null,
+      existing: { brief, sources: [inventory], draft },
+      draft: { ...draft, projectObject: "Bâtiment complet", sources: [
+        ...draft.sources, { ...draft.sources[0], blockKey: "project_object" },
+      ] },
+    });
+    expect(refreshed?.projectObject).toBe(projectObject);
+    expect(refreshed?.sources).toEqual(draft.sources);
+    const stored = { ...brief, ...publish.mock.calls[0][1].p_draft };
+    expect(stored.project_object).toBe(row.project_object);
+    expect(normalizeAffaireBriefDraftFromRows({ brief: stored, sources: [inventory] }).projectObject).toBe(projectObject);
   });
 
   it("keeps the existing instruction on regeneration, ignoring any instruction from a generator", async () => {
@@ -398,6 +435,30 @@ describe("affaire intake server brief regressions", () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith("save_affaire_brief_edit", expect.objectContaining({ p_sources: sources }));
     expect(syncAffaireRegisterFromBrief).toHaveBeenCalledWith(expect.objectContaining({ sources }));
   });
+
+  it.each([{ lots: undefined }, { lots: ["Peinture", "Lot Ventilation (VMC)."] }])(
+    "keeps historical citations and adjacent lots aligned when editing with lots $lots", async ({ lots }) => {
+      const row = { ...createBriefRow(), lots: ["Ventilation (VMC).", "VENTILATION (VMC)", "Peinture"] };
+      const base = createSourceRows().find(source => source.block_key === "lots")!;
+      const { context, rpc } = createSupabaseContext(row, [
+        base,
+        { ...base, id: "10000000-0000-4000-8000-000000000008", entry_index: 1 },
+        { ...base, id: "10000000-0000-4000-8000-000000000009", source_document_id: DOC_ALPHA, entry_index: 1 },
+        { ...base, id: "10000000-0000-4000-8000-000000000010", source_document_id: DOC_BETA, entry_index: 2 },
+      ]);
+      vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+      await updateAffaireBrief({ projectId: PROJECT_ID, summary: "Synthèse revue", expectedUpdatedAt: NOW, lots });
+      const { p_changes, p_sources } = rpc.mock.calls[0][1];
+      expect(p_changes).toMatchObject({ lots: lots ? ["Peinture", "Lot Ventilation (VMC)"] : ["Ventilation (VMC)", "Peinture"] });
+      expect(p_changes.generation_metadata.lots_edited).toBe(lots ? true : undefined);
+      expect(p_sources).toHaveLength(3);
+      expect(p_sources).toEqual(expect.arrayContaining([
+        expect.objectContaining({ sourceDocumentId: DOC_LOT, entryIndex: lots ? 1 : 0 }),
+        expect.objectContaining({ sourceDocumentId: DOC_ALPHA, entryIndex: lots ? 1 : 0 }),
+        expect.objectContaining({ sourceDocumentId: DOC_BETA, entryIndex: lots ? 0 : 1 }),
+      ]));
+    }
+  );
 
   it("saves the lots with the same revision and retains only the original lot's source", async () => {
     const { context, rpc } = createSupabaseContext();

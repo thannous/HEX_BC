@@ -3,7 +3,7 @@ import { readTakeoffApiMandate, usesTakeoffApiKey } from "@/lib/takeoff/payment-
 import { takeoffExecutionSelectionSchema } from "@/lib/takeoff/preparation";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { boundTakeoffAttemptByRequest, readTakeoffRequestBudget } from "@/lib/takeoff/launch-request-budget";
-import type { StructuredCall, TokenUsage } from "@/lib/ai/structured-call";
+import type { StructuredCall, StructuredCallOptions, TokenUsage } from "@/lib/ai/structured-call";
 import {
   buildPdfChunks,
   createChunkPromptSourceHint,
@@ -40,7 +40,12 @@ import { persistDetectedPlanFilePageCounts } from "@/lib/takeoff/plan-file-page-
 import { planReadingReferenceFiles } from "@/lib/takeoff/plan-reading-inputs";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import { fragmentViews, guardDrawingQuantities, hasLocatedDrawingCheck, viewInstructions } from "./drawing-reading";
-import { getTakeoffPrompt } from "@/lib/takeoff/prompts";
+import { estimatorInstruction, getTakeoffPrompt, itemReadingPreparation } from "@/lib/takeoff/prompts";
+import { automaticSourcesCurrent } from "./item-list-seal-server";
+import type { ObservedPage } from "./automatic-marks";
+import { isSupportingView } from "./drawing-view";
+import { automaticChunk } from "./automatic-chunk-server";
+import { applyAutomaticControl, automaticControlSchema, controlPrompt, discoveryRules } from "./automatic-control";
 import { TakeoffExchangeSchema } from "@/lib/takeoff/schemas";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
 import type { TakeoffExchange } from "@/lib/takeoff/types";
@@ -177,10 +182,16 @@ export async function processLevelCChunks(input: {
 }): Promise<ProcessLevelCAggregate> {
   const { pageCount, config: levelCProcessingConfig } = await prepareLevelCReading(input);
 
+  const observed: ObservedPage[] = [];
+  const snapshot = input.sourceFile.preparationSnapshot;
+  const method = snapshot?.preparation.measurement_method;
+  const automatic = method?.kind === "automatic";
+  // Each automatic page belongs to exactly one primary read and one independent control.
+  const overlapPages = automatic ? 0 : levelCProcessingConfig.overlapPages;
   const chunks = buildPdfChunks(pageCount, {
     thresholdPages: levelCProcessingConfig.thresholdPages,
     chunkSizePages: levelCProcessingConfig.chunkSizePages,
-    overlapPages: levelCProcessingConfig.overlapPages,
+    overlapPages,
   });
 
   const chunkExchanges: Array<{
@@ -200,47 +211,134 @@ export async function processLevelCChunks(input: {
   let hasDrawingChecks = false;
 
   for (const chunk of chunks) {
-    const views = fragmentViews(input.sourceFile, chunk);
-    const chunkPrompt = viewInstructions(views) + getTakeoffPrompt(TAKEOFF_LEVEL_C, {
-      preparation: input.sourceFile.preparationSnapshot,
-      references: input.sourceFile.readingReferences,
-      fileType: input.sourceFile.mimeType,
-      schemaVersion: input.schemaVersion,
-      sourceHint: createChunkPromptSourceHint({
-        fileName: input.sourceFile.fileName,
-        chunk,
-        totalChunks: chunks.length,
-      }),
-    });
-
+    let metricIndex = automatic ? chunk.index * 2 : chunk.index;
     try {
-      const chunkBytes = await createPdfChunkBytes({
-        bytes: input.sourceFile.bytes,
-        chunk,
+      const initialViews = fragmentViews(input.sourceFile, chunk);
+      const scope = automatic ? await automaticChunk(input.sourceFile, chunk, initialViews) : null;
+      const views = scope?.views ?? initialViews;
+      const scopeInstructions = viewInstructions(views) + (scope?.instructions ?? "");
+      const chunkPrompt = scopeInstructions + (automatic ? discoveryRules : "") + getTakeoffPrompt(TAKEOFF_LEVEL_C, {
+        preparation: input.sourceFile.preparationSnapshot,
+        references: input.sourceFile.readingReferences,
+        fileType: input.sourceFile.mimeType,
+        schemaVersion: input.schemaVersion,
+        sourceHint: createChunkPromptSourceHint({
+          fileName: input.sourceFile.fileName,
+          chunk,
+          totalChunks: chunks.length,
+        }),
       });
 
-      const result = await input.call<TakeoffExchange>({
-        prompt: chunkPrompt,
-        schema: TakeoffExchangeSchema,
-        files: [...planReadingReferenceFiles(input.sourceFile.readingReferences),
-          {
-            data: Buffer.from(chunkBytes).toString("base64"),
-            mimeType: "application/pdf",
-          },
-        ],
-        timeoutMs: levelCProcessingConfig.timeoutMs,
-        context: {
-          jobId: input.job.id,
-          tenantId: input.job.tenant_id,
-          level: TAKEOFF_LEVEL_C,
-          promptVersion: input.promptVersion,
-          model: input.model,
-        },
-      });
+      const chunkBytes = scope?.bytes ?? await createPdfChunkBytes({ bytes: input.sourceFile.bytes, chunk });
+      const files = [...planReadingReferenceFiles(input.sourceFile.readingReferences),
+        { data: Buffer.from(chunkBytes).toString("base64"), mimeType: "application/pdf" }];
 
-      const raw = TakeoffExchangeSchema.parse(result.data);
+      // Both calls use the sealed provider, the job lease, and the same cumulative budget.
+      const read = async <T>(prompt: string, schema: StructuredCallOptions<T>["schema"]) => {
+        if (automatic && input.job.launch_request_id && (!input.job.project_id ||
+          !await automaticSourcesCurrent(input.supabase, { tenantId: input.job.tenant_id, projectId: input.job.project_id }, method.list_revision))) {
+          throw new TakeoffError({ code: TakeoffErrorCode.TAKEOFF_PREPARATION_SOURCE_CHANGED, retryable: false, jobId: input.job.id,
+            message: "La DPGF ou la liste de postes a changé. Vérifiez la méthode avant de relancer le métré." });
+        }
+        const result = await input.call<T>({
+          prompt, schema, files, timeoutMs: levelCProcessingConfig.timeoutMs,
+          context: { jobId: input.job.id, tenantId: input.job.tenant_id, level: TAKEOFF_LEVEL_C,
+            promptVersion: input.promptVersion, model: input.model },
+        });
+        const chunkTokenUsage: TokenUsage = result.tokenUsage;
+        tokenUsage.inputTokens += chunkTokenUsage.inputTokens;
+        tokenUsage.reasoningTokens += chunkTokenUsage.reasoningTokens;
+        tokenUsage.outputTokens += chunkTokenUsage.outputTokens;
+        tokenUsage.totalTokens += chunkTokenUsage.totalTokens;
+
+        costCents += result.costCents;
+        durationMs += result.durationMs;
+
+        const tokenBudgetExceeded = tokenUsage.totalTokens > levelCProcessingConfig.maxTotalTokens;
+        const costBudgetExceeded = costCents > levelCProcessingConfig.maxCostCents;
+        const isBudgetExceeded = tokenBudgetExceeded || costBudgetExceeded;
+
+        const metric: LevelCChunkMetric = {
+          provider: "chatgpt",
+          index: metricIndex,
+          start: chunk.startPage,
+          end: chunk.endPage,
+          input_tokens: chunkTokenUsage.inputTokens,
+          reasoning_tokens: chunkTokenUsage.reasoningTokens,
+          output_tokens: chunkTokenUsage.outputTokens,
+          token_count: chunkTokenUsage.totalTokens,
+          cost_cents: result.costCents,
+          duration_ms: result.durationMs,
+          model: result.model,
+          timed_out: false,
+          budget_exceeded: isBudgetExceeded,
+          status: isBudgetExceeded ? "failed" : "success",
+          error_code: isBudgetExceeded
+            ? TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED
+            : undefined,
+          error_message: isBudgetExceeded
+            ? "Le budget Level C configure est depasse."
+            : undefined,
+        };
+        chunkMetrics.push(metric);
+        logLevelCChunkMetric({
+          job: input.job,
+          metric,
+        });
+
+        if (isBudgetExceeded) {
+          throw new TakeoffError({
+            code: TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED,
+            status: 422,
+            message: "Le budget Level C configure est depasse.",
+            retryable: false,
+            jobId: input.job.id,
+            level: TAKEOFF_LEVEL_C,
+            details: {
+              chunk_index: metricIndex,
+              chunk_start_page: chunk.startPage,
+              chunk_end_page: chunk.endPage,
+              consumed: {
+                input_tokens: tokenUsage.inputTokens,
+                reasoning_tokens: tokenUsage.reasoningTokens,
+                output_tokens: tokenUsage.outputTokens,
+                total_tokens: tokenUsage.totalTokens,
+                cost_cents: costCents,
+              },
+              budget: {
+                max_total_tokens: levelCProcessingConfig.maxTotalTokens,
+                max_cost_cents: levelCProcessingConfig.maxCostCents,
+              },
+              exceeded: {
+                total_tokens: tokenBudgetExceeded,
+                cost_cents: costBudgetExceeded,
+              },
+            },
+          });
+        }
+        return schema.parse(result.data);
+      };
+
+      const raw = await read(chunkPrompt, TakeoffExchangeSchema);
+      if (automatic && (raw.metadata.level !== "C" || raw.items.some(item => !item.source_page || item.source_page > views.length))) {
+        throw new Error("Source du métré automatique non vérifiable. Reprenez la lecture.");
+      }
       const guarded = guardDrawingQuantities(raw, views);
-      const parsedExchange = applyTakeoffUncertaintyPolicy(guarded, input.sourceFile.preparationSnapshot);
+      let parsedExchange = applyTakeoffUncertaintyPolicy(guarded, input.sourceFile.preparationSnapshot);
+      if (scope && snapshot) {
+        metricIndex += 1;
+        const context = [scopeInstructions, JSON.stringify(itemReadingPreparation(snapshot)),
+          ...estimatorInstruction(snapshot)].join("\n");
+        const check = await read(controlPrompt(context, parsedExchange), automaticControlSchema);
+        parsedExchange = applyAutomaticControl(parsedExchange, check, views.length);
+        for (const { page, marks } of check.pages) {
+          const original = input.sourceFile.sourcePageNumbersByPage![chunk.startPage + page - 2];
+          const reference = isSupportingView(views[page - 1]);
+          observed.push({ page: original, reference, marks });
+          // A located reference may only provide printed marks, with no discrepancy and no billable item.
+          hasDrawingChecks ||= reference && marks.length > 0;
+        }
+      }
       const drawingCheck = hasLocatedDrawingCheck(parsedExchange, views, chunk);
       hasDrawingChecks ||= drawingCheck;
       locatedUnmeasuredQuantities += countLocatedUnmeasuredQuantities({ chunk, exchange: parsedExchange });
@@ -249,81 +347,9 @@ export async function processLevelCChunks(input: {
         exchange: remapChunkLocalPagesToAbsolute({
           chunk,
           exchange: parsedExchange,
-          source: drawingCheck || guarded.items.length < raw.items.length || canReviewUnmeasuredPlanQuantities(input.sourceFile) ? input.sourceFile : undefined,
+          source: automatic || drawingCheck || guarded.items.length < raw.items.length || canReviewUnmeasuredPlanQuantities(input.sourceFile) ? input.sourceFile : undefined,
         }),
       });
-
-      const chunkTokenUsage: TokenUsage = result.tokenUsage;
-      tokenUsage.inputTokens += chunkTokenUsage.inputTokens;
-      tokenUsage.reasoningTokens += chunkTokenUsage.reasoningTokens;
-      tokenUsage.outputTokens += chunkTokenUsage.outputTokens;
-      tokenUsage.totalTokens += chunkTokenUsage.totalTokens;
-
-      costCents += result.costCents;
-      durationMs += result.durationMs;
-
-      const tokenBudgetExceeded = tokenUsage.totalTokens > levelCProcessingConfig.maxTotalTokens;
-      const costBudgetExceeded = costCents > levelCProcessingConfig.maxCostCents;
-      const isBudgetExceeded = tokenBudgetExceeded || costBudgetExceeded;
-
-      const metric: LevelCChunkMetric = {
-        provider: "chatgpt",
-        index: chunk.index,
-        start: chunk.startPage,
-        end: chunk.endPage,
-        input_tokens: chunkTokenUsage.inputTokens,
-        reasoning_tokens: chunkTokenUsage.reasoningTokens,
-        output_tokens: chunkTokenUsage.outputTokens,
-        token_count: chunkTokenUsage.totalTokens,
-        cost_cents: result.costCents,
-        duration_ms: result.durationMs,
-        model: result.model,
-        timed_out: false,
-        budget_exceeded: isBudgetExceeded,
-        status: isBudgetExceeded ? "failed" : "success",
-        error_code: isBudgetExceeded
-          ? TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED
-          : undefined,
-        error_message: isBudgetExceeded
-          ? "Le budget Level C configure est depasse."
-          : undefined,
-      };
-      chunkMetrics.push(metric);
-      logLevelCChunkMetric({
-        job: input.job,
-        metric,
-      });
-
-      if (isBudgetExceeded) {
-        throw new TakeoffError({
-          code: TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED,
-          status: 422,
-          message: "Le budget Level C configure est depasse.",
-          retryable: false,
-          jobId: input.job.id,
-          level: TAKEOFF_LEVEL_C,
-          details: {
-            chunk_index: chunk.index,
-            chunk_start_page: chunk.startPage,
-            chunk_end_page: chunk.endPage,
-            consumed: {
-              input_tokens: tokenUsage.inputTokens,
-              reasoning_tokens: tokenUsage.reasoningTokens,
-              output_tokens: tokenUsage.outputTokens,
-              total_tokens: tokenUsage.totalTokens,
-              cost_cents: costCents,
-            },
-            budget: {
-              max_total_tokens: levelCProcessingConfig.maxTotalTokens,
-              max_cost_cents: levelCProcessingConfig.maxCostCents,
-            },
-            exceeded: {
-              total_tokens: tokenBudgetExceeded,
-              cost_cents: costBudgetExceeded,
-            },
-          },
-        });
-      }
     } catch (error) {
       const normalized = mapToLevelCNormalizedError({
         error,
@@ -331,11 +357,16 @@ export async function processLevelCChunks(input: {
         chunkMetrics,
       });
 
-      const alreadyTracked = chunkMetrics.some((metric) => metric.index === chunk.index);
-      if (!alreadyTracked) {
+      const tracked = chunkMetrics.find((metric) => metric.index === metricIndex);
+      if (tracked && tracked.status === "success") {
+        tracked.status = "failed";
+        tracked.error_code = normalized.code;
+        tracked.error_message = normalized.message;
+      }
+      if (!tracked) {
         const fallbackMetric: LevelCChunkMetric = {
           provider: "chatgpt",
-          index: chunk.index,
+          index: metricIndex,
           start: chunk.startPage,
           end: chunk.endPage,
           input_tokens: 0,
@@ -391,6 +422,7 @@ export async function processLevelCChunks(input: {
     providerMeta: {
       file_type: input.sourceFile.mimeType,
       source_file_name: input.sourceFile.fileName,
+      ...(automatic && { measurement_method: "automatic", independent_controls: chunks.length, automatic_marks: observed }),
       processing_mode: chunks.length > 1 ? "pdf_vision_chunked" : "pdf_vision",
       page_count: pageCount,
       chunks_count: chunks.length,
@@ -399,7 +431,7 @@ export async function processLevelCChunks(input: {
       chunking_config: {
         threshold_pages: levelCProcessingConfig.thresholdPages,
         chunk_size_pages: levelCProcessingConfig.chunkSizePages,
-        chunk_overlap_pages: levelCProcessingConfig.overlapPages,
+        chunk_overlap_pages: overlapPages,
         max_pdf_pages: levelCProcessingConfig.maxPdfPages,
       },
       runtime_config: {

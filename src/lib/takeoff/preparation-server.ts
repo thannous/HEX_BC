@@ -1,3 +1,6 @@
+import { countMarkPageFrames } from "./count-mark-geometry-server";
+import { scaleBook, zoneBookSchema } from "./sheet-zones";
+import { resolveBriefContext } from "@/lib/affaires/brief-context";
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
 import { sameInstruction, type ScopeInstruction } from "@/lib/affaires/scope-instruction";
@@ -480,6 +483,21 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     if (source.drawing_view?.scaleSheets && source.drawing_view.scaleSheets.sha256 !== source.content_hash) {
       preparationConflict("Le PDF a changé. Vérifiez les cadres dans le dossier avant de confirmer le métré.");
     }
+    if (source.view_scales) {
+      const book = source.view_scales;
+      if (!plan || book.sha256 !== source.content_hash || !zoneBookSchema.safeParse(scaleBook(source)).success
+        || book.sheets.some(s => !s.zones.some(zone => zone.include)
+          || source.sheet_scales?.pages.some(r => r.page === s.page))) {
+        preparationConflict("Vérifiez les échelles par vue de ce plan avant de confirmer le métré.");
+      }
+      const frames = await countMarkPageFrames(bytes, book.sheets.map(s => s.page), { omitUnreadable: true });
+      for (const sheet of book.sheets) {
+        const size = frames.find(row => row.page === sheet.page)?.geometry;
+        if (!size || Math.abs(sheet.width - size.width) > 0.02 || Math.abs(sheet.height - size.height) > 0.02) {
+          preparationConflict("Les cadres ne correspondent plus aux dimensions de la feuille. Vérifiez les vues.");
+        }
+      }
+    }
     if (row && format) {
       let admission: Awaited<ReturnType<typeof readPreparationReference>>;
       try {
@@ -790,11 +808,13 @@ export async function assistTakeoffPreparation(input: { projectId: string; expec
   const state = await loadPreparation(context, input.projectId);
   if (state.revision !== input.expectedRevision) preparationConflict("La préparation a changé avant l'assistance. Rechargez-la.");
   const readBrief = () => context.supabase.from("affaire_briefs" as never)
-    .select("summary,scope,lots,updated_at" as never).eq("tenant_id" as never, context.tenantId as never)
+    .select("summary,project_object,generation_metadata,received_pieces,scope,lots,updated_at" as never).eq("tenant_id" as never, context.tenantId as never)
     .eq("project_id" as never, input.projectId as never).abortSignal(new AbortController().signal).maybeSingle();
   const { data: briefData, error: briefError } = await readBrief();
   if (briefError) throw mapSupabaseError(briefError, "Impossible de charger le brief de l'affaire.");
-  const brief = briefData as { summary?: string; scope?: unknown; lots?: unknown; updated_at?: string } | null;
+  const brief = briefData ? resolveBriefContext(briefData as {
+    project_object: string; summary: string; scope: unknown; lots: unknown; updated_at: string;
+  }) : null;
   if (review) {
     // Merging a newer brief or PDF into a stored draft need not increment the preparation revision.
     checkInstruction(state.draft, review.instruction);
@@ -809,9 +829,9 @@ export async function assistTakeoffPreparation(input: { projectId: string; expec
     sourceFingerprint: state.sourceFingerprint,
     instruction, offerId: z.uuid().optional().parse(input.offerId), briefDocumentIds: review?.documentIds,
     ...(brief ? { brief: {
-      summary: brief.summary,
+      summary: [...new Set([brief.summary, brief.project_object])].filter(Boolean).join("\n"),
       scope: Array.isArray(brief.scope) ? brief.scope.filter((entry): entry is string => typeof entry === "string").join("\n") : undefined,
-      lots: Array.isArray(brief.lots) ? brief.lots.filter((entry): entry is string => typeof entry === "string") : [],
+      lots: brief.lots,
     } } : {}),
   });
   const latest = await loadPreparation(context, input.projectId);

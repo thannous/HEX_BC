@@ -65,12 +65,17 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
   });
 
   // Fix round, point 7: the preparation goes out as an allow-list: how to measure, never an identifier, a person or a document.
-  it("prioritizes the human limit in both readings and keeps an unbounded page for cross-checks", () => {
+  it("prioritizes the human limit in both readings and distinguishes whole measurement pages from supporting pages", () => {
     const snapshot = confirmedPreparationFixture();
     snapshot.preparation.scope.instruction = { text: "Atelier SS2 Z3 uniquement", mode: "areas" };
     const byItem = getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Schéma.pdf", preparation: snapshot });
-    expect(byItem).toContain("aucune quantité autonome");
+    expect(byItem).toContain("sans ajouter de quantité autonome");
+    expect(byItem).toContain("légendes et cartouches");
+    const mixed = getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: snapshot, sourceHint: "Atelier.pdf",
+      regions: [{ page: 1, mode: "include", outline: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }] }] });
+    expect(mixed).toContain("toute la page en leur absence");
     for (const prompt of [getTakeoffPrompt("C", { preparation: snapshot }), byItem]) {
+      expect(prompt).toContain("chaque page de mesure en entier");
       expect(prompt).toContain("Atelier SS2 Z3 uniquement");
       expect(prompt).toContain("prime sur les constats");
     }
@@ -97,6 +102,16 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
       "Quantités documentaires du dossier fictif"]) expect(sent).not.toContain(hidden);
     for (const shown of ["measure_all", "EF", "Bouches de soufflage DN 125", "Variantes non retenues", "Déduire les trémies",
       "Le bouclage ECS est-il compris ?", "Oui, jusqu’aux nourrices."]) expect(sent).toContain(shown);
+  });
+
+  it("requests separate proofs only with the written and graphical objectives selected together", () => {
+    const snapshot = confirmedPreparationFixture();
+    const read = () => getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Plan fictif.pdf", preparation: snapshot });
+    snapshot.preparation.objective = ["count", "extract_quantities"];
+    expect(read()).toContain("deux relevés indépendants");
+    expect(read()).toContain("CONTRADICTORY_EVIDENCE");
+    snapshot.preparation.objective = "extract_quantities";
+    expect(read()).not.toContain("deux relevés indépendants");
   });
 
   it("passes the complete combined selection to both readers", () => {

@@ -1,5 +1,5 @@
 import { compareCopies, incompatibleCopies } from "./plan-inventory";
-import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
+import { DEFAULT_DOSSIER_SCOPE_INCLUSION, incompatiblePlanCopies } from "./scope-restrictions";
 import { isSameDocument } from "@/lib/takeoff/page-contributions";
 import { findPlanRevisionConflicts, getDeclaredPlanReference, hasCyclicPlanRevisionDecisions, inferPlanLogicalReference, validPlanRevisionDecisions } from "@/lib/takeoff/plan-revision-identity";
 import { createEmptyTakeoffPreparation, type TakeoffPreparation, type TakeoffPreparationSource } from "@/lib/takeoff/preparation";
@@ -142,6 +142,7 @@ export function resolveDeducedPlanVersions(preparation: TakeoffPreparation, {
   }
   const calibrationId = draft.conventions.calibration?.document_id;
   const activePlans = combineIdenticalPlans ? plans.filter((plan) => plan.active).sort((a, b) => compareCopies(a, b, calibrationId)) : [];
+  const conflicts = incompatiblePlanCopies(activePlans, draft.scope?.plan_areas);
   for (const source of activePlans) {
     if (!source.content_hash) continue;
     const prior = retained.get(source.content_hash);
@@ -150,7 +151,9 @@ export function resolveDeducedPlanVersions(preparation: TakeoffPreparation, {
       continue;
     }
     // Never combine a conflicting manual interpretation, calibration or selection silently.
-    if (incompatibleCopies(prior, source, calibrationId)) continue;
+    if (conflicts.has(source.content_hash) || incompatibleCopies(prior, source, calibrationId)) continue;
+    // Keep an explicit scope when the retained copy was still implicit.
+    if (source.plan_scope) prior.plan_scope ??= source.plan_scope;
     // Preserve both source identities and the combined page selection in the snapshot.
     prior.pages_before_deduplication ??= prior.pages;
     prior.pages = prior.pages.length && source.pages.length ? [...new Set([...prior.pages, ...source.pages])].sort((a, b) => a - b) : [];

@@ -1,3 +1,4 @@
+import { scaleBook } from "./sheet-zones";
 import "server-only";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -83,6 +84,9 @@ async function readMeasurePreparation(context: Context, projectId: string, detai
     if (caught instanceof TakeoffError) return { refusal: caught.message };
     throw caught;
   }
+  if (confirmed.preparation.measurement_method?.kind === "automatic") {
+    return { refusal: "Ce métré est automatique. Relancez le plan ou confirmez une liste pour remesurer une sélection de postes." };
+  }
   const planSetId = sealedPlanSetId(confirmed);
   if (!planSetId) return { refusal: "La préparation confirmée ne retient aucun plan à lire." };
   const config = await getTakeoffLevelCProcessingConfigForTenant(context.tenantId, { supabase: service });
@@ -93,7 +97,7 @@ async function readMeasurePreparation(context: Context, projectId: string, detai
     && source.document_id === detail?.fileId && (!source.pages.length || source.pages.includes(page))) : undefined;
   const plans = page ? (pagePlan ? [{ ...pagePlan, pages: [page] }] : []) : sources;
   const order = await sealedMeasuringOrder(service, { tenantId: context.tenantId, projectId, payerId: context.userId,
-    perPlan: true, plans, limitToApprovedPlans: true });
+    perPlan: true, plans, scope: confirmed.preparation.scope, limitToApprovedPlans: true });
   if ("blocked" in order || order.order.kind !== "item_list") {
     return { refusal: "Les postes ne sont pas encore lus contre la liste, plan par plan : aucune nouvelle mesure n’est possible." };
   }
@@ -194,6 +198,10 @@ export async function planTakeoffItemRemeasure(context: Context, input: {
     const count = piece.pages.length || piece.page_count || countedPages.get(piece.plan_file_id);
     if (!count || count > 6) return { refusal: MARK_SCOPE_REFUSAL };
     const pages = piece.pages.length ? [...piece.pages].sort((a,b) => a-b) : Array.from({ length: count }, (_,i) => i+1);
+    const source = snapshot.preparation.sources.find(s => s.active && s.document_id === piece.plan_file_id);
+    if (source && scaleBook(source)?.sheets.some(s => pages.includes(s.page))) {
+      return { refusal: "Les repères automatiques couvrent toute la feuille. Désactivez leur proposition pour respecter les cadres retenus." };
+    }
     const { data: stored, error: fileError } = await service.from("plan_files")
       .select("id,plan_set_id,file_path,file_name,file_size_bytes").eq("tenant_id",context.tenantId)
       .eq("plan_set_id",planSetId).eq("id",piece.plan_file_id).maybeSingle();

@@ -126,15 +126,24 @@ async function readReplay(access: AffaireAccess, input: HandAnalysisRequest): Pr
     answer_count: publication?.answer_count ?? 0, replayed: true });
 }
 
-/** The revision of the affaire's preparation the plan was confirmed in: sealed, and checked again under its lock. */
-async function readConfirmedPreparation(access: AffaireAccess) {
+async function confirmedRecord(access: AffaireAccess) {
   const { data, error } = await createServiceRoleClient().from("takeoff_preparations").select("revision, confirmed_snapshot")
     .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).maybeSingle();
   if (error) throw mapSupabaseError(error, FAILURE);
+  return data;
+}
+
+/** The revision of the affaire's preparation the plan was confirmed in: sealed, and checked again under its lock. */
+async function readConfirmedPreparation(access: AffaireAccess) {
+  const data = await confirmedRecord(access);
   if (!data) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
   const brief = await readScopeBrief({ tenantId: access.context.tenantId, supabase: createServiceRoleClient() }, access.project.id);
-  const snapshot = data.confirmed_snapshot as { preparation?: { scope?: { plan_areas?: unknown; instruction?: unknown } } } | null;
-  const prepared = snapshot?.preparation?.scope?.instruction ? takeoffPreparationSchema.parse(snapshot.preparation) : undefined;
+  const snapshot = data.confirmed_snapshot as { preparation?: {
+    scope?: { plan_areas?: unknown; instruction?: unknown }; sources?: Array<{ plan_scope?: unknown; view_scales?: unknown; drawing_view?: { scaleSheets?: unknown } }>;
+  } } | null;
+  const raw = snapshot?.preparation;
+  const prepared = raw?.scope?.instruction || raw?.sources?.some(plan => plan.plan_scope || plan.view_scales || plan.drawing_view?.scaleSheets)
+    ? takeoffPreparationSchema.parse(raw) : undefined;
   const scope = prepared?.scope;
   if (!sameInstruction(brief.instruction, scope?.instruction)) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
   // Check the whole dossier before projecting it onto a single, potentially complementary view.
@@ -161,17 +170,24 @@ export async function readHandAnalysisPlans(projectId: string): Promise<HandAnal
   const rows = await readPlanRows(access);
   const files = await readPlanFiles(access, rows.map((row) => row.plan_file_id));
   const byId = new Map(files.map((file) => [file.id, file]));
+  const record = rows.some(row => !row.refusal) ? await confirmedRecord(access) : null;
+  const snapshot = record?.confirmed_snapshot as { preparation?: unknown } | null;
+  const prepared = takeoffPreparationSchema.safeParse(snapshot?.preparation);
+  const references = new Set(prepared.data?.sources.filter(source => source.plan_scope === "reference")
+    .map(source => source.document_id));
   const plans = rows.flatMap((row): HandAnalysisPlan[] => {
     const file = byId.get(row.plan_file_id);
     // A copy the dossier replaced is not a plan to open: its current copy is listed in its place.
     if (!file || row.refusal === "TAKEOFF_HAND_ANALYSIS_PLAN_REPLACED" || row.refusal === "TAKEOFF_HAND_ANALYSIS_PLAN_NOT_FOUND") return [];
+    const reference = !row.refusal && references.has(file.id);
     const code = row.refusal && row.refusal in HAND_ANALYSIS_REFUSALS ? row.refusal as HandAnalysisRefusal : null;
     return [{
       plan_file_id: file.id, plan_key: row.plan_logical_id, name: getPlanFileDisplayName(file),
       page_count: row.page_count ?? file.page_count, pages: retainedPages(row),
-      state: !row.refusal ? "open" : code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" ? "analysed" : "unavailable",
+      state: !row.refusal && !reference ? "open" : code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" ? "analysed" : "unavailable",
       job_id: code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" ? row.job_id : null,
-      reason: !row.refusal || code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" ? null
+      reason: reference ? "Référence uniquement. Modifiez le périmètre pour mesurer ce plan."
+        : !row.refusal || code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" ? null
         : code ? HAND_ANALYSIS_REFUSALS[code] : HAND_ANALYSIS_REFUSALS.TAKEOFF_HAND_ANALYSIS_INVALID,
     }];
   });
@@ -225,7 +241,7 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
   const confirmed = await readConfirmedPreparation(access);
   const source = confirmed.prepared?.sources.find(entry => entry.document_id === file.id && entry.active
     && entry.kind === "plan" && entry.content_hash === contentSha256);
-  if (confirmed.prepared && !source) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
+  if (confirmed.prepared && (!source || source.plan_scope === "reference")) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
   const planAreas = areasForPlan(confirmed.areas, file.id, contentSha256);
   if (planAreas.some((area) => area.page > pageCount || (pages && !pages.includes(area.page)))) refusal("TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED");
   const snapshot = buildHandAnalysisSnapshot({ file, contentSha256, pages: pages ?? [], confirmedBy: context.userId,

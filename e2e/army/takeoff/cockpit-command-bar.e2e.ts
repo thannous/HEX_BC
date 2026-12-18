@@ -281,7 +281,7 @@ describe("EST-374 — Command bar contextuelle du cockpit affaire", { session: "
     const confirmBrief = page.getByRole("region", { name: "Brief affaire", exact: true })
       .getByRole("button", { name: "Préparer le métré", exact: true });
     await expect(confirmBrief).toBeDisabled();
-    for (const label of ["Périmètre", "Hypothèses", "Points de vigilance", "Réserves"]) {
+    for (const label of ["Périmètre", "Hypothèses", "Points à vérifier"]) {
       await page.getByRole("tab", { name: new RegExp(`^${label}`) }).click();
       await page.getByRole("button", { name: `Valider la rubrique – ${label}`, exact: true }).click();
     }

@@ -33,7 +33,7 @@ import type { Poste } from "@/lib/takeoff/poste-list";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
 import { viewInstructions } from "./drawing-reading";
-import { drawingPageKind, isSupportingView, type DrawingKind } from "./drawing-view";
+import { readingView, isSupportingView, type ReadingView } from "./drawing-view";
 import { posteViewScales } from "./poste-view-scales";
 import { getTakeoffItemReadingPrompt } from "@/lib/takeoff/prompts";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
@@ -50,7 +50,8 @@ import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
  */
 
 export type PosteUnitReading = {
-  views?: ReadonlyMap<number, DrawingKind | undefined>;
+  objective?: TakeoffPreparationSnapshot["preparation"]["objective"];
+  views?: ReadonlyMap<number, ReadingView | undefined>;
   fragments: PosteFragmentReading[];
   /** The plan's original pages, in the order of its PDF. */
   planPages: number[];
@@ -111,7 +112,7 @@ export async function readPlanAgainstItemList(input: {
   const planPages = planPagesOf(pageCount, input.pdf.originalPageNumbers);
   const chunks = buildPdfChunks(pageCount, input.config);
   const source = input.preparation?.preparation.sources.find(plan => plan.document_id === input.planFileId);
-  const views = new Map(planPages.map(page => [page, drawingPageKind(source ?? { document_name: input.pdf.fileName }, page)]));
+  const views = new Map(planPages.map(page => [page, readingView(source ?? { document_name: input.pdf.fileName }, page)]));
   const pageScales = new Map(planPages.flatMap((original, index) => {
     if (isSupportingView(views.get(original))) return [];
     const denominator = input.pageScale?.(original) ?? null;
@@ -216,7 +217,7 @@ export async function readPlanAgainstItemList(input: {
       throw normalized;
     }
   }
-  return { fragments, planPages, views, calls: calls.length, pageCount, chunksCount: chunks.length, tokenUsage, costCents, durationMs, metrics };
+  return { fragments, planPages, views, objective: input.preparation?.preparation.objective, calls: calls.length, pageCount, chunksCount: chunks.length, tokenUsage, costCents, durationMs, metrics };
 }
 
 /** The key of a vector reading: its plan's file, its page and its place among that page's quantities. */
@@ -244,7 +245,7 @@ export function posteVectorReadings(outcomes: readonly VectorPageOutcome[], plan
 export function finishPlanReading(reading: PosteUnitReading, items: readonly Poste[], vectors: readonly PosteVectorReading[],
   jobId = ""): PostePlanReading {
   try {
-    return mergePosteReadings({ items, planPages: reading.planPages, fragments: reading.fragments, vectorReadings: vectors, views: reading.views });
+    return mergePosteReadings({ items, planPages: reading.planPages, fragments: reading.fragments, vectorReadings: vectors, views: reading.views, objective: reading.objective });
   } catch (error) {
     if (error instanceof PosteExchangeRefusal) throw refusalError(error, jobId);
     throw error;

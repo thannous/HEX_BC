@@ -4,7 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { updateAffaireBrief } from "@/app/dashboard/affaires/_actions/intake";
 import { ToastProvider } from "@/components/feedback/toast-provider";
-import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
+import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { createEmptyAffaireIntakeExtractedMetadata, type AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import { BriefDraftCard } from "./BriefDraftCard";
 import { useBriefSectionReview } from "./useBriefSectionReview";
 import { COCKPIT_OPEN_SURFACE_EVENT } from "@/lib/cockpit/events";
@@ -24,15 +25,16 @@ const brief: AffaireIntakeBriefDraft = {
   updatedAt: UPDATED_AT, sources: [], uploadId: null, lastGeneratedAt: null, confirmedAt: null,
 };
 
-function ReviewedBriefCard({ draft, viewerProfileId, onPrepareTakeoff, briefOutdated, onBackToDossier }: {
+function ReviewedBriefCard({ draft, documents, viewerProfileId, onPrepareTakeoff, briefOutdated, onBackToDossier }: {
   draft: AffaireIntakeBriefDraft;
+  documents?: DossierDocument[];
   viewerProfileId?: string;
   onPrepareTakeoff?: () => void;
   briefOutdated?: boolean;
   onBackToDossier?: () => void;
 }) {
-  const review = useBriefSectionReview(viewerProfileId, PROJECT, draft);
-  return <BriefDraftCard review={review} projectId={PROJECT} briefDraft={draft} onPrepareTakeoff={onPrepareTakeoff}
+  const review = useBriefSectionReview(viewerProfileId, PROJECT, draft, documents);
+  return <BriefDraftCard documents={documents} review={review} projectId={PROJECT} briefDraft={draft} onPrepareTakeoff={onPrepareTakeoff}
     briefOutdated={briefOutdated} onBackToDossier={onBackToDossier} />;
 }
 
@@ -41,8 +43,10 @@ function renderCard(draft = brief, onPrepareTakeoff?: () => void) {
   return userEvent.setup();
 }
 
+const withChecks = { ...brief, assumptions: ["Accès en journée"], vigilancePoints: ["Indices différents"], missingElements: ["Notice à fournir"] };
+
 async function review(user: ReturnType<typeof userEvent.setup>) {
-  for (const label of ["Périmètre", "Hypothèses", "Points de vigilance", "Réserves"]) {
+  for (const label of ["Périmètre", "Hypothèses", "Points à vérifier"]) {
     await user.click(await screen.findByRole("button", { name: `Valider la rubrique – ${label}` }));
   }
 }
@@ -54,8 +58,10 @@ beforeEach(() => {
 
 it("promotes a chosen observation explicitly and links directly to the plan without launching", async () => {
   const user = renderCard(brief, vi.fn());
-  expect(screen.getByRole("link", { name: "Délimiter le périmètre sur le plan" })).toHaveAttribute("href",
-    "/dashboard/affaires/" + PROJECT + "?view=takeoff&metreOptions=1&metreEtape=perimetre#metre");
+  const scopeLink = screen.getByRole("link", { name: /périmètre/i });
+  expect(scopeLink).toHaveAccessibleName("Vérifier le périmètre des plans");
+  expect(scopeLink).toHaveAttribute("href",
+    "/dashboard/affaires/" + PROJECT + "?view=takeoff&metreOptions=1&metreEtape=plans#metre");
   await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
   await user.click(screen.getByRole("button", { name: "Reprendre comme consigne · Plomberie" }));
   const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
@@ -66,6 +72,49 @@ it("promotes a chosen observation explicitly and links directly to the plan with
   expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
     scopeInstruction: { mode: "areas", text: "Plomberie uniquement" } });
   expect(confirmBrief).not.toHaveBeenCalled();
+});
+
+it("edits the study object in scope and keeps the three other reviews when it changes", async () => {
+  const view = (draft: AffaireIntakeBriefDraft) => (
+    <ToastProvider><ReviewedBriefCard viewerProfileId="object-reviewer" draft={draft} /></ToastProvider>
+  );
+  const card = render(view(withChecks));
+  const user = userEvent.setup();
+  expect(screen.queryByText("Synthèse et objet")).toBeNull();
+  expect(screen.queryByText(brief.summary)).toBeNull();
+  expect(screen.getAllByRole("tab")).toHaveLength(3);
+  await review(user);
+  await user.click(screen.getByRole("tab", { name: /^Périmètre/ }));
+  const scope = within(await screen.findByRole("region", { name: "Périmètre du brief" }));
+  await user.click(scope.getByRole("button", { name: "Modifier – Objet de l’étude" }));
+  const field = scope.getByRole("textbox", { name: "Objet de l’étude" });
+  expect(field).toHaveValue(brief.projectObject);
+  expect(field).toHaveAttribute("maxlength", "400");
+  await user.clear(field);
+  expect(scope.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+  const projectObject = "Rénovation d’un atelier";
+  await user.type(field, projectObject);
+  await user.click(scope.getByRole("button", { name: "Enregistrer" }));
+  expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, projectObject });
+  card.rerender(view({ ...withChecks, updatedAt: "2026-11-23T09:00:00.000Z", projectObject }));
+  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
+  expect(screen.getByText(projectObject)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();
+});
+
+it("retains an earlier team note and the original object evidence in scope", async () => {
+  const user = renderCard({ ...brief, summaryEdited: true, sources: [{
+    blockKey: "project_object", entryIndex: 0, sourceDocumentId: "doc1", sourceFileName: "Programme.pdf", rationale: null,
+  }] });
+  const scope = within(screen.getByRole("region", { name: "Périmètre du brief" }));
+  expect(scope.getByText(brief.summary)).toBeVisible();
+  expect(scope.getByRole("button", { name: "Modifier – Précision de l’équipe" })).toBeEnabled();
+  await user.click(within(scope.getByText(brief.projectObject).closest("li")!).getByRole("button", { name: "1 pièce" }));
+  const sources = within(await screen.findByRole("dialog", { name: "Pièces associées" }));
+  expect(sources.getByRole("link", { name: "Programme.pdf" })).toHaveAttribute("href",
+    "/dashboard/affaires/" + PROJECT + "?intakeDocument=doc1&briefBlock=project_object&briefEntry=0#intake");
 });
 
 it("edits lots directly under the scope instead of silently editing the summary", async () => {
@@ -189,16 +238,17 @@ it("opens only the documents associated with the selected scope entry", async ()
   const upperPlans = ["Plan RDC.pdf", "Plan R+1.pdf", "Plan R+9.pdf"];
   const user = renderCard({
     ...brief,
-    scope: ["Réseau du sous-sol", "Niveaux RDC, R+1 et R+9"],
+    scope: ["Réseau du sous-sol", "Précision sans pièce", "Niveaux RDC, R+1 et R+9"],
     sources: [basementPlan, ...upperPlans].map((sourceFileName, index) => ({
       sourceDocumentId: `aaaaaaaa-0000-4000-8000-00000000000${index}`,
       sourceFileName,
       blockKey: "scope",
-      entryIndex: index === 0 ? 0 : 1,
+      entryIndex: index === 0 ? 0 : 2,
       rationale: null,
     })),
   });
 
+  expect(screen.getByText("Précision sans pièce")).toBeVisible();
   const basement = screen.getByText("Réseau du sous-sol").closest("li")!;
   await user.click(within(basement).getByRole("button", { name: "1 pièce" }));
   const basementSources = within(await screen.findByRole("dialog", { name: "Pièces associées" }));
@@ -209,6 +259,44 @@ it("opens only the documents associated with the selected scope entry", async ()
   await user.click(within(levels).getByRole("button", { name: "3 pièces" }));
   const levelSources = within(await screen.findByRole("dialog", { name: "Pièces associées" }));
   expect(levelSources.getAllByRole("link").map((link) => link.textContent)).toEqual(upperPlans);
+});
+
+it("groups the same place once and keeps the non-spatial evidence on its document", async () => {
+  const names = ["Local.pdf", "Niveau.pdf", "Schéma de ventilation.pdf"];
+  const inventory = names.map((sourceFileName, entryIndex) => ({
+    sourceDocumentId: "aaaaaaaa-0000-4000-8000-00000000000" + entryIndex,
+    sourceFileName, entryIndex, blockKey: "received_pieces" as const, rationale: null,
+  }));
+  const scope = [
+    "Lot VMC — Local ventilation : les métadonnées le situent au sous-sol 2 (SS2), zone Z4.",
+    "Lot VMC — Réseaux : l’intitulé du plan indique SS2 Z4.",
+    "Lot VMC — Distribution : le cartouche précise le réseau sans indiquer de niveau ni de zone.",
+    "Réserver la trémie existante.",
+    "Lot VMC — Distribution : le cartouche indique SS2 hors zone Z4.",
+    "Lot VMC — Réseaux : écart entre le cartouche au RDC et le plan en SS2.",
+    "Sous-sol 2 · Zone 4",
+    "Lot VMC — Réseaux : le cartouche mentionne le sous-sol 2, zone Nord.",
+  ];
+  const draft = { ...brief, scope, lots: ["Ventilation (VMC)"], receivedPieces: names,
+    sources: [...inventory, ...[0, 1, 2, 4, 5, 6, 7].map(entryIndex => ({
+      ...inventory[entryIndex % 3], entryIndex, blockKey: "scope" as const,
+    }))] };
+  const before = structuredClone(draft);
+  const user = renderCard(draft);
+  const places = within(screen.getByRole("list", { name: "Lieux repérés dans les pièces" }));
+  expect(places.getAllByRole("listitem")).toHaveLength(1);
+  expect(places.getByRole("listitem")).toHaveTextContent("SS2 · Zone Z4 · Local ventilation");
+  expect(screen.queryByText(scope[2])).toBeNull();
+  for (const index of [3, 4, 5, 7]) expect(screen.getByText(scope[index])).toBeVisible();
+  await user.click(places.getByRole("button", { name: "2 sources" }));
+  const sources = within(await screen.findByRole("dialog", { name: "Sources de la localisation" }));
+  expect(sources.getAllByRole("link").map(link => link.textContent)).toEqual(names.slice(0, 2));
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", { name: "Détails de Schéma de ventilation.pdf" }));
+  const detail = within(await screen.findByRole("dialog", { name: "Constats sur la pièce" }));
+  expect(detail.getByText(scope[2])).toBeVisible();
+  expect(detail.getByRole("link")).toHaveAttribute("href", expect.stringContaining("briefBlock=scope&briefEntry=2"));
+  expect(draft).toEqual(before);
 });
 
 it("summarizes received pieces by category without listing the filenames", () => {
@@ -238,7 +326,7 @@ it("returns to the originating section after dismissing its source document", ()
     const card = render(view());
     history.replaceState(null, "", "/#brief");
     card.rerender(view());
-    expect(screen.getByRole("tab", { name: /^Réserves/, selected: true })).toBeVisible();
+    expect(screen.getByRole("tab", { name: /^Points à vérifier/, selected: true })).toBeVisible();
     expect(screen.getByRole("region", { name: "Réserves" })).toHaveTextContent("Notice à fournir");
   } finally {
     history.replaceState(null, "", previous);
@@ -247,54 +335,62 @@ it("returns to the originating section after dismissing its source document", ()
 
 it("shows one section at a time and allows keyboard navigation without approval", async () => {
   const user = renderCard({ ...brief, assumptions: ["Travaux de nuit"] });
-  expect(screen.getAllByRole("tab")).toHaveLength(4);
+  expect(screen.getAllByRole("tab")).toHaveLength(3);
   expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
-  expect(screen.getByRole("region", { name: "Périmètre du brief" })).toHaveTextContent("regroupés par constat");
+  expect(screen.getByRole("region", { name: "Périmètre du brief" })).toHaveTextContent("Plomberie");
+  expect(screen.queryByRole("button", { name: "Zones et niveaux" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Hypothèses" })).toBeNull();
   screen.getByRole("tab", { name: /^Périmètre/ }).focus();
   await user.keyboard("{ArrowDown}{Enter}");
   const assumptions = await screen.findByRole("region", { name: "Hypothèses" });
   expect(assumptions).toHaveTextContent("Ce qu’on retient provisoirement pour chiffrer");
   expect(assumptions).toHaveTextContent("Travaux de nuit");
-  expect(screen.getByText("0 sur 4")).toBeVisible();
+  expect(screen.getByText("À relire · Périmètre · Hypothèses")).toBeVisible();
 });
 
 it("keeps an unfinished edit on screen until it is saved or cancelled", async () => {
   const user = renderCard();
   await user.click(screen.getByRole("button", { name: "Modifier – Périmètre" }));
   await user.type(screen.getByRole("textbox"), " du sous-sol");
-  await user.click(screen.getByRole("tab", { name: /^Réserves/ }));
+  await user.click(screen.getByRole("tab", { name: /^Points à vérifier/ }));
   expect(screen.getByRole("textbox")).toHaveValue("Plomberie du sous-sol");
   await user.click(screen.getByRole("button", { name: "Annuler" }));
-  await user.click(screen.getByRole("tab", { name: /^Réserves/ }));
+  await user.click(screen.getByRole("tab", { name: /^Points à vérifier/ }));
   expect(await screen.findByRole("region", { name: "Réserves" })).toHaveTextContent("Aucune réserve");
 });
 
-it("requires all four reviews and disables confirmation again when one is withdrawn", async () => {
-  const user = renderCard();
+it("shows both kinds of alerts with their own editors and reopens them together on withdrawal", async () => {
+  const user = renderCard(withChecks);
   const confirm = screen.getByRole("button", { name: "Confirmer le brief" });
   expect(confirm).toBeDisabled();
-  for (const label of ["Périmètre", "Hypothèses", "Points de vigilance", "Réserves"]) {
-    expect(confirm).toBeDisabled();
-    expect(await screen.findAllByRole("button", { name: /^Valider la rubrique/ })).toHaveLength(1);
-    if (label !== "Périmètre") {
-      expect(screen.getByRole("region", { name: label })).toHaveTextContent("Validez si la rubrique doit rester vide.");
-    }
-    await user.click(await screen.findByRole("button", { name: `Valider la rubrique – ${label}` }));
-  }
+  await review(user);
+  const points = within(screen.getByRole("region", { name: "Points à vérifier" }));
+  expect(points.getByRole("region", { name: "Réserves" })).toHaveTextContent("Notice à fournir");
+  expect(points.getByRole("region", { name: "Points de vigilance" })).toHaveTextContent("Indices différents");
+  expect(points.getByRole("button", { name: "Modifier – Réserves" })).toBeEnabled();
+  expect(points.getByRole("button", { name: "Modifier – Points de vigilance" })).toBeEnabled();
   expect(confirm).toBeEnabled();
-  await user.click(screen.getByRole("tab", { name: /^Hypothèses/ }));
-  expect(screen.getByRole("region", { name: "Hypothèses" })).not.toHaveTextContent("Validez si la rubrique doit rester vide.");
-  await user.click(await screen.findByRole("button", { name: "Annuler la validation – Hypothèses" }));
+  await user.click(points.getByRole("button", { name: "Annuler la validation – Points à vérifier" }));
   expect(confirm).toBeDisabled();
-  expect(screen.getByText("3 sur 4")).toBeVisible();
+  expect(screen.getByText("À relire · Points à vérifier")).toBeVisible();
+});
+
+it("skips empty hypotheses but never auto-validates a non-empty reserve", async () => {
+  const user = renderCard({ ...brief, missingElements: ["Plan à fournir"] });
+  await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Valider la rubrique – Points à vérifier" }));
+  await user.click(screen.getByRole("button", { name: "Confirmer le brief" }));
+  expect(confirmBrief).toHaveBeenCalledWith(expect.objectContaining({
+    reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"],
+  }));
 });
 
 it("edits a validated rubric in place and retains the other approvals after reopening the affaire", async () => {
   const view = (draft: AffaireIntakeBriefDraft) => (
     <ToastProvider><ReviewedBriefCard viewerProfileId="reviewer" draft={draft} /></ToastProvider>
   );
-  const first = render(view(brief));
+  const first = render(view(withChecks));
   const user = userEvent.setup();
   await review(user);
   await user.click(screen.getByRole("tab", { name: /^Périmètre/ }));
@@ -308,23 +404,38 @@ it("edits a validated rubric in place and retains the other approvals after reop
   });
   first.unmount();
   sessionStorage.clear();
-  render(view({ ...brief, updatedAt: "2026-11-23T09:00:00.000Z", scope: ["Plomberie et chauffage"] }));
-  expect(await screen.findByText("3 sur 4")).toBeVisible();
+  render(view({ ...withChecks, updatedAt: "2026-11-23T09:00:00.000Z", scope: ["Plomberie et chauffage"] }));
+  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
   expect(await screen.findAllByRole("button", { name: /^Valider la rubrique/ })).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();
 });
 
+it("asks to review the perimeter again when a plan role changes with identical brief wording", async () => {
+  const view = (kind: "implantation" | "synoptique") => (
+    <ToastProvider><ReviewedBriefCard viewerProfileId="role-reviewer" draft={withChecks} documents={[{
+      documentId: "file", fileName: "Niveau.pdf", detectedCategory: "plans", confidence: 1, issues: [],
+      extractedMetadata: { ...createEmptyAffaireIntakeExtractedMetadata(), drawingView: { kind } },
+    }]} /></ToastProvider>
+  );
+  const first = render(view("implantation"));
+  await review(userEvent.setup());
+  first.unmount();
+  render(view("synoptique"));
+  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" })).toBeVisible();
+});
+
 it("reopens only the perimeter when the human rule changes without any document edit", async () => {
   const view = (draft: AffaireIntakeBriefDraft) => (
     <ToastProvider><ReviewedBriefCard viewerProfileId="instruction-reviewer" draft={draft} /></ToastProvider>
   );
-  const first = render(view(brief));
+  const first = render(view(withChecks));
   await review(userEvent.setup());
   first.unmount();
-  render(view({ ...brief, updatedAt: "2026-11-23T09:00:00.000Z", scopeInstruction: { mode: "areas", text: "Atelier uniquement" } }));
-  expect(await screen.findByText("3 sur 4")).toBeVisible();
+  render(view({ ...withChecks, updatedAt: "2026-11-23T09:00:00.000Z", scopeInstruction: { mode: "areas", text: "Atelier uniquement" } }));
+  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
   expect(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
 });
@@ -332,19 +443,19 @@ it("reopens only the perimeter when the human rule changes without any document 
 it.each(["confirme", "a_confirmer"] as const)("requires a refresh for an outdated %s brief, including cockpit actions", async status => {
   const prepare = vi.fn(), back = vi.fn(), user = userEvent.setup();
   const view = (outdated: boolean) => <ToastProvider>
-    <ReviewedBriefCard draft={{ ...brief, status, confirmedAt: status === "confirme" ? UPDATED_AT : null }}
+    <ReviewedBriefCard draft={{ ...withChecks, status, confirmedAt: status === "confirme" ? UPDATED_AT : null }}
       briefOutdated={outdated} onPrepareTakeoff={prepare} onBackToDossier={back} />
   </ToastProvider>;
   const card = render(view(false));
   if (status === "a_confirmer") await review(user);
   card.rerender(view(true));
   expect(screen.getByText("À actualiser")).toBeVisible();
-  expect(screen.getAllByRole("tab", { name: /à actualiser$/ })).toHaveLength(4);
+  expect(screen.getAllByRole("tab", { name: /à actualiser$/ })).toHaveLength(3);
   expect(screen.queryByRole("tab", { name: /validée$/ })).toBeNull();
   expect(screen.getByText(/Actualiser le brief/)).toBeVisible();
   expect(screen.queryByText(/^(Confirmé|Brief de référence|À confirmer)/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Confirmer|Préparer le métré|Valider la rubrique/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Délimiter le périmètre sur le plan" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /périmètre/i })).not.toBeInTheDocument();
   document.dispatchEvent(new CustomEvent(COCKPIT_OPEN_SURFACE_EVENT, { detail: { projectId: PROJECT, surfaceId: "brief-confirm" } }));
   expect(prepare).not.toHaveBeenCalled();
   expect(confirmBrief).not.toHaveBeenCalled();
@@ -352,12 +463,13 @@ it.each(["confirme", "a_confirmer"] as const)("requires a refresh for an outdate
   expect(back).toHaveBeenCalledOnce();
 });
 
-it("opens preparation once the brief has been reviewed", async () => {
+it("opens preparation with one explicit action on a simple brief, never via a cockpit shortcut alone", async () => {
   const openPreparation = vi.fn();
   const user = renderCard(brief, openPreparation);
-  expect(screen.getByRole("button", { name: "Préparer le métré" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Confirmer sans métré" })).toBeDisabled();
-  await review(user);
+  document.dispatchEvent(new CustomEvent(COCKPIT_OPEN_SURFACE_EVENT, { detail: { projectId: PROJECT, surfaceId: "brief-confirm" } }));
+  expect(openPreparation).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: /Valider la rubrique/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Confirmer sans métré" })).toBeEnabled();
   await user.click(screen.getByRole("button", { name: "Préparer le métré" }));
   expect(openPreparation).toHaveBeenCalledOnce();
   expect(confirmBrief).not.toHaveBeenCalled();
@@ -367,12 +479,14 @@ it("opens preparation once the brief has been reviewed", async () => {
 it("confirms in one click without plans, payment or opening preparation, and honours a server refusal", async () => {
   const openPreparation = vi.fn();
   const user = renderCard(brief, openPreparation);
-  await review(user);
   confirmBrief.mockResolvedValueOnce({ ok: false, message: "Une pièce reste à valider." });
   await user.click(screen.getByRole("button", { name: "Confirmer sans métré" }));
   expect(confirmBrief).toHaveBeenCalledExactlyOnceWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
     reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], plans: [], payerNotice: null });
-  expect(await screen.findByRole("alert")).toHaveTextContent("Une pièce reste à valider.");
+  const card = within(screen.getByRole("region", { name: "Brief affaire" }));
+  const refusal = await card.findByRole("alert");
+  expect(refusal).toBeVisible();
+  expect(refusal).toHaveTextContent("Une pièce reste à valider.");
   expect(refresh).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Confirmer sans métré" }));
   expect(refresh).toHaveBeenCalledOnce();
@@ -381,7 +495,6 @@ it("confirms in one click without plans, payment or opening preparation, and hon
 
 it("confirms the brief alone when takeoff preparation is unavailable", async () => {
   const user = renderCard();
-  await review(user);
   await user.click(screen.getByRole("button", { name: "Confirmer le brief" }));
   expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
     reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], plans: [], payerNotice: null });

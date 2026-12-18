@@ -83,7 +83,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const briefLabel = workspace?.briefOutdated ? "À actualiser" : brief?.status === "confirme" ? "Confirmé" : brief ? "À confirmer" : "À préparer";
   const briefAction = isReadOnly || brief?.status === "confirme" ? uiText("Consulter le brief") : uiText("Vérifier le brief");
   const scope = brief?.scope.filter(text => !/^Le projet semble porté pour /i.test(text));
-  const scopeSummary = brief?.scopeInstruction?.text || scope?.[0];
+  const scopeSummary = brief?.scopeInstruction?.text || scope?.[0] || brief?.projectObject;
   const limits = scope?.find(text => text !== scopeSummary && /\b(hors|exclu|sauf|limite)/i.test(text));
   function classify(items: DossierDocument[]) {
     if (!workspace || !canManage || pending || running.current || items.length === 0 || items.some((document) =>

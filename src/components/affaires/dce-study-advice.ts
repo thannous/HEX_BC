@@ -8,7 +8,7 @@ import type { PresentedRow } from "./dce-presentation";
 // Suggestions only. The preparation retains ownership of confirmed roles,
 // selected pages, revisions, checked zones, calibrations and quantities.
 export type ReadingAdvice = {
-  role: Exclude<BriefDocumentRole, "reference">;
+  role: Exclude<BriefDocumentRole, "reference" | "zone">;
   label: string;
   detail: string;
   sources: string[];

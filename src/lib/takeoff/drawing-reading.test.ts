@@ -26,6 +26,9 @@ describe("méthodes de lecture", () => {
     const exchange: TakeoffExchange = { items: [item, { ...item, source_page: 2 }, { ...item, source_page: 3, quantity: 53, unit: "m" },
       { ...item, source_page: undefined }], warnings: [{ severity: "warning", code: "LOW_TEXT_QUALITY", message: "flou", item_index: 1 }],
       confidence: 0.9, metadata: { level: "C", file_type: "application/pdf", prompt_version: "v1", schema_version: "v1" } };
+    const reference = guardDrawingQuantities(exchange, ["reference", "implantation", "coupe"]);
+    expect(reference.items).toEqual([exchange.items[1]]);
+    expect(reference.warnings[1].message).toContain("Référence uniquement");
     const guarded = guardDrawingQuantities(exchange, ["synoptique", "implantation", "coupe"]);
     expect(guarded.items).toEqual([exchange.items[1]]);
     const chunk = { index: 1, startPage: 5, endPage: 7 };
@@ -47,6 +50,10 @@ describe("méthodes de lecture", () => {
       quantity: null, reasonCode: "SCHEMATIC_REFERENCE", observations: [{ page: 2, quantity: 3, unit: "pcs", evidence: "DN 50", role: "candidate" as const }] } };
     const check = compareItemViews([plan, control]);
     expect(check?.differences).toEqual(["DN différents", "Comptages différents"]);
+    const contextual = compareItemViews([plan, { ...control, answer: { ...control.answer,
+      drawingPages: [{ page: 2, kind: "reference" }] } }]);
+    expect(contextual?.differences).toEqual(check?.differences);
+    expect(contextual?.evidence[1]).toContain("Référence uniquement");
     expect(check?.evidence[1]).toContain("Feuille A.pdf · p. 2 · 3 pcs · DN 50");
     expect(compareItemViews([plan, plan])).toBeNull();
     const mixed = compareItemViews([{ planName: "A.pdf", answer: { ...plan.answer,

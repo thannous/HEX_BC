@@ -1,6 +1,7 @@
 import { networksNamedAnywhere } from "./vectors/vocabulary";
 import { extractTakeoffLevelZoneCandidates, leadingTakeoffLevel, TAKEOFF_LEVEL_PATTERNS, takeoffLevelRank } from "./page-triage";
 import { surfaceInside, type BandOutline } from "./shared-bands/geometry";
+import { MAX_SELECTED_PAGES } from "./page-selection";
 import type { TakeoffPlanArea } from "./plan-areas";
 import { drawingPurpose } from "./drawing-view";
 import { scopeInstructionPassage, scopePassage } from "./plan-reading-passages";
@@ -8,23 +9,51 @@ import type { TakeoffPreparation, TakeoffPreparationSource } from "./preparation
 
 export const DEFAULT_DOSSIER_SCOPE_INCLUSION = "Toutes les pages et tous les ouvrages des plans retenus";
 
-function needsOutline(plan: TakeoffPreparationSource, page: number) {
+export function canOutlinePage(plan: TakeoffPreparationSource, page: number) {
+  if (plan.plan_scope === "reference") return false;
   const view = drawingPurpose(plan, page);
   return view !== "synoptique" && view !== "coupe" && view !== "detail";
 }
 
+/** Contours narrow individual measurement pages. They never decide the role of another page. */
+export function measurementPages(plan: TakeoffPreparationSource) {
+  const count = plan.sealed_page_count ?? plan.page_count;
+  // Opening a later measurement page must not lose it when an unsealed PDF is reopened.
+  const pages = plan.pages.length ? plan.pages : count
+    ? Array.from({ length: Math.min(count, MAX_SELECTED_PAGES) }, (_, index) => index + 1)
+    : [...new Set([1, ...[...plan.drawing_view?.pages ?? [], ...plan.drawing_view?.scaleSheets?.sheets ?? [],
+      ...plan.sheet_scales?.pages ?? [], ...plan.view_scales?.sheets ?? [], ...plan.page_triage?.pages ?? []].map(row => row.page)])]
+      .sort((a, b) => a - b).slice(0, MAX_SELECTED_PAGES);
+  return pages.filter(page => canOutlinePage(plan, page));
+}
+
+/** Suggested page for an optional drawing. A page without a contour is measured in full. */
 export function outlineTarget(plan: TakeoffPreparationSource, areas: readonly TakeoffPlanArea[]) {
-  const count = plan.sealed_page_count ?? plan.page_count ?? 1;
-  const pages = plan.pages.length ? plan.pages : Array.from({ length: Math.min(count, 2000) }, (_, index) => index + 1);
+  const pages = measurementPages(plan);
   const included = new Set(areas.filter(area => area.mode === "include" && area.document_id === plan.document_id)
     .map(area => area.page));
-  let measuring = false;
-  for (const page of pages) {
-    if (!needsOutline(plan, page)) continue;
-    if (!included.has(page)) return { measuring: true, page };
-    measuring = true;
+  return { measuring: pages.length > 0, page: pages.find(page => !included.has(page)) ?? null };
+}
+
+/** Duplicates may share contours only if that respects every explicit choice. */
+export function incompatiblePlanCopies(plans: TakeoffPreparationSource[], areas: readonly TakeoffPlanArea[] = []) {
+  const zoned = new Set(areas.map(area => area.document_id));
+  const roles = new Map<string, Set<string>>();
+  const conflicts = new Set<string>();
+  for (const plan of plans) {
+    if (!plan.active || plan.kind !== "plan" || !plan.content_hash) continue;
+    const types = roles.get(plan.content_hash) ?? new Set<string>();
+    types.add(measurementPages(plan).length ? "measure" : "reference");
+    if (plan.plan_scope === "reference") types.add("explicitReference");
+    if (plan.plan_scope === "whole") types.add("whole");
+    if (zoned.has(plan.document_id)) types.add("zone");
+    // Leave inferred roles to the inventory's reviewed-view priority. An explicit scope must never change silently.
+    if (plan.plan_scope === "zone" || (types.has("explicitReference") && types.has("measure"))
+      || (types.has("reference") && (types.has("whole") || types.has("zone")))
+      || (types.has("whole") && types.has("zone"))) conflicts.add(plan.content_hash);
+    roles.set(plan.content_hash, types);
   }
-  return { measuring, page: null };
+  return conflicts;
 }
 
 const normalize = (label: string) => label.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "")
@@ -131,49 +160,52 @@ function hasMeasurableInterior(surface: BandOutline, exclusions: BandOutline[]) 
   return false;
 }
 
-/** A free-text rule never authorizes measuring the entire dossier. Check the actual selection again after sealing. */
+/** Check the selected pages against the human instruction, including after sealing. */
 export function scopeConflict({ scope, sources }: TakeoffPreparation, dispatchedUnit = false) {
-  const rule = scope.instruction;
-  if (!rule) return null;
-  if (!scopeInstructionPassage(rule.text)) return "Reformulez la consigne du brief sans prix ni quantité pour la transmettre au métré.";
-  const filters = [...scope.buildings ?? [], ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones, ...scope.inclusions];
-  const excluded = new Set(scope.exclusions.map(exclusionKey));
-  const included = scope.plan_areas?.filter(area => area.mode === "include" && sources.some(source => source.active
+  const areas = scope.plan_areas?.filter(area => sources.some(source => source.active
     && source.document_id === area.document_id && (!source.pages.length || source.pages.includes(area.page)))) ?? [];
-  const mismatch = identifierConflict(rule.text, scope, included.map(area => area.label));
-  if (mismatch) return mismatch;
-  const subject = normalize(rule.text).replace(/^(?:uniquement|seulement) | (?:uniquement|seulement)$/g, "");
-  const clash = [...filters, ...included.map(area => area.label), subject].find(label => excluded.has(exclusionKey(label)));
-  if (clash) return "Le périmètre inclut et exclut « " + clash + " ». Corrigez les filtres avant de lancer le métré.";
-  for (const area of included) {
-    const holes = scope.plan_areas?.filter(other => other.mode === "exclude" && area.page === other.page
-      && area.document_id === other.document_id && area.source_sha256 === other.source_sha256) ?? [];
+  for (const area of areas) {
+    const samePage = areas.filter(other => area.page === other.page && area.document_id === other.document_id
+      && area.source_sha256 === other.source_sha256);
+    const holes = samePage.filter(other => other.mode === "exclude");
     if (!holes.length) continue;
     const outlines = holes.map(hole => hole.outline);
+    if (area.mode === "exclude") {
+      // Without an inclusion, the sheet itself is the outer boundary. Check it only once.
+      if (area === holes[0] && !samePage.some(other => other.mode === "include")
+        && !hasMeasurableInterior([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], outlines)) {
+        return "Les exclusions couvrent toute la page " + area.page + ". Vérifiez les contours du plan.";
+      }
+      continue;
+    }
     const size = { width: 1, height: 1 };
     const coverage = surfaceInside(area.outline, outlines, size);
     if (coverage.exact ? coverage.inside >= coverage.total - 1e-10 : !hasMeasurableInterior(area.outline, outlines)) {
       return "La zone à chiffrer « " + area.label + " » est entièrement exclue. Vérifiez les contours du plan.";
     }
   }
+  const rule = scope.instruction;
+  if (!rule) return null;
+  if (!scopeInstructionPassage(rule.text)) return "Reformulez la consigne du brief sans prix ni quantité pour la transmettre au métré.";
+  const filters = [...scope.buildings ?? [], ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones, ...scope.inclusions];
+  const excluded = new Set(scope.exclusions.map(exclusionKey));
+  const included = areas.filter(area => area.mode === "include");
+  const mismatch = identifierConflict(rule.text, scope, included.map(area => area.label));
+  if (mismatch) return mismatch;
+  const subject = normalize(rule.text).replace(/^(?:uniquement|seulement) | (?:uniquement|seulement)$/g, "");
+  const clash = [...filters, ...included.map(area => area.label), subject].find(label => excluded.has(exclusionKey(label)));
+  if (clash) return "Le périmètre inclut et exclut « " + clash + " ». Corrigez les filtres avant de lancer le métré.";
   if (rule.mode === "filters") {
     return filters.some(isRestriction) ? null
       : "La consigne du brief restreint le métré. Précisez un lot, un réseau, une zone ou les éléments à relever.";
   }
 
-  let bounded = false;
-  for (const plan of sources) {
-    if (plan.kind !== "plan" || !plan.active) continue;
-    const count = plan.sealed_page_count ?? plan.page_count ?? 1;
-    if (!plan.pages.length && count > 2000) return "Sélectionnez les pages à mesurer avant de délimiter le périmètre.";
-    const { page, measuring } = outlineTarget(plan, included);
-    if (page) {
-      return { documentId: plan.document_id, page,
-        message: "La consigne du brief limite le métré. Délimitez la zone à chiffrer sur « " + plan.document_name +
-          " » (p. " + page + ") ou retirez cette page dans Mes documents." };
-    }
-    bounded ||= measuring;
-  }
   // A sealed launch may be dispatched one PDF at a time, including a supporting view on its own.
-  return bounded || dispatchedUnit ? null : "Retenez un plan d’implantation et délimitez la zone à chiffrer. Les vues complémentaires seules ne suffisent pas.";
+  if (dispatchedUnit) return null;
+  const plans = sources.filter(plan => plan.kind === "plan" && plan.active);
+  if (plans.some(plan => !plan.pages.length && (plan.sealed_page_count ?? plan.page_count ?? 0) > MAX_SELECTED_PAGES)) {
+    return "Sélectionnez les pages à mesurer avant de lancer le métré.";
+  }
+  return plans.some(plan => measurementPages(plan).length) ? null
+    : "Retenez un plan d’implantation. Les vues complémentaires seules ne suffisent pas.";
 }

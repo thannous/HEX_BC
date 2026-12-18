@@ -3,13 +3,14 @@ import { drawingPurpose, isSupportingView } from "./drawing-view";
 import { posteExchangeScaleText, type PosteExchangeViewScale } from "./poste-exchange";
 import type { TakeoffPreparationSource } from "./preparation";
 import { sha256Hex } from "./sha256";
-import { zoneBookSchema } from "./sheet-zones";
+import { scaleBook, zoneBookSchema } from "./sheet-zones";
 
 /** Only validated frames of this exact PDF. Never send the check dimension, a hash or a document identifier. */
 export async function posteViewScales(source: TakeoffPreparationSource | undefined,
   pdf: { bytes: ArrayBuffer; originalBytes?: ArrayBuffer }, planPages: readonly number[]): Promise<PosteExchangeViewScale[]> {
-  const book = source?.drawing_view?.scaleSheets;
-  if (!book || source.kind !== "plan" || !source.active || !source.confirmed || source.content_hash !== book.sha256) return [];
+  if (!source) return [];
+  const book = scaleBook(source);
+  if (!book || source.plan_scope === "reference" || source.kind !== "plan" || !source.active || !source.confirmed || source.content_hash !== book.sha256) return [];
   const checked = zoneBookSchema.safeParse(book);
   if (!checked.success) return [];
   const original = new Uint8Array(pdf.originalBytes ?? pdf.bytes);

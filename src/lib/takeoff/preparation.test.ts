@@ -1,3 +1,6 @@
+import { scaleBook, zoneSheetSchema } from "./sheet-zones";
+import { applyDocumentRoles, protectedRole } from "./brief-document-roles";
+import { changePlanAreas, changePlanScope, planScopeChoice } from "./plan-scope";
 import { planReadingScope } from "./plan-reading-inputs";
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
 import { describe, expect, it } from "vitest";
@@ -58,19 +61,105 @@ describe("human scope instruction", () => {
     page: 1, label: "Atelier", mode: "include" as const, outline: rectangleOutline({ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.8 }) };
   const rule = { mode: "areas", text: "Atelier R+1 Z1 uniquement" } as const;
 
-  it("blocks missing or excluded pages and accepts complementary views without duplicating contours", () => {
+  it.each(["whole", "reference", "excluded"] as const)("parks a zone in %s mode and restores the exact contour after saving", choice => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    draft.sources[0].content_hash = area.source_sha256;
+    draft.sources[0].pages = [1, 2];
+    const pending = changePlanScope(draft, area.document_id, "zone");
+    expect(blockerCodes(pending)).toContain("scope_zone_required");
+    const drawn = changePlanAreas(pending, [area]);
+    expect(blockerCodes(drawn)).not.toContain("scope_zone_required");
+    const stored = takeoffPreparationSchema.parse(changePlanScope(drawn, area.document_id, choice));
+    expect(planScopeChoice(stored.sources[0], stored.scope)).toBe(choice);
+    expect(stored.scope.plan_areas).toEqual([]);
+    expect(stored.sources[0].saved_plan_areas).toEqual([area]);
+    const restored = changePlanScope(stored, area.document_id, "zone");
+    expect(restored.scope.plan_areas).toEqual([area]);
+    expect(restored.sources[0].saved_plan_areas).toBeUndefined();
+    expect(planScopeChoice(restored.sources[0], restored.scope)).toBe("zone");
+    expect(blockerCodes(restored)).not.toContain("scope_zone_required");
+    restored.sources[0].content_hash = "b".repeat(64);
+    expect(blockerCodes(restored)).toContain("scope_plan_area_revision");
+    expect(drawn.sources[0].content_hash).toBe(area.source_sha256);
+  });
+
+  it("keeps a manual scope decision when an identical copy has a reviewed drawing type", () => {
+    const source = { ...countingPreparation().sources[0], content_hash: area.source_sha256 };
+    const reviewed = { ...source, document_id: "plan-b", drawing_view: { kind: "synoptique" as const, manual: true as const } };
+    const draft = buildDeducedTakeoffPreparation({ sources: [source, reviewed], planSetId: "set-a" });
+    expect(resolveDeducedPlanVersions(draft).sources.filter(plan => plan.active).map(plan => plan.document_id)).toEqual(["plan-b"]);
+    const explicit = resolveDeducedPlanVersions(changePlanScope(draft, source.document_id, "whole"));
+    expect(explicit.sources.every(plan => plan.active)).toBe(true);
+    expect(blockerCodes(explicit)).toContain("source_duplicate");
+    const drawn = resolveDeducedPlanVersions(changePlanAreas(draft, [area]));
+    expect(drawn.scope.plan_areas).toEqual([area]);
+    expect(blockerCodes(drawn)).toContain("source_duplicate");
+  });
+
+  it("keeps the user's correction of an AI proposal to a whole document", () => {
+    const draft = countingPreparation();
+    draft.sources[0].confirmed = false;
+    const id = draft.sources[0].document_id;
+    const next = applyDocumentRoles(draft, draft.sources, [
+      { document_id: id, role: "measure", explanation: "Tout le plan" },
+    ], new Set([id]))!;
+    expect(next.sources[0].plan_scope).toBe("whole");
+    expect(protectedRole(next, next.sources[0])).toBeTruthy();
+    expect(applyDocumentRoles(next, next.sources, [
+      { document_id: id, role: "zone", explanation: "Nouvelle proposition" },
+    ])).toBeNull();
+    expect(draft.sources[0].plan_scope).toBeUndefined();
+  });
+
+  it("requires a measurable view for automatic reading, even with an outline on a mixed sheet", () => {
+    const draft = countingPreparation();
+    draft.sources[0].drawing_view = { kind: "mixte" };
+    draft.scope.plan_areas = [area];
+    draft.measurement_method = { kind: "automatic", list_revision: 0 };
+    expect(blockerCodes(draft)).toContain("scope_mixed_only");
+    draft.sources[0].drawing_view = { kind: "implantation" };
+    expect(blockerCodes(draft)).not.toContain("scope_mixed_only");
+  });
+
+  it("refuses a reference-only count or an entirely excluded sheet without a written instruction", () => {
+    const draft = countingPreparation();
+    const source = draft.sources[0];
+    source.drawing_view = { kind: "synoptique" };
+    expect(blockerCodes(draft)).toContain("scope_reference_only");
+    source.drawing_view = { kind: "implantation" };
+    expect(blockerCodes(changePlanScope(draft, source.document_id, "reference"))).toContain("scope_reference_only");
+    draft.scope.plan_areas = [{ ...area, mode: "exclude", outline: rectangleOutline({ x: 0, y: 0 }, { x: 1, y: 1 }) }];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+  });
+
+  it.each(["plan-0", "plan-z"])("does not collapse a zoned and a whole copy in either order (%s)", id => {
+    const draft = countingPreparation();
+    const source = draft.sources[0];
+    source.content_hash = area.source_sha256;
+    draft.scope.plan_areas = [area];
+    draft.sources.push({ ...source, document_id: id, plan_scope: "whole" });
+    const resolved = resolveDeducedPlanVersions(draft);
+    expect(resolved.sources.every(plan => plan.active)).toBe(true);
+    expect(resolved.scope.plan_areas).toEqual([area]);
+    expect(blockerCodes(resolved)).toContain("source_duplicate");
+  });
+
+  it("accepts whole pages, exclusions and complementary views without duplicating contours", () => {
     const draft = countingPreparation();
     draft.scope.instruction = rule;
     const source = draft.sources[0];
     source.content_hash = area.source_sha256;
     const blocked = () => blockerCodes(draft).includes("scope_instruction_conflict");
-    expect(blocked()).toBe(true);
+    expect(blocked()).toBe(false);
     draft.scope.plan_areas = [{ ...area, mode: "exclude" }];
+    expect(blocked()).toBe(false);
+    draft.scope.plan_areas = [{ ...area, mode: "exclude", outline: rectangleOutline({ x: 0, y: 0 }, { x: 1, y: 1 }) }];
     expect(blocked()).toBe(true);
     draft.scope.plan_areas = [area];
     expect(evaluateTakeoffPreparation(draft, { sealed: true }).can_launch).toBe(true);
     source.pages = [];
-    expect(blocked()).toBe(true);
+    expect(blocked()).toBe(false);
     source.drawing_view = { kind: "mixte", pages: [{ page: 2, kind: "coupe" }] };
     expect(blocked()).toBe(false);
     draft.sources.push({ ...source, document_id: "plan-b", drawing_view: { kind: "synoptique" } });
@@ -460,6 +549,38 @@ describe("takeoff preparation business admission", () => {
     expect(blockerCodes(preparation)).toContain("calibration_coverage_required");
     preparation.sources[0].pages = [2];
     expect(blockerCodes(preparation)).toContain("calibration_source_invalid");
+  });
+
+  it("preserves separate checked views in the draft, keeps other dossier pages and rejects conflicts", () => {
+    const draft = countingPreparation();
+    const source = draft.sources[0];
+    const sha256 = "a".repeat(64);
+    const zone = (x: number, ratio: number) => ({
+      bounds: { x0: x, y0: 0, x1: x + 90, y1: 100 }, ratio, include: true,
+      reference: { from: { x: x + 5, y: 10 }, to: { x: x + 77, y: 10 }, metres: ratio * 0.0254 },
+    });
+    const sheet = { page: 2, width: 200, height: 100, zones: [zone(0, 25), zone(100, 50)] };
+    expect(zoneSheetSchema.safeParse({ ...sheet, zones: [zone(0, 25), zone(45, 50)] }).success).toBe(false);
+    expect(zoneSheetSchema.safeParse({ ...sheet, zones: [{ ...zone(0, 25), ratio: 50 }] }).success).toBe(false);
+    source.content_hash = sha256;
+    source.pages = [1, 2];
+    source.drawing_view = { kind: "implantation", scaleSheets: { sha256, sheets: [{ ...sheet, page: 3 }] } };
+    source.view_scales = { sha256, sheets: [sheet] };
+    const reopened = takeoffPreparationSchema.parse(draft).sources[0];
+    expect(scaleBook(reopened)?.sheets.map(s => s.page)).toEqual([2, 3]);
+    expect(reopened.view_scales?.sheets[0].zones.map(z => z.ratio)).toEqual([25, 50]);
+    expect(reopened.drawing_view?.scaleSheets?.sheets).toHaveLength(1);
+    draft.objective = "measure_length";
+    draft.conventions.unit = "m";
+    draft.conventions.measurement_basis = "calibrated";
+    draft.conventions.calibration = { document_id: "plan-a", page: 1, reference_length: 5,
+      reference_unit: "m", measured_span: 230, measured_span_unit: "pdf_points" };
+    expect(blockerCodes(draft)).not.toContain("calibration_coverage_required");
+    source.content_hash = "b".repeat(64);
+    expect(blockerCodes(draft)).toContain("calibration_coverage_required");
+    source.content_hash = sha256;
+    draft.conventions.calibration.page = 2;
+    expect(blockerCodes(draft)).toContain("calibration_source_invalid");
   });
 
   it("allows a pointed draft and requires its exact source bytes when confirming", () => {

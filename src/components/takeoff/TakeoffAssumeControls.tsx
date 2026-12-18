@@ -1,10 +1,14 @@
 "use client";
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ExternalLink } from "lucide-react";
+import Link from "next/link";
 
 import { assumeTakeoffLaunchRequestAction } from "@/app/dashboard/affaires/_actions/takeoff";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { launchProfileAction, launchProfileError, waitingMessage } from "@/lib/takeoff/launch-profile";
+import { TakeoffReasonText } from "./TakeoffReasonText";
 import { TakeoffActionError } from "@/lib/takeoff/action-result";
 import type { TakeoffLaunchGestureResult } from "@/lib/takeoff/launch-payer-server";
 import { TAKEOFF_PAYMENT_CHOICE_REQUIRED } from "@/lib/takeoff/payment-choice";
@@ -12,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
 import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
 
-export function TakeoffAssumeControls({ projectId, requestId, revision, action, label, busyLabel, size = "sm", className, wrapperClassName, onChanged, onSource, beforeConfirm, onBusyChange, requireExplicitPayment = false, disabled = false }: {
+export function TakeoffAssumeControls({ projectId, requestId, revision, action, label, busyLabel, size = "sm", className, wrapperClassName, waitingReason, onChanged, onSource, beforeConfirm, onBusyChange, requireExplicitPayment = false, disabled = false }: {
   projectId: string;
   requestId: string;
   revision: number;
@@ -23,6 +27,8 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
   className?: string;
   /** The button sizes itself against this wrapper: give it the width the button must fill. */
   wrapperClassName?: string;
+  /** In a waiting card, present the blocker and its remedy beside the chosen source. */
+  waitingReason?: { code?: string; message: string };
   onChanged: (result: TakeoffLaunchGestureResult | null, viaKey: boolean) => void;
   /** Whether the gesture reads « avec ma clé API »: the text beside it then names no plan to resume with. */
   onSource?: (viaKey: boolean) => void;
@@ -37,11 +43,52 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
   const settings = useTakeoffPaymentSettings(projectId, requestId, explicitRequired || requireExplicitPayment);
   const viaKey = settings.value.source === "personal_api_key";
   const choice = settings.choice;
+  const profileLink = useRef<HTMLAnchorElement>(null);
+  const [visitingProfile, setVisitingProfile] = useState(false);
+  const [checkedProfile, setCheckedProfile] = useState(false);
+  const { reload } = settings;
+  useEffect(() => {
+    if (!visitingProfile) return;
+    // Read only the saved options on return. A resume always needs its own click.
+    let checked = false;
+    function checkProfile() {
+      if (checked || document.hidden) return;
+      checked = true;
+      setVisitingProfile(false);
+      setCheckedProfile(true);
+      setError(previous => previous?.reloadSettings ? previous : null);
+      reload();
+    }
+    window.addEventListener("focus", checkProfile);
+    document.addEventListener("visibilitychange", checkProfile);
+    return () => {
+      window.removeEventListener("focus", checkProfile);
+      document.removeEventListener("visibilitychange", checkProfile);
+    };
+  }, [reload, visitingProfile]);
+  const errorCode = error && launchProfileError(error.message);
+  const code = errorCode ?? waitingReason?.code;
+  const profile = launchProfileAction(code);
+  // The default may be unavailable (e.g. a removed key). Keep its repair link until another source is chosen.
+  const matchesSource = !settings.value.source || viaKey === (code === "API_KEY_CONNECTION_CHANGED");
+  const connected = checkedProfile && settings.ready && !settings.loading && !error && matchesSource && profile &&
+    (viaKey ? settings.sources.personal_api_key?.available
+      : settings.value.source === "chatgpt_plan" && settings.sources.chatgpt_plan?.available &&
+        settings.sources.chatgpt_plan.models?.some(model => model.id === settings.shown.preferences?.model));
+  const remedy = matchesSource && !connected ? profile : null;
+  const reason = waitingReason && (errorCode && matchesSource ? error?.message
+    : connected ? "Réglages IA disponibles. Reprenez le métré pour démarrer la lecture."
+    : waitingMessage(waitingReason, viaKey));
+  const repeated = error && error.message === reason;
   // The source comes with the options, read after the first render, or from the member's own choice.
   useEffect(() => { onSource?.(viaKey); }, [onSource, viaKey]);
 
+  const blocked = disabled || busy || !settings.ready || Boolean(error?.reloadSettings) || (checkedProfile && settings.loading);
+  const actionLabel = !settings.value.source && !settings.ready && code === "API_KEY_CONNECTION_CHANGED"
+    ? action === "resume" ? "Reprendre le métré" : "Prendre en charge le métré"
+    : viaKey ? action === "resume" ? "Reprendre avec ma clé API" : "Prendre en charge avec ma clé API" : label;
   async function confirm() {
-    if (disabled || busy || !settings.ready || error?.reloadSettings) return;
+    if (blocked) return;
     setBusy(true);
     onBusyChange?.(true);
     setError(null);
@@ -56,6 +103,7 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
         action, ...(choice && { paymentChoice: choice }) });
       if (!result.ok) {
         setError(result.error);
+        if (result.error.message === reason) profileLink.current?.focus();
         if (result.error.code === TAKEOFF_PAYMENT_CHOICE_REQUIRED) setExplicitRequired(true);
       }
       if (result.ok) wakeAnalysisProgress();
@@ -69,14 +117,26 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
   }
 
   return <div className={cn("min-w-0 space-y-2", wrapperClassName)}>
+    {reason && <p role="status" className="text-sm leading-relaxed text-foreground-secondary">
+      <TakeoffReasonText message={reason} />
+    </p>}
     <TakeoffPaymentFields settings={settings} disabled={disabled || busy} stale={error?.reloadSettings}
       ceilingScope={action === "resume" ? "les lectures reprises" : "les lectures que vous prenez en charge"}
+      onChange={() => { if (!error?.reloadSettings) setError(null); }}
       onReload={() => { setError(null); settings.reload({ live: true }); }} />
-    <Button type="button" variant="primary" size={size} className={className}
-      disabled={disabled || busy || !settings.ready || Boolean(error?.reloadSettings)}
-      onClick={() => void confirm()}>
-      {busy ? busyLabel : viaKey ? action === "resume" ? "Reprendre avec ma clé API" : "Prendre en charge avec ma clé API" : label}
-    </Button>
-    {error && <p className="text-sm text-danger" role="alert">{error.message}</p>}
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {remedy && <Link ref={profileLink} href={remedy.href} target="_blank" rel="noopener noreferrer"
+        onClick={() => setVisitingProfile(true)}
+        className={buttonVariants({ size, variant: "primary", className: "max-w-full h-auto min-h-8 whitespace-normal py-1 text-center pointer-coarse:min-h-11" })}>
+        {remedy.label}<ExternalLink aria-hidden="true" /><span className="sr-only"> dans Mon profil (nouvel onglet)</span>
+      </Link>}
+      <Button type="button" variant={remedy ? "outline" : "primary"} size={size}
+        className={cn("max-w-full h-auto whitespace-normal py-1", size === "sm" ? "min-h-8" : "min-h-9", className)}
+        disabled={blocked}
+        onClick={() => void confirm()}>
+        {busy ? busyLabel : actionLabel}
+      </Button>
+    </div>
+    {error && !repeated && <p className="text-sm text-danger" role="alert"><TakeoffReasonText message={error.message} /></p>}
   </div>;
 }

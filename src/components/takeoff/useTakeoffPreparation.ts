@@ -144,7 +144,11 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
       const snapshot = currentDraft.current;
       if (!snapshot) throw new Error("La préparation n'est pas encore chargée.");
       const force = mode === "renew" || (mode === "ensure" && (needsSave.current || revision.current === null));
-      if (!force && JSON.stringify(snapshot) === savedJson.current) return revision.current;
+      if (!force && JSON.stringify(snapshot) === savedJson.current) {
+        // The user may have undone an edit during the debounce interval.
+        if (mounted.current) setSaveState(previous => previous === "pending" ? "saved" : previous);
+        return revision.current;
+      }
       if (mounted.current) setSaveState("saving");
       try {
         const result = unwrapTakeoffActionResult(await saveTakeoffPreparationAction({

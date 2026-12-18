@@ -1,3 +1,4 @@
+import { scaleBook } from "./sheet-zones";
 import "server-only";
 
 import {
@@ -223,7 +224,8 @@ export async function processItemListLevelC(input: {
   const scopedAreas = areasForPlan(preparation?.scope.plan_areas, planFile.plan_file_id, scopeSource?.content_hash ?? null)
     .filter((area) => readPages.includes(area.page));
   const scopedPages = new Set(scopedAreas.map((area) => area.page));
-  const markReading = scopedPages.size ? null : await prepareCountMarkReading({ jobId: job.id, snapshot: job.preparation_snapshot, items,
+  const framedPages = new Set(scopeSource && scaleBook(scopeSource)?.sheets.map(s => s.page).filter(p => readPages.includes(p)));
+  const markReading = scopedPages.size || framedPages.size || scopeSource?.plan_scope === "reference" ? null : await prepareCountMarkReading({ jobId: job.id, snapshot: job.preparation_snapshot, items,
     planFileId: planFile.plan_file_id, bytes: original && new Uint8Array(original.bytes), pages: readPages,
     pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
@@ -266,7 +268,8 @@ export async function processItemListLevelC(input: {
   // located before the lease is renewed. Locating never stops a paid reading: a failure, a scan or nothing found publishes
   // the answers without them.
   // Located before the paid marks: the schematics whose labels it found say which sanitary blocks those read.
-  const labelAnswers = labelAnswersOf(draft.p_answers, items);
+  const labelAnswers = labelAnswersOf(draft.p_answers, items)
+    .filter(answer => !answer.observations.some(observation => framedPages.has(observation.page)));
   let labelFailure: string | null = original ? null : "no original PDF";
   const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes), vectorText,
     deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS, answers: labelAnswers }).catch((error: unknown) => {

@@ -8442,6 +8442,15 @@
             }
           },
           {
+            "name": "quantityCheck",
+            "in": "query",
+            "description": "Inclure les rôles des vues et indiquer les lectures où le contrôle entre quantités écrites et relevées a été demandé.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsQuantityCheckParameter"
+            }
+          },
+          {
             "name": "drawingPages",
             "in": "query",
             "description": "Joindre aux lectures comparables le type des vues des pages observées et un témoin par type de vue recherché sans observation, sur les plans accessibles.",
@@ -8640,6 +8649,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemGapUnitParameter"
+            }
+          },
+          {
+            "name": "quantityCheck",
+            "in": "query",
+            "description": "Inclure les rôles des vues et indiquer les lectures où le contrôle entre quantités écrites et relevées a été demandé.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemQuantityCheckParameter"
             }
           },
           {
@@ -61326,6 +61344,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemsQuantityCheckParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsDrawingPagesParameter": {
         "type": "string",
         "const": "1"
@@ -62453,6 +62475,16 @@
                                       {
                                         "type": "object",
                                         "properties": {
+                                          "verifyOutline": {
+                                            "description": "Le relevé concerne un contour à vérifier avant de choisir la quantité.",
+                                            "type": "boolean",
+                                            "const": true
+                                          },
+                                          "compareWritten": {
+                                            "description": "Contrôle écrit et relevé demandé sur ce poste, pour la version lue du plan accessible.",
+                                            "type": "boolean",
+                                            "const": true
+                                          },
                                           "drawingPages": {
                                             "type": "array",
                                             "items": {
@@ -62471,7 +62503,8 @@
                                                     "coupe",
                                                     "detail",
                                                     "mixte",
-                                                    "autre"
+                                                    "autre",
+                                                    "reference"
                                                   ]
                                                 },
                                                 "observed": {
@@ -63854,6 +63887,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemQuantityCheckParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemDrawingPagesParameter": {
         "type": "string",
         "const": "1"
@@ -64604,6 +64641,16 @@
                             {
                               "type": "object",
                               "properties": {
+                                "verifyOutline": {
+                                  "description": "Le relevé concerne un contour à vérifier avant de choisir la quantité.",
+                                  "type": "boolean",
+                                  "const": true
+                                },
+                                "compareWritten": {
+                                  "description": "Contrôle écrit et relevé demandé sur ce poste, pour la version lue du plan accessible.",
+                                  "type": "boolean",
+                                  "const": true
+                                },
                                 "drawingPages": {
                                   "type": "array",
                                   "items": {
@@ -64622,7 +64669,8 @@
                                           "coupe",
                                           "detail",
                                           "mixte",
-                                          "autre"
+                                          "autre",
+                                          "reference"
                                         ]
                                       },
                                       "observed": {

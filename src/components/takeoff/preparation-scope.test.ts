@@ -37,8 +37,16 @@ describe("synthèse du périmètre", () => {
     for (const warning of counted.warnings) expect(warning.message).toMatch(/Page 2 : Synoptique.*non compté/);
   });
 
+  it("distingue deux inclusions, une exclusion seule et une feuille entière", () => {
+    const summary = describePlanRole({ ...plan, drawing_view: { kind: "implantation" } },
+      { ...preparation.scope, plan_areas: [area, { ...area, id: "second", label: "Annexe" },
+        { ...area, id: "hole", mode: "exclude" }, { ...area, id: "except", page: 2, mode: "exclude" }] });
+    expect(summary).toBe("2 zones délimitées p. 1 · Exclusions p. 1 · Pages entières sauf exclusions p. 2 · Pages entières 3");
+  });
+
   it("cadre une petite zone sans couper les autres contours ni sortir de la page", () => {
     const corner = { ...area, outline: [{ x: 0.96, y: 0.01 }, { x: 1, y: 0.01 }, { x: 0.98, y: 0.04 }] };
+    expect(contourFrame([{ ...corner, mode: "exclude" }])).toEqual({ zoom: 1, x: 0, y: 0 });
     expect(contourFrame([corner])).toEqual({ zoom: 8, x: 7, y: 0 });
     expect(contourFrame([area, corner])).toEqual({ zoom: 1, x: 0, y: 0 });
   });

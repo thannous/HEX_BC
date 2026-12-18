@@ -116,7 +116,9 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
 
   return <section aria-label="Tri des pages" className="takeoff-triage min-w-0 grid-cols-1">
     {compactReason ? (
-      <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">Tri des pages</span> · {compactReason}</p>
+      <Disclosure label="Tri automatique indisponible" className="text-xs text-muted-foreground" contentClassName="border-0 pt-1">
+        <p>{compactReason}</p>
+      </Disclosure>
     ) : <div className="takeoff-triage-head min-w-0">
       <div className="min-w-0 space-y-1">
         <p className="text-sm font-medium">Tri des pages</p>

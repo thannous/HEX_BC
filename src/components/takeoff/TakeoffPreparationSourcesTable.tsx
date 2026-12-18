@@ -1,11 +1,17 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   changePreparationSource, getUnresolvedPlanRevisionIds, isPreparationSourceOutOfDossier, removePreparationSource, RevisionReadingChoice,
   SourceOutOfDossier, sourceRole, type PreparationSourceOption,
 } from "@/components/takeoff/TakeoffPreparationFields";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
-import { OneLine } from "@/components/ui/one-line";
+import { BookOpen, File, Scan, CircleMinus, TriangleAlert } from "lucide-react";
+import { NativeSelect } from "@/components/ui/native-select";
+import { RemovePlanArea } from "./TakeoffPlanAreas";
+import { canDrawPlan, changePlanAreas, changePlanScope, measurablePlan, planScopeChoice, planScopeLabels, type PlanScopeChoice } from "@/lib/takeoff/plan-scope";
+import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
+import { measurementPages } from "@/lib/takeoff/scope-restrictions";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
@@ -20,6 +26,7 @@ import { getUnresolvedRevisionReading, type TakeoffPreparation } from "@/lib/tak
 
 type Source = TakeoffPreparation["sources"][number];
 
+const SCOPE_ICONS = { whole: File, zone: Scan, reference: BookOpen, excluded: CircleMinus };
 const KIND_LABELS: Record<Source["kind"], string> = { plan: "Plan", dpgf: "DPGF", cctp: "CCTP", other: "Autre pièce" };
 const BRIEF_READING: Record<BriefPlanOption["state"], { label: string; sign: StateSignKind }> = {
   analysed: { label: "Déjà analysé", sign: "validated" },
@@ -37,18 +44,20 @@ export type PreparationPlanChoice = {
   onChoose: (id: string, checked: boolean) => void;
 };
 
-/**
- * The pieces of the preparation as a register table, one 44px row each: whether it is read, its name on one line,
- * its revision or kind, its pages, its reading state, its preview. What a row must still settle (a revision to read,
- * a piece gone from the dossier, the role of a reference) opens as a row under it.
- */
-export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, availableSources, retainedIds, retainedSources, locked, planChoice, briefPlans, labelledBy }: Readonly<{
+/** One entry per source keeps its scope, reading method and evidence together at all widths. */
+export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, availableSources, retainedIds, retainedSources, areas, savedAreas, saveState, locked, planChoice, briefPlans, labelledBy, onDraw, onEditArea, pageField }: Readonly<{
   projectId: string;
   draft: TakeoffPreparation;
   onChange: (draft: TakeoffPreparation) => void;
   availableSources: PreparationSourceOption[];
   retainedIds: ReadonlySet<string>;
   retainedSources: Source[];
+  areas: readonly TakeoffPlanArea[];
+  savedAreas: readonly TakeoffPlanArea[];
+  saveState: string;
+  onDraw: (documentId: string, page: number, mode: TakeoffPlanArea["mode"]) => void;
+  onEditArea: (area: TakeoffPlanArea) => void;
+  pageField: (source: Source) => ReactNode;
   locked: boolean;
   planChoice?: PreparationPlanChoice;
   briefPlans?: BriefPlanOption[];
@@ -70,97 +79,162 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
     return checked ? { label: "Retenu", sign: "validated" } : { label: "Écarté", sign: "manual" };
   }
 
-  return <>
-    <div className="takeoff-prep-table table-scroll">
-    <table className="register-table" aria-labelledby={labelledBy}>
-      <thead>
-        <tr>
-          <th scope="col"><span className="sr-only">Lire</span></th>
-          <th scope="col">Pièce</th>
-          <th scope="col" className="takeoff-prep-optional">Indice</th>
-          <th scope="col" data-figure className="takeoff-prep-optional">Pages</th>
-          <th scope="col">État</th>
-          <th scope="col"><span className="sr-only">Aperçu</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        {draft.sources.map((source) => {
-          const choice = planChoice?.planIds.includes(source.document_id) ? planChoice : null;
-          const brief = briefPlans?.find(({ id }) => id === source.document_id);
-          const briefUnavailable = Boolean(briefPlans && source.kind === "plan" && (!brief || brief.state === "analysed" || brief.state === "in_progress"));
-          const checked = choice ? choice.chosen.includes(source.document_id)
-            : !briefUnavailable && (source.active || (source.alternate_of !== undefined && retainedIds.has(source.document_id)));
-          const disabled = locked || (choice ? choice.unavailable(source.document_id) : briefUnavailable || unresolved.has(source.document_id));
-          const outOfDossier = isPreparationSourceOutOfDossier(draft, source, availableIds);
-          const revisionReading = Boolean(draft.provenance && getUnresolvedRevisionReading(source));
-          // A filename alone is not authoritative. Only the reader can accept this suggestion.
-          const suggestedRevision = source.kind === "plan" && !source.revision && !outOfDossier
-            ? source.plan_identity?.revision || readPlanFilenameRevision(source.document_name)
-              || /[-_ ]([A-Z])\.pdf$/i.exec(source.document_name)?.[1]?.toUpperCase() : null;
-          const rules = source.kind === "other" && categoryFromName(source.document_name) === "reglement";
-          const retained = retainedSources.find(plan => plan.document_id === source.document_id);
-          const plan = retained ?? source;
-          const pageRoles = checked && plan.kind === "plan" ? describePlanPages(plan) : null;
-          const views = plan.kind === "plan" ? planViews(plan) : [];
-          const role = rules ? "Règlement à vérifier pour les échéances et les livrables, hors lecture du plan."
-            : !checked ? null : source.kind === "plan" ? (retained ? describePlanRole(retained, draft.scope) : "Sélection à vérifier")
-            : sourceRole(source.kind);
-          const state = reading(source, checked);
-          // The pages kept (« p. 2, 3 ») or, when all are read, how many there are (« 4 p. »).
-          const pages = source.pages.length ? `p. ${formatPageSelection(source.pages)}` : source.page_count ? `${source.page_count} p.` : "—";
-          return [
-            <tr key={source.document_id} data-selected={checked ? "" : undefined}>
-              <td className="takeoff-prep-check">
-                <input type="checkbox" className="size-4" checked={checked} disabled={disabled}
-                  aria-label={choice ? [source.document_name, choice.describe(source.document_id)].filter(Boolean).join(" ") : `Utiliser ${source.document_name}`}
-                  onChange={(event) => {
-                    if (choice) choice.onChoose(source.document_id, event.target.checked);
-                    else {
-                      changeSource(source.document_id, { active: event.target.checked });
-                      // A plan made active joins the plans to choose: it is chosen by the same click.
-                      if (planChoice && source.kind === "plan") planChoice.onChoose(source.document_id, event.target.checked);
-                    }
-                  }} />
-              </td>
-              <th scope="row" className="takeoff-prep-name"><OneLine>{source.document_name}</OneLine></th>
-              <td className="takeoff-prep-optional text-muted-foreground">
-                {source.kind === "plan" ? (source.revision ? `Indice ${source.revision}` : "À vérifier") : KIND_LABELS[source.kind]}
-              </td>
-              <td data-figure className="takeoff-prep-optional">{pages}</td>
-              <td><span className="takeoff-prep-state"><StateSign kind={state.sign} /><OneLine>{state.label}</OneLine></span></td>
-              <td className="takeoff-prep-actions">
-                {outOfDossier ? null : <TakeoffPreparationSourcePreview projectId={projectId} documentId={source.document_id}
-                  name={source.document_name} page={source.pages[0]} kind={source.kind} />}
-              </td>
-            </tr>,
-            revisionReading || outOfDossier || role || suggestedRevision ? <tr key={`${source.document_id}-detail`} data-detail="">
-              <td />
-              <td colSpan={5}>
-                {role && views.length ? <Disclosure className="text-xs text-muted-foreground"
-                  label={`${views.length === 1 ? views[0].label : "Vues multiples"} · ${role}`}>
-                  {pageRoles && (pageRoles.roles.length > 1 || pageRoles.uncertain || plan.drawing_view?.scaleSheets) &&
-                    pageRoles.roles.map(text => <p key={text} className="pt-1">{text}</p>)}
-                  {views.map(({ kind, label }) => <p key={kind} className="pt-1">
-                    {views.length > 1 && <strong>{label} · </strong>}{drawingMethod[kind]}
+  return (
+    <ul className="takeoff-source-list" aria-labelledby={labelledBy}>
+      {draft.sources.map((source) => {
+        const choice = planChoice?.planIds.includes(source.document_id) ? planChoice : null;
+        const brief = briefPlans?.find(({ id }) => id === source.document_id);
+        const briefUnavailable = Boolean(briefPlans && source.kind === "plan" && (!brief || brief.state === "analysed" || brief.state === "in_progress"));
+        const checked = choice ? choice.chosen.includes(source.document_id)
+          : !briefUnavailable && (source.active || (source.alternate_of !== undefined && retainedIds.has(source.document_id)));
+        const disabled = locked || (choice ? choice.unavailable(source.document_id) : briefUnavailable || unresolved.has(source.document_id));
+        const outOfDossier = isPreparationSourceOutOfDossier(draft, source, availableIds);
+        const revisionReading = Boolean(draft.provenance && getUnresolvedRevisionReading(source));
+        // A filename alone is not authoritative. Only the reader can accept this suggestion.
+        const suggestedRevision = source.kind === "plan" && !source.revision && !outOfDossier
+          ? source.plan_identity?.revision || readPlanFilenameRevision(source.document_name)
+            || /[-_ ]([A-Z])\.pdf$/i.exec(source.document_name)?.[1]?.toUpperCase() : null;
+        const rules = source.kind === "other" && categoryFromName(source.document_name) === "reglement";
+        const retained = retainedSources.find(plan => plan.document_id === source.document_id);
+        const plan = retained ?? source;
+        const pageRoles = checked && plan.kind === "plan" && plan.plan_scope !== "reference" ? describePlanPages(plan) : null;
+        const views = plan.kind === "plan" ? planViews(plan) : [];
+        const role = rules ? "Règlement à vérifier pour les échéances et les livrables, hors lecture du plan."
+          : !checked ? null : source.kind === "plan" ? (retained ? describePlanRole(retained, draft.scope) : "Sélection à vérifier")
+          : sourceRole(source.kind);
+        const state = reading(source, checked);
+        // The pages kept (« p. 2, 3 ») or, when all are read, how many there are (« 4 p. »).
+        const pages = source.pages.length ? `p. ${formatPageSelection(source.pages)}` : source.page_count ? `${source.page_count} p.` : null;
+        const editable = plan.kind === "plan" && !outOfDossier && !briefUnavailable && (!checked || Boolean(retained)) && !source.alternate_of;
+        const scopeChoice = checked ? planScopeChoice(plan, draft.scope) : "excluded";
+        const canMeasure = editable && measurablePlan(plan);
+        const canDraw = editable && canDrawPlan(plan);
+        const maxAreas = (draft.scope.plan_areas?.length ?? 0) + (source.saved_plan_areas?.length || 1) > MAX_TAKEOFF_PLAN_AREAS;
+        const selectScope = (value: PlanScopeChoice) => {
+          if (value === "excluded" && choice) return choice.onChoose(source.document_id, false);
+          const next = changePlanScope(draft, source.document_id, value);
+          if (next === draft) return;
+          onChange(next);
+          if (planChoice && !checked && value !== "excluded") planChoice.onChoose(source.document_id, true);
+          if (value === "zone" && !next.scope.plan_areas?.some(area => area.document_id === source.document_id)) {
+            const [page] = measurementPages({ ...plan, plan_scope: "zone" });
+            if (page) onDraw(source.document_id, page, "include");
+          }
+        };
+        const contours = scopeChoice === "zone" && retained && !outOfDossier
+          ? areas.filter(area => area.document_id === source.document_id) : [];
+        const original = savedAreas.filter(area => area.document_id === source.document_id);
+        const saved = contours.length > 0 && JSON.stringify(contours) === JSON.stringify(original);
+        const first = contours.find(area => area.mode === "include") ?? contours[0];
+        const drawPage = checked && retained && canDraw && !source.saved_plan_areas?.length
+          ? first?.page ?? measurementPages(retained)[0] : undefined;
+        const ScopeIcon = SCOPE_ICONS[scopeChoice];
+        const view = views.length === 1 ? views[0].label : views.length ? "Vues multiples" : KIND_LABELS[source.kind];
+        // The selector already states a simple choice. Keep exceptions (partial pages,
+        // exclusions, missing contours and references) visible even with the method folded.
+        const hint = (editable && role === planScopeLabels[scopeChoice])
+          || (scopeChoice === "zone" && !first && role === planScopeLabels.whole) ? null : role;
+        return (
+          <li key={source.document_id} className="takeoff-source" data-selected={checked}>
+            <div className="takeoff-source-name">
+              <input type="checkbox" className="size-4" checked={checked} disabled={disabled}
+                aria-label={choice ? [source.document_name, choice.describe(source.document_id)].filter(Boolean).join(" ") : `Utiliser ${source.document_name}`}
+                onChange={(event) => {
+                  if (choice) choice.onChoose(source.document_id, event.target.checked);
+                  else if (editable && !event.target.checked) selectScope("excluded");
+                  else if (editable && source.plan_scope) selectScope(source.plan_scope);
+                  else {
+                    changeSource(source.document_id, { active: event.target.checked });
+                    // A plan made active joins the plans to choose: it is chosen by the same click.
+                    if (planChoice && source.kind === "plan") planChoice.onChoose(source.document_id, event.target.checked);
+                  }
+                }} />
+              <span>{source.document_name}</span>
+            </div>
+            {editable && <div className="takeoff-source-scope" data-scope={scopeChoice}>
+              <NativeSelect size="sm" className="ps-8" disabled={disabled}
+                aria-label={`Périmètre de ${source.document_name}`} value={scopeChoice}
+                onChange={event => selectScope(event.target.value as PlanScopeChoice)}>
+                <option value="whole" disabled={!canMeasure}>{planScopeLabels.whole}</option>
+                <option value="zone" disabled={!canDraw || maxAreas}>{planScopeLabels.zone}</option>
+                <option value="reference">{planScopeLabels.reference}</option>
+                <option value="excluded">{planScopeLabels.excluded}</option>
+              </NativeSelect>
+              <ScopeIcon aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2" />
+            </div>}
+            <div className="takeoff-source-meta">
+              {role && views.length ? (
+                <Disclosure className="takeoff-source-method" contentClassName="space-y-1 border-0 pt-1"
+                  label={<>{view} <span className="sr-only">· Méthode de lecture de {source.document_name}</span></>}>
+                  {pageRoles && (pageRoles.roles.length > 1 || pageRoles.uncertain || plan.drawing_view?.scaleSheets || plan.view_scales) &&
+                    pageRoles.roles.map(text => <p key={text}>{text}</p>)}
+                  {views.map(({ kind, label }) => <p key={kind}>
+                    {views.length > 1 && <strong>{label} · </strong>}{plan.plan_scope === "reference" ? drawingMethod.reference : drawingMethod[kind]}
                   </p>)}
-                </Disclosure> : role ? <p className="text-xs text-muted-foreground">{role}</p> : null}
-                {pageRoles?.uncertain && <p className="text-xs text-warning">Vérifiez les vues ambiguës et leur échelle dans le dossier avant de mesurer.</p>}
-                <fieldset disabled={locked} className="takeoff-prep-detail min-w-0">
-                  {suggestedRevision && <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span>{source.plan_identity?.revision ? "Cartouche" : "Nom du fichier"} · vérifiez l’indice sur le plan.</span>
-                    <Button type="button" size="xs" variant="outline" disabled={locked || briefUnavailable}
-                      onClick={() => changeSource(source.document_id, { revision: suggestedRevision })}>
-                      Confirmer l’indice {suggestedRevision}
-                    </Button>
-                  </div>}
-                  {revisionReading ? <RevisionReadingChoice source={source} onChange={(patch) => changeSource(source.document_id, patch)} /> : null}
-                  {outOfDossier ? <SourceOutOfDossier source={source} onRemove={() => onChange(removePreparationSource(draft, source.document_id))} /> : null}
-                </fieldset>
-              </td>
-            </tr> : null,
-          ];
-        })}
-      </tbody>
-    </table>
-  </div></>;
+                </Disclosure>
+              ) : <span>{view}</span>}
+              {pages && <span>{pages}</span>}
+              {source.kind === "plan" && !suggestedRevision &&
+                <span>{source.revision ? `Indice ${source.revision}` : "Indice à vérifier"}</span>}
+              <span className="inline-flex items-center gap-1">
+                {state.sign !== "manual" && <StateSign kind={state.sign} />}<span>{state.label}</span>
+              </span>
+            </div>
+            {first && <div className="takeoff-source-detail">
+              {contours.map(area => <div key={area.id} className="flex flex-wrap items-center gap-x-2">
+                <span className={area.mode === "include" ? "font-medium text-primary" : "font-medium text-warning"}>
+                  {area.mode === "include" ? "À mesurer" : "À exclure"}
+                </span>
+                <span className="wrap-anywhere">{area.label} · p. {area.page}</span>
+                <Button type="button" variant="link" size="sm" disabled={disabled}
+                  aria-label={`Modifier le tracé de ${area.label}, page ${area.page} de ${source.document_name}`}
+                  onClick={() => onEditArea(area)}>Modifier</Button>
+                <RemovePlanArea area={area} areas={contours} disabled={disabled}
+                  onRemove={() => onChange(changePlanAreas(draft, (draft.scope.plan_areas ?? []).filter(entry => entry.id !== area.id)))} />
+              </div>)}
+              <span className={saved ? "text-muted-foreground" : "text-warning"}>
+                {saved ? contours.length > 1 ? "Tracés enregistrés" : "Tracé enregistré"
+                  : saveState === "saving" || saveState === "pending" ? "Enregistrement en cours…" : "Tracés non enregistrés"}
+              </span>
+            </div>}
+            {scopeChoice === "zone" && !first && draft.scope.plan_areas?.some(area => area.document_id === source.document_id) &&
+              <p className="takeoff-source-hint text-warning">Tracé à vérifier dans « Filtres, zones et exclusions ».</p>}
+            {retained && !outOfDossier && <div className="takeoff-source-hint flex flex-wrap items-center gap-x-4">
+              {pageField(retained)}
+              {drawPage && <>
+                {(["include", "exclude"] as const).map(mode => {
+                  const label = mode === "include" ? "Ajouter une zone" : "Exclure une zone";
+                  return <Button key={mode} type="button" size="sm" variant="link" className="px-0"
+                    aria-label={`${label} sur ${source.document_name}`} disabled={disabled || maxAreas}
+                    onClick={() => onDraw(source.document_id, drawPage, mode)}>{label}</Button>;
+                })}
+                {maxAreas && <span>Limite de tracés atteinte.</span>}
+              </>}
+            </div>}
+            {!outOfDossier && <TakeoffPreparationSourcePreview inList projectId={projectId} documentId={source.document_id}
+              key={source.source_version} areas={contours} name={source.document_name} page={first?.page ?? source.pages[0]} kind={source.kind} />}
+            {hint && <p className="takeoff-source-hint">{hint}</p>}
+            <div className="takeoff-source-detail">
+              {pageRoles?.uncertain && <p className="text-xs text-warning">Vérifiez les vues ambiguës et leur échelle dans le dossier avant de mesurer.</p>}
+              {editable && source.saved_plan_areas?.length ? <p className="text-xs text-muted-foreground">
+                Tracés conservés. Choisissez « Zones et exclusions » pour les réactiver.
+              </p> : null}
+              {suggestedRevision && <div className="takeoff-source-revision">
+                <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
+                <span>Indice {suggestedRevision} {source.plan_identity?.revision ? "du cartouche" : "du nom de fichier"} à vérifier sur le plan</span>
+                <Button type="button" size="xs" variant="outline" disabled={locked || briefUnavailable}
+                  onClick={() => changeSource(source.document_id, { revision: suggestedRevision })}>
+                  Confirmer l’indice {suggestedRevision}
+                </Button>
+              </div>}
+              {(revisionReading || outOfDossier) && <fieldset disabled={locked} className="min-w-0 space-y-2">
+                {revisionReading && <RevisionReadingChoice source={source} onChange={(patch) => changeSource(source.document_id, patch)} />}
+                {outOfDossier && <SourceOutOfDossier source={source} onRemove={() => onChange(removePreparationSource(draft, source.document_id))} />}
+              </fieldset>}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }

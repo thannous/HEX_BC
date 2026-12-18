@@ -1,3 +1,4 @@
+import { resolveBriefContext } from "@/lib/affaires/brief-context";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -865,7 +866,7 @@ async function loadConfirmedBriefFragments(input: {
     const { data, error } = await input.supabase
       .from("affaire_briefs")
       .select(
-        "id, project_id, status, summary, project_object, scope, lots, assumptions, vigilance_points, missing_elements"
+        "id, project_id, status, summary, project_object, generation_metadata, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements"
       )
       .eq("project_id", input.projectId)
       .eq("status", "confirme")
@@ -876,7 +877,7 @@ async function loadConfirmedBriefFragments(input: {
       return [];
     }
 
-    const brief = data[0] as AffaireBriefRow;
+    const brief = resolveBriefContext(data[0] as AffaireBriefRow);
     const fragments: SourceFragmentSeed[] = [];
 
     const summary = toNonEmptyString(brief.summary);

@@ -20,7 +20,8 @@ export const POSTE_EXCHANGE_SCHEMA_VERSION = "v5";
 // makes a length or a surface measured on such a page a measure on a verifiable scale. v8: measurement_basis repeats the
 // item's basis word for word, the description of the run goes in evidence. Earlier versions stay as stored.
 // v10: a local scale belongs to one checked frame. Its observation locates the whole run on the visible page.
-export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v10";
+// v11: keep written quantities and independent plan observations separate for human review.
+export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v11";
 
 /**
  * The bounds of one call. A batch holds at most `itemsPerCall` items and `batchBytes` of their entries (an item longer than

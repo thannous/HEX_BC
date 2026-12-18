@@ -1,3 +1,4 @@
+import { briefSummary } from "@/lib/affaires/brief-context";
 import "server-only";
 
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
@@ -121,7 +122,7 @@ export async function readAffaireBriefAndRegister(projectId: string) {
   ]));
   return {
     brief: brief ? {
-      statut: brief.status, resume: brief.summary, objet: brief.projectObject, perimetre: brief.scope, lots: brief.lots,
+      statut: brief.status, resume: briefSummary(brief), objet: brief.projectObject, perimetre: brief.scope, lots: brief.lots,
       pieces_recues: brief.receivedPieces, hypotheses: brief.assumptions, points_de_vigilance: brief.vigilancePoints,
       elements_manquants: brief.missingElements, confirme_le: brief.confirmedAt,
     } : null,

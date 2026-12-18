@@ -113,7 +113,7 @@ describe("buildAffaireTakeoffZone", () => {
       const resume = zone({ data: data({ request: request({ reason: "CHATGPT_NOT_CONNECTED", hasPayer: true, payerIsViewer: true,
         action: "resume" }) }) });
       expect(resume).toMatchObject({ gesture: { kind: "resume", label: "Reprendre avec mon forfait" }, awayFromMac: false });
-      expect(resume!.links).toContainEqual({ key: "profile", kind: "href", label: "Mon profil", href: "/dashboard/profile" });
+      expect(resume!.links).toContainEqual({ key: "profile", kind: "href", label: "Connecter mon forfait", href: "/dashboard/profile#section-abonnement-chatgpt" });
       const away = zone({ data: data({ request: request({ reason: "CHATGPT_NOT_CONNECTED", action: "open_mac" }) }) });
       expect(away).toMatchObject({ gesture: null, awayFromMac: true });
     });

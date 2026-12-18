@@ -520,7 +520,7 @@ export function AffaireHub({
   const dossier = useAffaireDossier(summary.project.id, { workspace: serverIntakeWorkspace, plansSummary: serverPlansSummary }, { plans: takeoffEnabled, live: liveDossier });
   const intakeWorkspace = dossier.workspace;
   const briefDraft = intakeWorkspace?.briefDraft ?? null;
-  const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft);
+  const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft, intakeWorkspace?.documents);
   const dceInput = useRef<DceInput>(null);
   const plansSummary = dossier.plansSummary;
   const plansError = dossier.plansFromRead ? undefined : sectionErrors?.plansSummary;

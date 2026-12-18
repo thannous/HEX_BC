@@ -55,6 +55,7 @@ export type PdfPageGeometry = { viewBox: readonly [number, number, number, numbe
 
 export type PdfPageState = {
   pdfPage?:PDFPageProxy|null;
+  pdfDocument?: PDFDocumentProxy | null;
   /** A text read may finish after the viewer has moved on. Release the loan in finally. */
   borrowText?: (pdfKey: string) => Promise<{ task: PDFDocumentLoadingTask; release: () => void } | null>;
   /** The page shown, at scale 1, once read from the document loaded for the current source. */
@@ -725,6 +726,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
     contentHash: current ? hashDocument : undefined,
     pdfPage:current?.page??null,
+    pdfDocument: current ? document?.document : null,
     borrowText: source && renderText === "screen" ? borrowText : undefined,
     // Layers belong to the loaded document. Keep their reader stable while the next page is loading,
     // so the hand tools can reuse a previous sheet. A source change drops it with the document.

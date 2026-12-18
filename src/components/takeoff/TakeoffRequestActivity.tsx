@@ -33,7 +33,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { describeTakeoffJobFailure } from "@/lib/takeoff/visible-status";
 import { cn } from "@/lib/utils";
 
-import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
+import { launchProfileAction } from "@/lib/takeoff/launch-profile";
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 import { TakeoffZoneShown } from "./takeoff-zone-shown";
 import { FOCUS_TARGET, TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
@@ -302,10 +302,8 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
   const action = request.action;
   const changed = request.dossierChanged;
   const assumes = Boolean(action && (action.kind === "take_on" || action.kind === "resume") && action.label);
-  const [viaKey, setViaKey] = useState(false);
-  // Beside « Reprendre avec ma clé API », the reason does not tell the member to resume with a plan.
-  const reason = request.reason
-    ? (assumes && viaKey ? describeTakeoffLaunchReasonWithKey(request.reason.code) : null) ?? request.reason.message : null;
+  const waitingReason = assumes && launchProfileAction(request.reason?.code) ? request.reason : null;
+  const reason = waitingReason ? null : request.reason?.message;
 
   return (
     <>
@@ -316,7 +314,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
       {action && (action.kind === "take_on" || action.kind === "resume") && action.label ? (
         <TakeoffAssumeControls key={`${request.id}:${action.mandateRevision}`} projectId={projectId} requestId={request.id}
           revision={action.mandateRevision} action={action.kind} label={action.label} busyLabel="Enregistrement…" onChanged={onChanged}
-          onSource={setViaKey} />
+          waitingReason={waitingReason ?? undefined} />
       ) : action?.kind === "open_mac" ? (
         <p className="text-sm text-muted-foreground">Ouvrez MergeOne sur le Mac connecté pour reprendre ce métré avec votre forfait.</p>
       ) : null}

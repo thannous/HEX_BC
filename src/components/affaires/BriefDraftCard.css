@@ -63,20 +63,47 @@
   font-size: var(--font-size-sm);
 }
 .brief-section-card h3 { font-size: var(--font-size-md); font-weight: 600; line-height: var(--line-height-compact); }
-.brief-section-card > footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
+.brief-section-card > footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
 .brief-section-explanation { margin-top: var(--space-1); color: var(--muted-foreground); }
+.brief-locations { display: grid; gap: var(--space-2); }
+.brief-locations li { display: flex; align-items: center; gap: var(--space-2); }
+.brief-locations li > svg { color: var(--primary); flex: none; }
+.brief-locations p { flex: 1; overflow-wrap: anywhere; }
+.brief-locations strong { font-weight: 600; }
 .brief-entry-list { display: grid; }
 .brief-entry-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); min-width: 0; }
 .brief-section-card .brief-entry-list li + li { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); }
 .brief-entry-list p { max-width: 78ch; white-space: pre-line; overflow-wrap: anywhere; line-height: var(--line-height-relaxed); }
 .brief-section-card .brief-entry-list p { flex: 1 1 24rem; max-width: 84ch; margin-inline-end: auto; }
-.brief-context-content .brief-entry-list { gap: var(--space-2); }
-.brief-context-content h4 { font-size: var(--font-size-sm); font-weight: 650; }
-.brief-context { padding-top: var(--space-4); }
-.brief-context summary { width: fit-content; max-width: 100%; cursor: pointer; color: var(--primary); font-size: var(--font-size-sm); font-weight: 600; }
-.brief-context summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.brief-context-content { display: grid; gap: var(--space-2); font-size: var(--font-size-sm); }
-.brief-context-content h4 { margin-top: var(--space-4); }
+.brief-files { display: grid; min-width: 0; gap: var(--space-2); container: brief-files / inline-size; }
+.brief-lots-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.brief-lot > button > .typo-meta { margin-inline-start: auto; }
+.brief-lot { border-top: 1px solid var(--border-subtle); }
+.brief-lot[data-kind="unassigned"] strong { color: var(--warning); }
+.brief-file-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.brief-file-line + .brief-file-line { border-top: 1px solid var(--border-subtle); }
+.brief-file-line a { display: flex; align-items: baseline; gap: var(--space-2); color: var(--primary); font-weight: 550; text-underline-offset: 3px; }
+.brief-file-line a:hover { text-decoration: underline; }
+.brief-file-line a svg { flex: none; align-self: center; }
+.brief-file-line small { display: block; margin-inline-start: var(--space-6); color: var(--muted-foreground); font-size: var(--font-size-xs); }
+.brief-file-role { display: flex; gap: var(--space-2); font-size: var(--font-size-xs); align-items: center; }
+.brief-file-role::before { content: ""; flex: none; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--muted-foreground); }
+.brief-file-role[data-view="implantation"]::before { background: var(--success); }
+.brief-file-role:is([data-view="synoptique"], [data-view="coupe"], [data-view="detail"])::before { background: var(--primary); }
+.brief-file-role:is([data-view="autre"], [data-view="mixte"])::before { background: var(--warning); }
+@container brief-files (width < 31rem) {
+  .brief-lots-heading > button, .brief-received-summary > button { padding-inline: var(--space-2); }
+  .brief-lots-heading .brief-received-summary { column-gap: var(--space-2); }
+  .brief-file-line { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .brief-file-role { margin-inline-start: var(--space-6); }
+}
 .brief-empty-text { color: var(--muted-foreground); font-size: var(--font-size-xs); }
 .brief-resolved-label { display: inline-block; margin-top: var(--space-1); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); color: var(--success); background: var(--success-subtle); font-size: var(--font-size-2xs); }
 .brief-text-action { display: inline-flex; align-items: center; min-height: 36px; color: var(--primary); font-size: var(--font-size-sm); font-weight: 550; text-decoration: underline; text-underline-offset: 3px; text-align: left; transition: opacity var(--default-transition-duration, 150ms) var(--ease-out); }
@@ -87,7 +114,7 @@
 .brief-source-links a { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-1); color: var(--primary); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .brief-source-links a:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-radius: var(--radius-tag); }
 .brief-source-links svg { flex-shrink: 0; margin-top: var(--space-1); }
-.brief-received-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.brief-received-summary { display: flex; flex: 1 1 auto; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .brief-received-summary ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
 .brief-review-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4) var(--space-6); margin: var(--space-6) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }
 .brief-confirmation-note { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1 1 320px; color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
@@ -107,6 +134,9 @@
 @container brief (40rem <= width < 56rem) {
   .brief-review-list { width: 12.5rem; }
   .brief-section-card { margin-inline-start: var(--space-4); padding-inline-start: var(--space-4); }
+}
+@container brief (width < 48rem) {
+  .brief-section-card > footer > a { flex-basis: 100%; }
 }
 @container brief (width < 40rem) {
   .brief-review-tabs { flex-direction: column; gap: var(--space-4); padding-block: var(--space-4); }

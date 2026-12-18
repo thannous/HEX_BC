@@ -1,3 +1,5 @@
+import { briefLotKeyFor, briefLotLabels } from "@/lib/affaires/brief-lots";
+import { resolveBriefContext } from "@/lib/affaires/brief-context";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -217,6 +219,7 @@ export type EstimateStructureDraftApplyResult = {
 
 type EstimateStructureSourceEntry = {
   id: string;
+  contextOnly?: boolean;
   kind: EstimateStructureDraftSourceKind;
   type: EstimateStructureDraftEvidenceEntry["type"];
   label: string;
@@ -315,7 +318,7 @@ type EstimateStructureDraftPlannedUpdate = {
 const ROOT_PARENT_KEY = "__root__";
 const ESTIMATE_STRUCTURE_PROVIDER = "ai_structure";
 const ESTIMATE_STRUCTURE_SOURCE_FILE_NAME = "Structure IA";
-const ESTIMATE_STRUCTURE_PROMPT_VERSION = "est382_structure_draft_v1";
+const ESTIMATE_STRUCTURE_PROMPT_VERSION = "est382_structure_draft_v2";
 const ESTIMATE_STRUCTURE_MAX_SOURCE_ENTRIES = 80;
 const ESTIMATE_STRUCTURE_MAX_CHILDREN = 14;
 const ESTIMATE_STRUCTURE_MAX_HIERARCHY_LEVEL = 4;
@@ -769,7 +772,12 @@ function buildPromptSources(
       entries: sourceEntries
         .filter((entry) => entry.kind === source.kind)
         .slice(0, 12)
-        .map((entry) => `${entry.path.join(" > ")}${entry.excerpt ? ` :: ${entry.excerpt}` : ""}`),
+        .map((entry) => {
+          const path = entry.contextOnly
+            ? "Contexte interne, à exclure des intitulés · " + entry.path.join(" > ").replace(/\s*\n\s*/g, " · ")
+            : entry.path.join(" > ");
+          return entry.excerpt ? path + " :: " + entry.excerpt : path;
+        }),
     }));
 }
 
@@ -1635,7 +1643,7 @@ async function loadConfirmedBriefAndClassifiedCctpDocuments(input: {
     supabase
       .from("affaire_briefs" as never)
       .select(
-        "id, project_id, status, summary, project_object, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements" as never
+        "id, project_id, status, summary, project_object, generation_metadata, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements" as never
       )
       .eq("project_id", projectId)
       .eq("status", "confirme")
@@ -1685,7 +1693,7 @@ function buildPrimaryCctpSource(input: {
     briefDraft: confirmedBrief
       ? {
           status: "confirme",
-          lots: pickAffaireBriefTextArray(confirmedBrief.lots, 20),
+          lots: briefLotLabels(pickAffaireBriefTextArray(confirmedBrief.lots, 20)),
         }
       : null,
     documents: cctpDocuments.map((document) => ({
@@ -1741,13 +1749,21 @@ function buildPrimaryCctpSource(input: {
 }
 
 function buildConfirmedBriefEntries(
-  confirmedBrief: AffaireBriefRow,
+  original: AffaireBriefRow,
   sourceLinks: AffaireBriefSourceLinkRow[]
 ) {
+  const confirmedBrief = resolveBriefContext(original);
+  const oldLots = Array.isArray(original.lots) ? original.lots : [];
+  const lotKey = briefLotKeyFor(confirmedBrief.lots);
+  const lotIndexes = new Map(confirmedBrief.lots.map((label, index) => [lotKey(label), index]));
   const sourceFileNamesByEntry = new Map<string, string[]>();
 
   for (const sourceLink of sourceLinks) {
-    const key = `${sourceLink.block_key}:${sourceLink.entry_index}`;
+    const oldLot = oldLots[sourceLink.entry_index];
+    const index = sourceLink.block_key !== "lots" ? sourceLink.entry_index
+      : typeof oldLot === "string" ? lotIndexes.get(lotKey(oldLot)) : undefined;
+    if (index === undefined) continue;
+    const key = `${sourceLink.block_key}:${index}`;
     const current = sourceFileNamesByEntry.get(key) ?? [];
     current.push(sourceLink.source_file_name);
     sourceFileNamesByEntry.set(key, current);
@@ -1758,12 +1774,14 @@ function buildConfirmedBriefEntries(
     const text = toNonEmptyString(label);
     if (!text) return;
 
-    const sourceFileNames = sourceFileNamesByEntry.get(`${blockKey}:${entryIndex}`) ?? [];
+    // The derived summary can include a human instruction, never attribute it to a file.
+    const sourceFileNames = blockKey === "summary" ? [] : sourceFileNamesByEntry.get(`${blockKey}:${entryIndex}`) ?? [];
     entries.push({
       id: `brief-${blockKey}-${entryIndex}`,
       kind: "confirmed_brief",
       type: "brief",
       label: "Brief confirme",
+      contextOnly: blockKey === "summary" || blockKey === "project_object",
       path: truncatePath(["Brief confirme", text]),
       excerpt: sourceFileNames.length > 0 ? sourceFileNames.join(" · ") : null,
       fact: `Brief confirme: ${text}`,
@@ -1995,7 +2013,8 @@ async function buildDraftNodesFromSources(input: {
 }) {
   const { ai, project, sourceBundle } = input;
   const { source_entries, source_summaries, prompt_sources } = sourceBundle;
-  const heuristicNodes = dedupeSiblingNodes(buildHeuristicNodes(source_entries));
+  // Decision text is context for the proposal, never a default title in the quote.
+  const heuristicNodes = dedupeSiblingNodes(buildHeuristicNodes(source_entries.filter(entry => !entry.contextOnly)));
   let answer = null;
   let failure: unknown = null;
   if (ai && heuristicNodes.length > 0) {

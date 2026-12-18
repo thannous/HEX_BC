@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
 import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
+import { describeTakeoffLaunchReason, type TakeoffLaunchReason } from "@/lib/takeoff/launch-request";
 import { FIXTURE_KEY_CONNECTION, FIXTURE_PLAN_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
@@ -37,6 +38,72 @@ beforeEach(() => {
   readPayment.mockReset().mockResolvedValue(NO_PAYMENT_OPTIONS);
 });
 afterEach(cleanup);
+
+describe("métré en attente des réglages du profil", () => {
+  function show(code: TakeoffLaunchReason) {
+    return render(<TakeoffAssumeControls projectId={PROJECT} requestId={REQUEST} revision={4} action="resume"
+      label="Reprendre avec mon forfait" busyLabel="Reprise…" onChanged={vi.fn()}
+      waitingReason={{ code, message: describeTakeoffLaunchReason(code) }} />);
+  }
+
+  it("présente une seule fois le refus de reprise et garde une erreur différente visible", async () => {
+    readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan"));
+    const message = describeTakeoffLaunchReason("CHATGPT_NOT_CONNECTED");
+    assume.mockResolvedValueOnce({ ok: false, error: { code: "AI_PROVIDER", message } })
+      .mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "Lecture indisponible." } });
+    const { container } = show("CHATGPT_NOT_CONNECTED");
+    await screen.findByLabelText("Source IA");
+    const profile = screen.getByRole("link", { name: /Connecter mon forfait/ });
+    expect(profile).toHaveAttribute("href", "/dashboard/profile#section-abonnement-chatgpt");
+    expect(profile).toHaveAttribute("target", "_blank");
+    const resume = screen.getByRole("button", { name: "Reprendre avec mon forfait" });
+    fireEvent.click(resume);
+    await waitFor(() => expect(profile).toHaveFocus());
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(within(container).queryByRole("alert")).toBeNull();
+    fireEvent.click(resume);
+    expect(await within(container).findByRole("alert")).toHaveTextContent("Lecture indisponible.");
+  });
+
+  it("relit le profil au retour de l’onglet sans relancer le métré", async () => {
+    readPayment.mockResolvedValueOnce(NO_PAYMENT_OPTIONS).mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan"));
+    show("CHATGPT_NOT_CONNECTED");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reprendre avec mon forfait" })).toBeEnabled());
+    const link = screen.getByRole("link", { name: /Connecter mon forfait/ });
+    link.addEventListener("click", event => event.preventDefault(), { once: true });
+    fireEvent.click(link);
+    fireEvent(window, new Event("focus"));
+    expect(await screen.findByText(/Réglages IA disponibles/)).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Connecter mon forfait/ })).toBeNull();
+    expect(readPayment).toHaveBeenCalledTimes(2);
+    expect(assume).not.toHaveBeenCalled();
+  });
+
+  it("donne accès à la clé retirée même sans source disponible par défaut", async () => {
+    const options = fixtureTakeoffPaymentOptions("personal_api_key");
+    if (!options.ok) throw new Error("fixture");
+    delete options.data.options.personal_api_key;
+    readPayment.mockResolvedValue(options);
+    show("API_KEY_CONNECTION_CHANGED");
+    await screen.findByLabelText("Source IA");
+    expect(screen.getByRole("link", { name: /Vérifier ma clé API/ })).toHaveAttribute("href", "/dashboard/profile#section-cle-api");
+    expect(screen.getByRole("button", { name: "Reprendre le métré" })).toBeDisabled();
+    expect(assume).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["CHATGPT_MODEL_MISSING", "section-reglages-ia-par-defaut"],
+    ["CHATGPT_ACCESS_REVOKED", "section-abonnement-chatgpt"],
+  ] as const)("adapte le conseil pour %s si la source change", async (code, anchor) => {
+    readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan"));
+    show(code);
+    const source = await screen.findByLabelText("Source IA");
+    expect(screen.getByRole("link", { name: /dans Mon profil/ })).toHaveAttribute("href", "/dashboard/profile#" + anchor);
+    fireEvent.change(source, { target: { value: "personal_api_key" } });
+    expect(screen.getByText(/Reprenez la demande avec la source IA choisie/)).toBeVisible();
+    expect(screen.queryByRole("link", { name: /dans Mon profil/ })).toBeNull();
+  });
+});
 
 describe("a member whose profile pays with the ChatGPT plan", () => {
   it("takes the request on before the options are read, with the call made before the settings existed", async () => {
@@ -109,8 +176,8 @@ describe("a member whose profile does not pay with the ChatGPT plan", () => {
     ["a page that did not read the profile", "absent", "Prendre en charge avec mon forfait", /Rechargez les réglages avant de lancer\./],
   ] as const)("stays blocked on %s when the options cannot be read: nothing falls back to the plan", async (_label, page, name, message) => {
     readPayment.mockResolvedValue(UNREADABLE);
-    renderControls(page);
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    const { container } = renderControls(page);
+    expect(await within(container).findByRole("alert")).toHaveTextContent(message);
     const button = screen.getByRole("button", { name });
     expect(button).toBeDisabled();
     fireEvent.click(button);
@@ -208,6 +275,7 @@ describe("the gesture's button in the affaire's takeoff zone", () => {
       wrapperClassName="max-sm:w-full" onChanged={vi.fn()} />);
     const button = withPlan();
     expect(button).toHaveClass("max-sm:w-full", "min-h-11");
-    expect(button.parentElement).toHaveClass("max-sm:w-full", "min-w-0");
+    expect(button.parentElement).toHaveClass("min-w-0", "flex-wrap");
+    expect(button.parentElement?.parentElement).toHaveClass("max-sm:w-full", "min-w-0");
   });
 });

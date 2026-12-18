@@ -1,7 +1,7 @@
 import { drawingLabels, drawingPurpose, isSupportingView } from "./drawing-view";
 import { planIndexLabel } from "./plan-index-label";
 import { formatPageSelection } from "./page-selection";
-import { scaleSummary } from "./sheet-zones";
+import { scaleBook, scaleSummary } from "./sheet-zones";
 import type { TakeoffPreparationSource as Source } from "./preparation";
 
 function reviewed(source: Source) {
@@ -25,7 +25,7 @@ function indexOfPlan(source: Source) {
 export function compareCopies(a: Source, b: Source, calibrationId?: string | null) {
   return Number(b.document_id === calibrationId) - Number(a.document_id === calibrationId)
     || Number(reviewed(b)) - Number(reviewed(a))
-    || Number(!!b.drawing_view?.scaleSheets) - Number(!!a.drawing_view?.scaleSheets)
+    || Number(!!scaleBook(b)) - Number(!!scaleBook(a))
     || scales(b).length - scales(a).length
     || (b.drawing_view?.pages?.length ?? 0) - (a.drawing_view?.pages?.length ?? 0)
     || Number(!!knownRole(b, 1)) - Number(!!knownRole(a, 1))
@@ -42,8 +42,8 @@ export function incompatibleCopies(a: Source, b: Source, calibrationId?: string 
   if (indexOfPlan(a) !== indexOfPlan(b)) return true;
   if (widensSelection(a, b) || widensSelection(b, a)) return true;
   const [kept, other] = compareCopies(a, b, calibrationId) <= 0 ? [a, b] : [b, a];
-  const frames = other.drawing_view?.scaleSheets;
-  if (frames && JSON.stringify(frames) !== JSON.stringify(kept.drawing_view?.scaleSheets)) return true;
+  const frames = scaleBook(other);
+  if (frames && JSON.stringify(frames) !== JSON.stringify(scaleBook(kept))) return true;
   const readings = new Map(scales(kept).map(row => [row.page, row]));
   if (scales(other).some(row => {
     const current = readings.get(row.page);
@@ -66,18 +66,19 @@ export type PlanEntry = {
 };
 
 export function describePlanPages(source: Source) {
+  const book = scaleBook(source);
   const count = source.sealed_page_count ?? source.page_count;
   const pages = source.pages.length ? source.pages : count && count <= 2000
     ? Array.from({ length: count }, (_, i) => i + 1)
     : [1, ...source.drawing_view?.pages?.map(p => p.page) ?? [], ...source.page_triage?.pages.map(p => p.page) ?? [],
-        ...source.drawing_view?.scaleSheets?.sheets.map(s => s.page) ?? []];
+        ...book?.sheets.map(s => s.page) ?? []];
   const grouped = new Map<string, number[]>();
   let uncertain = false;
   for (const page of new Set(pages)) {
     const kind = drawingPurpose(source, page);
-    const sheet = source.drawing_view?.scaleSheets?.sheets.find(s => s.page === page);
+    const sheet = book?.sheets.find(s => s.page === page);
     let role: string;
-    if (sheet?.zones.length && source.content_hash === source.drawing_view?.scaleSheets?.sha256) {
+    if (sheet?.zones.length && source.content_hash === book?.sha256) {
       const supporting = isSupportingView(kind) && kind !== "mixte";
       const included = supporting ? 0 : sheet.zones.filter(z => z.include).length;
       role = `${included ? "Mesure par zone" : "Recoupement"} · ${included}/${sheet.zones.length} cadres retenus · ${scaleSummary(sheet.zones)}`;
@@ -96,7 +97,7 @@ export function describePlanPages(source: Source) {
   return {
     roles: Array.from(grouped, ([role, selected]) => grouped.size > 1 || source.pages.length
       ? `p. ${formatPageSelection(selected)} · ${role}` : role),
-    manual: reviewed(source) || !!source.drawing_view?.scaleSheets,
+    manual: reviewed(source) || !!scaleBook(source),
     uncertain,
   };
 }

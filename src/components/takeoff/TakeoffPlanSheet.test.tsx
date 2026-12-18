@@ -135,6 +135,10 @@ it("reprend la demande du payeur avec sa clé et laisse la commande à la zone l
     reason: { code: "CHATGPT_NOT_CONNECTED", message: "Forfait ChatGPT non connecté." } };
   const page = <TakeoffPlanSheet sheet={{ ...fresh, held }} projectId="affaire" viewerKey="membre" canLaunch />;
   const view = render(page);
+  expect(screen.getByRole("group", { name: "Métré en attente" })).toBeVisible();
+  expect(screen.queryByText("La lecture attend la préparation du métré.")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Préparer le métré" })).toBeNull();
+  expect(screen.queryByRole("link", { name: /Connecter mon forfait/ })).toBeNull();
   resume.mockResolvedValue({ ok: true, data: null });
   fireEvent.click(screen.getByRole("button", { name: "Reprendre avec ma clé API" }));
   await waitFor(() => expect(resume).toHaveBeenCalledWith({ projectId: "affaire", requestId: "demande", seenRevision: 7,
