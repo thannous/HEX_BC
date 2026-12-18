@@ -157,9 +157,14 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await expect(inlineAiRow.getByRole("button", { name: `Valider la classification de ${documents[0].name}`, exact: true })).toBeDisabled();
   await inlineAiCategory.selectOption({ value: "dpgf" });
   await expect(inlineAiRow.getByText("99 %", { exact: true })).toBeVisible();
+  const splitGrip = page.getByRole("separator", { name: "Largeur de la liste des pièces", exact: true });
+  await expect(splitGrip).toBeVisible();
   await page.app.screenshot("confidence-dossier-desktop");
   await page.browser.setViewport({ width: 390, height: 844 });
+  // The category is visible in both layouts. ResizeObserver removes the grip when the panes stack.
+  await expect(splitGrip).toHaveCount(0);
   await expect(received.getByRole("row", { name: /Confidence-IA.txt/ }).getByText("99 %", { exact: true })).toBeVisible();
+  expect(await page.browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.app.screenshot("confidence-dossier-mobile");
   await page.browser.setViewport({ width: 1440, height: 1024 });
   await page.getByRole("button", { name: documents[0].name, exact: true }).click();
@@ -220,7 +225,9 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await expect(inlineRow.getByText("Validé", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Documents du dossier", exact: true })).not.toBeVisible();
   await page.app.screenshot("inline-classification-saved-desktop");
+  await expect(splitGrip).toBeVisible();
   await page.browser.setViewport({ width: 390, height: 844 });
+  await expect(splitGrip).toHaveCount(0);
   await expect(inlineCategory).toBeVisible();
   expect(await page.browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.app.screenshot("inline-classification-saved-mobile");
