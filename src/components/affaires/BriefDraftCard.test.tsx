@@ -483,7 +483,10 @@ it("confirms in one click without plans, payment or opening preparation, and hon
   await user.click(screen.getByRole("button", { name: "Confirmer sans métré" }));
   expect(confirmBrief).toHaveBeenCalledExactlyOnceWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
     reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], plans: [], payerNotice: null });
-  expect(await screen.findByRole("alert")).toHaveTextContent("Une pièce reste à valider.");
+  const card = within(screen.getByRole("region", { name: "Brief affaire" }));
+  const refusal = await card.findByRole("alert");
+  expect(refusal).toBeVisible();
+  expect(refusal).toHaveTextContent("Une pièce reste à valider.");
   expect(refresh).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Confirmer sans métré" }));
   expect(refresh).toHaveBeenCalledOnce();

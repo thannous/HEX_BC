@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
@@ -41,7 +41,7 @@ afterEach(cleanup);
 
 describe("métré en attente des réglages du profil", () => {
   function show(code: TakeoffLaunchReason) {
-    render(<TakeoffAssumeControls projectId={PROJECT} requestId={REQUEST} revision={4} action="resume"
+    return render(<TakeoffAssumeControls projectId={PROJECT} requestId={REQUEST} revision={4} action="resume"
       label="Reprendre avec mon forfait" busyLabel="Reprise…" onChanged={vi.fn()}
       waitingReason={{ code, message: describeTakeoffLaunchReason(code) }} />);
   }
@@ -51,7 +51,7 @@ describe("métré en attente des réglages du profil", () => {
     const message = describeTakeoffLaunchReason("CHATGPT_NOT_CONNECTED");
     assume.mockResolvedValueOnce({ ok: false, error: { code: "AI_PROVIDER", message } })
       .mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "Lecture indisponible." } });
-    show("CHATGPT_NOT_CONNECTED");
+    const { container } = show("CHATGPT_NOT_CONNECTED");
     await screen.findByLabelText("Source IA");
     const profile = screen.getByRole("link", { name: /Connecter mon forfait/ });
     expect(profile).toHaveAttribute("href", "/dashboard/profile#section-abonnement-chatgpt");
@@ -60,9 +60,9 @@ describe("métré en attente des réglages du profil", () => {
     fireEvent.click(resume);
     await waitFor(() => expect(profile).toHaveFocus());
     expect(screen.getAllByText(message)).toHaveLength(1);
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(container).queryByRole("alert")).toBeNull();
     fireEvent.click(resume);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Lecture indisponible.");
+    expect(await within(container).findByRole("alert")).toHaveTextContent("Lecture indisponible.");
   });
 
   it("relit le profil au retour de l’onglet sans relancer le métré", async () => {
@@ -176,8 +176,8 @@ describe("a member whose profile does not pay with the ChatGPT plan", () => {
     ["a page that did not read the profile", "absent", "Prendre en charge avec mon forfait", /Rechargez les réglages avant de lancer\./],
   ] as const)("stays blocked on %s when the options cannot be read: nothing falls back to the plan", async (_label, page, name, message) => {
     readPayment.mockResolvedValue(UNREADABLE);
-    renderControls(page);
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    const { container } = renderControls(page);
+    expect(await within(container).findByRole("alert")).toHaveTextContent(message);
     const button = screen.getByRole("button", { name });
     expect(button).toBeDisabled();
     fireEvent.click(button);

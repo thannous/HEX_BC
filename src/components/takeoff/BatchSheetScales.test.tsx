@@ -114,7 +114,7 @@ describe("BatchSheetScales", () => {
     await user.click(screen.getByText("Lire les échelles"));
     inspect.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(reading(25, [25]));
     await user.click(await screen.findByText("Relire"));
-    await screen.findByRole("alert");
+    await within(screen.getByRole("region", { name: "Échelles des plans" })).findByRole("alert");
     expect(screen.getByText("1/50")).toBeVisible();
     expect(screen.getByText("1/25")).toBeVisible();
     first.unmount();
@@ -131,7 +131,7 @@ describe("BatchSheetScales", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
     render(<BatchSheetScales {...props} sources={[plan({ pages: [1] })]} />);
     await user.click(screen.getByText("Lire les échelles"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("mémoriser");
+    expect(await within(screen.getByRole("region", { name: "Échelles des plans" })).findByRole("alert")).toHaveTextContent("mémoriser");
     expect(screen.getByText("1/50")).toBeVisible();
   });
 
@@ -215,7 +215,7 @@ describe("BatchSheetScales", () => {
     render(<BatchSheetScales {...props} sources={[plan({ pages: [1, 2], sheet_scales: { sha256: "c".repeat(64),
       pages: [{ page: 1, denominator: 100.125, basis: "confirmed" }] } })]} />);
     await user.click(screen.getByText("Lire les échelles"));
-    await screen.findByRole("alert");
+    await within(screen.getByRole("region", { name: "Échelles des plans" })).findByRole("alert");
     expect(screen.getByText("1/100,1250")).toBeVisible();
     expect(screen.getByRole("button", { name: /Vérifier · .*page 2/ })).toBeEnabled();
   });

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -36,8 +36,8 @@ it("garde le tracé sur le plan complet et affiche uniquement les contours de la
 
 it("ne reporte jamais un contour sur une version différente du PDF", async () => {
   pdf.contentHash.mockResolvedValue("b".repeat(64));
-  preview();
-  expect(await screen.findByRole("alert")).toHaveTextContent("Le PDF a changé");
+  const { container } = preview();
+  expect(await within(container).findByRole("alert")).toHaveTextContent("Le PDF a changé");
   expect(screen.queryByRole("img", { name: /Tracés de la page/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Atelier · p/ })).toBeNull();
 });
