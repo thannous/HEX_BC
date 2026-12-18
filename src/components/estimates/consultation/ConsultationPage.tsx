@@ -83,7 +83,7 @@ function AcceptedHistory({ id, scope }: { id: string; scope: string }) {
         return <Disclosure key={r.supplier} className="rounded-control border border-border p-4"
           label={r.supplier + " · " + (r.reference || frenchDateOnly(r.date) || "Demande de prix")}>
           {doc && <div className="my-4 whitespace-pre-wrap break-words"><b>{doc.subject}</b><br/>{doc.address}<br/>{doc.parts.join("\n")}</div>}
-          {r.internalNote && <div className="mb-3 rounded-control bg-surface-subtle p-3">
+          {r.internalNote && <div className="mb-2 rounded-control bg-surface-subtle p-2">
             <strong>Note interne</strong>
             <p className="whitespace-pre-wrap break-words">{r.internalNote}</p>
           </div>}

@@ -119,7 +119,7 @@ function QuantitySources({ projectId }: { projectId: string }) {
     readOnlyReview: profile?.tenant_role === "director",
     active: "purchasing",
   });
-  return <p className="border-t border-border pt-3 text-sm text-muted-foreground">
+  return <p className="border-t border-border pt-4 text-sm text-muted-foreground">
     Pour reprendre des quantités, complétez le <NavigationLink className="text-primary underline" href={affaireSectionHref(projectId, "estimate")}>chiffrage</NavigationLink>
     {showTakeoff && <> ou les <NavigationLink className="text-primary underline" href={affaireSectionHref(projectId, "takeoff")}>métrés</NavigationLink></>} de l’affaire.
   </p>;
@@ -187,7 +187,7 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
       {inline && <label className="relative min-w-0 flex-1 basis-48">
         <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input type="search" aria-label="Rechercher un article" placeholder={manualOnly ? "Rechercher un article" : "Article, kit ou fournisseur…"}
-          value={search} className="pl-9" onChange={e => setSearch(e.target.value)} />
+          value={search} className="pl-8" onChange={e => setSearch(e.target.value)} />
       </label>}
       {!manualOnly && <>
         <label className="text-xs">Lot<NativeSelect value={lot} className="max-w-60" onChange={e => setLot(e.target.value)}>
@@ -220,12 +220,12 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
         </label>)}
       </Disclosure>
     </div>}
-    {(empty || adding) && <div className="space-y-4 rounded-card border border-border bg-surface p-5">
+    {(empty || adding) && <div className="space-y-4 rounded-card border border-border bg-surface p-4">
       {empty && <div className="space-y-1">
         <h2 className="text-lg font-semibold">Ajoutez votre premier article</h2>
         <p className="text-sm text-muted-foreground">Aucune fourniture à reprendre pour ce devis. Ajoutez un article ici ou complétez le chiffrage pour sélectionner les fournitures sans prix.</p>
       </div>}
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 grow basis-64 text-sm">{inline ? "Désignation" : "Article hors catalogue"}
           <Input placeholder="Ex. Vanne à bille DN 20" maxLength={240} value={manual.title} onChange={e => setManual({ ...manual, title: e.target.value })} /></label>
         <label className="w-24 text-sm">Quantité<Input inputMode="decimal" placeholder="Ex. 12" value={manual.amount} onChange={e => setManual({ ...manual, amount: e.target.value })} /></label>

@@ -72,7 +72,7 @@ export function QuoteImport({ batch, recipient, accept, source }: {
     setStatus("Article ajouté au comparatif. Le chiffrage reste inchangé.");
     setRow(undefined);
   }
-  return <fieldset className="min-w-0 space-y-3 text-sm" disabled={reading}>
+  return <fieldset className="min-w-0 space-y-2 text-sm" disabled={reading}>
       {source === "pdf" ? <>
       <p className="text-xs">Le PDF reste sur cet appareil. Seuls les articles confirmés et leur provenance sont enregistrés dans la consultation.</p>
       <label className="block">Devis PDF avec texte (10 Mio maximum)

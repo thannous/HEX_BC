@@ -51,7 +51,7 @@ function InternalSources({ batch }: { batch: Batch }) {
 
 function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient }) {
   const due = frenchDateOnly(recipient.deadline);
-  return <section className="space-y-3 rounded-card border border-border p-4 text-sm">
+  return <section className="space-y-2 rounded-card border border-border p-4 text-sm">
     <div>
       <h3 className="font-semibold">Demande envoyée à {recipient.supplier}</h3>
       <p className="break-words">{[recipient.subject, recipient.address].filter(Boolean).join(" · ")}</p>
@@ -61,7 +61,7 @@ function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient 
     <ul className="divide-y divide-border">
       {batch.lines.map((line, i) => {
         const article = recipient.articles[i];
-        return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-3 py-2">
+        return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-2 py-2">
           <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" · ")}</span>
           <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{line.unit}</strong>
         </li>;
@@ -118,13 +118,13 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch }: {
           disabled={noteText.length + datePrefix.length + 11 > INTERNAL_NOTE_LIMIT}>Ajouter la date</Button>}
       </div>
       <Textarea ref={note} rows={1} maxLength={INTERNAL_NOTE_LIMIT} value={noteText} aria-label={"Note interne de " + r.supplier}
-        className="min-h-9 max-h-64 resize-y bg-surface-subtle px-3 py-2 text-sm" placeholder={editable ? "Transfert, relance…" : "Aucune note"}
+        className="min-h-9 max-h-64 resize-y bg-surface-subtle px-4 py-2 text-sm" placeholder={editable ? "Transfert, relance…" : "Aucune note"}
         onChange={e => patch({ internalNote: e.target.value })} />
       {noteText.length >= INTERNAL_NOTE_LIMIT - 100 && <p className="mt-1 text-right text-xs" role="status">
         {noteText.length} / {INTERNAL_NOTE_LIMIT} caractères</p>}
     </div>
     <label className="block text-xs font-medium">Retour et conditions
-      <Textarea rows={1} className="mt-1 min-h-9 max-h-48 resize-y px-3 py-2 text-sm font-normal"
+      <Textarea rows={1} className="mt-1 min-h-9 max-h-48 resize-y px-4 py-2 text-sm font-normal"
         aria-label={"Conditions de " + r.supplier} value={r.conditions ?? ""} placeholder="Disponibilité, règlement, livraison…"
         onChange={e => patch({ conditions: e.target.value })} /></label>
     {editable && <div className="flex flex-wrap items-center justify-between gap-1">
@@ -157,7 +157,7 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch }: {
           value={r.validUntil ?? ""} onChange={e => patch({ validUntil: e.target.value })} /></label>
     </div>
     </div>
-    {editable && <div hidden={!source} className="relative border-t border-border py-3">
+    {editable && <div hidden={!source} className="relative border-t border-border py-2">
       <Button type="button" size="icon-xs" variant="ghost" className="absolute right-0 top-1"
         aria-label={"Fermer l’import de " + r.supplier} onClick={() => { setSource(null); importTrigger.current?.focus(); }}>
         <X aria-hidden="true" />

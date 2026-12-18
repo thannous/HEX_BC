@@ -278,7 +278,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       {steps.map(({ id, label, disabled, ...step }) => (
         <Button key={id} type="button" aria-current={tab === id ? "step" : undefined}
           variant={inline ? "ghost" : tab === id ? "primary" : "outline"} disabled={disabled || pending}
-          className={inline ? "h-11 rounded-none border-x-0 border-t-0 border-b-2 px-3 aria-[current=step]:border-primary aria-[current=step]:text-foreground" : undefined}
+          className={inline ? "h-11 rounded-none border-x-0 border-t-0 border-b-2 px-2 aria-[current=step]:border-primary aria-[current=step]:text-foreground" : undefined}
           onClick={() => { if (id === "needs" || id === "prepare") revise(id); else setTab(id); }}>
           {label}{"count" in step && (!inline || step.count > 0) ? " (" + step.count + ")" : ""}
         </Button>
@@ -318,7 +318,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
           <h2 className="text-lg font-semibold">Préparez la demande de prix</h2>
           <p className="text-sm text-muted-foreground">Vérifiez les articles cochés. Vous pourrez ensuite adapter chaque brouillon à son fournisseur.</p>
         </div> : <h3 className="font-semibold">Tous les articles sélectionnés, filtres levés</h3>}
-        {unfinished && <div className="flex flex-wrap items-center gap-2 rounded-control border border-warning p-3 text-sm" role="status">
+        {unfinished && <div className="flex flex-wrap items-center gap-2 rounded-control border border-warning p-2 text-sm" role="status">
           <p>Un article en cours de saisie ne figure pas dans la sélection.</p>
           <Button type="button" variant="outline" onClick={() => setTab("needs")}>Terminer la saisie</Button>
           <Button type="button" variant="ghost" onClick={() => setManual(emptyArticle)}>Abandonner la saisie</Button>
@@ -336,7 +336,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
           variant="outline" disabled={recipients.includes(s)} onClick={() => change({ names: [...recipients, s].join(" ; ") })}>{s}</Button>)}</div>}
       </>}
-      {inline && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-surface p-3 md:sticky">
+      {inline && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2 md:sticky">
         <p role="status" className="text-sm">{selected.length === 0 ? "Cochez au moins un article pour continuer."
           : selected.length === 1 ? "1 article sélectionné" : selected.length + " articles sélectionnés"}</p>
         {lines.includes(null) && <p className="text-sm text-danger">Complétez ou décochez les articles incomplets.</p>}

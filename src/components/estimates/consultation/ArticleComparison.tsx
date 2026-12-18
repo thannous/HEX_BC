@@ -40,10 +40,10 @@ export function ArticleComparison(props: ComparisonProps) {
         </colgroup>
         <thead className="sticky top-0 z-20 bg-surface-subtle text-left">
           <tr>
-            <th scope="col" className="border-b border-border-strong bg-surface-subtle px-4 py-3 font-semibold @min-[34rem]/comparison:sticky @min-[34rem]/comparison:left-0">Article</th>
-            <th scope="col" className="border-b border-border-strong px-3 py-3 text-right font-semibold">Quantité</th>
+            <th scope="col" className="border-b border-border-strong bg-surface-subtle px-4 py-2 font-semibold @min-[34rem]/comparison:sticky @min-[34rem]/comparison:left-0">Article</th>
+            <th scope="col" className="border-b border-border-strong px-4 py-2 text-right font-semibold">Quantité</th>
             {batch.recipients.map(r => <th key={r.supplier} scope="col"
-              className="break-words border-b border-l border-border-strong px-4 py-3 text-right font-semibold text-brand-blue">
+              className="break-words border-b border-l border-border-strong px-4 py-2 text-right font-semibold text-brand-blue">
               {r.supplier}
               {r.validUntil && r.validUntil < today && <span className="ml-2 text-xs text-danger">Offre expirée</span>}
             </th>)}
@@ -61,7 +61,7 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
   const applicable = l.lines.length === 1 && canApply(l.lines[0]);
   const marker = l.marker ?? "A" + (n + 1);
   return <tr className="group bg-surface align-top hover:bg-surface-subtle focus-within:bg-surface-subtle">
-    <th scope="row" className="border-b border-border bg-inherit px-3 py-2 text-left font-normal group-last:border-b-0 @min-[34rem]/comparison:sticky @min-[34rem]/comparison:left-0 @min-[34rem]/comparison:z-10">
+    <th scope="row" className="border-b border-border bg-inherit px-4 py-2 text-left font-normal group-last:border-b-0 @min-[34rem]/comparison:sticky @min-[34rem]/comparison:left-0 @min-[34rem]/comparison:z-10">
       <Button type="button" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
         className="h-auto min-h-9 w-full items-baseline justify-start px-0 text-left whitespace-normal text-foreground">
         <ChevronRight aria-hidden="true" className={"size-4 shrink-0 self-center text-muted-foreground" + (expanded ? " rotate-90" : "")} />
@@ -74,7 +74,7 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
           : "Rapprochement manuel requis pour ce besoin."}</p>
       </div>}
     </th>
-    <td className="break-words border-b border-border px-3 py-4 text-right tabular-nums group-last:border-b-0">
+    <td className="break-words border-b border-border px-4 py-4 text-right tabular-nums group-last:border-b-0">
       {formatDecimalInput(l.quantity)} {l.unit}
       {l.provisional && <span className="block text-xs text-muted-foreground">Provisoire</span>}
     </td>
@@ -82,7 +82,7 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
       const a = r.articles[n], cents = offerCents(a.price);
       const changed = (r.kind ?? "supply") !== "supply" || a.unitOnly || l.provisional || !!a.ref || a.title !== l.title || a.details !== l.details;
       const evidence = [a.articleName, a.quoteRef, a.proof].filter(Boolean).join(" · ");
-      return <td key={r.supplier} className="space-y-1 break-words border-b border-l border-border px-3 py-2 text-right text-xs group-last:border-b-0">
+      return <td key={r.supplier} className="space-y-1 break-words border-b border-l border-border px-4 py-2 text-right text-xs group-last:border-b-0">
         {a.excluded ? <span className="block py-2 text-muted-foreground">Non demandé</span> : <>
           <div className="relative ml-auto max-w-48">
             <Input inputMode="decimal" size="sm" aria-label={"Prix HT de " + l.title + " chez " + r.supplier}
