@@ -18,15 +18,15 @@ const Workshop = dynamic(() => import("./SupplyConsultationDialog"), {
 
 type Version = { id: string; number: number; accepted: boolean };
 
-export function ConsultationPage({ versions, estimating, userId, tenantId, requested }: {
-  versions: Version[]; estimating: boolean; userId: string; tenantId: string; requested?: boolean;
+export function ConsultationPage({ projectId, versions, estimating, userId, tenantId, requested }: {
+  projectId?: string; versions: Version[]; estimating: boolean; userId: string; tenantId: string; requested?: boolean;
 }) {
   const viewer = useUserContext();
   if (viewer.tenantId !== tenantId || viewer.profile?.id !== userId) return null;
-  return <MyConsultations key={String(!!requested)} versions={versions} estimating={estimating} requested={requested} scope={tenantId + "/" + userId} />;
+  return <MyConsultations projectId={projectId} key={String(!!requested)} versions={versions} estimating={estimating} requested={requested} scope={tenantId + "/" + userId} />;
 }
 
-function MyConsultations({ versions, estimating, scope, requested }: { versions: Version[]; estimating: boolean; scope: string; requested?: boolean }) {
+function MyConsultations({ projectId, versions, estimating, scope, requested }: { projectId?: string; versions: Version[]; estimating: boolean; scope: string; requested?: boolean }) {
   const guard = useRef(async () => true);
   const [closing, setClosing] = useState(false);
   async function leave(next: () => void) {
@@ -51,7 +51,7 @@ function MyConsultations({ versions, estimating, scope, requested }: { versions:
         </NativeSelect></label> : <p className="text-sm text-muted-foreground">Devis V{version.number} · {version.accepted ? "Accepté" : "Brouillon"}</p>)}
     </div>
     {open && (version.accepted ? <AcceptedHistory key={version.id} id={version.id} scope={scope} /> :
-      <Workshop key={version.id} inline accountScope={scope} closeGuard={guard} versionId={version.id} items={[]} numbers={{}}
+      <Workshop key={version.id} projectId={projectId} inline accountScope={scope} closeGuard={guard} versionId={version.id} items={[]} numbers={{}}
         onClose={() => setOpen(false)} />)}
   </section>;
 }
@@ -83,7 +83,11 @@ function AcceptedHistory({ id, scope }: { id: string; scope: string }) {
         return <Disclosure key={r.supplier} className="rounded-control border border-border p-4"
           label={r.supplier + " · " + (r.reference || frenchDateOnly(r.date) || "Demande de prix")}>
           {doc && <div className="my-4 whitespace-pre-wrap break-words"><b>{doc.subject}</b><br/>{doc.address}<br/>{doc.parts.join("\n")}</div>}
-          <p>{r.conditions} {r.validUntil && " · Validité au " + frenchDateOnly(r.validUntil)}</p>
+          {r.internalNote && <div className="mb-3 rounded-control bg-surface-subtle p-3">
+            <strong>Note interne</strong>
+            <p className="whitespace-pre-wrap break-words">{r.internalNote}</p>
+          </div>}
+          <p className="whitespace-pre-wrap break-words">{r.conditions} {r.validUntil && " · Validité au " + frenchDateOnly(r.validUntil)}</p>
           {r.articles.map((a, n) => {
             const price = offerCents(a.price);
             return !a.excluded && <p key={n} className="border-t border-border py-2">

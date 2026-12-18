@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,7 +10,8 @@ import { quoteLines, suggestQuoteLine, type QuoteLine } from "@/lib/estimates/co
 
 type Source = { label: string; hash: string; limited: boolean; lines: QuoteLine[] };
 
-export function QuoteImport({ batch, recipient, accept }: {
+export function QuoteImport({ batch, recipient, accept, source }: {
+  source: "pdf" | "text";
   batch: Batch; recipient: Recipient; accept: (rows: Recipient["articles"]) => void;
 }) {
   const [text, setText] = useState("");
@@ -72,16 +72,18 @@ export function QuoteImport({ batch, recipient, accept }: {
     setStatus("Article ajouté au comparatif. Le chiffrage reste inchangé.");
     setRow(undefined);
   }
-  return <Disclosure className="w-full text-sm" label={"Lire un devis PDF ou coller une réponse de " + recipient.supplier}>
-    <fieldset className="mt-2 min-w-0 space-y-4 rounded-control border border-border p-4" disabled={reading}>
+  return <fieldset className="min-w-0 space-y-3 text-sm" disabled={reading}>
+      {source === "pdf" ? <>
       <p className="text-xs">Le PDF reste sur cet appareil. Seuls les articles confirmés et leur provenance sont enregistrés dans la consultation.</p>
       <label className="block">Devis PDF avec texte (10 Mio maximum)
         <Input type="file" accept=".pdf,application/pdf" onChange={e => {
           const input = e.target.files?.[0]; e.target.value = ""; if (input) void read(input);
         }} /></label>
+      </> : <>
       <label className="block">Texte du devis ou du mail
         <Textarea value={text} maxLength={100000} onChange={e => setText(e.target.value)} /></label>
       <Button type="button" variant="outline" disabled={!text.trim()} onClick={() => void read()}>Lire le texte</Button>
+      </>}
       {reading && <p role="status">Lecture du devis…</p>}
       {file && <>
         <p className="break-all">{file.label} · {file.lines.length} lignes</p>
@@ -116,6 +118,5 @@ export function QuoteImport({ batch, recipient, accept }: {
         </>}
       </>}
       {status && <p role="status">{status}</p>}
-    </fieldset>
-  </Disclosure>;
+    </fieldset>;
 }

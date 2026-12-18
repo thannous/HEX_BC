@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import { V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,7 +14,7 @@ import {
 import { consultationNeeds, sourceIdentity, type Item } from "@/lib/estimates/consultation/needs";
 import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
 import { localDay } from "@/lib/estimates/kit-price-sources";
-import { SupplyNeeds } from "./SupplyNeeds";
+import { emptyArticle, hasArticleInput, SupplyNeeds } from "./SupplyNeeds";
 import { BatchList, batchTitle, sameGroup } from "./BatchList";
 import { ConsultationCosts, type ApplyCosts } from "./ConsultationCosts";
 import { SupplierDrafts, type ProposedCost } from "./SupplierDrafts";
@@ -25,7 +26,7 @@ type Props = {
   versionId: string; items: readonly Item[]; numbers: Readonly<Record<string, string>>;
   onPatchItem?: ComponentProps<typeof V3SiteCostDialog>["onPatchItem"];
   onApplyCosts?: ApplyCosts;
-  inline?: boolean;
+  inline?: boolean; projectId?: string;
   accountScope?: string;
   closeGuard?: { current: () => Promise<boolean> };
   onClose: () => void; onFocus?: (id: string) => void;
@@ -66,7 +67,7 @@ export default function SupplyConsultationDialog(props: Props) {
   </Dialog>;
 }
 
-function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, versionId, onPatchItem, remote, beforeClose, reload, inline, onApplyCosts }: Props & {
+function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, onFocus, versionId, onPatchItem, remote, beforeClose, reload, inline, onApplyCosts }: Props & {
   initial: Snapshot; remote: Remote; beforeClose: { current: () => Promise<boolean> }; reload: () => void;
 }) {
   const mounted = useRef(false);
@@ -80,6 +81,9 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
   const [sync] = useState(() => synchronizer(versionId, initial.scope, remote, setSyncState));
   const status = syncState ?? sync.status;
   const [work, setWork] = useState(sync.initial);
+  // Keep a partially typed article across steps without saving it as a selected supply.
+  const [manual, setManual] = useState(emptyArticle);
+  const unfinished = hasArticleInput(manual);
   const [keep, setKeep] = useState(sync.keep);
   const [storageFailed, setStorageFailed] = useState(false);
   useEffect(() => {
@@ -111,8 +115,11 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
     return work.batches.findIndex(b => b.created === query);
   });
   const preparing = work.preparation && work.preparation.index < work.batches.length ? work.preparation : undefined;
-  const [tab, setTab] = useState<"needs" | "prepare" | "drafts" | "offers" | "costs">(
-    linked >= 0 ? (new URLSearchParams(window.location.search).has("ecarts") ? "offers" : "costs") : inline && work.batches.length && !preparing ? "drafts" : "needs");
+  const [tab, setTab] = useState<"needs" | "prepare" | "drafts" | "offers" | "costs">(() => {
+    if (linked >= 0) return new URLSearchParams(window.location.search).has("ecarts") ? "offers" : "costs";
+    if (!inline || !work.batches.length || preparing) return "needs";
+    return new URLSearchParams(window.location.search).get("suivi") === "1" ? "offers" : "drafts";
+  });
   const [index, setIndex] = useState(linked < 0 ? preparing?.index ?? work.batches.length - 1 : linked);
   const title = preparing?.index === index ? preparing.title : work.batches[index]?.title ?? "";
   const body = useRef<HTMLDivElement>(null);
@@ -178,7 +185,8 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
     setNotice("");
   }
   function startNew() {
-    if (preparing && !window.confirm("Remplacer la préparation en cours ? Les consultations déjà créées restent disponibles.")) return;
+    if ((preparing || unfinished) && !window.confirm("Remplacer la préparation en cours ? Les consultations déjà créées restent disponibles.")) return;
+    setManual(emptyArticle);
     change({ preparation: { index: -1, title: "" }, whole, names: "", deadline: "", early: false, choices: Object.fromEntries(needs.map(need =>
       [need.key, { ...decision(need, work.choices), selected: false }])) });
     selectBatch(-1, "needs");
@@ -188,7 +196,8 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
     if (pending || status === "legacy" || status === "conflict") return;
     const currentIndex = work.batches.indexOf(latest);
     if (preparing?.index === currentIndex) { selectBatch(currentIndex, next); return; }
-    if (preparing && !window.confirm("Remplacer la préparation en cours par cette révision ?")) return;
+    if ((preparing || unfinished) && !window.confirm("Remplacer la préparation en cours par cette révision ?")) return;
+    setManual(emptyArticle);
     const revisionWhole = latest.whole ?? whole;
     const revisionNeeds = revisionWhole === whole ? needs :
       [...consultationNeeds(data.groups, revisionWhole, data), ...work.manual.map(manualNeed)];
@@ -213,7 +222,7 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
 
   async function prepare() {
     const validated = lines.filter(l => l != null);
-    if (requiresConsent || !validated.length || validated.length !== lines.length || !validRecipients || !isValidDateOnly(deadline) ||
+    if (unfinished || requiresConsent || !validated.length || validated.length !== lines.length || !validRecipients || !isValidDateOnly(deadline) ||
       deadline < today || !await ready()) return;
     const next = createBatch(validated,
       recipients, deadline, data.currency, needs, latest, work.batches);
@@ -221,13 +230,34 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
     next.whole = work.whole;
     next.group = latest ? latest.group : crypto.randomUUID();
     change({ batches: [...work.batches, next], preparation: undefined });
+    setManual(emptyArticle);
     setIndex(work.batches.length);
     setTab("drafts");
   }
 
   const board = inline && work.batches.length > 0 && browsing;
+  const localCopy = (<label className="flex items-center gap-2 text-xs">
+      <input type="checkbox" checked={keep} disabled={pending || status === "legacy" || status === "conflict"} onChange={e => {
+        const ok = sync.preference(e.target.checked);
+        setStorageFailed(!ok);
+        if (ok) setKeep(e.target.checked);
+      }} />
+      Conserver les brouillons et les offres en copie locale sur cet appareil après fermeture de l’onglet. À réserver à un profil personnel.
+    </label>);
+  const refresh = <Button className="ml-auto" type="button" variant="ghost" disabled={pending}
+    leftIcon={<RefreshCw aria-hidden="true" />} onClick={async () => { if (await ready()) setNotice("Sources à jour."); }}>Relire les sources</Button>;
+  const canSelect = selected.length > 0 && !lines.includes(null);
+  const prepareLabel = tab === "needs" ? "Revoir la sélection" : latest ? "Confirmer la nouvelle version"
+    : inline ? recipients.length > 1 ? "Préparer les brouillons" : "Préparer le brouillon" : "Valider les quantités et préparer";
+  const steps = [
+    { id: "needs", label: "Besoins", count: needs.length, disabled: false },
+    { id: "prepare", label: "Préparation", count: selected.length, disabled: inline && tab === "needs" && !canSelect },
+    { id: "drafts", label: batch?.recipients.every(r => r.requested) ? "Demandes envoyées" : "Brouillons", disabled: !latest },
+    { id: "offers", label: "Réponses et comparaison", disabled: !latest },
+    { id: "costs", label: "Kits et prix", disabled: !latest },
+  ] as const;
   return <DialogBody ref={body} className={inline ? "min-w-0" : "overflow-y-auto overscroll-contain"}>
-    <div className="flex flex-wrap items-center gap-2">
+    {(!inline || work.batches.length > 0) && <div className="flex flex-wrap items-center gap-2">
       {work.batches.length > 0 && <Button type="button" disabled={pending || status === "legacy" || status === "conflict"}
         variant="outline" onClick={startNew}>Nouvelle consultation</Button>}
       {browsing && latest && <Button type="button" disabled={pending || status === "legacy" || status === "conflict"}
@@ -236,27 +266,27 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
         onClick={() => selectBatch(preparing.index, "needs")}>Reprendre la préparation</Button>}
       {!browsing && !latest && !!work.batches.length && <Button type="button" variant="ghost"
         onClick={() => selectBatch(work.batches.length - 1, "drafts")}>Mes consultations</Button>}
-      <Button className="ml-auto" type="button" variant="ghost" disabled={pending}
-        onClick={async () => { if (await ready()) setNotice("Sources à jour."); }}>Relire les sources</Button>
-    </div>
+      {refresh}
+    </div>}
     <div className={board ? "grid overflow-hidden rounded-card border border-border bg-surface lg:grid-cols-[17rem_minmax(0,1fr)]" : ""}>
     {board && <fieldset disabled={pending} className="min-w-0">
-      <BatchList batches={work.batches} index={index} select={n => selectBatch(n, "drafts")} />
+      <BatchList batches={work.batches} index={index} select={n => selectBatch(n, tab === "offers" ? "offers" : "drafts")} />
     </fieldset>}
     <div className={"min-w-0 space-y-4" + (board ? " p-4" : "")}>
     {browsing && batch && <h2 className="text-xl font-semibold">{batchTitle(batch)}</h2>}
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" variant={tab === "needs" ? "primary" : "outline"} onClick={() => revise("needs")}>Besoins ({needs.length})</Button>
-      <Button type="button" variant={tab === "prepare" ? "primary" : "outline"} onClick={() => revise("prepare")}>Préparation ({selected.length})</Button>
-      <Button type="button" variant={tab === "drafts" ? "primary" : "outline"} disabled={!latest}
-        onClick={() => setTab("drafts")}>Brouillons</Button>
-      <Button type="button" variant={tab === "offers" ? "primary" : "outline"} disabled={!latest}
-        onClick={() => setTab("offers")}>Réponses et comparaison</Button>
-      <Button type="button" variant={tab === "costs" ? "primary" : "outline"} disabled={!latest}
-        onClick={() => setTab("costs")}>Kits et prix</Button>
+    <div className={inline ? "flex flex-wrap items-center gap-1 border-b border-border" : "flex flex-wrap gap-2"} role="group" aria-label="Étapes de la consultation">
+      {steps.map(({ id, label, disabled, ...step }) => (
+        <Button key={id} type="button" aria-current={tab === id ? "step" : undefined}
+          variant={inline ? "ghost" : tab === id ? "primary" : "outline"} disabled={disabled || pending}
+          className={inline ? "h-11 rounded-none border-x-0 border-t-0 border-b-2 px-3 aria-[current=step]:border-primary aria-[current=step]:text-foreground" : undefined}
+          onClick={() => { if (id === "needs" || id === "prepare") revise(id); else setTab(id); }}>
+          {label}{"count" in step && (!inline || step.count > 0) ? " (" + step.count + ")" : ""}
+        </Button>
+      ))}
+      {inline && !work.batches.length && refresh}
     </div>
     <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
-      {status === "empty" && "Les modifications seront enregistrées dans votre compte pour cette affaire."}
+      {!inline && status === "empty" && "Les modifications seront enregistrées dans votre compte pour cette affaire."}
       {status === "saved" && "Consultation enregistrée sur votre compte."}
       {status === "saving" && "Enregistrement en cours…"}
       {status === "failed" && <>Enregistrement impossible. Gardez cet onglet ouvert.
@@ -268,14 +298,7 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(false)}>Charger la version du compte</Button>
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Garder cette copie</Button></>}
     </div>
-    <label className="flex items-center gap-2 text-xs">
-      <input type="checkbox" checked={keep} disabled={pending || status === "legacy" || status === "conflict"} onChange={e => {
-        const ok = sync.preference(e.target.checked);
-        setStorageFailed(!ok);
-        if (ok) setKeep(e.target.checked);
-      }} />
-      Conserver les brouillons et les offres en copie locale sur cet appareil après fermeture de l’onglet. À réserver à un profil personnel.
-    </label>
+    {!inline && localCopy}
     {storageFailed && <p role="alert">Copie locale indisponible ou modifiée dans une autre fenêtre.</p>}
     {notice && <p role="status">{notice}</p>}
     {!!changes.length && <div role="alert" className="space-y-1 rounded-control border border-warning p-4">
@@ -285,12 +308,24 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
     </div>}
     <fieldset disabled={pending || status === "legacy" || status === "conflict"} className="min-w-0 space-y-4">
       {tab === "needs" && <>
-        {data.note && <p className="text-xs">{data.note}</p>}
-        <SupplyNeeds reviewLines={reviewLines} needs={needs} groups={data.groups} numbers={numbers} today={data.today} currency={data.currency}
+        {!inline && data.note && <p className="text-xs">{data.note}</p>}
+        <SupplyNeeds manual={manual} setManual={setManual} inline={inline} projectId={projectId} note={data.note}
+          reviewLines={reviewLines} needs={needs} groups={data.groups} numbers={numbers} today={data.today} currency={data.currency}
           work={work} change={change} focus={onFocus ? async id => { if (await beforeClose.current()) { onClose(); onFocus(id); } } : undefined} />
       </>}
       {tab === "prepare" && <>
-        <h3 className="font-semibold">Tous les articles sélectionnés, filtres levés</h3>
+        {inline ? <div>
+          <h2 className="text-lg font-semibold">Préparez la demande de prix</h2>
+          <p className="text-sm text-muted-foreground">Vérifiez les articles cochés. Vous pourrez ensuite adapter chaque brouillon à son fournisseur.</p>
+        </div> : <h3 className="font-semibold">Tous les articles sélectionnés, filtres levés</h3>}
+        {unfinished && <div className="flex flex-wrap items-center gap-2 rounded-control border border-warning p-3 text-sm" role="status">
+          <p>Un article en cours de saisie ne figure pas dans la sélection.</p>
+          <Button type="button" variant="outline" onClick={() => setTab("needs")}>Terminer la saisie</Button>
+          <Button type="button" variant="ghost" onClick={() => setManual(emptyArticle)}>Abandonner la saisie</Button>
+        </div>}
+        {inline && !unfinished && <Button type="button" variant="link" onClick={() => setTab("needs")}>
+          {selected.length ? "Modifier les articles et les quantités" : "Choisir des articles"}
+        </Button>}
         {selected.map(n => {
           const choice = decision(n, work.choices);
           return <label key={n.key} className="flex items-center gap-2">
@@ -301,19 +336,30 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
           variant="outline" disabled={recipients.includes(s)} onClick={() => change({ names: [...recipients, s].join(" ; ") })}>{s}</Button>)}</div>}
       </>}
-      {(tab === "needs" || tab === "prepare") && <>
+      {inline && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-surface p-3 md:sticky">
+        <p role="status" className="text-sm">{selected.length === 0 ? "Cochez au moins un article pour continuer."
+          : selected.length === 1 ? "1 article sélectionné" : selected.length + " articles sélectionnés"}</p>
+        {lines.includes(null) && <p className="text-sm text-danger">Complétez ou décochez les articles incomplets.</p>}
+        <Button type="button" disabled={!canSelect} onClick={() => setTab("prepare")}
+          rightIcon={<ArrowRight aria-hidden="true" />}>Choisir les fournisseurs</Button>
+      </div>}
+      {(tab === "prepare" || (!inline && tab === "needs")) && <>
         <label className="block text-xs">Nom de la consultation
-          <Input maxLength={120} value={title} placeholder="Famille ou besoin à consulter" onChange={e => change({ preparation: { index, title: e.target.value } })} />
+          <Input aria-label="Nom de la consultation" maxLength={120} value={title} placeholder="Famille ou besoin à consulter (facultatif)" onChange={e => change({ preparation: { index, title: e.target.value } })} />
         </label>
         {selected.some(provisionalDpgf) && <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!work.early}
           onChange={e => change({ early: e.target.checked })} />Consulter avant métré sur DPGF provisoire (quantités du chiffrage à rapprocher)</label>}
         <div className="bottom-0 flex flex-wrap items-end gap-2 border-t border-border bg-surface py-2 md:sticky">
-          <label className="grow text-xs">Fournisseurs séparés par un point-virgule
+          <label className="min-w-0 grow text-xs">Fournisseurs séparés par un point-virgule
             <Input placeholder="Fournisseur A ; Fournisseur B" value={names} onChange={e => change({ names: e.target.value })} /></label>
           <label className="text-xs">Réponse souhaitée
             <Input type="date" min={today} value={deadline} onChange={e => change({ deadline: e.target.value })} /></label>
-          <Button type="button" disabled={!lines.length || (tab === "prepare" && (requiresConsent || !validRecipients || lines.includes(null) || !isValidDateOnly(deadline) || deadline < today))}
-            onClick={() => { if (tab === "needs") setTab("prepare"); else void prepare(); }}>{tab === "needs" ? "Revoir la sélection" : latest ? "Confirmer la nouvelle version" : "Valider les quantités et préparer"} ({lines.length})</Button>
+          <Button type="button" disabled={!lines.length || (tab === "prepare" && (unfinished || requiresConsent || !validRecipients || lines.includes(null) || !isValidDateOnly(deadline) || deadline < today))}
+            onClick={() => { if (tab === "needs") setTab("prepare"); else void prepare(); }}>
+            {prepareLabel}{!inline && " (" + lines.length + ")"}
+          </Button>
+          {inline && (!names.trim() || !isValidDateOnly(deadline) || deadline < today) &&
+            <p className="w-full text-xs text-muted-foreground">Indiquez au moins un fournisseur et une date de réponse à partir d’aujourd’hui.</p>}
           {names && !validRecipients && <p className="w-full text-xs text-danger">Indiquez des noms distincts de 120 caractères maximum.</p>}
           {lines.includes(null) && <p className="w-full text-xs text-danger">Complétez ou décochez les besoins incomplets, y compris dans les autres lots.</p>}
         </div>

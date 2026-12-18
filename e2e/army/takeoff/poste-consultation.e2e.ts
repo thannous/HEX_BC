@@ -96,6 +96,7 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await expect(preview).not.toContainText(/PN16|11,92|13,85|marge|Négoce|€/);
     await dialog.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
     await dialog.getByLabel("Prix HT de " + title + " chez Négoce B", { exact: true }).fill("12,10");
+    await dialog.getByRole("button", "Détails de l’offre de Négoce B").tap();
     await dialog.getByLabel("Date de l’offre de Négoce B", { exact: true }).fill("2026-01-03");
     const offers = await app.screenshot("TI834-offres");
     await dialog.getByRole("button", "Vérifier la reprise de " + title + " chez Négoce B", { exact: true }).tap();

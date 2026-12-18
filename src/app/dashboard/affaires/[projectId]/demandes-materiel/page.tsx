@@ -19,24 +19,25 @@ export default async function AffaireMaterialRequestsPage({ params, searchParams
   // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
   if (!isAffaireId(projectId)) notFound();
   const project = await loadMaterialRequestAffaire(projectId);
-  const study = project.consultations?.estimating;
+  // The affair rail and takeoff link open the quote workflow. Existing order links still open purchasing.
   const requested = (await searchParams)?.consultations === "1";
+  const study = requested && project.consultations?.estimating;
 
   return (
     <>
       <AffairePageHead projectId={projectId} projectName={project.name} title={study ? "Consultations fournisseurs" : "Achats"}
-        sections={<AffairePagesSections estimating={study} />}
-        actions={project.canEditCatalogue ? <SupplierTariffImportLink /> : undefined}
-        facts={study ? "Préparez vos demandes de prix et comparez les devis reçus avant de reprendre les coûts dans le chiffrage."
+        sections={<AffairePagesSections estimating={project.consultations?.estimating} />}
+        actions={!study && project.canEditCatalogue ? <SupplierTariffImportLink /> : undefined}
+        facts={study ? "Préparez un brouillon par fournisseur, puis comparez les offres. Aucun envoi automatique."
           : "Ce que les fournitures coûtent à l’affaire, et les demandes de matériel des techniciens, de l’original jusqu’au bon de commande."} />
 
       <div className="space-y-8">
-        {project.consultations && <ConsultationPage requested={requested} key={[projectId, project.consultations.tenantId, project.consultations.userId].join("/")} {...project.consultations} />}
+        {project.consultations && (requested || !project.consultations.estimating) && <ConsultationPage projectId={projectId} requested={requested} key={[projectId, project.consultations.tenantId, project.consultations.userId].join("/")} {...project.consultations} />}
         {requested && !project.consultations?.versions.length && <p role="status">Aucune consultation accessible sur un devis V3 en brouillon ou accepté.</p>}
-        {study && <h2 className="text-lg font-semibold">Achats et demandes de matériel</h2>}
-        {/* The steering figures first: under the list, the owner did not find them. */}
-        <AffaireSupplyCost projectId={projectId} />
-        <MaterialRequestsList projectId={projectId} />
+        {!study && <>
+          <AffaireSupplyCost projectId={projectId} />
+          <MaterialRequestsList projectId={projectId} />
+        </>}
       </div>
     </>
   );

@@ -99651,6 +99651,10 @@
                                   "conditions": {
                                     "type": "string"
                                   },
+                                  "internalNote": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                  },
                                   "articles": {
                                     "type": "array",
                                     "items": {
@@ -100053,6 +100057,10 @@
                           },
                           "conditions": {
                             "type": "string"
+                          },
+                          "internalNote": {
+                            "type": "string",
+                            "maxLength": 4000
                           },
                           "articles": {
                             "type": "array",

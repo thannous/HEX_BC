@@ -13,6 +13,8 @@ export function ReplyImport({ batch, recipient, accept }: {
   const [candidate, setCandidate] = useState<{ basis: Recipient; rows: Recipient["articles"] }>();
   const doc = sellerDocument(batch, recipient);
   if (!doc?.token) return null;
+  // Notes and offer metadata do not alter the rows being imported.
+  const current = candidate && candidate.basis.token === recipient.token && candidate.basis.articles === recipient.articles;
   async function load(file: File) {
     if (!doc) return;
     setLoading(true);
@@ -33,16 +35,16 @@ export function ReplyImport({ batch, recipient, accept }: {
     } catch (e) { setNotice(e instanceof Error ? e.message : "Classeur illisible."); }
     finally { setLoading(false); }
   }
-  return <div className="w-full space-y-1 text-xs">
-    <label>Tableau Excel retourné par {recipient.supplier}
+  return <div className="space-y-1 text-sm">
+    <label>Tableau Excel retourné par {recipient.supplier} (.xlsx, 5 Mo maximum)
       <Input type="file" accept=".xlsx" disabled={loading} onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (file) void load(file);
       }} />
     </label>
-    <p role="status">{candidate && candidate.basis !== recipient ? "Saisie modifiée, relisez le fichier." : notice}</p>
-    {candidate?.basis === recipient && <Button type="button" variant="outline" onClick={() => {
+    <p role="status">{candidate && !current ? "Saisie modifiée, relisez le fichier." : notice}</p>
+    {current && <Button type="button" variant="outline" onClick={() => {
       accept(candidate.rows); setCandidate(undefined); setNotice("Prix ajoutés au comparatif uniquement.");
     }}>Ajouter au comparatif</Button>}
   </div>;

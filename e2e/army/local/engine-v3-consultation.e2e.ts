@@ -48,6 +48,7 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await dialog.getByRole("button", /Valider les quantités et préparer/).tap();
     await dialog.getByRole("button", "Réponses et comparaison").tap();
     await dialog.getByLabel("Prix HT de " + designation + " chez Négoce C", { exact: true }).fill("12,10");
+    await dialog.getByRole("button", "Détails de l’offre de Négoce C").tap();
     await dialog.getByLabel("Date de l’offre de Négoce C", { exact: true }).fill(today);
     await dialog.getByRole("button", /Vérifier la reprise/).tap();
     const confirm = screen.getByRole("button", "Enregistrer le coût chantier", { exact: true });
@@ -63,12 +64,12 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     expect(await catalogue()).toEqual(before);
     // Open the same private request from the affaire. A revision gets a fresh response,
     // keeps the previous one, and may replace the site cost only on explicit approval.
-    await app.open(`/dashboard/affaires/${draft.projectId}/demandes-materiel`);
+    await app.open(`/dashboard/affaires/${draft.projectId}/demandes-materiel?consultations=1`);
     const workspace = screen.getByRole("region", "Consultations fournisseurs", { exact: true });
     await expect(workspace.getByRole("button", "Réviser la demande")).toBeVisible({ timeout: 60_000 });
     await workspace.getByRole("button", "Réviser la demande").tap();
+    await workspace.getByRole("button", "Choisir les fournisseurs").tap();
     await workspace.getByLabel("Nom de la consultation").fill("Robinetterie");
-    await workspace.getByRole("button", /Revoir la sélection/).tap();
     await workspace.getByRole("button", /Confirmer la nouvelle version/).tap();
     await workspace.getByLabel("Adresse du fournisseur").fill("offres@example.test");
     await workspace.getByLabel("Objet du mail").fill("Demande de prix - Robinetterie");
@@ -76,7 +77,8 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await browser.reload();
     await expect(workspace.getByLabel("Objet du mail")).toHaveValue("Demande de prix - Robinetterie", { timeout: 60_000 });
     await workspace.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
-    await workspace.getByRole("button", /Lire un devis PDF/).tap();
+    await workspace.getByRole("button", "Importer une réponse de Négoce C").tap();
+    await screen.getByRole("menuitem", "Devis PDF").tap();
     const pdf = await PDFDocument.create();
     pdf.addPage().drawText("[A001] Vanne DN20 PU HT 11,40", { x: 50, y: 720, size: 12 });
     const pathToOffer = path.resolve(".e2e/army/critical/artifacts", "offre-fictive.pdf");
@@ -86,12 +88,15 @@ armyTest("TI834B la confirmation seule reprend l’offre sur une ligne déjà ta
     await workspace.getByRole("button", /Vanne DN20 PU HT/).tap({ timeout: 30_000 });
     await expect(workspace.getByLabel(/PU net HT/)).toHaveValue("11,40");
     await expect(workspace.getByRole("button", "Ajouter cet article au comparatif")).toBeDisabled();
+    await workspace.getByRole("button", "Importer une réponse de Négoce C").tap();
+    await screen.getByRole("menuitem", "Coller du texte").tap();
     await workspace.getByLabel("Texte du devis ou du mail").fill("[A001] Vanne DN20 PU HT 11,40");
     await workspace.getByRole("button", "Lire le texte").tap();
     await expect(workspace).toContainText("Réponse collée");
     await workspace.getByRole("button", /Vanne DN20 PU HT/).tap();
     await workspace.getByRole("checkbox", /J’ai vérifié l’article/).check();
     await workspace.getByRole("button", "Ajouter cet article au comparatif").tap();
+    await workspace.getByRole("button", "Détails de l’offre de Négoce C").tap();
     await workspace.getByLabel("Date de l’offre de Négoce C", { exact: true }).fill(today);
     await workspace.getByRole("button", "Kits et prix", { exact: true }).tap();
     await workspace.getByRole("button", /Ouvrir le chiffrage pour valider/).tap();
