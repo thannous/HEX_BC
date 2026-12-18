@@ -619,11 +619,13 @@ export function AffaireHub({
     setAlertsFocusRequest((request) => request + 1);
   }), [selectSection]);
   const projectId = summary.project.id;
+  const estimating = canCreateEstimate && !summary.acceptedVersion && summary.currentVersion?.status === "draft" &&
+    summary.currentVersion.calcEngineVersion != null && usesSaleCoefficients(summary.currentVersion.calcEngineVersion);
   const openPurchasing = useCallback(() => {
     const leave = importExit.current ?? preparationExit.current ?? notesExit.current;
     if (!leave) return false;
-    void leave(() => router.push(affairePurchasingHref(projectId)));
-  }, [router, projectId]);
+    void leave(() => router.push(affairePurchasingHref(projectId, estimating)));
+  }, [router, projectId, estimating]);
   // The affaire's other pages show the count the hub last read; while the hub has not read it, it shows that one too.
   const rememberedCriticalCount = useRememberedAffaireCriticalCount(projectId);
   const knownCriticalCount = registerSummary ? registerSummary.criticalOpenCount : undefined;
@@ -640,13 +642,12 @@ export function AffaireHub({
     .map((document) => document.fileName ?? "Pièce sans nom"), [intakeWorkspace?.documents]);
   const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
   const affaireNavigation = useMemo(() => affairePageNavigation({
-    estimating: canCreateEstimate && !summary.acceptedVersion && summary.currentVersion?.status === "draft" &&
-      summary.currentVersion.calcEngineVersion != null && usesSaleCoefficients(summary.currentVersion.calcEngineVersion),
+    estimating,
     route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
     criticalCount: criticalOpenCount, documentCount: affaireDocumentCount, versionNumber: summary.currentVersion?.versionNumber ?? null,
     onSelect: selectGuardedSection, onPurchasing: openPurchasing,
   }), [activeSection, affaireDocumentCount, criticalOpenCount, openPurchasing, projectId, selectGuardedSection, showTakeoffSection,
-    canCreateEstimate, summary.acceptedVersion, summary.currentVersion]);
+    estimating, summary.currentVersion]);
   usePageNavigation(affaireNavigation);
   const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
   const takeoffOptionsRequested = takeoffEnabled && liveDossier && !isReadOnlyReview && documentSearchParams.get("metreOptions") === "1";

@@ -57,6 +57,14 @@ describe("the affaire's sections on its pages other than the hub", () => {
     expect(within(sectionRow()!).getByRole("link", { name: "Achats" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("opens the supplier workflow from the estimating navigation", () => {
+    const projectId = "2d9f3e4a-8c73-4fa0-9b1c-4e3f6a7b8c9d";
+    at(`/dashboard/affaires/${projectId}/plans`);
+    render(<AffairePagesSections estimating />);
+    expect(within(sectionRow()!).getByRole("link", { name: "Consultations" }))
+      .toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel?consultations=1`);
+  });
+
   it("leaves the hub's own row and the plan viewer without one", () => {
     const projectId = "3e0a4f5b-9d84-4ab1-8c2d-5f4a7b8c9d0e";
     for (const address of [

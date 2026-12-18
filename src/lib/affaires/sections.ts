@@ -37,8 +37,8 @@ export function affaireSectionHref(projectId: string, section: AffaireWorkbenchS
   return `/dashboard/affaires/${projectId}?view=${section}`;
 }
 
-export function affairePurchasingHref(projectId: string) {
-  return `/dashboard/affaires/${projectId}/demandes-materiel`;
+export function affairePurchasingHref(projectId: string, consultations = false) {
+  return `/dashboard/affaires/${projectId}/demandes-materiel${consultations ? "?consultations=1" : ""}`;
 }
 
 /** A director reviews the affaire: Métrés stays out of their sections unless they are on it. */

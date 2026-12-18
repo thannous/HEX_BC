@@ -18,6 +18,13 @@ export const requestTypes = {
   sizing: "Merci de dimensionner les articles suivants et de préciser vos choix, prix HT et délais.",
   service: "Merci de détailler les prix HT de la fourniture et de la prestation, avec vos délais.",
 };
+export const INTERNAL_NOTE_LIMIT = 4000;
+const quoteFileSchema = z.object({
+  name: z.string().min(1).max(255),
+  hash: z.string().regex(/^[a-f0-9]{64}$/),
+  format: z.enum(["pdf", "xlsx"]),
+});
+export type QuoteFile = z.infer<typeof quoteFileSchema>;
 const recipientSchema = z.object({
   address: z.string().max(254).optional(), subject: z.string().max(240).optional(),
   greeting: z.string().max(160).optional(), closing: z.string().max(2000).optional(),
@@ -26,6 +33,8 @@ const recipientSchema = z.object({
   kind: z.enum(["supply", "sizing", "service"]).optional(), intro: z.string().optional(),
   logo: z.string().max(140000).regex(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/).optional(),
   signature: z.string().optional(), project: z.string().optional(), conditions: z.string().optional(),
+  internalNote: z.string().max(INTERNAL_NOTE_LIMIT).optional(),
+  quoteFiles: z.array(quoteFileSchema).max(20).optional(),
   articles: z.array(z.object({ family: z.string().optional(), ref: z.string().optional(), excluded: z.boolean().optional(),
     proof: z.string().max(200).optional(), articleName: z.string().max(240).optional(),
     quoteRef: z.string().max(120).optional(), sourceId: z.string().max(120).optional(),
@@ -58,6 +67,16 @@ export function quantityOf(text: string) {
   return quantity != null && quantity > 0 && quantity < 1e9 ? quantity : null;
 }
 
+export type SupplySelection = "missing" | "review" | "all";
+
+// Use the purchase-price assessment at the proposed volume, including kit components.
+// In particular, a documented free or included supply is not a missing price.
+export function matchesSupplySelection(mode: SupplySelection, state: Need["state"]) {
+  if (mode === "missing") return state === "missing";
+  if (mode === "review") return state !== "current";
+  return mode === "all";
+}
+
 // Scope a manual decision to exactly the contributing lines and retained readings.
 // Changes of price alone do not invalidate a quantity or rewrite a consultation.
 export function basisOf(need: Need) {
@@ -70,7 +89,7 @@ export function decision(need: Need, choices: Workspace["choices"]) {
   const basis = basisOf(need);
   const old = choices[need.key];
   if (old?.basis === basis) return old;
-  return { basis, selected: old?.selected ?? (!need.issue && !!need.unit && need.state !== "current"),
+  return { basis, selected: old?.selected ?? (!need.issue && !!need.unit && matchesSupplySelection("review", need.state)),
     amount: formatDecimalInput(need.proposed) };
 }
 
@@ -144,7 +163,7 @@ export function createBatch(lines: DraftLine[], suppliers: string[], deadline: s
     });
     return { token: crypto.randomUUID(), supplier, deadline, kind: last?.kind, logo: last?.logo, project: last?.project,
       address: last?.address, subject: last?.subject, greeting: last?.greeting, closing: last?.closing,
-      intro: last?.intro, signature: last?.signature, reference: "", date: "", articles };
+      intro: last?.intro, signature: last?.signature, internalNote: last?.internalNote, reference: "", date: "", articles };
   });
   return { created: new Date().toISOString(), currency, lines, knownPostes, recipients };
 }
