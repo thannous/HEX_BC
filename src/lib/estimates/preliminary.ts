@@ -7,11 +7,14 @@ export const PRELIMINARY_TEXT = "Cette estimation indicative ne nous engage pas.
 const notice = PRELIMINARY_TITLE + "\n" + PRELIMINARY_TEXT;
 
 // Display copy stays independent of the exact, versioned opt-in above.
+export const COMMERCIAL_TITLE = "Proposition commerciale";
+export const PRELIMINARY_LABEL = "Préchiffrage";
+export const PRELIMINARY_STATUS = "Document non contractuel";
 export const PRELIMINARY_DOCUMENT_TEXT =
-  "Cette estimation ne nous engage pas. Nous réaliserons une étude plus complète avant de vous remettre un devis ferme.";
+  "Cette estimation ne nous engage pas.\nNous réaliserons une étude plus complète avant de vous remettre un devis ferme.";
 
 export function estimateDocumentTitle(preliminary: boolean) {
-  return preliminary ? "Proposition commerciale - Préchiffrage" : "Proposition commerciale";
+  return preliminary ? `${COMMERCIAL_TITLE} - ${PRELIMINARY_LABEL}` : COMMERCIAL_TITLE;
 }
 
 export function preliminaryOffer(value?: string | null) {

@@ -5,7 +5,7 @@ import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 const band = "bg-brand-blue py-1 text-center text-xs font-bold text-white print-color-adjust";
 
 export function OfferSummary({ limits, references, version, date, lots = [] }: {
-  limits: string; references: string[]; version: number; date: string; lots?: string[];
+  limits: string; references: string[]; version: number; date: string | null; lots?: string[];
 }) {
   const { summary, history } = offerSections(limits);
   return <section className="mb-5 wrap-anywhere text-sm">
@@ -13,7 +13,7 @@ export function OfferSummary({ limits, references, version, date, lots = [] }: {
     <div className="mb-4 bg-surface-subtle p-3">
       {(summary.length ? summary : lots).map((item,i) => <p key={i}>• {item}</p>)}
       {history.map((item,i) => <p key={i}>{item}</p>)}
-      <strong>Version {version} du {date}</strong>
+      <strong>Version {version}{date && ` du ${date}`}</strong>
     </div>
     {references.length > 0 && <>
       <h3 className={band}>{BASIS_TITLE}</h3>

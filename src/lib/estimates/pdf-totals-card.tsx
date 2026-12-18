@@ -92,7 +92,7 @@ export function PdfEstimateTotalsCard({
         </>
       ) : null}
       {!vatReverseCharge ? (
-        <View style={styles.secondary}>
+        <View style={[styles.secondary, { color: BUSINESS_DOCUMENT_THEME.colors.ink, fontWeight: 700 }]}>
           <Text>{hasCommercialRounding ? "Montant à payer" : "Total TTC"}</Text>
           <Text>{formatPdfCurrency(amountDueCents, currency)}</Text>
         </View>

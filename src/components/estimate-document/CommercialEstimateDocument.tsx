@@ -1,7 +1,7 @@
 import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./PreliminaryNotice";
-import { estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
+import { COMMERCIAL_TITLE, estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_LABEL, PRELIMINARY_STATUS, preliminaryOffer } from "@/lib/estimates/preliminary";
 import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 import { kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
@@ -173,11 +173,13 @@ function termsReview(terms: OfferTermsSnapshot): string {
 }
 
 /** Server-only presentation: no original items, pricing props or current identity. */
-export function CommercialEstimateDocument(input: CommercialEstimateDocumentProps) {
+export function CommercialEstimateDocument(input: CommercialEstimateDocumentProps & { issuedCopy?: boolean }) {
   const model = validate(input);
   const { contract: c, layout, terms } = model;
   const padding = layout.density === "compact" ? "py-1.5" : layout.density === "comfortable" ? "py-3.5" : "py-2.5";
   const { limits, references, preliminary } = preliminaryOffer(c.exclusions);
+  // The portal must preserve any annex already sealed with a historical copy.
+  const showTerms = layout.includeTerms && (!preliminary || input.issuedCopy);
   return (
     <BusinessDocumentFrame estimate company={c.company}>
       <header className="mb-6"><BusinessDocumentBrandHeader estimate company={c.company} /></header>
@@ -187,9 +189,9 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
           {c.issuer.displayRole ? <p>{c.issuer.displayRole}</p> : null}
           {c.issuer.phone ? <p>{c.issuer.phone}</p> : null}{c.issuer.email ? <p>{c.issuer.email}</p> : null}
         </div>
-        <div className="text-center"><h1 className="text-xl uppercase font-bold text-brand-blue">{estimateDocumentTitle(preliminary)}</h1>
+        <div className="text-center"><h1 className="text-xl uppercase font-bold text-brand-blue">{COMMERCIAL_TITLE}</h1>
           {c.project.estimateReference ? <p className="font-semibold">{c.project.estimateReference}</p> : null}
-          <p>Le {formatDate(c.version.dateDevis)}</p><p>Version : V{c.version.number}</p>
+          {!preliminary && <p>Le {formatDate(c.version.dateDevis)}</p>}<p>Version : V{c.version.number}</p>
         </div>
       </div>
       {preliminary && <PreliminaryNotice />}
@@ -204,10 +206,10 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         </section>
         <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Informations de l’offre</h2>
           <p>Montant et conditions en fin de chiffrage.</p>
-          {layout.includeTerms && terms && <p>Conditions générales de vente en annexe.</p>}<p>{c.project.siteAddress ?? "Adresse du chantier non renseignée"}</p>
+          {showTerms && terms && <p>Conditions générales de vente en annexe.</p>}<p>{c.project.siteAddress ?? "Adresse du chantier non renseignée"}</p>
         </section>
       </div>
-      <OfferSummary limits={limits} references={references} version={c.version.number} date={formatDate(c.version.dateDevis)}
+      <OfferSummary limits={limits} references={references} version={c.version.number} date={preliminary ? null : formatDate(c.version.dateDevis)}
         lots={visibleRows(model).filter(row => row.kind === "section" && row.depth === 0).map(row => row.title)} />
       {!preliminary && <h2 className="mb-2 text-lg font-bold text-brand-blue">Devis</h2>}
       <div className="overflow-x-auto"><table className="mb-5 w-full text-sm">
@@ -233,7 +235,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         </div>
         {!preliminary && <OfferAgreement />}
       </div>
-      {layout.includeTerms && terms ? <section className="mb-5 wrap-anywhere print:break-before-page">
+      {showTerms && terms ? <section className="mb-5 wrap-anywhere print:break-before-page">
         <h2 className="font-bold">{estimateTermsHeading(terms.title)}</h2><p>{c.project.estimateReference} {c.project.name}</p><p className="mb-3 text-xs">{termsReview(terms)}</p>
         {"isDraft" in terms ? <p className="mb-3 text-xs">{ESTIMATE_DRAFT_TERMS_NOTICE}</p> : null}
         {parseEstimateTermsClauses(terms.body).map((clause, index) => <div key={index} className="mb-3 text-sm">
@@ -297,7 +299,9 @@ const pdfStyles = StyleSheet.create({
     fontSize: 9.5, lineHeight: 1.35, color: colors.ink, fontFamily: "Helvetica" },
   /** Pages après la couverture : place pour la ligne d'en-tête. */
   running: { paddingTop: BUSINESS_DOCUMENT_THEME.page.topPaddingPt + 14 },
-  cover: { paddingLeft: 28, paddingRight: 22, paddingTop: 20 },
+  cover: { paddingLeft: 28, paddingRight: 22, paddingTop: 32 },
+  coverContinuation: { position: "absolute", top: 10, left: 28, right: 22, fontSize: 7.5, color: colors.muted,
+    maxLines: 1, textOverflow: "ellipsis" },
   accent: { position: "absolute", left: 0, top: 0, width: ACCENT_WIDTH_PT, height: A4_HEIGHT_PT },
   /** Une seule ligne : le nom complet du chantier reste sur la couverture. */
   header: { position: "absolute", top: 18, left: 44, right: 36, paddingBottom: 3, fontSize: 7.5, color: colors.muted,
@@ -311,23 +315,26 @@ const pdfStyles = StyleSheet.create({
     fontSize: FOOTER_FONT_PT, lineHeight: FOOTER_LINE_HEIGHT, fontFamily: "Helvetica-Bold", textAlign: "center" },
   pageNumber: { position: "absolute", top: A4_HEIGHT_PT - FOOTER_BOTTOM_PT - FOOTER_LINE_PT, right: 36, width: 56,
     fontSize: FOOTER_FONT_PT, lineHeight: FOOTER_LINE_HEIGHT, color: colors.muted, textAlign: "right" },
-  brand: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14, minHeight: 65 },
+  brand: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8, minHeight: 66 },
+  preliminary: { width: 192, textAlign: "right", fontSize: 8.5, lineHeight: 1.35, paddingTop: 5 },
+  preliminaryLabel: { fontSize: 11, color: "#a0202c", fontWeight: 700, marginBottom: 4 },
   logo: { width: 155, height: 66, objectFit: "contain", objectPosition: "left center" },
   company: { maxWidth: 320, fontSize: 15, fontWeight: 700, color: colors.brandBlue },
-  coverTitle: { marginTop: 14, marginBottom: 10, textAlign: "center", textTransform: "uppercase", fontSize: 17, lineHeight: 1.2, fontFamily: "Helvetica-Bold" },
+  coverTitle: { marginTop: 8, marginBottom: 10, textAlign: "center", textTransform: "uppercase", fontSize: 17, lineHeight: 1.2, fontWeight: 700, color: colors.brandBlue },
   banner: { marginBottom: 20, paddingVertical: 2, paddingHorizontal: 8, backgroundColor: colors.brandBlue,
-    textAlign: "center", color: colors.white, fontSize: 12, lineHeight: 1.2, fontFamily: "Helvetica-Bold", textTransform: "uppercase" },
-  cards: { flexDirection: "row", marginBottom: 14 },
-  card: { flexGrow: 1, flexBasis: 0, backgroundColor: colors.surface, paddingHorizontal: 7, paddingBottom: 6, fontSize: 8.2, lineHeight: 1.16 },
-  strip: { backgroundColor: colors.brandBlue, color: colors.white, fontFamily: "Helvetica-Bold", fontSize: 8, textAlign: "center", padding: 2, lineHeight: 1.2 },
+    textAlign: "center", color: colors.white, fontSize: 12, lineHeight: 1.2, fontWeight: 700, textTransform: "uppercase" },
+  // Keep the summary at the same position even when the two dates and annex are absent.
+  cards: { flexDirection: "row", minHeight: 185, marginBottom: 14 },
+  card: { flexGrow: 1, flexBasis: 0, backgroundColor: colors.surface, paddingHorizontal: 7, paddingBottom: 7, fontSize: 8.6, lineHeight: 1.25 },
+  strip: { backgroundColor: colors.brandBlue, color: colors.white, fontWeight: 700, fontSize: 8.5, textAlign: "center", padding: 3, lineHeight: 1.2 },
   cardTitle: { marginHorizontal: -7, marginBottom: 5, textTransform: "uppercase" },
   summary: { padding: 5, minHeight: 100, backgroundColor: "#f1f4f7", marginBottom: 14, fontSize: 8.5, lineHeight: 1.35 },
-  reference: { paddingHorizontal: 3, paddingVertical: 0.6, fontSize: 7.8, lineHeight: 1.17 },
+  reference: { paddingHorizontal: 5, paddingVertical: 1.2, fontSize: 8.5, lineHeight: 1.2 },
   name: { fontSize: 13, lineHeight: 1.3, fontWeight: 700, color: colors.brandBlue, marginBottom: 2 },
   cardGap: { marginTop: 6 },
   muted: { color: colors.muted },
   infoRow: { flexDirection: "row", marginBottom: 3 },
-  infoLabel: { width: "34%", fontSize: 7.6, color: "#50627a" },
+  infoLabel: { width: "34%", fontSize: 8.2, color: "#415570" },
   infoValue: { width: "66%", fontFamily: "Helvetica-Bold" },
   infoDetail: { fontFamily: "Helvetica" },
   heading: { flexDirection: "row", backgroundColor: colors.ink, color: colors.white, fontWeight: 700, paddingVertical: 6 },
@@ -348,7 +355,7 @@ const pdfStyles = StyleSheet.create({
   recapLabel: { flexGrow: 1, flexBasis: 0, paddingRight: 12 },
   conditionsHeader: { position: "absolute", top: 12, left: 28, right: 22 },
   pageTitle: { textAlign: "center", textTransform: "uppercase", fontSize: 18.5, lineHeight: 1.25,
-    fontFamily: "Helvetica-Bold", color: colors.brandBlue, marginTop: 5 },
+    fontWeight: 700, color: colors.brandBlue, marginTop: 5 },
   conditionsReference: { textAlign: "center", color: "#b95106", fontSize: 8, marginTop: 3, maxLines: 1, textOverflow: "ellipsis" },
   block: { marginBottom: 16 },
   blockTitle: { textAlign: "center", padding: 3, backgroundColor: colors.brandBlue, fontSize: 9, fontWeight: 700, color: colors.white, marginBottom: 4 },
@@ -416,8 +423,14 @@ function PdfChrome({ lines, extra }: { lines: string[]; extra: number }) {
 
 /** Ligne d'en-tête des pages qui suivent la couverture. */
 function PdfRunningHeader({ contract: c }: { contract: ClientContract1 | ClientContract2 }) {
-  return <Text style={pdfStyles.header} fixed>{pdfText(offerRunningHeader({ estimateReference: c.project.estimateReference,
-    versionNumber: c.version.number, dateDevis: c.version.dateDevis, projectName: c.project.name }))}</Text>;
+  return <Text style={pdfStyles.header} fixed>{runningHeader(c)}</Text>;
+}
+
+function runningHeader(c: ClientContract1 | ClientContract2) {
+  return pdfText(offerRunningHeader({
+    estimateReference: c.project.estimateReference, versionNumber: c.version.number, dateDevis: c.version.dateDevis,
+    projectName: c.project.name, preliminary: preliminaryOffer(c.exclusions).preliminary,
+  }));
 }
 
 function hyphenatePdfIdentity(word: string): string[] {
@@ -429,10 +442,14 @@ function keepPdfWords(word: string): string[] {
   return [word];
 }
 
-function PdfBrand({ contract: c }: { contract: ClientContract1 | ClientContract2 }) {
+function PdfBrand({ contract: c, preliminary }: { contract: ClientContract1 | ClientContract2; preliminary: boolean }) {
   return <View style={pdfStyles.brand}>
     {c.company.logo ? <PdfImage src={c.company.logo} style={pdfStyles.logo} />
       : <Text style={pdfStyles.company} hyphenationCallback={hyphenatePdfIdentity}>{c.company.name}</Text>}
+    {preliminary && <View style={pdfStyles.preliminary} wrap={false}>
+      <Text style={pdfStyles.preliminaryLabel}>{PRELIMINARY_LABEL}</Text>
+      <Text hyphenationCallback={keepPdfWords}>{PRELIMINARY_DOCUMENT_TEXT}</Text>
+    </View>}
   </View>;
 }
 
@@ -468,12 +485,8 @@ function pdfCover(model: OfferPresentation) {
   const validUntil = offerValidUntil(c.version.dateDevis, c.version.validiteJours);
   const issuerDetails = [c.issuer.displayRole, c.issuer.phone, c.issuer.email].filter((value): value is string => Boolean(value));
   return <>
-    <PdfBrand contract={c} />
-    <Text style={pdfStyles.coverTitle}>{estimateDocumentTitle(preliminary)}</Text>
-    {preliminary && <View wrap={false} style={{ borderLeft: "3 solid #ae1c28", backgroundColor: "#fff1f2", padding: 9, marginBottom: 12, color: "#ae1c28" }}>
-      <Text style={{ fontSize: 12, fontFamily: "Helvetica-Bold", marginBottom: 4 }}>{PRELIMINARY_TITLE}</Text>
-      <Text style={{ fontSize: 10 }}>{PRELIMINARY_DOCUMENT_TEXT}</Text>
-    </View>}
+    <PdfBrand contract={c} preliminary={preliminary} />
+    <Text style={pdfStyles.coverTitle}>{COMMERCIAL_TITLE}</Text>
     <Text style={pdfStyles.banner} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.project.name)}</Text>
     {/* Revue de 366bef7e0 : une adresse de 58 lignes dépasse la page ; les cartes se coupent au lieu d'être rognées. */}
     <View style={pdfStyles.cards}>
@@ -487,16 +500,20 @@ function pdfCover(model: OfferPresentation) {
       </View>
       <View style={pdfStyles.card}>
         <Text style={[pdfStyles.strip, pdfStyles.cardTitle]}>Informations de l’offre</Text>
-        {c.project.estimateReference ? <PdfInfoRow label="Référence devis"><Text hyphenationCallback={hyphenatePdfIdentity}>{c.project.estimateReference}</Text></PdfInfoRow> : null}
+        {c.project.estimateReference ? <PdfInfoRow label={preliminary ? "Référence" : "Référence devis"}><Text hyphenationCallback={hyphenatePdfIdentity}>{c.project.estimateReference}</Text></PdfInfoRow> : null}
         <PdfInfoRow label="Version"><Text>{c.version.number}</Text></PdfInfoRow>
-        <PdfInfoRow label="Date d’émission"><Text>{formatOfferDate(c.version.dateDevis)}</Text></PdfInfoRow>
-        {!preliminary && (validUntil ? <PdfInfoRow label="Valable jusqu’au"><Text style={{ color: "#bd510c" }}>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
-          : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>)}
+        {preliminary ? <PdfInfoRow label="Statut">
+          <Text style={{ color: "#a0202c" }}>{PRELIMINARY_STATUS}</Text>
+        </PdfInfoRow> : <>
+          <PdfInfoRow label="Date d’émission"><Text>{formatOfferDate(c.version.dateDevis)}</Text></PdfInfoRow>
+          {validUntil ? <PdfInfoRow label="Valable jusqu’au"><Text style={{ color: "#a34308" }}>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
+            : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>}
+        </>}
         <PdfInfoRow label="TVA"><Text>{pdfText(pdfTaxRate(c))}</Text></PdfInfoRow>
         <PdfInfoRow label="Émetteur"><Text hyphenationCallback={hyphenatePdfIdentity}>{c.issuer.displayName}</Text>
           {issuerDetails.map((line, index) => <Text key={`${index}:${line}`} style={pdfStyles.infoDetail} hyphenationCallback={hyphenatePdfIdentity}>{line}</Text>)}</PdfInfoRow>
         <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE)}</Text></PdfInfoRow>
-        {model.layout.includeTerms && model.terms && <PdfInfoRow label="Annexe"><Text>Conditions générales de vente</Text></PdfInfoRow>}
+        {!preliminary && model.layout.includeTerms && model.terms && <PdfInfoRow label="Annexe"><Text>Conditions générales de vente</Text></PdfInfoRow>}
         <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_FINANCIAL_SUMMARY_TITLE)}</Text></PdfInfoRow>
       </View>
     </View>
@@ -504,10 +521,11 @@ function pdfCover(model: OfferPresentation) {
     <View style={pdfStyles.summary}>
       {scope.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>• {pdfText(line)}</Text>)}
       {history.map((line, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(line)}</Text>)}
-      <Text style={{ fontWeight: 700 }}>Version {c.version.number} du {formatOfferDate(c.version.dateDevis)}</Text>
+      <Text style={{ fontWeight: 700 }}>Version {c.version.number}{!preliminary && ` du ${formatOfferDate(c.version.dateDevis)}`}</Text>
     </View>
     {references.length > 0 && <Text style={pdfStyles.strip} minPresenceAhead={1}>{BASIS_TITLE}</Text>}
     {references.map((name, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}
+      {...(i === references.length - 2 ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}
       style={[pdfStyles.reference, { backgroundColor: i % 2 ? colors.white : colors.surface }]}>{pdfText(name)}</Text>)}
   </>;
 }
@@ -728,8 +746,7 @@ function pdfConditionsAndAccord(model: OfferPresentation, maxBlock: number) {
         : <Text style={[pdfStyles.company, { height: 35, fontSize: 12, maxLines: 2, textOverflow: "ellipsis" }]}
             hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.company.name)}</Text>}
       <Text style={pdfStyles.pageTitle}>{preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE}</Text>
-      <Text style={pdfStyles.conditionsReference}>{pdfText(offerRunningHeader({ estimateReference: c.project.estimateReference,
-        versionNumber: c.version.number, dateDevis: c.version.dateDevis, projectName: c.project.name }))}</Text>
+      <Text style={pdfStyles.conditionsReference}>{runningHeader(c)}</Text>
     </View>
     {body && <PdfLimits text={body} />}
     <PdfRubricRecap model={model} maxBlock={maxBlock} />
@@ -765,10 +782,12 @@ export function buildCommercialEstimatePdfDocument(input: CommercialEstimateDocu
   const limits = paginationLimits(extra);
   const page = { ...pdfStyles.page, paddingBottom: pdfStyles.page.paddingBottom + extra };
   const runningPage = [page, pdfStyles.running];
-  const termsClauses = terms ? parseEstimateTermsClauses(terms.body) : [];
-  return <Document title={`${estimateDocumentTitle(preliminaryOffer(c.exclusions).preliminary)} ${c.project.estimateReference ?? c.project.name}`} author={c.company.name}>
+  const { preliminary } = preliminaryOffer(c.exclusions);
+  return <Document title={`${estimateDocumentTitle(preliminary)} ${c.project.estimateReference ?? c.project.name}`} author={c.company.name}>
     <Page size="A4" style={[page, pdfStyles.cover]}>
-      <PdfChrome lines={lines} extra={extra} />{pdfCover(model)}
+      <PdfChrome lines={lines} extra={extra} />
+      <Text style={pdfStyles.coverContinuation} fixed render={({ pageNumber }) => pageNumber > 1 ? runningHeader(c) : ""} />
+      {pdfCover(model)}
     </Page>
     <Page size="A4" style={runningPage} wrap experimentalPagination>
       <PdfChrome lines={lines} extra={extra} /><PdfRunningHeader contract={c} /><PdfTable model={model} limits={limits} />
@@ -776,12 +795,12 @@ export function buildCommercialEstimatePdfDocument(input: CommercialEstimateDocu
     <Page size="A4" style={[...runningPage, { paddingTop: 97, paddingLeft: 28, paddingRight: 22 }]} wrap experimentalPagination>
       <PdfChrome lines={lines} extra={extra} />{pdfConditionsAndAccord(model, limits.maxBlock)}
     </Page>
-    {layout.includeTerms && terms ? <Page size="A4" style={runningPage} wrap experimentalPagination>
+    {!preliminary && layout.includeTerms && terms ? <Page size="A4" style={runningPage} wrap experimentalPagination>
       <PdfChrome lines={lines} extra={extra} /><PdfRunningHeader contract={c} />
       <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.conditionsTitle}>{estimateTermsHeading(terms.title)}</Text><Text style={pdfStyles.notice}>{termsReview(terms)}</Text>
       {"isDraft" in terms ? <Text style={[pdfStyles.notice, { color: "#943800", fontWeight: 700 }]}>{ESTIMATE_DRAFT_TERMS_NOTICE}</Text> : null}
       {/* Titre de clause en frère du texte, au niveau de la page : sa fenêtre le garde avec le début du texte. */}
-      {termsClauses.map((clause, index) => <Fragment key={index}>
+      {parseEstimateTermsClauses(terms.body).map((clause, index, termsClauses) => <Fragment key={index}>
         {clause.heading ? <Text hyphenationCallback={hyphenatePdfIdentity} style={pdfStyles.clauseTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{clause.heading}</Text> : null}
         <Text hyphenationCallback={hyphenatePdfIdentity} style={index === termsClauses.length - 1 ? [pdfStyles.clause, pdfStyles.lastClause] : pdfStyles.clause}>{clause.text}</Text>
       </Fragment>)}

@@ -9,7 +9,7 @@ export const ESTIMATE_FINANCIAL_SUMMARY_TITLE = "Récapitulatif financier";
 export const ESTIMATE_RUBRIC_RECAP_TITLE = "Récapitulatif par rubrique";
 
 export const ESTIMATE_ACCORD_INSTRUCTION =
-  "Merci d’approuver ce devis en portant la mention « Bon pour accord - Lu et approuvé ».";
+  "Pour accepter ce devis, inscrivez « Bon pour accord - Lu et approuvé », puis datez et signez.";
 
 /**
  * EST-E27 — mention légale d'autoliquidation.

@@ -189,11 +189,21 @@ describe("EstimateDocument - interlocuteur du devis (TI-768)", () => {
 
 it("keeps the commercial title and only requests a signature on a firm quote", () => {
   const firm = renderEstimateDocument([]);
-  const preliminary = renderEstimateDocument([], { exclusions: togglePreliminary("") });
+  const options = {
+    exclusions: togglePreliminary(""),
+    layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, includeTerms: true },
+    terms: { templateId: "fixture", title: "CGV fictives", body: "Clause témoin", version: 1,
+      capturedAt: "2026-01-01", legalReviewedAt: "2025-12-01" },
+  };
+  const preliminary = renderEstimateDocument([], options);
   expect(firm).toContain("Proposition commerciale");
   expect(firm).toContain("Bon pour accord du client");
   expect(firm).not.toContain("Établissement principal");
-  expect(preliminary).toContain("Proposition commerciale - Préchiffrage");
+  expect(preliminary).toContain("Proposition commerciale");
+  expect(preliminary).toContain("Préchiffrage");
+  expect(preliminary).toContain("Document non contractuel");
+  expect(preliminary).not.toMatch(/annexe|CGV|Clause témoin|Validité|01\/01\/2026|PRÉCHIFFRAGE SANS VALEUR/u);
+  expect(renderEstimateDocument([], { ...options, issuedEstimateReference: null })).not.toContain("Clause témoin");
   expect(preliminary).toContain("Cette estimation ne nous engage pas");
   expect(preliminary).toContain("une étude plus complète");
   expect(preliminary).not.toMatch(/Bon pour accord|Cachet et signature/iu);

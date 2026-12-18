@@ -1,3 +1,5 @@
+import { togglePreliminary } from "./preliminary";
+import { DEFAULT_ESTIMATE_PDF_LAYOUT } from "./pdf-layout";
 import { createHash } from "node:crypto";
 import { Worker } from "node:worker_threads";
 import { createClient } from "@supabase/supabase-js";
@@ -35,6 +37,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import {
   generateEstimatePdfNow,
   getEstimatePdfLayoutConfiguration,
+  resolveEstimatePdfPreviewLayout,
   getEstimatePdfStatus,
   markEstimatePdfFailed,
   markEstimatePdfProcessing,
@@ -71,6 +74,7 @@ type EstimateDocumentMock = {
 };
 
 type PdfMockInput = {
+  exclusions?: string;
   existingDocument?: EstimateDocumentMock | null;
   termsTemplate?: {
     id: string;
@@ -129,7 +133,7 @@ function createSupabasePdfMock(input?: PdfMockInput) {
     abortSignal: vi.fn(),
     single: vi.fn().mockResolvedValue({
       data: {
-        exclusions: "Peinture et percements structurels hors perimetre.",
+        exclusions: input?.exclusions ?? "Peinture et percements structurels hors perimetre.",
         id: VERSION_ID,
         tenant_id: TENANT_ID,
         project_id: PROJECT_ID,
@@ -763,6 +767,41 @@ describe("estimate pdf generator", () => {
     expect(serviceRoleSupabase.__mocks.createSignedUrl).not.toHaveBeenCalled();
     expect(authenticatedSupabase.__mocks.upload).not.toHaveBeenCalled();
     expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalled();
+  });
+
+  it.each([true, false])("conserve la présence d’une annexe sur une ancienne copie de préchiffrage (%s)",
+    async (includeTerms) => {
+      usePdfClients({ versionStatus: "sent", exclusions: togglePreliminary("Hors peinture"),
+        existingDocument: { status: "ready", layout_options: { ...DEFAULT_ESTIMATE_PDF_LAYOUT, includeTerms } } });
+      const preview = await resolveEstimatePdfPreviewLayout(VERSION_ID, DEFAULT_ESTIMATE_PDF_LAYOUT);
+      expect(Boolean(preview.originalOnly)).toBe(includeTerms);
+      expect(preview.terms).toBeNull();
+    });
+
+  it("exclut les CGV du préchiffrage jusque dans la copie publiée malgré une préférence contraire", async () => {
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("pdf-binary") as never);
+    const stored = { templateId: "77777777-7777-4777-8777-777777777777", title: "CGV historiques",
+      body: "Clause témoin", version: 1, legalReviewedAt: "2026-01-15T00:00:00.000Z", capturedAt: "2026-02-01T00:00:00.000Z" };
+    const fixture: PdfMockInput = {
+      exclusions: togglePreliminary("Hors peinture"),
+      existingDocument: { status: "ready", file_path: `${TENANT_ID}/${PROJECT_ID}/${VERSION_ID}.pdf`,
+        generated_at: "2026-02-21T00:00:00.000Z", terms_snapshot: stored },
+      termsTemplate: { id: stored.templateId, tenant_id: TENANT_ID, title: stored.title, body: stored.body,
+        version: 2, policy: "required", legal_reviewed_at: stored.legalReviewedAt },
+    };
+    const requested = { ...DEFAULT_ESTIMATE_PDF_LAYOUT, includeTerms: true };
+    usePdfClients(fixture);
+    expect(await getEstimatePdfLayoutConfiguration(VERSION_ID)).toMatchObject({
+      preliminary: true, hasConditions: true, terms: { available: false, title: null, version: null },
+    });
+    usePdfClients(fixture);
+    expect(await resolveEstimatePdfPreviewLayout(VERSION_ID, requested)).toEqual({
+      layout: { ...requested, includeTerms: false }, terms: null,
+    });
+    const { serviceRoleSupabase } = usePdfClients(fixture);
+    await generateEstimatePdfNow(VERSION_ID, { force: true, layout: requested });
+    expect(serviceRoleSupabase.rpc).toHaveBeenCalledWith("publish_estimate_pdf_generation",
+      expect.objectContaining({ p_layout_options: expect.objectContaining({ includeTerms: false }), p_terms_snapshot: null }));
   });
 
   it("conserve le snapshot CGV initial lors d'une regeneration sans annexe", async () => {

@@ -1412,11 +1412,13 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await expect(screen.getByRole("heading", "Éditer le préchiffrage", { exact: true })).toBeVisible({ timeout: 60_000 });
       await expect(screen.getByText(notice, { exact: true })).toHaveCount(0);
       await app.open("/dashboard/affaires");
-      await generatePdf(browser, record, "preliminary", unpriced.versionId);
+      await generatePdf(browser, record, "preliminary", unpriced.versionId, { ...DECISION_LAYOUT, includeTerms: true });
       const preview = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
-      expect(preview.text).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
-      expect(preview.text).toContain(notice);
+      expect(preview.text).toContain("PROPOSITION COMMERCIALE");
+      expect(preview.text).toContain("Préchiffrage");
+      expect(preview.text).toContain("Document non contractuel");
+      expect(preview.text).not.toContain(notice);
       expect(preview.text).toContain("une étude plus complète");
-      expect(preview.text).not.toMatch(/Bon pour accord du client|Valable jusqu’au/u);
+      expect(preview.text).not.toMatch(/Bon pour accord|signature|Valable jusqu’au|Date d’émission|CGV|Conditions générales de vente/iu);
     });
 }

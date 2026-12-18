@@ -1,5 +1,6 @@
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { createHash } from "node:crypto";
+import { preliminaryOffer } from "./preliminary";
 import { loadOfferCompany } from "./offer-company-server";
 import { setImmediate } from "node:timers/promises";
 
@@ -438,10 +439,14 @@ async function loadLaborRatesByRoleId(input: {
   return rates;
 }
 
+// A preliminary estimate is informational. No tenant default or explicit
+// layout preference can turn it into a quote with a contractual annex.
 async function loadEstimateTermsTemplate(input: {
+  exclusions: string | null;
   supabase: Supabase;
   tenantId: string;
 }): Promise<EstimateTermsTemplate | null> {
+  if (preliminaryOffer(input.exclusions).preliminary) return null;
   const { data, error } = await input.supabase
     .from("estimate_terms_templates")
     .select(
@@ -728,6 +733,7 @@ export async function generateEstimatePdfNow(
         sizeHint: access.version,
       }),
       loadEstimateTermsTemplate({
+        exclusions: access.version.exclusions,
         supabase: context.supabase,
         tenantId: context.tenantId,
       }),
@@ -755,7 +761,7 @@ export async function generateEstimatePdfNow(
     const termsSnapshot = effectiveLayout.includeTerms
       ? (storedTermsSnapshot ??
         (termsTemplate ? createEstimateTermsSnapshot(termsTemplate) : null))
-      : storedTermsSnapshot;
+      : preliminaryOffer(access.version.exclusions).preliminary ? null : storedTermsSnapshot;
     const publish = (clientContract: ClientContract1 | ClientContract2) => renderAndPublishOfferPdf({
       context, access, versionId, claim, publicationClient, allowDevelopmentTerms,
       clientContract, layout: effectiveLayout, termsSnapshot });
@@ -1154,16 +1160,19 @@ export async function getEstimatePdfLayoutConfiguration(
       sizeHint: access.version,
     }),
     loadEstimateTermsTemplate({
+      exclusions: access.version.exclusions,
       supabase: context.supabase,
       tenantId: context.tenantId,
     }),
   ]);
   const structure = summarizeEstimateDocumentStructure(items);
+  const { preliminary, limits } = preliminaryOffer(access.version.exclusions);
   await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
 
   return {
     ...structure,
-    hasConditions: Boolean(access.version.exclusions?.trim()),
+    ...(preliminary && { preliminary }),
+    hasConditions: Boolean(limits.trim()),
     terms: toEstimatePdfTermsConfiguration(termsTemplate),
   };
 }
@@ -1173,11 +1182,12 @@ export async function resolveEstimatePdfPreviewLayout(
   requestedLayout: EstimatePdfLayoutOptions,
 ) {
   const context = await getAuthenticatedContext();
-  await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
+  const access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
     context.supabase, versionId, context, PDF_VERSION_ACCESS
   );
   const [termsTemplate, existing] = await Promise.all([
     loadEstimateTermsTemplate({
+      exclusions: access.version.exclusions,
       supabase: context.supabase,
       tenantId: context.tenantId,
     }),
@@ -1204,6 +1214,12 @@ export async function resolveEstimatePdfPreviewLayout(
       (termsTemplate ? createEstimateTermsSnapshot(termsTemplate) : null))
     : null;
 
+  // A pre-existing issued PDF may contain an annex that new preliminary
+  // estimates no longer allow. Direct reprints to the original in that case.
+  if (access.version.status !== "draft" && preliminaryOffer(access.version.exclusions).preliminary &&
+      normalizeEstimatePdfLayoutOptions(existing?.layout_options).includeTerms) {
+    return { layout, terms: null, originalOnly: true };
+  }
   return { layout, terms };
 }
 

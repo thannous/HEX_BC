@@ -1,7 +1,7 @@
 import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./estimate-document/PreliminaryNotice";
-import { estimateDocumentTitle, preliminaryOffer } from "@/lib/estimates/preliminary";
+import { COMMERCIAL_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
 
 import {
   BusinessDocumentBrandHeader,
@@ -299,7 +299,7 @@ export function EstimateDocument({
   });
   const { limits: conditionsText, references, preliminary } = preliminaryOffer(exclusions);
   const showTerms =
-    resolvedLayout.includeTerms && terms !== null && terms !== undefined;
+    !preliminary && resolvedLayout.includeTerms && terms !== null && terms !== undefined;
   const issuerDisplay = normalizeDocumentIssuerDisplay({
     issuerName,
     issuerRole,
@@ -354,12 +354,12 @@ export function EstimateDocument({
 
             <div className="min-w-0 justify-self-center pt-3 text-center print:pt-2">
               <h2 className="mb-2 text-[22px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
-                {estimateDocumentTitle(preliminary)}
+                {COMMERCIAL_TITLE}
               </h2>
               {formattedEstimateReference ? (
                 <p className="mb-1 text-sm font-semibold">{formattedEstimateReference}</p>
               ) : null}
-              <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>
+              {!preliminary && <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>}
               <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
                 Version :{" "}
                 <span className="font-bold text-brand-orange">
@@ -436,13 +436,13 @@ export function EstimateDocument({
         </div>
 
 
-        <OfferSummary limits={conditionsText} references={references} version={versionNumber} date={formatDate(dateDevis)}
+        <OfferSummary limits={conditionsText} references={references} version={versionNumber} date={preliminary ? null : formatDate(dateDevis)}
           lots={rows.flatMap(({ item, depth }) => depth === 0 && item.item_type === "section" && item.title ? [item.title] : [])} />
       {!preliminary && <h2 className="mb-2 text-lg font-bold text-brand-blue">Devis</h2>}
         <div
           className={`${documentTable.style ? styles.readViewport : ""} relative mb-6 overflow-x-auto rounded-card border border-border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:mb-4 print:overflow-visible`}
           role="region"
-          aria-label="Lignes du devis"
+          aria-label={preliminary ? "Lignes du préchiffrage" : "Lignes du devis"}
           tabIndex={0}
         >
           <table
@@ -576,10 +576,10 @@ export function EstimateDocument({
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                Portail client du devis
+                {preliminary ? "Portail client du préchiffrage" : "Portail client du devis"}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Ouvrez ce lien pour consulter la version partagee.
+                Ouvrez ce lien pour consulter la version partagée.
               </p>
               <p className="print-portal-url mt-2 text-[11px] font-medium text-secondary-foreground">
                 {portalUrl}

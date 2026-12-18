@@ -92,6 +92,7 @@ function parseEstimatePdfLayoutConfiguration(
       "4": Math.max(0, Math.trunc(toNumber(root.sectionCountsByLevel["4"]) ?? 0)),
     },
     hasConditions,
+    ...(root.preliminary === true && { preliminary: true }),
     terms: {
       available: toBooleanValue(root.terms.available) ?? false,
       policy,

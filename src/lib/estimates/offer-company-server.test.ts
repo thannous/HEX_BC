@@ -38,6 +38,13 @@ describe("company identity for quotes", () => {
     expect(reprint.phone).toEqual({ landline: "01", mobile: "02" });
     expect(rpc).not.toHaveBeenCalled();
   });
+  it("freezes public registration details without duplicating labels or including free-form notes", async () => {
+    const { bank } = readBank(initial);
+    Object.assign(bank.company, { form: "SAS", capital: "10 000", siren: "SIREN 000 000 000",
+      registry: "RCS Belle-Rive", additional: "Note non destinée au devis" });
+    const company = await loadOfferCompany(fixture({ ...initial, bank }).scope);
+    expect(company.tagline).toBe("SAS au capital de 10 000 € · SIREN 000 000 000 · RCS Belle-Rive");
+  });
   it("uses the company name if the stored JPEG cannot be read", async () => {
     const { bank } = readBank(initial);
     bank.company.logo = "data:image/jpeg;base64,/9j/AA==";

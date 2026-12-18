@@ -18,7 +18,7 @@ import { formatEstimateV3FooterAmount, formatEstimateV3Rate } from "@/lib/estima
 
 // PRECODE ONLY: renderer absent, not executed. No auth/DB/server.ts imports,
 // mock/getter substitution, fake EstimateItems, prices recalculation or real CGV.
-type Props = { contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean };
+type Props = { contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean; issuedCopy?: boolean };
 type RenderAPI = {
   CommercialEstimateDocument: ComponentType<Props>;
   buildCommercialEstimatePdfDocument: (input: Props) => Parameters<typeof renderToBuffer>[0];
@@ -186,9 +186,15 @@ describe("captured commercial company — real HTML/PDF integration before rende
     contract.exclusions = togglePreliminary(withBasis(["Plan A · réf. aabbccddeeff"], "Hors terrassement"));
     const input: Props = { contract, layout: layout(), terms: terms() };
     const html = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input));
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)), true);
+    expect(pages).toHaveLength(3);
+    for (const text of [html, ...pages]) {
+      expect(text).toContain("Préchiffrage");
+      expect(text).toContain("Document non contractuel");
+      expect(text).not.toMatch(/signature|validité|valable jusqu’au|émission|13\/10\/2026|27\/11\/2026|annexe|CGV|CAPTURED CLAUSE A|CAPTURED SYNTHETIC TERMS/iu);
+    }
     for (const text of [html, pages.join(" ")]) {
-      expect(text).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
+      expect(text).not.toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
       expect(text).toContain("ne nous engage pas");
       expect(text).toContain("ABC-DEV-2604-31_V2");
       expect(text).toContain("Référence projet : ABC-DEV-2604-31");
@@ -196,8 +202,12 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(text).toContain("Hors terrassement");
       expect(text).not.toContain("Bon pour accord du client");
     }
-    expect(html).toContain("Proposition commerciale - Préchiffrage");
-    expect(pages[0]).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    expect(html).toContain("Proposition commerciale");
+    expect(pages[0]).toContain("PROPOSITION COMMERCIALE");
+    expect(pages[0]).not.toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    const issued = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { ...input, issuedCopy: true }));
+    expect(issued).toContain("CAPTURED CLAUSE A");
+    expect(issued).not.toContain("Bon pour accord");
     expect(pages[0]).toContain("une étude plus complète avant de vous remettre un devis ferme");
     expect(pages.join(" ")).not.toMatch(/signature|valable jusqu’au/iu);
   }, 20_000);
@@ -602,6 +612,20 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(pages.find((page) => page.includes("Cachet et signature"))).toMatch(/Total TVA .* Total TTC .* Bon pour accord du client/u);
     }, 20_000);
   }
+
+  it("identifies every continuation of a preliminary cover, even before the quote table", async () => {
+    const contract = captured();
+    const references = Array.from({ length: 101 }, (_, i) => `Plan de chantier ${i} · réf. abcd01234567`);
+    contract.exclusions = togglePreliminary(withBasis(references, "Hors peinture"));
+    const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)), true);
+    expect(pages.findIndex(page => page.includes("Désignation"))).toBeGreaterThan(1);
+    for (const page of pages.slice(1)) {
+      expect(page).toContain("Préchiffrage CAPTURED_OFFER_A_V2 - Version 2 - Document non contractuel");
+      expect(page).not.toContain("13/10/2026");
+    }
+    for (const reference of references) expect(pages.join(" ")).toContain(reference);
+  }, 20_000);
 
   it("continues a 58-line site address on a second cover page, last line and footers included", async () => {
     const contract = captured();
