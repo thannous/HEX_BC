@@ -56,9 +56,24 @@ vi.mock("@/lib/supabase/service-role", () => ({
   }),
 }));
 
+import { lookupPortalCapability } from "@/lib/estimates/portal-offer";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import PortalPage from "./page";
 
 describe("portal capability read boundary", () => {
+  it.each([["hydro-express", true], ["another-company", false], [null, false]] as const)(
+    "chooses the presentation only from the tenant of the token (%s)", async (slug, expected) => {
+      tokenSingleMock.mockResolvedValueOnce({
+        data: { status: "pending", expires_at: "2099-01-01", capability_contract_version: 2,
+          tenants: slug ? { slug, is_active: true } : null },
+        error: null,
+      });
+      const capability = await lookupPortalCapability({ supabase: createServiceRoleClient(), token: "fixture" });
+      expect(capability?.templateA).toBe(expected);
+      expect(capability).not.toHaveProperty("tenants");
+    }
+  );
+
   it("hides a token owned by an inactive tenant before estimate reads", async () => {
     vi.clearAllMocks();
     tokenSingleMock.mockResolvedValueOnce({
@@ -75,7 +90,7 @@ describe("portal capability read boundary", () => {
     ).rejects.toThrow("not-found");
 
     expect(tokenSelectMock).toHaveBeenCalledWith(
-      expect.stringContaining("tenants!inner(is_active)")
+      expect.stringContaining("tenants!inner(is_active,slug)")
     );
     expect(tokenEqMock).toHaveBeenCalledWith("tenants.is_active", true);
     expect(fromMock).toHaveBeenCalledOnce();

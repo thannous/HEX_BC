@@ -189,11 +189,25 @@ describe("EstimateDocument - interlocuteur du devis (TI-768)", () => {
 
 it("keeps the commercial title and only requests a signature on a firm quote", () => {
   const firm = renderEstimateDocument([]);
-  const preliminary = renderEstimateDocument([], { exclusions: togglePreliminary("") });
+  const options = {
+    templateA: true,
+    exclusions: togglePreliminary(""),
+    layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, includeTerms: true },
+    terms: { templateId: "fixture", title: "CGV fictives", body: "Clause témoin", version: 1,
+      capturedAt: "2026-01-01", legalReviewedAt: "2025-12-01" },
+  };
+  const standard = renderEstimateDocument([], { ...options, templateA: false });
+  expect(standard).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
+  expect(standard).toContain("Clause témoin");
+  const preliminary = renderEstimateDocument([], options);
   expect(firm).toContain("Proposition commerciale");
   expect(firm).toContain("Bon pour accord du client");
   expect(firm).not.toContain("Établissement principal");
-  expect(preliminary).toContain("Proposition commerciale - Préchiffrage");
+  expect(preliminary).toContain("Proposition commerciale");
+  expect(preliminary).toContain("Préchiffrage");
+  expect(preliminary).toContain("Document non contractuel");
+  expect(preliminary).not.toMatch(/annexe|CGV|Clause témoin|Validité|01\/01\/2026|PRÉCHIFFRAGE SANS VALEUR/u);
+  expect(renderEstimateDocument([], { ...options, issuedEstimateReference: null })).not.toContain("Clause témoin");
   expect(preliminary).toContain("Cette estimation ne nous engage pas");
   expect(preliminary).toContain("une étude plus complète");
   expect(preliminary).not.toMatch(/Bon pour accord|Cachet et signature/iu);
@@ -364,6 +378,15 @@ describe("EstimateDocument - EST-121", () => {
 });
 
 describe("Tableaux de lecture et d’impression", () => {
+  it("harmonise la ponctuation du devis imprimable", () => {
+    const html = renderEstimateDocument([createEstimateItem({ title: "Pose – l’appareil" })], {
+      templateA: true, projectClient: "L’atelier — client", projectName: "Bâtiment – cour", projectSiteAddress: "Rue de l’Église",
+      exclusions: "Généralités\n- L’accès — cour\nDélai d’exécution : Après l’accord",
+    }).replace(/&#x27;|&apos;/g, "'");
+    for (const text of ["Pose - l'appareil", "L'atelier - client", "Bâtiment - cour", "Rue de l'Église", "L'accès - cour", "Après l'accord"]) {
+      expect(html).toContain(text);
+    }
+  });
   it("réutilise le format des quantités et conserve toutes les lignes dans le HTML initial", () => {
     const rows = Array.from({ length: 160 }, (_, index) => ({
       item: createEstimateItem({ title: "Tube <EF> " + index, quantity: 1.23456 }),

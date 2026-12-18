@@ -37,6 +37,7 @@ export type EstimatePdfTermsConfiguration = {
 };
 
 export type EstimatePdfLayoutConfiguration = {
+  preliminary?: boolean;
   lineCount: number;
   sectionCountsByLevel: Record<"1" | "2" | "3" | "4", number>;
   hasConditions: boolean;

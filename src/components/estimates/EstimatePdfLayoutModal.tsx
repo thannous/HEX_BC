@@ -319,7 +319,10 @@ export function EstimatePdfLayoutModal({
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(effectiveLayout));
+      // The lack of an annex on a preliminary estimate is not a user preference.
+      if (configuration && !configuration.preliminary) {
+        window.localStorage.setItem(storageKey, JSON.stringify(effectiveLayout));
+      }
       await onConfirm(effectiveLayout);
       onOpenChange(false);
     } catch (error) {
@@ -441,7 +444,7 @@ export function EstimatePdfLayoutModal({
                     <dd className="mt-1 font-medium text-foreground">
                       {[
                         output === "pdf"
-                          ? "Conditions et accord"
+                          ? configuration?.preliminary ? "Précisions et limites" : "Conditions et accord"
                           : hasConditions && layout.conditionsPlacement === "new_page"
                             ? "Précisions"
                             : null,
@@ -496,7 +499,11 @@ export function EstimatePdfLayoutModal({
                   </span>
                 </label> : null}
 
-                <label className={checkboxCardClass}>
+                {configuration?.preliminary ? (
+                  <p className="text-sm text-muted-foreground">
+                    Document non contractuel. Le préchiffrage ne comporte ni CGV ni bloc de signature.
+                  </p>
+                ) : <label className={checkboxCardClass}>
                   <input
                     type="checkbox"
                     className="mt-1 size-4 shrink-0 accent-primary"
@@ -517,11 +524,11 @@ export function EstimatePdfLayoutModal({
                       {termsRequired
                         ? "Obligatoire pour votre organisation."
                         : termsAvailable
-                          ? `${configuration?.terms.title ?? "CGV"} — version ${configuration?.terms.version ?? "-"}`
+                          ? `${configuration?.terms.title ?? "CGV"}, version ${configuration?.terms.version ?? "-"}`
                           : "Aucun modèle validé n’est configuré."}
                     </span>
                   </span>
-                </label>
+                </label>}
               </div>
             </fieldset>
 
