@@ -81,7 +81,7 @@ function visibleRows({ contract, layout }: OfferPresentation): CommercialRow[] {
  * Contrat 2 (moteur 3) : unité du référentiel et valeurs brutes publiées ; une ligne non chiffrée
  * imprime son statut au lieu d'un montant (D9).
  */
-function rowValuesV3(row: CommercialRow2, model: OfferPresentation): string[] {
+function rowValuesV3(row: CommercialRow2, model: OfferPresentation & DraftPdfCells): string[] {
   const { layout, contract } = model;
   const money = (cents: number) => formatCurrency(cents, contract.version.currency);
   const amounts = row.kind === "line" || layout.showSectionSubtotals || ("kitMetier" in row && row.kitMetier === true);
@@ -97,7 +97,8 @@ function rowValuesV3(row: CommercialRow2, model: OfferPresentation): string[] {
   const split = row as CommercialRow2 & { foSaleHtCents: number; moSaleHtCents: number };
   // TI-539 : la mention validée s'imprime avec la désignation de la ligne, sur le portail comme dans le PDF.
   const designation = row.poseOnly ? poseOnlyDesignation(row.title) : row.title;
-  return [designation, quantityFormatter.format(row.quantity), row.unitLabel ?? "-",
+  const missing = !priced && model.draftMissingQuantities?.has(row.id);
+  return [designation, missing ? "-" : quantityFormatter.format(row.quantity), row.unitLabel ?? "-",
     ...(layout.priceMode === "unit_and_total" ? [priced && row.unitSaleHtCents !== null ? money(row.unitSaleHtCents) : "-"] : []),
     ...(layout.priceMode === "fo_mo_and_total" ? [priced ? money(split.foSaleHtCents) : "-", priced ? money(split.moSaleHtCents) : "-"] : []),
     priced ? money(row.saleHtCents) : status];
@@ -958,10 +959,12 @@ type TermsPreview = {
 const companyPdf = createPdfTemplate(true);
 const standardPdf = createPdfTemplate(false);
 
+type DraftPdfCells = { draftMissingQuantities?: ReadonlySet<string> };
+
 /** Measure the actual PDF. A non-wrapping Page silently clips text. Only the
  * detail pages can flow, and the fallback keeps at least 9 pt for the CGV. */
-export async function renderCommercialEstimatePdf(input: CommercialEstimateDocumentProps): Promise<Buffer> {
-  const model = validate(input);
+export async function renderCommercialEstimatePdf(input: CommercialEstimateDocumentProps & DraftPdfCells): Promise<Buffer> {
+  const model = { ...validate(input), draftMissingQuantities: input.draftMissingQuantities };
   if (!input.templateA) return renderToBuffer(standardPdf.document(model));
   const overflow = new Set<FixedSheet>();
   const render = (adjust: ReadonlySet<FixedSheet>) =>

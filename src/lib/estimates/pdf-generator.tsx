@@ -827,10 +827,21 @@ async function prepareOfferPdf(input: {
     effectiveLayout = prepared.layout;
     const captured = await identity();
     await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
-    return offer(buildClientContract2({
+    // Only an unpriced draft row may have an empty quantity. The strict
+    // numeric contract is built after calculation, on a disposable copy.
+    // Keep the missing cells distinct from actual zeros for PDF display.
+    const draftMissingQuantities = new Set<string>();
+    const sourceRows = preview ? items.map(item => {
+      if (item.item_type !== "line" || item.quantity !== null ||
+        prepared.v3.linesById[item.id].pricingStatus === "priced") return item;
+      draftMissingQuantities.add(item.id);
+      return { ...item, quantity: 0 };
+    }) : items;
+    const document = offer(buildClientContract2({
       version: { ...offerContractVersion({ access, versionId, contentRevision, tenantId: context.tenantId }), calcEngineVersion: 3 },
-      ...captured, sourceRows: items, prepared, exclusions: access.version.exclusions,
+      ...captured, sourceRows, prepared, exclusions: access.version.exclusions,
     }));
+    return preview ? { ...document, draftMissingQuantities } : document;
   } else {
     const calcEngineVersion = requireHistoricalEngine(engine);
     const lineItems = items.filter((item) => item.item_type === "line");
@@ -1111,6 +1122,7 @@ async function renderOfferPdf(input: Awaited<ReturnType<typeof prepareOfferPdf>>
   const pdfInput = {
     templateA: usesEstimateTemplateA(access.version.quote_tenant),
     ...presentation,
+    draftMissingQuantities: "draftMissingQuantities" in input ? input.draftMissingQuantities : undefined,
     allowDevelopmentTerms,
   };
 

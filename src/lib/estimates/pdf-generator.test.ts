@@ -1,3 +1,6 @@
+import { computeEstimateV3Breakdown, projectEstimateV3Snapshot } from "./engine-v3";
+import { v3Line, v3Params } from "./engine-v3/oracle.fixtures";
+import { loadEstimateV3DocumentSource } from "./v3-document-server";
 import { togglePreliminary } from "./preliminary";
 import { DEFAULT_ESTIMATE_PDF_LAYOUT, ESTIMATE_PDF_PRESETS, requestedEstimatePdfLayout } from "./pdf-layout";
 import { createHash } from "node:crypto";
@@ -6,6 +9,8 @@ import { createClient } from "@supabase/supabase-js";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./v3-document-server", () => ({ loadEstimateV3DocumentSource: vi.fn() }));
 
 vi.mock("node:fs/promises", () => ({
   readFile: vi.fn().mockResolvedValue(Buffer.from("logo-binary")),
@@ -509,6 +514,28 @@ describe("estimate pdf generator", () => {
     expect(createServiceRoleClient).not.toHaveBeenCalled();
     expect(authenticatedSupabase.__mocks.upload).not.toHaveBeenCalled();
     expect(authenticatedSupabase.__mocks.documentState.value).toBeNull();
+  });
+
+  it("prints an unpriced blank quantity as a dash and preserves an explicit zero in a V3 draft", async () => {
+    usePdfClients({ tenantSlug: "hydro-express", calcEngineVersion: 3, contentRevision: 5 });
+    const lines = [1, 2].map(n => v3Line(n, { pricing_status: "included", unit_code: "u" }));
+    const snapshot = projectEstimateV3Snapshot(computeEstimateV3Breakdown({ params: v3Params(), items: lines }));
+    const items = lines.map((line, position) => ({
+      ...line, ...snapshot.items[position], position, title: position ? "Explicit" : "Missing", quantity: position ? 0 : null,
+    }));
+    vi.mocked(loadEstimateV3DocumentSource).mockResolvedValueOnce({
+      version: { ...snapshot.version, currency: "EUR", validite_jours: 30, tax_rate_bp: 2000, contractor_role: "principal",
+        rounding_adjustment_cents: 0, calc_snapshot_context: snapshot.context },
+      items, frozen: false, unreadableOfferChoiceIds: [],
+    } as unknown as Awaited<ReturnType<typeof loadEstimateV3DocumentSource>>);
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("%PDF-1.7") as never);
+    await readNativeEstimatePdf(VERSION_ID, 5, DEFAULT_ESTIMATE_PDF_LAYOUT);
+    const markup = renderToStaticMarkup(vi.mocked(renderToBuffer).mock.calls.at(-1)![0]);
+    const text = markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("Missing - u");
+    expect(text).toContain("Explicit 0 u");
+    expect(items[0].quantity).toBeNull();
+    expect(createServiceRoleClient).not.toHaveBeenCalled();
   });
 
   it.each([true, false])("reuses a prepared summary and its optional annex on direct download (%s)", async includeTerms => {

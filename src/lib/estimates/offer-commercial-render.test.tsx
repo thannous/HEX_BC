@@ -20,7 +20,7 @@ import { formatEstimateV3FooterAmount, formatEstimateV3Rate } from "@/lib/estima
 type Props = { templateA?: boolean; contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean; issuedCopy?: boolean };
 type RenderAPI = {
   CommercialEstimateDocument: ComponentType<Props>;
-  renderCommercialEstimatePdf: (input: Props) => Promise<Buffer>;
+  renderCommercialEstimatePdf: (input: Props & { draftMissingQuantities?: ReadonlySet<string> }) => Promise<Buffer>;
 };
 const MODULE = path.resolve("src/components/estimate-document/CommercialEstimateDocument.tsx");
 const mutableCompany = COMPANY_INFO as unknown as ClientContract1["company"];
@@ -419,6 +419,19 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const text = normalized((await pdfText(await renderer.renderCommercialEstimatePdf(input)))
       .join("\n"));
     expect(text).toMatch(/Valable jusqu'au \d{2}\/\d{2}\/\d{4} TVA 20 %/u);
+
+    const line = contract.rows[0]!;
+    const make = (quantity: number | null) => ({ ...contract, rows: [
+      { ...line, quantity, title: "Blank" },
+      { ...line, quantity: 0, title: "Zero", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", position: 1 },
+    ] });
+    expect(() => parseClientContract2Snapshot(make(null))).toThrow();
+    const draft = await renderer.renderCommercialEstimatePdf({
+      ...input, templateA: true, contract: parseClientContract2Snapshot(make(0)), draftMissingQuantities: new Set([line.id]),
+    });
+    const pages = await pdfText(draft);
+    expect(pages[1]).toContain("Blank - u - Inclus");
+    expect(pages[1]).toContain("Zero 0 u - Inclus");
   }, 20_000);
 
   // Review of 2283fff9f, finding 3: a 4 961-character bullet (under the 5 000 limit) overflowed A4 with `wrap={false}`.
