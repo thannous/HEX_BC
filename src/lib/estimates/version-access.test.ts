@@ -43,6 +43,7 @@ import {
   getEstimatePdfStatus,
   markEstimatePdfFailed,
   markEstimatePdfProcessing,
+  readNativeEstimatePdf,
   resolveEstimatePdfPreviewLayout,
 } from "@/lib/estimates/pdf-generator";
 import { DEFAULT_ESTIMATE_PDF_LAYOUT } from "@/lib/estimates/pdf-layout";
@@ -354,6 +355,12 @@ const RULES: Array<{ rule: string; entryPoints: EntryPoint[]; active: Expected; 
     rule: "PDF, approval reads and version listing: the editor's rule, and a director as the approval workflow lets them read",
     entryPoints: [
       { name: "getEstimatePdfStatus", call: () => getEstimatePdfStatus(VERSION_ID) },
+      {
+        // Only readers can learn that their requested revision is out of date.
+        name: "readNativeEstimatePdf",
+        call: () => readNativeEstimatePdf(VERSION_ID, 0),
+        afterAccess: ["409 VERSION_CONFLICT: La version a changé. Rechargez l'aperçu."],
+      },
       { name: "getEstimatePdfLayoutConfiguration", call: () => getEstimatePdfLayoutConfiguration(VERSION_ID) },
       {
         name: "resolveEstimatePdfPreviewLayout",

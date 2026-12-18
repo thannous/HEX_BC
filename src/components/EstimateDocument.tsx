@@ -1,4 +1,4 @@
-import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
+import { OfferAgreement, OfferConditions, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./estimate-document/PreliminaryNotice";
 import { COMMERCIAL_TITLE, estimateDocumentTitle, preliminaryOffer } from "@/lib/estimates/preliminary";
@@ -371,7 +371,7 @@ export function EstimateDocument({
               {formattedEstimateReference ? (
                 <p className="mb-1 text-sm font-semibold">{offerText(formattedEstimateReference)}</p>
               ) : null}
-              {!compactPreliminary && <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>}
+              {!templateA && <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>}
               <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
                 Version :{" "}
                 <span className="font-bold text-brand-orange">
@@ -441,6 +441,7 @@ export function EstimateDocument({
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               {offerText("Informations de l’offre")}
             </h3>
+            {templateA && <OfferEstablishmentDate dateDevis={dateDevis} />}
             <p>Montant et conditions en fin de chiffrage.</p>
             {showTerms && <p>Conditions générales de vente en annexe.</p>}
             <p data-offer-site="address" className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">{offerText(projectSiteAddress?.trim() || "Adresse du chantier non renseignée")}</p>
@@ -448,7 +449,7 @@ export function EstimateDocument({
         </div>
 
 
-        <OfferSummary templateA={templateA} limits={conditionsText} references={references} version={versionNumber} date={compactPreliminary ? null : formatDate(dateDevis)}
+        <OfferSummary templateA={templateA} limits={conditionsText} references={references} version={versionNumber} date={templateA ? null : formatDate(dateDevis)}
           lots={rows.flatMap(({ item, depth }) => depth === 0 && item.item_type === "section" && item.title ? [item.title] : [])} />
       {!preliminary && <h2 className="mb-2 text-lg font-bold text-brand-blue">Devis</h2>}
         <div
