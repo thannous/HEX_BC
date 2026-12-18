@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function usePopover({ hoverDelay = 200 }: { hoverDelay?: number } = {}) {
+export function usePopover({ hoverDelay = 200, blurBeforeClose = false }: { hoverDelay?: number; blurBeforeClose?: boolean } = {}) {
   const [isOpen, setIsOpen] = useState(false);
   const [containerEl, setContainerEl] = useState<HTMLElement | null>(null);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
@@ -41,6 +41,8 @@ export function usePopover({ hoverDelay = 200 }: { hoverDelay?: number } = {}) {
     const handleMouseDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (containerEl.contains(target) || contentEl?.contains(target)) return;
+      const focus = document.activeElement;
+      if (blurBeforeClose && focus instanceof HTMLInputElement && contentEl?.contains(focus)) focus.blur();
       setIsOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -52,7 +54,7 @@ export function usePopover({ hoverDelay = 200 }: { hoverDelay?: number } = {}) {
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, containerEl, contentEl]);
+  }, [isOpen, containerEl, contentEl, blurBeforeClose]);
 
   return {
     isOpen,

@@ -104,6 +104,7 @@ export type EstimateEditorRowProps = {
   versionId: string;
   estimateCurrency: SupportedEstimateCurrency;
   item: EstimateItem;
+  linePath?: string | null;
   itemNumber?: string | null;
   depth: number;
   unitValue: string;
@@ -213,6 +214,7 @@ function areEstimateEditorRowPropsEqual(
     previous.versionId === next.versionId &&
     previous.estimateCurrency === next.estimateCurrency &&
     previous.item === next.item &&
+    previous.linePath === next.linePath &&
     previous.itemNumber === next.itemNumber &&
     previous.depth === next.depth &&
     previous.unitValue === next.unitValue &&
@@ -253,6 +255,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
   versionId,
   estimateCurrency,
   item,
+  linePath,
   itemNumber,
   depth,
   unitValue,
@@ -704,6 +707,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
 
   return (
     <LineRow
+      linePath={linePath}
       projectId={projectId}
       versionId={versionId}
       item={item}

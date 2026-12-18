@@ -91,18 +91,24 @@ export function LaborRolesManager({
       return;
     }
     setFormError(null);
-    const hasChanges =
-      trimmedName !== role.name ||
-      rateCents !== role.hourly_rate_cents ||
-      draft.is_active !== role.is_active;
-
-    if (!hasChanges) return;
-
-    await onUpdate(role.id, {
-      name: trimmedName || role.name,
-      hourly_rate_cents: rateCents,
-      is_active: draft.is_active,
-    });
+    const changes: Partial<LaborRole> = {};
+    if (trimmedName && trimmedName !== role.name) changes.name = trimmedName;
+    if (rateCents !== role.hourly_rate_cents) changes.hourly_rate_cents = rateCents;
+    const active = rateCents > 0 && draft.is_active;
+    if (active !== role.is_active) changes.is_active = active;
+    if (active !== draft.is_active) {
+      setDrafts((prev) => ({ ...prev, [role.id]: { ...draft, is_active: active } }));
+    }
+    if (Object.keys(changes).length) {
+      await onUpdate(role.id, changes);
+      // The controller reports conflicts and only updates the model on success.
+      setDrafts((prev) => {
+        if (prev[role.id] !== draft) return prev;
+        const next = { ...prev };
+        delete next[role.id];
+        return next;
+      });
+    }
   }
 
   return (
@@ -199,6 +205,8 @@ export function LaborRolesManager({
                   rate: formatRateInput(role.hourly_rate_cents),
                   is_active: role.is_active,
                 };
+                const priced = (parseEuroToCents(draft.rate.trim() || "0") ?? 0) > 0;
+                const active = priced && draft.is_active;
                 return (
                   <tr key={role.id}>
                     <td>
@@ -246,9 +254,9 @@ export function LaborRolesManager({
                         <input
                           type="checkbox"
                           className="accent-primary"
-                          checked={draft.is_active}
+                          checked={active}
                           aria-label={`Rôle ${role.name} actif`}
-                          disabled={!canManage || isSaving}
+                          disabled={!canManage || isSaving || !priced}
                           onChange={(event) =>
                             setDrafts((prev) => ({
                               ...prev,
@@ -260,7 +268,7 @@ export function LaborRolesManager({
                           }
                           onBlur={() => handleBlur(role)}
                         />
-                        <span aria-hidden="true">{draft.is_active ? "Actif" : "Inactif"}</span>
+                        <span aria-hidden="true">{active ? "Actif" : "Inactif"}</span>
                       </label>
                     </td>
                   </tr>

@@ -168,6 +168,41 @@ describe("parseClipboardMatrix", () => {
 });
 
 describe("planEstimateGridPaste", () => {
+  it("rejects an inactive role when filling across labor modes in both directions", () => {
+    const key = "labor_role_chantier";
+    const compact = { ...context, hideWorkshop: true };
+    for (const items of [
+      [line("a", { labor_role_id: "role-old" }), line("b", { h_mo_chantier_per_unit: 2 })],
+      [line("a", { labor_role_chantier_id: "role-old" }), line("b")],
+    ]) {
+      const { getItem } = grid(items);
+      const selection = range(["a", "b"], [key]);
+      const plan = planEstimateGridFillDown(selection, selection.rows, getItem, compact);
+      expect(plan.writes).toEqual([]);
+      expect(plan.rejected).toHaveLength(1);
+    }
+  });
+
+  it("preserves both pricing modes when pasting and filling the single labor column", () => {
+    const compact = { ...context, hideWorkshop: true };
+    const a = line("a", { k_mo: 1.35, labor_role_id: "role-plombier" });
+    const b = line("b", { k_mo_chantier: 1.2, h_mo_chantier_per_unit: 2 });
+    const columns = ["h_mo_chantier", "labor_role_chantier", "k_mo_chantier"];
+    const rows = [a, b].map(item => ({ rowId: item.id, columnKeys: columns }));
+    const { getItem } = grid([a, b]);
+    expect(readEstimateGridCellText(a, columns[2], compact)).toBe("1,35");
+    const selection = range(["a", "b"], columns);
+    const paste = planEstimateGridPaste(selection, [["1", "Chef de chantier", "1,1"]], rows, getItem, compact);
+    expect(groupEstimateGridWrites(paste.writes).map(write => write.patch)).toEqual([
+      { h_mo_per_unit: 1, labor_role_id: "role-chef", k_mo: 1.1 },
+      { h_mo_chantier_per_unit: 1, labor_role_chantier_id: "role-chef", k_mo_chantier: 1.1 },
+    ]);
+    const fill = planEstimateGridFillDown(selection, rows, getItem, compact);
+    expect(fill.writes.map(write => write.patch)).toEqual([
+      { h_mo_chantier_per_unit: 0.5 }, { labor_role_chantier_id: "role-plombier" }, { k_mo_chantier: 1.35 },
+    ]);
+  });
+
   it("writes one value into every cell of the selection", () => {
     const { rows, getItem } = grid([line("a"), line("b"), line("c")]);
     const plan = planEstimateGridPaste(range(["a", "b", "c"], ["k_mo"]), [["1,5"]], rows, getItem, context);

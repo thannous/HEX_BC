@@ -1,3 +1,4 @@
+import { usesStandardLabor } from "./standard-labor";
 import { effectiveKfoValue } from "@/lib/estimates/unified-kfo";
 import { readEstimateEditorUnit } from "@/lib/estimates/editor-items";
 import { parseKfoDraft } from "@/lib/estimates/editor-values";
@@ -31,6 +32,7 @@ type PatchField = Extract<keyof ItemPatch & keyof EstimateItem, string>;
 export type EstimateGridCellContext = {
   /** Engine 3 grid: units come from the referential, hours are per unit. */
   isV3: boolean;
+  hideWorkshop?: boolean;
   currency: SupportedEstimateCurrency;
   supplyTypeOptions: readonly EstimateTypeOption[];
   laborRoleOptions: readonly EstimateTypeOption[];
@@ -291,9 +293,14 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
   },
 };
 
-function descriptorOf(item: EstimateItem, columnKey: string): ColumnDescriptor | null {
+function descriptorOf(item: EstimateItem, columnKey: string, context: EstimateGridCellContext): ColumnDescriptor | null {
   // A section only has its title; every other key belongs to lines.
   if (item.item_type === "section" && columnKey !== K.title) return null;
+  if (context.hideWorkshop && usesStandardLabor(item, context.isV3)) {
+    if (columnKey === K.hMoChantier) return COLUMN_DESCRIPTORS[K.hMo];
+    if (columnKey === K.laborRoleChantier) return COLUMN_DESCRIPTORS[K.laborRole];
+    if (columnKey === K.kMoChantier) return COLUMN_DESCRIPTORS[K.kMo];
+  }
   return COLUMN_DESCRIPTORS[columnKey] ?? null;
 }
 
@@ -302,7 +309,7 @@ export function readEstimateGridCellText(
   columnKey: string,
   context: EstimateGridCellContext,
 ): string {
-  return descriptorOf(item, columnKey)?.read(item, context) ?? "";
+  return descriptorOf(item, columnKey, context)?.read(item, context) ?? "";
 }
 
 /** Drops the fields that already hold the wanted value: an unchanged cell is not a write. */
@@ -355,7 +362,7 @@ function writeText(
 ) {
   const item = getItem(cell.rowId);
   if (!item) return;
-  const descriptor = descriptorOf(item, cell.columnKey);
+  const descriptor = descriptorOf(item, cell.columnKey, context);
   if (!descriptor) return;
   const refusal = descriptor.writeRefusal?.(context);
   if (refusal) {
@@ -384,7 +391,7 @@ export function planEstimateGridClear(
       const cell = { rowId: row.rowId, columnKey };
       const item = getItem(row.rowId);
       if (!item) continue;
-      const descriptor = descriptorOf(item, columnKey);
+      const descriptor = descriptorOf(item, columnKey, context);
       if (!descriptor) continue;
       const cleared = descriptor.clear?.(item, context);
       if (cleared) {
@@ -417,8 +424,8 @@ export function planEstimateGridFillDown(
   const plan = createPlan();
 
   const copyInto = (source: EstimateItem, target: EstimateItem, cell: PlanCell) => {
-    const descriptor = descriptorOf(target, cell.columnKey);
-    const sourceDescriptor = descriptorOf(source, cell.columnKey);
+    const descriptor = descriptorOf(target, cell.columnKey, context);
+    const sourceDescriptor = descriptorOf(source, cell.columnKey, context);
     if (!descriptor || !sourceDescriptor) return;
     const writeRefusal = descriptor.writeRefusal?.(context);
     if (writeRefusal) {
@@ -429,7 +436,7 @@ export function planEstimateGridFillDown(
       plan.readOnlyCount += 1;
       return;
     }
-    const refusal = descriptor.fillRefusal?.(source, context);
+    const refusal = sourceDescriptor.fillRefusal?.(source, context);
     if (refusal) {
       plan.rejected.push({ ...cell, message: refusal });
       return;
@@ -440,7 +447,10 @@ export function planEstimateGridFillDown(
     }
     const sourceRecord = source as unknown as Record<string, unknown>;
     const patch: Record<string, unknown> = {};
-    for (const field of descriptor.fields(context)) patch[field] = sourceRecord[field] ?? null;
+    const sourceFields = sourceDescriptor.fields?.(context);
+    descriptor.fields(context).forEach((field, index) => {
+      patch[field] = sourceRecord[sourceFields?.[index] ?? field] ?? null;
+    });
     const legacyUnitDraft =
       cell.columnKey === K.unit && !context.isV3 ? sourceDescriptor.read(source, context) : undefined;
     if (legacyUnitDraft !== undefined) patch.description = legacyUnitDraft.trim() || null;

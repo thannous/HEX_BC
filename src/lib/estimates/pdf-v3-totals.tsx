@@ -74,17 +74,22 @@ export function PdfEstimateTotalsV3({
   footer,
   currency,
   keepEndWithNext,
+  part = "all",
 }: {
   footer: EstimateV3DocumentFooter;
   currency: SupportedEstimateCurrency;
+  part?: "all" | "rates" | "summary";
   keepEndWithNext?: { minPresenceAhead: number; marginBottom: number };
 }) {
-  const rows = buildEstimateV3FooterRows(footer, currency).map((row) => (
+  const rows = buildEstimateV3FooterRows(footer, currency)
+    .filter(row => part === "all" || row.key.startsWith("tax-") === (part === "rates"))
+    .map((row) => (
     <View key={row.key} style={row.emphasis === "net" ? styles.net : [styles.row, ...(row.emphasis === "payable" ? [styles.payable] : [])]} wrap={false}>
       <Text>{pdfText(row.label)}</Text>
       <Text>{pdfText(formatEstimateV3FooterAmount(row, currency, "-"))}</Text>
     </View>
   ));
+  if (part === "rates") return <View style={styles.card}>{rows}</View>;
   if (rows.length <= PDF_V3_TOTALS_UNBREAKABLE_ROWS) return <View style={styles.card} wrap={false}>{rows}</View>;
   return (
     <>

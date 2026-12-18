@@ -69,6 +69,20 @@ const baseSettings: EstimateSettingsState = {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("EstimateSettingsPanel", () => {
+  it("conserve le choix du régime de TVA sans les paragraphes sous le sélecteur", async () => {
+    const user = userEvent.setup();
+    render(<ControlledEstimateSettingsPanel initialSettings={baseSettings} />);
+    const regime = screen.getByRole("combobox", { name: "Régime de TVA" });
+    expect(regime).toHaveValue("principal");
+    await user.selectOptions(regime, "subcontractor");
+    expect(regime).toHaveValue("subcontractor");
+    expect(regime).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText(/À sélectionner uniquement pour une sous-traitance/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Vérifiez le contrat/)).not.toBeInTheDocument();
+    await user.selectOptions(regime, "principal");
+    expect(regime).toHaveValue("principal");
+  });
+
   it("keeps the preliminary notice independent from editing or clearing exclusions", async () => {
     const user = userEvent.setup();
     render(<ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: "Initial" }} />);

@@ -7,7 +7,6 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { renderToBuffer } from "@react-pdf/renderer";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { COMPANY_INFO } from "@/lib/company-info";
@@ -18,10 +17,10 @@ import { formatEstimateV3FooterAmount, formatEstimateV3Rate } from "@/lib/estima
 
 // PRECODE ONLY: renderer absent, not executed. No auth/DB/server.ts imports,
 // mock/getter substitution, fake EstimateItems, prices recalculation or real CGV.
-type Props = { contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean };
+type Props = { templateA?: boolean; contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean; issuedCopy?: boolean };
 type RenderAPI = {
   CommercialEstimateDocument: ComponentType<Props>;
-  buildCommercialEstimatePdfDocument: (input: Props) => Parameters<typeof renderToBuffer>[0];
+  renderCommercialEstimatePdf: (input: Props) => Promise<Buffer>;
 };
 const MODULE = path.resolve("src/components/estimate-document/CommercialEstimateDocument.tsx");
 const mutableCompany = COMPANY_INFO as unknown as ClientContract1["company"];
@@ -65,7 +64,7 @@ function terms(): OfferTermsSnapshot {
 }
 const normalized = (value: string) => value.replace(/\s+/g, " ").trim();
 function htmlText(value: string): string {
-  return normalized(value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"));
+  return normalized(value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#x27;|&apos;/g, "'"));
 }
 
 // PDF.js reads ACTUAL PDF bytes in a terminable worker. Standard fonts are local;
@@ -81,7 +80,24 @@ const { parentPort, workerData } = require("node:worker_threads");
     const document = await loading.promise;
     const pages = [];
     for (let page = 1; page <= document.numPages; page++) {
-      const content = await (await document.getPage(page)).getTextContent({ disableNormalization: true });
+      const sheet = await document.getPage(page);
+      const media = sheet.getViewport({ scale: 1 });
+      if (Math.abs(media.width - 595.28) > 0.1 || Math.abs(media.height - 841.89) > 0.1) throw new Error("Not A4");
+      const content = await sheet.getTextContent({ disableNormalization: true });
+      if (workerData.checkFrame) {
+        const number = content.items.find(item => item.str?.startsWith("Page " + page + " /"));
+        if (!number || Math.abs(number.transform[5] - 21) > 2) throw new Error("Page number outside footer on page " + page);
+        const office = content.items.find(item => item.str?.startsWith("Siège social"));
+        if (!office || office.transform[5] > 58) throw new Error("Company details outside footer on page " + page);
+        const viewport = sheet.getViewport({ scale: 0.5 });
+        const target = document.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+        try {
+          await sheet.render({ ...target, canvasContext: target.context, viewport }).promise;
+          const pixel = y => target.context.getImageData(2, y, 1, 1).data;
+          const top = pixel(1), bottom = pixel(target.canvas.height - 2);
+          if (!(top[2] > top[0] && bottom[0] > bottom[2])) throw new Error("Incomplete gradient on page " + page);
+        } finally { document.canvasFactory.destroy(target); }
+      }
       pages.push(content.items.filter(item => typeof item.str === "string").map(item => item.str).join(" "));
     }
     parentPort.postMessage({ pages });
@@ -89,10 +105,10 @@ const { parentPort, workerData } = require("node:worker_threads");
 })().catch(error => parentPort.postMessage({ error: String(error.message) }));
 `;
 
-async function pdfText(bytes: Buffer): Promise<string[]> {
+async function pdfText(bytes: Buffer, checkFrame = false): Promise<string[]> {
   const requireFromRepo = createRequire(path.resolve("package.json"));
   const worker = new Worker(PDF_TEXT_WORKER, { eval: true, workerData: {
-    bytes: Uint8Array.from(bytes), moduleUrl: pathToFileURL(requireFromRepo.resolve("pdfjs-dist/legacy/build/pdf.mjs")).href,
+    checkFrame, bytes: Uint8Array.from(bytes), moduleUrl: pathToFileURL(requireFromRepo.resolve("pdfjs-dist/legacy/build/pdf.mjs")).href,
     fonts: path.resolve("node_modules/pdfjs-dist/standard_fonts").replace(/\\/g, "/") + "/",
   } });
   return new Promise((resolve, reject) => {
@@ -115,7 +131,11 @@ describe("captured commercial company — real HTML/PDF integration before rende
     Object.assign(mutableCompany, structuredClone(companyB));
     try { frozenCompanyB = structuredClone(mutableCompany); }
     finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
-    renderer = await import(/* @vite-ignore */ MODULE) as RenderAPI;
+    const actual = await import(/* @vite-ignore */ MODULE) as RenderAPI;
+    renderer = {
+      CommercialEstimateDocument: props => createElement(actual.CommercialEstimateDocument, { templateA: true, ...props }),
+      renderCommercialEstimatePdf: props => actual.renderCommercialEstimatePdf({ templateA: true, ...props }),
+    };
   });
 
   it("renders captured company B with actual current company configuration A, preserving net PDF footer", async () => {
@@ -124,7 +144,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     Object.assign(mutableCompany, structuredClone(originalCompany));
     try {
       const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
-      const bytes = await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input));
+      const bytes = await renderer.renderCommercialEstimatePdf(input);
       expect(bytes.subarray(0, 4).toString()).toBe("%PDF");
       const pdf = normalized((await pdfText(bytes)).join(" "));
       for (const actual of [html, pdf]) {
@@ -136,6 +156,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
         for (const current of [originalCompany.address.street, originalCompany.registeredOffice.street, originalCompany.legal.siret, originalCompany.legal.vat]) {
           expect(actual).not.toContain(current);
         }
+        expect(actual).not.toMatch(/établissement principal/iu);
         expect(actual).toMatch(/150,00\s*€/); expect(actual).toMatch(/30,00\s*€/); expect(actual).toMatch(/180,00\s*€/);
         expect(actual).not.toContain("Remise");
       }
@@ -143,14 +164,41 @@ describe("captured commercial company — real HTML/PDF integration before rende
     } finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
   }, 20_000);
 
+  it.each([false, true])("prints only the captured company contact above the main title (preliminary %s)", async (preliminary) => {
+    const contract = captured();
+    if (preliminary) contract.exclusions = togglePreliminary(contract.exclusions);
+    const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
+    for (const text of [html, pages[0]!]) {
+      const header = text.split(/proposition commerciale/iu)[0]!;
+      expect(header).toContain("CAPTURED STREET B 11111 CAPTURED CITY B");
+      expect(header).toContain("Tél. CAPTURED LANDLINE B · Mob. CAPTURED MOBILE B");
+      expect(header).not.toContain("Établissement principal");
+    }
+    expect(pages.slice(1).join(" ")).not.toContain("Tél. CAPTURED LANDLINE B");
+    expect(pages[0]!.includes("Préchiffrage")).toBe(preliminary);
+  }, 20_000);
+
+  it("uses the registered address if the company has no site or landline", async () => {
+    const contract = captured();
+    contract.company.logo = "";
+    contract.company.address = { street: "", postalCode: "", city: "" };
+    contract.company.phone.landline = "";
+    const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const [cover] = await pdfText(await renderer.renderCommercialEstimatePdf(input));
+    expect(cover).toContain("CAPTURED OFFICE B 22222 CAPTURED OFFICE CITY B Mob. CAPTURED MOBILE B");
+    expect(cover).not.toContain("Tél.");
+  }, 20_000);
+
   it("keeps captured legal chrome on actual continuation/conditions/terms PDF pages", async () => {
     const input: Props = { contract: captured(), layout: { ...layout(), conditionsPlacement: "new_page" }, terms: terms() };
-    input.terms!.body = Array.from({ length: 90 }, (_, index) => `Clause ${index + 1} - CAPTURED TERMS A. Synthetic text only, no genuine approval.`).join("\n\n");
+    input.terms!.body = Array.from({ length: 10 }, (_, index) => `Clause ${index + 1} - CAPTURED TERMS A. Synthetic text only, no genuine approval.`).join("\n\n");
     Object.assign(mutableCompany, structuredClone(originalCompany));
     try {
-      const bytes = await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input));
-      const pages = await pdfText(bytes);
-      expect(pages.length).toBeGreaterThanOrEqual(3);
+      const bytes = await renderer.renderCommercialEstimatePdf(input);
+      const pages = await pdfText(bytes, true);
+      expect(pages).toHaveLength(4);
       for (const page of pages) {
         expect(page).toContain(frozenCompanyB.legal.siret); expect(page).toContain(frozenCompanyB.legal.vat);
         expect(page).not.toContain(originalCompany.legal.siret); expect(page).not.toContain(originalCompany.legal.vat);
@@ -170,9 +218,15 @@ describe("captured commercial company — real HTML/PDF integration before rende
     contract.exclusions = togglePreliminary(withBasis(["Plan A · réf. aabbccddeeff"], "Hors terrassement"));
     const input: Props = { contract, layout: layout(), terms: terms() };
     const html = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input));
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input), true);
+    expect(pages).toHaveLength(3);
+    for (const text of [html, ...pages]) {
+      expect(text).toContain("Préchiffrage");
+      expect(text).toContain("Document non contractuel");
+      expect(text).not.toMatch(/signature|validité|valable jusqu'au|émission|13\/10\/2026|27\/11\/2026|annexe|CGV|CAPTURED CLAUSE A|CAPTURED SYNTHETIC TERMS/iu);
+    }
     for (const text of [html, pages.join(" ")]) {
-      expect(text).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
+      expect(text).not.toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
       expect(text).toContain("ne nous engage pas");
       expect(text).toContain("ABC-DEV-2604-31_V2");
       expect(text).toContain("Référence projet : ABC-DEV-2604-31");
@@ -180,7 +234,21 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(text).toContain("Hors terrassement");
       expect(text).not.toContain("Bon pour accord du client");
     }
-    expect(pages[0]).toContain("PRÉCHIFFRAGE");
+    expect(html).toContain("Proposition commerciale");
+    expect(pages[0]).toContain("PROPOSITION COMMERCIALE");
+    expect(pages[0]).not.toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    const other = { ...input, templateA: false };
+    const standardPages = await pdfText(await renderer.renderCommercialEstimatePdf(other));
+    expect(standardPages[0]).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    expect(standardPages[0]).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
+    expect(standardPages.at(-1)).toContain("CAPTURED CLAUSE A");
+    expect(standardPages.join(" ")).not.toContain("Bon pour accord");
+    expect(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, other))).toContain("CAPTURED CLAUSE A");
+    const issued = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { ...input, issuedCopy: true }));
+    expect(issued).toContain("CAPTURED CLAUSE A");
+    expect(issued).not.toContain("Bon pour accord");
+    expect(pages[0]).toContain("une étude plus complète avant de vous remettre un devis ferme");
+    expect(pages.join(" ")).not.toMatch(/signature|valable jusqu'au/iu);
   }, 20_000);
 
   it("sépare les références figées et les précisions dans le devis et le PDF", async () => {
@@ -188,7 +256,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     contract.exclusions = withBasis(["Plan 71002 P03.pdf · réf. aabbccddeeff"], "Hors travaux annexes");
     const input: Props = { contract, layout: layout(), terms: terms() };
     const html = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input));
-    const pdf = (await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)))).join(" ");
+    const pdf = (await pdfText(await renderer.renderCommercialEstimatePdf(input))).join(" ");
     for (const content of [html,pdf]) {
       expect(content).toContain("Documents de référence du chiffrage");
       expect(content).toContain("Plan 71002 P03.pdf");
@@ -205,17 +273,19 @@ describe("captured commercial company — real HTML/PDF integration before rende
       "Travaux supplémentaires", "Pose | 48 € HT/h", "Option | 60 € TTC", "Délai d’exécution : Deux jours",
     ].join("\n"));
     const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expectChromeOnEveryPage(pages);
     const table = pages.findIndex(page => page.includes("CAPTURED LINE A"));
     expect(table).toBeGreaterThan(1);
     for (const name of names) expect(pages.slice(0, table).join(" ")).toContain(name);
     expect(pages[0]).toContain("Pose de grilles Offre initiale");
+    expect(pages[0]).toContain("Voir le détail avant le tableau des prix.");
+    expect(pages[0]).not.toContain("Plan-0.pdf");
     const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
     for (const content of [html, pages.at(-1)!]) {
       expect(content).toContain("Intervention Taux HT Pose 48 € HT/h");
       expect(content).toContain("Option | 60 € TTC");
-      expect(content).toContain("Délai d’exécution Deux jours");
+      expect(content).toContain("Délai d'exécution Deux jours");
     }
   }, 20_000);
 
@@ -231,14 +301,14 @@ describe("captured commercial company — real HTML/PDF integration before rende
     contract.exclusions = "CAPTURED PARAGRAPH A\n- CAPTURED BULLET A\n• CAPTURED BULLET B";
     for (const placement of ["auto", "new_page"] as const) {
       const input: Props = { contract, layout: { ...layout(), conditionsPlacement: placement }, terms: terms() };
-      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+      const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
       expect(pages).toHaveLength(4);
       pages.forEach((page, index) => expect(page).toContain(`Page ${index + 1} / 4`));
       const [cover, table, conditions, cgv] = pages as [string, string, string, string];
       expect(cover).toContain("PROPOSITION COMMERCIALE CAPTURED PROJECT A");
       expect(cover).toContain("Référence devis CAPTURED_OFFER_A_V2");
       // 2026-10-13 + 45 days, in UTC; the version's VAT rate right below (review of 2283fff9f).
-      expect(cover).toContain("Valable jusqu’au 27/11/2026 TVA 20 %");
+      expect(cover).toContain("Valable jusqu'au 27/11/2026 TVA 20 %");
       // Section titles, never page positions (review of 2283fff9f).
       expect(cover).toContain("Conditions Voir « Conditions, précisions & accord »");
       expect(cover).toContain("Montant Voir « Récapitulatif financier »");
@@ -264,8 +334,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
   }, 20_000);
 
-  // Exclusions et mise en page (2026-12-10) : sous-total en fin de rubrique, récapitulatif par rubrique, sous-titres.
-  it("closes each first-level rubric with its subtotal, recaps the rubrics and prints the limits rubrics as subtitles", async () => {
+  it("shows optional subtotals only in the price table, keeping the same financial summary", async () => {
     const contract = captured();
     const line = captured().rows[0]!;
     const lotA = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -279,8 +348,8 @@ describe("captured commercial company — real HTML/PDF integration before rende
     ] as ClientContract1["rows"];
     contract.totals = { saleHtCents: 19000, taxCents: 3800, calculatedTtcCents: 22800, payableTtcCents: 22800, roundingAdjustmentCents: 0 };
     contract.exclusions = "Conditions\n- CAPTURED CONDITION\nNON COMPRIS :\n- CAPTURED EXCLUSION (Hors lot)";
-    const render = async (options: Partial<EstimatePdfLayoutOptions>) => pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({
-      contract, layout: { ...layout(), includeTerms: false, ...options }, terms: null })));
+    const render = async (options: Partial<EstimatePdfLayoutOptions>) => pdfText(await renderer.renderCommercialEstimatePdf({
+      contract, layout: { ...layout(), includeTerms: false, ...options }, terms: null }));
 
     const [, table, conditions] = await render({}) as [string, string, string];
     // The rubric's title row carries no amount: its subtotal follows its last row.
@@ -288,7 +357,17 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(table).toMatch(/CAPTURED LINE B 1 u 40,00\s*€ 40,00\s*€ Sous-total 2 CAPTURED LOT B 40,00\s*€/u);
     expect(conditions).toContain("Conditions • CAPTURED CONDITION Non compris • CAPTURED EXCLUSION (Hors lot)");
     expect(conditions).not.toContain("NON COMPRIS");
-    expect(conditions).toMatch(/Récapitulatif par rubrique 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€ Récapitulatif financier/u);
+    expect(conditions).toContain("Récapitulatif financier");
+    expect(conditions).not.toMatch(/Récapitulatif par rubrique|CAPTURED LOT|Sous-total/u);
+    const standard = await pdfText(await renderer.renderCommercialEstimatePdf({
+      templateA: false, contract, layout: { ...layout(), includeTerms: false }, terms: null,
+    }));
+    expect(standard[0]).not.toContain("Tél. CAPTURED LANDLINE B");
+    expect(standard.at(-1)).toMatch(/Récapitulatif par rubrique 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€ Récapitulatif financier/u);
+    expect(standard[1]).toBe(table);
+    expect(standard.at(-1)).toContain("Merci d’approuver ce devis");
+    expect(conditions).toContain("Pour accepter ce devis");
+    expect((await render({ showSectionSubtotals: false })).at(-1)).toBe(conditions);
 
     // Without rubric amounts, or detailed at the first level only, neither subtotal rows nor the recap.
     for (const options of [{ showSectionSubtotals: false }, { detailLevel: 1 as const }]) {
@@ -306,7 +385,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     contract.totals = { saleHtCents: 15000, taxCents: 0, calculatedTtcCents: 15000, payableTtcCents: 15000, roundingAdjustmentCents: 0 };
     contract.exclusions = null;
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expect(pages).toHaveLength(3);
     expect(pages[0]).toContain("TVA Autoliquidation");
     expect(pages[0]).toContain("Conditions Voir « Conditions, précisions & accord »");
@@ -328,9 +407,9 @@ describe("captured commercial company — real HTML/PDF integration before rende
         netHtCents: 0, taxByRate: [], taxCents: 0, payableTtcCents: 0, reverseCharge: false },
     });
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const text = normalized((await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input))))
+    const text = normalized((await pdfText(await renderer.renderCommercialEstimatePdf(input)))
       .join("\n"));
-    expect(text).toMatch(/Valable jusqu’au \d{2}\/\d{2}\/\d{4} TVA 20 %/u);
+    expect(text).toMatch(/Valable jusqu'au \d{2}\/\d{2}\/\d{4} TVA 20 %/u);
   }, 20_000);
 
   // Review of 2283fff9f, finding 3: a 4 961-character bullet (under the 5 000 limit) overflowed A4 with `wrap={false}`.
@@ -342,7 +421,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(bullet.length).toBeLessThan(5_000);
     contract.exclusions = `CAPTURED PARAGRAPH A\n- ${bullet}\n- CAPTURED SHORT BULLET`;
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expect(pages.length).toBeGreaterThanOrEqual(4);
     pages.forEach((page, index) => {
       expect(page).toContain(`Page ${index + 1} / ${pages.length}`);
@@ -350,6 +429,8 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(page).toContain(frozenCompanyB.registeredOffice.street);
     });
     const text = pages.join(" ");
+    expect(pages.filter(page => page.includes("CONDITIONS, PRÉCISIONS & ACCORD"))).toHaveLength(1);
+    expect(pages.at(-1)).toContain("à la suite du tableau des prix");
     expect(text).toContain("CAPTUREDLASTWORD");
     expect(text).toContain("CAPTURED SHORT BULLET");
     expect(text).toContain("Bon pour accord du client");
@@ -364,7 +445,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       const contract = captured();
       contract.exclusions = [...Array.from({ length: paragraphs }, (_, index) => `CAPTURED PARAGRAPH ${index + 1}`), ...bullets].join("\n");
       const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+      const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
       expect(pages.filter((page) => page.includes("CAPTURED BULLET")).length).toBeGreaterThan(1);
       expect(pages.join(" ").match(/CAPTURED BULLET \d+/gu)).toHaveLength(bullets.length);
       for (const page of pages) {
@@ -378,7 +459,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       const input = { contract: captured(), layout: layout(), terms: { ...terms(), title } };
       const before = structuredClone(input);
       const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
-      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+      const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
       for (const text of [html, pages.at(-1)!]) {
         expect(text).toContain("Conditions générales de vente");
         expect(text).not.toMatch(/projet de cgv|travaux b2b/iu);
@@ -389,25 +470,51 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
   });
 
-  it("never ends a page on a CGV clause title", async () => {
-    const clauses = Array.from({ length: 60 }, (_, index) => `Clause ${index + 1} - CAPTURED TERMS A. Synthetic text only.`);
-    for (let lines = 1; lines <= 4; lines += 1) {
-      const input: Props = { contract: captured(), layout: layout(), terms: terms() };
-      input.terms!.body = [Array.from({ length: lines }, (_, index) => `CAPTURED PREAMBLE ${index + 1}`).join("\n"), ...clauses].join("\n\n");
-      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
-      expect(pages.filter((page) => page.includes("Clause ")).length).toBeGreaterThan(1);
-      for (const page of pages) {
-        expect(page.match(/Clause \d+/gu)?.length ?? 0, `${lines} preamble lines`).toBe(page.match(/Clause \d+ CAPTURED TERMS A/gu)?.length ?? 0);
-      }
+  it.each([true, false])("measures the real A4 terms preview including its footer (template A %s)", async templateA => {
+    const { renderTermsPreview } = await import(/* @vite-ignore */ MODULE);
+    const input = { company: captured().company, templateA, title: "Conditions générales de vente",
+      label: "Version des conditions : 3 du 01/10/2026", body: "1. ESSAIS - Texte témoin." };
+    const pages = await pdfText(await renderTermsPreview(input), true);
+    expect(pages).toHaveLength(1);
+    for (const text of [input.label, "1. ESSAIS", "Texte témoin.", "Page 1 / 1"]) expect(pages[0]).toContain(text);
+    expect(pages[0]).not.toMatch(/maquette|juridique|à valider/iu);
+    await expect(renderTermsPreview({ ...input, body: "Ligne de texte.\n".repeat(110) })).rejects.toThrow(/dépassent une page/);
+  });
+
+  it("refuses a CGV annex that would require a second A4, without changing the captured clauses", async () => {
+    const input: Props = { contract: captured(), layout: layout(), terms: terms() };
+    const body = Array.from({ length: 60 }, (_, i) => `Clause ${i + 1} - CAPTURED TERMS A. Synthetic text only.`).join("\n\n");
+    input.terms!.body = body;
+    await expect(renderer.renderCommercialEstimatePdf(input)).rejects.toThrow("Les CGV dépassent une page A4");
+    expect(input.terms!.body).toBe(body);
+    const other = await pdfText(await renderer.renderCommercialEstimatePdf({ ...input, templateA: false }));
+    expect(other.filter(p => p.includes("Clause ")).length).toBeGreaterThan(1);
+    expect(other.at(-1)).toContain("Clause 60");
+  }, 20_000);
+
+  it("normalizes punctuation only on display and keeps the original texts", async () => {
+    const input: Props = { contract: captured(), layout: layout(), terms: terms() };
+    input.contract.project.clientName = "L’atelier — client";
+    input.contract.exclusions = "Résumé : L’ouvrage – accès\n- L’entreprise — protections";
+    input.contract.rows[0]!.title = "L’installation — pose";
+    input.terms!.body = "L’accord – texte fictif";
+    const before = structuredClone(input);
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
+    for (const visible of [pages.join(" "), html]) {
+      expect(visible).not.toMatch(/[‘’ʼ‐‑‒–—―]|\b(?:IA|AI|ChatGPT|OpenAI|Codex)\b/iu);
+      expect(visible).toContain("L'installation - pose");
+      expect(visible).toContain("L'accord - texte fictif");
     }
-  }, 60_000);
+    expect(input).toEqual(before);
+  }, 20_000);
 
   // Review of 2283fff9f, finding 4: the recap and the accord stay on one page, even after many short precisions.
   it("keeps the financial summary and the accord box on the same page", async () => {
     const contract = captured();
     contract.exclusions = Array.from({ length: 22 }, (_, index) => `- CAPTURED PRECISION ${index + 1} : prestation exclue de l'offre.`).join("\n");
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     // The cover names the summary too: look for the summary's own table.
     const recap = pages.findIndex((page) => page.includes("Récapitulatif financier Total HT"));
     expect(recap).toBeGreaterThan(1);
@@ -430,7 +537,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
           title: "CAPTURED LATE CHILD" },
       ] as ClientContract1["rows"];
       const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+      const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
       const section = pages.findIndex((page, index) => index > 0 && page.includes("CAPTURED LATE SECTION"));
       expect(pages[section], `${fillers} filler rows`).toContain("CAPTURED LATE CHILD");
       if (!pages[section]!.includes(`CAPTURED FILLER ${fillers} `)) pushed += 1;
@@ -451,7 +558,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
           parentId: lot, depth: 1, position: index, title: `CAPTURED FILLER ${index + 1}` })),
       ] as ClientContract1["rows"];
       const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+      const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
       const subtotal = pages.findIndex((page) => page.includes("Sous-total 1 CAPTURED LOT"));
       expect(pages[subtotal], `${fillers} filler rows`).toContain(`CAPTURED FILLER ${fillers} `);
       if (subtotal > 1) pushed += 1;
@@ -487,7 +594,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
           title: lines("LAST", count).join("\n") },
       ] as ClientContract1["rows"];
       const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+      const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
       expectChromeOnEveryPage(pages);
       const subtotal = pages.findIndex((page) => page.includes("Sous-total 1 CAPTURED LOT"));
       expect(pages[subtotal], `${count} lines after ${fillerCount} rows`).toContain(`LAST-${count} `);
@@ -499,7 +606,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const contract = captured();
     contract.exclusions = [...Array.from({ length: 80 }, (_, index) => ["Conditions", "Compris", "Non compris"][index % 3]), "- CAPTURED LAST BULLET"].join("\n");
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expectChromeOnEveryPage(pages);
     expect(pages.length).toBeLessThanOrEqual(6);
     const text = pages.join(" ");
@@ -507,8 +614,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(text).toContain("Bon pour accord du client");
   }, 20_000);
 
-  // Review of the rubric recap, findings 1 and 4: a 79-line rubric title continues on the next page; an empty rubric is left out.
-  it("breaks a long recap row without losing a line and leaves empty rubrics out of the recap", async () => {
+  it("keeps long rubric titles in the body without overflowing the fixed sheets", async () => {
     const contract = captured();
     const line = captured().rows[0]!;
     const ids = ["cccccccc-cccc-4ccc-8ccc-cccccccccccc", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "ffffffff-ffff-4fff-8fff-ffffffffffff"];
@@ -522,14 +628,13 @@ describe("captured commercial company — real HTML/PDF integration before rende
     ] as ClientContract1["rows"];
     contract.totals = { saleHtCents: 19000, taxCents: 3800, calculatedTtcCents: 22800, payableTtcCents: 22800, roundingAdjustmentCents: 0 };
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expectChromeOnEveryPage(pages);
-    const start = pages.findIndex((page) => page.includes("Récapitulatif par rubrique"));
-    const recap = pages.slice(start).join(" ");
-    const recapText = recap.slice(recap.indexOf("Récapitulatif par rubrique"), recap.indexOf("Récapitulatif financier"));
-    for (const entry of lines("RECAP", 79)) expect(recapText.split(" ")).toContain(entry);
-    expect(recapText).toMatch(/3 CAPTURED LOT C 40,00\s*€/u);
-    expect(recapText).not.toContain("CAPTURED EMPTY LOT");
+    const detail = pages.slice(1, -1).join(" ");
+    for (const entry of lines("RECAP", 79)) expect(detail.split(" ")).toContain(entry);
+    expect(detail).toMatch(/Sous-total 3 CAPTURED LOT C 40,00\s*€/u);
+    expect(pages.at(-1)).not.toMatch(/RECAP|CAPTURED LOT C|CAPTURED EMPTY LOT|Sous-total/);
+    expect(pages.join(" ")).not.toContain("Récapitulatif par rubrique");
   }, 20_000);
 
   it("splits 35-line section and child titles, and a row taller than a page, without losing a line", async () => {
@@ -543,7 +648,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
         depth: 1, title: lines("LONG", 90).join("\n") },
     ] as ClientContract1["rows"];
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expectChromeOnEveryPage(pages);
     const words = new Set(pages.join(" ").split(" "));
     for (const line of [...lines("SECTION", 35), ...lines("CHILD", 35), ...lines("LONG", 90)]) expect(words).toContain(line);
@@ -566,32 +671,51 @@ describe("captured commercial company — real HTML/PDF integration before rende
     });
   }
 
-  for (const count of [15, 64]) {
+  for (const count of [15, 64, 150]) {
     it(`prints every row of a ${count}-rate financial summary, the totals and the accord`, async () => {
       const contract = manyRates(count);
       const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+      const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
       expectChromeOnEveryPage(pages);
       const text = pages.join(" ");
+      expect(pages[0]).toContain("Voir le détail de la TVA par taux");
+      expect(pages.at(-1)).toContain("Le détail de la TVA par taux figure");
       for (const { rateBp } of contract.totals.taxByRate) {
         expect(text).toMatch(new RegExp(`TVA ${formatEstimateV3Rate(rateBp)} % sur 100,00\\s*€`, "u"));
       }
       const total = (cents: number) => formatEstimateV3FooterAmount({ cents, deduction: false }, "EUR", "-").replace(/\s/gu, "\\s*");
       expect(text).toMatch(new RegExp(`Total TVA ${total(contract.totals.taxCents)}`, "u"));
       expect(text).toMatch(new RegExp(`Total TTC ${total(contract.totals.payableTtcCents)}`, "u"));
+      expect(pages.filter(page => page.includes("CONDITIONS, PRÉCISIONS & ACCORD"))).toHaveLength(1);
       // The end of the card (Total TVA, Total TTC) stays with the accord.
       expect(pages.find((page) => page.includes("Cachet et signature"))).toMatch(/Total TVA .* Total TTC .* Bon pour accord du client/u);
     }, 20_000);
   }
 
-  it("continues a 58-line site address on a second cover page, last line and footers included", async () => {
+  it("identifies the reference list after the single preliminary cover, even before the quote table", async () => {
+    const contract = captured();
+    const references = Array.from({ length: 101 }, (_, i) => `Plan de chantier ${i} · réf. abcd01234567`);
+    contract.exclusions = togglePreliminary(withBasis(references, "Hors peinture"));
+    const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input), true);
+    expect(pages.findIndex(page => page.includes("Désignation"))).toBeGreaterThan(1);
+    for (const page of pages.slice(1)) {
+      expect(page).toContain("Préchiffrage CAPTURED_OFFER_A_V2 - Version 2 - Document non contractuel");
+      expect(page).not.toContain("13/10/2026");
+    }
+    for (const reference of references) expect(pages.join(" ")).toContain(reference);
+  }, 20_000);
+
+  it("moves a 58-line site address into the detail document without losing lines", async () => {
     const contract = captured();
     contract.project.siteAddress = lines("ADR", 58).join("\n");
     expect(contract.project.siteAddress.length).toBeLessThan(1_000);
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expectChromeOnEveryPage(pages);
-    expect(new Set(pages.join(" ").split(" "))).toContain("ADR-58");
+    expect(pages[0]).toContain("Voir le détail avant le tableau des prix.");
+    expect(pages[0]).not.toContain("ADR-");
+    expect(new Set(pages.slice(1).join(" ").split(" "))).toContain("ADR-58");
   }, 20_000);
 
   // Review of 366bef7e0: the portal and print HTML keep their historical date formatter (byte-identical to main).
@@ -610,7 +734,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const contract = captured();
     contract.project.name = `CAPTURED PROJECT A\nBâtiment B — ${"réhabilitation lourde des logements ".repeat(6)}CAPTUREDNAMETAIL`;
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expect(pages[0]).toContain("CAPTUREDNAMETAIL");
     for (const page of pages.slice(1)) {
       expect(page).toContain("Offre CAPTURED_OFFER_A_V2 - Version 2 - 13/10/2026 - CAPTURED PROJECT A Bâtiment B");
@@ -623,17 +747,17 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const contract = captured();
     contract.version.validiteJours = 2_147_483_647;
     const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
-    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expect(pages[0]).toContain("Validité 2147483647 jours TVA 20 %");
-    expect(pages[0]).not.toContain("Valable jusqu’au");
+    expect(pages[0]).not.toContain("Valable jusqu'au");
   }, 20_000);
 
-  it("refuses missing captured company or incomplete included terms before rendering", () => {
+  it("refuses missing captured company or incomplete included terms before rendering", async () => {
     const missingCompany = { contract: { ...captured(), company: null }, layout: layout(), terms: terms() };
     const missingTerms = { contract: captured(), layout: layout(), terms: null };
     for (const invalid of [missingCompany, missingTerms]) {
       expect(() => renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, invalid as unknown as Props))).toThrow();
-      expect(() => renderer.buildCommercialEstimatePdfDocument({ ...invalid } as unknown as Props)).toThrow();
+      await expect(renderer.renderCommercialEstimatePdf({ ...invalid } as unknown as Props)).rejects.toThrow();
     }
   });
 
@@ -642,11 +766,11 @@ describe("captured commercial company — real HTML/PDF integration before rende
       ...terms(), legalReviewedAt: null, isDraft: true,
     } };
     expect(() => renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, draft))).toThrow();
-    expect(() => renderer.buildCommercialEstimatePdfDocument({ ...draft })).toThrow();
+    await expect(renderer.renderCommercialEstimatePdf({ ...draft })).rejects.toThrow();
     const local: Props = { ...draft, allowDevelopmentTerms: true };
     expect(htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, local))))
       .toContain("CAPTURED SYNTHETIC TERMS A");
-    const bytes = await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...local }));
+    const bytes = await renderer.renderCommercialEstimatePdf({ ...local });
     expect((await pdfText(bytes)).join(" ")).toContain("CAPTURED SYNTHETIC TERMS A");
   }, 20_000);
 
@@ -657,7 +781,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       email: "camille.fictive@example.invalid" };
     const input: Props = { contract, layout: layout(), terms: terms() };
     const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input))).replace(/&#x27;/g, "'");
-    const pdf = normalized((await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input))))
+    const pdf = normalized((await pdfText(await renderer.renderCommercialEstimatePdf(input)))
       .join(" "));
     for (const actual of [html, pdf]) {
       expect(actual).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Conductrice de travaux Tél. 06 00 00 00 09 camille.fictive@example.invalid");
@@ -668,7 +792,8 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const partialHtml = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
       { contract: partial, layout: layout(), terms: terms() }))).replace(/&#x27;/g, "'");
     expect(partialHtml).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Référence projet");
-    expect(partialHtml).not.toContain("Tél.");
+    expect(partialHtml).toContain("Tél. CAPTURED LANDLINE B");
+    expect(partialHtml.slice(partialHtml.indexOf("CAPTURED CLIENT A"))).not.toContain("Tél.");
 
     const withoutContact = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
       { contract: captured(), layout: layout(), terms: terms() })));

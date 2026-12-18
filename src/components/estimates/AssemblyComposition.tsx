@@ -1,17 +1,20 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChartNoAxesColumn, ChevronDown, Plus } from "lucide-react";
+import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 import { cn } from "@/lib/utils";
 import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
-import { formatDraftCost, readLineQuantity, type AssemblyDraftItem } from "./assembly-editor-draft";
+import { formatDraftCost, readFiniteNumber, readLineQuantity, type AssemblyDraftItem } from "./assembly-editor-draft";
 import { formatHours, type AssemblyCostPreview, type CostGroup } from "./assembly-cost-preview";
 import style from "./assembly-composition.module.css";
 
+type SubKit = { key: string; title: string; quantity: string; cost: number; incomplete: boolean };
+
 type StripProps = {
-  kits?: { key: string; title: string; quantity: string }[];
+  kits: SubKit[];
   items: AssemblyDraftItem[];
   index: number;
   disabled: boolean;
@@ -21,7 +24,7 @@ type StripProps = {
   addArticles: () => void;
 };
 
-export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, select, move, addArticles }: StripProps) {
+export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, move, addArticles }: StripProps) {
   const item = items[index];
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -49,31 +52,34 @@ export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, selec
         <>
           <div className={style.stripRail} ref={strip}>
             {items.map((part, i) => (
-              <Button
-                variant="ghost"
-                key={part.key}
-                type="button"
-                className={cn("h-auto p-0 font-normal text-foreground", style.piece)}
-                aria-pressed={i === index}
-                aria-label={`Repère ${i + 1} · ${part.title || "Nouvelle ligne"}`}
-                title={part.title}
-                onClick={() => select(i)}
-              >
-                <span>{i + 1}</span>
-                <AssemblyIllustration
-                  type={part.costType}
+              <div key={part.key} className={cn("text-center", style.piece)} data-selected={i === index}>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  className="h-auto w-full flex-col gap-1 p-0 font-normal text-foreground"
+                  aria-pressed={i === index}
+                  aria-label={`Repère ${i + 1} · ${part.title || "Nouvelle ligne"}`}
                   title={part.title}
-                  className={cn("size-auto", style.drawing)}
-                />
+                  onClick={() => select(i)}
+                >
+                  <span>{i + 1}</span>
+                  <AssemblyIllustration
+                    type={part.costType}
+                    title={part.title}
+                    className={cn("size-auto", style.drawing)}
+                  />
+                </Button>
                 <span className="block w-full truncate font-mono text-xs">
-                  {part.linkedArticle?.reference || part.title || "À définir"}
+                  <ProductEditLink productId={part.productId}>
+                    {part.linkedArticle?.reference || part.title || "À définir"}
+                  </ProductEditLink>
                   <span className={style.stripQuantity}>
                     {" "}
                     · {QUANTITY_FORMAT.format(readLineQuantity(part))} {part.unit}
                   </span>
                 </span>
                 {part.costType === "material" && <ComponentKind />}
-              </Button>
+              </div>
             ))}
             {kits.map((kit, i) => (
               <Button key={kit.key} type="button" variant="ghost"
@@ -89,7 +95,7 @@ export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, selec
           {item && <div className="flex items-center gap-2 border-t border-border px-4 py-1">
             <span className="min-w-0 grow truncate text-xs" aria-live="polite">
               <span className="mr-2 font-mono text-muted-foreground">Repère {index + 1}</span>
-              <strong>{item.title || "Nouvelle ligne"}</strong>
+              <strong><ProductEditLink productId={item.productId}>{item.title || "Nouvelle ligne"}</ProductEditLink></strong>
             </span>
             <span className="hidden text-xs text-muted-foreground sm:inline">Déplacer</span>
             <Button
@@ -121,7 +127,7 @@ export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, selec
   );
 }
 
-function amount(cents: number, incomplete: boolean) {
+export function formatAssemblyAmount(cents: number, incomplete: boolean) {
   if (!incomplete) return formatDraftCost(cents);
   return cents === 0 ? "À compléter" : formatDraftCost(cents) + " (partiel)";
 }
@@ -144,7 +150,7 @@ function Groups({
             <dt className="min-w-0 wrap-anywhere">{row.label}</dt>
             <dd className="ml-auto">
               {showHours && <span className="mr-2 text-muted-foreground">{formatHours(row.hours)}</span>}
-              {amount(row.amount, row.incomplete)}
+              {formatAssemblyAmount(row.amount, row.incomplete)}
             </dd>
           </div>
         ))}
@@ -162,7 +168,7 @@ type SummaryProps = {
   costs: AssemblyCostPreview;
   total: number;
   hours: number;
-  members: number;
+  kits: SubKit[];
   membersCost: number;
   unit: string;
   missingPrices: number;
@@ -173,7 +179,7 @@ export function AssemblyComposition({
   costs,
   total,
   hours,
-  members,
+  kits,
   membersCost,
   unit,
   missingPrices,
@@ -181,9 +187,8 @@ export function AssemblyComposition({
 }: SummaryProps) {
   const [detail, setDetail] = useState(false);
   const id = useId();
-  const missingTrades = costs.lines.filter((line) => line.missingRate).length;
-  const incompleteTime = costs.lines.some(line => line.missingHours);
-  const incompleteFO = costs.lines.some((line) => line.missingPrice);
+  const { missingTrades, incompleteTime, incompleteFO } = costs;
+  const incompleteKits = kits.some((kit) => kit.incomplete);
   const automatic = costs.lines.some((line) => line.automatic);
   return (
     <>
@@ -193,7 +198,7 @@ export function AssemblyComposition({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <dl>
               <dt className={style.eyebrow}>Coût direct estimé</dt>
-              <dd className={style.total}>{amount(total, incompleteFO || incompleteTime || missingTrades > 0)}</dd>
+              <dd className={style.total}>{formatAssemblyAmount(total, costs.partial || incompleteKits)}</dd>
             </dl>
             <Button
               type="button"
@@ -213,19 +218,19 @@ export function AssemblyComposition({
           <dl className={style.figures}>
             <div className="text-info">
               <dt>Fournitures</dt>
-              <dd>{amount(costs.supplies, incompleteFO)}</dd>
+              <dd>{formatAssemblyAmount(costs.supplies, incompleteFO)}</dd>
             </div>
             <div className="text-warning">
               <dt>Pose</dt>
-              <dd>{amount(costs.labor, incompleteTime || missingTrades > 0)}</dd>
+              <dd>{formatAssemblyAmount(costs.labor, incompleteTime || missingTrades > 0)}</dd>
             </div>
             <div>
-              <dt>{members ? "Heures directes" : "Heures avec K MO"}</dt>
+              <dt>{kits.length ? "Heures directes" : "Heures avec K MO"}</dt>
               <dd>{formatHours(costs.adjustedHours)}</dd>
             </div>
           </dl>
           <div className="mt-4 space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
-            {!!members && <p>Sous-ouvrages inclus · {formatDraftCost(membersCost)}</p>}
+            {kits.length > 0 && <p>Sous-kits inclus · {formatAssemblyAmount(membersCost, incompleteKits)}</p>}
             <p>Heures-personne de référence · {formatHours(hours)}</p>
             {incompleteTime && <p>Pose à renseigner ou à indiquer comme incluse ou sans objet.</p>}
             {missingPrices > 0 && (
@@ -252,8 +257,21 @@ export function AssemblyComposition({
           <Groups groups={costs.purchases} label="Fournitures par famille" />
           <Groups groups={costs.trades} label="Pose par métier · heures avec K MO" showHours />
         </div>
-        {members > 0 && (
-          <p className="mt-2">Sous-ouvrages · {formatDraftCost(membersCost)} inclus au total, sans ventilation.</p>
+        {detail && kits.length > 0 && (
+          <div className="mt-4 border-t border-border pt-2">
+            <h4 className="mb-2 font-medium">Sous-kits inclus dans le total</h4>
+            <dl className="divide-y divide-border">
+              {kits.map((kit) => (
+                <div key={kit.key} className="flex justify-between gap-2 py-1 tabular-nums">
+                  <dt className="min-w-0 wrap-anywhere">
+                    {kit.quantity && QUANTITY_FORMAT.format(readFiniteNumber(kit.quantity, 0)) + " × "}
+                    {kit.title}
+                  </dt>
+                  <dd className="shrink-0">{formatAssemblyAmount(kit.cost, kit.incomplete)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
         <div className="mt-4 grid gap-2 border-t border-border pt-2 text-xs leading-relaxed text-muted-foreground md:grid-cols-2 md:gap-4">
           <p>

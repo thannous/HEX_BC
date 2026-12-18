@@ -89,7 +89,14 @@ export function assemblyCostPreview(
     const automatic = !laborOnly && metadataRecord(item.sourceMetadata).k_fo_manual !== true;
     return { cents, fo, mo, role, family, hours, adjusted, hasTime, missingPrice, missingHours, missingRate, automatic };
   });
-  return { lines, total, supplies, labor: total - supplies, adjustedHours, purchases, trades };
+  const missingTrades = lines.filter((line) => line.missingRate).length;
+  const incompleteTime = lines.some((line) => line.missingHours);
+  const incompleteFO = lines.some((line) => line.missingPrice);
+  return {
+    lines, total, supplies, labor: total - supplies, adjustedHours, purchases, trades,
+    missingTrades, incompleteTime, incompleteFO,
+    partial: incompleteFO || incompleteTime || missingTrades > 0,
+  };
 }
 
 export type AssemblyCostPreview = ReturnType<typeof assemblyCostPreview>;

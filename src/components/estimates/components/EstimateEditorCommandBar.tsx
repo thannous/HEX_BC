@@ -1,6 +1,8 @@
 "use client";
 
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
+import { gridViews, useGridView } from "../context/EstimateGridView";
+import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { EstimateColumnOrderControls } from "@/components/estimates/components/EstimateColumnOrderControls";
 import { EstimateBulkSelectionBar, type BulkMoveDestination, type EstimateCategory, type LaborRole } from "@/components/estimates/components/EstimateBulkSelectionBar";
 import { positionToolbarPanel, TOOLBAR_PANEL_ROOM_CLASS } from "./position-toolbar-panel";
@@ -81,6 +83,7 @@ type EstimateEditorCommandBarProps = {
   columnOrder?: readonly EstimateColumnId[];
   onMoveColumn?: (id: EstimateColumnId, direction: -1 | 1) => void;
   onResetColumns?: () => void;
+  onWorkshopHiddenChange?: (hidden: boolean) => void;
   isFinalizationPanelOpen?: boolean;
   onToggleFinalizationPanel?: () => void;
   isLaborSplitEnabled?: boolean;
@@ -209,6 +212,7 @@ export function EstimateEditorCommandBar({
   columnOrder,
   onMoveColumn,
   onResetColumns,
+  onWorkshopHiddenChange,
   isFinalizationPanelOpen = false,
   onToggleFinalizationPanel,
   isLaborSplitEnabled = false,
@@ -218,6 +222,8 @@ export function EstimateEditorCommandBar({
 }: EstimateEditorCommandBarProps) {
   const { text: uiText } = useUiLanguage();
   const meta = useEstimateEditorMeta();
+  const hideWorkshop = useWorkshopColumnsHidden();
+  const { control, view } = useGridView();
   const isSimplifiedMode = uiMode === "simplified";
   const availableColumnPresets = Object.keys(columnPresetLabels) as Array<keyof typeof columnPresetLabels>;
   const {
@@ -258,6 +264,20 @@ export function EstimateEditorCommandBar({
         Ctrl K
       </kbd>
     </Button>
+  );
+
+  const viewPicker = (toolbar: boolean) => control && (
+    <div role="group" aria-label="Vue du chiffrage"
+      className={cn("gap-1 rounded-control bg-surface-subtle p-1", toolbar ? "hidden shrink-0 2xl:flex" : "grid grid-cols-3")}>
+      {gridViews.map(({ id, label, help }) => (
+        <Button key={id} type="button" size="xs" variant={view === id ? "primary" : "ghost"}
+          aria-label={toolbar ? "Vue " + label : undefined}
+          aria-pressed={view === id} title={help} onClick={() => control.select(id)}
+          className={toolbar ? "h-8 px-2" : "min-h-9 px-1"}>
+          {label}
+        </Button>
+      ))}
+    </div>
   );
 
   const searchInput = (
@@ -438,6 +458,7 @@ export function EstimateEditorCommandBar({
         </div>
 
         {searchInput}
+        {viewPicker(true)}
 
         {hasControlsPanel ? (
           <div className="relative shrink-0" ref={controlsContainerRef}>
@@ -819,9 +840,24 @@ export function EstimateEditorCommandBar({
                     Colonnes
                   </h3>
                   <span className="text-xs text-muted-foreground">
-                    {columnPresetLabels[columnPreset]}
+                    {gridViews.find(entry => entry.id === view)?.label ?? columnPresetLabels[columnPreset]}
                   </span>
                 </div>
+                {control && (
+                  <div className="mt-2">
+                    {viewPicker(false)}
+                    {view && <p className="mt-2 text-xs text-muted-foreground">
+                      {gridViews.find(entry => entry.id === view)?.help}
+                    </p>}
+                  </div>
+                )}
+                {isLaborSplitEnabled && onWorkshopHiddenChange ? (
+                  <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox" className="size-4 accent-primary" checked={!hideWorkshop}
+                      onChange={(event) => onWorkshopHiddenChange(!event.target.checked)} />
+                    Afficher les colonnes atelier
+                  </label>
+                ) : null}
                 {isSimplifiedMode && !isLaborSplitEnabled ? (
                   <Button
                     type="button"
@@ -839,22 +875,26 @@ export function EstimateEditorCommandBar({
                     ) : null}
                   </Button>
                 ) : null}
+                {view && <Button type="button" variant="link" size="xs" className="mt-2" onClick={() => control?.select(null)}>
+                  Retrouver mes colonnes
+                </Button>}
+                {control && <p className="mt-2 border-t border-border pt-2 text-xs font-medium text-muted-foreground">Autres réglages de colonnes</p>}
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {availableColumnPresets.map((preset) => (
                     <Button
                       key={preset}
                       type="button"
-                      variant={columnPreset === preset ? "primary" : "outline"}
+                      variant={!view && columnPreset === preset ? "primary" : "outline"}
                       size="md"
                       className="min-h-10"
-                      aria-pressed={columnPreset === preset}
+                      aria-pressed={!view && columnPreset === preset}
                       onClick={() => onColumnPresetChange(preset)}
                     >
                       {columnPresetLabels[preset]}
                     </Button>
                   ))}
                 </div>
-                {columnPreset === "custom" ? (
+                {!view && columnPreset === "custom" ? (
                   <div className="mt-2 space-y-1 rounded-control border border-border p-2">
                     {allAdvancedColumns.map((column) => (
                       <label

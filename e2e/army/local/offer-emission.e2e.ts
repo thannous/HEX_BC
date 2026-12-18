@@ -1372,7 +1372,7 @@ offerTest("PDFL8 interrupted PDF read blocks catalogue edits of a newly created 
   if (before.version.calc_engine_version !== 3 || typeof before.version.tenant_id !== "string") throw new Error("PDFL8 missing prerequisite: owned engine-3/tenant draft required.");
   expect(totals(before.version)).toEqual([2000, 400, 2400]);
   const roleName = `${ui.army.runPrefix}-PDFL8-MO`;
-  await ui.screen.getByRole("button", /^Marge :/).click();
+  await ui.screen.getByRole("button", "Ouvrir les paramètres", { exact: true }).click();
   const drawer = ui.screen.getByRole("dialog", "Paramétrage du devis", { exact: true, visible: true });
   await expect(drawer).toHaveCount(1);
   const roleForm = ui.browser.locator('[role="dialog"][aria-label="Paramétrage du devis"] .estimate-role-form')
@@ -1387,7 +1387,11 @@ offerTest("PDFL8 interrupted PDF read blocks catalogue edits of a newly created 
   const createdRole = await created.json<{ ok: boolean; data: { labor_role: { id: string; tenant_id: string; name: string; hourly_rate_cents: number } } }>();
   expect(createdRole.ok).toBe(true);
   const role = createdRole.data.labor_role;
-  expect(role).toMatchObject({ name: roleName, tenant_id: before.version.tenant_id, hourly_rate_cents: 0 });
+  expect(role).toMatchObject({ name: roleName, tenant_id: before.version.tenant_id, hourly_rate_cents: 0, is_active: false });
+  const active = drawer.getByRole("checkbox", `Rôle ${roleName} actif`, { exact: true });
+  await expect(active).toBeVisible();
+  await expect(active).not.toBeChecked();
+  await expect(active).toBeDisabled();
   allowOfferLaborRoleUpdate(ui.army, p.ids.versionId, role, before.version.tenant_id);
   await ui.screen.getByTestId("estimate-editor-drawer-close-button").click();
   const roleUrl = new URL(`${rolesUrl}/${role.id}`).href;
@@ -1421,7 +1425,7 @@ offerTest("PDFL8 interrupted PDF read blocks catalogue edits of a newly created 
     await expect(modal.getByRole("alert")).toContainText("la lecture du devis a échoué");
     await modal.getByRole("button", "Annuler", { exact: true }).click();
     await closePdfActionsMenu(ui);
-    await ui.screen.getByRole("button", /^Marge :/).click();
+    await ui.screen.getByRole("button", "Ouvrir les paramètres", { exact: true }).click();
     const rate = drawer.getByLabel(`Taux horaire du rôle ${roleName} (EUR)`, { exact: true });
     // A regressed candidate may mutate only this newly created ARMY role.
     if (!(await rate.isDisabled())) { await rate.fill("75.00"); await rate.press("Tab"); }
@@ -1441,7 +1445,7 @@ offerTest("PDFL8 interrupted PDF read blocks catalogue edits of a newly created 
       recovery.getByRole("button", "Vérifier le résultat", { exact: true }).click()]);
     expect(reread.status).toBe(200);
     await expect(recovery).toHaveCount(0);
-    await ui.screen.getByRole("button", /^Marge :/).click();
+    await ui.screen.getByRole("button", "Ouvrir les paramètres", { exact: true }).click();
     await expect(rate).toBeEnabled();
     const patchReply = ui.browser.waitForResponse(roleUrl, { timeout: 60000 });
     await rate.fill("1.00");

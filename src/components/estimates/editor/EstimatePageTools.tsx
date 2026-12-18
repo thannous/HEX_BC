@@ -5,7 +5,7 @@ import type { EstimateTenantRole } from "@/lib/estimates/write-role";
 import { editorHasPendingChanges, editorIsWritable } from "./editor-write-state";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { formatDecimalInput, parseQuantity } from "@/lib/numeric-input/parsers";
-import type { ColumnKey } from "@/hooks/useColumnVisibility";
+import type { PublishedColumns } from "./grid-column-context";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { readEstimateLineTakeoffPlan } from "@/app/dashboard/_actions/estimate-takeoff";
@@ -51,7 +51,7 @@ type Props = {
   meta: ReadyEstimateEditor;
   versionId: string;
   gridSelection: { current: GridSelection | null };
-  gridColumns: { current: ReadonlySet<ColumnKey> };
+  gridColumns: { current: PublishedColumns };
   offerCache?: { current: GridOfferCache };
   showLine(id: string): boolean;
 };

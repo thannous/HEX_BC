@@ -577,6 +577,7 @@ export function EstimateEditorToolbar({
   projectId = null,
   projectName,
   versionNumber,
+  preliminary = false,
   status,
   autoSaveStatus,
   autoSaveStatusLabel,
@@ -650,7 +651,9 @@ export function EstimateEditorToolbar({
   return (
     <ProductionRibbonHeader
       breadcrumbs={breadcrumbs}
-      title="Éditer le chiffrage"
+      title={preliminary ? (
+        <>Éditer le <span className="text-danger">préchiffrage</span></>
+      ) : "Éditer le chiffrage"}
       titleMeta={
         <>
           <span

@@ -7,6 +7,9 @@ import type { EstimateColumnId } from "@/hooks/useEstimateColumnWidths";
 
 export const EstimateColumnOrderContext = createContext<readonly EstimateColumnId[]>(DEFAULT_ESTIMATE_COLUMN_ORDER);
 
+export const WorkshopColumnsHiddenContext = createContext(false);
+export const useWorkshopColumnsHidden = () => useContext(WorkshopColumnsHiddenContext);
+
 function flatten(children: ReactNode, prefix = ""): ReactNode[] {
   return Children.toArray(children).flatMap((child, index) =>
     isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment

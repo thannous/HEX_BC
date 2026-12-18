@@ -1,5 +1,7 @@
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { createHash } from "node:crypto";
+import { preliminaryOffer } from "./preliminary";
+import { usesEstimateTemplateA } from "./estimate-template";
 import { loadOfferCompany } from "./offer-company-server";
 import { setImmediate } from "node:timers/promises";
 
@@ -82,7 +84,7 @@ import {
 import { captureOfferClientContract } from "@/lib/estimates/offer-contract-capture";
 import { parseOfferPresentation, type ClientContract1 } from "@/lib/estimates/offer-contract";
 import { buildClientContract2, type ClientContract2 } from "@/lib/estimates/offer-contract-v2";
-import { buildCommercialEstimatePdfDocument } from "@/components/estimate-document/CommercialEstimateDocument";
+import { EstimateSheetOverflow, renderCommercialEstimatePdf } from "@/components/estimate-document/CommercialEstimateDocument";
 import {
   assertDraftLockOwnedByCurrentUser,
   getVersionAccessOrThrow,
@@ -92,7 +94,7 @@ import { freezeEstimateV3DocumentSnapshot } from "@/lib/estimates/v3-document-sn
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import type { Database, Json } from "@/types/database";
 
-import { conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
+import { conflict, internalError, mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
 import type {
   EstimateVersionChangelog,
   EstimateVersionChangelogChange,
@@ -120,7 +122,7 @@ type SupabaseErrorLike = {
 const PDF_VERSION_ACCESS: VersionAccessQuery = {
   mode: "owner_or_approval_reader",
   versionColumns:
-    "id, tenant_id, project_id, version_number, status, updated_at, date_devis, validite_jours, exclusions, margin_multiplier, margin_mode, discount_bp, discount_amount_cents, discount_mode, discount_steps, global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, calc_engine_version, calc_snapshot_content_revision, calc_snapshot_context, contractor_role, total_ht_cents, total_tax_cents, total_ttc_cents, rounding_adjustment_cents, gross_ht_cents, discount_applied_cents, commercial_rounding_cents, currency, content_revision",
+    "id, tenant_id, project_id, version_number, status, updated_at, date_devis, validite_jours, exclusions, margin_multiplier, margin_mode, discount_bp, discount_amount_cents, discount_mode, discount_steps, global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, calc_engine_version, calc_snapshot_content_revision, calc_snapshot_context, contractor_role, total_ht_cents, total_tax_cents, total_ttc_cents, rounding_adjustment_cents, gross_ht_cents, discount_applied_cents, commercial_rounding_cents, currency, content_revision, quote_tenant:tenants!estimate_versions_tenant_id_fkey(slug)",
   projectColumns: "name, reference, estimate_reference, site_address, client_name",
   // TI-768 : l'interlocuteur choisi, lu avec l'affaire, comme la capture SQL le lit avec elle.
   projectEmbeds: OFFER_CLIENT_CONTACT_EMBED,
@@ -182,6 +184,7 @@ type VersionWithProject = Pick<
   | "discount_applied_cents"
   | "commercial_rounding_cents"
 > & {
+  quote_tenant?: { slug: string } | null;
   estimate_projects: EmbeddedProjectWithContact | EmbeddedProjectWithContact[] | null;
 };
 
@@ -438,10 +441,13 @@ async function loadLaborRatesByRoleId(input: {
   return rates;
 }
 
+// Template A excludes the annex on preliminary estimates even if a default requires it.
 async function loadEstimateTermsTemplate(input: {
+  version: Pick<VersionWithProject, "quote_tenant" | "exclusions">;
   supabase: Supabase;
   tenantId: string;
 }): Promise<EstimateTermsTemplate | null> {
+  if (usesEstimateTemplateA(input.version.quote_tenant) && preliminaryOffer(input.version.exclusions).preliminary) return null;
   const { data, error } = await input.supabase
     .from("estimate_terms_templates")
     .select(
@@ -569,6 +575,19 @@ async function getDocumentRow(input: {
   }
 
   return (data ?? null) as EstimateDocumentRow | null;
+}
+
+function capturedTerms(existing: EstimateDocumentRow | null, allowDevelopment: boolean) {
+  const stored = parseEstimateTermsSnapshot(existing?.terms_snapshot);
+  return stored && canUseEstimateTermsSnapshot(stored, allowDevelopment ? "development" : "production")
+    ? stored : null;
+}
+
+// Keep a captured company version. An older development example can never
+// take precedence over a newly activated company template on a new PDF.
+function termsForNewPdf(stored: EstimateTermsSnapshot | null, template: EstimateTermsTemplate | null) {
+  if (stored && (!stored.isDraft || template?.isDraft)) return stored;
+  return template ? createEstimateTermsSnapshot(template) : null;
 }
 
 function resolveGenerationPurpose(
@@ -728,6 +747,7 @@ export async function generateEstimatePdfNow(
         sizeHint: access.version,
       }),
       loadEstimateTermsTemplate({
+        version: access.version,
         supabase: context.supabase,
         tenantId: context.tenantId,
       }),
@@ -744,18 +764,10 @@ export async function generateEstimatePdfNow(
       requestedLayout,
       termsConfiguration,
     );
-    const parsedStoredTermsSnapshot = parseEstimateTermsSnapshot(
-      existing?.terms_snapshot,
-    );
-    const storedTermsSnapshot =
-      parsedStoredTermsSnapshot &&
-      canUseEstimateTermsSnapshot(parsedStoredTermsSnapshot, allowDevelopmentTerms ? "development" : "production")
-        ? parsedStoredTermsSnapshot
-        : null;
+    const stored = capturedTerms(existing, allowDevelopmentTerms);
     const termsSnapshot = effectiveLayout.includeTerms
-      ? (storedTermsSnapshot ??
-        (termsTemplate ? createEstimateTermsSnapshot(termsTemplate) : null))
-      : storedTermsSnapshot;
+      ? termsForNewPdf(stored, termsTemplate)
+      : usesEstimateTemplateA(access.version.quote_tenant) && preliminaryOffer(access.version.exclusions).preliminary ? null : stored;
     const publish = (clientContract: ClientContract1 | ClientContract2) => renderAndPublishOfferPdf({
       context, access, versionId, claim, publicationClient, allowDevelopmentTerms,
       clientContract, layout: effectiveLayout, termsSnapshot });
@@ -1056,15 +1068,19 @@ async function renderAndPublishOfferPdf(input: {
   const storageClient = publicationClient;
   const presentation = parseOfferPresentation({ contract: clientContract, layout: effectiveLayout, terms: termsSnapshot },
     { allowDevelopmentTerms });
-  const pdfDocument = buildCommercialEstimatePdfDocument({
+  const pdfInput = {
+    templateA: usesEstimateTemplateA(access.version.quote_tenant),
     ...presentation,
     allowDevelopmentTerms,
-  });
+  };
 
   let pdfBuffer: Buffer;
   try {
-    pdfBuffer = await renderToBuffer(pdfDocument);
+    pdfBuffer = await renderCommercialEstimatePdf(pdfInput);
   } catch (error) {
+    if (error instanceof EstimateSheetOverflow) {
+      throw unprocessableEntity(error.message, undefined, "ESTIMATE_PDF_PAGE_OVERFLOW");
+    }
     throw internalError("Impossible de générer le binaire PDF.", error);
   }
 
@@ -1146,7 +1162,7 @@ export async function getEstimatePdfLayoutConfiguration(
   const access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
     context.supabase, versionId, context, PDF_VERSION_ACCESS
   );
-  const [items, termsTemplate] = await Promise.all([
+  const [items, termsTemplate, existing] = await Promise.all([
     loadItems({
       supabase: context.supabase,
       tenantId: context.tenantId,
@@ -1154,17 +1170,28 @@ export async function getEstimatePdfLayoutConfiguration(
       sizeHint: access.version,
     }),
     loadEstimateTermsTemplate({
+      version: access.version,
       supabase: context.supabase,
       tenantId: context.tenantId,
     }),
+    getDocumentRow({ supabase: context.supabase, tenantId: context.tenantId, versionId }),
   ]);
+  const terms = toEstimatePdfTermsConfiguration(termsTemplate);
+  const stored = capturedTerms(existing, canUseDevelopmentEstimateTerms());
+  if (termsTemplate && stored && (!stored.isDraft || termsTemplate.isDraft)) {
+    terms.title = stored.title;
+    terms.version = stored.version;
+  }
   const structure = summarizeEstimateDocumentStructure(items);
+  const templateA = usesEstimateTemplateA(access.version.quote_tenant);
+  const { preliminary, limits } = preliminaryOffer(access.version.exclusions);
   await assertEstimateVersionUnchanged({ supabase: context.supabase, version: access.version });
 
   return {
     ...structure,
-    hasConditions: Boolean(access.version.exclusions?.trim()),
-    terms: toEstimatePdfTermsConfiguration(termsTemplate),
+    ...(templateA && preliminary && { preliminary }),
+    hasConditions: Boolean(templateA ? limits.trim() : access.version.exclusions?.trim()),
+    terms,
   };
 }
 
@@ -1173,38 +1200,30 @@ export async function resolveEstimatePdfPreviewLayout(
   requestedLayout: EstimatePdfLayoutOptions,
 ) {
   const context = await getAuthenticatedContext();
-  await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
+  const access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(
     context.supabase, versionId, context, PDF_VERSION_ACCESS
   );
+  const issued = access.version.status !== "draft";
+  const templateA = usesEstimateTemplateA(access.version.quote_tenant);
   const [termsTemplate, existing] = await Promise.all([
-    loadEstimateTermsTemplate({
-      supabase: context.supabase,
-      tenantId: context.tenantId,
+    issued ? null : loadEstimateTermsTemplate({
+      version: access.version, supabase: context.supabase, tenantId: context.tenantId,
     }),
-    getDocumentRow({
-      supabase: context.supabase,
-      tenantId: context.tenantId,
-      versionId,
-    }),
+    getDocumentRow({ supabase: context.supabase, tenantId: context.tenantId, versionId }),
   ]);
-  const layout = applyEstimateTermsPolicy(
-    normalizeEstimatePdfLayoutOptions(requestedLayout),
-    toEstimatePdfTermsConfiguration(termsTemplate),
-  );
-  const parsedStoredTermsSnapshot = parseEstimateTermsSnapshot(
-    existing?.terms_snapshot,
-  );
-  const storedTermsSnapshot =
-    parsedStoredTermsSnapshot &&
-    canUseEstimateTermsSnapshot(parsedStoredTermsSnapshot, canUseDevelopmentEstimateTerms() ? "development" : "production")
-      ? parsedStoredTermsSnapshot
-      : null;
-  const terms = layout.includeTerms
-    ? (storedTermsSnapshot ??
-      (termsTemplate ? createEstimateTermsSnapshot(termsTemplate) : null))
-    : null;
-
-  return { layout, terms };
+  const stored = capturedTerms(existing, canUseDevelopmentEstimateTerms());
+  // Never add today's terms to an issued copy, even when a newer policy requires them.
+  if (issued) {
+    const layout = normalizeEstimatePdfLayoutOptions(existing?.layout_options);
+    const historicalPreliminary = templateA && preliminaryOffer(access.version.exclusions).preliminary;
+    if (layout.includeTerms && (historicalPreliminary || !stored)) {
+      return { layout, terms: null, originalOnly: true, templateA };
+    }
+    return { layout, terms: layout.includeTerms ? stored : null, templateA };
+  }
+  const layout = applyEstimateTermsPolicy(requestedLayout, toEstimatePdfTermsConfiguration(termsTemplate));
+  const terms = layout.includeTerms ? termsForNewPdf(stored, termsTemplate) : null;
+  return { layout, terms, templateA };
 }
 
 export async function getEstimatePdfStatus(
