@@ -203,9 +203,11 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
     await browser.keyboard.press(key);
   }
   await contour.getByRole("button", "Retenir le périmètre", { exact: true }).click();
-  await expect(preparation.getByText("Atelier · À mesurer", { exact: true })).toBeVisible();
   await expect(perimeter).toHaveValue("zone");
   const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
+  const retainedContour = scope.getByRole("list", "Contours retenus", { exact: true }).getByRole("listitem");
+  await expect(retainedContour).toBeVisible();
+  await expect(retainedContour).toContainText("Atelier · À mesurer");
   const thumbnail = scope.getByRole("button", /^Agrandir le tracé de Atelier/);
   await expect(thumbnail).toBeEnabled();
   await expect.poll(() => browser.evaluate(() => {

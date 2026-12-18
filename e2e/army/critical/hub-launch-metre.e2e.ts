@@ -530,7 +530,9 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   // Local classification and manual selection remain available when paid triage is disabled.
   await openAdvancedSettings(dialog, "Mes documents");
   await expect(dialog.getByRole("button", "Proposer le tri des pages", { exact: true })).toHaveCount(0);
-  await expect(dialog.getByText(/Tri des pages · Decisions n.est pas activé pour le métré\. La sélection manuelle des pages reste disponible\./)).toBeVisible();
+  const triage = dialog.getByRole("region", "Tri des pages", { exact: true });
+  await triage.getByRole("button", "Tri automatique indisponible", { exact: true }).click();
+  await expect(triage.getByText("Decisions n’est pas activé pour le métré. La sélection manuelle des pages reste disponible.", { exact: true })).toBeVisible();
   await dialog.getByRole("button", "Classer sans IA", { exact: true }).click();
   await expect(dialog.getByRole("list", "Classement local des feuilles", { exact: true })).toBeVisible();
   expect((await read()).draft).toEqual(after.draft);

@@ -140,12 +140,13 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
     await source.click();
     await expect(evidence).toBeHidden();
     const control = preview.getByRole("button", "Contrôler sur une cote", exact);
-    await expect(control).toHaveAttribute("aria-expanded", "false");
-    await control.click();
+    // Two points define the local reference, which opens its fields without applying a scale to the sheet.
+    await expect(control).toHaveAttribute("aria-expanded", "true");
     await expect(scale).toBeVisible();
     await expect(scale).toHaveValue("");
     await control.click();
     await expect(control).toHaveAttribute("aria-expanded", "false");
+    await expect(scale).toBeHidden();
     const help = preview.getByRole("button", "Aide au pointage", exact);
     await help.click();
     await expect(preview.getByText(/flèches puis Entrée/)).toBeVisible();
