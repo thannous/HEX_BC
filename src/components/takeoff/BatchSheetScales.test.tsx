@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -146,7 +146,7 @@ describe("BatchSheetScales", () => {
     expect(screen.getByText(/Synoptique · recoupement des repères/)).toBeVisible();
     expect(screen.queryByText("Vérifier l’échelle sur une page")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
-    expect(await screen.findAllByText("1/50")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("1/50")).toHaveLength(2));
     expect(preview.mock.calls.map(([request]) => request.documentId)).toEqual(["plan-1", "niveau"]);
     expect(props.onApply).not.toHaveBeenCalled();
   });
