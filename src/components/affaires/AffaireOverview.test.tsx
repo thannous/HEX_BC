@@ -23,6 +23,9 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
 }));
 vi.mock("@/app/dashboard/_actions/direction", () => ({ updateDirectionAlertStatusAction: vi.fn() }));
 // The takeoff zone's own read, which the hub's overview follows live.
+vi.mock("@/app/dashboard/affaires/_actions/notes", () => ({
+  readAffaireNotesAction: async () => ({ status: "ok", notes: { body: "Visite mardi", revision: "v1" } }),
+}));
 const { readZone } = vi.hoisted(() => ({ readZone: vi.fn() }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ readAffaireTakeoffZoneAction: readZone }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
@@ -415,12 +418,13 @@ describe("the overview's tabs", () => {
     expect(screen.getByRole("table", { name: "Versions du devis" })).toBeVisible();
   });
 
-  it("lays the board's two columns out from the overview's own width, in reading order below it", () => {
-    render(<AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE })} />);
+  it("lays the board's two columns out from the overview's own width, in reading order below it", async () => {
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, notesViewer: { id: "user", canEdit: false } })} />);
+    expect(await screen.findByText("Visite mardi")).toBeVisible();
     const order = [...document.querySelectorAll("section[aria-label], section[aria-labelledby]")]
       .map((element) => element.getAttribute("aria-label") ?? document.getElementById(element.getAttribute("aria-labelledby")!)?.textContent)
-      .filter((name) => ["Du plan au prix", "Total HT", "Points à traiter", "Pièces"].includes(name ?? ""));
-    expect(order).toEqual(["Du plan au prix", "Total HT", "Points à traiter", "Pièces"]);
+      .filter((name) => ["Du plan au prix", "Total HT", "Points à traiter", "Pièces", "Notes"].includes(name ?? ""));
+    expect(order).toEqual(["Du plan au prix", "Total HT", "Points à traiter", "Pièces", "Notes"]);
     const sheet = postcss.parse(readFileSync(join(process.cwd(), "src/components/affaires/AffaireOverview.css"), "utf8"));
     // The overview is the container its columns answer to: the shell's rail and the affaire's column take their part of
     // the screen first.
