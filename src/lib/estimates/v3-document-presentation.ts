@@ -1,3 +1,4 @@
+import { estimateReverseChargeNotice } from "./document-copy";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import type { EstimateLinePricingStatus } from "@/lib/units/normalize";
 
@@ -47,6 +48,16 @@ export type EstimateV3FooterRow = {
   deduction: boolean;
   emphasis: "net" | "payable" | "detail";
 };
+
+/** Même récapitulatif dans l’aperçu et le PDF. Les déductions gardent le détail complet. */
+export function preliminaryReverseChargeSummary(footer: EstimateV3DocumentFooter, currency: SupportedEstimateCurrency) {
+  if (!footer.reverseCharge || footer.discountCents !== 0 || footer.commercialRoundingCents !== 0) return null;
+  return [
+    { label: "Total HT", amount: formatCurrency(footer.netHtCents, currency), emphasis: "net" },
+    { label: estimateReverseChargeNotice(true), amount: "", emphasis: "detail" },
+    { label: "Total TTC", amount: formatCurrency(footer.payableTtcCents, currency), emphasis: "payable" },
+  ] as const;
+}
 
 /**
  * Lignes du pied v3 dans l'ordre imprimé : brut, remise commerciale, arrondi commercial, HT net,
