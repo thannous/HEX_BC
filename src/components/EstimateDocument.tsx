@@ -26,6 +26,7 @@ import { footerFromStoredV3Document } from "@/lib/estimates/v3-document-presenta
 import type { CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 import {
+  offerText,
   ESTIMATE_FINANCIAL_SUMMARY_TITLE,
   ESTIMATE_VAT_REVERSE_CHARGE_NOTICE,
 } from "@/lib/estimates/document-copy";
@@ -161,14 +162,14 @@ function EstimateTermsPage({
   return (
     <BusinessDocumentFrame estimate company={company} className="print-page-break-before">
       <EstimateContinuationHeader
-        title={estimateTermsHeading(terms.title)}
+        title={offerText(estimateTermsHeading(terms.title))}
         versionNumber={versionNumber}
         documentLabel={
           terms.isDraft || !terms.legalReviewedAt ? "Maquette non contractuelle" : "Document contractuel"
         }
         company={company}
       />
-      <p className="mb-3 text-center font-semibold wrap-anywhere">{affaire}</p>
+      <p className="mb-3 text-center font-semibold wrap-anywhere">{offerText(affaire)}</p>
       {terms.isDraft || !terms.legalReviewedAt ? (
         <p
           className="mb-5 rounded-control border border-amber-300 bg-amber-50 px-4 py-3 text-[11px] font-semibold leading-4 text-amber-900 print:mb-3 print:px-3 print:py-2 print:text-[9px] print:leading-[1.35]"
@@ -185,11 +186,11 @@ function EstimateTermsPage({
           >
             {clause.heading ? (
               <h3 className="text-[11px] font-bold uppercase leading-4 text-brand-blue print:text-[9.5px] print:leading-[1.35]">
-                {clause.heading}
+                {offerText(clause.heading)}
               </h3>
             ) : null}
             <p className="mt-1 text-[11px] leading-[1.45] print:text-[9.5px] print:leading-[1.4]">
-              {clause.text}
+              {offerText(clause.text)}
             </p>
           </section>
         ))}
@@ -336,11 +337,11 @@ export function EstimateDocument({
                 Émis par
               </p>
               <p className="text-lg font-bold leading-tight text-brand-blue print:text-base">
-                {issuerDisplay.displayName}
+                {offerText(issuerDisplay.displayName)}
               </p>
               {issuerDisplay.displayRole ? (
                 <p className="text-muted-foreground">
-                  {issuerDisplay.displayRole}
+                  {offerText(issuerDisplay.displayRole)}
                 </p>
               ) : null}
               {issuerPhone?.trim() ? (
@@ -358,7 +359,7 @@ export function EstimateDocument({
                 {COMMERCIAL_TITLE}
               </h2>
               {formattedEstimateReference ? (
-                <p className="mb-1 text-sm font-semibold">{formattedEstimateReference}</p>
+                <p className="mb-1 text-sm font-semibold">{offerText(formattedEstimateReference)}</p>
               ) : null}
               {!preliminary && <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>}
               <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
@@ -407,32 +408,32 @@ export function EstimateDocument({
           ) : null}
         </dl>
 
-        <h2 data-offer-site="name" className="mb-4 bg-brand-blue p-1 text-center font-bold text-white wrap-anywhere">{projectName}</h2>
+        <h2 data-offer-site="name" className="mb-4 bg-brand-blue p-1 text-center font-bold text-white wrap-anywhere">{offerText(projectName)}</h2>
         <div className="mb-8 grid gap-4 sm:grid-cols-2 sm:gap-8 print:mb-4 print:gap-7">
           <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               Client
             </h3>
             <p className="text-2xl font-extrabold leading-tight text-foreground">
-              {projectClient?.trim() || "Client à renseigner"}
+              {offerText(projectClient?.trim() || "Client à renseigner")}
             </p>
             {offerClientContactLines(projectClientContact).map((line, index) => (
-              <p key={`${index}:${line}`} className="mt-1 text-sm text-muted-foreground">{line}</p>
+              <p key={`${index}:${line}`} className="mt-1 text-sm text-muted-foreground">{offerText(line)}</p>
             ))}
             {projectReference?.trim() ? (
               <p className="mt-2 text-sm text-muted-foreground">
-                Référence projet : {projectReference}
+                Référence projet : {offerText(projectReference)}
               </p>
             ) : null}
           </section>
 
           <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
-              Informations de l’offre
+              Informations de l&apos;offre
             </h3>
             <p>Montant et conditions en fin de chiffrage.</p>
             {showTerms && <p>Conditions générales de vente en annexe.</p>}
-            <p data-offer-site="address" className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">{projectSiteAddress?.trim() || "Adresse du chantier non renseignée"}</p>
+            <p data-offer-site="address" className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">{offerText(projectSiteAddress?.trim() || "Adresse du chantier non renseignée")}</p>
           </section>
         </div>
 
@@ -557,7 +558,7 @@ export function EstimateDocument({
         </div>
         )}
 
-          {offerSections(conditionsText).delay && <p className="text-center text-sm wrap-anywhere"><strong>Délai d’exécution</strong><br />{offerSections(conditionsText).delay}</p>}
+          {offerSections(conditionsText).delay && <p className="text-center text-sm wrap-anywhere"><strong>Délai d&apos;exécution</strong><br />{offerText(offerSections(conditionsText).delay ?? "")}</p>}
         </div>
         {!preliminary && <OfferAgreement />}
       </div>

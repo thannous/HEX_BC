@@ -1,3 +1,4 @@
+import { offerText } from "@/lib/estimates/document-copy";
 import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
   EMPTY_SECTION_TOTALS,
@@ -64,7 +65,7 @@ export function estimateDocumentRowText({
   const result: DocumentRowText[] = [];
   for (const { item, depth } of rows) {
     if (hidden.has(item.id)) continue;
-    const title = resolveTitle(item);
+    const title = offerText(resolveTitle(item));
     if (item.item_type === "section") {
       const subtotals = layout.showSectionSubtotals || isKitSection(item);
       const totals = sectionTotalsById[item.id] ?? EMPTY_SECTION_TOTALS;
@@ -94,7 +95,7 @@ export function estimateDocumentRowText({
       depth,
       title: isPoseOnlyLine(item) ? poseOnlyDesignation(title) : title,
       quantity: item.quantity !== null && Number.isFinite(item.quantity) ? QUANTITY_FORMAT.format(item.quantity) : "-",
-      unit: v3 ? v3.unitLabel ?? "-" : item.description?.trim() || "-",
+      unit: offerText(v3 ? v3.unitLabel ?? "-" : item.description?.trim() || "-"),
       prices: layout.priceMode === "unit_and_total"
         ? [amount(lineUnitPriceHtById[item.id] ?? item.pu_ht_cents ?? 0)]
         : layout.priceMode === "fo_mo_and_total"

@@ -32,6 +32,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: vi.fn(),
 }));
 
+import { EstimateSheetOverflow } from "@/components/estimate-document/CommercialEstimateDocument";
 import { renderToBuffer } from "@react-pdf/renderer";
 
 import {
@@ -560,6 +561,17 @@ describe("estimate pdf generator", () => {
       await worker.terminate();
     }
   }, 15_000);
+
+  it("explains a fixed page overflow without uploading or publishing a truncated copy", async () => {
+    const { serviceRoleSupabase } = usePdfClients();
+    vi.mocked(renderToBuffer).mockRejectedValueOnce(new EstimateSheetOverflow("terms"));
+    await expect(generateEstimatePdfNow(VERSION_ID, { force: true, triggeredBy: "manual" }))
+      .rejects.toMatchObject({ status: 422, code: "ESTIMATE_PDF_PAGE_OVERFLOW", message: expect.stringContaining("CGV") });
+    expect(serviceRoleSupabase.__mocks.upload).not.toHaveBeenCalled();
+    expect(serviceRoleSupabase.rpc).not.toHaveBeenCalledWith("publish_estimate_pdf_generation", expect.anything());
+    expect(serviceRoleSupabase.rpc).toHaveBeenLastCalledWith("fail_estimate_pdf_generation",
+      expect.objectContaining({ p_generation_token: GENERATION_TOKEN }));
+  });
 
   it("renders reverse-charge PDFs without VAT or TTC amounts and with the legal notice", async () => {
     vi.mocked(renderToBuffer).mockResolvedValue(

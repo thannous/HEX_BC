@@ -374,6 +374,15 @@ describe("EstimateDocument - EST-121", () => {
 });
 
 describe("Tableaux de lecture et d’impression", () => {
+  it("harmonise la ponctuation du devis imprimable", () => {
+    const html = renderEstimateDocument([createEstimateItem({ title: "Pose – l’appareil" })], {
+      projectClient: "L’atelier — client", projectName: "Bâtiment – cour", projectSiteAddress: "Rue de l’Église",
+      exclusions: "Généralités\n- L’accès — cour\nDélai d’exécution : Après l’accord",
+    }).replace(/&#x27;|&apos;/g, "'");
+    for (const text of ["Pose - l'appareil", "L'atelier - client", "Bâtiment - cour", "Rue de l'Église", "L'accès - cour", "Après l'accord"]) {
+      expect(html).toContain(text);
+    }
+  });
   it("réutilise le format des quantités et conserve toutes les lignes dans le HTML initial", () => {
     const rows = Array.from({ length: 160 }, (_, index) => ({
       item: createEstimateItem({ title: "Tube <EF> " + index, quantity: 1.23456 }),

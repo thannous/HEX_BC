@@ -642,7 +642,7 @@ export function EstimatePdfLayoutModal({
                       }
                     />
                     <span className="text-sm font-medium text-foreground-secondary">
-                      Afficher les sous-totaux
+                      Afficher les sous-totaux dans le détail du devis
                     </span>
                   </label>
                 </div>

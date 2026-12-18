@@ -1395,10 +1395,10 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       const emission = String(emitted.date_devis);
       expect([/^\d{4}-\d{2}-\d{2}$/u.test(emission), emitted.validite_jours]).toEqual([true, 30]);
       const [year, month, day] = new Date(Date.parse(`${emission}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10).split("-");
-      const expected = `Valable jusqu’au ${day}/${month}/${year} TVA 20 %`;
+      const expected = `Valable jusqu'au ${day}/${month}/${year} TVA 20 %`;
       const header = { versionRate: unpricedText.text.includes(expected) };
       await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true, text: expected },
-        actual: { ...header, excerpt: /Valable jusqu’au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
+        actual: { ...header, excerpt: /Valable jusqu'au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
       expect(header).toEqual({ versionRate: true });
 
       // A preliminary version is opt-in. Reopen it to check the persisted editor and its actual PDF.
@@ -1419,6 +1419,6 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       expect(preview.text).toContain("Document non contractuel");
       expect(preview.text).not.toContain(notice);
       expect(preview.text).toContain("une étude plus complète");
-      expect(preview.text).not.toMatch(/Bon pour accord|signature|Valable jusqu’au|Date d’émission|CGV|Conditions générales de vente/iu);
+      expect(preview.text).not.toMatch(/Bon pour accord|signature|Valable jusqu'au|Date d'émission|CGV|Conditions générales de vente/iu);
     });
 }

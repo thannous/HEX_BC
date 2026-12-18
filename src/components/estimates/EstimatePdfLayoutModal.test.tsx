@@ -108,6 +108,9 @@ describe("EstimatePdfLayoutModal", () => {
     await user.click(
       screen.getByRole("button", { name: /Devis synthétique/i })
     );
+    const subtotals = screen.getByRole("checkbox", { name: /Afficher les sous-totaux/i });
+    expect(subtotals).toBeChecked();
+    await user.click(subtotals);
     await user.click(screen.getByRole("button", { name: /Générer le PDF/i }));
 
     await waitFor(() => {
@@ -115,6 +118,7 @@ describe("EstimatePdfLayoutModal", () => {
         expect.objectContaining({
           preset: "decision_summary",
           detailLevel: 2,
+          showSectionSubtotals: false,
           priceMode: "total_only",
           conditionsPlacement: "new_page",
           includeTerms: true,

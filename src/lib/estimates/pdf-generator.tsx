@@ -83,7 +83,7 @@ import {
 import { captureOfferClientContract } from "@/lib/estimates/offer-contract-capture";
 import { parseOfferPresentation, type ClientContract1 } from "@/lib/estimates/offer-contract";
 import { buildClientContract2, type ClientContract2 } from "@/lib/estimates/offer-contract-v2";
-import { buildCommercialEstimatePdfDocument } from "@/components/estimate-document/CommercialEstimateDocument";
+import { EstimateSheetOverflow, renderCommercialEstimatePdf } from "@/components/estimate-document/CommercialEstimateDocument";
 import {
   assertDraftLockOwnedByCurrentUser,
   getVersionAccessOrThrow,
@@ -93,7 +93,7 @@ import { freezeEstimateV3DocumentSnapshot } from "@/lib/estimates/v3-document-sn
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import type { Database, Json } from "@/types/database";
 
-import { conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
+import { conflict, internalError, mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
 import type {
   EstimateVersionChangelog,
   EstimateVersionChangelogChange,
@@ -1062,15 +1062,18 @@ async function renderAndPublishOfferPdf(input: {
   const storageClient = publicationClient;
   const presentation = parseOfferPresentation({ contract: clientContract, layout: effectiveLayout, terms: termsSnapshot },
     { allowDevelopmentTerms });
-  const pdfDocument = buildCommercialEstimatePdfDocument({
+  const pdfInput = {
     ...presentation,
     allowDevelopmentTerms,
-  });
+  };
 
   let pdfBuffer: Buffer;
   try {
-    pdfBuffer = await renderToBuffer(pdfDocument);
+    pdfBuffer = await renderCommercialEstimatePdf(pdfInput);
   } catch (error) {
+    if (error instanceof EstimateSheetOverflow) {
+      throw unprocessableEntity(error.message, undefined, "ESTIMATE_PDF_PAGE_OVERFLOW");
+    }
     throw internalError("Impossible de générer le binaire PDF.", error);
   }
 
