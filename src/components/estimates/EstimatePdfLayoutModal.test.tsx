@@ -53,6 +53,25 @@ describe("EstimatePdfLayoutModal", () => {
     expect(screen.getByText("Conditions et accord + CGV")).toBeInTheDocument();
   });
 
+  it("retire les CGV et l’accord du préchiffrage sans changer les préférences du devis", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const key = "estimate-pdf-layout:v1:tenant-inconnu:utilisateur-inconnu";
+    const preference = JSON.stringify({ includeTerms: true });
+    window.localStorage.setItem(key, preference);
+    fetchConfigurationMock.mockResolvedValue({
+      lineCount: 26, sectionCountsByLevel: { 1: 2, 2: 4, 3: 3, 4: 1 }, preliminary: true,
+      hasConditions: true, terms: { available: false, policy: "optional", title: null, version: null },
+    });
+    render(<EstimatePdfLayoutModal open onOpenChange={vi.fn()} versionId="version-1" onConfirm={onConfirm} />);
+    await screen.findByText("4 pages estimées");
+    expect(screen.getByText("Précisions et limites")).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /Joindre les CGV/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Générer le PDF/i }));
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ includeTerms: false }));
+    expect(window.localStorage.getItem(key)).toBe(preference);
+  });
+
   it("conserve les pages complémentaires de l'impression lors d'un changement de préréglage", async () => {
     fetchConfigurationMock.mockResolvedValue({
       lineCount: 26,
@@ -89,6 +108,9 @@ describe("EstimatePdfLayoutModal", () => {
     await user.click(
       screen.getByRole("button", { name: /Devis synthétique/i })
     );
+    const subtotals = screen.getByRole("checkbox", { name: /Afficher les sous-totaux/i });
+    expect(subtotals).toBeChecked();
+    await user.click(subtotals);
     await user.click(screen.getByRole("button", { name: /Générer le PDF/i }));
 
     await waitFor(() => {
@@ -96,6 +118,7 @@ describe("EstimatePdfLayoutModal", () => {
         expect.objectContaining({
           preset: "decision_summary",
           detailLevel: 2,
+          showSectionSubtotals: false,
           priceMode: "total_only",
           conditionsPlacement: "new_page",
           includeTerms: true,

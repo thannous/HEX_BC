@@ -1414,7 +1414,30 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await app.open("/dashboard/affaires");
       await generatePdf(browser, record, "preliminary", unpriced.versionId);
       const preview = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
+      expect(preview.text).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
       expect(preview.text).toContain(notice);
+      expect(preview.text).toContain("une étude plus complète");
       expect(preview.text).not.toMatch(/Bon pour accord du client|Valable jusqu’au/u);
+
+      // This journey owns a separate local tenant. Exercise both writes through
+      // the admin UI, with a reload to check the persisted version.
+      await app.open("/dashboard/profile");
+      await screen.getByRole("link", "Gérer les CGV", { exact: true }).tap();
+      const body = screen.getByLabel("Texte des CGV", { exact: true });
+      await expect(body).toBeVisible({ timeout: 30_000 });
+      await waitForHydration(browser);
+      for (const version of [1, 2]) {
+        const text = "1. ESSAIS - Article fictif " + version;
+        await body.fill(text);
+        await screen.getByRole("button", "Aperçu A4", { exact: true }).tap();
+        await expect(screen.getByRole("link", "Ouvrir le PDF", { exact: true })).toBeVisible({ timeout: 30_000 });
+        await expect(screen.getByRole("img", /Conditions générales de vente/)).toBeVisible({ timeout: 30_000 });
+        await screen.getByRole("checkbox", /Je confirme que mon entreprise/).check();
+        await screen.getByRole("button", "Activer la version " + version, { exact: true }).tap();
+        await expect(screen.getByText("La version " + version + " est active pour toute votre entreprise.", { exact: true }))
+          .toBeVisible({ timeout: 30_000 });
+        await app.open("/dashboard/profile/cgv");
+        await expect(body).toHaveValue(text);
+      }
     });
 }

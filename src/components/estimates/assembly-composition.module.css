@@ -211,10 +211,6 @@
   align-items: center;
   min-height: 1.5rem;
 }
-.cell > span[aria-hidden="true"]:last-child {
-  min-height: 0;
-  margin: var(--space-2) 0;
-}
 .title,
 .unit,
 .choice,

@@ -22,7 +22,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { quantityAmountCents } from "@/lib/money";
 import { ComponentKind, KitContents } from "./AssemblyKitContents";
 import { reviewLabels } from "@/lib/estimates/assembly-review";
-import { AssemblyComposition, AssemblyStrip } from "./AssemblyComposition";
+import { AssemblyComposition, AssemblyStrip, formatAssemblyAmount } from "./AssemblyComposition";
 import { AssemblyCostRow } from "./AssemblyCostRow";
 import { AssemblySupport } from "./AssemblySupport";
 import { assemblyCostPreview } from "./assembly-cost-preview";
@@ -32,7 +32,6 @@ import { AssemblyArticlesPicker, toCatalogueRecoveryQuery } from "@/components/e
 import {
   createEmptyItem,
   draftCost,
-  formatDraftCost,
   isBlankItem,
   linkToArticle,
   MAX_ASSEMBLY_LINES,
@@ -181,12 +180,13 @@ export function AssemblyEditorDialog({
   const modalTitle = isEditMode ? "Modifier l'ouvrage" : "Nouvel ouvrage";
   const linesWithoutReferencePrice = countLinesWithoutReferencePrice(items.map(toCountedLine));
   const assemblyMetricsById = useMemo(() => {
-    const metrics = new Map<string, { directCostCents: number; laborHours: number }>();
+    const metrics = new Map<string, { directCostCents: number; laborHours: number; incomplete: boolean }>();
 
     availableAssemblies.forEach((assembly) => {
       metrics.set(assembly.id, {
         directCostCents: assembly.directCostCents ?? 0,
         laborHours: assembly.averageTimeHours ?? 0,
+        incomplete: assembly.directCostCents == null || (assembly.itemsWithoutReferencePrice ?? 0) > 0,
       });
     });
     (initialValue?.members ?? []).forEach((member) => {
@@ -196,6 +196,7 @@ export function AssemblyEditorDialog({
       metrics.set(member.child_assembly_id, {
         directCostCents: member.child_assembly.ds_cents,
         laborHours: member.child_assembly.avg_time_hours ?? 0,
+        incomplete: false,
       });
     });
     return metrics;
@@ -205,17 +206,19 @@ export function AssemblyEditorDialog({
     () => assemblyCostPreview(items, laborRoles, supplyTypes),
     [items, laborRoles, supplyTypes],
   );
-  const memberCosts = members.map((member) =>
-    draftCost(() =>
-      quantityAmountCents(
-        Math.max(readFiniteNumber(member.quantity, 0), 0),
-        assemblyMetricsById.get(member.childAssemblyId)?.directCostCents ?? 0,
-      ),
-    ),
-  );
-  const membersCost = memberCosts.reduce((total, cost) => total + cost, 0);
   const memberName = (id: string) => availableAssemblies.find(a => a.id === id)?.name ??
     initialValue?.members?.find(a => a.child_assembly_id === id)?.child_assembly?.name ?? "À choisir";
+  const kits = members.map((member) => {
+    const metrics = assemblyMetricsById.get(member.childAssemblyId);
+    const quantity = readFiniteNumber(member.quantity, 0);
+    return {
+      ...member,
+      title: memberName(member.childAssemblyId),
+      cost: draftCost(() => quantityAmountCents(Math.max(quantity, 0), metrics?.directCostCents ?? 0)),
+      incomplete: !metrics || metrics.incomplete || !member.quantity || quantity < 0,
+    };
+  });
+  const membersCost = kits.reduce((total, kit) => total + kit.cost, 0);
   const directCostCents = costs.total + membersCost;
   const laborHours = useMemo(
     () =>
@@ -496,13 +499,13 @@ export function AssemblyEditorDialog({
             costs={costs}
             total={directCostCents}
             hours={laborHours}
-            members={members.length}
+            kits={kits}
             membersCost={membersCost}
             unit={assemblyUnit}
             missingPrices={linesWithoutReferencePrice}
           >
             <AssemblyStrip
-              kits={members.map(member => ({ ...member, title: memberName(member.childAssemblyId) }))}
+              kits={kits}
               items={items}
               index={selectedIndex}
               disabled={isSubmitting || isArticlesPickerOpen}
@@ -558,7 +561,6 @@ export function AssemblyEditorDialog({
                 index={index}
                 selected={index === selectedIndex}
                 cost={costs.lines[index]}
-                total={directCostCents}
                 laborRoles={laborRoles}
                 supplyTypes={supplyTypes}
                 disabled={isSubmitting}
@@ -691,7 +693,7 @@ export function AssemblyEditorDialog({
                       <div className="grid gap-2">
                         <span className="text-sm font-medium">Coût intégré</span>
                         <output className="flex h-(--density-input-h) items-center justify-end rounded-control bg-surface-subtle px-4 font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border">
-                          {formatDraftCost(memberCosts[index])}
+                          {formatAssemblyAmount(kits[index].cost, kits[index].incomplete)}
                         </output>
                       </div>
                       <Button

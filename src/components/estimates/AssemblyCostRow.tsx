@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { isArticleToChooseLine, laborHoursForQuantity } from "@/lib/estimates/assembly-article-link";
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
 import { AssemblyCatalogueInput } from "./AssemblyCatalogueSearch";
+import { AssemblyCostBar } from "./AssemblyCostBar";
 import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatHours, type AssemblyCostPreview } from "./assembly-cost-preview";
@@ -32,7 +33,6 @@ type Props = {
   index: number;
   item: AssemblyDraftItem;
   cost: AssemblyCostPreview["lines"][number];
-  total: number;
   selected: boolean;
   disabled: boolean;
   laborRoles: EstimateAssemblyLaborRole[];
@@ -49,7 +49,6 @@ export function AssemblyCostRow({
   index,
   item,
   cost,
-  total,
   selected,
   disabled,
   laborRoles,
@@ -351,14 +350,7 @@ export function AssemblyCostRow({
           <output aria-label={`Coût direct de la ligne ${number}`} className={cn(style.value, "font-semibold")}>
             {(cost.missingPrice || cost.missingRate) && cost.cents === 0 ? "—" : formatDraftCost(cost.cents)}
           </output>
-          {cost.missingPrice || cost.missingRate ? (
-            <span className="text-xs text-warning">À vérifier</span>
-          ) : Number.isSafeInteger(total) && total > 0 ? (
-            <span aria-hidden="true" className="flex h-1.5 w-16 max-w-full overflow-hidden rounded-full bg-muted">
-              <span className="h-full bg-info" style={{ width: (100 * cost.fo) / total + "%" }} />
-              <span className="h-full bg-warning" style={{ width: (100 * cost.mo) / total + "%" }} />
-            </span>
-          ) : null}
+          <AssemblyCostBar index={index} cost={cost} />
         </div>
         <div className={style.actions}>
           <Button

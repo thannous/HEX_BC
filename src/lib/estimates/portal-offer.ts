@@ -1,14 +1,15 @@
 import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
+import { usesEstimateTemplateA } from "./estimate-template";
 import { loadVerifiedOfferDocument } from "@/lib/estimates/offer-document";
 import type { Database } from "@/types/database";
 
 export type PortalCapability = Pick<Database["public"]["Tables"]["portal_tokens"]["Row"],
-  "id" | "tenant_id" | "version_id" | "status" | "expires_at" | "email" | "estimate_email_dispatch_id" | "capability_contract_version"> & { expired: boolean };
+  "id" | "tenant_id" | "version_id" | "status" | "expires_at" | "email" | "estimate_email_dispatch_id" | "capability_contract_version"> & { expired: boolean; templateA?: boolean };
 
 /** Server-only lookup; active tenant is checked for every read and decision. */
 export async function lookupPortalCapability(input: { supabase: ServerSupabaseClient; token: string }): Promise<PortalCapability | null> {
   const { data, error } = await input.supabase.from("portal_tokens")
-    .select("id, tenant_id, version_id, status, expires_at, email, estimate_email_dispatch_id, capability_contract_version, tenants!inner(is_active), estimate_versions!inner()")
+    .select("id, tenant_id, version_id, status, expires_at, email, estimate_email_dispatch_id, capability_contract_version, tenants!inner(is_active,slug), estimate_versions!inner()")
     .eq("token", input.token)
     .eq("tenants.is_active", true)
     .in("estimate_versions.calc_engine_version", [1, 3])
@@ -16,7 +17,8 @@ export async function lookupPortalCapability(input: { supabase: ServerSupabaseCl
   if (error || !data || ![1, 2].includes(data.capability_contract_version)
     || !["pending", "accepted", "rejected", "expired"].includes(data.status)
     || !Number.isFinite(Date.parse(data.expires_at))) return null;
-  return { ...data, expired: Date.parse(data.expires_at) <= Date.now() };
+  const { tenants, ...capability } = data;
+  return { ...capability, templateA: usesEstimateTemplateA(tenants), expired: Date.parse(data.expires_at) <= Date.now() };
 }
 
 /** The returned version and PDF bytes stay on the server; render only Client1. */

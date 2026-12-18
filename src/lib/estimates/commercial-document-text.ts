@@ -4,6 +4,7 @@
  */
 
 import { frenchDateOnly } from "@/lib/date-only";
+import { PRELIMINARY_LABEL, PRELIMINARY_STATUS } from "./preliminary";
 
 const DAY_MS = 86_400_000;
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
@@ -42,9 +43,12 @@ export function offerRunningHeader(input: {
   versionNumber: number;
   dateDevis: string;
   projectName: string;
+  preliminary?: boolean;
 }): string {
-  return [input.estimateReference ? `Offre ${input.estimateReference}` : "Offre", `Version ${input.versionNumber}`,
-    formatOfferDate(input.dateDevis), input.projectName.replace(/\s+/gu, " ").trim()].join(" - ");
+  const label = input.preliminary ? PRELIMINARY_LABEL : "Offre";
+  const reference = input.estimateReference ? `${label} ${input.estimateReference}` : label;
+  return [reference, `Version ${input.versionNumber}`, input.preliminary ? PRELIMINARY_STATUS : formatOfferDate(input.dateDevis),
+    input.projectName.replace(/\s+/gu, " ").trim()].join(" - ");
 }
 
 export type OfferLimitBlock = { kind: "heading" | "bullet" | "paragraph"; text: string };

@@ -7,12 +7,14 @@ import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 import { cn } from "@/lib/utils";
 import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
-import { formatDraftCost, readLineQuantity, type AssemblyDraftItem } from "./assembly-editor-draft";
+import { formatDraftCost, readFiniteNumber, readLineQuantity, type AssemblyDraftItem } from "./assembly-editor-draft";
 import { formatHours, type AssemblyCostPreview, type CostGroup } from "./assembly-cost-preview";
 import style from "./assembly-composition.module.css";
 
+type SubKit = { key: string; title: string; quantity: string; cost: number; incomplete: boolean };
+
 type StripProps = {
-  kits?: { key: string; title: string; quantity: string }[];
+  kits: SubKit[];
   items: AssemblyDraftItem[];
   index: number;
   disabled: boolean;
@@ -22,7 +24,7 @@ type StripProps = {
   addArticles: () => void;
 };
 
-export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, select, move, addArticles }: StripProps) {
+export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, move, addArticles }: StripProps) {
   const item = items[index];
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -125,7 +127,7 @@ export function AssemblyStrip({ kits = [], items, index, disabled, canAdd, selec
   );
 }
 
-function amount(cents: number, incomplete: boolean) {
+export function formatAssemblyAmount(cents: number, incomplete: boolean) {
   if (!incomplete) return formatDraftCost(cents);
   return cents === 0 ? "À compléter" : formatDraftCost(cents) + " (partiel)";
 }
@@ -148,7 +150,7 @@ function Groups({
             <dt className="min-w-0 wrap-anywhere">{row.label}</dt>
             <dd className="ml-auto">
               {showHours && <span className="mr-2 text-muted-foreground">{formatHours(row.hours)}</span>}
-              {amount(row.amount, row.incomplete)}
+              {formatAssemblyAmount(row.amount, row.incomplete)}
             </dd>
           </div>
         ))}
@@ -166,7 +168,7 @@ type SummaryProps = {
   costs: AssemblyCostPreview;
   total: number;
   hours: number;
-  members: number;
+  kits: SubKit[];
   membersCost: number;
   unit: string;
   missingPrices: number;
@@ -177,7 +179,7 @@ export function AssemblyComposition({
   costs,
   total,
   hours,
-  members,
+  kits,
   membersCost,
   unit,
   missingPrices,
@@ -185,9 +187,8 @@ export function AssemblyComposition({
 }: SummaryProps) {
   const [detail, setDetail] = useState(false);
   const id = useId();
-  const missingTrades = costs.lines.filter((line) => line.missingRate).length;
-  const incompleteTime = costs.lines.some(line => line.missingHours);
-  const incompleteFO = costs.lines.some((line) => line.missingPrice);
+  const { missingTrades, incompleteTime, incompleteFO } = costs;
+  const incompleteKits = kits.some((kit) => kit.incomplete);
   const automatic = costs.lines.some((line) => line.automatic);
   return (
     <>
@@ -197,7 +198,7 @@ export function AssemblyComposition({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <dl>
               <dt className={style.eyebrow}>Coût direct estimé</dt>
-              <dd className={style.total}>{amount(total, incompleteFO || incompleteTime || missingTrades > 0)}</dd>
+              <dd className={style.total}>{formatAssemblyAmount(total, costs.partial || incompleteKits)}</dd>
             </dl>
             <Button
               type="button"
@@ -217,19 +218,19 @@ export function AssemblyComposition({
           <dl className={style.figures}>
             <div className="text-info">
               <dt>Fournitures</dt>
-              <dd>{amount(costs.supplies, incompleteFO)}</dd>
+              <dd>{formatAssemblyAmount(costs.supplies, incompleteFO)}</dd>
             </div>
             <div className="text-warning">
               <dt>Pose</dt>
-              <dd>{amount(costs.labor, incompleteTime || missingTrades > 0)}</dd>
+              <dd>{formatAssemblyAmount(costs.labor, incompleteTime || missingTrades > 0)}</dd>
             </div>
             <div>
-              <dt>{members ? "Heures directes" : "Heures avec K MO"}</dt>
+              <dt>{kits.length ? "Heures directes" : "Heures avec K MO"}</dt>
               <dd>{formatHours(costs.adjustedHours)}</dd>
             </div>
           </dl>
           <div className="mt-4 space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
-            {!!members && <p>Sous-ouvrages inclus · {formatDraftCost(membersCost)}</p>}
+            {kits.length > 0 && <p>Sous-kits inclus · {formatAssemblyAmount(membersCost, incompleteKits)}</p>}
             <p>Heures-personne de référence · {formatHours(hours)}</p>
             {incompleteTime && <p>Pose à renseigner ou à indiquer comme incluse ou sans objet.</p>}
             {missingPrices > 0 && (
@@ -256,8 +257,21 @@ export function AssemblyComposition({
           <Groups groups={costs.purchases} label="Fournitures par famille" />
           <Groups groups={costs.trades} label="Pose par métier · heures avec K MO" showHours />
         </div>
-        {members > 0 && (
-          <p className="mt-2">Sous-ouvrages · {formatDraftCost(membersCost)} inclus au total, sans ventilation.</p>
+        {detail && kits.length > 0 && (
+          <div className="mt-4 border-t border-border pt-2">
+            <h4 className="mb-2 font-medium">Sous-kits inclus dans le total</h4>
+            <dl className="divide-y divide-border">
+              {kits.map((kit) => (
+                <div key={kit.key} className="flex justify-between gap-2 py-1 tabular-nums">
+                  <dt className="min-w-0 wrap-anywhere">
+                    {kit.quantity && QUANTITY_FORMAT.format(readFiniteNumber(kit.quantity, 0)) + " × "}
+                    {kit.title}
+                  </dt>
+                  <dd className="shrink-0">{formatAssemblyAmount(kit.cost, kit.incomplete)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
         <div className="mt-4 grid gap-2 border-t border-border pt-2 text-xs leading-relaxed text-muted-foreground md:grid-cols-2 md:gap-4">
           <p>
