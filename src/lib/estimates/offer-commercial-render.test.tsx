@@ -159,6 +159,33 @@ describe("captured commercial company — real HTML/PDF integration before rende
     } finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
   }, 20_000);
 
+  it.each([false, true])("prints only the captured company contact above the main title (preliminary %s)", async (preliminary) => {
+    const contract = captured();
+    if (preliminary) contract.exclusions = togglePreliminary(contract.exclusions);
+    const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    for (const text of [html, pages[0]!]) {
+      const header = text.split(/proposition commerciale/iu)[0]!;
+      expect(header).toContain("CAPTURED STREET B 11111 CAPTURED CITY B");
+      expect(header).toContain("Tél. CAPTURED LANDLINE B · Mob. CAPTURED MOBILE B");
+      expect(header).not.toContain("Établissement principal");
+    }
+    expect(pages.slice(1).join(" ")).not.toContain("Tél. CAPTURED LANDLINE B");
+    expect(pages[0]!.includes("Préchiffrage")).toBe(preliminary);
+  }, 20_000);
+
+  it("uses the registered address if the company has no site or landline", async () => {
+    const contract = captured();
+    contract.company.logo = "";
+    contract.company.address = { street: "", postalCode: "", city: "" };
+    contract.company.phone.landline = "";
+    const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const [cover] = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument(input)));
+    expect(cover).toContain("CAPTURED OFFICE B 22222 CAPTURED OFFICE CITY B Mob. CAPTURED MOBILE B");
+    expect(cover).not.toContain("Tél.");
+  }, 20_000);
+
   it("keeps captured legal chrome on actual continuation/conditions/terms PDF pages", async () => {
     const input: Props = { contract: captured(), layout: { ...layout(), conditionsPlacement: "new_page" }, terms: terms() };
     input.terms!.body = Array.from({ length: 90 }, (_, index) => `Clause ${index + 1} - CAPTURED TERMS A. Synthetic text only, no genuine approval.`).join("\n\n");
@@ -711,7 +738,8 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const partialHtml = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
       { contract: partial, layout: layout(), terms: terms() }))).replace(/&#x27;/g, "'");
     expect(partialHtml).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Référence projet");
-    expect(partialHtml).not.toContain("Tél.");
+    expect(partialHtml).toContain("Tél. CAPTURED LANDLINE B");
+    expect(partialHtml.slice(partialHtml.indexOf("CAPTURED CLIENT A"))).not.toContain("Tél.");
 
     const withoutContact = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
       { contract: captured(), layout: layout(), terms: terms() })));

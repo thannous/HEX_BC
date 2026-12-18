@@ -71,6 +71,33 @@ export function EstimateCompanyMark({ company }: { company: BusinessDocumentComp
     : <div className="min-w-0 wrap-anywhere text-xl font-bold text-brand-blue">{company.name}</div>;
 }
 
+/** Use only the issuer's public details from the document, never the client's address. */
+export function estimateCoverContact(company: BusinessDocumentCompany) {
+  const addressLine = ({ street, postalCode, city }: BusinessDocumentAddress) =>
+    [street, postalCode, city].map(part => part.trim()).filter(Boolean).join(" ");
+  const landline = company.phone.landline.trim();
+  const mobile = company.phone.mobile.trim();
+  return {
+    // Without a logo the name is already the wordmark on the left.
+    name: company.logo ? company.name : undefined,
+    address: addressLine(company.address) || addressLine(company.registeredOffice),
+    phone: [landline && `Tél. ${landline}`, mobile && `Mob. ${mobile}`]
+      .filter(Boolean).join(" · "),
+  };
+}
+
+export function EstimateCoverBrand({ company }: { company?: BusinessDocumentCompany }) {
+  const contact = company && estimateCoverContact(company);
+  return <div className="flex flex-col gap-4 sm:flex-row sm:justify-between print:flex-row print:justify-between">
+    <BusinessDocumentBrandHeader estimate company={company} />
+    {contact && <div className="min-w-0 wrap-anywhere text-sm sm:max-w-1/2 sm:text-right print:max-w-1/2 print:text-right print:text-xs">
+      {contact.name && <p className="font-bold text-brand-blue">{contact.name}</p>}
+      {contact.address && <p>{contact.address}</p>}
+      {contact.phone && <p>{contact.phone}</p>}
+    </div>}
+  </div>;
+}
+
 export function estimateFooterLines(company: BusinessDocumentCompany) {
   const { address, registeredOffice, legal, phone } = company;
   const office = [registeredOffice.street, registeredOffice.postalCode, registeredOffice.city].filter(Boolean).join(" ");

@@ -9,7 +9,7 @@ import {
 } from "@react-pdf/renderer";
 import { Fragment, type ReactNode } from "react";
 
-import { BusinessDocumentFrame, BusinessDocumentBrandHeader, BusinessDocumentFooter, estimateFooterLines } from "@/components/documents/BusinessDocumentPrimitives";
+import { BusinessDocumentFrame, EstimateCoverBrand, BusinessDocumentFooter, estimateCoverContact, estimateFooterLines } from "@/components/documents/BusinessDocumentPrimitives";
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
 import {
   commercialBlocks, formatOfferDate, offerRunningHeader, offerValidUntil,
@@ -182,7 +182,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
   const showTerms = layout.includeTerms && (!preliminary || input.issuedCopy);
   return (
     <BusinessDocumentFrame estimate company={c.company}>
-      <header className="mb-6"><BusinessDocumentBrandHeader estimate company={c.company} /></header>
+      <header className="mb-6"><EstimateCoverBrand company={c.company} /></header>
       <div className="mb-5 grid gap-4 sm:grid-cols-[1fr_2fr_1fr] wrap-anywhere">
         <div className="text-sm"><p className="text-xs font-semibold uppercase">Émis par</p>
           <p className="text-lg font-bold text-brand-blue">{c.issuer.displayName}</p>
@@ -316,8 +316,9 @@ const pdfStyles = StyleSheet.create({
   pageNumber: { position: "absolute", top: A4_HEIGHT_PT - FOOTER_BOTTOM_PT - FOOTER_LINE_PT, right: 36, width: 56,
     fontSize: FOOTER_FONT_PT, lineHeight: FOOTER_LINE_HEIGHT, color: colors.muted, textAlign: "right" },
   brand: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8, minHeight: 66 },
-  preliminary: { width: 192, textAlign: "right", fontSize: 8.5, lineHeight: 1.35, paddingTop: 5 },
-  preliminaryLabel: { fontSize: 11, color: "#a0202c", fontWeight: 700, marginBottom: 4 },
+  contact: { width: 270, textAlign: "right", fontSize: 9, lineHeight: 1.35, paddingTop: 4 },
+  contactName: { fontSize: 12, fontWeight: 700, color: colors.brandBlue, marginBottom: 2 },
+  preliminaryLabel: { fontSize: 10, color: "#a0202c", fontWeight: 700, marginTop: 5 },
   logo: { width: 155, height: 66, objectFit: "contain", objectPosition: "left center" },
   company: { maxWidth: 320, fontSize: 15, fontWeight: 700, color: colors.brandBlue },
   coverTitle: { marginTop: 8, marginBottom: 10, textAlign: "center", textTransform: "uppercase", fontSize: 17, lineHeight: 1.2, fontWeight: 700, color: colors.brandBlue },
@@ -443,13 +444,16 @@ function keepPdfWords(word: string): string[] {
 }
 
 function PdfBrand({ contract: c, preliminary }: { contract: ClientContract1 | ClientContract2; preliminary: boolean }) {
+  const contact = estimateCoverContact(c.company);
   return <View style={pdfStyles.brand}>
     {c.company.logo ? <PdfImage src={c.company.logo} style={pdfStyles.logo} />
-      : <Text style={pdfStyles.company} hyphenationCallback={hyphenatePdfIdentity}>{c.company.name}</Text>}
-    {preliminary && <View style={pdfStyles.preliminary} wrap={false}>
-      <Text style={pdfStyles.preliminaryLabel}>{PRELIMINARY_LABEL}</Text>
-      <Text hyphenationCallback={keepPdfWords}>{PRELIMINARY_DOCUMENT_TEXT}</Text>
-    </View>}
+      : <Text style={[pdfStyles.company, { maxWidth: 250 }]} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(c.company.name)}</Text>}
+    <View style={pdfStyles.contact}>
+      {contact.name && <Text style={pdfStyles.contactName} hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.name)}</Text>}
+      {contact.address && <Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.address)}</Text>}
+      {contact.phone && <Text hyphenationCallback={hyphenatePdfIdentity}>{pdfText(contact.phone)}</Text>}
+      {preliminary && <Text style={pdfStyles.preliminaryLabel}>{PRELIMINARY_LABEL}</Text>}
+    </View>
   </View>;
 }
 
@@ -515,6 +519,9 @@ function pdfCover(model: OfferPresentation) {
         <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(preliminary ? "Précisions et limites" : ESTIMATE_CONDITIONS_PAGE_TITLE)}</Text></PdfInfoRow>
         {!preliminary && model.layout.includeTerms && model.terms && <PdfInfoRow label="Annexe"><Text>Conditions générales de vente</Text></PdfInfoRow>}
         <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_FINANCIAL_SUMMARY_TITLE)}</Text></PdfInfoRow>
+        {preliminary && <Text style={{ fontSize: 8.2, marginTop: 4 }} hyphenationCallback={keepPdfWords}>
+          {PRELIMINARY_DOCUMENT_TEXT.replace("\n", " ")}
+        </Text>}
       </View>
     </View>
     <Text style={pdfStyles.strip} minPresenceAhead={1}>Résumé de l’offre et historique des versions</Text>

@@ -5,6 +5,7 @@ import { COMMERCIAL_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary"
 
 import {
   BusinessDocumentBrandHeader,
+  EstimateCoverBrand,
   BusinessDocumentFooter,
   BusinessDocumentFrame,
   type BusinessDocumentCompany,
@@ -327,7 +328,7 @@ export function EstimateDocument({
         className={`estimate-document estimate-document--${resolvedLayout.density}`}
       >
         <div className="mb-6">
-          <BusinessDocumentBrandHeader estimate company={company} />
+          <EstimateCoverBrand company={company} />
 
           <div className="mt-5 grid gap-5 sm:grid-cols-[1fr_2fr_1fr] sm:items-start print:mt-3 print:grid-cols-[1fr_2fr_1fr] print:gap-3">
             <div className="min-w-0 text-sm">
