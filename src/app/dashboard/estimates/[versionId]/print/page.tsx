@@ -138,13 +138,14 @@ export default async function PrintEstimatePage({
     );
   }
   if (previewLayout.originalOnly) {
+    const preliminary = preliminaryOffer(version.exclusions).preliminary;
     const verified = await verifyEstimateSeal(versionId).catch(() => null);
     return <section className="mx-auto my-8 max-w-3xl space-y-4">
-      <h1 className="text-xl font-bold">Préchiffrage V{version.version_number}</h1>
+      <h1 className="text-xl font-bold">{preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</h1>
       {verified?.valid ? <>
-        <p>Ce préchiffrage a été émis avec une annexe. Pour retrouver toutes les pages, imprimez le PDF original.</p>
+        <p>Ce document a été émis avec une annexe. Pour retrouver toutes les pages, imprimez le PDF original.</p>
         <a className="font-medium text-brand-blue underline" href={`/api/estimates/${versionId}/pdf`}>Ouvrir le PDF original</a>
-      </> : <p>La copie émise du préchiffrage ne peut pas être vérifiée. L’impression est indisponible.</p>}
+      </> : <p>La copie émise ne peut pas être vérifiée. L’impression est indisponible.</p>}
     </section>;
   }
   if (usesSaleCoefficients(estimateEngine)) {
@@ -353,6 +354,7 @@ export default async function PrintEstimatePage({
           actions={
             <EstimatePrintLayoutButton
               versionId={versionId}
+              locked={version.status !== "draft"}
               initialLayout={previewLayout.layout}
               autoPrint={autoPrint}
             />

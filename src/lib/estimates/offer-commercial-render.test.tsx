@@ -470,6 +470,17 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
   });
 
+  it.each([true, false])("measures the real A4 terms preview including its footer (template A %s)", async templateA => {
+    const { renderTermsPreview } = await import(/* @vite-ignore */ MODULE);
+    const input = { company: captured().company, templateA, title: "Conditions générales de vente",
+      label: "Version des conditions : 3 du 01/10/2026", body: "1. ESSAIS - Texte témoin." };
+    const pages = await pdfText(await renderTermsPreview(input), true);
+    expect(pages).toHaveLength(1);
+    for (const text of [input.label, "1. ESSAIS", "Texte témoin.", "Page 1 / 1"]) expect(pages[0]).toContain(text);
+    expect(pages[0]).not.toMatch(/maquette|juridique|à valider/iu);
+    await expect(renderTermsPreview({ ...input, body: "Ligne de texte.\n".repeat(110) })).rejects.toThrow(/dépassent une page/);
+  });
+
   it("refuses a CGV annex that would require a second A4, without changing the captured clauses", async () => {
     const input: Props = { contract: captured(), layout: layout(), terms: terms() };
     const body = Array.from({ length: 60 }, (_, i) => `Clause ${i + 1} - CAPTURED TERMS A. Synthetic text only.`).join("\n\n");

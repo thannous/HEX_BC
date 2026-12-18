@@ -349,6 +349,12 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
               Modifier l’identité et le logo
             </Link>
           </PageSection>}
+          <PageSection title="Conditions générales de vente">
+            <p className="mb-4 text-sm">Les CGV jointes aux devis de votre entreprise.</p>
+            <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/profile/cgv">
+              {canManageMemberships ? "Gérer les CGV" : "Consulter les CGV"}
+            </Link>
+          </PageSection>
           <GoogleDriveConnectionCard key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
           <AiAccessCard />
           <DecisionsCapabilityCard />

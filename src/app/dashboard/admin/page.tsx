@@ -7,6 +7,7 @@ import {
   CalculatorIcon,
   ChartLineIcon,
   CoinsIcon,
+  FileTextIcon,
   FlagIcon,
   ListChecksIcon,
   MessageSquareTextIcon,
@@ -127,6 +128,12 @@ export default async function AdminHubPage() {
             icon={<BookLockIcon strokeWidth={1.75} />}
             title="Droits du catalogue"
             description="Ce que les ingénieurs modifient parmi les fournisseurs et les articles"
+          />
+          <HubCard
+            href="/dashboard/profile/cgv"
+            icon={<FileTextIcon strokeWidth={1.75} />}
+            title="Conditions générales de vente"
+            description="Consulter, prévisualiser et activer les CGV jointes aux devis de l'entreprise"
           />
           <HubCard
             href="/dashboard/admin/consultation-message"

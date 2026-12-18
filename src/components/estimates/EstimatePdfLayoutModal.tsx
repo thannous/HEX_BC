@@ -522,7 +522,7 @@ export function EstimatePdfLayoutModal({
                     </span>
                     <span className="mt-1 block text-xs leading-reading text-muted-foreground">
                       {termsRequired
-                        ? "Obligatoire pour votre organisation."
+                        ? "Obligatoire pour votre organisation. Version " + configuration?.terms.version + "."
                         : termsAvailable
                           ? `${configuration?.terms.title ?? "CGV"}, version ${configuration?.terms.version ?? "-"}`
                           : "Aucun modèle validé n’est configuré."}
