@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { downloadDossierSelection } from "@/lib/affaires/download-dossier-selection";
+vi.mock("@/lib/affaires/download-dossier-selection", () => ({ downloadDossierSelection: vi.fn() }));
+
 import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 import { saveDocumentClassifications } from "./saveDocumentClassifications";
 import { AffaireDossierOverview } from "@/components/affaires/AffaireDossierOverview";
@@ -40,15 +43,27 @@ function document(id: string, overrides: Partial<DossierDocument> = {}): Dossier
   };
 }
 
-function show(documents: DossierDocument[], isReadOnly = false, briefDraft: AffaireIntakeBriefDraft | null = null, onReviewBrief = vi.fn(), briefPreparation?: ReactNode, onOpenDocument = vi.fn()) {
+function show(documents: DossierDocument[], isReadOnly = false, briefDraft: AffaireIntakeBriefDraft | null = null, onReviewBrief = vi.fn(), briefPreparation?: ReactNode, onOpenDocument = vi.fn(), sharedDesk?: ReactNode) {
   const workspace: AffaireIntakeWorkspace = {
     projectId: "project", uploadId: null, canManageDocuments: true,
     documents, missingPieces: [], briefDraft,
   };
-  return render(<AffaireDossierOverview workspace={workspace} clientName={null} registerSummary={null}
+  return render(<AffaireDossierOverview workspace={workspace} sharedDesk={sharedDesk} clientName={null} registerSummary={null}
     registerEntries={[]} isReadOnly={isReadOnly} briefPreparation={briefPreparation} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
     onOpenDocument={onOpenDocument} onReviewBrief={onReviewBrief} onOpenRegister={vi.fn()} />);
 }
+
+it("offers one document list and keeps the register accessible in the expandable brief", async () => {
+  const files = Array.from({ length: 11 }, (_, i) => document(String(i)));
+  show(files, true, null, vi.fn(), undefined, vi.fn(), <div>Les pièces et leur aperçu</div>);
+  expect(screen.getByText("Les pièces et leur aperçu")).toBeVisible();
+  expect(screen.queryByText(/Voir les 11 pièces/)).toBeNull();
+  const brief = screen.getByRole("button", { name: /Brief de l’affaire/ });
+  expect(brief).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(brief);
+  expect(screen.getByRole("button", { name: /Ouvrir le registre/ })).toBeVisible();
+  expect(screen.getByText("Les pièces et leur aperçu")).toBeVisible();
+});
 
 it("opens a workbook from the file name without classifying it or opening the import", async () => {
   const open = vi.fn();
@@ -127,6 +142,24 @@ describe("dossier selection validation", () => {
     await waitFor(() => expect(reclassify).toHaveBeenCalledExactlyOnceWith({ projectId: "project", documents: [
       { documentId: "lot", category: "plans" }, { documentId: "titre", category: "cctp" },
     ] }));
+  });
+
+  it("downloads only checked pieces without validating a category and keeps the selection on failure", async () => {
+    const user = userEvent.setup();
+    const unknown = document("inconnu", { detectedCategory: "a_classer", classificationStatus: "ambiguous" });
+    show([unknown, document("autre")]);
+    const checkbox = screen.getByRole("checkbox", { name: "Sélectionner inconnu.pdf" });
+    await user.click(checkbox);
+    expect(screen.getByRole("button", { name: "Valider la sélection" })).toBeDisabled();
+    const download = screen.getByRole("button", { name: "Télécharger la sélection" });
+    vi.mocked(downloadDossierSelection).mockRejectedValueOnce(new Error("Indisponible"));
+    await user.click(download);
+    expect(downloadDossierSelection).toHaveBeenCalledExactlyOnceWith("project", [unknown], expect.anything(), expect.any(Function));
+    expect(await screen.findByRole("alert")).toHaveTextContent("inconnu.pdf");
+    expect(checkbox).toBeChecked();
+    await user.click(download);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(reclassify).not.toHaveBeenCalled();
   });
 
   it("requires an explicit click and a category for every selected eligible document", async () => {

@@ -26,14 +26,18 @@ import {
   Plus,
   Search,
   RotateCw,
+  Trash2,
+  X,
 } from "lucide-react";
 import {
+  readAffaireIntakeAiOptions,
   readAffaireIntakeRetryStatus,
   retryAffaireDocumentAnalysis,
 } from "@/app/dashboard/affaires/_actions/intake";
 import {
   AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   getAffaireIntakeFileTypeLabel,
+  isAffaireIntakeDocumentProcessing,
 } from "@/lib/affaires/intake";
 import {
   canAnalyzeSelectedDocument,
@@ -62,7 +66,9 @@ import {
 } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { saveDocumentClassifications } from "./saveDocumentClassifications";
+import { DossierDownloadButton } from "./DossierDownloadButton";
 import { IntakeDocumentPreview } from "./IntakeDocumentPreview";
+import { IntakeDeleteDialog } from "./IntakeDeleteDialog";
 import { IntakeDocumentCard } from "./IntakeDocumentCard";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import { IntakeDropzone } from "./IntakeDropzone";
@@ -76,9 +82,15 @@ import {
   COCKPIT_OPEN_SURFACE_EVENT,
   type CockpitOpenSurfaceEventDetail,
 } from "@/lib/cockpit/events";
+import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
+import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
+import { intakePersonalChoice } from "./intakePersonalChoice";
 import { IntakeAnalysisRetryDialog } from "./IntakeAiControls";
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
+import { NativeSelect } from "@/components/ui/native-select";
+import { DossierSplit } from "./DossierSplit";
 import "./AffaireDocumentDesk.css";
+import "./DossierSplit.css";
 
 function FileTypeCell({ fileName, mimeType }: { fileName: string; mimeType?: string | null }) {
   const label = getAffaireIntakeFileTypeLabel(fileName, mimeType);
@@ -126,10 +138,13 @@ function coverCandidate(document: DossierDocument) {
 function coverKey(document: DossierDocument) {
   return `${document.documentId}:${document.classificationUpdatedAt ?? ""}`;
 }
-/** This desk's Drive dialog, told from the dossier's on the same affaire. */
-const DRIVE_HOST = "documents";
+function DeskColumns({ children }: { children: React.ReactNode }) {
+  return <div className="document-desk-columns">{children}</div>;
+}
 
 type DeskProps = {
+  embedded?: boolean;
+  plansHref?: string;
   projectId: string;
   projectName: string;
   workspace: AffaireIntakeWorkspace;
@@ -186,6 +201,8 @@ export function AffaireDocumentDesk({ documentScope, ...props }: DeskProps & { d
 }
 
 function DeskContents({
+  embedded = false,
+  plansHref,
   operations,
   projectId,
   projectName,
@@ -205,17 +222,21 @@ function DeskContents({
     setBatch, retryBudgetNotice,
   } = operations;
   const params = useSearchParams();
+  const driveHost = embedded ? "dossier" : "documents";
+  const Columns = embedded ? DossierSplit : DeskColumns;
   const batchPending = (workspace.pendingUploadIds?.length ?? 0) > 0;
   const localUploadFeedback = useIntakeUploadFeedback(projectId, workspace.documents, onReload, batchPending);
   const uploadFeedback = sharedUploadFeedback ?? localUploadFeedback;
   const [filter, setFilter] = useState(
-    params.has("intakeDocument") || (params.get("intakeFilter") !== "a_revoir" && !workspace.documents.some((document) => dossierDocumentState(document) === "review")) ? "all" : "review",
+    embedded || params.has("intakeDocument") || (params.get("intakeFilter") !== "a_revoir" && !workspace.documents.some((document) => dossierDocumentState(document) === "review")) ? "all" : "review",
   );
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [previewTarget, setPreviewTarget] = useState<{ id: string; page: number }>();
   const [activeId, setActiveId] = useState<string | null>(
-    params.get("intakeDocument"),
+    () => embedded ? workspace.documents.find(doc => !doc.isBeingDeleted && doc.uploadStatus === "uploaded" &&
+      /\.pdf$/i.test(doc.fileName) && (doc.detectedCategory === "plans" || suggestedCategory(doc) === "plans"))?.documentId ?? null
+      : params.get("intakeDocument"),
   );
   const [selection, setSelection] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<
@@ -229,6 +250,7 @@ function DeskContents({
   const addFilesTrigger = useRef<HTMLButtonElement>(null);
   const chosenUploadSource = useRef<"local" | "drive" | null>(null);
   const previousUploadRequest = useRef(uploadRequestId);
+  const [removeId, setRemoveId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const appliedFocus = useRef<string | null>(null);
   const documents = workspace.documents;
@@ -242,7 +264,7 @@ function DeskContents({
   };
   for (const document of documents) counts[dossierDocumentState(document)]++;
   // A source link from the brief opens its document even when it is already valid.
-  const focusedId = params.get("intakeDocument");
+  const focusedId = embedded ? null : params.get("intakeDocument");
   const filtered = documents.filter(
     (document) =>
       !uploadFeedback.files.some((file) => file.phase !== "failed" && file.documentId === document.documentId) &&
@@ -251,6 +273,13 @@ function DeskContents({
         .toLocaleLowerCase("fr")
         .includes(search.toLocaleLowerCase("fr")),
   );
+  const filters = [
+    ["review", "À vérifier"],
+    ["valid", "Validés"],
+    ...(counts.awaiting_launch ? [["awaiting_launch", "Non validés"]] : []),
+    ...(counts.processing ? [["processing", "En cours"]] : []),
+    ["all", "Tous"],
+  ];
   const lastPage = Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1);
   const currentPage = Math.min(page, lastPage);
   const rows = filtered.slice(
@@ -258,7 +287,7 @@ function DeskContents({
     (currentPage + 1) * PAGE_SIZE,
   );
   const active =
-    filtered.find((document) => document.documentId === activeId) ?? rows[0];
+    (embedded ? rows : filtered).find((document) => document.documentId === activeId) ?? rows[0];
   const [quoteCovers, setQuoteCovers] = useState<Set<string>>(() => new Set());
   const activeKey = active && coverCandidate(active) ? coverKey(active) : null;
   function rememberCover() {
@@ -280,6 +309,11 @@ function DeskContents({
   const hiddenSelection = selectedDocuments.filter(document => !visibleIds.has(document.documentId)).length;
   const selectedAnalyzableDocuments = selectedDocuments.filter(canAnalyzeSelectedDocument);
   const canRelaunchSelection = selectedAnalyzableDocuments.length > 0 && selectedAnalyzableDocuments.every(hasPreviousDossierDocumentAnalysis);
+  const keyCeiling = useProfileKeyCeiling("documentBatch", canManage &&
+    documents.some(doc => canRetryDossierDocument(doc) && hasPreviousDossierDocumentAnalysis(doc)));
+  const [profileError, setProfileError] = useState("");
+  const [updatedCeiling, setUpdatedCeiling] = useState<{ offerId: string; notice: string } | null>(null);
+  const displayedCeiling = profileError ? null : updatedCeiling ?? keyCeiling;
   const [retrySelection, setRetrySelection] = useState<DossierDocument[]>([]);
   const fallbackCount = documents.filter(
     (item) =>
@@ -291,6 +325,7 @@ function DeskContents({
           issue.startsWith("Analyse IA :"),
       ),
   ).length;
+  const removal = removeId && documents.find(item => item.documentId === removeId);
   const details = documents.find(
     (document) => document.documentId === detailsId,
   );
@@ -313,6 +348,7 @@ function DeskContents({
   // holds back what a classification brings to the screen (TI-722).
   useDossierPoll(processing || batchPending, onReload, { intervalMs: 5000, maxMs: 120_000 });
   useEffect(() => {
+    if (embedded) return;
     const openUpload = (event: Event) => {
       const detail = (event as CustomEvent<CockpitOpenSurfaceEventDetail>)
         .detail;
@@ -326,7 +362,7 @@ function DeskContents({
     document.addEventListener(COCKPIT_OPEN_SURFACE_EVENT, openUpload);
     return () =>
       document.removeEventListener(COCKPIT_OPEN_SURFACE_EVENT, openUpload);
-  }, [canManage, projectId]);
+  }, [canManage, projectId, embedded]);
   useEffect(() => {
     if (focusedId && focusedId !== appliedFocus.current) {
       appliedFocus.current = focusedId;
@@ -414,18 +450,54 @@ function DeskContents({
     showDepositedFiles();
     void onReload();
   }
-  async function retryAnalysis(choice: IntakeAiChoice) {
+  function requestAnalysis(items: DossierDocument[]) {
+    if (!canManage || busy || running.current || !items.length) return;
+    if (items.every(hasPreviousDossierDocumentAnalysis)) {
+      void retryAnalysis(items);
+    } else {
+      // A first analysis (including a mixed batch) keeps the initial launch flow.
+      setRetrySelection(items);
+    }
+  }
+
+  async function retryAnalysis(items: DossierDocument[], confirmedChoice?: IntakeAiChoice) {
     if (!canManage || busy || running.current) return;
-    const eligible = retrySelection.filter(canAnalyzeSelectedDocument);
+    const eligible = items.filter(canAnalyzeSelectedDocument);
     setRetrySelection([]);
-    setBatch(undefined);
     if (!eligible.length) return;
     running.current = true;
     setSaving(true);
-    setFailures([]);
-    setMessage("");
-    setProgress(`Analyse de ${eligible.length} pièce${eligible.length > 1 ? "s" : ""}…`);
+    setProfileError("");
+    setProgress("Lecture des réglages IA…");
+    let submitted = false;
     try {
+      let choice = confirmedChoice;
+      if (!choice) {
+        const profile = await readAffaireIntakeAiOptions(projectId);
+        const preset = intakePersonalChoice(profile);
+        if (!preset) {
+          const option = profile.defaultSource && profile.sources[profile.defaultSource];
+          setProfileError(option && !option.available && option.message
+            ? option.message : "Le préréglage IA du profil est indisponible.");
+          return;
+        }
+        // The server binds each paid offer to the key and the displayed spending limits.
+        if (preset.source === "personal_api_key" && displayedCeiling?.offerId !== preset.expectedConnectionId) {
+          const ceiling = aiCeiling("documentBatch", profile.sources.personal_api_key);
+          setUpdatedCeiling({
+            offerId: preset.expectedConnectionId,
+            notice: "Plafond de " + formatAiCeiling(ceiling) + " par demande. Cliquez à nouveau pour relancer l’analyse.",
+          });
+          return;
+        }
+        choice = preset;
+      }
+      setUpdatedCeiling(null);
+      setBatch(undefined);
+      setFailures([]);
+      setMessage("");
+      setProgress(`Analyse de ${eligible.length} pièce${eligible.length > 1 ? "s" : ""}…`);
+      submitted = true;
       const result = await retryAffaireDocumentAnalysis({
         projectId, choice,
         documentIds: eligible.map(item => item.documentId),
@@ -444,14 +516,15 @@ function DeskContents({
       if (result.batchId) setBatch({ id: result.batchId });
       wakeAnalysisProgress();
     } catch {
-      setMessage("Analyse interrompue. Actualisez le dossier, puis réessayez.");
+      if (submitted) setMessage("Analyse interrompue. Actualisez le dossier, puis réessayez.");
+      else setProfileError("Impossible de lire les réglages IA. Réessayez ou vérifiez votre profil.");
     } finally {
       // Read the saved proposal before offering the old classification again.
       // The transcription may still be running. Its polling continues independently.
       running.current = false;
       setProgress("");
       setSaving(false);
-      await refreshAfterAnalysis();
+      if (submitted) await refreshAfterAnalysis();
     }
   }
   const selectableRows = rows.filter(canClassifyDossierDocument);
@@ -463,11 +536,11 @@ function DeskContents({
 
   return (
     <section
-      id="intake"
-      className="affaire-document-desk"
+      id={embedded ? undefined : "intake"}
+      className={embedded ? "affaire-document-desk dossier-embedded" : "affaire-document-desk"}
       aria-label="Dossier de consultation"
     >
-      {canManage && workspace.uploadId && (
+      {!embedded && canManage && workspace.uploadId && (
         <PlanDossierSyncNotice
           projectId={projectId}
           automatic
@@ -476,7 +549,7 @@ function DeskContents({
           }}
         />
       )}
-      <div className="document-desk-breadcrumb">
+      {!embedded && <div className="document-desk-breadcrumb">
         <Link href="/dashboard/affaires">Affaires</Link>
         <span>/</span>
         <span>{projectName}</span>
@@ -484,15 +557,16 @@ function DeskContents({
         <button disabled={saving} onClick={() => onOverview()}>
           Vue d’ensemble de l’affaire
         </button>
-      </div>
+      </div>}
       <header className="document-desk-header">
-        <div>
+        {embedded ? <h2 className="dossier-title">Pièces du dossier <span>{documents.length}</span></h2> : <div>
           <span className="document-desk-eyebrow">DOSSIER DE CONSULTATION</span>
           <h1>
             {projectName} <span>/ Documents</span>
           </h1>
-        </div>
+        </div>}
         <div className="document-desk-header-actions">
+          {embedded && plansHref && <Link className="document-desk-button" href={plansHref}>Plans</Link>}
           <div className="document-desk-progress">
             {canManage && ready > 0 ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : <>
             <span>
@@ -512,11 +586,11 @@ function DeskContents({
               const source = chosenUploadSource.current;
               chosenUploadSource.current = null;
               if (source === "local") setAddFiles(true);
-              else openGoogleDriveImport(projectId, DRIVE_HOST);
+              else openGoogleDriveImport(projectId, driveHost);
             }}>
               <DropdownMenuTrigger disabled={busy} render={<Button ref={addFilesTrigger} type="button" className="text-xs" />}>
                 <Plus aria-hidden="true" />
-                Ajouter des fichiers
+                {embedded ? "Ajouter des pièces" : "Ajouter des fichiers"}
                 <ChevronDown className="size-3.5" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -547,6 +621,15 @@ function DeskContents({
           {`${fallbackCount} document${fallbackCount > 1 ? "s" : ""} classé${fallbackCount > 1 ? "s" : ""} d’après le nom après un échec de l’IA. Vous pouvez relancer l’analyse.`}
         </p>
       )}
+      {displayedCeiling && (
+        <p role="status" className="mb-2 text-xs text-muted-foreground">Relance facturée sur votre compte OpenAI. {displayedCeiling.notice}</p>
+      )}
+      {profileError && (
+        <div className="document-desk-errors" role="alert">
+          {profileError}{" "}
+          <Link className="font-medium underline" href="/dashboard/profile#section-cle-api">Accès IA dans Mon profil</Link>
+        </div>
+      )}
       {retryBudgetNotice && <p role="status">{retryBudgetNotice}</p>}
       {analysis === "reading" && <p className="document-desk-feedback" role="status">Actualisation du dossier…</p>}
       {analysis === "failed" && (
@@ -573,7 +656,7 @@ function DeskContents({
           </ul>
         </div>
       )}
-      <div className="document-desk-columns">
+      <Columns>
         <div className="document-desk-list">
           <DrawingComparison documents={documents} selection={selection} onOpen={(id, page) => {
             setPreviewTarget({ id, page });
@@ -583,29 +666,32 @@ function DeskContents({
             setPage(Math.max(0, Math.floor(documents.findIndex(doc => doc.documentId === id) / PAGE_SIZE)));
           }} />
           <div className="document-desk-toolbar">
-            <div
-              className="document-desk-tabs"
-              role="group"
-              aria-label="Afficher les documents"
-            >
-              {[
-                ["review", "À vérifier"],
-                ["valid", "Validés"],
-                ...(counts.awaiting_launch ? [["awaiting_launch", "Non validés"]] : []),
-                ...(counts.processing ? [["processing", "En cours"]] : []),
-                ["all", "Tous"],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  disabled={busy}
-                  aria-pressed={filter === value}
-                  onClick={() => chooseFilter(value)}
-                >
-                  {label}
-                  <span>{counts[value as keyof typeof counts]}</span>
-                </button>
-              ))}
-            </div>
+            {embedded ? (
+              <NativeSelect size="sm" wrapperClassName="desk-filter" aria-label="Filtrer les pièces" value={filter} disabled={busy}
+                onChange={event => chooseFilter(event.target.value)}>
+                {filters.map(([value, label]) => <option key={value} value={value}>
+                  {label} ({counts[value as keyof typeof counts]})
+                </option>)}
+              </NativeSelect>
+            ) : (
+              <div
+                className="document-desk-tabs"
+                role="group"
+                aria-label="Afficher les documents"
+              >
+                {filters.map(([value, label]) => (
+                  <button
+                    key={value}
+                    disabled={busy}
+                    aria-pressed={filter === value}
+                    onClick={() => chooseFilter(value)}
+                  >
+                    {label}
+                    <span>{counts[value as keyof typeof counts]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <label className="document-desk-search">
               <Search size={16} />
               <input
@@ -618,20 +704,26 @@ function DeskContents({
                 }}
               />
             </label>
-            {filter === "awaiting_launch" && (
+            {(filter === "awaiting_launch" || (embedded && awaitingCount > 0)) && (
               <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload}
                 placement="classification" disabled={busy} />
             )}
           </div>
           {canManage && (selectedDocuments.length > 0 || pendingRows.length > 1) && (
-            <div className="document-desk-bulk">
-              {hiddenSelection > 0 && <>
+            <div className="document-desk-bulk" data-pending={embedded && !selectedDocuments.length || undefined}>
+              {embedded && selectedDocuments.length > 0 && (
+                <span className="dossier-selected-count" role="status">
+                  {selectedDocuments.length} {selectedDocuments.length === 1 ? "pièce" : "pièces"}
+                  <span className="sr-only">{selectedDocuments.length === 1 ? " sélectionnée" : " sélectionnées"}</span>
+                </span>
+              )}
+              {hiddenSelection > 0 && <div className="dossier-hidden-selection">
                 <span role="status">{selectedDocuments.length} sélectionnés · {hiddenSelection} hors de cette page</span>
                 <Button type="button" variant="link" size="sm" className="document-desk-text" disabled={busy}
                   onClick={() => setSelection(ids => ids.filter(id => visibleIds.has(id)))}>
                   Retirer les pièces masquées
                 </Button>
-              </>}
+              </div>}
               {selectedDocuments.length > 0 && <select
                 aria-label="Catégorie de la sélection"
                 disabled={busy}
@@ -648,36 +740,45 @@ function DeskContents({
                 onClick={() => void classify(actions, batchChoice || undefined)}
               >
                 <Check size={14} />
-                {actions.length > 1 ? `Valider les ${actions.length} classements` : "Valider le classement"}
+                {embedded && selectedDocuments.length > 0 ? "Valider" : actions.length > 1 ? `Valider les ${actions.length} classements` : "Valider le classement"}
               </button>
               {selectedDocuments.length > 0 && <>
-              <button
-                className="document-desk-text"
-                disabled={busy || selectedAnalyzableDocuments.length === 0}
-                title="Choisir le mode et vérifier le coût éventuel avant de lancer"
-                onClick={() => setRetrySelection(selectedAnalyzableDocuments)}
-              >
-                {canRelaunchSelection ? "Réanalyser" : "Analyser la sélection"} ({selectedAnalyzableDocuments.length})
-              </button>
-              <button
-                className="document-desk-text"
-                disabled={busy}
-                onClick={() => { setSelection([]); setBulkCategory(""); }}
-              >
-                Désélectionner
-              </button>
+                <DossierDownloadButton compact shortLabel={embedded} projectId={projectId} pieces={selectedDocuments} disabled={busy} />
+                <button type="button"
+                  className={embedded ? "document-desk-button dossier-retry" : "document-desk-text"}
+                  disabled={busy || selectedAnalyzableDocuments.length === 0}
+                  title={canRelaunchSelection ? "Réanalyser avec les réglages IA de Mon profil" : "Vérifier les réglages avant de lancer"}
+                  onClick={() => requestAnalysis(selectedAnalyzableDocuments)}
+                >
+                  {embedded && (canRelaunchSelection ? <RotateCw size={14} /> : <Play size={14} />)}
+                  {canRelaunchSelection ? "Réanalyser" : embedded ? "Analyser" : "Analyser la sélection"}
+                  {(!embedded || selectedAnalyzableDocuments.length !== selectedDocuments.length) && ` (${selectedAnalyzableDocuments.length})`}
+                </button>
+                <button type="button"
+                  className={embedded ? "document-desk-icon dossier-clear" : "document-desk-text"}
+                  title="Désélectionner"
+                  aria-label="Désélectionner"
+                  disabled={busy}
+                  onClick={() => { setSelection([]); setBulkCategory(""); }}
+                >
+                  {embedded ? <X size={16} /> : "Désélectionner"}
+                </button>
               </>}
             </div>
           )}
-          <div className="document-desk-table-scroll">
-            <table className="sheet-table">
+          <div className="document-desk-table-scroll" data-manage={canManage || undefined}>
+            <table className="sheet-table" aria-label={embedded ? "Documents reçus" : undefined}>
               <thead>
                 <tr>
                   {canManage && (
                     <th className="document-desk-check">
                       <input
                         type="checkbox"
-                        aria-label="Sélectionner les documents de cette page"
+                        aria-label={embedded ? "Sélectionner les pièces affichées" : "Sélectionner les documents de cette page"}
+                        ref={input => {
+                          if (input) input.indeterminate = !input.checked &&
+                            selectableRows.some(item => selection.includes(item.documentId));
+                        }}
                         disabled={busy || selectableRows.length === 0}
                         checked={
                           selectableRows.length > 0 &&
@@ -708,7 +809,7 @@ function DeskContents({
                       />
                     </th>
                   )}
-                  <th>Document</th>
+                  <th>{embedded ? "Pièce" : "Document"}</th>
                   <th scope="col" className="document-desk-type">Type</th>
                   <th className="document-desk-category">Catégorie</th>
                   <th className="document-desk-state">État</th>
@@ -745,6 +846,10 @@ function DeskContents({
                   const aiConfidence = !changed
                     ? dossierDocumentAiConfidence(document)
                     : null;
+                  const showScore = embedded && state === "review" && !changed &&
+                    !isAffaireIntakeDocumentProcessing(document) && Number.isFinite(document.confidence) &&
+                    document.confidence >= 0 && document.confidence <= 1;
+                  const Status = embedded ? Button : "span";
                   const eligible =
                     canManage && canClassifyDossierDocument(document);
                   const hint = eligible && !drafts[document.documentId] ? depositHint(document) : undefined;
@@ -839,20 +944,30 @@ function DeskContents({
                         )}
                       </td>
                       <td>
-                        <span
-                          className={`document-desk-status document-desk-status-${changed ? "review" : aiConfidence !== null ? "ai" : state}`}
+                        <Status
+                          {...(embedded ? {
+                            type: "button" as const,
+                            variant: "ghost" as const,
+                            size: "sm" as const,
+                            "aria-describedby": showScore ? `confidence-${document.documentId}` : undefined,
+                            onClick: () => setDetailsId(document.documentId),
+                            "aria-label": `Détails de ${document.fileName}`,
+                            "aria-haspopup": "dialog" as const,
+                          } : {})}
+                          className={`document-desk-status document-desk-status-${changed || showScore ? "review" : aiConfidence !== null ? "ai" : state}`}
                           id={hintId}
-                          title={aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : undefined}
+                          title={embedded ? "Voir les détails du classement" : aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : undefined}
                         >
                           {state === "valid" && !changed && <Check size={12} />}
                           {state === "processing" && <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                          {aiConfidence !== null ? <><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></>
+                          {showScore ? <>À vérifier <span className="dossier-score" id={`confidence-${document.documentId}`} title="Confiance du classement">{Math.round(document.confidence * 100)} %</span></>
+                            : aiConfidence !== null ? <><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></>
                             : hint ? <><span className="sr-only">Catégorie proposée d’après la première page du PDF.</span>
                               <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></>
                             : changed
                               ? !drafts[document.documentId] && suggestedCategory(document) ? "Nom du fichier" : "À enregistrer"
                               : stateLabels[state]}
-                        </span>
+                        </Status>
                       </td>
                       <td>
                         <div className="document-desk-row-actions">
@@ -860,9 +975,9 @@ function DeskContents({
                             <button
                               className="document-desk-icon"
                               aria-label={`${analysisLabel}${hasPreviousAnalysis ? " de" : ""} ${document.fileName}`}
-                              title={analysisLabel}
+                              title={hasPreviousAnalysis ? "Relancer l’analyse avec les réglages IA de Mon profil" : analysisLabel}
                               disabled={busy}
-                              onClick={() => setRetrySelection([document])}
+                              onClick={() => requestAnalysis([document])}
                             >
                               {hasPreviousAnalysis ? <RotateCw size={15} /> : <Play size={15} />}
                             </button>
@@ -871,19 +986,33 @@ function DeskContents({
                             (state !== "valid" || changed) && (
                               <button
                                 className="document-desk-button"
+                                title={state === "valid" ? "Enregistrer" : "Valider"}
                                 disabled={busy || category === "a_classer"}
                                 onClick={() => void classify([document])}
                               >
-                                {state === "valid" ? "Enregistrer" : "Valider"}
+                                {embedded && <Check aria-hidden="true" size={15} />}
+                                <span className={embedded ? "sr-only" : undefined}>{state === "valid" ? "Enregistrer" : "Valider"}</span>
                               </button>
                             )}
-                          <button
-                            className="document-desk-icon"
-                            aria-label={`Détails de ${document.fileName}`}
-                            onClick={() => setDetailsId(document.documentId)}
-                          >
-                            <MoreHorizontal size={17} />
-                          </button>
+                          {embedded ? canManage && (
+                            <Button type="button" variant="ghost" size="icon-xs" className="document-desk-icon dossier-remove"
+                              title={document.driveSource ? "Retirer le lien de l’affaire" : "Supprimer la copie de l’affaire"}
+                              aria-label={`${document.driveSource ? "Retirer le lien vers" : "Supprimer"} ${document.fileName}`}
+                              aria-haspopup="dialog"
+                              disabled={busy || document.isBeingDeleted || isAffaireIntakeDocumentProcessing(document)}
+                              onClick={() => setRemoveId(document.documentId)}
+                            >
+                              <Trash2 size={15} aria-hidden="true" />
+                            </Button>
+                          ) : (
+                            <button
+                              className="document-desk-icon"
+                              aria-label={`Détails de ${document.fileName}`}
+                              onClick={() => setDetailsId(document.documentId)}
+                            >
+                              <MoreHorizontal size={17} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -910,7 +1039,7 @@ function DeskContents({
           <footer className="document-desk-list-footer">
             <span>
               {filtered.length} document{filtered.length > 1 ? "s" : ""}
-              {selection.length
+              {!embedded && selection.length
                 ? ` · ${selectedDocuments.length} sélectionné(s)`
                 : ""}
             </span>
@@ -959,13 +1088,14 @@ function DeskContents({
                   categoryFor(active) === "dpgf" && dossierDocumentClassificationState(active) === "valid"
                   ? { busy, open: () => onImportDpgf(active.documentId) } : undefined}
                 onReviewDriveVersion={canManage && !busy && canAnalyzeSelectedDocument(active) ? () => setRetrySelection([active]) : undefined}
-                onRelinkDrive={canManage && !busy ? () => openGoogleDriveImport(projectId, DRIVE_HOST) : undefined}
+                onRelinkDrive={canManage && !busy ? () => openGoogleDriveImport(projectId, driveHost) : undefined}
                 planScales={categoryFor(active) === "plans" ? {
                   drafts: zoneDrafts,
                   editable: canManage && !busy && canClassifyDossierDocument(active) && active.detectedCategory === "plans",
                   onSummary: label => setScaleLabels(prior => prior[coverKey(active)] === label ? prior :
                     { ...prior, [coverKey(active)]: label }),
                 } : undefined}
+                preferDrawing={embedded && categoryFor(active) === "plans"}
                 target={previewTarget?.id === active.documentId ? previewTarget : undefined}
                 canManage={canManage}
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
@@ -989,11 +1119,11 @@ function DeskContents({
             </div>
           )}
         </aside>
-      </div>
+      </Columns>
       {canManage && (
         <GoogleDriveImport
           projectId={projectId}
-          host={DRIVE_HOST}
+          host={driveHost}
           onPickerOpenChange={onPickerOpenChange}
           showTrigger={false}
           fallbackFocus={addFilesTrigger}
@@ -1005,11 +1135,11 @@ function DeskContents({
         driveOnly={retrySelection.every(item => Boolean(item.driveSource))}
         isRelaunch={retrySelection.every(hasPreviousDossierDocumentAnalysis)}
         firstAnalysis={retrySelection.every(item => item.classificationStatus === "awaiting_launch")}
-        onClose={() => setRetrySelection([])} onSubmit={choice => void retryAnalysis(choice)} />}
+        onClose={() => setRetrySelection([])} onSubmit={choice => void retryAnalysis(retrySelection, choice)} />}
       <Dialog open={addFiles} onOpenChange={setAddFiles} onOpenChangeComplete={open => {
         if (open || chosenUploadSource.current !== "drive") return;
         chosenUploadSource.current = null;
-        openGoogleDriveImport(projectId, DRIVE_HOST);
+        openGoogleDriveImport(projectId, driveHost);
       }}>
         <DialogContent size="lg" finalFocus={addFilesTrigger}>
           <DialogHeader>
@@ -1036,6 +1166,16 @@ function DeskContents({
           />
         </DialogContent>
       </Dialog>
+      {canManage && removal && (
+        <IntakeDeleteDialog projectId={projectId} document={removal}
+          disabled={busy || Boolean(removal.isBeingDeleted)}
+          onPendingChange={setSaving} onClose={() => setRemoveId(null)}
+          onRemoved={() => {
+            setSelection(ids => ids.filter(id => id !== removal.documentId));
+            setBulkCategory("");
+            void onReload();
+          }} />
+      )}
       <Dialog
         open={Boolean(details)}
         onOpenChange={(open) => {

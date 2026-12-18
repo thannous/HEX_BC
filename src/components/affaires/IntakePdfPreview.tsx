@@ -53,7 +53,22 @@ function visibleZoneCentre(frame: HTMLElement): Point | undefined {
   return right > left && bottom > top ? { x: (left + right) / 2, y: (top + bottom) / 2 } : undefined;
 }
 
+// Two-sheet drawings sometimes start with an A4 title page. Never override a
+// requested page, a restored view, or the opening page of a normal document.
+export async function drawingOpeningPage(pdf: Pick<PDFDocumentProxy, "numPages" | "getPage">) {
+  if (pdf.numPages !== 2) return 1;
+  try {
+    const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
+    if (first.width >= first.height || first.width > 620 || first.height > 860) return 1;
+    const second = (await pdf.getPage(2)).getViewport({ scale: 1 });
+    return second.width > second.height && second.width >= 1100 && second.height >= 780 ? 2 : 1;
+  } catch {
+    return 1;
+  }
+}
+
 type ReaderProps = {
+  preferDrawing?: boolean;
   scales?: PlanScaleSource; url: string; name: string; target?: { page: number }; onQuoteCover?: () => void;
   initialView?: IntakePdfView; ref?: Ref<IntakePdfReader>;
   busy?: boolean; onBusy?: (busy: boolean) => void;
@@ -64,7 +79,7 @@ export function IntakePdfPreview(props: ReaderProps) {
   return <PdfReader key={props.url} {...props} />;
 }
 
-function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, busy, onBusy }: ReaderProps) {
+function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, initialView, ref, busy, onBusy }: ReaderProps) {
   const instructionsId = useId();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(initialView?.page ?? target?.page ?? 1);
@@ -79,6 +94,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
   const canvas = useRef<HTMLCanvasElement>(null);
   const displayedPage = useRef<PDFPageProxy | null>(null);
   const previousTarget = useRef(target);
+  const startOnDrawing = useRef(preferDrawing && !target && !initialView);
   const restore = useRef(initialView);
   const selectedZone = useRef(initialView?.zones);
   const [zoneTransfer, setZoneTransfer] = useState(initialView?.zones);
@@ -185,8 +201,10 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
           iccUrl: `${assetRoot}iccs/`,
         });
         const document = await task.promise;
+        const opening = active && startOnDrawing.current ? await drawingOpeningPage(document) : 1;
         if (active) {
-          setPage(number => Math.min(document.numPages, Math.max(number, 1)));
+          setPage(number => Math.min(document.numPages, Math.max(number, opening)));
+          startOnDrawing.current = false;
           setPdf(document);
         }
       })

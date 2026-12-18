@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { readAffaireIntakeAiOptions } from "@/app/dashboard/affaires/_actions/intake";
+import { intakePersonalChoice } from "./intakePersonalChoice";
 import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -45,13 +46,12 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
   const reviewByRules = driveOnly && retry && !data.decisionsSelected;
   const allowRules = !retry || data.decisionsSelected || reviewByRules;
   const value = selection ?? defaultAiRequestSettings(reviewByRules ? null : data.defaultSource, data.sources);
-  const { source, preferences } = value;
+  const { source } = value;
   const noPersonalSourceAvailable = !data.sources.chatgpt_plan?.available && !data.sources.personal_api_key?.available;
-  const choice: IntakeAiChoice | null = source === "chatgpt_plan" && preferences && data.sources[source]?.available && data.planConnectionId
-    ? { source, model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId: data.planConnectionId }
-    : source === "personal_api_key" && preferences && data.sources[source]?.available && data.keyConnectionId
-      ? { source, model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId: data.keyConnectionId }
-      : source === null && allowRules && (selection || noPersonalSourceAvailable || data.decisionsSelected || reviewByRules) ? { source: "rules_only" } : null;
+  const choice: IntakeAiChoice | null = source === null && allowRules &&
+    (selection || noPersonalSourceAvailable || data.decisionsSelected || reviewByRules)
+    ? { source: "rules_only" }
+    : intakePersonalChoice(data, value);
 
   const transcriptionNotice = source && data.sources[source]?.models?.some(
     (model) => model.id === INTAKE_TRANSCRIPTION_MODEL && model.reasoningEfforts.includes(INTAKE_TRANSCRIPTION_REASONING_EFFORT),

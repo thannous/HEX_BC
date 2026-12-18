@@ -276,7 +276,7 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     const retry = screen.getByRole("button", "Relancer l’analyse de sample-plan.pdf", { exact: true });
     await expect(retry).toBeEnabled();
     await retry.click();
-    await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
+    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 classement manuel conservé/)).toBeVisible(DEV_SERVER_WORK);
     const after = (await documents())[0];
     for (const field of ["document_kind", "classification_status", "classification_source", "classified_by", "classified_at",
@@ -298,7 +298,7 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     await setDecisionsControl({ timeoutWriting: true });
     try {
       await retry.click();
-      await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
+      await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
       await expect(screen.getByText(/0 pièce analysée. 1 pièce non analysée./)).toBeVisible();
       const failed = (await documents())[0];
       for (const field of ["document_kind", "classification_status", "classification_source", "classified_by", "classified_at",
@@ -645,7 +645,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
     let worker: Promise<Response> | undefined;
     try {
       await retry.click();
-      await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
+      await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
       await expect.poll(async () => (await sends()).slice(beforeRetry), DEV_SERVER_WORK).toEqual(["intake-classification"]);
       const reserved = () => client.from("affaire_intake_documents").select("updated_at,issues").eq("id", documentId).single();
       const version = (await reserved()).data!;

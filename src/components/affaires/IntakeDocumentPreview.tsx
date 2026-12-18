@@ -107,6 +107,7 @@ function DriveVersionNotice({ projectId, documentId, revision, onReview }: {
 
 export function IntakeDocumentPreview({
   target,
+  preferDrawing,
   projectId,
   document,
   onQuoteCover,
@@ -119,6 +120,7 @@ export function IntakeDocumentPreview({
   projectId: string;
   document: DossierDocument;
   target?: { page: number };
+  preferDrawing?: boolean;
   onQuoteCover?: () => void;
   onReviewDriveVersion?: () => void;
   onRelinkDrive?: () => void;
@@ -248,7 +250,7 @@ export function IntakeDocumentPreview({
         </div>
       );
     if (resource.format === "pdf")
-      return large === expanded && <IntakePdfPreview ref={pdfReader} url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover}
+      return large === expanded && <IntakePdfPreview ref={pdfReader} url={resource.url} name={document.fileName} preferDrawing={preferDrawing} target={target} onQuoteCover={onQuoteCover}
         initialView={pdfView?.url === resource.url ? pdfView.view : undefined}
         busy={pdfBusy} onBusy={setPdfBusy}
         scales={planScales ? { ...planScales, projectId, name: document.fileName, documentId: document.documentId,
