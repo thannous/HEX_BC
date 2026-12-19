@@ -7,7 +7,7 @@ import { takeoffToolResults } from "@/lib/takeoff/atelier-tool-results";
 import { ownEstimate, recordEvidence } from "../critical/fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest, type NativeUi } from "./native-ui";
-import { countOwnedReceipts, readOwnedLines, readOwnedVersions, fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
+import { countOwnedReceipts, readOwnedLines, readOwnedVersions, fictionalSendPlanPdf, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 import { SDK_BOUNDARY, SDK_LOT, SDK_RESOLVED, SDK_UNRESOLVED, seedAtelierSdk } from "./atelier-sdk-fixture";
 
 const transport = "[data-atelier-pilot-transport]";
@@ -320,19 +320,55 @@ async function checkDimensions({ browser, screen, app }: Pick<NativeUi, "browser
   return { cote: compared, annotation: clearAnnotation ? "Double Chrome · page 2 · zoom ×3 et ×1 · aperçu retiré" : "API hôte préservée, pointage non simulé" };
 }
 
-async function checkQuoteNavigation(browser: NativeUi["browser"], versionId: string, lineId: string) {
+async function checkQuoteNavigation(browser: NativeUi["browser"], versionId: string, lineId: string, label = SDK_RESOLVED) {
   await expect.poll(async () => (await browser.webmcp.tools()).map(tool => tool.name)).toEqual(
     expect.arrayContaining(["snapshot", "query", "act", "ouvrir_metre_ligne", "filtrer_lignes_devis"]));
-  const matches = await browser.webmcp.callTool("filtrer_lignes_devis", { texte: SDK_RESOLVED });
+  const matches = await browser.webmcp.callTool("filtrer_lignes_devis", { texte: label });
   expect(matches).toMatchObject({ lignes: [{ ligne: lineId }] });
   const menu = z.array(z.object({ ref: z.string(), label: z.string().optional(), actions: z.array(z.string()) }))
-    .parse(await browser.webmcp.callTool("query", { kind: "menu" })).find(entry => entry.label?.includes(SDK_RESOLVED));
+    .parse(await browser.webmcp.callTool("query", { kind: "menu" })).find(entry => entry.label?.includes(label));
   expect(menu?.actions).toEqual(["setOpen"]);
   if (!menu) throw new Error("Menu de ligne indisponible.");
   const denied = await browser.webmcp.callTool("act", { steps: [{ ref: menu.ref, action: "press", args: ["Ouvrir le métré de cette ligne"] }] });
   expect(denied).toMatchObject({ ok: false });
   expect(await browser.url()).toContain("/estimates/" + versionId + "/edit");
-  expect(await browser.webmcp.callTool("ouvrir_metre_ligne", { ligne: lineId })).toMatchObject({ ligne: lineId });
+  const opened = await browser.webmcp.callTool("ouvrir_metre_ligne", { ligne: lineId });
+  expect(opened).toMatchObject({ ligne: lineId });
+  expect(opened).not.toHaveProperty("erreur");
+  return opened;
+}
+
+async function checkMultiplePlans({ browser, app, screen }: Pick<NativeUi, "browser" | "app" | "screen">,
+  path: string, quote: { version: string; line: string }, label: string) {
+  await app.open(path + "?posteSection=Plomberie");
+  await expect(screen.getByRole("table", "Postes du métré")).toBeVisible();
+  await expect.poll(async () => (await browser.webmcp.tools()).some(tool => tool.name === "lister_preuves_poste")).toBe(true);
+  const start = await browser.url();
+  const read = async (input: { libelle: string } | { selection: true }) =>
+    takeoffToolResults.lister_preuves_poste.parse(await browser.webmcp.callTool("lister_preuves_poste", input));
+  const named = await read({ libelle: label });
+  expect(named).toMatchObject({ libelle: label, lot: "Ventilation", mesure: 180, partiel: false, suivant: null, preuves: [
+    { plan: "A-RDC-B.pdf", page: 2, quantite: 135 }, { plan: "B-Etage-B.pdf", page: 7, quantite: 45 },
+  ] });
+  expect(await browser.url()).toBe(start);
+  await app.open(`/dashboard/estimates/${quote.version}/edit`);
+  expect(await checkQuoteNavigation(browser, quote.version, quote.line, label)).toMatchObject({ nombrePlans: 2 });
+  await expect(screen.getByRole("heading", label, { exact: true })).toBeVisible();
+  await expect(screen.getByRole("img", "A-RDC-B.pdf, page 2", { exact: true })).toBeVisible();
+  await expect.poll(() => browser.webmcp.callTool("lire_contexte_metre", {})).toMatchObject({
+    vue: "detail", libellePoste: label, feuille: { nom: "A-RDC-B.pdf", page: 2, affiche: true },
+  });
+  // The decision may still refresh the detail after the first paint. Only the read can be retried.
+  let detail: Awaited<ReturnType<typeof read>> | undefined;
+  await expect.poll(async () => {
+    detail = await read({ selection: true });
+    return detail;
+  }).toMatchObject({ libelle: label, mesure: 180, total: 2 });
+  if (!detail || !("preuves" in detail) || !detail.preuves[1]?.preuve) throw new Error("Seconde feuille absente du poste.");
+  const shown = await browser.webmcp.callTool("ouvrir_preuve_ecart", { poste: detail.poste, preuve: detail.preuves[1].preuve });
+  expect(shown).toMatchObject({ plan: { nom: "B-Etage-B.pdf", page: 7, affiche: true } });
+  await expect(screen.getByRole("img", "B-Etage-B.pdf, page 7", { exact: true })).toBeVisible();
+  expect(new URL(await browser.url()).searchParams.get("versionId")).toBe(quote.version);
 }
 
 type RecipeResponse = null | { ref?: string; ok?: boolean; proofs?: Array<{ ref: string; label: string; plan: string; page: number }> };
@@ -488,9 +524,13 @@ describe("Atelier TI-772", () => {
       });
       (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: multi.planSetId, projectId: multi.projectId });
       const multiPath = `/dashboard/affaires/${multi.projectId}/takeoff`;
+      const quote = await seedRetainDestination(multi.projectId, multi.items[labels[60]], owner.tenantId, owner.userId,
+        100, { label: labels[60], unit: "ml" });
+      ownEstimate(army, { projectId: multi.projectId, versionId: quote.version });
+      const before = [await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)];
+      await checkMultiplePlans({ app, browser, screen }, multiPath, quote, labels[60]);
       await browser.addInitScript(installAnnotationHost, multiPath);
       await app.open(multiPath + "?revue=affaire");
-      const before = [await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)];
       const checked = await checkReviewPages(browser);
       await expect(screen.getByRole("img", "B-Etage-B.pdf, page 7", { exact: true })).toBeVisible();
       await recordEvidence(army, "ATELIER-PAGES", { ...checked, screenshot: await app.screenshot("atelier-preuves-etage") });

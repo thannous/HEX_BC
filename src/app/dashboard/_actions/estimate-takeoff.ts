@@ -10,7 +10,7 @@ export async function readEstimateLineTakeoffPlan(versionId: string, lineId: str
   try {
     const member = await getAuthenticatedContext();
     const result = await estimateLineTakeoffPlan(member, z.uuid().parse(versionId), z.uuid().parse(lineId));
-    return { ok: true as const, href: result.href };
+    return { ok: true as const, href: result.href, planCount: result.planCount };
   } catch (error) {
     return { ok: false as const, error: error instanceof ApiError && error.status === 409
       ? error.message : "Impossible d’ouvrir le poste de métré associé à cette ligne." };

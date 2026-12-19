@@ -10,7 +10,7 @@ vi.mock("./feature-flags", () => ({ getTakeoffLowConfidenceThresholdForTenant: v
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { itemAuditResponse } from "./item-audit";
-import { freezeAffaireItemSelection, readAffaireItemAudit, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "./item-table-server";
+import { freezeAffaireItemSelection, readAffaireItemAudit, readAffaireItemHistory, readAffaireItemLine, readAffaireItemProofs, readAffaireItemTable, readRetainedItemPage } from "./item-table-server";
 import { readFirstMeasurePlans } from "./item-remeasure-server";
 import { ITEM_REVIEW_LIMITS } from "./item-table";
 import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemReviewCommandSchema, retainedItemPageSchema } from "./item-table-contracts";
@@ -155,6 +155,7 @@ function memberClient() {
         return rows.slice(0, limit ?? rows.length)
           .map((row) => picked ? Object.fromEntries(picked.map((column) => [column, row[column]])) : row);
       }
+      if (table === "takeoff_list_revision_entries" && range) return data.slice(range[0], range[1] + 1);
       if (table !== "takeoff_item_review_events" && table !== "takeoff_item_vertical_part_events") return data;
       const sorted = data.filter((row) => filters.every(([column, value]) => row[column] === value));
       sorted.sort(compare);
@@ -239,6 +240,26 @@ const query = { scope: { kind: "plan" as const, planKey: PLAN }, filter: { state
   locations: ["A|RDC"], decisions: ["pending" as const] }, offset: 0, limit: 50, focusItemId: itemId(1) };
 
 const affaireQuery = { ...query, scope: { kind: "affaire" as const }, filter: {}, focusItemId: null };
+
+it("recherche le libellé complet dans toute la révision, sans confondre deux lots ni lire toutes les preuves", async () => {
+  sectionRows = Array.from({ length: 501 }, (_, i) => tableRow(i));
+  sectionRows[0] = tableRow(0, { label: "Évier   RDC" });
+  sectionRows[500] = tableRow(500, { label: "Evier RDC", sections: [{ title: "Cuisine" }] });
+  tableRows = sectionRows;
+  expect(await readAffaireItemProofs(PROJECT, { label: "evier" })).toEqual({ status: "missing" });
+  expect(await readAffaireItemProofs(PROJECT, { label: "evier RDC" })).toEqual({ status: "ambiguous" });
+  expect(enrichedIds).toEqual([]);
+  expect(await readAffaireItemProofs(PROJECT, { label: "evier RDC", section: "Plomberie" }))
+    .toMatchObject({ status: "found", line: { itemId: itemId(0), observed: { quantity: 3 } } });
+  expect(enrichedIds).toEqual([itemId(0)]);
+  expect(await readAffaireItemProofs(PROJECT, { itemId: itemId(999) })).toEqual({ status: "missing" });
+  vi.mocked(requireAffaireAccess).mockRejectedValueOnce(new Error("not a reader"));
+  await expect(readAffaireItemProofs(OTHER_PROJECT, { itemId: itemId(0) })).rejects.toThrow("not a reader");
+});
+
+it("refuse de conclure à l’unicité si la liste des postes est tronquée", async () => {
+  await expect(readAffaireItemProofs(PROJECT, { label: "Poste 0" })).rejects.toMatchObject({ status: 409 });
+});
 
 function seedGapRows() {
   const measured = (index: number, path: string[], reference: number | null) => tableRow(index, {

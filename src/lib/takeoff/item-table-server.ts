@@ -49,6 +49,7 @@ import {
   ITEM_HISTORY_EVENTS,
   type ItemHistoryEvent,
   type ItemHistoryResponse,
+  type ItemProofLookup,
   type ItemSelectionResponse,
   type ItemTableLineResponse,
   type ItemTableResponse,
@@ -664,6 +665,48 @@ function assertItemReadBound(rows: readonly TableRow[], gap: ItemTableFilter["ga
     throw unprocessableEntity(gap === "review" ? "Choisissez une section pour chercher les écarts." : ITEM_SELECTION_TOO_LARGE,
       undefined, "TAKEOFF_ITEM_SELECTION_TOO_LARGE");
   }
+}
+
+const proofName = (value: string) => value.trim().replace(/\s+/gu, " ").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Search only the labels of the immutable revision. Never infer uniqueness from a page of gaps. */
+async function findProofItem(access: AffaireAccess, list: NonNullable<ItemList>, lookup: ItemProofLookup) {
+  if ("itemId" in lookup) return { status: "found", itemId: lookup.itemId.toLowerCase() } as const;
+  const label = proofName(lookup.label);
+  const section = lookup.section && proofName(lookup.section);
+  const client = access.context.supabase as unknown as Client;
+  let itemId: string | undefined;
+  for (let offset = 0; offset < list.itemCount; offset += ROWS_PER_READ) {
+    const { data, error } = await client.from("takeoff_list_revision_entries").select("item_id, label, sections")
+      .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).eq("revision_id", list.revisionId)
+      .order("position").range(offset, offset + ROWS_PER_READ - 1);
+    if (error) readFailure(error);
+    if (data?.length !== Math.min(list.itemCount - offset, ROWS_PER_READ)) {
+      throw conflict("Lecture incomplète du métré. Rechargez la liste des postes.");
+    }
+    for (const row of data) {
+      if (proofName(row.label) !== label || (section !== undefined && proofName(sectionTitles(row.sections)[0] ?? "") !== section)) continue;
+      if (itemId) return { status: "ambiguous" } as const;
+      itemId = row.item_id;
+    }
+  }
+  return itemId ? { status: "found", itemId } as const : { status: "missing" } as const;
+}
+
+export async function readAffaireItemProofs(projectId: string, lookup: ItemProofLookup) {
+  const access = await requireAffaireAccess(projectId, "read");
+  const list = await latestList(access);
+  if (!list) return { status: "missing" } as const;
+  const match = await findProofItem(access, list, lookup);
+  if (match.status !== "found") return match;
+  const scope = { kind: "affaire" } as const;
+  const rows = await readRows(access, { scope, itemIds: [match.itemId], offset: 0, limit: 1 });
+  if (rows.length !== 1 || rows[0].item_id !== match.itemId || rows[0].matching_items !== 1) return { status: "missing" } as const;
+  const [line] = buildItemLines(await tableRows(access, rows, scope), { scope, plans: [] });
+  const proofPlanRevisions: Record<string, string> = {};
+  const proofPlanNames = await itemProofPlanNames(access, rows, [line], proofPlanRevisions);
+  await checkSectionRevision(access, list);
+  return { status: "found", projectId: access.project.id, revisionId: list.revisionId, line, proofPlanNames, proofPlanRevisions } as const;
 }
 
 /** One bounded, unpaged read. Never report a complete audit from a truncated RPC or a stale list. */

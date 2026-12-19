@@ -11,7 +11,7 @@ import { reviewOutputs, withToolOutputs } from "@/lib/takeoff/review-tool-result
 import { takeoffToolResults } from "@/lib/takeoff/atelier-tool-results";
 import type { ItemTemplatePreviewTarget } from "@/lib/assistant/item-template-contract";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
-import { readItemDetailAddress, itemTableLineDetailHref, itemTableReturnHref, ITEM_TABLE_PARAM_PREFIX } from "@/lib/takeoff/item-detail-address";
+import { itemDetailPerimeterParams, readItemDetailAddress, readItemDetailPerimeter, itemTableLineDetailHref, itemTableReturnHref, ITEM_TABLE_PARAM_PREFIX } from "@/lib/takeoff/item-detail-address";
 import { chooseItemDetailPlan } from "@/lib/takeoff/item-detail";
 import { auditInput, comparableGap } from "@/lib/takeoff/item-audit";
 import { activeSheet, readTakeoffContext } from "./takeoff-tool-context";
@@ -25,7 +25,7 @@ import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { labelExcerpt } from "@/lib/takeoff/label-excerpt";
-import { cut, filterInput, fits, listProofs, openInput, proofInput, stale, type ProofTarget } from "./takeoff-tool-readings";
+import { createDirectProofReader, cut, directProofInput, filterInput, fits, listProofs, openInput, proofInput, stale, type ProofTarget } from "./takeoff-tool-readings";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
@@ -164,12 +164,14 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
   let issuedFor: ReturnType<typeof atelier>;
   const issued = new Map<string, string>();
   const targets = new Map<string, ProofTarget>();
+  const direct = createDirectProofReader(projectId, store);
   let cursor: GapCursor | undefined;
   let tableFor: GapPage | undefined;
   function answerPage(query: string, section: string | null, page: GapPage, portee: GapScope, tri: GapOrder,
     next?: GapCursor, view?: ReturnType<typeof atelier>) {
     cursor = undefined;
     targets.clear();
+    direct.clear();
     issued.clear();
     issuedFor = view;
     tableFor = view ? undefined : page;
@@ -376,14 +378,18 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
       }),
     },
     {
-      description: "Liste les contributions à la mesure, les indices et les alternatives du poste du dernier filtre. Dans la revue de l’affaire comme dans le tableau, seul le rôle contribution explique la mesure brute. Pour chaque coteAVerifier, ouvrir_preuve_ecart avec poste et preuve puis lire la cote sur le dessin. Passer suivant dans debut pour poursuivre.",
-      inputSchema: z.toJSONSchema(proofInput),
+      description: (atelierMode ? "Dans la revue de l’affaire, utiliser le poste du dernier filtre. " :
+        "Justifie la mesure sur tous les plans sans modifier la vue. Utiliser soit libelle complet (section facultative), soit selection=true dans le détail, soit poste du dernier filtre. ") +
+        "Seules les contributions expliquent la mesure brute. Pour chaque coteAVerifier, ouvrir_preuve_ecart avec poste et preuve puis lire le dessin. Pour continuer, garder les mêmes critères et passer suivant dans debut.",
+      inputSchema: z.toJSONSchema(atelierMode ? proofInput : directProofInput),
       annotations: { ...ANNOTATIONS, readOnlyHint: true },
       browserOnly: true,
       ...tool("lister_preuves_poste", async (input, signal, from) => {
-        const parsed = proofInput.safeParse(input);
-        if (!parsed.success) return { erreur: "Indiquez le poste et, si nécessaire, la position de départ." };
+        const parsed = (atelierMode ? proofInput : directProofInput).safeParse(input);
+        if (!parsed.success) return { erreur: atelierMode ? "Indiquez le poste du dernier filtre."
+          : "Indiquez soit libelle et éventuellement section, soit selection, soit poste." };
         const { poste, debut = 0 } = parsed.data;
+        if (!poste) return direct.read(parsed.data, from, signal);
         if (atelierMode) {
           const view = (await waitForAtelier(from, signal))?.view;
           const line = view && hasReferences(view) && view.data.page.lines.find(row => row.itemId === issued.get(poste));
@@ -402,14 +408,15 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
       }),
     },
     {
-      description: "Ouvre la feuille du poste du dernier filtre. Dans la revue de l’affaire, ouvre l’Atelier. Si cadrage est présent, cadrer_zone_plan agrandit le détail à examiner. La présence de controleCote ne garantit pas de cote imprimée. Lire la cote et son unité sur le dessin du même tronçon avant comparer_cote_plan. Si elle est absente, ambiguë ou illisible, le signaler sans la déduire du métré. Change la vue sans écrire.",
+      description: "Ouvre la feuille indiquée par poste et preuve de lister_preuves_poste ou le poste du dernier filtre. Dans la revue de l’affaire, ouvre l’Atelier. Si cadrage est présent, cadrer_zone_plan agrandit le détail. Lire la cote et son unité sur le dessin du même tronçon avant comparer_cote_plan. Si elle est absente, ambiguë ou illisible, le signaler sans la déduire du métré. Change la vue sans écrire.",
       inputSchema: z.toJSONSchema(openInput),
       annotations: ANNOTATIONS,
       ...tool("ouvrir_preuve_ecart", async (input, signal, from) => {
         const parsed = openInput.safeParse(input);
         if (!parsed.success) return { erreur: "L’identifiant du poste est invalide." };
         const itemId = parsed.data.poste.toLowerCase();
-        const target = parsed.data.preuve ? targets.get(parsed.data.preuve) : undefined;
+        const directTarget = !atelierMode && parsed.data.preuve ? direct.target(from, parsed.data.preuve) : undefined;
+        const target = directTarget ?? (parsed.data.preuve ? targets.get(parsed.data.preuve) : undefined);
         if (parsed.data.preuve && !target) return stale;
         if (atelierMode !== undefined && inAtelier(from.searchParams)) {
           const ready = await waitForAtelier(from, signal);
@@ -444,9 +451,17 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         let href: string;
         if (target) {
           const page = tablePage(from);
-          if (!page || tableFor !== page || target.itemId !== itemId) return stale;
-          href = takeoffItemDetailHref({ projectId, itemId, from: from.searchParams, planKey: target.planKey,
-            jobId: target.jobId, answerId: target.answerId, page: target.page });
+          if (target.itemId !== itemId || (!directTarget && (!page || tableFor !== page))) return stale;
+          const address = readItemDetailAddress(from.searchParams);
+          const versionId = address.kind === "detail" && address.address.itemId === itemId ? address.address.versionId : null;
+          const perimeter = readItemDetailPerimeter(from.searchParams);
+          if (perimeter.kind === "invalid") return stale;
+          const outside = perimeter.kind !== "affaire" && (perimeter.planKey !== target.planKey ||
+            (perimeter.kind === "analysis" && perimeter.jobId !== target.jobId));
+          const origin = directTarget && outside
+            ? withItemTableParams(from.searchParams.toString(), itemDetailPerimeterParams({ kind: "affaire" })) : from.searchParams;
+          href = takeoffItemDetailHref({ projectId, itemId, from: origin, planKey: target.planKey,
+            jobId: target.jobId, answerId: target.answerId, page: target.page, versionId });
         } else if (visible) {
           href = takeoffItemDetailHref({ projectId, itemId, from: from.searchParams });
         } else {
