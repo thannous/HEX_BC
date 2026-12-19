@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { auditSummary } from "./item-audit";
+import { auditSummary, itemQuantityFields } from "./item-audit";
 import { dimensionUnits } from "./sheet-dimension";
 
 // Only facts available to the page. A reference issued inside a review is opaque,
@@ -7,11 +7,7 @@ import { dimensionUnits } from "./sheet-dimension";
 const error = z.strictObject({ erreur: z.string().min(1) });
 const quantity = z.number().nullable();
 const identity = { poste: z.string(), libelle: z.string() };
-const facts = {
-  ...identity, unite: z.string().nullable(), uniteMesure: z.string().optional(), uniteRetenu: z.string().optional(),
-  dpgf: quantity, mesure: quantity, retenu: quantity,
-  ecart: quantity, ecartPct: quantity, dontLiaisonsVerticales: z.number().optional(),
-};
+const facts = { ...identity, ...itemQuantityFields };
 const row = z.union([
   z.strictObject({ ...facts, plan: z.boolean(), cotesAVerifier: z.int().positive().optional() }),
   // During a reload, never mix the previous figures with the current line.
@@ -87,6 +83,8 @@ export const takeoffToolResults = {
       preuves: z.array(z.strictObject({
         preuve: z.string().nullable(), plan: z.string().nullable(), indice: z.string().nullable(), page: z.int().positive().nullable(),
         role: z.enum(["contribution", "indice", "alternative"]), quantite: z.number(), unite: z.string(),
+        quantiteRevisee: z.number().optional(), uniteRevisee: z.string().optional(),
+        lecture: z.string().min(1).max(400).optional(), lectureTronquee: z.literal(true).optional(),
         exclue: z.boolean(), traceVectoriel: z.boolean(), coteAVerifier: z.literal(true).optional(),
       })),
     }),

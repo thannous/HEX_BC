@@ -45,7 +45,7 @@ export function fetchItemProofs(projectId: string, lookup: ItemProofLookup, sign
 }
 
 export function fetchItemAudit(projectId: string, section: string | null, signal: AbortSignal) {
-  const query = new URLSearchParams({ auditMetre: "1" });
+  const query = new URLSearchParams({ auditMetre: "1", detailEcart: "1" });
   if (section) query.set("section", section);
   return call(`${base(projectId)}?${query}`, { method: "GET", signal, cache: "no-store" },
     itemAuditResponse, READ_FAILURE, TAKEOFF_READ_REQUEST_TIMEOUT_MS);

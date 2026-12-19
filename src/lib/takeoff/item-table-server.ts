@@ -710,7 +710,7 @@ export async function readAffaireItemProofs(projectId: string, lookup: ItemProof
 }
 
 /** One bounded, unpaged read. Never report a complete audit from a truncated RPC or a stale list. */
-export async function readAffaireItemAudit(projectId: string, section: string | null) {
+export async function readAffaireItemAudit(projectId: string, section: string | null, detail = false) {
   const access = await requireAffaireAccess(projectId, "read");
   const scope = { kind: "affaire" } as const;
   const [list, facets] = await Promise.all([latestList(access), readFacets(access, scope)]);
@@ -725,7 +725,7 @@ export async function readAffaireItemAudit(projectId: string, section: string | 
   }
   const lines = buildItemLines(await tableRows(access, rows, scope), { scope, plans: plansOf(facets) });
   await checkSectionRevision(access, list);
-  return { projectId: access.project.id, revisionId: list?.revisionId ?? null, section, bilan: summarizeItemAudit(lines) };
+  return { projectId: access.project.id, revisionId: list?.revisionId ?? null, section, bilan: summarizeItemAudit(lines, detail) };
 }
 
 function buildFilteredLines(rows: readonly ItemTableRow[], scope: ItemTableScope, plans: ItemTablePlan[], filter?: ItemTableFilter) {

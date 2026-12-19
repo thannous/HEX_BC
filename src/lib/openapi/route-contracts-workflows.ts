@@ -8,6 +8,7 @@ import { measureReviewSchema, retainedMeasureSchema, retainCommandSchema } from 
 import { takeoffItemBatchPatchResponseSchema } from "@/lib/takeoff/item-response-contracts";
 import { takeoffItemBatchPatchSchema as takeoffItemsPatchSchema } from "@/lib/takeoff/item-patch-preparation";
 import { takeoffActivityCenterResponseSchema } from "@/lib/takeoff/activity-center-contracts";
+import { itemAuditResponse } from "@/lib/takeoff/item-audit";
 import { TAKEOFF_REQUEST_ACTIVITY_VIEWS, takeoffRequestActivityResponseSchema } from "@/lib/takeoff/request-activity-contracts";
 import { ITEM_AGGREGATE_STATES } from "@/lib/takeoff/item-answer-aggregation";
 import { ITEM_LINE_DECISIONS } from "@/lib/takeoff/item-table";
@@ -1202,6 +1203,8 @@ const takeoffOperationsContracts: RouteContract[] = [
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
     queryParameters: [
+      { name: "auditMetre", schema: z.literal("1"), description: "Bilan de toute l’affaire ou d’une seule section. Seuls section et detailEcart sont compatibles." },
+      { name: "detailEcart", schema: z.literal("1"), description: "Avec auditMetre=1, inclure le poste et les quantités du plus grand écart relatif en attente. Le signe est conservé. La quantité comparée peut différer du relevé brut et du retenu." },
       { name: "retainedByLevel", schema: z.literal("1"), description: "Pour comparer une maquette, lire les quantités retenues par lieu du métré sur toute l’affaire. Seul offset est compatible. Le nombre de postes est limité à 2 000 par page et ajusté selon le nombre de plans et le poids en octets. Avancer de rows.length jusqu’à list.itemCount. Recommencer à zéro si la révision change ou si un poste revient." },
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
       { name: "includeDpgfReference", schema: z.literal("1"), description: "Joindre hasDpgfReference à la réponse : vrai quand un poste au moins de la dernière révision de la liste porte une quantité DPGF, faux quand aucun n’en porte ou que l’affaire n’a pas de liste." },
@@ -1226,10 +1229,10 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "limit", schema: z.number().int().refine((value) => (ITEM_TABLE_PAGE_SIZES as readonly number[]).includes(value)), description: "25, 50 (défaut) ou 100 postes par page." },
       { name: "focus", schema: uuidSchema, description: "Poste à montrer : la page qui le contient est rendue." },
     ],
-    extraErrors: [{ status: "409", description: "Liste modifiée pendant la lecture des quantités par niveau. Recommencer la lecture." },
-      { status: "422", description: "Plus de 1 000 postes à comparer sous le filtre gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts. En lecture par niveau, un poste seul dépasse la taille maximale de réponse." }],
-    success: [{ status: "200", description: "Une page du tableau des postes ou, avec retainedByLevel=1, les quantités retenues par lieu sur la page.", schema: {
-      schemaName: "ApiTakeoffItemTableResponse", schema: z.object({ ok: z.literal(true), data: itemTableResponseSchema.or(retainedItemPageSchema) }), io: "output",
+    extraErrors: [{ status: "409", description: "Lecture par niveau ou audit incomplet, liste modifiée ou section absente. Relire le métré." },
+      { status: "422", description: "Plus de 1 000 postes à comparer avec auditMetre=1 ou gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts. En lecture par niveau, un poste seul dépasse la taille maximale de réponse." }],
+    success: [{ status: "200", description: "Tableau des postes, bilan d’audit ou quantités retenues par lieu.", schema: {
+      schemaName: "ApiTakeoffItemTableResponse", schema: z.object({ ok: z.literal(true), data: z.union([itemTableResponseSchema, retainedItemPageSchema, itemAuditResponse]) }), io: "output",
     } }],
   },
   {
