@@ -13,7 +13,8 @@
 --   P7 a revoked membership keeps its templates.
 --   C1 a member cannot read the company's templates, or reads another company's, or its author;
 --   C2 they are written directly, by anon, by a member who is not an admin, by a global admin without a local admin
---      role, or by an admin of two tenants into the inactive one;
+--      role, or by an admin of two tenants into the inactive one, or into the active one while their screen read
+--      the other;
 --   C3 a save leaves two rows or drops a text passed NULL on purpose; a reset fails when repeated;
 --   C4 a text out of its bounds is stored through the function.
 --   K1 a civility other than madame, monsieur or NULL is stored, or a writer cannot set, change or remove it.
@@ -290,10 +291,10 @@ select ok(
   'C1 members read the tenant and the four texts, never the author or the date'
 );
 select ok(
-  not has_function_privilege('anon', 'public.save_tenant_client_mail_templates(text, text, text, text)', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.reset_tenant_client_mail_templates()', 'EXECUTE')
-    and has_function_privilege('authenticated', 'public.save_tenant_client_mail_templates(text, text, text, text)', 'EXECUTE')
-    and has_function_privilege('authenticated', 'public.reset_tenant_client_mail_templates()', 'EXECUTE')
+  not has_function_privilege('anon', 'public.save_tenant_client_mail_templates(text, text, text, text, uuid)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.reset_tenant_client_mail_templates(uuid)', 'EXECUTE')
+    and has_function_privilege('authenticated', 'public.save_tenant_client_mail_templates(text, text, text, text, uuid)', 'EXECUTE')
+    and has_function_privilege('authenticated', 'public.reset_tenant_client_mail_templates(uuid)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'private.client_mail_template_admin_tenant()', 'EXECUTE'),
   'C2 the two functions are for signed-in users; the admin lookup is not callable'
 );
@@ -302,8 +303,8 @@ select is(
      order by procedure.proname)
    from pg_proc procedure
    where procedure.oid in (
-     'public.save_tenant_client_mail_templates(text, text, text, text)'::regprocedure,
-     'public.reset_tenant_client_mail_templates()'::regprocedure,
+     'public.save_tenant_client_mail_templates(text, text, text, text, uuid)'::regprocedure,
+     'public.reset_tenant_client_mail_templates(uuid)'::regprocedure,
      'private.client_mail_template_admin_tenant()'::regprocedure)),
   array[
     'client_mail_template_admin_tenant:t:t',
@@ -534,8 +535,31 @@ select is(
     || ' || tenant_a:engineer_1:-/-/-/-/Perso 1',
   'C3 one row per tenant, a text passed NULL back to the standard; tenant B''s untouched'
 );
+-- An admin of both tenants whose screen read tenant B while they work in tenant A (a tab left open).
 select is(
-  pg_get_function_result('public.save_tenant_client_mail_templates(text, text, text, text)'::regprocedure),
+  pg_temp.cm_run('admin_a', format('select public.save_tenant_client_mail_templates(%L, null, null, null, %L)', 'Texte de B', pg_temp.fx('tenant_b'))),
+  'P0001 CLIENT_MAIL_TENANT_CHANGED', 'C2 a save that names another tenant than the active one is refused'
+);
+select is(
+  pg_temp.cm_run('admin_a', format('select public.reset_tenant_client_mail_templates(%L)', pg_temp.fx('tenant_b'))),
+  'P0001 CLIENT_MAIL_TENANT_CHANGED', 'C2 a reset too'
+);
+select is(
+  pg_temp.cm_run('engineer_1', format('select public.reset_tenant_client_mail_templates(%L)', pg_temp.fx('tenant_a'))),
+  '42501 TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY', 'C2 naming the active tenant gives no right to a member who is not its admin'
+);
+select is(
+  pg_temp.cm_all(),
+  'tenant_a:admin_a:-/Corps estimation A2/-/Corps devis A2 | tenant_b:admin_b:-/-/Devis B/Corps B'
+    || ' || tenant_a:engineer_1:-/-/-/-/Perso 1',
+  'C2 these refusals wrote and removed nothing in either tenant'
+);
+select is(
+  pg_temp.cm_run('admin_a', format('select public.save_tenant_client_mail_templates(null, %L, null, %L, %L)', 'Corps estimation A2', 'Corps devis A2', pg_temp.fx('tenant_a'))),
+  'ok 1', 'C3 a save that names the active tenant goes through'
+);
+select is(
+  pg_get_function_result('public.save_tenant_client_mail_templates(text, text, text, text, uuid)'::regprocedure),
   'TABLE(tenant_id uuid, preliminary_subject text, preliminary_body text, quote_subject text, quote_body text)',
   'C1 the save answers the texts, never the author'
 );

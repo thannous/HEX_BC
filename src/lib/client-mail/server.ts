@@ -35,7 +35,9 @@ import type { ClientMailContact } from "./template";
  * standard texts apply and no civility is read. Any other read failure is the server's and the screens say it.
  *
  * A settings screen names the company it read: a save or a reset from a tab left open on another company is refused,
- * so one company's texts are never written into another.
+ * so one company's texts are never written into another. The check is made here, then again by the database where
+ * the write is made (the company's functions; the member's own row is addressed by its tenant), in case the member
+ * changes company between the two.
  */
 
 const PERSONAL = "client_mail_personal_templates";
@@ -50,15 +52,19 @@ const ADMIN_ONLY_CODE = "TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY";
 async function contextOf(expectedTenantId: string): Promise<AuthenticatedTenantContext> {
   const context = await getAuthenticatedTenantContext();
   if (context.tenantId !== expectedTenantId) {
-    throw conflict("Vous travaillez maintenant dans une autre entreprise. Rechargez la page.", undefined, "CLIENT_MAIL_TENANT_CHANGED");
+    throw conflict(TENANT_CHANGED, undefined, TENANT_CHANGED_CODE);
   }
   return context;
 }
 
 type Row = Partial<Record<keyof ClientMailPersonalRecord, string | null>>;
 
+const TENANT_CHANGED = "Vous travaillez maintenant dans une autre entreprise. Rechargez la page.";
+const TENANT_CHANGED_CODE = "CLIENT_MAIL_TENANT_CHANGED";
+
 function mapTemplateError(error: SupabaseErrorLike, fallback: string) {
   if (error.message?.includes(ADMIN_ONLY_CODE)) return forbidden(ADMIN_ONLY, undefined, ADMIN_ONLY_CODE);
+  if (error.message?.includes(TENANT_CHANGED_CODE)) return conflict(TENANT_CHANGED, undefined, TENANT_CHANGED_CODE);
   if (error.code === "23514") return badRequest("Un texte est vide ou trop long.", undefined, "CLIENT_MAIL_TEMPLATE_INVALID");
   return mapSupabaseError(error, fallback);
 }
@@ -140,8 +146,17 @@ export async function savePersonalClientMailTemplates(
   };
   const updated = await update();
   if (updated) return { personal: updated };
-  const inserted = await context.supabase.from(PERSONAL).insert(input).select(PERSONAL_COLUMNS).single();
-  if (!inserted.error) return { personal: personalRecord(inserted.data as Row) };
+  const inserted = await context.supabase.from(PERSONAL).insert(input).select(`tenant_id, ${PERSONAL_COLUMNS}`).single();
+  if (!inserted.error) {
+    const row = inserted.data as Row & { tenant_id?: string };
+    // The database files a new row under the tenant active at that instant. Changed since the check above: the row
+    // just added (there was none) is removed from the other company, and the save is refused.
+    if (row.tenant_id && row.tenant_id !== context.tenantId) {
+      await context.supabase.from(PERSONAL).delete().eq("tenant_id", row.tenant_id).eq("user_id", context.userId);
+      throw conflict(TENANT_CHANGED, undefined, TENANT_CHANGED_CODE);
+    }
+    return { personal: personalRecord(row) };
+  }
   // Saved meanwhile from another tab: this save replaces it.
   if (inserted.error.code === "23505") {
     const replaced = await update();
@@ -159,7 +174,7 @@ function requireCompanyAdmin(context: AuthenticatedTenantContext) {
 export async function resetCompanyClientMailTemplates(tenantId: string): Promise<{ company: null }> {
   const context = await contextOf(tenantId);
   requireCompanyAdmin(context);
-  const { error } = await context.supabase.rpc("reset_tenant_client_mail_templates");
+  const { error } = await context.supabase.rpc("reset_tenant_client_mail_templates", { p_expected_tenant_id: context.tenantId });
   if (error) throw mapTemplateError(error, "Impossible de rétablir les textes standard.");
   return { company: null };
 }
@@ -177,6 +192,7 @@ export async function saveCompanyClientMailTemplates(
     p_preliminary_body: input.preliminary_body,
     p_quote_subject: input.quote_subject,
     p_quote_body: input.quote_body,
+    p_expected_tenant_id: context.tenantId,
   });
   if (error) throw mapTemplateError(error, failure);
   const company = companyRecord((Array.isArray(data) ? data[0] : data) as Row | null | undefined);

@@ -225,7 +225,8 @@ create function public.save_tenant_client_mail_templates(
   p_preliminary_subject text,
   p_preliminary_body text,
   p_quote_subject text,
-  p_quote_body text
+  p_quote_body text,
+  p_expected_tenant_id uuid default null
 )
 returns table (
   tenant_id uuid,
@@ -243,6 +244,10 @@ declare
 begin
   if admin_tenant_id is null then
     raise exception using errcode = '42501', message = 'TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY';
+  end if;
+  -- The screen names the company it read: an admin who meanwhile works in another one writes nothing there.
+  if p_expected_tenant_id is not null and p_expected_tenant_id is distinct from admin_tenant_id then
+    raise exception using errcode = 'P0001', message = 'CLIENT_MAIL_TENANT_CHANGED';
   end if;
 
   return query
@@ -263,10 +268,10 @@ begin
 end;
 $$;
 
-comment on function public.save_tenant_client_mail_templates(text, text, text, text) is
-  'TI-859: an admin of the caller''s active tenant saves its client mail templates (the four texts at once, NULL for a text left to the standard). TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY otherwise; bounds by the table''s checks (23514).';
+comment on function public.save_tenant_client_mail_templates(text, text, text, text, uuid) is
+  'TI-859: an admin of the caller''s active tenant saves its client mail templates (the four texts at once, NULL for a text left to the standard). TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY otherwise; CLIENT_MAIL_TENANT_CHANGED when p_expected_tenant_id names another tenant than the active one; bounds by the table''s checks (23514).';
 
-create function public.reset_tenant_client_mail_templates()
+create function public.reset_tenant_client_mail_templates(p_expected_tenant_id uuid default null)
 returns boolean
 language plpgsql
 security definer
@@ -278,17 +283,20 @@ begin
   if admin_tenant_id is null then
     raise exception using errcode = '42501', message = 'TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY';
   end if;
+  if p_expected_tenant_id is not null and p_expected_tenant_id is distinct from admin_tenant_id then
+    raise exception using errcode = 'P0001', message = 'CLIENT_MAIL_TENANT_CHANGED';
+  end if;
   delete from public.tenant_client_mail_templates company where company.tenant_id = admin_tenant_id;
   return found;
 end;
 $$;
 
-comment on function public.reset_tenant_client_mail_templates() is
-  'TI-859: an admin of the caller''s active tenant removes its client mail templates (the standard texts apply); repeating it is harmless. Answers whether templates were removed.';
+comment on function public.reset_tenant_client_mail_templates(uuid) is
+  'TI-859: an admin of the caller''s active tenant removes its client mail templates (the standard texts apply); repeating it is harmless. CLIENT_MAIL_TENANT_CHANGED when p_expected_tenant_id names another tenant than the active one. Answers whether templates were removed.';
 
-revoke all on function public.save_tenant_client_mail_templates(text, text, text, text) from public, anon;
-revoke all on function public.reset_tenant_client_mail_templates() from public, anon;
-grant execute on function public.save_tenant_client_mail_templates(text, text, text, text) to authenticated, service_role;
-grant execute on function public.reset_tenant_client_mail_templates() to authenticated, service_role;
+revoke all on function public.save_tenant_client_mail_templates(text, text, text, text, uuid) from public, anon;
+revoke all on function public.reset_tenant_client_mail_templates(uuid) from public, anon;
+grant execute on function public.save_tenant_client_mail_templates(text, text, text, text, uuid) to authenticated, service_role;
+grant execute on function public.reset_tenant_client_mail_templates(uuid) to authenticated, service_role;
 
 commit;

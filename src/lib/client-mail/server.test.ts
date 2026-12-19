@@ -215,9 +215,10 @@ describe("client mail templates", () => {
       .toEqual({ company: null });
     expect(client.rpcCalls).toEqual([
       { name: "save_tenant_client_mail_templates", args: {
-        p_preliminary_subject: COMPANY.preliminary_subject, p_preliminary_body: null, p_quote_subject: null, p_quote_body: COMPANY.quote_body } },
-      { name: "reset_tenant_client_mail_templates", args: undefined },
-      { name: "reset_tenant_client_mail_templates", args: undefined },
+        p_preliminary_subject: COMPANY.preliminary_subject, p_preliminary_body: null, p_quote_subject: null, p_quote_body: COMPANY.quote_body,
+        p_expected_tenant_id: TENANT } },
+      { name: "reset_tenant_client_mail_templates", args: { p_expected_tenant_id: TENANT } },
+      { name: "reset_tenant_client_mail_templates", args: { p_expected_tenant_id: TENANT } },
     ]);
     expect(client.calls).toEqual([]);
   });
@@ -238,6 +239,23 @@ describe("client mail templates", () => {
     }
     expect(client.calls).toEqual([]);
     expect(client.rpcCalls).toEqual([]);
+  });
+
+  it("refuses too when the company changes between the check and the write: the database names it, a row added elsewhere is removed (9)", async () => {
+    const elsewhere = "10000000-0000-4000-8000-000000000009";
+    const company = fakeClient({}, { save_tenant_client_mail_templates: { error: { code: "P0001", message: "CLIENT_MAIL_TENANT_CHANGED" } } });
+    signIn(company, "admin");
+    expect((await refusal(saveCompanyClientMailTemplates(TENANT, COMPANY))).status).toBe(409);
+
+    const personal = fakeClient({
+      "client_mail_personal_templates.update": [{ data: [] }],
+      "client_mail_personal_templates.insert": [{ data: { tenant_id: elsewhere, ...OWN } }],
+    });
+    signIn(personal);
+    const error = await refusal(savePersonalClientMailTemplates(TENANT, OWN));
+    expect(error.status).toBe(409);
+    expect(personal.calls.map((call) => call.op)).toEqual(["update", "insert", "delete"]);
+    expect(personal.calls[2].filters).toEqual({ tenant_id: elsewhere, user_id: USER });
   });
 
   it("answers 403 when the database itself refuses the admin (3)", async () => {
