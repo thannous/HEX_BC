@@ -5,7 +5,8 @@
 --
 -- Covers the migration 20261219054500_client_mail_templates.sql. Failure modes:
 --   P1 a member cannot add, read, change or delete their own templates;
---   P2 the member or the tenant of a row is chosen by the caller at insert, or changed by an update;
+--   P2 the member of a row is chosen by the caller at insert, a row is filed under a tenant other than the active
+--      one, or under the active one while the writer named another; an update changes either key;
 --   P3 another member of the same tenant (an admin included) or of another tenant reads, changes or deletes it;
 --   P4 a member of two tenants reads in one the templates written in the other;
 --   P5 a text longer than its bound, blank, a subject on two lines, or a row without any text, is stored;
@@ -341,16 +342,23 @@ select is(
 );
 select is(
   pg_temp.cm_run('engineer_2', format(
+    'insert into public.client_mail_personal_templates (tenant_id, preliminary_body) values (%L, %L)',
+    pg_temp.fx('tenant_b'), 'Bonjour, voici notre estimation.')),
+  'P0001 CLIENT_MAIL_TENANT_CHANGED',
+  'P2 an insert that names another tenant of the member than the active one is refused, not refiled'
+);
+select is(
+  pg_temp.cm_run('engineer_2', format(
     'insert into public.client_mail_personal_templates (tenant_id, user_id, preliminary_body) values (%L, %L, %L)',
-    pg_temp.fx('tenant_b'), pg_temp.fx('admin_a'), 'Bonjour, voici notre estimation.')),
+    pg_temp.fx('tenant_a'), pg_temp.fx('admin_a'), 'Bonjour, voici notre estimation.')),
   'ok 1',
-  'P2 an insert that names another member and another tenant goes through'
+  'P2 an insert that names the active tenant and another member goes through'
 );
 select is(
   pg_temp.cm_all(),
   E' || tenant_a:engineer_1:-/-/{affaire} – devis/-/Camille\nChargée d''affaires'
     || ' | tenant_a:engineer_2:-/Bonjour, voici notre estimation./-/-/-',
-  'P2 and lands under the caller in their active tenant, whatever was sent'
+  'P2 and lands under the caller, whoever was named, the refused ones leaving nothing'
 );
 select is(
   pg_temp.cm_seen('engineer_1'),

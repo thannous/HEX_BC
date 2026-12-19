@@ -10,8 +10,9 @@
 -- 2. public.client_mail_personal_templates: one row per membership (tenant, member), which nobody else reads or
 --    changes, an admin included: a subject and a body per document type, and a signature. Bounded to 200, 4000 and
 --    600 characters, never blank, a subject on one line, one text at least.
---    - The keys are the database's: at insert the member is auth.uid() and the tenant public.current_tenant_id(),
---      whatever the caller sent; afterwards they never change (CLIENT_MAIL_PERSONAL_TEMPLATE_KEY_IMMUTABLE).
+--    - The keys are the database's: at insert the member is auth.uid(), whoever the caller named, and the tenant
+--      public.current_tenant_id(); a caller that names another tenant is refused (CLIENT_MAIL_TENANT_CHANGED),
+--      not refiled. Afterwards they never change (CLIENT_MAIL_PERSONAL_TEMPLATE_KEY_IMMUTABLE).
 --      Writes need a user session (CLIENT_MAIL_PERSONAL_TEMPLATE_USER_ONLY): the service role writes none.
 --    - RLS, forced: a member reads, adds, changes and deletes only their own row in their active tenant.
 --    - It belongs to the membership (composite FK, ON DELETE CASCADE). Deleting the row is « Revenir aux modèles de
@@ -113,16 +114,23 @@ create function private.enforce_client_mail_personal_template_write()
 returns trigger language plpgsql security invoker set search_path = '' as $$
 declare
   actor_user_id uuid := (select auth.uid());
+  active_tenant_id uuid;
 begin
   if actor_user_id is null then
     raise exception using errcode = '42501', message = 'CLIENT_MAIL_PERSONAL_TEMPLATE_USER_ONLY';
   end if;
   if tg_op = 'INSERT' then
-    new.user_id := actor_user_id;
-    new.tenant_id := (select public.current_tenant_id());
-    if new.tenant_id is null then
+    active_tenant_id := (select public.current_tenant_id());
+    if active_tenant_id is null then
       raise exception using errcode = '42501', message = 'CLIENT_MAIL_PERSONAL_TEMPLATE_NO_TENANT';
     end if;
+    -- A writer may name the tenant its screen read. Another than the active one is refused, never refiled: the
+    -- texts typed for one company are not stored in another one the member switched to meanwhile.
+    if new.tenant_id is not null and new.tenant_id is distinct from active_tenant_id then
+      raise exception using errcode = 'P0001', message = 'CLIENT_MAIL_TENANT_CHANGED';
+    end if;
+    new.user_id := actor_user_id;
+    new.tenant_id := active_tenant_id;
     new.created_at := now();
   else
     if new.user_id is distinct from old.user_id or new.tenant_id is distinct from old.tenant_id then

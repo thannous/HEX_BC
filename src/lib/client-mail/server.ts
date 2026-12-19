@@ -146,17 +146,10 @@ export async function savePersonalClientMailTemplates(
   };
   const updated = await update();
   if (updated) return { personal: updated };
-  const inserted = await context.supabase.from(PERSONAL).insert(input).select(`tenant_id, ${PERSONAL_COLUMNS}`).single();
-  if (!inserted.error) {
-    const row = inserted.data as Row & { tenant_id?: string };
-    // The database files a new row under the tenant active at that instant. Changed since the check above: the row
-    // just added (there was none) is removed from the other company, and the save is refused.
-    if (row.tenant_id && row.tenant_id !== context.tenantId) {
-      await context.supabase.from(PERSONAL).delete().eq("tenant_id", row.tenant_id).eq("user_id", context.userId);
-      throw conflict(TENANT_CHANGED, undefined, TENANT_CHANGED_CODE);
-    }
-    return { personal: personalRecord(row) };
-  }
+  // The row names the tenant this save was checked against: the database refuses it once another one is active.
+  const inserted = await context.supabase.from(PERSONAL).insert({ ...input, tenant_id: context.tenantId })
+    .select(PERSONAL_COLUMNS).single();
+  if (!inserted.error) return { personal: personalRecord(inserted.data as Row) };
   // Saved meanwhile from another tab: this save replaces it.
   if (inserted.error.code === "23505") {
     const replaced = await update();

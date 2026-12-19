@@ -152,7 +152,7 @@ describe("client mail templates", () => {
     expect((await refusal(readClientMailTemplates())).status).toBe(500);
   });
 
-  it("saves the member's texts over their row, never naming the tenant or the member (2)", async () => {
+  it("saves the member's texts over their row, never naming the member (2)", async () => {
     const client = fakeClient({ "client_mail_personal_templates.update": [{ data: [OWN] }] });
     signIn(client);
 
@@ -166,7 +166,7 @@ describe("client mail templates", () => {
     signIn(first);
     expect(await savePersonalClientMailTemplates(TENANT, OWN)).toEqual({ personal: OWN });
     expect(first.calls.map((call) => call.op)).toEqual(["update", "insert"]);
-    expect(first.calls[1].values).toEqual(OWN);
+    expect(first.calls[1].values).toEqual({ ...OWN, tenant_id: TENANT });
 
     const raced = fakeClient({
       "client_mail_personal_templates.update": [{ data: [] }, { data: [OWN] }],
@@ -241,21 +241,21 @@ describe("client mail templates", () => {
     expect(client.rpcCalls).toEqual([]);
   });
 
-  it("refuses too when the company changes between the check and the write: the database names it, a row added elsewhere is removed (9)", async () => {
-    const elsewhere = "10000000-0000-4000-8000-000000000009";
-    const company = fakeClient({}, { save_tenant_client_mail_templates: { error: { code: "P0001", message: "CLIENT_MAIL_TENANT_CHANGED" } } });
+  it("refuses too when the company changes between the check and the write: the database names it, nothing is written (9)", async () => {
+    const refused = { error: { code: "P0001", message: "CLIENT_MAIL_TENANT_CHANGED" } };
+    const company = fakeClient({}, { save_tenant_client_mail_templates: refused });
     signIn(company, "admin");
     expect((await refusal(saveCompanyClientMailTemplates(TENANT, COMPANY))).status).toBe(409);
 
     const personal = fakeClient({
       "client_mail_personal_templates.update": [{ data: [] }],
-      "client_mail_personal_templates.insert": [{ data: { tenant_id: elsewhere, ...OWN } }],
+      "client_mail_personal_templates.insert": [refused],
     });
     signIn(personal);
     const error = await refusal(savePersonalClientMailTemplates(TENANT, OWN));
-    expect(error.status).toBe(409);
-    expect(personal.calls.map((call) => call.op)).toEqual(["update", "insert", "delete"]);
-    expect(personal.calls[2].filters).toEqual({ tenant_id: elsewhere, user_id: USER });
+    expect(error).toMatchObject({ status: 409, code: "CLIENT_MAIL_TENANT_CHANGED" });
+    expect(personal.calls.map((call) => call.op)).toEqual(["update", "insert"]);
+    expect(personal.calls[1].values).toEqual({ ...OWN, tenant_id: TENANT });
   });
 
   it("answers 403 when the database itself refuses the admin (3)", async () => {

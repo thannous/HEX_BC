@@ -546,6 +546,6 @@
     "20261218121428_affaire_notes.sql": "bcd7bcdfb53d67c2e4be02f51c830337d9a1571d156f85e9a4f109e2204b6832",
     "20261219002018_imported_kits_start_as_drafts.sql": "fbc727efcb2624a0770587182b7e8267a2e79eef36037560254efe1e0a54051d",
     "20261219041500_assembly_review_emails.sql": "febe58a2c10e90d2427ed9c9c2b3fa080fa90458aaeeb528c222ebde39bfbe72",
-    "20261219054500_client_mail_templates.sql": "245ae88a4e25dec0f212f0e92433bdb384b0bcd38e238f80584abe931ef7ed7c"
+    "20261219054500_client_mail_templates.sql": "b0f10d2ef4b10dd41b2c051cfc18e73253c19b50a7e86db8b2fb977fd01c4280"
   }
 }

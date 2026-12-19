@@ -163,8 +163,11 @@ type CompatibleInsert<K, Insert> = K extends "takeoff_jobs"
   ? Omit<Insert, "project_id"> & { project_id?: string }
   : K extends "product_packagings"
     ? Omit<Insert, ProductPackagingDerivedColumns> & Partial<Pick<Insert, Extract<keyof Insert, ProductPackagingDerivedColumns>>>
-    : K extends "material_request_message_templates" | "client_mail_personal_templates"
+    : K extends "material_request_message_templates"
       ? Omit<Insert, "tenant_id" | "user_id"> & { tenant_id?: never; user_id?: never }
+      // The member is the database's; the tenant may be named, and is refused when it is not the active one.
+      : K extends "client_mail_personal_templates"
+        ? Omit<Insert, "tenant_id" | "user_id"> & { tenant_id?: string; user_id?: never }
     : Insert;
 
 export type Database = Omit<GeneratedDatabase, "public"> & {
