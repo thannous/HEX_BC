@@ -11,7 +11,7 @@ import { toUnitToken } from "./units";
 export type ItemSheetQuantity = { quantity: number; unit: string };
 
 export type ItemSheetSummary = {
-  /** The contributions of the page whose row is not excluded, added by unit (two units are never added). */
+  /** The contributions of the page whose row is not excluded, as reviewed, added by unit (two units are never added). */
   counted: ItemSheetQuantity[];
   /** Other readings of objects already counted on the page: each one shown, none added. */
   alternatives: ItemSheetQuantity[];
@@ -39,7 +39,10 @@ export function itemSheetSummary(line: Pick<ItemTableLine, "readings">, answerId
   if (!reading || !answer) return null;
   const onPage = answer.observations.filter((observation) => observation.page === page);
   return {
-    counted: addByUnit(onPage.filter(({ role, row }) => role === "contribution" && !row?.isExcluded)),
+    // A contribution counts as its row now is, once reviewed (the table's own rule, `reviewedParts`): a length a member
+    // corrected is said corrected, never as first read.
+    counted: addByUnit(onPage.flatMap(({ role, row, quantity, unit }) => role !== "contribution" || row?.isExcluded ? []
+      : [row ? { quantity: row.quantity, unit: row.unit } : { quantity, unit }])),
     alternatives: onPage.filter(({ role }) => role === "alternative").map(({ quantity, unit }) => ({ quantity, unit })),
     proposed: answer.outcome === "uncertain" ? answer.candidate : null,
     decision: reading.entry ? "entered" : reading.decision?.kind ?? "pending",

@@ -45,6 +45,13 @@ describe("the sheet of a poste", () => {
     expect(itemSheetSummary(line, "00000000-0000-4000-b000-999999999999", 1)).toBeNull();
   });
 
+  it("counts a proof a member corrected as it now is, never as first read", () => {
+    const answer = fixtureAnswer("measured", 9, { quantity: { quantity: 9, unit: "m" },
+      observations: [proof("c1", "contribution", 9, 2, { quantity: 6, unit: "m", isVerified: true, isExcluded: false })] });
+    const line = lineOf([1, "plan-rdc", answer, { kind: "accepted", revision: 1, actorId: FIXTURE_MEMBER, at: "2026-11-22T09:00:00.000Z" }]);
+    expect(describeSheetCounted(itemSheetSummary(line, answer.answerId, 2)!)).toBe("6 m · acceptée");
+  });
+
   it("says an uncertain answer's value as a proposal, never as a measure", () => {
     const answer = fixtureAnswer("uncertain", null, { candidate: { quantity: 4, unit: "u" } });
     const sheet = itemSheetSummary(lineOf([1, "plan-rdc", answer]), answer.answerId, 1)!;
