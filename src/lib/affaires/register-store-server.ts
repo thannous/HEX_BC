@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { documentStatus, documentSummary, previousSchedules, readDocumentDecision } from "./register-documents";
 import { badRequest, mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database, Json } from "@/types/database";
@@ -196,6 +197,7 @@ export function toAffaireRegisterEntry(
   });
   const severityDecision = extractAffaireRegisterSeverityDecision(row.metadata);
   const followUp = extractAffaireRegisterFollowUp(row.metadata);
+  const decision = readDocumentDecision(row.metadata);
 
   return {
     id: row.id,
@@ -226,6 +228,9 @@ export function toAffaireRegisterEntry(
     clientClarificationRequest,
     continuationDecision,
     revalidationRequest,
+    previousSchedules: row.status === "open" && row.code === "missing_bpu_dqe" ? previousSchedules(row.metadata) : null,
+    documentDecision: decision && documentStatus(decision.choices) === row.status
+      ? { ...decision, label: documentSummary(decision) } : null,
     history: [],
   };
 }

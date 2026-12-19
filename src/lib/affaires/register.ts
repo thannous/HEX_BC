@@ -1,3 +1,4 @@
+import type { RegisterDocumentDecision } from "./register-documents";
 import { z } from "zod";
 
 export const affaireRegisterEntryKindSchema = z.enum([
@@ -225,6 +226,8 @@ const UTF8_DECODER = new TextDecoder();
 export type AffaireRegisterCursor = z.infer<typeof affaireRegisterCursorSchema>;
 
 export type AffaireRegisterEntry = {
+  previousSchedules?: RegisterDocumentDecision | null;
+  documentDecision?: (RegisterDocumentDecision & { label: string }) | null;
   id: string;
   kind: AffaireRegisterEntryKind;
   code: string | null;
@@ -298,6 +301,8 @@ export type AffaireRegisterPageResult = {
   summary: AffaireRegisterSummary;
   timeline: AffaireRegisterTimelineEvent[];
   filters: {
+    closedOnly?: boolean;
+    search?: string;
     status: AffaireRegisterEntryStatus | null;
     severity: AffaireRegisterEntrySeverity | null;
     kind: AffaireRegisterEntryKind | null;
@@ -319,6 +324,7 @@ export type AffaireRegisterScopeOptions = {
 };
 
 export type AffaireRegisterSummary = {
+  nonSupplied?: { id: string; label: string }[];
   openQuestionsCount: number;
   criticalOpenCount: number;
   nonCriticalOpenCount: number;
@@ -1024,6 +1030,7 @@ function resolveAffaireRegisterReviewExportRationale(
     | "continuationDecision"
     | "severityDecision"
     | "followUp"
+    | "documentDecision"
   >
 ) {
   if (isAffaireRegisterEntryRevalidationRequired(entry)) {
@@ -1032,6 +1039,10 @@ function resolveAffaireRegisterReviewExportRationale(
       : null;
     const comment = entry.revalidationRequest?.comment?.trim() || null;
     return [cause, comment].filter(Boolean).join(" - ") || null;
+  }
+
+  if (entry.documentDecision) {
+    return [entry.documentDecision.label, entry.documentDecision.comment].filter(Boolean).join(" · ");
   }
 
   if (entry.status === "clarify_with_client") {
@@ -1094,6 +1105,10 @@ export function buildAffaireRegisterReviewExport(input: {
   const rows = includedEntries
     .map((entry) => {
       const section = resolveAffaireRegisterReviewExportSection(entry);
+      const impacts = [...(entry.businessImpact ?? [])];
+      if (entry.status === "clarify_with_client" && !impacts.includes("blocks_submission")) {
+        impacts.push("blocks_submission");
+      }
       const sourceLabel =
         entry.sourceFileName?.trim() ||
         entry.location?.sourceFileName?.trim() ||
@@ -1114,8 +1129,8 @@ export function buildAffaireRegisterReviewExport(input: {
         sourceLabel,
         ownerName: entry.followUp?.ownerName ?? null,
         dueDate: entry.followUp?.dueDate ?? null,
-        businessImpacts: entry.businessImpact ?? [],
-        businessImpactLabels: (entry.businessImpact ?? []).map(
+        businessImpacts: impacts,
+        businessImpactLabels: impacts.map(
           (impact) => AFFAIRE_REGISTER_BUSINESS_IMPACT_LABELS[impact]
         ),
         rationale: resolveAffaireRegisterReviewExportRationale(entry),

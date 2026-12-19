@@ -1,3 +1,4 @@
+import { documentStatus, previousSchedules, readDocumentDecision } from "./register-documents";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 
 import type { AffaireAccessProject } from "@/lib/affaires/access-server";
@@ -85,6 +86,8 @@ function clearAffaireRegisterWorkflowMetadata(metadata: Record<string, unknown>)
   delete nextMetadata.clientClarificationRequest;
   delete nextMetadata.continuationDecision;
   delete nextMetadata.continuationSource;
+  delete nextMetadata.documentDecision;
+  delete nextMetadata.previousSchedules;
   delete nextMetadata.revalidationRequest;
 
   return nextMetadata;
@@ -143,6 +146,47 @@ async function listExistingRegisterEntriesBySyncKey(input: {
   );
 }
 
+async function reconcileDecisionSources(
+  supabase: Supabase, row: AffaireRegisterEntryRow,
+  decision: NonNullable<ReturnType<typeof readDocumentDecision>>,
+  actorUserId: string | null
+) {
+  const ids = decision.choices.flatMap(choice => choice.reason === "found" ? [choice.documentId] : []);
+  if (!ids.length) return;
+  const { data, error } = await supabase.from("affaire_intake_documents").select("id")
+    .eq("project_id", row.project_id).eq("upload_status", "uploaded")
+    .is("deleted_at", null).is("deletion_token", null).in("id", ids);
+  if (error) throw mapSupabaseError(error, "Impossible de vérifier les justificatifs du registre.");
+  const available = new Set((data ?? []).map(file => file.id));
+  if (ids.every(id => available.has(id))) return;
+
+  // A deleted source invalidates that answer only, never the other schedule.
+  const choices = decision.choices.map(choice =>
+    choice.reason === "found" && !available.has(choice.documentId) ? { reason:"pending" as const } : choice);
+  const status = documentStatus(choices);
+  const files = Object.fromEntries(Object.entries(decision.files).filter(([id]) => available.has(id)));
+  const next = { ...decision, choices, files };
+  const comment = "Pièce retirée du dossier. Vérifiez à nouveau le justificatif.";
+  const metadata = buildAffaireRegisterDerivedMetadata({
+    metadata: { ...row.metadata, documentDecision: next },
+    kind: row.kind, code: row.code, severity: row.severity, status,
+    scopeType: row.scope_type, scopeId: row.scope_id, scopeRef: row.scope_ref,
+    scopeLabel: row.scope_label, versionId: row.version_id,
+    sourceDocumentId: row.source_document_id, sourceFileName: row.source_file_name,
+    clientClarificationRequest: extractAffaireRegisterClientClarificationRequest(row.metadata),
+    continuationDecision: extractAffaireRegisterContinuationDecision(row.metadata),
+    revalidationRequest: extractAffaireRegisterRevalidationRequest(row.metadata),
+  });
+  await updateAffaireRegisterEntryWithEvent({
+    supabase, entryId: row.id, actorUserId,
+    patch: { status, metadata: metadata as Json },
+    eventType: "synced", reason: comment,
+    beforePayload: { status: row.status, documentDecision: decision },
+    afterPayload: { status, documentDecision: next, comment },
+    fallbackMessage: "Impossible de réexaminer le justificatif du registre.",
+  });
+}
+
 async function deactivateMissingSyncEntries(input: {
   supabase: Supabase;
   projectId: string;
@@ -169,9 +213,18 @@ async function deactivateMissingSyncEntries(input: {
   const rows = ((data ?? []) as unknown[])
     .map((row) => normalizeAffaireRegisterEntryRow(row))
     .filter((row): row is AffaireRegisterEntryWithProfilesRow => row !== null)
-    .filter((row) => row.sync_key?.startsWith("missing_piece:") && row.sync_key !== "missing_piece:missing_plans" && !input.activeSyncKeys.has(row.sync_key));
+    .filter((row) => row.sync_key?.startsWith("missing_piece:") && row.sync_key !== "missing_piece:missing_plans");
 
   for (const row of rows) {
+    // An inventory change is not a human decision, especially when BPU / DQE
+    // are grouped or a DPGF alone suppresses their automatic gap.
+    const decision = readDocumentDecision(row.metadata);
+    if (decision) {
+      await reconcileDecisionSources(input.supabase, row, decision, input.actorUserId ?? null);
+      continue;
+    }
+    if (row.status === "open" && previousSchedules(row.metadata)) continue;
+    if (row.sync_key && input.activeSyncKeys.has(row.sync_key)) continue;
     const nextStatus =
       input.originKind === "system" && row.status !== "validated"
         ? "validated"

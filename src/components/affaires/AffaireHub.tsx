@@ -1554,6 +1554,8 @@ export function AffaireHub({
                   </Button>
                 </p>}
                 <AffaireRegisterCard
+                  onAddDocuments={canUseDeposits ? addDocuments : undefined}
+                  onOpenDocuments={openDocuments}
                   briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions }}
                   projectId={summary.project.id}
                   versionId={summary.currentVersion?.id ?? null}

@@ -1,5 +1,6 @@
 "use server";
 
+import { documentChoicesSchema } from "@/lib/affaires/register-documents";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -39,6 +40,8 @@ const updateAffaireRegisterEntryStatusActionInputSchema = z.object({
   versionId: z.string().uuid("versionId invalide.").nullable().optional(),
   entryId: z.string().uuid("entryId invalide."),
   status: affaireRegisterEntryStatusSchema,
+  documents: documentChoicesSchema.optional(),
+  expectedUpdatedAt: z.string().optional(),
   comment: z.string().trim().max(320).nullable().optional(),
 });
 
@@ -127,6 +130,8 @@ export async function updateAffaireRegisterEntryStatusAction(
     projectId: parsed.projectId,
     entryId: parsed.entryId,
     status: parsed.status,
+    documents: parsed.documents,
+    expectedUpdatedAt: parsed.expectedUpdatedAt,
     comment: parsed.comment ?? null,
   });
 

@@ -1,0 +1,63 @@
+import { z } from "zod";
+
+export const documentReasons = {
+  absent: "Document inexistant",
+  not_supplied: "Document non fourni",
+  waiting: "Attendre le document",
+  found: "Document retrouvé",
+  pending: "À vérifier",
+} as const;
+
+export const documentChoiceSchema = z.discriminatedUnion("reason", [
+  z.object({ reason: z.enum(["absent", "not_supplied", "waiting", "pending"]) }).strict(),
+  z.object({ reason: z.literal("found"), documentId: z.string().uuid() }).strict(),
+]);
+export const documentChoicesSchema = z.array(documentChoiceSchema).min(1).max(2);
+export type DocumentChoice = z.infer<typeof documentChoiceSchema>;
+export type DocumentReason = DocumentChoice["reason"];
+
+// One intake gap covers both schedules. Preserve both answers in BPU / DQE order.
+export const PRICE_SCHEDULES = ["BPU", "DQE"];
+export function documentSlots(code: string | null) {
+  return code === "missing_bpu_dqe" ? PRICE_SCHEDULES : ["Document"];
+}
+
+export function documentStatus(choices: DocumentChoice[]) {
+  if (choices.some(choice => choice.reason === "waiting")) return "clarify_with_client";
+  if (choices.some(choice => choice.reason === "pending")) return "open";
+  return choices.every(choice => choice.reason === "found") ? "validated" : "rejected";
+}
+
+const decisionSchema = z.object({
+  choices: documentChoicesSchema,
+  files: z.record(z.string().uuid(), z.string()),
+  comment: z.string().nullable(),
+  decidedAt: z.string(),
+  decidedBy: z.string().uuid(),
+});
+export type RegisterDocumentDecision = z.infer<typeof decisionSchema>;
+
+export function readDocumentDecision(metadata: Record<string, unknown>) {
+  const result = decisionSchema.safeParse(metadata.documentDecision);
+  return result.success ? result.data : null;
+}
+
+// A reopened pair is a draft. It must not be used by the submission gate until confirmed.
+export function previousSchedules(metadata: Record<string, unknown>) {
+  const prior = decisionSchema.safeParse(metadata.previousSchedules);
+  return prior.success && prior.data.choices.length === 2 ? prior.data : null;
+}
+
+export function nonSuppliedLabels(code: string | null, text: string, decision: RegisterDocumentDecision) {
+  const labels = code === "missing_bpu_dqe" ? PRICE_SCHEDULES :
+    [code === "missing_dpgf" ? "DPGF" : code === "missing_cctp" ? "CCTP" : code === "missing_plans" ? "Plans" : text];
+  return labels.filter((_, index) => decision.choices[index]?.reason === "not_supplied");
+}
+
+export function documentSummary(decision: RegisterDocumentDecision) {
+  return decision.choices.map((choice, index) => {
+    const label = choice.reason === "waiting" ? "En attente client" : documentReasons[choice.reason];
+    const file = choice.reason === "found" ? decision.files[choice.documentId] : null;
+    return [decision.choices.length > 1 ? PRICE_SCHEDULES[index] : null, label, file].filter(Boolean).join(" · ");
+  }).join(" / ");
+}

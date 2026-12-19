@@ -90,6 +90,31 @@ function createInactiveExistingRow() {
 }
 
 describe("syncAffaireRegisterMissingPieces", () => {
+  it("keeps explicitly dismissed gaps and rechecks only the removed source of a pair", async () => {
+    const decided = {decidedAt:NOW,decidedBy:USER_ID,comment:null,files:{},choices:[{reason:"absent"}]};
+    const dismissed = { ...createInactiveExistingRow(), code:"missing_cctp",sync_key:"missing_piece:missing_cctp",
+      is_active:true, status:"rejected",metadata:{documentDecision:decided} };
+    const combined = {...dismissed,id:"55555555-5555-4555-8555-555555555555",code:"missing_bpu_dqe",
+      sync_key:"missing_piece:missing_bpu_dqe",metadata:{documentDecision:{...decided,files:{[USER_ID]:"Tableau.xlsx"},
+        choices:[{reason:"not_supplied"},{reason:"found",documentId:USER_ID}]}}};
+    const rpc = vi.fn(async (name:string, params: Record<string,unknown>)=>({
+      data:name==="reconcile_affaire_plan_gap"?false:{...combined,...(params.p_patch as object)},error:null,
+    }));
+    const builder = {
+      select:()=>builder, eq:()=>builder, is:()=>builder, in:async()=>({data:[],error:null}),
+      then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(resolve({data:[dismissed,combined],error:null})),
+    };
+    const supabase = {from:()=>builder,rpc};
+    vi.mocked(createServiceRoleClient).mockReturnValue(supabase as never);
+    await syncAffaireRegisterMissingPieces({supabase:supabase as never,project:createProjectRow(),missingPieces:[],actorUserId:USER_ID});
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledWith("update_affaire_register_entry_with_event",expect.objectContaining({
+      p_entry_id:combined.id,p_patch:expect.objectContaining({status:"open",metadata:expect.objectContaining({
+        documentDecision:expect.objectContaining({choices:[{reason:"not_supplied"},{reason:"pending"}],files:{}}),
+      })}),
+    }));
+  });
+
   it("deactivates a previously missing piece when the current list is empty", async () => {
     const stale = { ...createInactiveExistingRow(), code: "missing_cctp", sync_key: "missing_piece:missing_cctp", status: "open", is_active: true };
     const unrelated = { ...stale, id: "55555555-5555-4555-8555-555555555555", sync_key: "manual:keep" };

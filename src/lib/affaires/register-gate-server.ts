@@ -1,4 +1,5 @@
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { documentStatus, nonSuppliedLabels, readDocumentDecision } from "./register-documents";
 import { requestMemo } from "@/lib/supabase/request-memo";
 import { z } from "zod";
 
@@ -58,6 +59,7 @@ type AffaireRegisterGateEntry = {
 };
 
 export type AffaireRegisterGateSummary = {
+  nonSupplied?: { id: string; label: string }[];
   openQuestionsCount: number;
   criticalOpenEntries: AffaireRegisterGateEntry[];
   nonCriticalOpenEntries: AffaireRegisterGateEntry[];
@@ -170,6 +172,14 @@ export async function fetchAffaireRegisterGateSummaries(input: {
 function buildAffaireRegisterGateSummary(
   rows: Array<Record<string, unknown>>
 ): AffaireRegisterGateSummary {
+  const nonSupplied: { id: string; label: string }[] = [];
+  for (const row of rows) {
+    if (row.kind !== "missing_piece" || typeof row.id !== "string" || typeof row.text !== "string" || !isRecord(row.metadata)) continue;
+    const decision = readDocumentDecision(row.metadata);
+    if (!decision || documentStatus(decision.choices) !== row.status) continue;
+    const labels = nonSuppliedLabels(typeof row.code === "string" ? row.code : null, row.text, decision);
+    if (labels.length) nonSupplied.push({ id: row.id, label: labels.join(" et ") });
+  }
   const normalized = rows
     .map((row) => ({
       id: typeof row.id === "string" ? row.id : "",
@@ -290,6 +300,7 @@ function buildAffaireRegisterGateSummary(
   );
 
   return {
+    ...(nonSupplied.length ? { nonSupplied } : {}),
     openQuestionsCount:
       criticalOpenEntries.length +
       nonCriticalOpenEntries.length +
