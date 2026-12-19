@@ -125,6 +125,8 @@ export function reconcilePreparationSources(
       delete next.sheet_scales;
       delete next.revision_reading_settled;
       delete next.sealed_page_count;
+      delete next.view_scales;
+      delete next.sheet_scales;
       return [next];
     }
     const triage = source.page_triage;

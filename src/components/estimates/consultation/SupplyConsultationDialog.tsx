@@ -117,6 +117,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     enabled: uploading, hasPendingChanges: uploading, isSaving: uploading,
     onBlockedNavigation: () => setNotice("Attendez la fin de l’enregistrement du devis avant de quitter la consultation."),
   });
+  const locked = pending || status === "legacy" || status === "conflict";
   const [proposal, setProposal] = useState<ProposedCost>();
   const [linked] = useState(() => {
     if (inline || reviewLines) return -1;
@@ -191,7 +192,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   const editable = !!batch && latest === batch && !changes.length && batch.currency === data.currency;
   async function attachQuote(supplierIndex: number, file: File) {
     const recipient = batch?.recipients[supplierIndex];
-    if (!editable || !recipient || pending || attaching.current)
+    if (!editable || !recipient || locked || attaching.current)
       throw new Error("Enregistrement indisponible pour cette consultation.");
     attaching.current = true;
     setUploading(true);
@@ -231,7 +232,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   }
   function revise(next: "needs" | "prepare" = "needs") {
     if (!browsing || !latest) { setTab(next); return; }
-    if (pending || status === "legacy" || status === "conflict") return;
+    if (locked) return;
     const currentIndex = work.batches.indexOf(latest);
     if (preparing?.index === currentIndex) { selectBatch(currentIndex, next); return; }
     if ((preparing || unfinished) && !window.confirm("Remplacer la préparation en cours par cette révision ?")) return;
@@ -275,7 +276,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
 
   const board = inline && work.batches.length > 0 && browsing;
   const localCopy = (<label className="flex items-center gap-2 text-xs">
-      <input type="checkbox" checked={keep} disabled={pending || status === "legacy" || status === "conflict"} onChange={e => {
+      <input type="checkbox" checked={keep} disabled={locked} onChange={e => {
         const ok = sync.preference(e.target.checked);
         setStorageFailed(!ok);
         if (ok) setKeep(e.target.checked);
@@ -296,9 +297,9 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   ] as const;
   return <DialogBody ref={body} className={inline ? "min-w-0" : "overflow-y-auto overscroll-contain"}>
     {(!inline || work.batches.length > 0) && <div className="flex flex-wrap items-center gap-2">
-      {work.batches.length > 0 && <Button type="button" disabled={pending || status === "legacy" || status === "conflict"}
+      {work.batches.length > 0 && <Button type="button" disabled={locked}
         variant="outline" onClick={startNew}>Nouvelle consultation</Button>}
-      {browsing && latest && <Button type="button" disabled={pending || status === "legacy" || status === "conflict"}
+      {browsing && latest && <Button type="button" disabled={locked}
         variant="outline" onClick={() => revise()}>Réviser la demande</Button>}
       {browsing && preparing && <Button type="button" variant="outline" disabled={pending}
         onClick={() => selectBatch(preparing.index, "needs")}>Reprendre la préparation</Button>}
@@ -344,7 +345,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       {changes.map((c, i) => <p key={i}>{c}</p>)}
       <p>Confirmez les nouvelles quantités dans les besoins. La consultation précédente reste consultable.</p>
     </div>}
-    <fieldset disabled={pending || status === "legacy" || status === "conflict"} className="min-w-0 space-y-4">
+    <fieldset disabled={locked} className="min-w-0 space-y-4">
       {tab === "needs" && <>
         {!inline && data.note && <p className="text-xs">{data.note}</p>}
         <SupplyNeeds manual={manual} setManual={setManual} inline={inline} projectId={projectId} note={data.note}

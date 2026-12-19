@@ -206,6 +206,22 @@ describe("WorkspacePanel", () => {
     expect(screen.getByRole("button", { name: "Propriétés" })).toHaveAttribute("aria-expanded", "true");
   });
 
+  it.each([
+    [874, 402, true, false], [923, 307, true, false], [667, 375, true, false], [1280, 800, true, false],
+    [402, 874, true, true], [600, 300, true, true], [820, 1024, true, true], [874, 480, true, true],
+    [874, 402, false, true], [667, 375, false, true], [1280, 800, false, false],
+  ])("lays a %i × %i workspace (rails: %s) with bottom sheets: %s", (width, height, rails, sheets) => {
+    // A phone held sideways (40rem wide or more, under 30rem tall) keeps the rails and windows of the wide layout,
+    // when the workspace has rails to keep; without them it keeps its sheets, as any workspace under 64rem.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, width, height));
+    render(<Workspace canvasLabel="Plan" canvas={null} start={<WorkspacePanel title="Calques">liste</WorkspacePanel>}
+      startRail={rails ? <button type="button">Main</button> : undefined} />);
+    const root = document.querySelector("[data-workspace]")!;
+    expect(root.hasAttribute("data-workspace-narrow")).toBe(sheets);
+    expect(root.hasAttribute("data-workspace-sideways")).toBe(rails && !sheets && width < 1024);
+    expect(screen.queryByRole("button", { name: "Main" }) !== null).toBe(rails && !sheets);
+  });
+
   it("follows the screen when it controls the collapse", async () => {
     const user = userEvent.setup();
     function Controlled() {

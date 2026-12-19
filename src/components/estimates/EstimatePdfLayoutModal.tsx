@@ -116,12 +116,13 @@ export function EstimatePdfLayoutModal({
   open,
   onOpenChange,
   versionId,
-  initialLayout = DEFAULT_ESTIMATE_PDF_LAYOUT,
+  initialLayout: selectedLayout,
   confirmLabel = "Générer le PDF",
   output = "pdf",
   onConfirm,
   requiresDraftLock = false,
 }: Readonly<EstimatePdfLayoutModalProps>) {
+  const initialLayout = selectedLayout ?? DEFAULT_ESTIMATE_PDF_LAYOUT;
   const userContext = useOptionalUserContext();
   const storageKey = useMemo(
     () => buildStorageKey(userContext?.tenantId ?? null, userContext?.userEmail ?? null),
@@ -235,6 +236,13 @@ export function EstimatePdfLayoutModal({
     if (!open) return;
 
     setSubmitError(null);
+    // The open preview already reflects the selected layout and the company's policy.
+    // A saved preference from another estimate must not override these choices.
+    if (selectedLayout) {
+      hasStoredPreferenceRef.current = true;
+      setLayout(normalizeEstimatePdfLayoutOptions(selectedLayout));
+      return;
+    }
     hasStoredPreferenceRef.current = false;
     try {
       const stored = window.localStorage.getItem(storageKey);
@@ -247,7 +255,7 @@ export function EstimatePdfLayoutModal({
     } catch {
       setLayout(normalizeEstimatePdfLayoutOptions(initialLayout));
     }
-  }, [initialLayout, open, storageKey]);
+  }, [initialLayout, open, selectedLayout, storageKey]);
 
   useEffect(() => {
     if (!open) return;

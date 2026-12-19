@@ -196,7 +196,7 @@ export const catalogueImportContracts: RouteContract[] = [
     path: "/api/catalogue/mergeone-workbook/import",
     summary: "Importer un classeur MergeOne",
     description:
-      "Applique le classeur comparé en une seule fois ou pas du tout, et l’enregistre dans l’historique des imports, d’où il s’annule (les valeurs écrasées sont rendues). Refusé (409) si une ligne est en erreur (MERGEONE_WORKBOOK_ROWS_IN_ERROR), si le fichier ne change rien (MERGEONE_WORKBOOK_NOTHING_TO_IMPORT), si le catalogue ou le fichier a changé depuis l’aperçu (MERGEONE_WORKBOOK_CHANGED) ou si un autre import est en cours (TEMPLATE_IMPORT_BUSY). Une ligne absente du fichier n’est jamais supprimée. Réservé aux administrateurs et aux ingénieurs.",
+      "Applique le classeur comparé en une seule fois ou pas du tout, et l’enregistre dans l’historique des imports, d’où il s’annule (les valeurs écrasées sont rendues). Refusé (409) si une ligne est en erreur (MERGEONE_WORKBOOK_ROWS_IN_ERROR), si le fichier ne change rien (MERGEONE_WORKBOOK_NOTHING_TO_IMPORT), si le catalogue ou le fichier a changé depuis l’aperçu (MERGEONE_WORKBOOK_CHANGED) ou si un autre import est en cours (TEMPLATE_IMPORT_BUSY). Une ligne absente du fichier n’est jamais supprimée. Un ouvrage créé est un brouillon (review_state draft) : il entre dans un devis une fois validé. Réservé aux administrateurs et aux ingénieurs.",
     tags: ["Catalogue"],
     body: { schema: mergeOneWorkbookImportSchema, description: "Le même contenu que l’aperçu, avec preview_fingerprint." },
     success: [{

@@ -5,6 +5,7 @@
 import { isNearWhite } from "../../vectors/colors";
 import type { VectorPageExtraction } from "../../vectors/extraction";
 import { pointInRing, textCentre, type Box } from "../../vectors/geometry";
+import { comparableStrokes, type InteriorStroke } from "./interior-strokes";
 import {
   normalizedLettering, PEN_DIFFERENCE, penDifference, referenceScale, SYMBOL_DOUBTS, withSizeDoubt, type SymbolDoubt,
 } from "./symbol-doubts";
@@ -17,6 +18,8 @@ type Pose = { a: number; b: number; parity: number; x: number; y: number };
 /** A copy found: its centre, its transformation from the model, and its doubts (none: the same symbol). */
 export type SymbolCopy = { x: number; y: number; scale: number; angle: number; mirrored: boolean; pathIds?: number[]; box?: Box;
   doubts: SymbolDoubt[];
+  /** Absolute traversal order for a match split across zones. Exact anchors precede reviews. */
+  order?: number;
   /** The copy is the model itself (its own subpaths). */
   model?: boolean };
 /** A copy set aside, its lettering differing from the model's: the key of its subpaths as a copy's (paintedWith), its centre. */
@@ -36,7 +39,10 @@ function unmap(t: Pose, x: number, y: number) {
   return { x: (t.a * dx + t.b * dy) / n, y: t.parity * (t.a * dy - t.b * dx) / n };
 }
 
-export function indexSymbolPage(page: VectorPageExtraction) {
+/** Coincident fills can otherwise spend a whole request in a single bucket, before matching starts. */
+export class SymbolIndexLimit extends Error {}
+
+export function indexSymbolPage(page: VectorPageExtraction, budget?: { stop: () => boolean; maxFillChecks: number }) {
   const { paths, points } = page;
   const visible = page.groups.map(
     (g) => (g.fill || !isNearWhite(g.color)) && !page.layers.some((l) => l.id === g.layer && !l.visible),
@@ -100,12 +106,18 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     }
   });
 
-  /** The visible subpaths of `count` vertices whose centroid lies within EPS of a point. */
+  let checks = 0;
+  const checkFill = () => {
+    if (budget && ++checks % 8192 === 0 && (checks >= budget.maxFillChecks || budget.stop())) throw new SymbolIndexLimit();
+  };
+  /** The visible outlines of `count` vertices whose centroid lies within EPS of a point. */
   function near(count: number, x: number, y: number) {
     const found: number[] = [];
     for (let bx = Math.floor((x - EPS) / CELL); bx <= Math.floor((x + EPS) / CELL); bx++) {
       for (let by = Math.floor((y - EPS) / CELL); by <= Math.floor((y + EPS) / CELL); by++) {
         for (const id of buckets.get(bucket(count, bx, by)) ?? []) {
+          checkFill();
+          if (!paths[id].closed || paint[paths[id].group] !== "stroke") continue;
           if (vertices[id] && Math.abs(centers[2 * id] - x) <= EPS && Math.abs(centers[2 * id + 1] - y) <= EPS) found.push(id);
         }
       }
@@ -123,7 +135,10 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     for (let shift = 0; shift < n; shift++) {
       for (const step of [1, -1]) {
         let all = true;
-        for (let i = 0; i < n && all; i++) all = close(i, ((shift + step * i) % n + n) % n);
+        for (let i = 0; i < n && all; i++) {
+          checkFill();
+          all = close(i, ((shift + step * i) % n + n) % n);
+        }
         if (all) return true;
       }
     }
@@ -133,8 +148,8 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   // contours must be the same, not only their vertex count, centroid and box (a filled diamond inscribed in a square).
   paths.forEach((p, id) => {
     if (!vertices[id] || !fill[p.group]) return;
-    const outline = near(vertices[id], centers[2 * id], centers[2 * id + 1]).find((other) => other !== id
-      && paint[paths[other].group] === "stroke" && paths[other].closed && sameBounds(id, other) && sameContour(id, other));
+    const outline = near(vertices[id], centers[2 * id], centers[2 * id + 1]).find((other) =>
+      sameBounds(id, other) && sameContour(id, other));
     if (outline === undefined) return;
     filledOutline[outline] = 1;
     outlineFill[outline] = p.group;
@@ -163,8 +178,26 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   texts.forEach((text, id) => push(textCells, Math.floor(text.x / CELL) + "/" + Math.floor(text.y / CELL), id));
   function inCells(map: Map<string, number[]>, box: Box) {
     const found: number[] = [];
-    for (let bx = Math.floor((box.x0 - EPS) / CELL); bx <= Math.floor((box.x1 + EPS) / CELL); bx++) {
-      for (let by = Math.floor((box.y0 - EPS) / CELL); by <= Math.floor((box.y1 + EPS) / CELL); by++) found.push(...map.get(bx + "/" + by) ?? []);
+    if (!map.size) return found;
+    const x0 = Math.floor((box.x0 - EPS) / CELL), x1 = Math.floor((box.x1 + EPS) / CELL);
+    const y0 = Math.floor((box.y0 - EPS) / CELL), y1 = Math.floor((box.y1 + EPS) / CELL);
+    // A large PDF user unit may put millions of empty cells inside one box.
+    // Visit occupied ones in the same x-then-y order as the dense traversal.
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > Math.max(4096, 4 * map.size)) {
+      const occupied = [];
+      for (const [key, ids] of map) {
+        const [x, y] = key.split("/").map(Number);
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) occupied.push({ x, y, ids });
+      }
+      occupied.sort((a, b) => a.x - b.x || a.y - b.y);
+      for (const { ids } of occupied) for (const id of ids) found.push(id);
+      return found;
+    }
+    for (let bx = x0; bx <= x1; bx++) {
+      for (let by = y0; by <= y1; by++) {
+        const ids = map.get(bx + "/" + by);
+        if (ids) for (const id of ids) found.push(id);
+      }
     }
     return found;
   }
@@ -281,6 +314,8 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     const regionSize = { width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
     const model = {
       shapes, far, ux, uy, norm, px, py, region, regionSize, ring: ring >= 0, ringSpan: ring >= 0 ? span(ring) : 0,
+      // Only a fully matched enclosing outline may support a second look at its interior strokes.
+      framed: ring === anchor,
       marked: ring >= 0 && seed.some((id) => withinRing(id, ring)), ids: [...seed].sort((a, b) => a - b), text: "",
     };
     model.text = letteringText(model, { a: 1, b: 0, parity: 1, x: x0, y: y0 }, whole);
@@ -344,7 +379,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
    * drawn inside an enclosing outline, all of them parts of the model: a copy holding more marks there than the model
    * (a « 4 » sharing the stem of a « 1 ») is another symbol. Text on both sides must be the same; on one side, a doubt.
    */
-  function judge(p: Pattern, t: Pose, assigned: Map<number, number>, box: Box) {
+  function judge(p: Pattern, t: Pose, assigned: Map<number, number>, box: Box, missing: InteriorStroke[] | null, matched: number[]) {
     const doubts = new Set<SymbolDoubt>();
     for (const [id, k] of assigned) {
       const s = p.shapes[k];
@@ -361,9 +396,32 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     let marks = false;
     if (p.ring) {
       const scale = Math.hypot(t.a, t.b);
-      marks = [...new Set(inCells(cells, box))].some((id) => vertices[id] && !assigned.has(id) && boxWithin(id, box)
-        && span(id) < 0.95 * p.ringSpan * scale && pointInRing(unmap(t, centers[2 * id], centers[2 * id + 1]), p.region, 0, p.region.length / 2));
+      const extra: (InteriorStroke & { id: number })[] = [];
+      for (const id of inCells(cells, box)) {
+        if (!vertices[id] || assigned.has(id) || !boxWithin(id, box) || span(id) >= 0.95 * p.ringSpan * scale ||
+          !pointInRing(unmap(t, centers[2 * id], centers[2 * id + 1]), p.region, 0, p.region.length / 2)) continue;
+        marks = true;
+        if (!missing || extra.length >= 32 || vertices[id] !== 2 || paths[id].closed || paint[paths[id].group] !== "stroke") {
+          extra.length = 0;
+          break;
+        }
+        const k = 2 * paths[id].start;
+        extra.push({ id, x: points[k], y: points[k + 1], u: points[k + 2], v: points[k + 3], color: page.groups[paths[id].group].color });
+      }
       setAside = marks && p.marked;
+      // Discarding all the hatch of an otherwise empty frame would suggest every empty frame.
+      if (missing && (missing.length || setAside) && (!marks || extra.length) &&
+          (assigned.size > 1 || extra.length > 0) &&
+          comparableStrokes(missing, extra, p.ringSpan * scale, EPS)) {
+        doubts.add("stroke");
+        // Joined fragments belong to the symbol. Background hatch does not: retain the
+        // first pass's path key, so its rejection is superseded by this question.
+        if (missing.length && extra.length) {
+          matched.push(...extra.map(({ id }) => id));
+          matched.sort((a, b) => a - b);
+        }
+        setAside = false;
+      } else if (missing?.length) return null;
     }
     const text = letteringText(p, t, box);
     if (p.text && text) setAside ||= p.text !== text;
@@ -386,10 +444,15 @@ export function indexSymbolPage(page: VectorPageExtraction) {
    * own: on another page, the copy made of the pattern's ids is not the model, and keeps every check of its size.
    */
   type MatchOptions = { onePerPathSet?: boolean; maxAttempts?: number; maxMatches?: number; deadline?: number; aborted?: () => boolean;
-    pause?: number; resume?: MatchCursor; modelPage?: boolean };
+    pause?: number; resume?: MatchCursor; modelPage?: boolean;
+    /** First pass gathers failed anchors. A separate bounded pass may only revisit those anchors. */
+    collect?: Set<number>; revisit?: readonly number[];
+    /** A zone owns these anchor paths only. Neighbouring strokes may complete a symbol across its boundary. */
+    anchors?: readonly number[] };
   function matchPattern(p: Pattern, options: MatchOptions = {}) {
     const { shapes, far, ux, uy, norm, px, py } = p;
     const first = shapes[0];
+    const review = !!options.revisit;
     const pins: SymbolCopy[] = [];
     const setAside = new Map<string, SetAsideCopy>();
     // A symmetric outline is tried under several poses: a copy kept under one is no longer set aside under another.
@@ -441,22 +504,33 @@ export function indexSymbolPage(page: VectorPageExtraction) {
         }
         return false;
       }
-      if (!shapes.every((_, k) => k === 0 || assign(k, new Set()))) return null;
+      const missing: InteriorStroke[] | null = review ? [] : null;
+      for (let k = 1; k < shapes.length; k++) {
+        if (assign(k, new Set())) continue;
+        const s = shapes[k];
+        if (!missing || paused || limited || s.n !== 2 || s.closed || s.paint !== "stroke" ||
+          !pointInRing({ x: s.cx, y: s.cy }, p.region, 0, p.region.length / 2)) return null;
+        const [x, y, u, v] = s.xy;
+        missing.push({ x: mapX(t, x, y), y: mapY(t, x, y), u: mapX(t, u, v), v: mapY(t, u, v), color: s.color });
+      }
       assigned.set(anchorId, 0);
-      return assigned;
+      return { assigned, missing };
     }
     // An orientation: where the anchor's traversal starts (`j`) and its direction, two per start.
     const orientations = 2 * (first.closed ? first.n : 1);
     let cursor: MatchCursor | null = null;
     const resume = options.resume;
-    search: for (let id = Math.max(0, resume?.id ?? 0); id < paths.length; id++) {
+    const candidates = options.revisit ?? options.anchors;
+    const count = candidates?.length ?? paths.length;
+    search: for (let pos = Math.max(0, resume?.id ?? 0); pos < count; pos++) {
+      const id = candidates?.[pos] ?? pos;
       const path = paths[id];
       if (vertices[id] !== first.n || path.closed !== first.closed || !paints(first, path.group)) continue;
-      for (let orientation = resume && id === resume.id ? resume.orientation : 0; orientation < orientations; orientation++) {
+      for (let orientation = resume && pos === resume.id ? resume.orientation : 0; orientation < orientations; orientation++) {
         progressed ||= triedOne;
         triedOne = true;
         if (!spend()) {
-          if (paused) cursor = { id, orientation };
+          if (paused) cursor = { id: pos, orientation };
           break search;
         }
         const j = orientation >> 1, step = orientation & 1 ? -1 : 1;
@@ -472,15 +546,21 @@ export function indexSymbolPage(page: VectorPageExtraction) {
             b = (ux * dy - parity * uy * dx) / norm;
           const t = { a, b, parity, x: points[base], y: points[base + 1] };
           if (!aligned(first, id, t, start, step)) continue;
-          const assigned = containsRest(id, t);
-          if (paused) cursor = { id, orientation };
+          const parts = containsRest(id, t);
+          if (paused) cursor = { id: pos, orientation };
           if (limited || paused) break search;
-          const matched = assigned && [...assigned.keys()].sort((left, right) => left - right);
-          if (!assigned || !matched || hasUnmatchedHole(matched)) continue;
-          const key = matched.join(",");
+          if (!parts) {
+            if (options.collect && options.collect.size <= 1200) options.collect.add(id);
+            continue;
+          }
+          const matched = [...parts.assigned.keys()].sort((left, right) => left - right);
+          if (hasUnmatchedHole(matched)) continue;
           const box = boxOf(matched);
-          const verdict = judge(p, t, assigned, box);
+          const verdict = judge(p, t, parts.assigned, box, parts.missing, matched);
+          if (!verdict) continue;
+          const key = matched.join(",");
           if (verdict.setAside) {
+            if (options.collect && options.collect.size <= 1200) options.collect.add(id);
             if (!setAside.has(key)) setAside.set(key, { key: paintedWith(matched).join(","), x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
             continue;
           }
@@ -493,7 +573,9 @@ export function indexSymbolPage(page: VectorPageExtraction) {
             y = (box.y0 + box.y1) / 2;
           }
           const model = options.modelPage !== false && key === p.ids.join(",");
+          const order = known !== undefined ? pins[known].order : path.start + (review ? points.length : 0);
           const pin = { x, y, scale, angle: Math.atan2(b, a), mirrored: parity < 0, doubts: verdict.doubts,
+            ...(options.anchors ? { order } : {}),
             ...(model ? { model } : {}), ...(options.onePerPathSet ? { pathIds: paintedWith(matched), box } : {}) };
           if (known !== undefined) pins[known] = pin;
           else if (options.onePerPathSet) pathSetPins.set(key, pins.push(pin) - 1);
@@ -501,7 +583,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
         }
       }
     }
-    return { pins, limited, resume: cursor, setAside: [...setAside].flatMap(([key, copy]) => kept.has(key) ? [] : [copy]) };
+    return { pins, attempts, limited, resume: cursor, setAside: [...setAside].flatMap(([key, copy]) => kept.has(key) ? [] : [copy]) };
   }
 
   /** The copies of the drawing made of these subpaths on this page, their size judged against the page's reference. */

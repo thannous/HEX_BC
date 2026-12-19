@@ -52,6 +52,7 @@ describe("structured preparation assistance", () => {
     request.sources.push(
       { ...plan, document_id: "support", document_name: "Schéma.pdf", drawing_view: { kind: "synoptique" } },
       { ...plan, document_id: "niveau" },
+      { ...plan, document_id: "atelier" },
       { ...plan, document_id: "locked", confirmed: true },
       { ...plan, document_id: "ambiguous", drawing_view: { kind: "coupe" } },
       { ...plan, document_id: "duplicate" },
@@ -59,7 +60,7 @@ describe("structured preparation assistance", () => {
       { ...plan, document_id: "prescriptions", kind: "cctp" },
       { ...plan, document_id: "unselected", document_name: "Autre.pdf", active: false },
     );
-    const roles = [["plan-a", "measure"], ["niveau", "consult"], ["support", "cross_check"], ["locked", "consult"],
+    const roles = [["plan-a", "measure"], ["niveau", "consult"], ["atelier", "zone"], ["support", "cross_check"], ["locked", "consult"],
       ["ambiguous", "measure"], ["duplicate", "measure"], ["duplicate", "consult"], ["foreign", "measure"], ["prescriptions", "reference"]]
       .map(([document_id, role]) => ({ document_id, role, explanation: "Selon le périmètre" }));
     vi.mocked(callStructuredAi).mockResolvedValue({ data: { roles }, provider: "chatgpt", model: "fixture-model", tokenCount: 10 } as never);
@@ -68,10 +69,10 @@ describe("structured preparation assistance", () => {
     const answer = await generateTakeoffPreparationAssistance({ ...request, brief: { summary: "Aménagement" }, briefDocumentIds });
     expect(answer.status).toBe("available");
     expect(answer.document_roles?.rows.map(r => [r.document_id, r.role])).toEqual([
-      ["plan-a", "measure"], ["support", "cross_check"], ["niveau", "consult"], ["locked", "review"],
+      ["plan-a", "measure"], ["support", "cross_check"], ["niveau", "consult"], ["atelier", "zone"], ["locked", "review"],
       ["ambiguous", "review"], ["duplicate", "review"], ["missing", "review"], ["prescriptions", "reference"],
     ]);
-    expect(answer.provenance.prompt_version).toBe("brief_document_roles_v1");
+    expect(answer.provenance.prompt_version).toBe("brief_document_roles_v2");
     expect(request.preparation).toEqual(before);
     const prompt = vi.mocked(callStructuredAi).mock.calls[0][0].prompt;
     expect(prompt).toContain(rule.text);

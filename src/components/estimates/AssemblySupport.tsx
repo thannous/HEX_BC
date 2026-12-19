@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { plural } from "@/lib/text/plural";
 import { type AssemblyDraftItem, type AssemblyDraftMember } from "./assembly-editor-draft";
 import { applySupport, manualTimeInexact, savedSupport, supportQuantities } from "./assembly-support";
 
@@ -44,7 +45,7 @@ export function AssemblySupport(props: Props) {
         Régler le supportage
       </Button>
       {saved && matches
-        ? <span>Entraxe {fr(saved.layout.spacing)} m · {saved.layout.tubes} tube{saved.layout.tubes > 1 ? "s" : ""} par support · {fr(saved.layout.insulated)} % isolés</span>
+        ? <span>Entraxe {fr(saved.layout.spacing)} m · {plural(saved.layout.tubes, "tube")} par support · {fr(saved.layout.insulated)} % isolés</span>
         : <span className="text-muted-foreground">Quantités manuelles · Calculer les colliers et les points par mètre.</span>}
       {open && <Settings {...props} clamps={clamps} points={points} close={() => setOpen(false)} />}
     </div>

@@ -101,7 +101,7 @@ export function BriefTakeoffPreparation({
   return <div className="space-y-6">
     {/* The brief's own state, one quiet band above the preparation: what its confirmation waits for, and its links. */}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-card border border-border bg-surface px-6 py-4 text-sm text-muted-foreground max-sm:px-4">
-      <p className="min-w-0 flex-1 basis-56">{!canConfirm ? "Validez les quatre rubriques du brief avant de lancer le métré."
+      <p className="min-w-0 flex-1 basis-56">{!canConfirm ? "Terminez la revue du brief avant de lancer le métré."
         // Not said as confirmable while the documents hold a piece that refuses it (named just below).
         : waiting ? "Le brief se confirme une fois les pièces du dossier classées ou retirées."
         : launchable ? "Le brief sera confirmé au lancement." : "Le brief peut être confirmé sans lancer le métré."}</p>

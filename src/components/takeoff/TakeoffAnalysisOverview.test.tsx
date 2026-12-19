@@ -270,7 +270,7 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
       const resume = await within(reading).findByRole("button", { name: "Reprendre avec ma clé API" });
       // The payment settings may still be loading (their own status) when the gesture shows: wait for them.
       await waitFor(() => {
-        expect(within(reading).getByRole("status")).toHaveTextContent("Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.");
+        expect(within(reading).getByRole("status")).toHaveTextContent("Réglages IA disponibles");
         expect(within(reading).getByText(/Plafond pour les lectures reprises.*25.*US/)).toBeVisible();
       });
       await waitFor(() => expect(resume).toBeEnabled());
@@ -285,7 +285,7 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
       const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
       expect(await within(reading).findByRole("button", { name: "Reprendre avec mon forfait" })).toBeVisible();
       // The payment settings may still be loading (their own status) when the gesture shows: wait for the one status left.
-      await waitFor(() => expect(within(reading).getByRole("status")).toHaveTextContent(NOT_CONNECTED));
+      await waitFor(() => expect(within(reading).getByRole("status")).toHaveTextContent("Réglages IA disponibles"));
     });
 
     it("says the reason and its gesture even before the reading's settings answer", async () => {

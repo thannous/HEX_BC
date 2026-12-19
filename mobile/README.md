@@ -4,7 +4,7 @@ SwiftUI et [WebKit](https://developer.apple.com/documentation/webkit/wkwebview) 
 
 ## Sur le chantier
 
-**Relevé** fonctionne même si le serveur est indisponible. Ajoutez les longueurs en mètres. `4`, `2,35` et `2.65` donnent `9,00 m`. Le calcul se fait en millimètres entiers. Vérifiez les tronçons et l’unité avant de coller le nombre copié. Le relevé libre et le champ en attente restent en mémoire jusqu’à l’arrêt du processus. Seul un ajout compte. Aucun devis n’est modifié.
+**Relevé** fonctionne même si le serveur est indisponible. Ajoutez les longueurs en mètres. `4`, `2,35` et `2.65` donnent `9,00 m`. Le calcul se fait en millimètres entiers. Vérifiez les tronçons et l’unité avant de coller le nombre copié. Le relevé libre et le champ en attente restent en mémoire jusqu’à l’arrêt du processus. Seul un ajout compte. Il affiche son origine et, rouvert depuis une autre affaire ou un autre poste, demande de le reprendre ou de recommencer : rien n’est transféré. Aucun devis n’est modifié.
 
 ## Installation locale
 
@@ -29,6 +29,6 @@ Reliez son localhost à la pile dédiée. Dans Simlock, utilisez `run_on_device`
 
 ## Vérification et diffusion
 
-`sh mobile/checks/run.sh` compare les deux implémentations aux mêmes [longueurs](checks/lengths.tsv) et [adresses](checks/navigation.tsv). Passez `ios` ou `android` pour cibler un seul compilateur. Sur appareil, contrôlez connexion, plan, retour du sélecteur, clavier, rotation, interruption et reprise hors réseau.
+`sh mobile/checks/run.sh` compare les deux implémentations aux mêmes [longueurs](checks/lengths.tsv), [adresses](checks/navigation.tsv) et [contextes](checks/contexts.tsv). Passez `ios` ou `android` pour cibler un seul compilateur. Sur appareil, contrôlez connexion, plan, retour du sélecteur, clavier, rotation, interruption et reprise hors réseau.
 
 Release (`fr.mergeone.mobile`) cible l’[origine de production](../e2e-production-qa.config.ts). Confirmez domaine et identifiants avant signature. Les essais physiques et la publication restent à faire. Cette version ne gère ni export de fichiers, ni LiDAR, ni synchronisation hors ligne des affaires.

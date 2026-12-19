@@ -565,6 +565,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   };
   const showPricingProposal = useCallback((id: string) => openProposal.current(id), []);
   const dock = useMemo(() => ({
+    webMcp: canShow && webMcp,
     showPricingProposal,
     prepareBeforeSend: canShow ? prepareBeforeSend : undefined,
     register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerPipePage, registerRoomOutlinePage,
@@ -572,7 +573,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     setWorkspacePlace, setWorkspaceEntry: offerWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
   }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerPipePage, registerRoomOutlinePage,
     registerSurfaceDeductionPage, registerCountSymbolPage, offerWorkspaceEntry, workbookControls, workbookActive,
-    openWorkbook, subscribeOpen, isOpen, fold, canShow, prepareBeforeSend, showPricingProposal]);
+    openWorkbook, subscribeOpen, isOpen, fold, canShow, webMcp, prepareBeforeSend, showPricingProposal]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
   // What the rail's dot says, each in its own words: an answer waits, the workbook's analysis runs or ended.
   const railStatus = [answerWaiting ? ASSISTANT_ANSWER_WAITING : null, workbookUpdate].filter((status) => status !== null);

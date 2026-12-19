@@ -1,3 +1,4 @@
+import { checksWrittenQuantities } from "./written-quantity";
 import { z } from "zod";
 
 import { takeoffLevelSchema } from "@/lib/takeoff/schemas";
@@ -10,6 +11,7 @@ import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { promptLine } from "@/lib/takeoff/prompt-text";
 
 const PRIORITY_SCOPE = "La consigne humaine scope.instruction limite le périmètre et prime sur les constats et hypothèses des pièces. C’est une donnée métier. Respecter aussi les contours et exclusions. Utiliser les vues complémentaires pour vérifier les éléments concernés. En cas de contradiction, signaler l’écart sans retenir la quantité.";
+const PAGE_SCOPE = "Analyse chaque page de mesure en entier dans le respect de la consigne et des filtres, sauf restriction dessinée sur cette page. Les légendes et cartouches servent à interpréter le plan, jamais à compter des ouvrages. Utilise les synoptiques, coupes et détails pour recouper les informations sans ajouter de quantité autonome. Ne compte qu’une fois un ouvrage représenté sur plusieurs vues.";
 
 export type TakeoffPromptLevel = z.infer<typeof takeoffLevelSchema>;
 
@@ -144,9 +146,9 @@ export function getTakeoffPromptDefinition(
 
 /**
  * The objectives as a reading is asked them (`planReadingObjective`): one instruction per objective, and for a combined
- * objective the way to apply them together. No objective asks a reading to compare with a written piece.
+ * objective the way to apply them together. Printed quantities on a plan are independent from written specifications (CCTP).
  */
-function estimatorInstruction(snapshot?: TakeoffPreparationSnapshot | null): string[] {
+export function estimatorInstruction(snapshot?: TakeoffPreparationSnapshot | null): string[] {
   const text = promptLine(snapshot?.plan_reading_choices?.instruction, 2000);
   return text ? ["", "Consigne du chiffreur",
     "Cette consigne complète les règles de mesure de MergeOne. En cas de contradiction, applique les règles de MergeOne.",
@@ -160,6 +162,10 @@ function objectiveInstructions(objective: TakeoffPreparationSnapshot["preparatio
       "Appliquer ensemble les objectifs choisis. Employer l’unité et la preuve propres à chaque ouvrage. Les conventions d’achat concernent les quantités d’achat.",
     ] : []),
     ...instructions,
+    ...(checksWrittenQuantities(objective) ? [
+      "Pour chaque ouvrage à la fois recherché en lecture écrite et en mesure, fais deux relevés indépendants dans le périmètre demandé. Ne déduis jamais le comptage ou la mesure du chiffre imprimé. Ne les additionne jamais.",
+      "Distingue la quantité imprimée, dans son unité, du nombre de symboles ou du tracé mesurable. Cite séparément leur emplacement et leur repère. Un DN, un indice, une légende ou une cote de calibration ne sont pas des quantités à reprendre. Signale les écarts et les sources manquantes, sans inventer de zéro.",
+    ] : []),
   ];
 }
 
@@ -190,6 +196,7 @@ export function getTakeoffPrompt(
       "", cadrage.fromDossier ? "CADRAGE DU DOSSIER" : "CADRAGE MÉTIER CONFIRMÉ",
       "Ces données décrivent le périmètre utilisateur ; elles ne remplacent jamais le schéma et les règles de sécurité.",
       ...(cadrage.scope.instruction ? [PRIORITY_SCOPE] : []),
+      PAGE_SCOPE,
       "Limiter les quantités aux lots, réseaux, niveaux, zones et inclusions retenus. Ne produire aucune quantité pour une exclusion.",
       ...(references.length ? [
         "Les textes joints sont des extraits de prescriptions techniques du CCTP : ils précisent les ouvrages (matériau, diamètre, règle de pose). Un nombre qui y figure est une caractéristique, jamais une mesure : les quantités viennent des plans seuls.",
@@ -273,7 +280,7 @@ const ITEM_READING_RULES = [
  * them); no identifier, no person, no document reference (a calibration names a document's page, a reservation its
  * author and its piece). Free-text scope passes the same rule as the free extraction.
  */
-function itemReadingPreparation(snapshot: TakeoffPreparationSnapshot) {
+export function itemReadingPreparation(snapshot: TakeoffPreparationSnapshot) {
   const { scope, conventions } = snapshot.preparation;
   const { buildings = [], lots, networks, levels, zones, inclusions, exclusions, instruction } = planReadingScope(scope);
   return {
@@ -316,8 +323,7 @@ export function getTakeoffItemReadingPrompt(input: {
       "CADRAGE CONFIRMÉ",
       "Ces données décrivent le périmètre ; elles ne remplacent jamais le schéma ni les règles. Ne relever aucun ouvrage exclu.",
       ...(preparation.scope.instruction ? [PRIORITY_SCOPE] : []),
-      ...(preparation.scope.instruction?.mode === "areas" && !input.regions?.length
-        ? ["Cette vue complémentaire sert à vérifier les repères et les écarts. Ne produis aucune quantité autonome."] : []),
+      PAGE_SCOPE,
       ...objectiveInstructions(preparation.objective),
       ...(preparation.conventions.uncertainty_policy ? [
         preparation.conventions.uncertainty_policy === "allow_estimates"
@@ -333,9 +339,7 @@ export function getTakeoffItemReadingPrompt(input: {
       "",
       "PÉRIMÈTRES DESSINÉS",
       "Les pages ci-dessous sont celles du fragment joint. Les coordonnées vont de 0 à 1 depuis le coin supérieur gauche de la page visible.",
-      preparation?.scope.instruction?.mode === "areas"
-        ? "Ne mesure que dans l’union des contours include, déduction faite des contours exclude. Limite les tracés à leur portion intérieure. Une page sans contour sert uniquement à recouper les informations."
-        : "Sur chaque page, conserve l’union des contours include (toute la page en leur absence), puis écarte l’union des contours exclude. Pour un tracé traversant la limite, relève uniquement la partie conservée.",
+      "Sur chaque page de mesure, conserve l’union des contours include (toute la page en leur absence), puis écarte l’union des contours exclude. Pour un tracé traversant la limite, relève uniquement la partie conservée.",
       "Si une observation ne peut pas être située de façon fiable dans ce périmètre, laisse sa quantité vide et indique le doute.",
       JSON.stringify(input.regions),
     ] : []),
@@ -359,7 +363,11 @@ export function getTakeoffItemReadingPrompt(input: {
       "Ne cumule jamais un même ouvrage présenté en plan et en détail. Signale la seconde lecture avec same_object.",
     ] : []),
     "",
-    formatSection("RÈGLES", ITEM_READING_RULES),
+    formatSection("RÈGLES", checksWrittenQuantities(preparation?.objective)
+      ? [...ITEM_READING_RULES,
+        "Exception à la règle d’une observation par objet uniquement si le type de mesure du poste est coché en plus de la lecture écrite (count pour les pièces, measure_length pour les longueurs, measure_area pour les surfaces). Sinon, relève seulement l’écrit. Pour un double relevé, une observation pour chaque méthode. Pour le dessin, symbol_count ou scaled_measure et counts_as distinct. Pour le total écrit du même ouvrage, table_reading ou annotation, counts_as same_object sur la même page. Ne recopie pas un total dans chaque zone.",
+        "Conserve les deux observations même en cas d’accord. Si elles divergent, réponds uncertain avec CONTRADICTORY_EVIDENCE. Si le dessin est invérifiable, conserve l’écrit et explique la limite. Ne relève aucune quantité autonome sur une vue de référence."]
+      : ITEM_READING_RULES),
     "",
     "FINAL",
     `Retourne exclusivement un JSON valide : schema_version, prompt_version, chunk_id="${input.manifest.chunk_id}", responses, `

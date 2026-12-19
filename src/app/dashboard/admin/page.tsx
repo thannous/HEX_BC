@@ -10,6 +10,7 @@ import {
   FileTextIcon,
   FlagIcon,
   ListChecksIcon,
+  MailIcon,
   MessageSquareTextIcon,
   MonitorIcon,
   ShieldAlertIcon,
@@ -134,6 +135,12 @@ export default async function AdminHubPage() {
             icon={<FileTextIcon strokeWidth={1.75} />}
             title="Conditions générales de vente"
             description="Consulter, prévisualiser et activer les CGV jointes aux devis de l'entreprise"
+          />
+          <HubCard
+            href="/dashboard/admin/client-mail"
+            icon={<MailIcon strokeWidth={1.75} />}
+            title="Mail client"
+            description="Les textes qui accompagnent un préchiffrage ou un devis"
           />
           <HubCard
             href="/dashboard/admin/consultation-message"

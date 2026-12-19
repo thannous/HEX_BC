@@ -11,6 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign } from "@/components/ui/state-sign";
+import { describeItemGap, describeItemGapPercent, describeItemGapUnavailable, itemComparison, type ItemListOrigin } from "@/lib/takeoff/item-comparison";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { formatItemQuantity, itemGapToVerify } from "@/lib/takeoff/item-table-labels";
@@ -41,6 +42,22 @@ function ReviewDecision({ row }: { row: ItemTableResponseLine }) {
       {row.retained.partial ? "Quantité retenue partielle" : "Quantité retenue"}</span>;
   }
   return row.decision === "none" ? <span className="text-muted-foreground">—</span> : <ItemDecisionLabel decision={row.decision} />;
+}
+
+/**
+ * The gap of a row's reading to the DPGF, the figure the plan's panel shows for the same post (TI-854), or in its place
+ * the reason there is none: a post that cannot be compared never reads as a post without a gap.
+ */
+function ReviewGap({ row, listOrigin, wholeAffaire }: { row: ItemTableResponseLine; listOrigin: ItemListOrigin | null | undefined; wholeAffaire: boolean }) {
+  const { gap, unavailable } = itemComparison(row, { listOrigin, wholeAffaire });
+  if (gap) {
+    // The same words as `describeItemGapFigure`, in two parts a narrow table sets on two lines.
+    const percent = describeItemGapPercent(gap);
+    return <span className={gap.quantity !== 0 && itemGapToVerify(row) ? "text-warning" : undefined}>
+      <span className={styles.gapPart}>{describeItemGap(gap)}</span>
+      {percent ? <><span className={styles.gapBetween}> · </span><span className={styles.gapPart}>{percent}</span></> : null}</span>;
+  }
+  return <span className={`font-sans text-muted-foreground ${styles.gapReason}`}>{describeItemGapUnavailable(unavailable ?? "unreadable")}</span>;
 }
 
 /**
@@ -85,6 +102,10 @@ export function AffaireReviewList({
   const next = nextIndex < 0 ? null : actions[nextIndex];
   const open = (target: AtelierProof, count: boolean) => { if (count) navigation?.openCount(target); else navigation?.open(target); };
   const page = data?.page;
+  // The gap's column shows with a DPGF to compare with (as the Métrés table's does), and always under its own filter.
+  const gapFiltered = address.filter.gap === "review";
+  const showGap = gapFiltered || data?.hasDpgfReference !== false || data.listOrigin === "dpgf";
+  const wholeAffaire = address.scope.kind !== "plan";
   return <div className="journey-page">
     {pilot}
     <AffairePageHead projectId={projectId} projectName={name} parents={[{ label: <UiText value="Métrés" />, href: metres }]}
@@ -124,7 +145,10 @@ export function AffaireReviewList({
       </nav> : undefined}>
       {error || !data ? <RegisterCardNote role={error ? "alert" : "status"}>
         {error ? "Impossible de lire les postes de cette affaire." : "Chargement des postes…"}</RegisterCardNote>
-        : rows.length === 0 ? <RegisterCardNote>Aucun poste pour ces filtres.</RegisterCardNote>
+        : rows.length === 0 ? <RegisterCardNote>{!gapFiltered ? "Aucun poste pour ces filtres."
+          // No gap to settle is not the same as nothing to compare with.
+          : data.hasDpgfReference === false ? "Aucune comparaison possible : aucun poste ne porte de quantité DPGF."
+            : "Aucun écart à arbitrer pour ces filtres."}</RegisterCardNote>
         : <RegisterTableScroll label="Postes de la revue" className={postRegister.frame}>
           <table aria-label="Quantités par lot et poste" className={`register-table ${styles.table}`} data-register="synthese">
             <thead><tr>
@@ -132,6 +156,7 @@ export function AffaireReviewList({
               <th scope="col" data-column="lot">Lot</th>
               <th scope="col" data-figure>DPGF</th>
               <th scope="col" data-figure>Observé</th>
+              {showGap ? <th scope="col" data-figure data-column="gap">Écart</th> : null}
               <th scope="col" data-column="decision">Décision</th>
               <th scope="col" data-column="sheet">Feuille</th>
               <th scope="col"><span className="sr-only">Actions</span></th>
@@ -145,6 +170,8 @@ export function AffaireReviewList({
                 <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>DPGF</span>{row.reference ? formatItemQuantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
                 <td data-figure><span aria-hidden="true" className={postRegister.figureLabel}>Observé</span>{row.observed ? <>{formatItemQuantity(row.observed.quantity, row.observed.unit)}
                   {row.observed.partial ? <span className="font-sans text-muted-foreground"> partiel</span> : null}</> : "—"}</td>
+                {showGap ? <td data-figure data-column="gap"><span aria-hidden="true" className={postRegister.figureLabel}>Écart</span>
+                  <ReviewGap row={row} listOrigin={data.listOrigin} wholeAffaire={wholeAffaire} /></td> : null}
                 <td data-column="decision"><ReviewDecision row={row} /></td>
                 <td data-column="sheet">{sheetList ? <OneLine className="text-muted-foreground">{sheetList}</OneLine> : null}</td>
                 <td className={styles.actions}>

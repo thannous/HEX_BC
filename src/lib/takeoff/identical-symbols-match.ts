@@ -2,12 +2,13 @@ import { symbolSeedPaths } from "./bench/count-pins/legend";
 import { presentQuestions, QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { cropRasterSymbol, matchRasterSymbol, type RasterSymbol } from "./count-marks-symbol-raster";
-import { symbolPatternOrNull, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
+import { symbolPatternOrNull, vectorSymbolHitsInSlices, type SymbolPattern } from "./count-marks-symbol-vector";
 import type { IdenticalSymbolOccurrence, IdenticalSymbolsStatus } from "./identical-symbols-contracts";
 import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
+import { faintOutline, recoverOutline, type OutlinePage, type OutlineSource, type OutlineTap } from "./identical-symbols-outline";
 import { isNearWhite } from "./vectors/colors";
 import type { VectorPageExtraction } from "./vectors/extraction";
-import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing, type Box, type Point } from "./vectors/geometry";
+import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
 
 /**
  * The symbol under a tap and its identical copies on the same page (« symboles identiques »): a viewing aid that writes
@@ -15,7 +16,8 @@ import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing
  * the count's own matcher (count-marks-symbol-reader-server.ts, bench/count-pins/symbols.ts), which recognises a copy
  * turned at any angle, mirrored or scaled from a quarter to four times. A framed box seeds the same matcher, or on a
  * scan the raster matcher (count-marks-symbol-raster.ts), which tries a few scales and quarter or small turns, never a
- * mirror. Boxes in and out are normalised on the visible page, from its top left corner.
+ * mirror. Where only an inner detail or a fragmented contour is visible, the contour can suggest copies for review.
+ * Boxes in and out are normalised on the visible page, from its top left corner.
  *
  * What joins the strokes of one symbol (in sheet points):
  * - two subpaths of the same style that share a printed vertex (as the bench's clusters.ts joins them);
@@ -26,7 +28,10 @@ import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing
  */
 
 /** The largest symbol, in sheet points (34 mm), and as a share of the page's shorter side. */
-const SYMBOL_MAX_EDGE_PT = 96;
+export const SYMBOL_MAX_EDGE_PT = 96;
+/** At fit-to-page zoom the pointer tolerance can span several rooms. Allow at most
+ * about 2 mm on paper to reach a neighbouring stroke. A contour can still enclose the tap. */
+export const tapRadius = (tolerance: number, pageWidth: number) => Math.min(6, tolerance * pageWidth);
 const SYMBOL_MAX_PAGE_SHARE = 0.2;
 /** The smallest symbol, in sheet points: below, a dot or a tick. */
 const SYMBOL_MIN_EDGE_PT = 1.5;
@@ -43,13 +48,15 @@ type Occurrence = IdenticalSymbolOccurrence;
 export function symbolNeighbourhood(page: VectorPageExtraction) {
   const { paths, points } = page;
   const maxEdge = Math.min(SYMBOL_MAX_EDGE_PT, SYMBOL_MAX_PAGE_SHARE * Math.min(page.width, page.height));
-  const visible = page.groups.map((group) => (group.fill || !isNearWhite(group.color))
-    && !page.layers.some((layer) => layer.id === group.layer && !layer.visible));
+  const hidden = new Set(page.layers.filter(layer => !layer.visible).map(layer => layer.id));
+  const shown = page.groups.map(group => group.layer === null || !hidden.has(group.layer));
+  const visible = page.groups.map((group, i) => shown[i] && (group.fill || !isNearWhite(group.color)));
+  const faint = page.groups.map((group, i) => shown[i] && !visible[i] && faintOutline(group.color));
   const bounds = new Float64Array(paths.length * 4);
   const vertices = new Uint32Array(paths.length);
   const grid = new Map<string, number[]>();
   paths.forEach((path, id) => {
-    if (!visible[path.group] || path.count > 256) return;
+    if ((!visible[path.group] && !(faint[path.group] && !path.closed && path.count >= 4)) || path.count > 256) return;
     const box = emptyBox();
     for (let i = path.start; i < path.start + path.count; i++) extendBox(box, points[2 * i], points[2 * i + 1]);
     if (Math.max(box.x1 - box.x0, box.y1 - box.y0) > maxEdge || Math.hypot(box.x1 - box.x0, box.y1 - box.y0) <= 0.08) return;
@@ -65,11 +72,12 @@ export function symbolNeighbourhood(page: VectorPageExtraction) {
     }
   });
   const boxOf = (id: number): Box => ({ x0: bounds[4 * id], y0: bounds[4 * id + 1], x1: bounds[4 * id + 2], y1: bounds[4 * id + 3] });
-  function near(box: Box) {
+  function near(box: Box, includeFaint = false) {
     const found = new Set<number>();
     for (let cx = Math.floor(box.x0 / CELL_PT); cx <= Math.floor(box.x1 / CELL_PT); cx++) {
       for (let cy = Math.floor(box.y0 / CELL_PT); cy <= Math.floor(box.y1 / CELL_PT); cy++) {
         for (const id of grid.get(cx + "/" + cy) ?? []) {
+          if (!includeFaint && !visible[paths[id].group]) continue;
           const other = boxOf(id);
           if (other.x0 <= box.x1 && other.x1 >= box.x0 && other.y0 <= box.y1 && other.y1 >= box.y0) found.add(id);
         }
@@ -77,7 +85,7 @@ export function symbolNeighbourhood(page: VectorPageExtraction) {
     }
     return found;
   }
-  return { maxEdge, candidate: (id: number) => vertices[id] > 0, boxOf, near };
+  return { maxEdge, candidate: (id: number) => vertices[id] > 0 && visible[paths[id].group], boxOf, near };
 }
 export type SymbolNeighbourhood = ReturnType<typeof symbolNeighbourhood>;
 
@@ -218,9 +226,11 @@ export function symbolAtPoint(page: VectorPageExtraction, area: SymbolNeighbourh
     if (!group.symbol || !group.box) continue;
     const symbol = withoutAttachedLines(page, area, group.members);
     const edge = Math.max(symbol.box.x1 - symbol.box.x0, symbol.box.y1 - symbol.box.y0);
-    // Without them it is still a symbol; else the group as it grew is.
-    return edge >= SYMBOL_MIN_EDGE_PT && !straight(page, symbol.members) ? { paths: symbol.members, box: symbol.box }
-      : { paths: group.members, box: group.box };
+    if (edge < SYMBOL_MIN_EDGE_PT || straight(page, symbol.members)) return { paths: group.members, box: group.box };
+    // A discarded leader may have been the nearest stroke. Its far end is not a tap on the equipment.
+    if (symbol.members.length < group.members.length &&
+        !symbol.members.some(member => distanceToPath(page, member, at) <= radius)) continue;
+    return { paths: symbol.members, box: symbol.box };
   }
   return null;
 }
@@ -279,18 +289,21 @@ function withTheExample(occurrences: readonly Occurrence[], example: Box | null,
   return inReadingOrder(all, example).slice(0, IDENTICAL_SYMBOLS_LIMITS.occurrences);
 }
 export type VectorReading = { page: VectorPageExtraction; index: SymbolIndex; area: SymbolNeighbourhood;
+  outlines?: OutlineSource;
+  matchZones?: (pattern: SymbolPattern) => ReturnType<typeof vectorSymbolHitsInSlices>;
   /** Whether a point (in points) lies on the installation; null when the legend's regions could not be read in their
    *  time: then no copy is said to be a legend's. */
   onInstallation: ((point: Point) => boolean) | null };
 /** The request's abort, asked between the match's slices and inside them. */
 export type MatchBudget = { aborted?: () => boolean };
+export type FrameHint = (box: Box) => void;
 
-async function vectorReading({ page, index, onInstallation }: VectorReading, paths: number[] | null, deadline: number,
+async function vectorReading({ page, index, onInstallation, matchZones }: VectorReading, paths: number[] | null, deadline: number,
   example: Box | null, budget: MatchBudget = {}): Promise<IdenticalSymbolsReading | null> {
   const pattern = symbolPatternOrNull(page, index, paths);
   if (!pattern) return null;
   const { width, height } = page;
-  const found = await vectorSymbolHitsInSlices(page, pattern, deadline, { index, aborted: budget.aborted ?? (() => false),
+  const found = matchZones ? await matchZones(pattern) : await vectorSymbolHitsInSlices(page, pattern, deadline, { index, aborted: budget.aborted ?? (() => false),
     keep: (centre) => centre.x >= 0 && centre.x <= width && centre.y >= 0 && centre.y <= height });
   const legendAt = (x: number, y: number) => onInstallation ? !onInstallation({ x, y }) : false;
   // A legend's copy is shown as one, whatever its doubts; the others doubted come after the copies, most probable first.
@@ -311,19 +324,117 @@ async function vectorReading({ page, index, onInstallation }: VectorReading, pat
     ...(listed.unpresented ? { unpresented: listed.unpresented } : {}) };
 }
 
+/** Exclude room boundaries around long captions, text boxes and narrow hatch strips from a tap.
+ * A member may still explicitly frame them. Small equipment codes stay with their symbol. */
+function background(page: VectorPageExtraction, { box, paths }: { box: Box; paths: number[] }) {
+  const w = box.x1 - box.x0, h = box.y1 - box.y0, edge = Math.max(w, h);
+  if (Math.min(w, h) < Math.min(1, edge / 10)) return true;
+  const border = paths.length === 1 && page.paths[paths[0]].count <= 5;
+  if (!border && edge <= 64) return false;
+  return page.texts.some(t => {
+    if (!/\S\s+\S/.test(t.str) || Math.abs(t.width) < 0.6 * edge) return false;
+    const { x, y } = textCentre(t);
+    return x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1;
+  });
+}
+
+/** CAD can encode a thick stroke as adjoining triangles. Their fill rule is ambiguous, so
+ * never use them as a vector seed. A separate stroke crossing a group in the same pen gives
+ * a frame to verify against the rendered pixels, leaving an attached pipe of another pen out. */
+function ambiguousFrame(page: VectorPageExtraction, area: SymbolNeighbourhood, point: Point, paths: number[], seen: Set<number>) {
+  if (seen.size > 256) return;
+  for (const id of seen) {
+    const p = page.paths[id], pen = page.groups[p.group];
+    if (pen.fill || p.clipped || !area.candidate(id)) continue;
+    const fills = paths.filter(i => {
+      const g = page.groups[page.paths[i].group];
+      return g.ambiguousFill && !g.knockout && g.color === pen.color && g.layer === pen.layer;
+    });
+    if (fills.length < 3) continue;
+    const { x0, y0, x1, y1 } = groupBox(area, fills);
+    const w = x1 - x0, h = y1 - y0, centre = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    if (Math.min(w, h) < 5 || Math.max(w, h) > 32 || Math.abs(point.x - centre.x) > w / 3 ||
+        Math.abs(point.y - centre.y) > h / 3 || !within(area.boxOf(id), { x0, y0, x1, y1 }) ||
+        !segmentsOf(page, id).some(segment => distanceToSegment(centre, segment) <= 1)) continue;
+    return normalised({ x0: x0 - 1, y0: y0 - 1, x1: x1 + 1, y1: y1 + 1 }, page.width, page.height);
+  }
+}
+
+/** The compact page can check contours directly even if a surrounding hatch would
+ * exceed the local symbol index budget. A contour by itself never confirms a copy. */
+export async function outlineReading(page: OutlinePage, outlines: OutlineSource, point: OutlineTap, stop: () => boolean,
+  onInstallation: VectorReading["onInstallation"], picked?: Box): Promise<IdenticalSymbolsReading | null> {
+  const resolved = await recoverOutline(page, outlines, point, picked, stop);
+  if (!resolved) return null;
+  if (resolved === "limited") return { status: "limited", example: null, occurrences: [] };
+  const [example, ...others] = resolved.found.map((box): Occurrence => {
+    const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
+    return { box: normalised(box, page.width, page.height), legend: onInstallation?.(centre) === false };
+  });
+  const copies = [example, ...others.filter(o => o.legend)];
+  const questions = others.filter(o => !o.legend).map((o): Occurrence => ({ ...o, doubts: ["stroke"] }));
+  // If the review bar cannot show all suggestions, keep the local ones first.
+  const distance = ({ box }: Occurrence) => Math.hypot((box.x0 + box.x1) * page.width / 2 - point.x,
+    (box.y0 + box.y1) * page.height / 2 - point.y);
+  if (questions.length > QUESTIONS_PRESENTED) questions.sort((a, b) => distance(a) - distance(b));
+  const list = presentQuestions(copies, questions, IDENTICAL_SYMBOLS_LIMITS.occurrences);
+  return { status: resolved.limited ? "limited" : "vector", example: example.box,
+    occurrences: [...copies, ...inReadingOrder(list.shown.slice(copies.length), null)],
+    ...(list.unpresented ? { unpresented: list.unpresented } : {}) };
+}
+
+// A small white cover may join the group it hides. In that case the ordinary matcher
+// must not select the cover itself as the example, bypassing the outline check.
+function hasInk(page: VectorPageExtraction, ids: number[]) {
+  const top = page.paths[ids[ids.length - 1]], group = page.groups[top.group];
+  const cover = group.fill && !group.knockout && group.compoundFill === undefined && isNearWhite(group.color);
+  return ids.some(id => {
+    const path = page.paths[id];
+    if (isNearWhite(page.groups[path.group].color)) return false;
+    if (!cover) return true;
+    for (let k = path.start; k < path.start + path.count; k++) {
+      const point = { x: page.points[2 * k], y: page.points[2 * k + 1] };
+      if (!pointInRing(point, page.points, top.start, top.count)) return true;
+    }
+    return false;
+  });
+}
+
 /**
  * The symbol tapped at a normalised point of a vector page and its copies, or `no_symbol`, matched in slices that let the
  * server serve its other requests, until the deadline or the request's abort.
  */
 export async function identicalSymbolsAtPoint(reading: VectorReading, at: { x: number; y: number; tolerance: number },
-  deadline: number, budget: MatchBudget = {}): Promise<IdenticalSymbolsReading> {
+  deadline: number, budget: MatchBudget = {}, suggestFrame?: FrameHint): Promise<IdenticalSymbolsReading> {
   const { page, index, area } = reading;
-  const symbol = symbolAtPoint(page, area, { x: at.x * page.width, y: at.y * page.height }, at.tolerance * page.width);
+  const point = { x: at.x * page.width, y: at.y * page.height, radiusOnPage: at.tolerance * page.width };
+  const candidate = symbolAtPoint(page, area, point, tapRadius(at.tolerance, page.width));
+  const symbol = candidate && !background(page, candidate) && hasInk(page, candidate.paths) ? candidate : null;
+  const stop = () => performance.now() >= deadline || !!budget.aborted?.();
+  const outlines = reading.outlines ?? { length: page.paths.length, path: (i: number) => page.paths[i],
+    nearby: (box: Box) => area.near(box, true) };
+  // A group reached only through the tap tolerance (often an adjacent leader) is a fallback,
+  // not a reason to ignore a contour that actually contains the tap.
+  const under = symbol && point.x >= symbol.box.x0 && point.x <= symbol.box.x1 &&
+    point.y >= symbol.box.y0 && point.y <= symbol.box.y1 ? symbol : null;
+  // A large off-centre group can be a duct running across the equipment.
+  const offCentre = under && Math.hypot((under.box.x0 + under.box.x1) / 2 - point.x,
+    (under.box.y0 + under.box.y1) / 2 - point.y) > 16;
+  if (!under || under.paths.length === 1 || offCentre) {
+    const result = await outlineReading(page, outlines, point, stop, reading.onInstallation, offCentre ? undefined : under?.box);
+    // An optional outline search hitting its own cap must not discard a valid foreground symbol.
+    if (result && (result.example || !symbol)) return result;
+  }
+  if (stop()) return { status: "limited", example: null, occurrences: [] };
   if (!symbol) return { status: "no_symbol", example: null, occurrences: [] };
   // Only what the matcher sees as printed can seed it.
   const seen = new Set(index.inside({ x0: symbol.box.x0 - JOIN_PT, y0: symbol.box.y0 - JOIN_PT,
     x1: symbol.box.x1 + JOIN_PT, y1: symbol.box.y1 + JOIN_PT }));
   const seed = symbolSeedPaths(page, symbol.paths.filter((id) => seen.has(id)), index.paintedWith);
+  if (!seed && suggestFrame && symbol.paths.length >= 3) {
+    const hint = ambiguousFrame(page, area, point, symbol.paths, seen);
+    if (hint) suggestFrame(hint);
+  }
   return await vectorReading(reading, seed, deadline, symbol.box, budget) ?? { status: "no_symbol", example: null, occurrences: [] };
 }
 

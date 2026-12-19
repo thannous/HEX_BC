@@ -7,9 +7,11 @@ import { drawnRenderEdge, rasterPageRead, RENDER_EDGE, type SymbolPageSource } f
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
   identicalRasterSymbols, identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood, type IdenticalSymbolsReading,
-  type VectorReading,
+  type FrameHint, type VectorReading,
 } from "./identical-symbols-match";
-import { extractVectorPage, VectorExtractionError } from "./vectors/extraction";
+import { symbolZones } from "./identical-symbols-zones";
+import { scanFrame } from "./identical-symbols-scan";
+import { extractVectorPageForZones, VectorExtractionError } from "./vectors/extraction";
 import { isRasterExtraction } from "./vectors/pipeline";
 
 /**
@@ -35,7 +37,8 @@ const CACHED_BYTES = 384 * 1024 * 1024;
 /** A shared read's own limits: the extraction, the scan's pixels. */
 const READ_PAGE_MS = 8_000;
 /**
- * One page's caps, about 86 MB at most for the largest (measured 120 bytes a subpath, 8 a point). The page's index and its
+ * Whole-page indexing limits, about 86 MB at most (measured 120 bytes a subpath, 8 a point). Larger drawings
+ * keep packed geometry instead, with only a local index per batch. The ordinary page's index and its
  * strokes' neighbourhood are each built in one pass, with a yield between them: at 600,000 two-point strokes, 165–202 ms
  * and 104–107 ms measured on a quiet machine (126–129 and 74–76 ms at 430,000), about twice that under load. The real
  * dense sheet holds 426,000 subpaths: the cap leaves it room, not much more.
@@ -62,9 +65,8 @@ type Frame = Omit<SymbolPageSource, "bytes">;
  * `failed`: will fail again (remembered for a while); `transient`: may pass (a later wait reads again); `busy`: too many
  * page reads queued (said at once, not remembered).
  */
-/** `drawn`: a page whose drawing is past the caps, too dense to be matched as a drawing, but drawn all the same. */
-type Failure = { failed: "failed" | "transient" | "busy"; drawn?: boolean };
-type Vector = { drawing: VectorReading | null; weight: number } | Failure;
+type Failure = { failed: "failed" | "transient" | "busy" };
+type Vector = { drawing: VectorReading | null; zones?: Awaited<ReturnType<typeof symbolZones>>; weight: number } | Failure;
 /** `asked`: the size the picture was asked at, which a finer render that failed leaves at the page's usual size. */
 type Raster = Extract<Awaited<ReturnType<typeof rasterPageRead>>, { raster: unknown }> & { asked: number | undefined } | Failure;
 type Part = "frame" | "vector" | "raster";
@@ -185,22 +187,35 @@ export function identicalSymbolPages() {
     if ("failed" in vector && vector.failed === "busy") return empty("busy");
     const drawing = "failed" in vector ? null : vector.drawing;
     const matchDeadline = () => Math.min(deadline, performance.now() + MATCH_MS);
+    const zones = "failed" in vector ? undefined : vector.zones;
+    let frameBox = request.box;
+    const suggestFrame: FrameHint = box => { frameBox = box; };
+    if (zones) {
+      const read = await until(oneAtATime(entry, async () => {
+        if (isAborted() || performance.now() >= deadline) return transient;
+        return { answer: await zones.find(request, matchDeadline(), isAborted, suggestFrame) };
+      }), aborted);
+      if (read === "aborted") return empty("limited");
+      if ("failed" in read) return empty(read.failed === "busy" ? "busy" : "limited");
+      if (read.answer && !(frameBox && read.answer.status === "no_symbol")) return read.answer;
+    }
     if (request.at) {
       if ("failed" in vector) return empty("unreadable");
-      // A scan (or a page whose drawing holds no stroke) is read from a framed box: the member is asked to frame it.
-      return drawing ? identicalSymbolsAtPoint(drawing, request.at, matchDeadline(), { aborted: isAborted }) : empty("raster");
+      if (drawing) {
+        const answer = await identicalSymbolsAtPoint(drawing, request.at, matchDeadline(), { aborted: isAborted }, suggestFrame);
+        if (!frameBox || answer.status !== "no_symbol") return answer;
+      }
     }
-    const box = request.box!;
     // A box: the drawing first; without one (a scan, an unreadable drawing, a box holding no drawing), the page's pixels.
     // What this request found of the drawing stays its own: the page's shared state is never told « no drawing ».
-    if (drawing) {
-      const framed = await identicalSymbolsInBox(drawing, box, matchDeadline(), { aborted: isAborted });
+    if (drawing && request.box) {
+      const framed = await identicalSymbolsInBox(drawing, request.box, matchDeadline(), { aborted: isAborted });
       if (framed) return framed;
     }
     // A drawn page (a drawing read, or one too dense to be) is rendered finer for the box and matched with the stricter
     // tuning (count-marks-symbol-raster.ts). The page keeps one picture: one of another size is read again in its place.
-    const drawn = drawing !== null || ("failed" in vector && vector.drawn === true);
-    const edge = drawn ? drawnRenderEdge(box, frame.geometry) : undefined;
+    const drawn = drawing !== null || !!zones;
+    const edge = drawn && frameBox ? drawnRenderEdge(frameBox, frame.geometry) : undefined;
     const waiter = { signal: aborted, deadline: Math.min(deadline, performance.now() + READ_PAGE_MS) };
     let raster: Raster | "aborted";
     entry.rasterWaiters.add(waiter);
@@ -222,10 +237,19 @@ export function identicalSymbolPages() {
     if (raster === "aborted") return empty("limited");
     if ("failed" in raster) return empty(raster.failed === "failed" ? "unreadable" : raster.failed === "busy" ? "busy" : "limited");
     const { width, height } = frame.geometry;
-    const legend = drawing?.onInstallation;
-    return identicalRasterSymbols(raster.raster, box, Math.min(deadline, performance.now() + (drawn ? DRAWN_RASTER_MATCH_MS : RASTER_MATCH_MS)),
+    const box = frameBox ?? scanFrame(raster.raster, request.at!);
+    if (!box) return empty("raster");
+    const legend = drawing?.onInstallation ?? zones?.onInstallation;
+    const result = identicalRasterSymbols(raster.raster, box, Math.min(deadline, performance.now() + (drawn ? DRAWN_RASTER_MATCH_MS : RASTER_MATCH_MS)),
       // The stricter tuning only on the finer picture it was measured on (a picture of another size read meanwhile).
       legend ? (centre) => legend({ x: centre.x * width, y: centre.y * height }) : undefined, isAborted, drawn && raster.edge === edge);
+    if (request.at) {
+      if (result.status === "limited") return empty("limited");
+      if (result.status !== "raster" || result.occurrences.length < 2 || (drawn && raster.edge !== edge)) {
+        return empty(drawn ? "no_symbol" : "raster");
+      }
+    }
+    return zones?.limited && result.status === "raster" ? { ...result, status: "limited" } : result;
   }
 
   async function readFrame(entry: CachedPage, load: Load, pageNumber: number): Promise<Frame | Failure> {
@@ -259,16 +283,18 @@ export function identicalSymbolPages() {
       if (!bytes) return transient;
       let page;
       try {
-        page = await extractVectorPage(bytes, frame.page, { includeFilledSymbols: true, timeoutMs: READ_PAGE_MS });
+        page = await extractVectorPageForZones(bytes, frame.page, { includeFilledSymbols: true, timeoutMs: READ_PAGE_MS }, PAGE_LIMITS);
       } catch (error) {
         // A page too large fails again; a child killed (its memory), a time out or an odd output may pass.
         return error instanceof VectorExtractionError && error.reason === "too_large" ? { failed: "failed" } : transient;
       }
       if (Math.abs(page.width - frame.geometry.width) > 0.02 || Math.abs(page.height - frame.geometry.height) > 0.02) return { failed: "failed" };
-      if (page.paths.length > PAGE_LIMITS.paths || page.points.length > PAGE_LIMITS.points * 2) {
-        return { failed: "failed", drawn: !isRasterExtraction(page) };
+      if (isRasterExtraction(page)) return { drawing: null, weight: 0 };
+      if ("pathRuns" in page) {
+        const zones = await symbolZones(page);
+        return { drawing: null, zones, weight: zones.weight };
       }
-      if (!page.paths.length || isRasterExtraction(page)) return { drawing: null, weight: 0 };
+      if (!page.paths.length) return { drawing: null, weight: 0 };
       // Three passes over the page, each under 300 ms on a fictional A0 of 430,000 strokes and 8,000 texts (index 296 ms,
       // neighbourhood 167 ms, legend 69 ms): the thread answers its other requests' aborts between them.
       const index = indexSymbolPage(page);

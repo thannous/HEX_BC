@@ -84,6 +84,7 @@ type NullableArguments = NullableArgumentSpec<{
   reject_generated_ouvrage_candidate: "p_reason";
   get_affaires_counters: "p_owner_user_id" | "p_search" | "p_statuses" | "p_favorites_only";
   withdraw_product_reference_price: "p_expected_validation_id";
+  save_tenant_client_mail_templates: "p_preliminary_subject" | "p_preliminary_body" | "p_quote_subject" | "p_quote_body";
   begin_estimate_pdf_generation: "p_dispatch_id";
   publish_estimate_pdf_generation: "p_terms_snapshot";
   reserve_estimate_email_dispatch: "p_cc";
@@ -164,6 +165,9 @@ type CompatibleInsert<K, Insert> = K extends "takeoff_jobs"
     ? Omit<Insert, ProductPackagingDerivedColumns> & Partial<Pick<Insert, Extract<keyof Insert, ProductPackagingDerivedColumns>>>
     : K extends "material_request_message_templates"
       ? Omit<Insert, "tenant_id" | "user_id"> & { tenant_id?: never; user_id?: never }
+      // The member is the database's; the tenant may be named, and is refused when it is not the active one.
+      : K extends "client_mail_personal_templates"
+        ? Omit<Insert, "tenant_id" | "user_id"> & { tenant_id?: string; user_id?: never }
     : Insert;
 
 export type Database = Omit<GeneratedDatabase, "public"> & {

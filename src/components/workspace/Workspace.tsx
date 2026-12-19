@@ -21,6 +21,11 @@ export const WORKSPACE_PANE_ATTRIBUTE = "data-workspace-pane";
 // Where the side panels become bottom sheets: the workspace's own width, as the container queries of
 // workspace.module.css, so an open shell sidebar counts.
 const NARROW_WORKSPACE_REM = 64;
+// Except a workspace with rails, wide enough for a column of windows and too short for sheets (a phone held sideways):
+// stacked sheets would leave a list less than a row and cover the plan, so it keeps its rails and windows. A workspace
+// without rails has its toolbar at the bottom and nowhere to fold its columns: it keeps its sheets. The comments of
+// this folder say « from 64rem » and « under 64rem » for the two layouts: that workspace is in the first.
+const SIDEWAYS_WORKSPACE_REM = { minWidth: 40, maxHeight: 30 };
 
 /** A bottom sheet under 64rem: how the frame folds it and opens it again, when the member last used it and whether a
  *  screen holds it as it is. */
@@ -63,9 +68,13 @@ export const WorkspaceRailContext = React.createContext<{ side: "start" | "end";
 /** Marks a part of the `notice` slot that warns: « Plan seul » keeps it, as it keeps an alert (workspace.module.css). */
 export const WORKSPACE_WARNS_ATTRIBUTE = "data-workspace-warns";
 
-/** On the Workspace's root while it is narrower than 64rem, from its first measured render: its side slots are then
- *  bottom sheets, not columns. What measures the free canvas (and a journey) reads this, never where a box sits. */
+/** On the Workspace's root while it is narrower than 64rem and keeps no rails (WORKSPACE_SIDEWAYS_ATTRIBUTE), from its
+ *  first measured render: its side slots are then bottom sheets, not columns. What measures the free canvas (and a journey) reads this, never where a box sits. */
 export const WORKSPACE_NARROW_ATTRIBUTE = "data-workspace-narrow";
+
+/** On the root of a Workspace with rails that keeps its rails and windows under 64rem: at least 40rem wide and under
+ *  30rem tall (a phone held sideways). The stylesheet's rules for that layout, and what places a bar in it, read this. */
+export const WORKSPACE_SIDEWAYS_ATTRIBUTE = "data-workspace-sideways";
 
 /** The resizable end column of a Workspace: its width in pixels, kept by the screen. */
 export type WorkspaceEndResize = {
@@ -81,7 +90,8 @@ export type WorkspaceEndResize = {
   onChange: (value: number) => void;
 };
 
-/** Whether the surrounding Workspace is narrower than 64rem; false outside a Workspace and before it is measured. */
+/** Whether the surrounding Workspace lays its side slots as bottom sheets: narrower than 64rem, unless it keeps its
+ *  rails (WORKSPACE_SIDEWAYS_ATTRIBUTE); false outside a Workspace and before it is measured. */
 export function useWorkspaceNarrow(): boolean {
   return React.useContext(WorkspaceContext).narrow;
 }
@@ -298,10 +308,11 @@ export function Workspace({
   const startSlotRef = React.useRef<HTMLDivElement>(null);
   const endSlotRef = React.useRef<HTMLDivElement>(null);
   usePaneCycling(rootRef);
-  const [layout, measureLayout] = useLayoutWidths(rootRef, onNarrowChange);
-  const narrow = layout.narrow;
-  // The rails exist from 64rem only; the frame around them stays whatever the width, so nothing inside is mounted again.
+  // The rails exist from 64rem, or on a phone held sideways; the frame around them stays whatever the width, so
+  // nothing inside is mounted again.
   const railed = startRail !== undefined || endRail !== undefined;
+  const [layout, measureLayout] = useLayoutWidths(rootRef, onNarrowChange, Boolean(startRail) || Boolean(endRail));
+  const narrow = layout.narrow;
   const showsStartRail = !narrow && Boolean(startRail);
   const showsEndRail = !narrow && Boolean(endRail);
   // The rails take their room once they show: the end column's cap counts them.
@@ -427,7 +438,7 @@ export function Workspace({
         className={cn(styles.root, className)}
         data-workspace=""
         data-plan-only={planOnly ? "" : undefined}
-        {...{ [WORKSPACE_NARROW_ATTRIBUTE]: narrow ? "" : undefined }}
+        {...{ [WORKSPACE_NARROW_ATTRIBUTE]: narrow ? "" : undefined, [WORKSPACE_SIDEWAYS_ATTRIBUTE]: layout.sideways ? "" : undefined }}
         style={endWidth === null ? undefined : ({ "--workspace-end-size": `${endWidth}px` } as React.CSSProperties)}
       >
         <div className={styles.canvas} role="region" aria-label={canvasLabel} tabIndex={-1} {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}>
@@ -500,7 +511,10 @@ function AssistantSheet({ onShown }: { onShown(shown: boolean): void }) {
 }
 
 type LayoutWidths = {
-  narrow: boolean; width: number; start: number; inset: number;
+  narrow: boolean;
+  /** Under 64rem with its rails kept (WORKSPACE_SIDEWAYS_ATTRIBUTE). */
+  sideways: boolean;
+  width: number; start: number; inset: number;
   /** The rails' slots, side by side: from 64rem the canvas lies between them. */
   rails: number;
   /** The end column's width by its token at this width (--workspace-panel-width-end, compact under 80rem), in pixels. */
@@ -566,10 +580,10 @@ function useWindowsWidth(rootRef: React.RefObject<HTMLDivElement | null>, sizesK
 }
 
 /** The frame's widths, measured as it resizes; and a way to measure them again (the rails just shown). */
-function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarrowChange?: (narrow: boolean) => void)
-  : [LayoutWidths, () => void] {
+function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarrowChange: ((narrow: boolean) => void) | undefined,
+  railed: boolean): [LayoutWidths, () => void] {
   const [layout, setLayout] = React.useState<LayoutWidths>({
-    narrow: false, width: 0, start: 0, inset: 0, rails: 0, endToken: END_TOKEN_REM * 16,
+    narrow: false, sideways: false, width: 0, start: 0, inset: 0, rails: 0, endToken: END_TOKEN_REM * 16,
   });
   const again = React.useRef<() => void>(() => {});
   const measureAgain = React.useCallback(() => again.current(), []);
@@ -587,7 +601,7 @@ function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarr
       tell.current?.(narrow);
     };
     const measure = () => {
-      const width = root.getBoundingClientRect().width;
+      const { width, height } = root.getBoundingClientRect();
       // Not laid out (hidden, or no layout engine): the wide default for a frame never measured; one measured before
       // (a frame hidden for a while) says nothing, and the screen keeps the layout it had.
       if (width === 0) {
@@ -599,8 +613,11 @@ function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarr
       const startSlot = root.querySelector<HTMLElement>("[data-workspace-slot=start]");
       const rails = [...root.querySelectorAll<HTMLElement>("[data-workspace-slot^=rail-]")]
         .reduce((sum, slot) => sum + slot.getBoundingClientRect().width, 0);
+      const sideways = railed && width < NARROW_WORKSPACE_REM * rem && width >= SIDEWAYS_WORKSPACE_REM.minWidth * rem
+        && height < SIDEWAYS_WORKSPACE_REM.maxHeight * rem;
       const next = {
-        narrow: width < NARROW_WORKSPACE_REM * rem,
+        narrow: width < NARROW_WORKSPACE_REM * rem && !sideways,
+        sideways,
         width,
         start: startSlot?.getBoundingClientRect().width ?? 0,
         inset: overlay ? Number.parseFloat(getComputedStyle(overlay).paddingInlineStart) || 0 : 0,
@@ -608,7 +625,7 @@ function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarr
         endToken: endToken(root, width, rem),
       };
       say(next.narrow);
-      setLayout((current) => (current.narrow === next.narrow && current.width === next.width && current.start === next.start
+      setLayout((current) => (current.narrow === next.narrow && current.sideways === next.sideways && current.width === next.width && current.start === next.start
         && current.inset === next.inset && current.rails === next.rails && current.endToken === next.endToken ? current : next));
     };
     again.current = measure;
@@ -622,7 +639,7 @@ function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarr
       observer.disconnect();
       again.current = () => {};
     };
-  }, [rootRef]);
+  }, [rootRef, railed]);
   return [layout, measureAgain];
 }
 

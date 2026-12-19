@@ -1,5 +1,5 @@
 import { locateUnmeasuredQuantity, type TakeoffPdfChunk } from "./chunking";
-import { drawingLabels, drawingMethod, drawingPageKind, isSupportingView, type DrawingKind } from "./drawing-view";
+import { drawingLabels, drawingMethod, readingView, isSupportingView, type ReadingView } from "./drawing-view";
 import type { DownloadedTakeoffFile } from "./source-loader";
 import type { TakeoffExchange } from "./types";
 import { isTakeoffCountUnit } from "./units";
@@ -13,11 +13,11 @@ export function fragmentViews(source: DownloadedTakeoffFile, chunk: TakeoffPdfCh
     const ref = source.sourceDocumentsByPage?.[index] ?? source.sourceDocument;
     const plan = ref?.kind === "plan_file" ? plans.get(ref.plan_file_id) : sources.length === 1 ? sources[0] : undefined;
     const fileName = source.sourceFileNamesByPage?.[index] ?? source.fileName;
-    return drawingPageKind(plan ?? { document_name: fileName }, source.sourcePageNumbersByPage?.[index] ?? index + 1);
+    return readingView(plan ?? { document_name: fileName }, source.sourcePageNumbersByPage?.[index] ?? index + 1);
   });
 }
 
-export function viewInstructions(views: (DrawingKind | undefined)[]) {
+export function viewInstructions(views: (ReadingView | undefined)[]) {
   const lines: string[] = [];
   for (const kind of new Set(views)) {
     if (!kind || kind === "autre") continue;
@@ -31,7 +31,7 @@ export function viewInstructions(views: (DrawingKind | undefined)[]) {
     "", ""].join("\n");
 }
 
-export function hasLocatedDrawingCheck(exchange: TakeoffExchange, views: (DrawingKind | undefined)[], chunk: TakeoffPdfChunk) {
+export function hasLocatedDrawingCheck(exchange: TakeoffExchange, views: (ReadingView | undefined)[], chunk: TakeoffPdfChunk) {
   return exchange.warnings.some(warning => {
     const found = locateUnmeasuredQuantity(chunk, warning);
     return found !== null && isSupportingView(views[found.index - chunk.startPage + 1]);
@@ -39,7 +39,7 @@ export function hasLocatedDrawingCheck(exchange: TakeoffExchange, views: (Drawin
 }
 
 /** A free reading has no 'alternative' row. Keep evidence as located checks instead of billable quantities. */
-export function guardDrawingQuantities(exchange: TakeoffExchange, views: (DrawingKind | undefined)[]): TakeoffExchange {
+export function guardDrawingQuantities(exchange: TakeoffExchange, views: (ReadingView | undefined)[]): TakeoffExchange {
   if (!views.some(isSupportingView)) return exchange;
   const kept: TakeoffExchange["items"] = [];
   const indices = new Map<number, number>();

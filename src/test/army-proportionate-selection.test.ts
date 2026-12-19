@@ -80,12 +80,17 @@ describe("proportionate selection of the three development-tooling pull requests
     expect(calc(paths).phases).toEqual(CALC_V3_PHASES);
   });
 
-  it("runs nothing for the profile's API key entry (#1002), and every phase for the AI access routes the affaire screens now call (#1463)", () => {
+  it("selects every phase for the profile reached by the CGV journey (#1520) and the AI access routes (#1463)", () => {
     const paths = ["src/components/ai/ApiKeyAccessEntry.tsx", "src/lib/ai/access/route-boundary.ts", "src/lib/http/dev-https-proxy.ts"];
-    // The profile page is still visited by no phase.
-    const entry = calc(paths.slice(0, 1));
-    expect(entry.phases).toEqual([]);
-    expect(entry.notes).toEqual(["src/app/dashboard/profile/page.tsx (profile-ai-access): no phase visits it"]);
+    // V3M02 is critical-only, but it shares the emission-v3 file. The static
+    // selection reads the whole file and cannot prove the profile unvisited.
+    for (const page of ["src/app/dashboard/profile/page.tsx", "src/app/dashboard/profile/cgv/page.tsx"]) {
+      expect(repository.outside.visited().has(page), page).toBe(true);
+      expect(calc([page])).toMatchObject({ phases: CALC_V3_PHASES, reason: `Impact not mapped: ${page}` });
+    }
+    expect(calc(paths.slice(0, 1))).toMatchObject({
+      phases: CALC_V3_PHASES, reason: `Impact not mapped: ${paths[0]} (through src/app/dashboard/profile/page.tsx)`,
+    });
     // #1002 ran only the sign-in witnesses for the two boundaries: the routes under /api/ai-access were called by
     // the profile alone. Since #1463 screens of an affaire read the key's state there (useProfileKeyCeiling), and the
     // phases open those screens: the routes are no longer outside, and unproven, every phase runs.
@@ -109,9 +114,13 @@ describe("proportionate selection of the three development-tooling pull requests
 describe("the login page and its sign-in witnesses", () => {
   it("runs exactly the witnesses for a login change, whatever the critical selection runs", () => {
     expect(witnesses.length).toBeGreaterThan(0);
-    for (const paths of [["src/app/login/page.tsx"], ["src/app/login/login-form.tsx", "src/app/login/page.tsx", "src/app/dashboard/profile/page.tsx"]]) {
+    const login = ["src/app/login/login-form.tsx", "src/app/login/page.tsx"];
+    const unvisited = "src/app/dashboard/admin/takeoff/item-template/page.tsx";
+    expect(calc([unvisited])).toMatchObject({ phases: [], notes: [`${unvisited} (takeoff-screens): no phase visits it`] });
+    for (const paths of [["src/app/login/page.tsx"], login, [...login, unvisited]]) {
       expect(calc(paths).phases, paths.join()).toEqual(witnesses);
     }
+    expect(calc([...login, "src/app/dashboard/profile/page.tsx"]).phases).toEqual(CALC_V3_PHASES);
   });
 
   it("covers every login setup, browser target and server mode the phases sign in with, by its cheapest phase", () => {

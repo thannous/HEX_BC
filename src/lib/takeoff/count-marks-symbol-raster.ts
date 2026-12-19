@@ -31,15 +31,45 @@ const SCAN_MAX_EXTRA_INK = 2.4;
 const DRAWING_MIN_CONFIDENCE = 0.93;
 const DRAWING_MAX_EXTRA_INK = 1.6;
 
+/**
+ * Keep the usual cutoff for light paper and dark strokes. On grey paper it can
+ * turn the background into ink, and on a faded print miss every stroke. Sample
+ * at most 8,192 pixels before packing, without keeping a second page bitmap.
+ * The median estimates the paper, the lower 0.1% ignores a few isolated specks.
+ */
+function inkCutoff(rgba: Uint8ClampedArray, size: number) {
+  const step = Math.max(1, Math.ceil(size / 8192));
+  const histogram = new Uint16Array(256);
+  let samples = 0;
+  for (let p = 0; p < size * 4; p += step * 4) {
+    if (rgba[p + 3] < 128) continue;
+    histogram[Math.floor((3 * rgba[p] + 6 * rgba[p + 1] + rgba[p + 2]) / 10)]++;
+    samples++;
+  }
+  if (samples < 256 || samples < 0.9 * size / step) return 1700;
+  const percentile = (fraction: number) => {
+    let remaining = samples * fraction;
+    for (let i = 0; i < histogram.length; i++) {
+      remaining -= histogram[i];
+      if (remaining <= 0) return i;
+    }
+    return 255;
+  };
+  const paper = percentile(0.5), ink = percentile(0.001);
+  if (paper - ink < 40 || (paper >= 216 && ink < 170)) return 1700;
+  return Math.min(2160, 5 * (paper + ink));
+}
+
 export function symbolBitmap(width: number, height: number, rgba: Uint8ClampedArray): Page {
   const size = width * height;
+  const cutoff = inkCutoff(rgba, size);
   const bytes = new Uint8Array(Math.ceil(size / 8) + 4);
   for (let i = 0; i < size; i += 8) {
     let mask = 0;
     const count = Math.min(8, size - i);
     for (let bit = 0; bit < count; bit++) {
       const p = (i + bit) * 4;
-      mask |= Number(rgba[p + 3] >= 128 && 3 * rgba[p] + 6 * rgba[p + 1] + rgba[p + 2] < 1700) << bit;
+      mask |= Number(rgba[p + 3] >= 128 && 3 * rgba[p] + 6 * rgba[p + 1] + rgba[p + 2] < cutoff) << bit;
     }
     bytes[i >>> 3] = mask;
   }
@@ -390,6 +420,22 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     const seedScore = minimum(seeded), fullScore = minimum(kept);
     const scaled = pattern.width !== Math.round(options.scale * symbol.width) ||
       pattern.height !== Math.round(options.scale * symbol.height);
+    // On dense scans a solid wall can explain all the symbol's ink. Check
+    // agreement on its white space too, using binary normalised correlation.
+    // Tiny and thin details are too sensitive to single-pixel shifts for this.
+    const area = pattern.ink.length;
+    const checkPaper = !options.drawing && symbol.ink.length >= 144 && dark >= 0.3 * area;
+    const correlation = scaled ? 0.8 : 0.62;
+    // On a mostly blank perimeter a filled centre alone resembles a column
+    // or a thick junction. Require the stricter score in that case.
+    let rim = 0;
+    if (checkPaper) {
+      for (const index of foreground) {
+        const x = index % page.width, y = Math.floor(index / page.width);
+        if (!x || !y || x === pattern.width - 1 || y === pattern.height - 1) rim++;
+      }
+    }
+    const compact = checkPaper && 3 * rim * area < (2 * pattern.width + 2 * pattern.height - 4) * dark;
     const firstRow = Math.floor(foreground[0] / page.width);
     const lastRow = Math.floor(foreground[dark - 1] / page.width);
     const inspect = (x: number, y: number, kind: "grid" | "anchor" | "refined" | "score" = "refined"): number => {
@@ -403,6 +449,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       }
       const ink = countInk(x, y, pattern.width, pattern.height);
       if (ink < dark * 0.45 || ink > dark * maxExtraInk) return 0;
+      if (checkPaper && ink === area) return 0;
       let missed = 0, shifted = 0, explained = 0;
       const threshold = probed ? seeded : kept;
       const lower = probed ? seedScore : fullScore;
@@ -424,6 +471,11 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       }
       const confidence = 0.49 * (dark - missed) / dark + 0.34 * explained / ink + 0.17 * (dark - shifted) / dark;
       if (confidence < threshold) return 0;
+      if (checkPaper && ((compact && confidence < DRAWING_MIN_CONFIDENCE) || (dark - shifted) * area - dark * ink <=
+        correlation * Math.sqrt(dark * (area - dark) * ink * (area - ink)))) {
+        // A coarse grid point can still seed a better aligned neighbour.
+        return probed ? confidence : 0;
+      }
       if (kind === "score") return confidence;
       const centre = { x: x + midX, y: y + midY };
       if (kind !== "anchor" && !options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) return 0;
@@ -543,8 +595,10 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   let occurrences = withCopies(sorted);
   if (!limited && (sorted.length < 3 || occurrences.length < 3)) {
     const interested = keypoints(page, MAX_KEYPOINTS, options.deadline, original);
-    for (const degrees of [90, 180, 270, -15, 15, -30, 30]) {
-      for (const scale of [1, 0.82, 1.22]) {
+    const angles = [90, 180, 270, -15, 15, -30, 30];
+    if (!options.drawing) angles.push(-45, 45);
+    for (const degrees of angles) {
+      for (const scale of Math.abs(degrees) === 45 ? [1] : [1, 0.82, 1.22]) {
         if (limited) break;
         const pattern = turn(symbol, options.scale * scale, degrees * Math.PI / 180);
         if (!pattern) continue;

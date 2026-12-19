@@ -43,10 +43,10 @@ async function reviewCatalogue(input: Input, cards: Card[], book: PriceBook | nu
 export async function beforeSend(input: Input): Promise<Analysis & { details?: BeforeSendDetails }> {
   const { projectId, versionId, signal, items, lines, clauses, currency, calculated, stored, local } = input;
   const money = moneyFor(currency);
-  const dossier = await beforeSendSources(projectId, versionId, items, signal, local, input.dpgfReference);
-  signal.throwIfAborted();
   const canConsult = local && canWriteEstimateWorkflows(input.member.tenantRole);
-  const [book, blockers] = await Promise.all([
+  // Three independent reads. The last two never reject.
+  const [dossier, book, blockers] = await Promise.all([
+    beforeSendSources(projectId, versionId, items, signal, local, input.dpgfReference),
     canConsult ? import("../consultation/price-book-server").then(({ priceBook }) =>
       priceBook(input.member, items, currency)).catch(() => null) : null,
     local && input.readBlockers ? input.readBlockers().catch(() => null) : null,

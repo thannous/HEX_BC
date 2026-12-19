@@ -1,3 +1,4 @@
+import { scaleBook } from "../sheet-zones";
 import { apiKeyGroupsCall } from "@/lib/takeoff/vectors/group-local-model-server";
 import type { StructuredCall } from "@/lib/ai/structured-call";
 import "server-only";
@@ -208,7 +209,7 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
   const conventions = snapshot?.preparation.conventions;
   const calibration = conventions?.calibration;
   const plan = snapshot?.preparation.sources.find(entry=>entry.active && entry.confirmed && entry.document_id===documentId);
-  if (plan && isSupportingView(drawingPageKind(plan, page))) return null;
+  if (plan && (plan.plan_scope === "reference" || isSupportingView(drawingPageKind(plan, page)))) return null;
   if ((conventions?.measurement_basis==="dimensioned" || conventions?.measurement_basis==="calibrated") &&
     plan?.sheet_scales && plan.sheet_scales.sha256===plan.content_hash &&
     !(conventions.measurement_basis==="calibrated" && calibration?.document_id===documentId && calibration.page===page)) {
@@ -452,7 +453,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     const documentId = source.preparationSnapshot ? preparationDocumentId(original.document, original.bytes) : null;
     const pages = original.pages.length ? original.pages : Array.from({ length: await getPdfPageCount(original.bytes) }, (_, index) => index + 1);
     const plan = source.preparationSnapshot?.preparation.sources.find(entry => entry.document_id === documentId);
-    const book = plan?.active && plan.confirmed ? plan.drawing_view?.scaleSheets : undefined;
+    if (plan?.plan_scope === "reference") continue;
+    const book = plan?.active && plan.confirmed ? scaleBook(plan) : undefined;
     const matchesPdf = book && book.sha256 === plan?.content_hash && book.sha256 === sha256Hex(bytes);
     const location = locationFromFileName(original.fileName, freeLevels);
     // This document's Decisions calls (or, in a local job, the plan's requests) left for the run, over its pages.
@@ -464,6 +466,11 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     try {
       for (const page of pages) {
         if (outcomes.length >= maxPages) break read;
+        // The vector reader consumes the original, unmasked page. It cannot contribute
+        // measurements or classifier inputs outside the confirmed contour.
+        const preparation = source.preparationSnapshot?.preparation;
+        if (preparation?.measurement_method?.kind === "automatic" && preparation.scope.plan_areas?.some(
+          area => area.document_id === documentId && area.page === page)) continue;
         // A drawn connection or riser is evidence, not a horizontal length or a floor area.
         const sheet = book?.sheets.find(row => row.page === page);
         const kind = drawingPurpose(plan ?? { document_name: original.fileName }, page);

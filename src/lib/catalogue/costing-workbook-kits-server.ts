@@ -272,8 +272,10 @@ async function createKits(context: AuthenticatedTenantContext, plan: Plan) {
         }
         assemblyId = resumeId;
       } else {
+        // A draft, like an ouvrage created in the library: it is validated before it can enter an estimate.
         const { data, error } = await supabase.from("estimate_assemblies").insert({
           tenant_id: tenantId, created_by: userId, pricing_source: "manual", indicative_target_price_cents: 0,
+          review_state: "draft",
           ...assembly,
         }).select("id").single();
         if (error || !data) {

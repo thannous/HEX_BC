@@ -311,6 +311,8 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
     x1: (free.x + free.width - frame.offset.x) / width, y1: (free.y + free.height - frame.offset.y) / height };
   const view = shownAnswer ? identicalSymbolsShown(shownAnswer.answer) : null;
   const notice = shownAnswer ? identicalSymbolsNotice(shownAnswer.answer, shownAnswer.framed) : null;
+  const canRefine = shownAnswer && !shownAnswer.framed &&
+    (shownAnswer.answer.status === "raster" || (counted.length === 1 && !!shownCopies?.doubtful.length));
   const offscreen = view && !notice ? identicalSymbolsOffscreen(view.counted, region) : [];
   const startFraming = () => setState({ kind: "framing", place: place! });
 
@@ -337,7 +339,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
       {/* How the copies stand out, beside them: changed live, kept on this device. */}
       {shownAnswer && !notice ? <IdenticalSymbolsDisplayPicker {...shownDisplay} /> : null}
       {/* The keyboard's way too: from the armed tool, the rectangle takes the arrows and Enter. */}
-      {notice?.frame || state.kind === "failed" || state.kind === "armed"
+      {canRefine || notice?.frame || state.kind === "failed" || state.kind === "armed"
         ? <WorkspaceCanvasBarButton onClick={startFraming}>Encadrer le symbole</WorkspaceCanvasBarButton> : null}
       {state.kind === "framing" ? <WorkspaceCanvasBarButton onClick={close}>Annuler</WorkspaceCanvasBarButton>
         : <WorkspaceCanvasBarButton label={identicalSymbolsLabels.close()} onClick={close}><X className="size-4" aria-hidden="true" /></WorkspaceCanvasBarButton>}

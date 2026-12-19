@@ -89,9 +89,9 @@ export function ScopeInstructionEditor({ draft, pending, error, onSave, onSaveNo
           key={item} onClick={() => { setText(item); field.current?.focus(); }}>Reprendre comme consigne · {item}</Button>
       ))}
       <fieldset className="grid gap-2">
-        <legend className="mb-2 font-semibold">Comment limiter le métré ?</legend>
+        <legend className="mb-2 font-semibold">Comment définir le périmètre ?</legend>
         <label className="flex items-center gap-2"><input type="radio" name={id} checked={mode === "areas"}
-          onChange={() => setMode("areas")} />Par un contour sur le plan</label>
+          onChange={() => setMode("areas")} />Pages entières ou zones délimitées, au choix pour chaque plan</label>
         <label className="flex items-center gap-2"><input type="radio" name={id} checked={mode === "filters"}
           onChange={() => setMode("filters")} />Par des filtres de lot, réseau, niveau ou ouvrage</label>
       </fieldset>

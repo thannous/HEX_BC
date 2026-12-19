@@ -1,6 +1,6 @@
 "use client";
-import { useState, type ReactNode } from "react";
-import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
+import type { ReactNode } from "react";
+import { TakeoffReasonText } from "./TakeoffReasonText";
 import type { HeldReading } from "@/lib/takeoff/plan-sheet";
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 
@@ -14,21 +14,23 @@ export function WaitingReading({ projectId, requestId, held, waiting, onRequestC
   /** « Annuler ce lancement », for a member who may cancel it. */
   cancel?: ReactNode;
 }) {
-  const [viaKey, setViaKey] = useState(false);
   const action = onRequestChanged ? held?.action : undefined;
   const assumes = action && (action.kind === "take_on" || action.kind === "resume") && action.label ? { kind: action.kind, label: action.label } : null;
   // The request's own reason first, read with its gesture: the settings' sentence may still be the one of before a gesture.
-  const reason = (assumes && viaKey ? describeTakeoffLaunchReasonWithKey(held?.reason?.code) : null) ?? held?.reason?.message ?? waiting;
+  const reason = held?.reason?.message ?? waiting ?? "La lecture n’a pas encore démarré.";
   return (
-    <div className="takeoff-reading-figure">
-      <p className="takeoff-reading-legend" role="status">{reason ?? "La lecture n’a pas encore démarré."}</p>
+    <div className="grid min-w-0 gap-2 text-sm text-foreground-secondary">
       {action && assumes && onRequestChanged ? (
-        <TakeoffAssumeControls key={`${requestId}:${action.mandateRevision}`} projectId={projectId} requestId={requestId}
+        <TakeoffAssumeControls key={requestId + ":" + action.mandateRevision} projectId={projectId} requestId={requestId}
           revision={action.mandateRevision} action={assumes.kind} label={assumes.label} busyLabel="Enregistrement…"
-          className="pointer-coarse:min-h-11" onChanged={onRequestChanged} onSource={setViaKey} />
-      ) : action?.kind === "open_mac" ? (
-        <p className="takeoff-reading-legend">Ouvrez MergeOne sur le Mac connecté pour reprendre ce métré avec votre forfait.</p>
-      ) : null}
+          className="pointer-coarse:min-h-11" onChanged={onRequestChanged}
+          waitingReason={{ code: held?.reason?.code, message: reason }} />
+      ) : <>
+        <p role="status"><TakeoffReasonText message={reason} /></p>
+        {action?.kind === "open_mac" && (
+          <p>Ouvrez MergeOne sur le Mac connecté pour reprendre ce métré avec votre forfait.</p>
+        )}
+      </>}
       {cancel}
     </div>
   );

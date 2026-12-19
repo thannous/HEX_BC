@@ -65,7 +65,7 @@ export const identicalSymbolOccurrenceSchema = z.strictObject({
   box: identicalSymbolsBoxSchema,
   legend: z.boolean().describe("La copie est dans une légende ou un détail type : montrée, jamais comptée."),
   doubts: z.array(z.enum(SYMBOL_DOUBTS)).min(1).max(SYMBOL_DOUBTS.length).optional()
-    .describe("Ce qui fait douter que la copie soit le même symbole (autre plume, autre taille, rempli ou creux, texte) : montrée à part, jamais comptée."),
+    .describe("Copie à vérifier en raison de la couleur, de la taille, du remplissage, du texte, de hachures ou de traits fragmentés. Présentée à part, jamais comptée."),
 });
 export type IdenticalSymbolOccurrence = z.infer<typeof identicalSymbolOccurrenceSchema>;
 

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
-const { listed } = vi.hoisted(() => ({ listed: { notifications: [] as unknown[] } }));
+const { listed } = vi.hoisted(() => ({ listed: { notifications: [] as unknown[], awaitingReview: 0 } }));
 
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: (props: React.ComponentProps<"a">) => <a data-client-navigation="true" {...props} />,
@@ -9,6 +9,10 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
 vi.mock("./actions", () => ({ markTakeoffCompletionRead: vi.fn() }));
 vi.mock("@/lib/takeoff/completion-notifications", () => ({
   listTakeoffCompletionNotifications: async () => ({ hasOlder: false, takeoffEnabled: true, notifications: listed.notifications }),
+}));
+
+vi.mock("@/lib/estimates/assembly-review-server", () => ({
+  countAssembliesAwaitingReview: async () => listed.awaitingReview,
 }));
 
 import NotificationsPage from "./page";
@@ -86,4 +90,28 @@ it("opens the end of a request read against the list on the table of items, the 
     request_id: "a1000000-0000-4000-8000-000000000011", job_id: null, job: null, readsList: true });
   expect(markup).toMatch(/<a [^>]*href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\/takeoff\?request=a1000000-0000-4000-8000-000000000011#postes-du-metre"[^>]*>Ouvrir les postes du métré<\/a>/);
   expect(markup).not.toContain("view=overview");
+});
+
+// What waits for a validation is shown as long as it waits, above the dated notices; the count is 0 for a member
+// who cannot validate (countAssembliesAwaitingReview).
+it("tells a validator how many ouvrages wait and opens the library on them", async () => {
+  listed.awaitingReview = 7;
+  try {
+    const markup = await render(success);
+    expect(markup).toContain("7 ouvrages attendent une validation");
+    expect(markup).toContain("Tant qu’ils ne sont pas validés, ils ne peuvent pas entrer dans un devis.");
+    expect(markup).toMatch(
+      /<a [^>]*href="\/dashboard\/estimates\/assemblies\?statut=a-valider"[^>]*>Ouvrir les ouvrages à valider<\/a>/,
+    );
+    listed.awaitingReview = 1;
+    const single = await render();
+    expect(single).toContain("1 ouvrage attend une validation");
+    expect(single).toContain("Ouvrir l’ouvrage à valider");
+  } finally {
+    listed.awaitingReview = 0;
+  }
+});
+
+it("shows no ouvrage notice when nothing waits", async () => {
+  expect(await render(success)).not.toContain("une validation");
 });

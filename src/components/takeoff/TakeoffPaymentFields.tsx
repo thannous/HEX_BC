@@ -6,8 +6,9 @@ import type { AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import { TAKEOFF_NANO_USD_PER_CENT } from "@/lib/takeoff/payment-choice";
 import { shownTakeoffPaymentSources, type TakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
 
-export function TakeoffPaymentFields({ settings, disabled, stale, onReload, onChange, ceilingScope = "cette demande" }: {
+export function TakeoffPaymentFields({ settings, offerKey, disabled, stale, onReload, onChange, ceilingScope = "cette demande" }: {
   settings: TakeoffPaymentSettings;
+  offerKey?: boolean;
   disabled?: boolean;
   stale?: boolean;
   onReload?: () => void;
@@ -20,7 +21,8 @@ export function TakeoffPaymentFields({ settings, disabled, stale, onReload, onCh
     {settings.data && (settings.hasExplicitSelection || settings.data.defaultSource !== "chatgpt_plan"
       || Object.values(settings.sources).some((source) => source?.available)) && (
       <AiRequestSettings
-        sources={sources}
+        sources={offerKey ? { ...sources, chatgpt_plan: { available: false,
+          message: "Choisissez votre clé API pour ce métré ou vérifiez votre forfait dans Mon profil." } } : sources}
         defaultSource={settings.data.defaultSource}
         value={settings.shown}
         keepUnofferedEffort={settings.pinned || settings.hasExplicitSelection}

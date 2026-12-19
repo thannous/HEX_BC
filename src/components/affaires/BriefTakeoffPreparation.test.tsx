@@ -107,7 +107,7 @@ describe("BriefTakeoffPreparation", () => {
   it("asks to validate the brief's sections first and offers only to review it", async () => {
     const user = userEvent.setup();
     const { onReviewBrief } = show(BRIEF_REVIEW_SECTIONS.slice(1));
-    expect(screen.getByText("Validez les quatre rubriques du brief avant de lancer le métré.")).toBeVisible();
+    expect(screen.getByText("Terminez la revue du brief avant de lancer le métré.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirmer le brief sans lancer" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Revoir le brief" }));
     expect(onReviewBrief).toHaveBeenCalledTimes(1);

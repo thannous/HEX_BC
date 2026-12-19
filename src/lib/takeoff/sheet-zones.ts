@@ -47,6 +47,16 @@ export const zoneBookSchema = z.strictObject({
 });
 export type ZoneBook = z.infer<typeof zoneBookSchema>;
 
+/** Local decisions override only the reviewed pages. Keep the dossier and its provenance intact. */
+export function scaleBook(source: { drawing_view?: { scaleSheets?: ZoneBook }; view_scales?: ZoneBook }) {
+  const dossier = source.drawing_view?.scaleSheets;
+  const local = source.view_scales;
+  if (!local || !dossier) return local ?? dossier;
+  const pages = new Set(local.sheets.map(sheet => sheet.page));
+  return { sha256: local.sha256, sheets: [...dossier.sheets.filter(sheet => !pages.has(sheet.page)), ...local.sheets]
+    .sort((a, b) => a.page - b.page) };
+}
+
 export function scaleSummary(zones: SheetZone[]) {
   const values = new Set(zones.map(z => z.ratio).filter(n => n > 0));
   const ratios = Array.from(values);

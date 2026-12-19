@@ -9,11 +9,11 @@ import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts"
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
   // Mean first-attempt seconds on PRs #1290 and #1291, runs 48839631528 and 48841117335.
   "e2e/army/critical/hub-launch-metre.e2e.ts": {
-    sha256: "bd9f128e9ecc68f3c3ea6ac03f43d2f7d82149909c3e669273770ec2caaf14be",
+    sha256: "035fe931fb6b57efe3347ab3aebe87fa01e94ae930791d7fde6acffbab0b2ffc",
     seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
   },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
-    sha256: "514bef98959d97c94d1d1ab326a450ab17f2180bea7cf8c00b835fbb56166b9a",
+    sha256: "ef1f95b7d3ea8aa587a7fa2870e2c93738ee7a28ac93c42dfbd3285552545188",
     seconds: { V3E05: 9.6, V3E06: 7.1, V3E07: 5.2, V3E08: 3.7, V3E09: 7.2, V3E10: 5.8, V3E11: 6.5,
       V3E12: 5, V3E13: 3.4, V3E14: 7.2, V3E15: 3.2, V3E16: 2.7, V3E17: 3.6, V3E18: 4.1, V3E19: 6.3,
       V3E20: 5.7, V3E21: 5, V3E22: 4.5, V3E23: 14.7, V3E24: 5.8 },

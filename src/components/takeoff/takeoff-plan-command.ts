@@ -14,6 +14,13 @@ const unavailable = { erreur: "La feuille a changé ou n’est plus disponible. 
 const busy = { erreur: "Terminez le geste en cours sur le plan avant de réessayer." };
 const refs = new WeakMap<object, string>();
 const running = new WeakSet<TakeoffToolViewStore>();
+/** The shape each drawing gesture previews. */
+export const planGestureShapes = { entourer: "circle", encadrer: "rectangle", losange: "diamond" } as const;
+
+/** A dialog, an unsaved atelier state or a pending confirmation holds the plan. */
+function planHeld({ atelier, detail }: ReturnType<TakeoffToolViewStore["read"]>) {
+  return modalDialogOpen() || Boolean(atelier && !atelier.canLeavePlan()) || Boolean(detail && "confirming" in detail && detail.confirming);
+}
 
 function shownSheet(store: TakeoffToolViewStore) {
   const view = store.read();
@@ -44,9 +51,7 @@ export function currentPlanRef(store: TakeoffToolViewStore) {
 export function readPlanAnnotation(store: TakeoffToolViewStore, visit: object) {
   if (new URLSearchParams(window.location.search).has(EARLIER_ANALYSIS_PARAM)) return null;
   const view = surface(store);
-  const { atelier, detail } = store.read();
-  if (!view || (view.mark.visit ?? view.mark.owner) !== visit || modalDialogOpen() || (atelier && !atelier.canLeavePlan()) ||
-    (detail && "confirming" in detail && detail.confirming)) return null;
+  if (!view || (view.mark.visit ?? view.mark.owner) !== visit || planHeld(store.read())) return null;
   return { page: view.page, repere: view.repere, mark: view.mark.current() };
 }
 
@@ -99,8 +104,7 @@ async function apply(store: TakeoffToolViewStore, action: PlanCommand, signal: A
   const now = surface(store);
   const views = store.read();
   if (!now || now.repere !== before.repere || previous !== now.mark.current() || signal.aborted) return unavailable;
-  if (modalDialogOpen() || (views.atelier && !views.atelier.canLeavePlan()) ||
-    (views.detail && "confirming" in views.detail && views.detail.confirming)) return busy;
+  if (planHeld(views)) return busy;
   const result = { page: now.page, enregistre: false, compte: false } as const;
   if (geste === "gomme" || geste === "quitter_gomme") {
     const eraser = now.mark.eraser;
@@ -118,11 +122,10 @@ async function apply(store: TakeoffToolViewStore, action: PlanCommand, signal: A
   const point = hit ? centre(hit.box) : x !== undefined && y !== undefined ? { x: x / 100, y: y / 100 } : undefined;
   if (geste === "entourer" || geste === "encadrer" || geste === "losange") {
     if (!point && !previous) return { erreur: "Précisez le libellé à repérer ou ses coordonnées sur la feuille." };
-    const kind = geste === "entourer" ? "circle" : geste === "encadrer" ? "rectangle" : "diamond";
     const label = hit?.label ?? (point ? "Repère sur le plan" : previous!.label);
     const box = point ? previewBox(now.mark.size, point, hit?.box, taille)
       : taille ? previewBox(now.mark.size, centre(previous!.box), undefined, taille) : previous!.box;
-    const mark: PlanMark = { kind, box, label: labelExcerpt(label.replace(/\s+/gu, " ").trim(), 80) };
+    const mark: PlanMark = { kind: planGestureShapes[geste], box, label: labelExcerpt(label.replace(/\s+/gu, " ").trim(), 80) };
     if (!now.mark.preview(mark)) return busy;
     return { ...result, etat: "apercu", forme: geste, libelle: mark.label, ...percent(centre(box)) };
   }

@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Browser } from "@e2e-dev/web";
 import { credentials, expect, secrets, type App, type Screen } from "e2e";
 
-import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
+import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, resolveDownload, type ArmyState } from "../critical/fixtures";
 import {
   approvalFromJourneyProcess, createV3, documentChecks, expectedDocumentChecks, expectedExportChecks, exportChecks, exportWorkbook,
   generatePdf, moveToS5, pdfText, printText, readApproval, retakeLease, S2, S5, settleOneLineV3, settleV3, storedPdfBytes,
@@ -306,6 +306,30 @@ async function printIdentity(ui: Ui, versionId: string, emails: Record<string, s
   return { ...read, issuer: read.issuer.map(mask) };
 }
 
+/** The actual download and the paper reader must use the same selectable PDF. */
+async function nativePdf(ui: Ui, versionId: string) {
+  await ui.app.open(`/dashboard/estimates/${versionId}/print`);
+  const save = ui.screen.getByRole("link", "Télécharger le PDF", { exact: true });
+  await expect(save).toBeVisible({ timeout: 30_000 });
+  const saved = await ui.browser.waitForDownload(() => save.click(), { timeout: 60_000 });
+  expect(saved.suggestedFilename).toMatch(/\.pdf$/i);
+  const doc = await pdfText(await readFile(await resolveDownload(saved)));
+  const paper = await ui.browser.evaluate(async () => {
+    const link = Array.from(document.links).find(a => a.textContent?.trim() === "Imprimer");
+    if (!link || link.target !== "_blank" || !link.pathname.endsWith("/print/pdf")) return null;
+    const response = await fetch(link.href);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await response.arrayBuffer()));
+    return {
+      content: response.headers.get("content-type"), disposition: response.headers.get("content-disposition"),
+      hash: Array.from(digest, b => b.toString(16).padStart(2, "0")).join(""),
+    };
+  });
+  expect(paper?.content).toBe("application/pdf");
+  expect(paper?.disposition).toMatch(/^inline;/);
+  expect(paper?.hash).toBe(doc.sha256);
+  return doc;
+}
+
 /** CGV de l'aperçu d'impression sous la mise en page demandée (`query`), relevées sur toute la page (V3M-17). */
 async function printedTerms(ui: Ui, versionId: string, query: string) {
   await ui.app.open(`/dashboard/estimates/${versionId}/print${query}`);
@@ -340,8 +364,9 @@ async function printedLayout(ui: Ui, versionId: string, query: string) {
         return { label: Array.from(cells[0]?.querySelectorAll("span") ?? []).map(text), amount: text(cells.at(-1)) };
       }),
       gross: text(gross?.querySelector("dd")),
-      layoutButton: buttons.includes("Mise en page / imprimer"),
-      printButton: buttons.includes("Imprimer"),
+      layoutButton: buttons.includes("Mise en page"),
+      printButton: Array.from(document.querySelectorAll("a")).some(link => text(link) === "Imprimer"
+        && link.target === "_blank" && link.pathname.endsWith("/print/pdf")),
     };
   });
 }
@@ -639,7 +664,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       await expect(missingPdf).toBeVisible({ timeout: 30_000 });
       await record("refused-without-pdf", { status: refusal.status, draft: true, liftedByFreeze: false });
       const draftActions = await detailActions();
-      const draftMenu = { prepare: await presence(draftActions.getByRole("button", "Préparer le PDF", { exact: true })),
+      const draftMenu = { prepare: await presence(draftActions.getByRole("button", "Préparer le PDF pour l'envoi", { exact: true })),
         ...await templateOffer(draftActions), summary: await summaryCard() };
       const expectedDraftMenu = { prepare: { present: true, enabled: true }, template: { present: true, enabled: true }, reason: false,
         summary: { heading: "Brouillon au moteur de calcul 3", closedClaim: false } };
@@ -652,7 +677,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
 
       // V3M-12 : la fenêtre de la fiche prépare le document client v3 ; le brouillon reste un brouillon.
       await app.open(`/dashboard/estimates/${ids.versionId}`);
-      const prepare = (await detailActions()).getByRole("button", "Préparer le PDF", { exact: true });
+      const prepare = (await detailActions()).getByRole("button", "Préparer le PDF pour l'envoi", { exact: true });
       await expect(prepare).toBeEnabled({ timeout: 30_000 });
       await prepare.click();
       const layout = screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
@@ -710,9 +735,10 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const acceptDeadline = Date.now() + 30_000;
       while (!(await presence(accept)).present && Date.now() < acceptDeadline) await new Promise((resolve) => setTimeout(resolve, 500));
       const acceptBefore = await presence(accept);
+      const issuedDownload = await presence(screen.getByRole("link", "Télécharger le PDF", { exact: true }));
       const issuedActions = await detailActions();
       const issuedDetail = { seal: await sealOf(), status: await statusOf(), accept: acceptBefore, summary: await summaryCard(),
-        download: await presence(issuedActions.getByRole("button", "Télécharger le PDF", { exact: true })), ...await templateOffer(issuedActions) };
+        download: issuedDownload, ...await templateOffer(issuedActions) };
       const expectedIssuedDetail = { seal: ["valid"], status: "Envoyé", accept: { present: true, enabled: true },
         summary: { heading: "Devis émis au moteur de calcul 3", closedClaim: false },
         download: { present: true, enabled: true }, template: { present: true, enabled: true }, reason: false };
@@ -720,6 +746,9 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       expect(issuedDetail).toEqual(expectedIssuedDetail);
       await browser.keyboard.press("Escape");
       await expect(issuedActions).toBeHidden({ timeout: 30_000 });
+      expect((await nativePdf(ui, ids.versionId)).sha256).toBe((await pdfText(await storedPdfBytes(browser, ids.versionId))).sha256);
+      await app.open(`/dashboard/estimates/${ids.versionId}`);
+      await waitForHydration(browser);
       allowOfferLifecycleTransition(army, ids.versionId, "accepted");
       const [acceptance] = await Promise.all([browser.waitForResponse(statusEndpoint, { timeout: 120_000 }), accept.click()]);
       const acceptedState = await readEstimate(browser, ids.versionId);
@@ -1401,6 +1430,8 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
         actual: { ...header, excerpt: /Valable jusqu’au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
       expect(header).toEqual({ versionRate: true });
 
+      const nativeQuote = await nativePdf(ui, unpriced.versionId);
+      expect(nativeQuote.text).toContain(expected);
       // A preliminary version is opt-in. Reopen it to check the persisted editor and its actual PDF.
       const drawer = await openSettings(ui, unpriced.versionId);
       await drawer.getByRole("checkbox", "Préchiffrage sans valeur contractuelle", { exact: true }).click();
@@ -1414,6 +1445,13 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await app.open("/dashboard/affaires");
       await generatePdf(browser, record, "preliminary", unpriced.versionId);
       const preview = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
+      const beforeDownload = (await readEstimate(browser, unpriced.versionId)).version;
+      const nativePreliminary = await nativePdf(ui, unpriced.versionId);
+      expect(nativePreliminary.text).toContain(notice);
+      expect(nativePreliminary.text).not.toMatch(/Bon pour accord|Valable jusqu/iu);
+      const afterDownload = (await readEstimate(browser, unpriced.versionId)).version;
+      expect([afterDownload.status, afterDownload.updated_at]).toEqual(["draft", beforeDownload.updated_at]);
+      expect((await pdfText(await storedPdfBytes(browser, unpriced.versionId))).sha256).toBe(preview.sha256);
       expect(preview.text).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
       expect(preview.text).toContain(notice);
       expect(preview.text).toContain("une étude plus complète");

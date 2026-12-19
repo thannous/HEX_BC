@@ -1,103 +1,80 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import { TakeoffCalibrationReferencePicker } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
+import { TakeoffCalibrationReferencePicker, type ScaleReading } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import type { PreparationSourceOption } from "@/components/takeoff/TakeoffPreparationFields";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
+import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
+import { scaleBook, type SheetZone, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
+import { drawingPurpose } from "@/lib/takeoff/drawing-view";
 import {
   briefTakeoffCalibrationSchema, checkBriefTakeoffScale, type BriefTakeoffCalibration, type BriefTakeoffCalibrationTarget,
 } from "@/lib/takeoff/brief-takeoff-framing";
 import { QUANTITY_FORMAT as formatDistance } from "@/lib/format/fr";
 import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
-import { formatSheetScaleDenominator, SHEET_SCALE_DENOMINATOR_MAX } from "@/lib/takeoff/sheet-scale-input";
+import { formatSheetScaleDenominator, formatSheetScaleRatio, sheetScaleDenominator, SHEET_SCALE_INPUT_HINT } from "@/lib/takeoff/sheet-scale-input";
 import type { CheckedSheetScale } from "@/lib/takeoff/sheet-scale-retained";
 import { pointedView, type PrintedViews } from "@/lib/takeoff/printed-scale-views";
 import { MM_PER_POINT, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
 
-/**
- * « Vérifier l’échelle sur une page »: a cote pointed on any retained sheet checks the ratio its title block prints.
- * The checked ratio can be retained for that sheet, as « Échelles des feuilles » retains one: the pointing is not lost
- * when the check closes, and the ratio is not typed a second time.
- */
-export function TakeoffScalePreview({ projectId, plans, onRetain }: {
+const modes = ["Cartouche", "Cote connue", "Plusieurs échelles"] as const;
+type Mode = typeof modes[number];
+
+export function TakeoffScaleDialog({ projectId, target, source, calibration, onApply, onRetain, onRetainZones,
+  onInspect, close, initial, onRemoveZones, areas }: {
   projectId: string;
-  plans: PreparationSourceOption[];
-  onRetain: (sheet: CheckedSheetScale) => void;
-}) {
-  const [documentId, setDocumentId] = useState("");
-  const [pageInput, setPageInput] = useState<string | null>(null);
-  const [retained, setRetained] = useState<{ documentId: string; page: number } | null>(null);
-  const plan = plans.find((source) => source.document_id === documentId) ?? plans[0];
-  if (!plan) return null;
-  // Said from the preparation itself: the line follows a ratio changed later in « Échelles des feuilles ».
-  const retainedPlan = retained ? plans.find((source) => source.document_id === retained.documentId) : undefined;
-  const kept = retained ? retainedPlan?.sheet_scales?.pages.find((entry) => entry.page === retained.page) : undefined;
-
-  const defaultPage = plan.pages[0] ?? 1;
-  const selectedPage = plan.pages.length > 0 && !plan.pages.includes(Number(pageInput))
-    ? String(defaultPage) : pageInput ?? String(defaultPage);
-  const page = Number(selectedPage);
-  const validPage = Number.isSafeInteger(page) && page > 0 && (plan.page_count == null || page <= plan.page_count)
-    && (plan.pages.length === 0 || plan.pages.includes(page));
-
-  return <details className="space-y-2 text-sm">
-    <summary className="min-h-11 cursor-pointer py-2 font-medium sm:pointer-fine:min-h-0">Vérifier l’échelle sur une page</summary>
-    <div className="space-y-2">
-      <p className="takeoff-prep-note">Le contrôle ne change la préparation que si vous retenez l’échelle vérifiée.</p>
-      <div className="takeoff-prep-scale-row">
-        <label className="takeoff-prep-field"><span>Plan à vérifier</span>
-          <NativeSelect value={plan.document_id} onChange={(event) => { setDocumentId(event.target.value); setPageInput(null); }}>
-            {plans.map((source) => <option key={source.document_id} value={source.document_id}>{source.document_name}</option>)}
-          </NativeSelect>
-        </label>
-        <label className="takeoff-prep-field"><span>Page du PDF</span>
-          {plan.pages.length > 0 ? <NativeSelect value={page} onChange={(event) => setPageInput(event.target.value)}>
-            {plan.pages.map((number) => <option key={number} value={number}>{number}</option>)}
-          </NativeSelect> : <Input type="number" min={1} max={plan.page_count ?? undefined} step={1} value={selectedPage} onChange={(event) => setPageInput(event.target.value)} />}
-        </label>
-        <TakeoffScaleDialog key={`${plan.document_id}:${page}:${plan.source_version}:${plan.content_hash}`} projectId={projectId}
-          target={{ documentId: plan.document_id, name: plan.document_name, page, requireSinglePagePdf: false }} disabled={!validPage}
-          onRetain={(sheet) => {
-            onRetain(sheet);
-            setRetained({ documentId: sheet.documentId, page: sheet.page });
-          }} />
-      </div>
-      {/* Mounted before its text: a status filled later is announced. */}
-      <div role="status">
-        {retainedPlan && kept && <p className="takeoff-prep-note">
-          Échelle 1/{formatSheetScaleDenominator(kept.denominator)} retenue pour {retainedPlan.document_name}, page {kept.page}.
-        </p>}
-      </div>
-    </div>
-  </details>;
-}
-
-export function TakeoffScaleDialog({ projectId, target, calibration, onApply, onRetain, disabled }: {
-  projectId: string;
+  areas?: readonly TakeoffPlanArea[];
+  source: TakeoffPreparationSource;
   target: BriefTakeoffCalibrationTarget;
+  initial?: ScaleReading;
   calibration?: BriefTakeoffCalibration;
   onApply?: (calibration: BriefTakeoffCalibration) => void;
-  /** The check may retain the sheet's ratio: the one typed from the plan, once the pointed cote agrees with it. */
-  onRetain?: (sheet: CheckedSheetScale) => void;
-  disabled?: boolean;
+  onRetain: (sheet: CheckedSheetScale) => void;
+  onRemoveZones: () => void;
+  onRetainZones: (sha256: string, sheet: ZoneSheet) => string | void;
+  onInspect: (reading: ScaleReading) => void;
+  close: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [length, setLength] = useState("");
-  const [unit, setUnit] = useState<BriefTakeoffCalibration["referenceUnit"]>("m");
-  const [declared, setDeclared] = useState("");
-  const [reference, setReference] = useState<BriefTakeoffCalibration["referenceLine"]>();
-  const [measuredSpan, setMeasuredSpan] = useState<number | null>(null);
-  const [pointing, setPointing] = useState(false);
-  const [reading, setReading] = useState<(PrintedViews & { pending?: boolean }) | null>(null);
-  const [points, setPoints] = useState<Point[]>([]);
-  const declaredDenominator = parseDecimalInput(declared);
+  const [drafts] = useState(() => new Map<string, SheetZone[]>());
+  const book = useMemo(() => scaleBook(source), [source]);
+  const view = useMemo(() => ({
+    kind: drawingPurpose(source, target.page) ?? "autre" as const, scaleSheets: book }), [book, source, target.page]);
+  const [inspected, setInspected] = useState<ScaleReading>();
+  const info = inspected?.unreadable && initial?.hash === inspected.hash ? initial : inspected ?? initial;
+  const saved = source.sheet_scales;
+  const stored = saved?.sha256 === info?.hash ? saved?.pages.find(p => p.page === target.page) : undefined;
+  const candidates = info?.candidates ?? [];
+  const localOnly = !!book?.sheets.some(s => s.page === target.page) || view.kind === "mixte"
+    || !!info?.multiple || candidates.length > 1 || !!initial?.multiple || (initial?.candidates.length ?? 0) > 1;
+  const stale = !!inspected && [source.content_hash, book?.sha256, initial?.hash, calibration?.referenceLine.source_sha256]
+    .some(hash => hash && hash !== inspected.hash);
+  const [remove, confirmRemoval] = useState(false);
+  const [selected, select] = useState<Mode | null>(null);
+  const [length, setLength] = useState(formatDecimalInput(calibration?.referenceLength));
+  const [unit, setUnit] = useState<BriefTakeoffCalibration["referenceUnit"]>(calibration?.referenceUnit ?? "m");
+  const [input, setDeclared] = useState<string | null>(null);
+  const [savedLine, setReference] = useState<BriefTakeoffCalibration["referenceLine"] | undefined>(calibration?.referenceLine);
+  const [measuredSpan, setMeasuredSpan] = useState<number | null>(calibration ? dimensionSpan(calibration.referenceLine.points) : null);
+  const [views, setReading] = useState<(PrintedViews & { pending?: boolean }) | null>(null);
+  // A new pointing, an OCR failure or a closed disclosure must never turn a local ratio into a sheet ratio.
+  const reading = views ?? (localOnly ? { views: [] } : null);
+  const mode = selected === "Cote connue" ? selected : selected === "Plusieurs échelles" || localOnly || views
+    ? "Plusieurs échelles" : selected ?? (calibration ? "Cote connue" : "Cartouche");
+  const pointing = mode === "Cote connue";
+  const declared = input ?? formatSheetScaleDenominator(reading ? null :
+    calibration?.declaredDenominator ?? stored?.denominator ?? info?.denominator ?? candidates[0]);
+  const [points, setPoints] = useState<Point[]>(calibration?.referenceLine.points ?? []);
+  // The points are only a preview. The footer is the single confirmation, bound to the PDF in the viewer.
+  const reference = savedLine ?? (inspected && points.length === 2
+    ? { points: [points[0], points[1]], source_sha256: inspected.hash } : undefined);
+  const declaredDenominator = sheetScaleDenominator(declared);
   const parsed = briefTakeoffCalibrationSchema.safeParse({
     documentId: target.documentId,
     page: target.page,
@@ -115,25 +92,13 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
   const effectiveDenominator = reading
     ? result?.denominator ?? (proposal?.ratio ? typedRatio ?? previewRatio : null)
     : typedRatio ?? result?.denominator;
-  // Retained as typed from the plan, never as measured: the pointing checks a ratio, it does not replace it by « 1/100,2 ».
-  const retainable = onRetain && !reading && reference && result?.comparison?.consistent && declaredDenominator !== null
-    && declaredDenominator <= SHEET_SCALE_DENOMINATOR_MAX ? declaredDenominator : null;
+  const verified = !!inspected && !stale && !reading;
+  const hasCote = !!reference || !!points.length || !!length;
+  const agrees = reference?.source_sha256 === inspected?.hash && result?.comparison?.consistent;
+  const retainable = verified && declaredDenominator !== null && (!(pointing || hasCote) || agrees)
+    ? declaredDenominator : null;
   const realDistance = measuredSpan !== null && effectiveDenominator && effectiveDenominator > 0
     ? pointsToMetres(measuredSpan, effectiveDenominator) : null;
-
-  function changeOpen(next: boolean) {
-    if (next) {
-      setReading(null);
-      setPoints([]);
-      setLength(calibration ? formatDecimalInput(calibration.referenceLength) : "");
-      setUnit(calibration?.referenceUnit ?? "m");
-      setDeclared(formatDecimalInput(calibration?.declaredDenominator));
-      setReference(calibration?.referenceLine);
-      setMeasuredSpan(calibration ? dimensionSpan(calibration.referenceLine.points) : null);
-      setPointing(!calibration);
-    }
-    setOpen(next);
-  }
 
   const distance = realDistance !== null && effectiveDenominator
     ? formatDistance.format(realDistance) + " m à 1/" + formatDenominator(effectiveDenominator) : null;
@@ -163,14 +128,37 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
     </div>
   );
 
-  return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogTrigger disabled={disabled} render={<Button type="button" size="sm" variant="outline" />}>Vérifier l’échelle sur le plan</DialogTrigger>
-    <DialogContent size={pointing ? "full" : "lg"}
-      className={pointing ? "h-dvh max-h-dvh max-w-none gap-2 rounded-none border-0 p-2 sm:max-w-none sm:p-2" : undefined}>
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent size="full" className="h-dvh max-h-dvh max-w-none gap-2 rounded-none border-0 p-2 sm:max-w-none sm:p-4">
       <DialogHeader className="shrink-0 gap-1">
         <DialogTitle>Vérifier l’échelle du plan</DialogTitle>
         <DialogDescription className="wrap-anywhere">{target.name} · page {target.page}</DialogDescription>
       </DialogHeader>
+      <div role="group" aria-label="Contrôle de l’échelle" className="flex shrink-0 flex-wrap items-center gap-1">
+        {modes.map(name => <Button key={name} type="button" size="sm" variant={mode === name ? "primary" : "ghost"}
+          disabled={name === "Cartouche" && !!reading} aria-pressed={mode === name}
+          onClick={() => select(name)}>{name}</Button>)}
+      </div>
+      {stale && <p role="alert" className="text-danger">La version du plan a changé. Rouvrez la préparation avant de retenir une échelle.</p>}
+      {pointing && !reading && !onApply && <p className="text-sm text-muted-foreground">
+        Pour retenir l’échelle de cette feuille, vérifiez le rapport du cartouche sur une cote connue.
+      </p>}
+      {pointing && reading && <p className="text-sm">Contrôle local uniquement. Pour conserver une échelle par vue, utilisez « Plusieurs échelles ».</p>}
+      {mode === "Plusieurs échelles" && <p className="text-sm">
+        {candidates.length > 1 && "Échelles repérées · " + candidates.map(formatSheetScaleRatio).join(", ") + ". "}
+        Cadrez chaque vue à mesurer, vérifiez sa cote et cochez son inclusion. Seules les vues cochées seront mesurées.
+      </p>}
+      {mode === "Cartouche" && <div className="flex shrink-0 flex-wrap items-center gap-4 text-sm">
+        <label className="flex items-center gap-2 font-medium">Échelle du cartouche
+          <span aria-hidden="true">1 /</span>
+          <Input className="w-28" aria-label="Échelle du cartouche" inputMode="decimal" value={declared}
+            onChange={e => setDeclared(e.target.value)} />
+        </label>
+        {declared && !declaredDenominator ? <span role="alert" className="text-danger">Échelle invalide, {SHEET_SCALE_INPUT_HINT}</span>
+          : hasCote && !agrees ? <span>Terminez ou corrigez le contrôle dans « Cote connue ».</span>
+          : <span className="text-muted-foreground">{!inspected ? "Lecture du cartouche…" : "Vérifiez que cette échelle vaut pour toute la feuille."}</span>}
+      </div>}
+      {pointing && <>
       {reading ? <div className="shrink-0 space-y-1">
         {measuredSpan !== null && (!reading.pending || result) && <div role="status" aria-label="Mesure de la vue" aria-atomic="true"
           className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-control bg-surface-subtle px-4 py-2">
@@ -192,11 +180,22 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
           <p className="mt-1 text-xs text-muted-foreground">Ce contrôle ne modifie pas l’échelle de la feuille.</p>
         </Disclosure>
       </div> : fields}
-      {pointing ? <TakeoffCalibrationReferencePicker projectId={projectId} documentId={target.documentId} page={target.page}
-        requireSinglePagePdf={target.requireSinglePagePdf} fillHeight
-        reading={reading} onReading={onRetain ? next => {
+      </>}
+      <TakeoffCalibrationReferencePicker projectId={projectId} documentId={target.documentId} page={target.page}
+        fillHeight previewOnly={!pointing} areas={areas} initialLine={calibration?.referenceLine} onInspect={value => { setInspected(value); onInspect(value); }}
+        zones={mode === "Plusieurs échelles" && inspected && !stale ? {
+          projectId, documentId: target.documentId, name: target.name, editable: true, view, drafts, onSummary: () => {},
+          onRetain: (hash, sheet) => {
+            if (hash !== inspected.hash) return "La version du plan a changé.";
+            const issue = onRetainZones(hash, sheet);
+            if (issue) return issue;
+            close();
+          },
+        } : undefined}
+        reading={pointing ? reading : null} onReading={pointing ? next => {
           // Enter local mode immediately. A page ratio typed before the OCR started has no known frame.
           if (next === "pending") {
+            select("Cote connue");
             if (!result) {
               setDeclared("");
               setLength("");
@@ -214,42 +213,34 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
           setMeasuredSpan(span);
           setReference(undefined);
         }}
-        onUse={setReference} onClose={() => setPointing(false)} />
-        : <div className="flex flex-wrap items-center gap-2">
-          {reference && <span>Référence pointée sur cette page.</span>}
-          <Button type="button" size="sm" variant="outline" onClick={() => {
-            setReference(undefined);
-            if (reading) {
-              setDeclared("");
-              setLength("");
-              setReading(null);
-            }
-            setPoints([]);
-            setMeasuredSpan(null);
-            setPointing(true);
-          }}>
-            {reference ? "Reprendre le pointage" : "Pointer la référence"}
-          </Button>
-        </div>}
-      {result && <p role="status" className={conflict ? "shrink-0 text-danger" : "shrink-0 text-foreground"}>
+        onUse={setReference} onClose={close} />
+      {pointing && result && <p role="status" className={conflict ? "shrink-0 text-danger" : "shrink-0 text-foreground"}>
         Échelle calculée à partir du pointage · 1:{formatDenominator(result.denominator)}.
         {conflict ? " Elle diffère de l’échelle saisie. Vérifiez le pointage, la longueur et le cartouche."
           : result.comparison ? " Elle correspond à l’échelle saisie dans la tolérance de mesure."
-            : onRetain && !reading ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
+            : !reading && !onApply ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
       </p>}
       <DialogFooter className="shrink-0">
+        {mode === "Plusieurs échelles" && source.view_scales?.sheets.some(s => s.page === target.page) && (
+          remove ? <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Retirer les vues">
+            <span>Retirer les vues de cette page et reprendre les réglages du dossier ?</span>
+            <Button type="button" variant="outline" onClick={() => confirmRemoval(false)}>Annuler</Button>
+            <Button type="button" variant="danger" onClick={() => { onRemoveZones(); close(); }}>Retirer les vues</Button>
+          </div> : <Button type="button" variant="ghost" onClick={() => confirmRemoval(true)}>Retirer les vues de cette page</Button>
+        )}
         <DialogClose render={<Button type="button" variant="outline" />}>Retour à la préparation</DialogClose>
-        {onApply && <Button type="button" disabled={!result || conflict} onClick={() => {
-          if (!parsed.success || !result || conflict) return;
-          onApply(parsed.data);
-          setOpen(false);
-        }}>Appliquer la calibration</Button>}
-        {onRetain && !reading && <Button type="button" disabled={retainable == null} onClick={() => {
-          if (retainable == null || !reference) return;
-          onRetain({ documentId: target.documentId, page: target.page, denominator: retainable, sha256: reference.source_sha256 });
-          setOpen(false);
-        }}>{retainable == null ? "Retenir l’échelle de cette feuille"
-          : `Retenir 1/${formatSheetScaleDenominator(retainable)} pour cette feuille`}</Button>}
+        {pointing && onApply && !reading && !declared.trim() && <Button type="button"
+          disabled={!verified || !result || conflict || reference?.source_sha256 !== inspected?.hash
+            || (target.requireSinglePagePdf && inspected?.pageCount !== 1)}
+          onClick={() => {
+            if (parsed.success && result && !conflict) { onApply(parsed.data); close(); }
+          }}>Appliquer la calibration</Button>}
+        {mode !== "Plusieurs échelles" && !reading && !(pointing && onApply && !declared.trim()) &&
+          <Button type="button" disabled={retainable == null} onClick={() => {
+            if (retainable == null || !inspected) return;
+            onRetain({ documentId: target.documentId, page: target.page, denominator: retainable, sha256: inspected.hash });
+            close();
+          }}>Retenir cette échelle</Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>;

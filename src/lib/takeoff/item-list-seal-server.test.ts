@@ -5,6 +5,8 @@ vi.mock("server-only", () => ({}));
 import { createSupabaseFake, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
 import { sealedMeasuringOrder } from "./item-list-seal-server";
 import { isItemListSealable } from "./item-list-server";
+import { proposalPlanScopeDigest } from "./dossier-item-proposal";
+import { createEmptyTakeoffPreparation, takeoffPreparationSourceSchema } from "./preparation";
 
 const input = { tenantId: "tenant", projectId: "project", payerId: "payer", perPlan: true, plans: [] };
 const none = () => ({ data: [], error: null, count: 0 });
@@ -24,6 +26,21 @@ describe("the measuring order a launch request seals", () => {
     const fake = createSupabaseFake({ rpc: { takeoff_item_list_order_is_active: () => ({ data: false, error: null }) } });
     await expect(sealedMeasuringOrder(fake.client as never, input))
       .resolves.toEqual({ order: { kind: "free_extraction", version: 1, list: null }, items: [] });
+  });
+
+  it("admet la méthode automatique confirmée sans créer de liste et refuse une nouvelle DPGF", async () => {
+    const method = { kind: "automatic" as const, list_revision: 0 };
+    const client = (document: boolean) => createSupabaseFake({
+      rpc: { takeoff_item_list_order_is_active: () => ({ data: true, error: null }) },
+      tables: { takeoff_list_revisions: none, dpgf_imports: none,
+        affaire_intake_documents: document ? () => ({ data: [{ id: "dpgf" }], error: null }) : none },
+    }).client as never;
+    await expect(sealedMeasuringOrder(client(false), { ...input, method })).resolves.toMatchObject({
+      order: { kind: "free_extraction", list: null }, items: [],
+    });
+    await expect(sealedMeasuringOrder(client(true), { ...input, method })).resolves.toEqual({ blocked: "PREPARATION_NEEDS_REVIEW" });
+    await expect(sealedMeasuringOrder(client(false), { ...input, method: { ...method, list_revision: 4 } }))
+      .resolves.toEqual({ blocked: "PREPARATION_NEEDS_REVIEW" });
   });
 
   it("suspends the admission while the affaire's DPGF is to prepare", async () => {
@@ -102,6 +119,47 @@ describe("the measuring order a launch request seals", () => {
     const toPrepare = createSupabaseFake({ tables: { takeoff_list_revisions: none, dpgf_imports: none,
       affaire_intake_documents: () => ({ data: [{ id: "doc" }], error: null }) } });
     await expect(isItemListSealable(toPrepare.client as never, input)).resolves.toBe(false);
+  });
+
+  it("autorise la relecture partielle mais exige une nouvelle liste si le contour, la consigne ou le rôle change", async () => {
+    const { scope } = createEmptyTakeoffPreparation();
+    const hash = "a".repeat(64);
+    const plan = takeoffPreparationSourceSchema.parse({ document_id: "plan", document_name: "Atelier.pdf",
+      kind: "plan", source_version: "v1", revision: null, pages: [1, 2], plan_scope: "zone",
+      active: true, confirmed: true, plan_set_id: "set", content_hash: hash });
+    scope.plan_areas = [1, 2].map(page => ({
+      page, id: "c540bbf4-7037-411b-870c-33fe9c06a30" + page, label: "Atelier", document_id: "plan",
+      source_sha256: hash, mode: "include", outline: [{ x: .1, y: .1 }, { x: .7, y: .1 }, { x: .7, y: .9 }],
+    }));
+    const digest = proposalPlanScopeDigest(scope, plan);
+    const revision = { id: "revision-1", revision: 1, cause: "initial",
+      sources: { kind: "dossier", planSetId: "set", plans: [{ id: "plan", sha256: hash, pages: [1, 2], allPages: true, scopeDigest: digest }] },
+      item_count: 1, content_sha256: "a".repeat(64), created_by: "payer", created_at: "2026-11-21T00:00:00Z",
+      intent_key: "k", tenant_id: "tenant", project_id: "project" };
+    const entry = { item_id: "poste", revision_id: revision.id, source_key: '["dossier","cta"]', label: "Centrale de traitement d’air",
+      qualifiers: {}, sections: [], origin: { kind: "dossier", key: "cta", evidence: [{ name: "Atelier.pdf", documentId: "plan", page: 1, indication: "CTA-01" }] },
+      reference_quantity: null };
+    const fake = createSupabaseFake({
+      rpc: { takeoff_item_list_order_is_active: () => ({ data: true, error: null }) },
+      tables: {
+        takeoff_list_revisions: (query: FakeQuery) => servedRows([revision], query),
+        takeoff_list_revision_entries: (query: FakeQuery) => servedRows([entry], query),
+        takeoff_list_item_sources: none,
+      },
+    });
+    const seal = () => sealedMeasuringOrder(fake.client as never, { ...input, scope, plans: [{ ...plan, pages: [1] }] });
+    scope.confirmed = true;
+    await expect(seal()).resolves.toMatchObject({ order: { kind: "item_list" } });
+    plan.plan_scope = "reference";
+    await expect(seal()).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+    plan.plan_scope = "zone";
+    scope.instruction = { text: "Atelier uniquement", mode: "areas" };
+    await expect(seal()).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+    delete scope.instruction;
+    scope.plan_areas[0].outline[0].x = .2;
+    await expect(seal()).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+    await expect(isItemListSealable(fake.client as never, { ...input, plans: [plan],
+      scopeDigests: new Map([["plan", proposalPlanScopeDigest(scope, plan)]]) })).resolves.toBe(false);
   });
 
   // A preparation not launched yet holds no hash of its plans: the readiness compares the hashes its launch would seal,

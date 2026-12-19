@@ -1,5 +1,7 @@
 "use client";
 
+import { preparationMethod } from "@/lib/takeoff/preparation-method";
+
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -9,16 +11,17 @@ import {
   AnalysisOnlyDestinationNotice, changePreparationSource, DestinationField, ListField, ManualCalibrationFields, PagesField, PlanRevisionChoices,
   PurchaseConventionsFields, ReviewerField, ScopeFilterFields, type PreparationPageEntry, type PreparationSourceOption,
 } from "@/components/takeoff/TakeoffPreparationFields";
+import { proposalSelection } from "@/lib/takeoff/dossier-item-proposal";
 import { describePreparationItemList, TakeoffPreparationItemList } from "@/components/takeoff/TakeoffPreparationItemList";
 import { describePreparationPoints, PreparationPoints } from "@/components/takeoff/TakeoffPreparationPoints";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
 import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, type RecapRow } from "@/components/takeoff/TakeoffPreparationRecap";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
-import { TakeoffScaleDialog, TakeoffScalePreview } from "@/components/takeoff/TakeoffScaleDialog";
+import { scaleBook, zoneBookSchema, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
-import { readingRole } from "@/lib/takeoff/brief-document-roles";
-import { outlineTarget } from "@/lib/takeoff/scope-restrictions";
-import { describePlanSource, retainedContour } from "./preparation-scope";
+import { canOutlinePage, measurementPages } from "@/lib/takeoff/scope-restrictions";
+import { changePlanAreas } from "@/lib/takeoff/plan-scope";
+import { describePlanSource, planViews, retainedContour } from "./preparation-scope";
 import { TakeoffScopePreview } from "./TakeoffScopePreview";
 import { PlanAreaDialog, TakeoffPlanAreas } from "@/components/takeoff/TakeoffPlanAreas";
 import { usePreparationHeaderSlot } from "@/components/takeoff/preparation-header-slot";
@@ -34,14 +37,14 @@ import { Steps, type Step } from "@/components/ui/steps";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import { checkBriefTakeoffScale, type BriefTakeoffCalibration } from "@/lib/takeoff/brief-takeoff-framing";
 import { BatchSheetScales, SheetScalesRecap } from "./BatchSheetScales";
-import { calibrationOrigin, withConfirmedSheetScale, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
+import { calibrationOrigin, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
 import { TakeoffBuildingLevels } from "./TakeoffBuildingLevels";
 import { plural } from "@/lib/text/plural";
 import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
 import {
   changeTakeoffObjective, getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS,
   TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES, TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES,
-  type TakeoffObjective, type TakeoffPreparation, type TakeoffPreparationIssue, type TakeoffSpecificObjective,
+  takeoffProposalBlocker, type TakeoffObjective, type TakeoffPreparation, type TakeoffPreparationIssue, type TakeoffSpecificObjective,
 } from "@/lib/takeoff/preparation";
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "@/lib/takeoff/preparation-from-dossier";
 import type { PreparationItemList } from "@/lib/takeoff/preparation-item-list-server";
@@ -52,7 +55,7 @@ import "./takeoff-preparation-page.css";
 /** Where a missing piece is set: the launch list leads there, opening the step and the settings that hold it. */
 export type TakeoffPageTarget = "plans" | "quantities" | "scope" | "unit" | "scale" | "postes" | "questions" | "pages" | "purchase" | "destination"
   | "ai" | "payment" | "triage" | "conventions" | "confirm" | "launch";
-export type TakeoffPageMissing = { key: string; message: string; target: TakeoffPageTarget };
+export type TakeoffPageMissing = { key: string; message: string; target: TakeoffPageTarget; documentId?: string; issue?: TakeoffPreparationIssue };
 
 const MEASURES = ["count", "measure_length", "measure_area", "extract_quantities"] as const satisfies readonly TakeoffSpecificObjective[];
 const USAGES = ["compare_dpgf", "prepare_purchase"] as const satisfies readonly TakeoffSpecificObjective[];
@@ -60,7 +63,7 @@ const OPERATIONS: Record<TakeoffSpecificObjective, { label: string; note: string
   count: { label: "Compter les équipements", note: TAKEOFF_OBJECTIVE_QUALIFICATIONS.count ?? "" },
   measure_length: { label: "Mesurer les longueurs", note: TAKEOFF_OBJECTIVE_QUALIFICATIONS.measure_length ?? "" },
   measure_area: { label: "Mesurer les surfaces", note: TAKEOFF_OBJECTIVE_QUALIFICATIONS.measure_area ?? "" },
-  extract_quantities: { label: "Reprendre les quantités écrites", note: "Les quantités déjà indiquées sur les pièces, dans leur unité" },
+  extract_quantities: { label: "Reprendre les quantités écrites", note: "Les quantités gardent leur unité. Avec un comptage ou une mesure, MergeOne les compare au plan et vous laisse valider les écarts." },
   compare_dpgf: { label: "Comparer les quantités à la DPGF", note: TAKEOFF_OBJECTIVE_DETAILS.compare_dpgf },
   prepare_purchase: { label: "Préparer les quantités d’achat", note: TAKEOFF_OBJECTIVE_DETAILS.prepare_purchase },
 };
@@ -135,6 +138,7 @@ export type TakeoffPreparationPageProps = {
   estimateVersionId: string | null;
   orderedQuestionIds: string[];
   saveState: string;
+  savedAreas?: readonly TakeoffPlanArea[];
   /** The preparation shown is the dossier's, never saved yet: the page offers to save it now. */
   unsaved?: boolean;
   onSaveNow?: () => void;
@@ -197,11 +201,12 @@ export type TakeoffPreparationPageProps = {
   };
 };
 
-/** « Enregistré », « Enregistrement… », « Non enregistré »: the preparation's save state, beside the zone's title. */
+/** The whole preparation may still need saving even though the original contour was restored. */
 function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveState: string; unsaved: boolean; onSaveNow?: () => void; locked: boolean }>) {
   if (saveState === "loading") return null;
   const failed = saveState === "error";
-  const label = failed || unsaved ? "Non enregistré" : saveState === "saved" ? "Enregistré" : "Enregistrement…";
+  const label = failed ? "Échec de l’enregistrement" : unsaved ? "Préparation à enregistrer"
+    : saveState === "saved" ? "Préparation enregistrée" : "Enregistrement…";
   return <span className="takeoff-prep-save" role="status">
     <span className={failed ? "typo-data text-danger" : "typo-data text-muted-foreground"}>{label}</span>
     {(failed || unsaved) && onSaveNow ? <Button type="button" variant="link" size="sm" className="h-auto! min-h-11 px-0 sm:min-h-0"
@@ -211,7 +216,7 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 
 /** Keep the three panels mounted so switching views never discards an unfinished field. */
 export function TakeoffPreparationPage({
-  projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, unsaved = false,
+  projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, savedAreas = [], unsaved = false,
   onSaveNow, briefPlans, documentControls, destinationControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, aiAttention, plansNotices,
   documentFraming, assistance, profiles, triage, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
@@ -227,23 +232,24 @@ export function TakeoffPreparationPage({
   // A métré already launched that waits on its list: the step that sets it is shown from the start.
   const waiting = launchDisabled ? launch.waiting : null;
   const running = waiting?.running ?? null;
+  const method = preparationMethod(itemList, draft.measurement_method, waiting?.itemList);
   // While the list is read, its step shows only for an address that opens on it or a launch waiting on it; once read,
   // wherever a launch reads one.
   const postesShown = Boolean(itemList)
     || (itemList === undefined && itemListExpected && (requested === "postes" || Boolean(waiting?.itemList)));
-  const shownSteps = TAKEOFF_PAGE_STEPS;
   const headerSlot = usePreparationHeaderSlot();
   const objectives = getTakeoffObjectives(draft.objective);
   const estimate = draft.objective === "estimate";
   const mode = draft.objective === "measure_all" ? "measure_all" : estimate ? "estimate" : "pick";
+  const canSetUncertainty = objectives.some(value => value !== "measure_all" && value !== "estimate");
   const hasGeometry = objectives.includes("measure_length") || objectives.includes("measure_area");
   const usageChosen = objectives.some((value) => (USAGES as readonly string[]).includes(value));
 
   // The confirmations are one, the last step's: one entry leads to it, whatever is left to confirm.
   const pending: TakeoffPageMissing[] = [
     ...extraMissing,
-    ...blockers.filter(({ code }) => !CONFIRMATIONS.has(code))
-      .map((issue, index) => ({ key: `${issue.code}-${index}`, message: issue.message, target: targetOf(issue) })),
+    ...blockers.flatMap((issue, index) => CONFIRMATIONS.has(issue.code) ? [] :
+      [{ key: `${issue.code}-${index}`, message: issue.message, target: targetOf(issue), documentId: issue.source_document_id ?? undefined, issue }]),
     ...(blockers.some(({ code }) => CONFIRMATIONS.has(code))
       ? [{ key: "confirmation", message: "Cochez « Je confirme ce récapitulatif » avant de lancer.", target: "confirm" as const }] : []),
   ];
@@ -251,13 +257,13 @@ export function TakeoffPreparationPage({
   const missing = launchDisabled && !briefPlans ? pending.filter(item => !locked && item.target === "scope") : pending;
   const destinationMismatch = !analysisOnly && draft.destination.kind === "estimate_review" && Boolean(estimateVersionId)
     && draft.destination.estimate_version_id !== estimateVersionId;
-  const advancedTarget = (target: TakeoffPageTarget) => target === "pages" || target === "purchase" || target === "destination"
+  const advancedTarget = (target: TakeoffPageTarget) => target === "purchase" || target === "destination"
     || target === "ai" || target === "conventions" || (target === "unit" && !estimate);
   // A page triage proposed and not answered yet: no blocker, as before, but nobody launches every page without seeing it.
   const pendingTriage = draft.sources.some((source) => source.active && source.page_triage && !source.page_triage.accepted);
   // What the member must see in a step's advanced settings: they open by themselves, and close only on the member's click.
   const advancedNeeded: Record<TakeoffPageStep, boolean> = {
-    plans: missing.some(({ target }) => target === "pages") || blockers.some(({ code }) => code === "source_duplicate"),
+    plans: blockers.some(({ code }) => code === "source_duplicate"),
     quantities: missing.some(({ target }) => target === "purchase" || (target === "unit" && !estimate)) || usageChosen
       || draft.conventions.uncertainty_policy === "allow_estimates",
     launch: missing.some(({ target }) => target === "destination" || target === "ai") || destinationMismatch || aiAttention
@@ -275,6 +281,7 @@ export function TakeoffPreparationPage({
   // Start with the synthesis, except for a deep link or a running order waiting on its list.
   const [openedOn] = useState<TakeoffPageStep>(() => requested ? STEP_OF[requested] : waiting?.itemList ? "quantities" : "plans");
   const [step, setStep] = useState<TakeoffPageStep>(openedOn);
+  const [correction, setCorrection] = useState<TakeoffPageTarget | null>(null);
   const [openedForTriage] = useState(pendingTriage && !requested && openedOn === STEP_OF.triage);
   useEffect(() => {
     // Opened for the proposal: it is brought into view, without taking the focus from where the page was opened.
@@ -294,7 +301,6 @@ export function TakeoffPreparationPage({
     observer.observe(section);
     return () => observer.disconnect();
   }, [scopeId]);
-  const scopeIssue = blockers.find(issue => issue.code === "scope_instruction_conflict");
 
   // An address that names a step brings its heading into view and the focus to it, as a click on the step would.
   const [focus, setFocus] = useState<{ id: string; count: number } | null>(() => requested ? { id: fromBrief ? ids.scope : ids[requested], count: 1 } : null);
@@ -302,6 +308,7 @@ export function TakeoffPreparationPage({
   if (refusals !== seenRefusals) {
     setSeenRefusals(refusals);
     setStep("plans");
+    setCorrection(null);
     setFocus((previous) => ({ id: ids.plans, count: (previous?.count ?? 0) + 1 }));
   }
   useEffect(() => {
@@ -311,14 +318,26 @@ export function TakeoffPreparationPage({
     element?.focus({ preventScroll: true });
   }, [focus, ids.quantities]);
   const moveFocus = (target: string) => setFocus((previous) => ({ id: target, count: (previous?.count ?? 0) + 1 }));
-  function goTo(target: TakeoffPageTarget) {
+  const [openPages, setOpenPages] = useState<Record<string, boolean>>({});
+  const pageId = (documentId: string) => `${ids.pages}-${encodeURIComponent(documentId)}`;
+  function goTo(target: TakeoffPageTarget, inRecap = false, documentId?: string) {
     const holder = STEP_OF[target];
-    setStep(holder);
+    const inline = inRecap && holder !== "launch";
+    setCorrection(inline ? target : null);
+    setStep(inline ? "launch" : holder);
     if (advancedTarget(target)) openAdvanced(holder, true);
     if (target === "scope") setScopeOpen(true);
+    if (target === "pages") {
+      const selected = documentId ?? scaleSource?.document_id ?? retained[0]?.document_id;
+      if (selected) {
+        setOpenPages(current => ({ ...current, [selected]: true }));
+        return moveFocus(pageId(selected));
+      }
+    }
     moveFocus(ids[target]);
   }
   function goToStep(next: TakeoffPageStep) {
+    setCorrection(null);
     setStep(next);
     moveFocus(next === "quantities" && postesShown ? ids.postes : ids[next]);
   }
@@ -360,40 +379,59 @@ export function TakeoffPreparationPage({
   const retained = sources.filter((source) => source.active);
   const retainedIds = new Set(retained.map((source) => source.document_id));
   const retainedPlans = retained.filter((source) => source.kind === "plan");
-  const drawable = retainedPlans.filter(plan => readingRole(plan) === "measure"
+  const measurePlans = retainedPlans.filter(plan => measurementPages(plan).length > 0);
+  // Only the scale controls see the filtered list. The original selection also keeps the supporting views.
+  // A mixed file can start with a schematic. Discover later sheets before ruling it out.
+  const scalePlans = retainedPlans.filter(plan => measurePlans.includes(plan) ||
+    (plan.plan_scope !== "reference" && !plan.pages.length && !(plan.sealed_page_count ?? plan.page_count)
+      && !!plan.drawing_view?.pages?.length && canOutlinePage(plan, 2))).map(plan => {
+    const pages = measurementPages(plan);
+    const count = plan.pages.length || (plan.sealed_page_count ?? plan.page_count);
+    return count && pages.length < count ? { ...plan, pages } : plan;
+  });
+  const drawable = measurePlans.filter(plan => !plan.saved_plan_areas?.length
     && (plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name)));
   const areas = scope.plan_areas ?? [];
   const selectedAreas = areas.filter(area => drawable.some(plan => retainedContour(plan, area)));
-  const previewArea = selectedAreas.find(area => area.mode === "include");
+  const includedCount = selectedAreas.filter(area => area.mode === "include").length;
+  const previewArea = selectedAreas.find(area => area.mode === "include") ?? selectedAreas[0];
   const previewPlan = previewArea && drawable.find(plan => plan.document_id === previewArea.document_id);
-  const [drawing, setDrawing] = useState<{ area: TakeoffPlanArea | null; document_id: string; page: number } | null>(null);
+  const [drawing, setDrawing] = useState<{ area: TakeoffPlanArea | null; document_id: string; page: number; mode?: TakeoffPlanArea["mode"] } | null>(null);
   const canAdd = !locked && areas.length < MAX_TAKEOFF_PLAN_AREAS;
-  const decisions = missing.flatMap<TakeoffPageMissing & { outline?: { document_id: string; page: number } }>(item => {
-    if (!scopeIssue?.outline_page || !item.key.startsWith("scope_instruction_conflict-")) return [item];
-    // The server reports the first offending page. Offer the next missing sheet of each selected
-    // document, recalculated after every save. Never synthesize a whole-page confirmation.
-    const targets = drawable.flatMap(plan => {
-      const { page } = outlineTarget(plan, selectedAreas);
-      return page ? [{ ...item, key: `outline-${plan.document_id}`, outline: { document_id: plan.document_id, page },
-        message: `${plan.document_name} · p. ${page}` }] : [];
-    });
-    return targets.some(t => t.outline.document_id === scopeIssue.source_document_id && t.outline.page === scopeIssue.outline_page)
-      ? targets : [item];
+  const decisions = missing.map((item) => {
+    const issue = item.issue?.outline_page ? item.issue : undefined;
+    const plan = issue && drawable.find(source => source.document_id === issue.source_document_id);
+    const outline = plan && issue?.outline_page ? { document_id: plan.document_id, page: issue.outline_page } : undefined;
+    return { ...item, outline, message: plan && outline ? `${plan.document_name} · p. ${outline.page}` : item.message };
   });
   const plansToRead = planChoice ? planChoice.chosen.length : retainedPlans.length;
   const openPoints = draft.unknowns.filter((unknown) => unknown.status === "open").length;
-  const scaleSource = retainedPlans.length === 1 ? retainedPlans[0] : null;
-  const scaleTarget = scaleSource && (scaleSource.pages.length === 1 || (scaleSource.pages.length === 0 && (scaleSource.page_count ?? 1) === 1))
+  // A shortcut through the navigation only. A stale list, a DPGF, an explicit
+  // choice or a view requiring scale review keeps the detailed route.
+  const [scaleWarning, setScaleWarning] = useState<string | null>(null);
+  const scaleAlert = (hasGeometry || mode === "measure_all") && scaleWarning;
+  const compact = !scaleAlert && step !== "quantities" && !waiting && method.automatic && !itemList?.current
+    && draft.objective === "measure_all" && draft.conventions.measurement_basis === "documentary_evidence"
+    && !advancedNeeded.quantities && !openPoints && !pendingTriage && measurePlans.length > 0
+    && !pending.some(item => STEP_OF[item.target] === "quantities" || item.key === "postes-read")
+    && !retained.some(source => source.kind === "dpgf")
+    && !measurePlans.some(plan => plan.view_scales || plan.sheet_scales || plan.drawing_view?.scaleSheets
+      || plan.drawing_view?.kind === "mixte" || planViews(plan).some(view => view.kind === "mixte"));
+  const shownSteps: readonly TakeoffPageStep[] = compact ? ["plans", "launch"] : TAKEOFF_PAGE_STEPS;
+  const scaleSource = scalePlans.length === 1 && measurePlans.length ? scalePlans[0] : null;
+  const scaleTarget = scaleSource && (scaleSource.pages.length === 1 || (scaleSource.pages.length === 0 && measurementPages(scaleSource)[0] === 1 && (scaleSource.sealed_page_count ?? scaleSource.page_count ?? 1) === 1))
     ? { documentId: scaleSource.document_id, name: scaleSource.document_name, page: scaleSource.pages[0] ?? 1, requireSinglePagePdf: scaleSource.pages.length === 0 }
     : null;
   const calibration = draft.conventions.calibration;
-  const basisHelp = GEOMETRY_BASES.find(({ value }) => value === draft.conventions.measurement_basis)?.help;
-  const pointedScale: BriefTakeoffCalibration | undefined = scaleTarget && calibration?.document_id === scaleTarget.documentId
-    && calibration.page === scaleTarget.page && calibration.reference_line && calibration.reference_length && calibration.reference_unit
-    ? { documentId: scaleTarget.documentId, page: scaleTarget.page, referenceLine: calibration.reference_line,
+  const basisOption = GEOMETRY_BASES.find(({ value }) => value === draft.conventions.measurement_basis);
+  const basisHelp = basisOption?.help;
+  const pointedScale: BriefTakeoffCalibration | undefined = calibration?.document_id && calibration.page
+    && calibration.reference_line && calibration.reference_length && calibration.reference_unit
+    && scalePlans.some(s => s.document_id === calibration.document_id && (!s.pages.length || s.pages.includes(calibration.page!)))
+    ? { documentId: calibration.document_id, page: calibration.page, referenceLine: calibration.reference_line,
       referenceLength: calibration.reference_length, referenceUnit: calibration.reference_unit }
     : undefined;
-  const measuredScale = pointedScale && scaleSource && calibrationOrigin(scaleSource, calibration) ? checkBriefTakeoffScale(pointedScale) : null;
+  const measuredScale = pointedScale && scalePlans.some(plan => calibrationOrigin(plan, calibration)) ? checkBriefTakeoffScale(pointedScale) : null;
   // The collapsed scope says everything the launch confirms, its exclusions included.
   const measureSummary = scope.instruction && draft.objective === "measure_all" ? "Toutes les mesures du périmètre" : describeMeasures(draft.objective);
   const scopeFilters = [[...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
@@ -405,50 +443,64 @@ export function TakeoffPreparationPage({
     `${area.mode === "include" ? "à mesurer" : "à exclure"} : ${area.label} (${retainedPlans.find(plan => plan.document_id === area.document_id)?.document_name}, p. ${area.page})`),
   ].filter(Boolean).join(", ");
   const calibrated = draft.conventions.measurement_basis === "calibrated";
-  /** Retains sheets' ratios, from « Échelles des feuilles » or from a cote pointed in the scale check. */
+  const explicitMeasures = () => mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
+
   const retainSheetScales = (values: Map<string, SheetScales>) => {
     const retaining = [...values.values()].some((group) => group.pages.length > 0);
-    const prepared = retaining && mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
+    const prepared = retaining ? explicitMeasures() : draft;
+    const replacesCote = calibration && values.get(calibration.document_id ?? "")?.pages.some(p => p.page === calibration.page);
     onChange({ ...prepared,
       sources: prepared.sources.map((source) => {
         const scales = values.get(source.document_id);
         return scales ? { ...source, sheet_scales: scales.pages.length ? scales : undefined, confirmed: false } : source;
       }),
       conventions: { ...prepared.conventions, confirmed: false,
-        measurement_basis: retaining && !calibrated ? "dimensioned" : prepared.conventions.measurement_basis } });
+        ...(replacesCote && { calibration: null }),
+        measurement_basis: !retaining ? prepared.conventions.measurement_basis : calibrated && !replacesCote ? "calibrated" : "dimensioned" } });
   };
-  // The cote serves a calibrated basis, and « Tout mesurer », whose calibration turns it into explicit measures.
-  const calibrationShown = calibrated || mode === "measure_all";
-  const calibrationBlock = <section aria-labelledby={`${id}-calibration`} className="takeoff-prep-scale-block">
-    <div className="takeoff-prep-scale-head">
-      <h4 id={`${id}-calibration`} className="text-sm font-semibold">Échelle par une cote</h4>
-      {scaleTarget ? <TakeoffScaleDialog key={`${scaleTarget.documentId}:${scaleTarget.page}:${scaleSource?.source_version}:${scaleSource?.content_hash}`}
-        projectId={projectId} target={scaleTarget} calibration={pointedScale} onApply={(reference) => {
-          // A scale holds only for explicit measures: « Tout mesurer » becomes counts, lengths and areas.
-          const prepared = mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
-          const sourcesWithPage = scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null
-            ? prepared.sources.map((source) => source.document_id === reference.documentId ? { ...source, pages: [reference.page], confirmed: false } : source)
-            : prepared.sources;
-          onChange({ ...prepared, sources: sourcesWithPage, conventions: { ...prepared.conventions, measurement_basis: "calibrated", confirmed: false,
-            uncertainty_policy: prepared.conventions.uncertainty_policy ?? "report_missing",
-            calibration: { document_id: reference.documentId, page: reference.page, reference_length: reference.referenceLength,
-              reference_unit: reference.referenceUnit, measured_span: dimensionSpan(reference.referenceLine.points),
-              measured_span_unit: "pdf_points", reference_line: reference.referenceLine } } });
-        }} />
-        : <Button type="button" size="sm" variant="outline" className="pointer-coarse:h-11" onClick={() => goTo(scaleSource ? "pages" : "plans")}>
-          {scaleSource ? "Choisir la page à calibrer" : "Choisir le plan à calibrer"}
-        </Button>}
-    </div>
-    <p className="takeoff-prep-note">{scaleTarget ? "Pointez une cote connue, puis saisissez sa longueur réelle."
-      : "Le calcul par cote vaut pour une seule page : retenez-la d’abord."}</p>
-    {calibrated && <details className="space-y-4 text-sm">
-      <summary className="min-h-11 cursor-pointer py-2 font-medium sm:pointer-fine:min-h-0">Saisir une référence déjà mesurée</summary>
-      <div className="space-y-4 pt-1">
-        <p className="takeoff-prep-note">Deux mesures du même segment : sa longueur réelle, par exemple 5 m, et sa longueur sur la feuille à 100 %, par exemple 100 mm au 1/50.</p>
-        <ManualCalibrationFields draft={draft} onChange={onChange} />
-      </div>
-    </details>}
-  </section>;
+
+  function retainViews(documentId: string, sha256: string, sheet: ZoneSheet) {
+    const prepared = explicitMeasures();
+    const source = prepared.sources.find(s => s.document_id === documentId);
+    if (!source || (source.view_scales && source.view_scales.sha256 !== sha256)) return "La version de ce plan a changé.";
+    const sheets = (source.view_scales?.sheets ?? []).filter(s => s.page !== sheet.page);
+    const view_scales = { sha256, sheets: [...sheets, sheet].sort((a, b) => a.page - b.page) };
+    const updated = { ...source, confirmed: false, view_scales };
+    if (!zoneBookSchema.safeParse(scaleBook(updated)).success) return "Vérifiez les cadres et la limite de 100 feuilles par plan.";
+    if (source.sheet_scales) {
+      const pages = source.sheet_scales.pages.filter(p => p.page !== sheet.page);
+      if (pages.length) updated.sheet_scales = { ...source.sheet_scales, pages };
+      else delete updated.sheet_scales;
+    }
+    const replacesCote = calibration?.document_id === documentId && calibration.page === sheet.page;
+    onChange({ ...prepared, sources: prepared.sources.map(s => s === source ? updated : s),
+      conventions: { ...prepared.conventions, confirmed: false,
+        ...(replacesCote && { calibration: null }),
+        measurement_basis: calibrated && !replacesCote ? "calibrated" : "dimensioned" } });
+  }
+  function removeViews(documentId: string, page: number) {
+    const sources = draft.sources.map(source => {
+      if (source.document_id !== documentId || !source.view_scales) return source;
+      const updated = { ...source, confirmed: false };
+      const sheets = source.view_scales.sheets.filter(sheet => sheet.page !== page);
+      if (sheets.length) updated.view_scales = { ...source.view_scales, sheets };
+      else delete updated.view_scales;
+      return updated;
+    });
+    onChange({ ...draft, sources, conventions: { ...draft.conventions, confirmed: false } });
+  }
+  function applyCalibration(reference: BriefTakeoffCalibration) {
+    if (!scaleTarget) return;
+    const prepared = explicitMeasures();
+    const sourcesWithPage = scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null
+      ? prepared.sources.map(source => source.document_id === reference.documentId ? { ...source, pages: [reference.page], confirmed: false } : source)
+      : prepared.sources;
+    onChange({ ...prepared, sources: sourcesWithPage, conventions: { ...prepared.conventions, measurement_basis: "calibrated", confirmed: false,
+      uncertainty_policy: prepared.conventions.uncertainty_policy ?? "report_missing",
+      calibration: { document_id: reference.documentId, page: reference.page, reference_length: reference.referenceLength,
+        reference_unit: reference.referenceUnit, measured_span: dimensionSpan(reference.referenceLine.points),
+        measured_span_unit: "pdf_points", reference_line: reference.referenceLine } } });
+  }
   const unitField = (
     <label className="takeoff-prep-field"><span>Unité de restitution</span>
       <Input id={ids.unit} className="h-10" value={draft.conventions.unit ?? ""} onChange={(event) => changeConventions({ unit: event.target.value || null })} placeholder="u, m, m²…" />
@@ -468,10 +520,16 @@ export function TakeoffPreparationPage({
     <fieldset id={focusId} tabIndex={focusId ? -1 : undefined} disabled={locked} className="takeoff-prep-advanced-body outline-none">{children}</fieldset>
   </details>;
   const foot = (key: TakeoffPageStep) => {
+    if (correction) return <div className="takeoff-prep-foot">
+      <Button type="button" variant="outline" onClick={() => goTo("launch")}>Revenir au récapitulatif</Button>
+    </div>;
     const index = shownSteps.indexOf(key);
     return <div className="takeoff-prep-foot">
-      {index > 0 ? <Button type="button" variant="ghost" className="h-10" onClick={() => goToStep(shownSteps[index - 1])}>Retour</Button> : <span />}
-      <Button type="button" className="h-10" onClick={() => goToStep(shownSteps[index + 1])}>Continuer</Button>
+      {compact ? <Button type="button" variant="link" onClick={() => goToStep("quantities")}>Détailler les postes et mesures</Button>
+        : index > 0 ? <Button type="button" variant="ghost" className="h-10" onClick={() => goToStep(shownSteps[index - 1])}>Retour</Button> : <span />}
+      <Button type="button" className="h-10" onClick={() => goToStep(shownSteps[index + 1])}>
+        {compact ? "Voir le récapitulatif" : "Continuer"}
+      </Button>
     </div>;
   };
 
@@ -492,43 +550,63 @@ export function TakeoffPreparationPage({
           <TakeoffPlanAreas projectId={projectId} openOnMount={fromBrief} instruction={scope.instruction}
             plans={drawable} sources={sources}
             areas={scope.plan_areas ?? []} disabled={locked}
-            onChange={(plan_areas) => onChange({ ...draft, scope: { ...scope, plan_areas, confirmed: false } })} />
+            onChange={(plan_areas) => onChange(changePlanAreas(draft, plan_areas))} />
         </fieldset>
       </details>
     );
   }
 
+  function pageField(source: TakeoffPreparation["sources"][number]) {
+    const documentId = source.document_id;
+    const entry = pageEntries[documentId] ?? null;
+    const invalid = entry || blockers.some(issue => issue.code === "source_pages_invalid" && issue.source_document_id === documentId);
+    return <Disclosure label={<>Choisir les pages <span className="sr-only">de {source.document_name}</span></>}
+      open={openPages[documentId] ?? Boolean(invalid)}
+      onOpenChange={open => setOpenPages(current => ({ ...current, [documentId]: open }))}
+      className="takeoff-page-choice" contentClassName="pt-2">
+      <fieldset id={pageId(documentId)} tabIndex={-1} disabled={locked} className="max-w-lg">
+        <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} pageCount={source.page_count ?? null}
+          entry={entry} onEntry={(value) => onPageEntry(documentId, value)}
+          onChange={(pages) => changeSource(documentId, { pages })} />
+      </fieldset>
+    </Disclosure>;
+  }
+
   function documentsStep() {
     return <>
       {body(<>
-        {heading("plans", planChoice?.relaunch ? "Plans à relancer" : "Plans à lire")}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {heading("plans", planChoice?.relaunch ? "Plans à relancer" : "Plans à lire")}
+          <Link href={`/dashboard/affaires/${projectId}/plans`} className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary hover:underline">
+            Gérer les plans du dossier <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
         {documentControls}
         {documentFraming}
         {plansNotices}
         {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
         {edits(<PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />)}
         {draft.sources.length > 0 ? <TakeoffPreparationSourcesTable projectId={projectId} draft={draft} onChange={onChange} availableSources={availableSources}
+          onDraw={(document_id, page, mode) => setDrawing({ document_id, page, mode, area: null })}
+          onEditArea={editArea} pageField={pageField}
+          areas={selectedAreas} savedAreas={savedAreas} saveState={saveState}
           retainedIds={retainedIds} retainedSources={retained} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
           : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
-        <p className="takeoff-prep-note">Un plan manque ? <Link href={`/dashboard/affaires/${projectId}/plans`} className="text-primary underline">Gérer les plans du dossier</Link></p>
         {edits(<div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>)}
       </>)}
 
-      {retained.length > 0 ? advanced("plans", <div id={ids.pages} tabIndex={-1} className="space-y-4 outline-none">
-        <h4 className="text-sm font-semibold">Pages et référence des plans</h4>
-        {retained.map((source) => <div key={source.document_id} className="space-y-2">
+      {retainedPlans.length > 0 ? advanced("plans", <div className="space-y-4">
+        <h4 className="text-sm font-semibold">Références communes à plusieurs indices</h4>
+        {retainedPlans.map((source) => <div key={source.document_id} className="space-y-2">
           <OneLine as="p" className="text-sm font-medium">{source.document_name}</OneLine>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} pageCount={source.page_count ?? null}
-              entry={pageEntries[source.document_id] ?? null} onEntry={(entry) => onPageEntry(source.document_id, entry)}
-              onChange={(pages) => changeSource(source.document_id, { pages })} />
-            {source.kind === "plan" && <label className="block space-y-1 text-sm"><span>Référence du plan (facultative)</span>
+          <div>
+            <label className="block space-y-1 text-sm"><span>Référence du plan (facultative)</span>
               <Input aria-label={`Référence du plan de ${source.document_name}`} value={getDeclaredPlanReference(source) ?? ""}
                 placeholder="Commune à plusieurs indices" onChange={(event) => {
                   const reference = event.target.value.trim() || null;
                   changeSource(source.document_id, { declared_logical_document_id: reference, logical_document_id: reference, inferred_logical_reference: false });
                 }} />
-            </label>}
+            </label>
           </div>
         </div>)}
       </div>) : null}
@@ -587,31 +665,39 @@ export function TakeoffPreparationPage({
         </div>
       ) : null)}
       {(hasGeometry || mode === "measure_all") && <fieldset id={ids.scale} tabIndex={-1} disabled={locked} className="takeoff-prep-scale">
-        <legend>Échelle du plan</legend>
-        {measuredScale && <p className="text-sm" role="status">Échelle calculée · 1:{formatDenominator(measuredScale.denominator)} · page {scaleTarget?.page}</p>}
-        {hasGeometry && <div className="takeoff-prep-field">
-          <label className="grid gap-1"><span>Base de mesure</span>
+        <legend className="sr-only">Échelles des plans</legend>
+        <BatchSheetScales
+          projectId={projectId} sources={scalePlans} retainedSources={retained} areas={selectedAreas} target={scaleTarget}
+          onWarning={setScaleWarning} calibration={calibrated ? pointedScale : undefined} onCalibrate={applyCalibration}
+          onApply={retainSheetScales} onRetainZones={retainViews} onRemoveZones={removeViews} />
+        <Disclosure className="border-t border-border-subtle" contentClassName="space-y-4" defaultOpen={calibrated && !measuredScale}
+          label={<span className="flex flex-wrap items-baseline gap-x-4"><span>Méthode de mesure</span>
+            <span className="text-xs text-muted-foreground">{basisOption?.label ?? (mode === "measure_all" ? "Toutes les mesures" : "À choisir")}</span>
+          </span>}>
+          <div className="takeoff-prep-field">
+          <label className="grid gap-1"><span className="sr-only">Base de mesure</span>
           <NativeSelect className="h-10" value={draft.conventions.measurement_basis} aria-describedby={basisHelp ? `${id}-scale-basis-help` : undefined} onChange={(event) => {
             const basis = event.target.value as TakeoffPreparation["conventions"]["measurement_basis"];
-            changeConventions({ measurement_basis: basis, calibration: null,
-              ...(basis === "documentary_evidence" && { uncertainty_policy: draft.conventions.uncertainty_policy ?? "report_missing" }) });
+            const prepared = explicitMeasures();
+            onChange({ ...prepared, conventions: { ...prepared.conventions, confirmed: false, measurement_basis: basis, calibration: null,
+              ...(basis === "documentary_evidence" && { uncertainty_policy: draft.conventions.uncertainty_policy ?? "report_missing" }) } });
+
           }}>
             {draft.conventions.measurement_basis === "unknown" && <option value="unknown">À choisir</option>}
             {draft.conventions.measurement_basis === "documented" && <option value="documented">Quantités ou comptage documentaire</option>}
             {GEOMETRY_BASES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </NativeSelect></label>
           {basisHelp && <p id={`${id}-scale-basis-help`} className="takeoff-prep-note font-normal">{basisHelp}</p>}
-        </div>}
-        {/* A calibrated basis leads with its cote; any other leads with the sheets' ratios. « Tout mesurer » offers both. */}
-        {calibrated && calibrationBlock}
-        <BatchSheetScales projectId={projectId} sources={draft.sources} onApply={retainSheetScales}/>
-        {(!calibrationShown || !scaleTarget || (scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null)) &&
-          <TakeoffScalePreview projectId={projectId} plans={retainedPlans} onRetain={(sheet) => {
-            // A ratio checked by a cote is retained as the list retains one: the sheet's other ratios stay.
-            const source = draft.sources.find(({ document_id }) => document_id === sheet.documentId);
-            if (source) retainSheetScales(new Map([[sheet.documentId, withConfirmedSheetScale(source.sheet_scales, sheet)]]));
-          }} />}
-        {!calibrated && calibrationShown && calibrationBlock}
+          </div>
+          {calibrated && !scaleTarget && <Button type="button" size="sm" variant="outline" onClick={() => goTo(scaleSource ? "pages" : "plans")}>
+            {scaleSource ? "Choisir la page à calibrer" : "Choisir le plan à calibrer"}
+          </Button>}
+          {calibrated && scaleTarget && <details className="space-y-2">
+            <summary className="cursor-pointer">Saisir une référence déjà mesurée</summary>
+            <p className="takeoff-prep-note">Indiquez la longueur réelle et la longueur du même segment sur la feuille à 100 %.</p>
+            <ManualCalibrationFields draft={draft} onChange={onChange} />
+          </details>}
+        </Disclosure>
       </fieldset>}
 
       {/* Saved on its own, outside the preparation: it never changes what the launch needs. */}
@@ -632,7 +718,7 @@ export function TakeoffPreparationPage({
             {value === "prepare_purchase" && objectives.includes(value) && <PurchaseConventionsFields draft={draft} onChange={onChange} focusId={ids.purchase} />}
           </div>)}
         </div>
-        {objectives.some((value) => value !== "measure_all" && value !== "estimate") && <label className="block max-w-sm space-y-1 text-sm font-medium"><span>Si une quantité est incertaine</span>
+        {canSetUncertainty && <label className="block max-w-sm space-y-1 text-sm font-medium"><span>Si une quantité est incertaine</span>
           <NativeSelect value={draft.conventions.uncertainty_policy ?? "report_missing"}
             onChange={(event) => changeConventions({ uncertainty_policy: event.target.value === "allow_estimates" ? "allow_estimates" : "report_missing" })}>
             <option value="report_missing">Relever les quantités justifiées</option>
@@ -647,11 +733,25 @@ export function TakeoffPreparationPage({
   }
 
   function postesStep() {
+    const issue = takeoffProposalBlocker(blockers);
+    const proposalHold = issue?.message ?? (retainedPlans.length === 0 ? "Sélectionnez un plan à mesurer."
+      : retainedPlans.length > 20 ? "Retenez au maximum 20 plans."
+      : retainedPlans.some(p => pageEntries[p.document_id]) ? "Vérifiez les pages retenues."
+      : saveState === "error" || unsaved ? "Enregistrez la préparation avant de proposer les postes."
+      : saveState !== "saved" ? "Enregistrement du périmètre…" : null);
     return <>
       {body(<>
-        {heading("postes", "Postes à mesurer")}
+        {heading("postes", method.offered ? "Méthode de métré" : "Postes à mesurer")}
         {/* A métré already launched waits on this list: launchDisabled leaves it usable, only the launch is held. */}
-        {itemList ? edits(<TakeoffPreparationItemList projectId={projectId} state={itemList} planSetId={planSetId} />)
+        {itemList ? edits(<TakeoffPreparationItemList projectId={projectId} state={itemList}
+          automatic={method.automatic}
+          onChoose={method.offered ? (automatic) => onChange({ ...draft,
+            measurement_method: { kind: automatic ? "automatic" : "item_list", list_revision: itemList.revision },
+            conventions: { ...draft.conventions, confirmed: false },
+          }) : undefined}
+          planSetId={planSetId ?? draft.provenance?.plan_set_id ?? retainedPlans[0]?.plan_set_id}
+          selection={proposalSelection(scope, retainedPlans)} proposalHold={proposalHold}
+          save={unsaved || saveState === "error" ? onSaveNow : undefined} />)
           : <p role="status" className="takeoff-prep-note">Lecture de la liste des postes…</p>}
       </>)}
 
@@ -677,44 +777,56 @@ export function TakeoffPreparationPage({
   const destinationShown = !analysisOnly || draft.destination.kind === "estimate_review" || Boolean(destinationControls);
   const scaleLabel = {
     documentary_evidence: "Preuves du dossier",
-    dimensioned: <SheetScalesRecap plans={retainedPlans} />,
-    calibrated: measuredScale ? `Cote pointée 1:${formatDenominator(measuredScale.denominator)}, page ${scaleTarget?.page}`
-      : calibration ? <SheetScalesRecap plans={retainedPlans} calibration={calibration} /> : "Cote à pointer",
+    dimensioned: <SheetScalesRecap plans={scalePlans} />,
+    calibrated: measuredScale ? `Cote pointée 1:${formatDenominator(measuredScale.denominator)}, page ${pointedScale?.page}`
+      : calibration ? <SheetScalesRecap plans={scalePlans} calibration={calibration} /> : "Cote à pointer",
     documented: "Quantités du dossier",
     unknown: "À choisir",
   }[draft.conventions.measurement_basis];
   const purchase = draft.conventions.purchase;
   const perItem = draft.objective === "measure_all" || draft.conventions.unit_mode === "per_item";
+  const edit = (target: TakeoffPageTarget) => () => goTo(target, true);
+  // A launch on a version links the analysis to it; a launch request links none.
+  const linkedToEstimate = !analysisOnly && Boolean(estimateVersionId);
   const recap: RecapRow[] = [
-    { term: "Plans", value: [plural(plansToRead, "plan", "plans"),
-      ...retainedPlans.map(plan => describePlanSource(plan, scope))].join(" · "), onEdit: () => goTo("plans") },
+    { term: "Plans", value: <>{plural(plansToRead, "plan", "plans")}
+      <ul className="mt-1 space-y-1 text-sm">{retainedPlans.map(plan =>
+        <li key={plan.document_id}>{describePlanSource(plan, scope)}</li>)}</ul></>, onEdit: edit("plans") },
     { term: "Quantités", value: `${measureSummary}${perItem ? ", dans l’unité de chaque ouvrage"
-      : draft.conventions.unit ? ` · ${draft.conventions.unit}` : ""}`, onEdit: () => goTo("quantities") },
-    ...(hasGeometry || mode === "measure_all" ? [{ term: "Échelle", value: scaleLabel, onEdit: () => goTo("scale") }] : []),
-    { term: "Si incertain", value: draft.conventions.uncertainty_policy === "allow_estimates" ? "Estimée, avec son hypothèse à vérifier"
-      : "Signalée pour vérification, sans chiffre", onEdit: () => goTo("conventions") },
-    ...(objectives.includes("prepare_purchase") ? [{ term: "Achats", onEdit: () => goTo("purchase"), value: purchase
+      : draft.conventions.unit ? ` · ${draft.conventions.unit}` : ""}`, onEdit: edit("quantities") },
+    ...(hasGeometry || mode === "measure_all" ? [{ term: "Échelle", value: scaleLabel, onEdit: edit("scale") }] : []),
+    { term: "Si incertain", value: estimate || draft.conventions.uncertainty_policy === "allow_estimates" ? "Estimée, avec son hypothèse à vérifier"
+      : "Signalée pour vérification, sans chiffre", onEdit: canSetUncertainty ? edit("conventions") : undefined },
+    ...(objectives.includes("prepare_purchase") ? [{ term: "Achats", onEdit: edit("purchase"), value: purchase
       ? [`Déductions : ${purchase.deductions || "à préciser"}`, `pertes ${purchase.waste_percent ?? "à préciser"} %`,
         `arrondi : ${purchase.rounding || "à préciser"}`, `conditionnement : ${purchase.packaging || "à préciser"}`].join(" · ")
       : "À préciser" }] : []),
-    { term: "Périmètre", value: scopeSummary.charAt(0).toLocaleUpperCase("fr") + scopeSummary.slice(1), onEdit: () => goTo("scope") },
-    ...(postesShown ? [{ term: "Postes", value: itemList ? describePreparationItemList(itemList) : "À choisir", onEdit: () => goTo("postes") }] : []),
-    { term: "Points", value: describePreparationPoints(draft.unknowns), onEdit: () => goTo("questions") },
-    { term: "Résultats", value: draft.destination.kind === "estimate_review"
-      ? `Proposés à la version cible du devis après votre revue${draft.destination.reviewer ? `, relus par ${draft.destination.reviewer}` : ""}`
-      : "En analyse, sans devis : vous les relisez dans la revue avant tout envoi au devis",
-    ...(destinationShown && { onEdit: () => goTo("destination") }) },
+    { term: "Périmètre", value: scopeSummary.charAt(0).toLocaleUpperCase("fr") + scopeSummary.slice(1), onEdit: edit("scope") },
+    ...(postesShown ? [{ term: method.automatic ? "Méthode" : "Postes", value: itemList ? describePreparationItemList(itemList, method.automatic) : "À choisir", onEdit: edit("postes") }] : []),
+    { term: "Points", value: describePreparationPoints(draft.unknowns), onEdit: edit("questions") },
+    // The estimate, said once (TI-854): the version the analysis is linked to, then the one that receives the quantities,
+    // chosen at their send. That nothing is written before is the recap's own sentence, under its confirmation.
+    { term: "Devis", value: `${linkedToEstimate ? "Lié au lancement · destinataire confirmé à l’envoi" : "Aucun lié · destinataire choisi à l’envoi"}${
+      draft.destination.kind === "estimate_review" && draft.destination.reviewer ? ` · relu par ${draft.destination.reviewer}` : ""}`,
+    ...(destinationShown && { onEdit: edit("destination") }) },
   ];
 
   function launchStep() {
     return <>
       {body(<>
       {heading("launch", "Vérifier et lancer")}
+      {showDecisionsInRecap && renderDecisions()}
+      {scaleAlert && <div className="flex flex-wrap items-center gap-2 text-sm text-warning" role="status">
+        <StateSign kind="proposed" />{scaleAlert}
+        <Button variant="link" size="sm" type="button" onClick={edit("scale")}>Vérifier les échelles</Button>
+      </div>}
+      {compact && <p className="text-sm">Sans liste de postes, le métré automatique recherche les ouvrages dans le périmètre retenu.
+        Vous pourrez contrôler chaque quantité avant le chiffrage.</p>}
       <section aria-label="Lancement" className="takeoff-prep-launch">
         {pendingTriage && <p className="takeoff-prep-sign-line">
           <StateSign kind="proposed" />
           <span>Un tri des pages proposé attend votre réponse : sans elle, le métré lit toutes les pages retenues.{" "}
-            <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0" onClick={() => goTo("triage")}>Voir le tri proposé</Button></span>
+            <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0" onClick={edit("triage")}>Voir le tri proposé</Button></span>
         </p>}
         {waiting?.itemList ? <p className="takeoff-prep-sign-line">
           <StateSign kind="blocking" />
@@ -727,8 +839,10 @@ export function TakeoffPreparationPage({
           <span>Un métré est en cours : vous pourrez relancer quand il sera terminé ou arrêté. Ce récapitulatif servira au prochain lancement.</span></p>}
         {launch.notices}
         {launch.payment && <div id={ids.payment} tabIndex={-1} className="space-y-4 outline-none">{launch.payment}</div>}
-        <TakeoffPreparationRecap id={`${id}-recap`} rows={recap} locked={locked} confirmed={isPreparationConfirmed(draft, retainedIds)}
-          onConfirm={(confirmed) => onChange(confirmPreparation(draft, retainedIds, confirmed))} />
+        <TakeoffPreparationRecap id={`${id}-recap`} rows={recap} locked={locked || (itemListExpected && itemList === undefined)}
+          confirmed={!method.needsConfirmation && isPreparationConfirmed(draft, retainedIds)}
+          onConfirm={(confirmed) => onChange(confirmPreparation(
+            confirmed && method.method ? { ...draft, measurement_method: method.method } : draft, retainedIds, confirmed))} />
         <div className="takeoff-prep-launch-row">
           <div className="min-w-0 text-sm">
             <p className="font-medium">{launch.summary}</p>
@@ -764,13 +878,24 @@ export function TakeoffPreparationPage({
 
   const descriptions: Record<TakeoffPageStep, string> = {
     plans: plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
-    quantities: [measureSummary, postesShown && (itemList ? describePreparationItemList(itemList) : "Lecture de la liste…"),
+    quantities: [measureSummary, postesShown && (itemList ? describePreparationItemList(itemList, method.automatic) : "Lecture de la liste…"),
       openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : null].filter(Boolean).join(" · "),
-    launch: draft.destination.kind === "estimate_review" ? "Revue du devis" : "Analyse sans devis",
+    launch: linkedToEstimate ? "Devis lié, non modifié" : "Sans devis lié",
   };
+  // Keep the same fields mounted, including refused page entries and unfinished
+  // questions. Editing a row exposes only its controls above the live recap.
   const content: Record<TakeoffPageStep, () => ReactNode> = {
-    plans: () => <>{perimeter()}{documentsStep()}{foot("plans")}</>,
-    quantities: () => <>{postesShown && postesStep()}{quantitiesStep()}{questionsStep()}{foot("quantities")}</>,
+    plans: () => <>
+      <div hidden={!!correction && correction !== "scope"}>{perimeter()}</div>
+      <div hidden={correction === "scope"} className="space-y-4">{documentsStep()}</div>
+      {foot("plans")}
+    </>,
+    quantities: () => <>
+      {postesShown && <div hidden={!!correction && correction !== "postes"}>{postesStep()}</div>}
+      <div hidden={correction === "postes" || correction === "questions"} className="space-y-4">{quantitiesStep()}</div>
+      <div hidden={!!correction && correction !== "questions"}>{questionsStep()}</div>
+      {foot("quantities")}
+    </>,
     launch: launchStep,
   };
   const steps: Step[] = shownSteps.map((key) => {
@@ -783,8 +908,6 @@ export function TakeoffPreparationPage({
       end: last && launchDisabled ? <Badge variant={running ? "info" : "neutral"}>{waiting?.label ?? "En attente"}</Badge>
         : ready && toVerify ? <Badge variant="warning"><StateSign kind="proposed" className="text-current" />À vérifier</Badge>
         : <Badge variant={ready ? "success" : "warning"}>{ready ? "Prêt" : "À compléter"}</Badge>,
-      // Every step stays mounted: what was typed in one survives a change of step.
-      content: <div className="takeoff-prep-step">{content[key]()}</div>,
     };
   });
   // A held launch is said above the steps, so its « En attente » is never read without its reason.
@@ -792,6 +915,32 @@ export function TakeoffPreparationPage({
     ? `Métré en cours${running.progress ? ` · ${running.progress}` : ""}. Les changements faits ici serviront au prochain lancement.`
     : launch.held || "Le lancement n’est pas disponible pour le moment.";
   const heldCancel = held ? waiting?.cancel ?? running?.stop ?? null : null;
+
+  const showDecisionsInRecap = step === "launch" && decisions.some(item => item.target !== "confirm");
+  function renderDecisions() {
+    return (
+      <section className="takeoff-prep-decisions" aria-live="polite">
+        <h3 id={`${id}-missing`} className="takeoff-prep-heading">À finaliser
+          {!decisions.length && launchDisabled ? <Badge variant="neutral">En attente</Badge>
+            : <Badge variant={decisions.length ? "warning" : "success"}>{decisions.length}</Badge>}
+        </h3>
+        {decisions.length ? <ul aria-label="Pour lancer le métré">
+          {decisions.map(({ key, message, target, outline, documentId, issue }) => <li key={key}>
+            <Button type="button" variant="ghost" className="takeoff-decision h-auto whitespace-normal font-normal px-0" disabled={Boolean(outline && locked)}
+              onClick={() => {
+                if (outline && canAdd) setDrawing({ ...outline, area: null });
+                else goTo(target, step === "launch" && !waiting, documentId);
+              }}>
+              <span>{outline ? <><strong>{canAdd ? "Délimiter sur le plan" : "Vérifier le périmètre"}</strong>
+                <small>{message}</small></> : issue?.code === "scope_instruction_conflict"
+                ? <><strong>Vérifier le périmètre</strong><small>{message}</small></> : message}</span>
+              <ArrowRight aria-hidden className="size-4 shrink-0" />
+            </Button>
+          </li>)}
+        </ul> : !launchDisabled && <Button variant="link" type="button" onClick={() => goTo("launch")}>Consulter le récapitulatif</Button>}
+      </section>
+    );
+  }
 
   const editArea = (area: TakeoffPlanArea) => setDrawing({ area, document_id: area.document_id, page: area.page });
   const saveStatus = <SaveStatus saveState={saveState} unsaved={unsaved} onSaveNow={onSaveNow} locked={locked} />;
@@ -807,7 +956,7 @@ export function TakeoffPreparationPage({
       </div>
       {scopeAbove && <div className="takeoff-scope-return">
         <Button type="button" variant="outline" className="w-full justify-between" onClick={() => moveFocus(scopeId)}>
-          <span className="truncate">Périmètre · {previewArea?.label ?? scope.instruction?.text ?? scopeFilters}</span>
+          <span className="truncate">Périmètre · {scope.instruction?.text ?? (previewArea?.mode === "exclude" ? `Sauf ${previewArea.label}` : previewArea?.label ?? scopeFilters)}</span>
           <ArrowUp className="size-4" aria-hidden />
         </Button>
       </div>}
@@ -816,69 +965,64 @@ export function TakeoffPreparationPage({
           <h3 id={`${id}-scope-title`} className="flex items-center gap-2 text-sm font-semibold text-primary">
             <Scan className="size-4" aria-hidden />Périmètre retenu
           </h3>
-          <Button type="button" variant="link" size="sm" onClick={() => goTo("scope")}>Modifier le périmètre</Button>
+          <Button type="button" variant="link" size="sm" onClick={() => goTo("scope", step === "launch")}>Modifier le périmètre</Button>
         </div>
         {scope.instruction && <div className="space-y-1">
           <h4 className="text-xs font-medium text-muted-foreground">Consigne prioritaire du brief</h4>
           <p className="whitespace-pre-line wrap-anywhere font-medium">{scope.instruction.text}</p>
         </div>}
         {scopeFilters && <p className="wrap-anywhere">{scopeFilters}</p>}
+        {retainedPlans.length > 0 && <p className="text-xs text-muted-foreground">
+          Chaque page de mesure sans contour est prise en entier. Les légendes et les références servent au contrôle, sans comptage.
+        </p>}
         {previewArea && previewPlan && step === "plans" &&
           <TakeoffScopePreview key={`${previewArea.document_id}:${previewArea.page}:${previewArea.source_sha256}`}
             projectId={projectId} area={previewArea} areas={selectedAreas} name={previewPlan.document_name}
             onOpen={locked ? undefined : () => editArea(previewArea)} />}
-        {selectedAreas.length > 0 && <ul aria-label="Contours retenus">
-          {selectedAreas.map(area => <li key={area.id} className="takeoff-retained-area">
-            <span className="wrap-anywhere"><strong>{area.label}</strong> · {area.mode === "include" ? "À mesurer" : "À exclure"}
-              <small className="block text-muted-foreground">{drawable.find(plan => plan.document_id === area.document_id)?.document_name} · p. {area.page}</small>
-            </span>
-            <Button type="button" variant="outline" size="sm" disabled={locked} onClick={() => editArea(area)}
-              aria-label={`Voir le tracé de ${area.label}, page ${area.page}`}>Voir le tracé</Button>
-          </li>)}
-        </ul>}
-        {areas.length > selectedAreas.length && <Button type="button" size="sm" variant="link" onClick={() => goTo("scope")}>
+        {selectedAreas.length > 0 && <Disclosure folds={selectedAreas.length > 1}
+          label={`${plural(includedCount, "zone à mesurer", "zones à mesurer")} · ${plural(selectedAreas.length - includedCount, "exclusion", "exclusions")}`}>
+          <ul aria-label="Contours retenus">
+            {selectedAreas.map(area => <li key={area.id} className="takeoff-retained-area">
+              <span className="wrap-anywhere"><strong>{area.label}</strong> · {area.mode === "include" ? "À mesurer" : "À exclure"}
+                <small className="block text-muted-foreground">{drawable.find(plan => plan.document_id === area.document_id)?.document_name} · p. {area.page}</small>
+              </span>
+              <Button type="button" variant="outline" size="sm" disabled={locked} onClick={() => editArea(area)}
+                aria-label={`Voir le tracé de ${area.label}, page ${area.page}`}>Voir le tracé</Button>
+            </li>)}
+          </ul>
+        </Disclosure>}
+        {areas.length > selectedAreas.length && <Button type="button" size="sm" variant="link" onClick={() => goTo("scope", step === "launch")}>
           Vérifier les autres contours ({areas.length - selectedAreas.length})
         </Button>}
       </section>
-      {drawing && !locked && <PlanAreaDialog projectId={projectId} plans={drawable} instruction={scope.instruction}
-        include area={drawing.area} areas={areas} initialTarget={drawing} onClose={() => setDrawing(null)}
+      {drawing && !locked && <PlanAreaDialog projectId={projectId} plans={drawable.filter(plan => plan.document_id === drawing.document_id)} instruction={scope.instruction}
+        include={drawing.mode !== "exclude"} area={drawing.area} areas={areas} initialTarget={drawing} onClose={() => setDrawing(null)}
         onSave={(area) => {
           setDrawing(null);
           const plan_areas = drawing.area ? areas.map(previous => previous.id === area.id ? area : previous) : [...areas, area];
-          onChange({ ...draft, scope: { ...scope, plan_areas, confirmed: false } });
+          onChange(changePlanAreas(draft, plan_areas));
         }} />}
-      <Steps mode="select" navigation keepContentMounted className="takeoff-prep-nav" label="Étapes de préparation du métré"
+      <Steps mode="select" navigation className="takeoff-prep-nav" label="Étapes de préparation du métré"
         steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
+      {TAKEOFF_PAGE_STEPS.map(key => {
+        const editing = correction && STEP_OF[correction] === key;
+        const index = shownSteps.indexOf(key);
+        const label = editing ? `Modifier · ${STEP_TITLES[key]}` : index < 0 ? STEP_TITLES[key] : `${index + 1}. ${STEP_TITLES[key]}`;
+        return <section key={key} aria-label={label} hidden={step !== key && !editing}
+          className={editing ? "takeoff-prep-correction" : "mt-4"}>
+          <div className="takeoff-prep-step">{content[key]()}</div>
+        </section>;
+      })}
     </div>
     <aside className="takeoff-prep-aside" aria-label="Ce métré">
-      <section className="takeoff-prep-decisions" aria-live="polite">
-        <h3 id={`${id}-missing`} className="takeoff-prep-heading">À finaliser
-          {!decisions.length && launchDisabled ? <Badge variant="neutral">En attente</Badge>
-            : <Badge variant={decisions.length ? "warning" : "success"}>{decisions.length}</Badge>}
-        </h3>
-        {decisions.length ? <ul aria-label="Pour lancer le métré">
-          {decisions.map(({ key, message, target, outline }) => <li key={key}>
-            <Button type="button" variant="ghost" className="takeoff-decision h-auto whitespace-normal font-normal px-0" disabled={Boolean(outline && locked)}
-              onClick={() => {
-                if (outline && canAdd) setDrawing({ ...outline, area: null });
-                else goTo(target);
-              }}>
-              <span>{outline ? <><strong>{canAdd ? "Délimiter sur le plan" : "Vérifier le périmètre"}</strong>
-                <small>{message}</small></> : key.startsWith("scope_instruction_conflict-")
-                ? <><strong>Vérifier le périmètre</strong><small>{message}</small></> : message}</span>
-              <ArrowRight aria-hidden className="size-4 shrink-0" />
-            </Button>
-          </li>)}
-        </ul> : !launchDisabled && <Button variant="link" type="button" onClick={() => goTo("launch")}>Consulter le récapitulatif</Button>}
-        {launch.errors}
-      </section>
+      {!showDecisionsInRecap && renderDecisions()}
+      {launch.errors}
       <section className="takeoff-prep-settings">
         <h3 className="takeoff-prep-heading flex items-center gap-2"><SlidersHorizontal className="size-4" aria-hidden />Réglages du métré</h3>
         <DefinitionList items={[
           { term: planChoice?.relaunch ? "Plans à relancer" : "Plans à lire", value: plansToRead },
           { term: "Mesures", value: measureSummary, mono: false },
           { term: "Questions du métré", value: openPoints, tone: openPoints ? "warning" : "default" },
-          { term: "Destination", value: draft.destination.kind === "estimate_review" ? "Revue du devis" : "Métré de l’affaire · aucun devis modifié", mono: false },
         ]} />
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => goTo("quantities")}>Quantités</Button>

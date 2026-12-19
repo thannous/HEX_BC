@@ -56,6 +56,8 @@ export type PlanSheet = {
   predecessor: string | null;
   items: { id: string; label: string }[];
   listRevisionId: string | null;
+  /** Only compare marks produced by effective readings from the same request. */
+  automaticChecks?: { tag: string; reasons: string[]; sources: string[] }[];
   /** Existing readings remain reviewable even when ordering another reading on a list is disabled. */
   reviewList?: { revisionId: string; items: { id: string; label: string }[] };
   rows: PlanSheetRow[];

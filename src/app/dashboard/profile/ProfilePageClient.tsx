@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { SaveIcon, UsersIcon } from "lucide-react";
@@ -20,6 +21,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
+
+// Below the first screen and read when it mounts: its editor stays out of the profile's first JavaScript.
+const ClientMailTemplateSettings = dynamic(
+  () => import("@/components/estimates/client-mail/ClientMailTemplateSettings").then((module) => ({ default: module.ClientMailTemplateSettings })),
+  { ssr: false, loading: () => null },
+);
 
 type Profile = {
   id: string;
@@ -359,6 +366,9 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
           <AiAccessCard />
           <DecisionsCapabilityCard />
         </div>
+      </div>
+      <div className="mt-6">
+        <ClientMailTemplateSettings key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
       </div>
       <div className="mt-6">
         <ConsultationTemplateSettings />

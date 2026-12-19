@@ -1,3 +1,4 @@
+import { briefLotKeyFor, briefLotLabels, mergeBriefLots } from "./brief-lots";
 import { IntakeAiBudgetStopped, IntakeAiLedgerError, intakeMayUsePlanWithoutBatch, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
 import { AFFAIRE_BRIEF_PROMPT_VERSION, INTAKE_PROFILE_KEY_NEEDS_LAUNCH, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-errors";
@@ -45,6 +46,8 @@ const affaireBriefModelSchema = z
 // The inventory is deterministic and covers the whole dossier, beyond the model’s output budget.
 const affaireBriefGenerationSchema = affaireBriefModelSchema.extend({
   receivedPieces: z.array(affaireBriefEntrySchema),
+  // Only model responses are capped at six citations. Retain the full union.
+  lots: z.array(affaireBriefEntrySchema.extend({ sourceDocumentIds: z.array(z.string().uuid()) })).max(20),
 });
 
 type AffaireBriefEntry = z.infer<typeof affaireBriefEntrySchema>;
@@ -119,6 +122,20 @@ function buildReceivedPiecesEntries(
   );
 }
 
+function detectedLotEntries(lots: string[], documents: AffaireBriefGenerationDocument[]) {
+  const keyFor = briefLotKeyFor([...lots, ...documents.flatMap(file => file.extracted_metadata.detectedLots)]);
+  const documentsByLot = new Map<string, Set<string>>();
+  for (const document of documents) {
+    for (const detected of document.extracted_metadata.detectedLots) {
+      const key = keyFor(detected);
+      const ids = documentsByLot.get(key) ?? new Set<string>();
+      ids.add(document.id);
+      documentsByLot.set(key, ids);
+    }
+  }
+  return lots.map(text => ({ text, sourceDocumentIds: [...(documentsByLot.get(keyFor(text)) ?? [])] }));
+}
+
 function buildFallbackAffaireBrief(input: {
   project: AffaireAccessProject;
   uploadId: string;
@@ -135,44 +152,20 @@ function buildFallbackAffaireBrief(input: {
     (document) => document.extracted_metadata.clientName
   ) ?? input.project.client_name;
   const earliestDeadline = pickEarliestDeadline(input.documents);
-  const lots = normalizeAffaireIntakeTextList(
-    [...(input.project.lot_name ? [input.project.lot_name] : []),
-      ...input.documents.flatMap((document) => document.extracted_metadata.detectedLots)],
-    {
-      maxItems: 20,
-      maxLength: 160,
-    }
-  );
+  const lots = briefLotLabels([
+    ...(input.project.lot_name ? [input.project.lot_name] : []),
+    ...input.documents.flatMap(document => document.extracted_metadata.detectedLots),
+  ]);
+  const lotEntries = detectedLotEntries(lots, input.documents);
   const reviewDocuments = input.documents.filter(
     (document) => document.document_kind === "a_classer" || (document.confidence ?? 0) < 0.65
   );
-  const scopeEntries: AffaireBriefEntry[] = [];
   const assumptionEntries: AffaireBriefEntry[] = [];
   const vigilanceEntries: AffaireBriefEntry[] = [];
   const missingEntries: AffaireBriefEntry[] = [];
 
-  if (lots.length > 0) {
-    for (const lot of lots.slice(0, 8)) {
-      scopeEntries.push(
-        createBriefEntry(
-          `Le dossier couvre le lot ${lot}.`,
-          pickDocumentIdsForBrief(input.documents, (document) =>
-            document.extracted_metadata.detectedLots.includes(lot)
-          )
-        )
-      );
-    }
-  } else {
-    scopeEntries.push(
-      createBriefEntry(
-        "Le périmètre détaillé reste à confirmer à partir des pièces reçues.",
-        []
-      )
-    );
-  }
-
   if (clientName && clientName !== input.project.client_name) {
-    scopeEntries.unshift(
+    assumptionEntries.push(
       createBriefEntry(
         `Le projet semble porté pour ${clientName}.`,
         pickDocumentIdsForBrief(
@@ -205,7 +198,7 @@ function buildFallbackAffaireBrief(input: {
   }
 
   if (!clientName) {
-    assumptionEntries.push(
+    missingEntries.push(
       createBriefEntry(
         "Le client ou maître d'ouvrage reste à confirmer humainement.",
         []
@@ -214,7 +207,7 @@ function buildFallbackAffaireBrief(input: {
   }
 
   if (lots.length === 0) {
-    assumptionEntries.push(
+    missingEntries.push(
       createBriefEntry(
         "Les lots concernés doivent être vérifiés avant le lancement du chiffrage détaillé.",
         []
@@ -262,17 +255,9 @@ function buildFallbackAffaireBrief(input: {
         : `${projectName} · périmètre à confirmer`,
       projectSourceIds
     ),
-    scope: scopeEntries.slice(0, 12),
-    lots: lots
-      .slice(0, 20)
-      .map((lot) =>
-        createBriefEntry(
-          lot,
-          pickDocumentIdsForBrief(input.documents, (document) =>
-            document.extracted_metadata.detectedLots.includes(lot)
-          )
-        )
-      ),
+    // Without an identified zone, do not repeat the lot inventory as observations.
+    scope: [],
+    lots: lotEntries,
     receivedPieces,
     assumptions: assumptionEntries.slice(0, 12),
     vigilancePoints: vigilanceEntries.slice(0, 12),
@@ -332,12 +317,12 @@ function buildBriefGenerationPrompt(input: {
     JSON.stringify(input.missingPieces, null, 2),
     "",
     "REGLES_METIER",
-    "1. summary et projectObject doivent être une phrase courte et lisible.",
+    "1. projectObject décrit en une phrase courte l’objet de l’étude. summary résume uniquement les pièces reçues et ne doit contenir aucune information exclusive.",
     "2. receivedPieces doit lister les pièces reçues sans omettre une catégorie importante.",
-    "3. assumptions et vigilancePoints doivent mettre en évidence les zones grises, sans dramatiser.",
-    "4. missingElements doit reprendre les vrais manques ou doutes encore ouverts.",
-    "Dans scope, rédige une observation par aspect du périmètre. Nomme le lot, la zone ou les niveaux qui justifient le regroupement quand les pièces le permettent.",
-    "Si deux groupes se distinguent par les informations disponibles, précise dans le texte ce qui vient des intitulés et ce qui vient des métadonnées extraites. Cite uniquement les pièces qui étayent chaque observation.",
+    "3. Place les interprétations provisoires dans assumptions et les incohérences entre documents dans vigilancePoints. N’inscris une information que dans une seule rubrique.",
+    "4. Réserve missingElements aux informations et pièces qui manquent. Ne transforme pas une hypothèse en fait.",
+    "Dans scope, indique uniquement les zones, locaux et niveaux identifiés. Rédige un constat bref par zone et regroupe ses pièces. Mentionne le lot s’il distingue deux périmètres. Ne répète ni l’objet ni la liste des lots.",
+    "Cite uniquement les pièces qui étayent chaque observation. Si aucune zone n’est identifiable, retourne scope vide.",
     "5. Quand aucune source documentaire directe n'est disponible pour une entrée, retourne sourceDocumentIds: []. Ne remplace jamais une preuve absente par une pièce proche.",
   ].join("\n");
 }
@@ -418,12 +403,11 @@ export function mergeGeneratedAffaireBriefWithFallback(input: {
       validDocumentIds
     )
       .slice(0, 12),
-    lots: sanitizeBriefEntryArray(
-      generated?.lots,
-      input.fallback.lots,
-      validDocumentIds
-    )
-      .slice(0, 20),
+    // A generated row in position n need not refer to the same trade as fallback n.
+    lots: mergeBriefLots([...(generated?.lots ?? []), ...input.fallback.lots].map(entry => ({
+      text: entry.text,
+      sourceDocumentIds: entry.sourceDocumentIds.filter(id => validDocumentIds.has(id)),
+    }))),
     // Keep the model response contract stable; the dossier inventory owns this list.
     receivedPieces: sanitizeBriefEntryArray(null, input.fallback.receivedPieces, validDocumentIds),
     assumptions: sanitizeBriefEntryArray(
@@ -531,10 +515,8 @@ export async function generateAffaireBriefDraft(input: {
   ai?: IntakeAiRunner;
   onReceipt?: (receipt: IntakeAiReceipt) => void;
 }): Promise<AffaireIntakeBriefDraft> {
-  const selected = normalizeAffaireIntakeTextList(await confirmedScopes(input.project,
-    input.documents.flatMap(document=>document.extracted_metadata.dceScopes??[])), {
-    maxItems:20, maxLength:160,
-  });
+  const selected = briefLotLabels(await confirmedScopes(input.project,
+    input.documents.flatMap(document => document.extracted_metadata.dceScopes ?? [])));
   const fallback = buildFallbackAffaireBrief({
     project: input.project,
     uploadId: input.uploadId,
@@ -587,8 +569,7 @@ export async function generateAffaireBriefDraft(input: {
     documents: input.documents,
   });
   // Scope is a human decision. Cite only pieces with independent evidence for that lot.
-  if(selected.length)generation.lots=selected.map(lot=>createBriefEntry(lot,
-    input.documents.filter(d=>d.extracted_metadata.detectedLots.includes(lot)).map(d=>d.id).slice(0,6)));
+  if (selected.length) generation.lots = detectedLotEntries(selected, input.documents);
   const lastGeneratedAt = new Date().toISOString();
 
   return toAffaireBriefDraft({

@@ -3624,7 +3624,7 @@ describe("an attempt of the second measuring order", () => {
     expect(processItemListLevelC).toHaveBeenCalledTimes(1);
     expect(vi.mocked(processItemListLevelC).mock.calls[0][0]).toMatchObject({ order: ORDER, job: expect.objectContaining({ id: JOB_ID,
       status: "processing" }), sourceFile: expect.objectContaining({ mimeType: "application/pdf" }) });
-    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v10" });
+    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v11" });
     // The first order's reading and end are never used for it.
     expect(call).not.toHaveBeenCalled();
     expect(mock.state.takeoffResults).toEqual([]);
@@ -3710,13 +3710,22 @@ describe("what the free extraction hands its reader", () => {
    * reading rule did): the plan, a DPGF, an unclassified annex and the CCTP. The dossier's rows and files are served
    * beside the processor's own tables, by the filters of each query.
    */
-  async function dossierJob(input: { level: "B" | "C"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
+  async function dossierJob(input: { level: "B" | "C"; automatic?: "complete" | "incomplete" | "reference"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
     cctp?: "pdf" | "text" | "scan"; cctpFigures?: CctpFigures; cctpName?: string; featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown }) {
     const plan = await fictionalPlan(input.planPages ?? 1);
     const dossier = fictionalDossier({ tenantId: TENANT_ID, projectId: PROJECT_ID, planSetId: DOSSIER_PLAN_SET },
       { plan, pieces: [await fictionalDpgf(input.dpgf ?? "csv", input.figures), fictionalAnnex(),
         await fictionalCctp(input.cctp ?? "pdf", input.cctpFigures, input.cctpName)] });
-    const snapshot = fictionalPreparationSnapshot(dossier.sources);
+    const snapshot = input.automatic
+      ? fictionalPreparationSnapshot(dossier.sources.filter(source => source.kind !== "dpgf"), {
+        adjust: preparation => {
+          preparation.measurement_method = { kind: "automatic", list_revision: 0 };
+          if (input.automatic === "reference") {
+            const plan = preparation.sources.find(source => source.kind === "plan")!;
+            plan.drawing_view = { kind: "synoptique", manual: true };
+          }
+        },
+      }) : fictionalPreparationSnapshot(dossier.sources);
     const mock = createTakeoffProcessorSupabaseMock({ featureFlags: input.featureFlags, job: { level: input.level,
       plan_set_id: DOSSIER_PLAN_SET, preparation_snapshot: snapshot, source_file_name: null, source_file_path: null,
       source_file_type: null, ...input.job } });
@@ -3751,6 +3760,19 @@ describe("what the free extraction hands its reader", () => {
     const received: Received[] = [];
     const call = vi.fn(async (options: Received) => {
       received.push({ prompt: options.prompt, files: options.files });
+      if (input.automatic === "reference") {
+        const result = buildProviderResult(buildTakeoffExchange([], [], { level: "C", file_type: "application/pdf" }));
+        if (!options.prompt.startsWith("CONTRÔLE INDÉPENDANT")) return result;
+        return { ...result, data: { readings: [], pages: [{ page: 1, issues: [], marks: [
+          { tag: "V1", evidence: "Départ du circuit", dn: 32, unit: null, quantity: null },
+        ] }] } };
+      }
+      if (input.automatic && options.prompt.startsWith("CONTRÔLE INDÉPENDANT")) {
+        return { ...buildProviderResult(buildTakeoffExchange([])), data: {
+          pages: [{ page: 1, marks: [], issues: [{ kind: "omission", evidence: "Vanne V1 à contrôler" }] }],
+          readings: input.automatic === "incomplete" ? [] : [{ id: 1, page: 1, quantity: 14, unit: "ml", evidence: "Cote 14 ml" }],
+        } };
+      }
       return buildProviderResult(buildTakeoffExchange([{ designation: "Tube PVC", quantity: 12, unit: "ml", source_page: 1,
         confidence: 0.9, evidence: "Tracé lu sur le plan" }], [], { level: input.level, file_type: "application/pdf",
         prompt_version: `takeoff-${input.level.toLowerCase()}-v1` }));
@@ -3791,6 +3813,36 @@ describe("what the free extraction hands its reader", () => {
     expect(fake.queries.filter((query) => query.table === "affaire_intake_documents")
       .map((query) => query.filters.find((filter) => filter.column === "id")?.value)).toEqual([[cctp.id], [cctp.id]]);
     expect(fake.storageCalls.map((entry) => entry.paths[0]).sort()).toEqual([cctp.storage_path, dossier.planFile.file_path].sort());
+  });
+
+  it("mesure et contrôle en deux lectures distinctes des mêmes pages sans révéler le relevé initial", async () => {
+    const { read, received, mock } = await dossierJob({ level: "C", automatic: "complete" });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    expect(received).toHaveLength(2);
+    expect(received[0].prompt).toContain("MÉTRÉ AUTOMATIQUE");
+    expect(received[1].prompt).toContain("CONTRÔLE INDÉPENDANT");
+    expect(received[1].prompt).not.toContain("Tracé lu sur le plan");
+    expect(received[1].files).toEqual(received[0].files);
+    expect(mock.state.takeoffResults[0].provider_meta).toMatchObject({ independent_controls: 1 });
+    expect(JSON.stringify(mock.state.takeoffResults[0].warnings)).toContain("Vanne V1");
+    expect(JSON.stringify(mock.state.takeoffResults[0].warnings)).toContain("14 ml");
+  });
+
+  it("conserve les repères d’un synoptique sans créer de quantité ni exiger une anomalie", async () => {
+    const { read, mock } = await dossierJob({ level: "C", automatic: "reference" });
+    await expect(read()).resolves.toMatchObject({ status: "completed", itemsCount: 0 });
+    expect(mock.state.takeoffResults[0].provider_meta).toMatchObject({
+      automatic_marks: [{ page: 1, reference: true, marks: [{ tag: "V1", dn: 32 }] }],
+    });
+  });
+
+  it("ne publie pas un relevé dont le contrôle a oublié un poste", async () => {
+    const { read, mock } = await dossierJob({ level: "C", automatic: "incomplete" });
+    await expect(read()).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
+    expect(mock.state.job.status).toBe("failed");
+    expect(mock.state.takeoffItems).toEqual([]);
+    // A failed reading retains its diagnostic, never a usable extraction.
+    expect(mock.state.takeoffResults).toMatchObject([{ extracted_json: {} }]);
   });
 
   // A member's confirmation keeps a CCTP of which nothing is attached (a scan): the reading is told nothing of it,

@@ -518,6 +518,7 @@ export function EstimateEditorTable({
   qualityCounts,
   qualityFilter,
   assistantSendBlockers = null,
+  sendDeliveryKind,
   actionError = null,
   marginMultiplier,
   discountCents,
@@ -579,6 +580,7 @@ export function EstimateEditorTable({
   ribbonHeaderNode,
   ribbonAlertsNode,
   totalsFooterNode,
+  mobileTotals,
   isFinalizationPanelOpen = false,
   onToggleFinalizationPanel,
   onOpenSettings,
@@ -2286,6 +2288,7 @@ export function EstimateEditorTable({
                   currency={currency}
                   lineCount={visibleLineIdList.length}
                   grandTotalCents={grandTotals.htTotal}
+                  totals={mobileTotals}
                   isReadOnly={isReadOnly}
                   showFullTable={showFullTableOnMobile}
                   columnPreset={columnVisibility.preset}
@@ -2309,7 +2312,7 @@ export function EstimateEditorTable({
             showFullTableOnMobile={showFullTableOnMobile}
             toolbarNode={
               <EstimateEditorCommandBar
-                sendBlockerCount={assistantSendBlockers?.count}
+                sendDelivery={sendDeliveryKind}
                 onOpenPriceGaps={() => setPriceGapsOpen(true)}
                 uiMode={uiMode}
                 isViewerMode={isViewerMode}

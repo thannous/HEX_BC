@@ -122,6 +122,21 @@ describe("durable recovery workflow command (local HTTP boundary)", () => {
     });
   });
 
+  it("fails when the e-mails of the ouvrages to validate could not be drained", async () => {
+    await expectBody({ ...healthyResult(), assemblyReviewEmail: { queued: 0, claimed: 0, failed: true } }, 1,
+      "::error::Recovery failed: assembly-review-email-drain-unavailable");
+  });
+
+  it("stays healthy when those e-mails were queued and sent", async () => {
+    await expectBody({ ...healthyResult(), assemblyReviewEmail: { queued: 2, claimed: 2, failed: false } }, 0,
+      '"assemblyReviewEmailQueued":2');
+  });
+
+  it.each([{ queued: -1, claimed: 0, failed: false }, { queued: 0, claimed: 0 }, { claimed: 0, failed: false }])(
+    "refuses a malformed count of those e-mails: %j", async (assemblyReviewEmail) => {
+      await expectBody({ ...healthyResult(), assemblyReviewEmail }, 1, "invalid-response");
+    });
+
   it.each<[(body: RecoveryBody) => void]>([
     [(body) => { body.emailOutbox.errors = [privatePayload]; }],
     [(body) => { body.procurementStorageCleanup.skipped = true; }],

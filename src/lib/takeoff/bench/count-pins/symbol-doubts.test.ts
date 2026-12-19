@@ -93,7 +93,8 @@ it("writes the doubts in a proposal's method version and reads them back", () =>
   expect(symbolDoubtsOf(longest)).toEqual(["pen", "size", "fill", "notext"]);
   // Lettering in another form on each side: `text` stands for both.
   expect(symbolDoubtVersion([...SYMBOL_DOUBTS])).toMatch(/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/);
-  expect(symbolDoubtsOf(symbolDoubtVersion([...SYMBOL_DOUBTS]))).toEqual(["pen", "size", "fill", "text"]);
+  expect(symbolDoubtsOf(symbolDoubtVersion([...SYMBOL_DOUBTS]))).toEqual(["pen", "size", "fill", "text", "stroke"]);
+  expect(symbolDoubtsOf(symbolDoubtVersion(["stroke", "notext"]))).toEqual(["notext", "stroke"]);
   expect(symbolDoubtsOf("symbol-v2")).toEqual([]);
   expect(symbolDoubtsOf("symbol-v1")).toEqual([]);
   expect(symbolDoubtsOf(null)).toEqual([]);

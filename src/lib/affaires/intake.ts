@@ -367,7 +367,7 @@ export const AFFAIRE_INTAKE_BRIEF_BLOCK_LABELS: Record<
   string
 > = {
   summary: "Synthèse",
-  project_object: "Objet du projet",
+  project_object: "Objet de l’étude",
   scope: "Périmètre détecté",
   lots: "Lots concernés",
   received_pieces: "Pièces reçues",
@@ -390,6 +390,7 @@ export const affaireIntakeBriefDraftSchema = z
   .object({
     status: affaireIntakeBriefStatusSchema,
     summary: z.string().trim().min(1).max(900),
+    summaryEdited: z.boolean().optional(),
     projectObject: z.string().trim().min(1).max(400),
     scopeInstruction: scopeInstructionSchema.optional(),
     scope: z.array(z.string().trim().min(1).max(280)).max(12),

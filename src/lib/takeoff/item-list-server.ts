@@ -775,11 +775,16 @@ export async function addItemListPoste(projectId: string, input: ItemListAdditio
   }
 }
 
-function approvedDossierPlans(source: Record<string, unknown>, sources: readonly TakeoffPreparationSource[], limitToApproved: boolean) {
+type PlanScopeDigests = ReadonlyMap<string, string | undefined>;
+
+function approvedDossierPlans(source: Record<string, unknown>, sources: readonly TakeoffPreparationSource[],
+  limitToApproved: boolean, scopeDigests?: PlanScopeDigests) {
   const active = sources.filter(({ kind, active }) => kind === "plan" && active);
   const approved = Array.isArray(source.plans) ? source.plans.map(asRecord) : [];
   const covered = active.filter((plan) => approved.some((entry) => {
     if (entry?.id !== plan.document_id || entry.sha256 !== plan.content_hash || plan.plan_set_id !== source.planSetId) return false;
+    // Earlier revisions approved pages only. A new approval also binds the contour, instruction and reading role.
+    if (entry.scopeDigest !== undefined && entry.scopeDigest !== scopeDigests?.get(plan.document_id)) return false;
     const pages = Array.isArray(entry.pages) ? entry.pages : [];
     return plan.pages.length ? plan.pages.every((page) => pages.includes(page)) : entry.allPages === true;
   }));
@@ -816,7 +821,7 @@ export type SealablePlanHasher = (plans: readonly TakeoffPreparationSource[]) =>
  */
 export async function resolveSealableItemList(service: Client, input: {
   tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[];
-  limitToApprovedPlans?: boolean; readOnly?: boolean;
+  limitToApprovedPlans?: boolean; readOnly?: boolean; scopeDigests?: PlanScopeDigests; expectedFirstDigest?: string;
   /**
    * The plans with the hashes their launch's sealing reads, for plans the caller holds without one (a preparation not
    * launched yet): called only when an approval from the plans is compared. A launch passes its sealed plans instead.
@@ -832,10 +837,13 @@ export async function resolveSealableItemList(service: Client, input: {
     if (sources.kind !== "dpgf" || !hasUsableDpgf(sources)) return blocked;
     if (input.readOnly) return { fromDpgf: true as const, order: null };
     const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sources.drafts });
+    if (input.expectedFirstDigest && input.expectedFirstDigest !== first.candidate.digest) return blocked;
     stored = await recordFirstList(service, scope, { actor: input.payerId,
       intentKey: derivedIntent(input.projectId, "sealed-initial"), sources: sourcesSummary(sources), revision: first.candidate });
     recordedSource = asRecord(stored.row.sources);
   }
+  // Another session may have won the creation race. Check the persisted facts as well.
+  if (input.expectedFirstDigest && (stored.row.revision !== 1 || stored.revision.digest !== input.expectedFirstDigest)) return blocked;
   let approvedPlanIds: string[] | null = null;
   let dpgfGeneration: string | null = null;
   const explicitCopy = appliedTemplate(stored.row.sources);
@@ -844,7 +852,7 @@ export async function resolveSealableItemList(service: Client, input: {
   if (dossierApproval) {
     const unhashed = input.plans.some(({ kind, active, content_hash }) => kind === "plan" && active && !content_hash);
     const plans = unhashed && input.hashPlans ? await input.hashPlans(input.plans) : input.plans;
-    approvedPlanIds = approvedDossierPlans(dossierApproval, plans, input.limitToApprovedPlans === true);
+    approvedPlanIds = approvedDossierPlans(dossierApproval, plans, input.limitToApprovedPlans === true, input.scopeDigests);
     if (!approvedPlanIds) return blocked;
   }
   if (recordedSource?.fallback === false) return blocked;
@@ -873,6 +881,7 @@ export async function resolveSealableItemList(service: Client, input: {
 /** Whether a launch of these plans would find a list to seal, by the very rule of the seal, without recording anything. */
 export async function isItemListSealable(service: Client, input: {
   tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[]; hashPlans?: SealablePlanHasher;
+  scopeDigests?: PlanScopeDigests;
 }) {
   const sealed = await resolveSealableItemList(service, { ...input, readOnly: true });
   return sealed.order !== null || "fromDpgf" in sealed;

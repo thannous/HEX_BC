@@ -5,6 +5,8 @@ import {
   BRIEF_REVIEW_FIELDS, BRIEF_REVIEW_SECTIONS, reviewedBriefSectionsSchema,
   type AffaireIntakeBriefDraft, type BriefReviewSection,
 } from "@/lib/affaires/intake";
+import { briefDocumentRows } from "@/lib/affaires/brief-documents";
+import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { sha256Hex } from "@/lib/takeoff/launch-intent-key";
 
 type Approval = { digest: string | null; revision: string };
@@ -22,24 +24,30 @@ function storeApproval(key: string, approval: Approval) {
   try { localStorage.setItem(key, JSON.stringify(approval)); } catch { /* The in-memory copy stays available. */ }
 }
 
-export function useBriefSectionReview(profileId: string | null | undefined, projectId: string, draft: AffaireIntakeBriefDraft | null) {
+export function useBriefSectionReview(profileId: string | null | undefined, projectId: string, draft: AffaireIntakeBriefDraft | null,
+  documents?: readonly DossierDocument[]) {
   const key = `brief-review:${profileId ?? ""}:${projectId}`;
   const revision = draft?.updatedAt ?? "";
   const confirmed = draft?.status === "confirme";
   const digests = useMemo(() => {
     if (!draft) return null;
     const result = {} as Record<BriefReviewSection, string>;
+    const inventory = briefDocumentRows(draft, documents).rows.map(row =>
+      JSON.stringify([row.id, row.name, row.role, row.available,
+        [...row.lots].map(([label, evidence]) => [label, evidence.origin]).sort(), row.otherLots.slice().sort()])).sort();
     for (const section of BRIEF_REVIEW_SECTIONS) {
-      const sources = draft.sources.filter(source => source.blockKey === section || (section === "scope" && source.blockKey === "lots"))
-        .map(source => JSON.stringify([...(source.blockKey === "lots" ? ["lots"] : []),
+      const sources = draft.sources.filter(source => source.blockKey === section || (section === "scope" && (
+        source.blockKey === "lots" || source.blockKey === "project_object" || (draft.summaryEdited && source.blockKey === "summary")
+      )))
+        .map(source => JSON.stringify([...(source.blockKey === section ? [] : [source.blockKey]),
           source.entryIndex, source.sourceDocumentId, source.sourceFileName])).sort();
       result[section] = sha256Hex(JSON.stringify([draft[BRIEF_REVIEW_FIELDS[section]], sources,
         section === "missing_elements" ? [...(draft.resolvedPlanGapIndexes ?? [])].sort() : [],
-        ...(section === "scope" ? [draft.lots] : []),
+        ...(section === "scope" ? [draft.projectObject, draft.summaryEdited ? draft.summary : null, draft.lots, inventory] : []),
         ...(section === "scope" && draft.scopeInstruction ? [draft.scopeInstruction] : [])]));
     }
     return result;
-  }, [draft]);
+  }, [draft, documents]);
   const memory = useRef<{ key: string; approvals: Approvals }>({ key, approvals: {} });
   const [state, setState] = useState<{ key: string; approvals: Approvals }>({ key, approvals: {} });
 
@@ -85,16 +93,23 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
   const reviewedSections = BRIEF_REVIEW_SECTIONS.filter(section =>
     state.key === key && digests && state.approvals[section]?.digest === digests[section]);
 
-  function toggleReview(section: BriefReviewSection) {
-    if (!digests || confirmed) return;
-    const storageKey = `${key}:${section}`;
+  function setReviewed(sections: readonly BriefReviewSection[], approved: boolean) {
+    if (!digests || confirmed || !revision) return false;
     const previous = memory.current.key === key ? memory.current.approvals : {};
-    const saved = profileId ? readApproval(storageKey, previous[section]) : previous[section];
-    if (saved && Date.parse(saved.revision) > Date.parse(revision)) return;
-    const approval = { digest: saved?.digest === digests[section] ? null : digests[section], revision };
-    if (profileId) storeApproval(storageKey, approval);
-    memory.current = { key, approvals: { ...previous, [section]: approval } };
+    const approvals = { ...previous };
+    // Check the entire group before writing either half of a combined review.
+    for (const section of sections) {
+      const saved = profileId ? readApproval(`${key}:${section}`, previous[section]) : previous[section];
+      if (saved && Date.parse(saved.revision) > Date.parse(revision)) return false;
+    }
+    for (const section of sections) {
+      const approval = { digest: approved ? digests[section] : null, revision };
+      if (profileId) storeApproval(`${key}:${section}`, approval);
+      approvals[section] = approval;
+    }
+    memory.current = { key, approvals };
     setState(memory.current);
+    return true;
   }
-  return { reviewedSections, toggleReview };
+  return { reviewedSections, setReviewed };
 }

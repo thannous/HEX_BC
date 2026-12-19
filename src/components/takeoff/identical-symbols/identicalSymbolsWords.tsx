@@ -22,9 +22,10 @@ const fill = (template: string, values: Readonly<Record<string, string | number>
  */
 export function identicalSymbolsSentence(answer: IdenticalSymbolsResponse) {
   const { counted, doubtful, legend, partial, setAside, unpresented } = identicalSymbolsShown(answer);
-  const parts = [counted.length > 1 ? fill(uiString("{count} symboles identiques sur cette feuille"), { count: counted.length })
-    : counted.length === 1 ? uiString("Ce symbole n’apparaît qu’une fois sur cette feuille")
-      : uiString("Aucun symbole identique compté sur cette feuille")];
+  const parts: string[] = [];
+  if (counted.length > 1) parts.push(fill(uiString("{count} symboles identiques sur cette feuille"), { count: counted.length }));
+  else if (!counted.length) parts.push(uiString("Aucun symbole identique compté sur cette feuille"));
+  else if (!doubtful.length && !unpresented && !partial) parts.push(uiString("Ce symbole n’apparaît qu’une fois sur cette feuille"));
   if (doubtful.length === 1) parts.push(uiString("1 copie douteuse, non comptée"));
   else if (doubtful.length) parts.push(fill(uiString("{count} copies douteuses, non comptées"), { count: doubtful.length }));
   if (unpresented === 1) parts.push(uiString("1 autre douteuse non présentée"));

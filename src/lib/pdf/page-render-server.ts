@@ -2,6 +2,7 @@ import "server-only";
 
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { DESIGN_TOKENS } from "../design-tokens.ts";
 
 /**
  * Shared server-side PDF page reader: text (`getTextContent`) and a JPEG
@@ -128,6 +129,9 @@ export type PdfRenderImageOptions =
       crop?: { x0: number; y0: number; x1: number; y1: number } | null;
       /** Largest scale of a crop (a small box is enlarged up to it, within maxEdgePx); a whole page is never enlarged. */
       maxScale?: number;
+      /** Restrict to retained frames, intersect with the union of inclusions, then erase exclusions before encoding.
+       * Points refer to the displayed page, after rotation, normalized from the top left. */
+      mask?: { mode: "include" | "exclude" | "frame"; outline: { x: number; y: number }[] }[];
     }
   | {
       /** After the text pass, render `page` only if the trimmed text is shorter. */
@@ -242,7 +246,16 @@ async function draw(graphics, pdf, number, options, annotationMode) {
     page = await pdf.getPage(number);
     const original = page.getViewport({ scale: 1 });
     let viewport, width, height;
-    const crop = options.crop ? {
+    const mask = options.mask;
+    const included = mask?.filter(area => area.mode === "include") ?? [];
+    const frames = mask?.filter(area => area.mode === "frame") ?? [];
+    const points = (included.length ? included : frames).flatMap(area => area.outline);
+    const crop = mask ? {
+      x0: points.length ? Math.min(...points.map(p => p.x)) * original.width : 0,
+      y0: points.length ? Math.min(...points.map(p => p.y)) * original.height : 0,
+      x1: points.length ? Math.max(...points.map(p => p.x)) * original.width : original.width,
+      y1: points.length ? Math.max(...points.map(p => p.y)) * original.height : original.height,
+    } : options.crop ? {
       x0: Math.max(0, Math.min(original.width, options.crop.x0)), y0: Math.max(0, Math.min(original.height, options.crop.y0)),
       x1: Math.max(0, Math.min(original.width, options.crop.x1)), y1: Math.max(0, Math.min(original.height, options.crop.y1)),
     } : null;
@@ -262,6 +275,44 @@ async function draw(graphics, pdf, number, options, annotationMode) {
     try { await seen.task.promise; } catch (error) { if (!seen.failed) throw error; }
     seen.done = true;
     drawing = null;
+    if (!seen.failed && mask) {
+      // A fresh opaque surface has no text layer, hidden vectors or PDF annotations outside the mask.
+      const masked = graphics.createCanvas(canvas.width, canvas.height);
+      const ctx = masked.getContext("2d");
+      ctx.fillStyle = ${JSON.stringify(DESIGN_TOKENS.paper)};
+      ctx.fillRect(0, 0, masked.width, masked.height);
+      const path = area => {
+        for (const [i, p] of area.outline.entries()) {
+          const x = p.x * viewport.width + viewport.offsetX;
+          const y = p.y * viewport.height + viewport.offsetY;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      };
+      // Reviewed frames are disjoint rectangles. A manual outline can narrow them, never extend them.
+      if (frames.length) {
+        ctx.beginPath();
+        for (const frame of frames) path(frame);
+        ctx.clip();
+      }
+      if (!included.length) ctx.drawImage(canvas, 0, 0);
+      // Each polygon contributes separately, irrespective of winding or overlaps.
+      for (const area of included) {
+        ctx.save();
+        ctx.beginPath();
+        path(area);
+        ctx.clip();
+        ctx.drawImage(canvas, 0, 0);
+        ctx.restore();
+      }
+      for (const area of mask) if (area.mode === "exclude") {
+        ctx.beginPath();
+        path(area);
+        ctx.fill();
+      }
+      return { canvas: masked, dropped: seen.dropped };
+    }
     if (!seen.failed) return { canvas, dropped: seen.dropped };
     return { failed: true, annotated: annotationMode !== AnnotationMode.DISABLE && (await page.getAnnotations()).length > 0 };
   } finally { seen.done = true; drawing = null; if (page) page.cleanup(); }
@@ -448,6 +499,12 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
   const done = () => ({ ...result, durationMs: Date.now() - started });
   const pages = [...new Set(options.pages)].filter((page) => Number.isInteger(page) && page >= 1);
   if (!bytes.byteLength || bytes.byteLength > limits.maxInputBytes || pages.length === 0 || pages.length > limits.maxPages) return done();
+  if (options.image?.mode === "each" && options.image.mask) {
+    const mask = options.image.mask;
+    if (pages.length !== 1 || !mask.length || options.image.crop || mask.some(area =>
+      !["include", "exclude", "frame"].includes(area.mode) || area.outline.length < 3 ||
+      area.outline.some(({ x, y }) => !(x >= 0 && x <= 1 && y >= 0 && y <= 1)))) return done();
+  }
   if (options.signal?.aborted) return { ...done(), timedOut: true };
   const image = options.image
     ? { ...PDF_THUMBNAIL_DEFAULTS, ...options.image, jpegQualities: options.image.jpegQualities?.length ? options.image.jpegQualities : [...PDF_THUMBNAIL_DEFAULTS.jpegQualities] }

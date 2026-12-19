@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
 
-import { extractVectorPage, VECTOR_EXTRACTION_VERSION } from "./extraction";
+import { extractVectorPage, extractVectorPageForZones, VECTOR_EXTRACTION_VERSION } from "./extraction";
 
 const worker = vi.hoisted(() => ({ reply: "" }));
 vi.mock("node:child_process", () => ({
@@ -42,6 +42,9 @@ it.each([
   { runs: [] }, { runs: [0, 1, 2, 0, 0, 1, 2, 0] },
 ])("rejects malformed or out-of-range worker runs before expansion $runs", async ({ runs }) => {
   await expect(read(runs)).rejects.toMatchObject({ reason: "invalid_output" });
+  // Even past both limits, no malformed run may be truncated to a uint32 and accepted.
+  await expect(extractVectorPageForZones(Uint8Array.of(1), 1, {}, { paths: 0, points: 0 }))
+    .rejects.toMatchObject({ reason: "invalid_output" });
 });
 
 it.each([0, 4, 16384])("exposes exactly the %i coordinates, even in a pooled buffer", async size => {

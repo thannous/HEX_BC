@@ -10,6 +10,8 @@ function shapeFor(title: string, type: AssemblyCostType) {
   const label = foldWords(title);
   if (/\b(joints?|rondelles?)\b/.test(label)) return "seal";
   if (/\b(colliers?|supports?|supportage|fixations?)\b/.test(label)) return "clamp";
+  if (/\btes?\b/.test(label)) return "tee";
+  if (/\breductions?\b/.test(label)) return "reducer";
   if (/\bcoudes?\b/.test(label)) return "elbow";
   if (/\b(raccords?|unions?|manchons?|mamelons?)\b/.test(label)) return "union";
   if (/\b(vannes?|robinets?|robinetterie)\b/.test(label))
@@ -127,6 +129,27 @@ export function AssemblyIllustration({
         {bore(111, 13)}
         <path d="M17 51h80" stroke="var(--paper)" opacity=".65" />
       </g>
+    );
+  else if (shape === "tee")
+    content = (
+      <>
+        <g transform="rotate(-90 62 59)">
+          {cyl(62, 32, 16)}
+          {cyl(92, 8, 19)}
+        </g>
+        {cyl(18, 88, 16)}
+        {cyl(16, 8, 19)}
+        {cyl(91, 8, 19)}
+        {bore(106, 13)}
+      </>
+    );
+  else if (shape === "reducer")
+    content = (
+      <>
+        <path d="M18 36H48L82 48H107V70H82L48 82H18Z" fill={paint("steel")} />
+        {cyl(17, 8, 24)}
+        {bore(107, 10)}
+      </>
     );
   else if (shape === "union")
     content = (

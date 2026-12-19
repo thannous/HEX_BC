@@ -35,6 +35,47 @@ export function editorSendAlertFlags(flags: readonly EstimateSendGatingFlag[], l
   return lineCount === 0 ? flags.filter(({ key }) => key !== "no_pdf_generated") : flags;
 }
 
+/**
+ * Where a draft stands for its send, apart from its calculation criteria (TI-855): the send control's own answer. A
+ * draft with every criterion met may still lack its PDF, so the criteria never answer for the send.
+ */
+export type EstimateDeliveryState =
+  /** Sent, accepted or archived: the control only concerns drafts. */
+  | { kind: "issued" }
+  /** The control has not answered for this draft yet. */
+  | { kind: "checking" }
+  /** The screen holds work the server has not received: the control is asked once it is saved. */
+  | { kind: "unsaved" }
+  /** The control could not be read (refusal, network): nothing is claimed either way. */
+  | { kind: "unknown" }
+  | { kind: "ready" }
+  | { kind: "blocked"; flags: readonly EstimateSendGatingFlag[] };
+
+export function resolveEstimateDeliveryState(input: {
+  isDraft: boolean;
+  /** The control's answer to the draft's current token; null while it has none. */
+  answer: { canSend: boolean; blockingFlags: readonly EstimateSendGatingFlag[] } | null;
+  /** That token's check is still running. */
+  isChecking: boolean;
+  /** The screen holds work the server has not received: the answer speaks of the draft before it. */
+  hasUnsavedWork: boolean;
+  /** The blockers of the last answer shown, for an earlier token. */
+  previousBlockingFlags: readonly EstimateSendGatingFlag[];
+}): EstimateDeliveryState {
+  if (!input.isDraft) return { kind: "issued" };
+  if (input.answer) {
+    if (input.answer.blockingFlags.length > 0) return { kind: "blocked", flags: input.answer.blockingFlags };
+    // « Ready » is the control's word: an answer that refuses the send without naming why claims nothing, and one
+    // given before the work still on screen is saved (the editor saves up to a minute later) is not today's.
+    if (!input.answer.canSend) return { kind: "unknown" };
+    return input.hasUnsavedWork ? { kind: "unsaved" } : { kind: "ready" };
+  }
+  if (!input.isChecking) return { kind: "unknown" };
+  // While a write is checked, a blocker is not called lifted before the control says so, and « ready » does not
+  // outlive the token it answered.
+  return input.previousBlockingFlags.length > 0 ? { kind: "blocked", flags: input.previousBlockingFlags } : { kind: "checking" };
+}
+
 type SendBlockerScope = { versionId: string; projectId: string | null; lines: readonly SendBlockerLine[] };
 export type SendBlockerTarget =
   /** Lines of the version: the first titles, and how many more lines the flag names. */

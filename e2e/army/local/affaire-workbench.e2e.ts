@@ -95,7 +95,10 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(brief).not.toBeVisible();
   await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
   await expect(brief).toBeVisible();
-  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toContainText("regroupés par constat");
+  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toBeVisible();
+  await expect(brief.getByRole("heading", "Objet de l’étude", { exact: true })).toBeVisible();
+  await expect(brief.getByRole("region", "Pièces et rôles par lot", { exact: true })).toBeVisible();
+  await expect(brief.getByRole("region", "Pièces reçues", { exact: true })).toBeVisible();
   await expect(brief.getByRole("region", "Hypothèses", { exact: true })).not.toBeVisible();
   await brief.getByRole("tab", /^Hypothèses/).click();
   await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).not.toBeVisible();

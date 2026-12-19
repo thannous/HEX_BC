@@ -1,3 +1,4 @@
+import { resolveBriefContext } from "@/lib/affaires/brief-context";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { requestMemo } from "@/lib/supabase/request-memo";
 import { randomUUID } from "node:crypto";
@@ -339,7 +340,7 @@ async function loadConfirmedBrief(input: {
   let query = input.supabase
     .from("affaire_briefs" as never)
     .select(
-      "id, tenant_id, project_id, status, summary, project_object, scope, lots, assumptions, vigilance_points, missing_elements, updated_at" as never
+      "id, tenant_id, project_id, status, summary, project_object, generation_metadata, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements, updated_at" as never
     )
     .eq("project_id", input.projectId)
     .eq("status", "confirme");
@@ -357,7 +358,7 @@ async function loadConfirmedBrief(input: {
     throw mapSupabaseError(response.error, "Impossible de charger le brief confirme.");
   }
 
-  return (response.data ?? null) as AffaireBriefRow | null;
+  return response.data ? resolveBriefContext(response.data as AffaireBriefRow) : null;
 }
 
 async function loadBriefSourceLinks(input: {

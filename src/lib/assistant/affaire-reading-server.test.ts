@@ -209,7 +209,7 @@ describe("the affaire's documents read by the assistant", () => {
     const read = await readAffaireBriefAndRegister(AFFAIRE);
     expect(fetchAffaireRegisterPage).toHaveBeenCalledWith(expect.objectContaining({ projectId: AFFAIRE }));
     expect(read).toEqual({
-      brief: { statut: "confirme", resume: "Rénovation chaufferie", objet: "Chaufferie gaz", perimetre: ["Production"], lots: ["CVC"],
+      brief: { statut: "confirme", resume: "1 pièce reçue\nLots concernés · CVC", objet: "Chaufferie gaz", perimetre: ["Production"], lots: ["CVC"],
         pieces_recues: ["CCTP"], hypotheses: [], points_de_vigilance: ["Accès toiture"], elements_manquants: ["Plans"], confirme_le: "2026-11-01T10:00:00.000Z" },
       registre: {
         entrees: [{ id: "r-1", type: "question", code: "Q1", texte: "Type de chaudière ?", gravite: "critical", statut: "open", portee: "Lot CVC",

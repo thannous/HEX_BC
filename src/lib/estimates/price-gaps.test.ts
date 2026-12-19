@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findPriceGaps, priceGapFingerprint, priceGapSnapshot, type PriceGapItem } from "./price-gaps";
+import { comparePrices, findPriceGaps, priceComparisonShortfalls, priceGapFingerprint, priceGapSnapshot, type PriceGapItem } from "./price-gaps";
 
 function line(id: string, patch: Partial<PriceGapItem> = {}): PriceGapItem {
   return { id, version_id: "devis", item_type: "line", title: "Tube PVC DN 40", unit_code: "ml",
@@ -61,5 +61,39 @@ describe("écarts de prix unitaires de vente", () => {
     expect(await hash([upper, { ...first, quantity: 10 }])).toBe(initial);
     expect(await hash([first, { ...upper, pu_ht_cents: 2410 }])).not.toBe(initial);
     expect(await hash([first, { ...upper, parent_id: "lot" }])).not.toBe(initial);
+  });
+});
+
+// TI-855: « no gap » is only a result when prices were compared.
+describe("ce que le contrôle des écarts a rapproché", () => {
+  const compare = (items: PriceGapItem[]) => {
+    const { gaps, ...counts } = comparePrices(items, "devis", true);
+    return { ...counts, gaps: gaps.length };
+  };
+  const none = { supplyCost: 0, salePrice: 0, unit: 0 };
+
+  it("ne rapproche rien sur un devis à une seule ligne", () => {
+    expect(compare([line("a")])).toEqual({ comparisons: 0, comparedLines: 0, pricedLines: 1, insufficient: none, gaps: 0 });
+  });
+
+  it("compte les rapprochements réalisés, leurs postes et leurs écarts", () => {
+    const items = [line("a"), line("b", { pu_ht_cents: 2400 }),
+      line("c", { title: "Collier DN 40", unit_code: "u" }), line("d", { title: "Collier DN 40", unit_code: "u" }),
+      line("e", { title: "Tube PVC DN 50" }), line("f", { title: "Lavabo céramique", unit_code: "u" }),
+      line("g", { pricing_status: "included" }), line("lot", { item_type: "section" })];
+    expect(compare(items)).toEqual({ comparisons: 2, comparedLines: 4, pricedLines: 6, insufficient: none, gaps: 1 });
+    expect(priceComparisonShortfalls(comparePrices(items, "devis", true))).toEqual([]);
+  });
+
+  it("signale les postes d’un DN laissés de côté faute de données, le coût de fourniture d’abord", () => {
+    const items = [line("a"), line("b"),
+      line("c", { unit_price_ht_cents: 0, pu_ht_cents: 0 }), line("d", { unit_price_ht_cents: 0 }),
+      line("e", { pu_ht_cents: null }), line("f", { unit_code: null }),
+      line("g", { title: "Lavabo céramique", unit_price_ht_cents: 0 })];
+    const comparison = comparePrices(items, "devis", true);
+    expect(comparison).toMatchObject({ comparisons: 1, comparedLines: 2, pricedLines: 7,
+      insufficient: { supplyCost: 2, salePrice: 1, unit: 1 }, gaps: [] });
+    expect(priceComparisonShortfalls(comparison).map(({ label }) => label))
+      .toEqual(["2 sans coût de fourniture", "1 sans prix de vente", "1 sans unité"]);
   });
 });

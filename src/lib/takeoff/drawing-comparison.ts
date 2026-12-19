@@ -1,5 +1,5 @@
 import type { ItemTableResponseLine } from "./item-table-contracts";
-import { detectDrawingKind, drawingLabels, isSupportingView, type DrawingKind } from "./drawing-view";
+import { detectDrawingKind, drawingLabels, isSupportingView, type ReadingView } from "./drawing-view";
 import { isTakeoffCountUnit, toUnitToken } from "./units";
 
 type Reading = ItemTableResponseLine["readings"][number];
@@ -26,7 +26,7 @@ export function compareItemViews(readings: ComparisonReading[]) {
     const has = (code: string) => answer.reasonCode === code || reasons.includes(code);
     const fallback = has("SCHEMATIC_REFERENCE") ? "synoptique" : has("SECTION_REFERENCE") ? "coupe"
       : has("MIXED_VIEWS") ? "mixte" : detectDrawingKind(planName);
-    const byPage = new Map<number, DrawingKind | undefined>(answer.drawingPages?.map(row => [row.page, row.kind]));
+    const byPage = new Map<number, ReadingView | undefined>(answer.drawingPages?.map(row => [row.page, row.kind]));
     const roles = new Set(byPage.values());
     if (!roles.size) roles.add(fallback);
     return [...roles].flatMap(kind => {

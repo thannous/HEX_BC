@@ -15,6 +15,11 @@ function annotationMode() {
   return typeof api?.isActive === "function" && typeof api.toggle === "function" ? api : null;
 }
 
+/** Whether this browser lets a page register a surface for annotations. */
+export function planAnnotationAvailable() {
+  return typeof (document as Document & { oai?: { annotation?: { registerSurface?: unknown } } }).oai?.annotation?.registerSurface === "function";
+}
+
 export function readAnnotationMode() {
   try {
     const active = annotationMode()?.isActive();
@@ -43,8 +48,7 @@ export function PlanAnnotationButton({ owner, tool: Tool, rail }: {
   const ready = surface !== null && (owner === undefined || surface === owner);
   // In a wrapping PDF toolbar a button on the next row changes the available height.
   // Removing it during a refit would resize the sheet again and start another render indefinitely.
-  const reserve = !rail && owner != null && typeof document !== "undefined" &&
-    typeof (document as Document & { oai?: { annotation?: { registerSurface?: unknown } } }).oai?.annotation?.registerSurface === "function";
+  const reserve = !rail && owner != null && typeof document !== "undefined" && planAnnotationAvailable();
   const observe = ready || reserve;
   const active = useSyncExternalStore(observe ? listen : ignore, observe ? readAnnotationMode : absent, absent);
   if (active === null) return null;

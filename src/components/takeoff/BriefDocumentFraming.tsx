@@ -6,7 +6,7 @@ import { assistTakeoffPreparationAction } from "@/app/dashboard/affaires/_action
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
-import { applyDocumentRoles, protectedRole, readingRole, roleLabels, type BriefDocumentRole } from "@/lib/takeoff/brief-document-roles";
+import { allowedDocumentRoles, applyDocumentRoles, protectedRole, readingRole, roleLabels, type BriefDocumentRole } from "@/lib/takeoff/brief-document-roles";
 import { takeoffPreparationSchema, type TakeoffPreparation, type TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { attachTakeoffPreparationAssistanceProvenance, type TakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance";
 import { getUnresolvedPlanRevisionIds } from "./TakeoffPreparationFields";
@@ -40,12 +40,12 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
     const scope = takeoffPreparationSchema.shape.scope.safeParse(draft.scope);
     return JSON.stringify([projectId, sourceFingerprint, briefUpdatedAt, scope.success ? scope.data : draft.scope,
       ids, draft.sources.map(s => [s.document_id, s.document_name, s.active, s.confirmed, s.source_version, s.pages,
-        s.drawing_view, s.alternate_of, s.page_triage]), draft.plan_revision_decisions, draft.conventions.calibration]);
+        s.drawing_view, s.plan_scope, s.saved_plan_areas, s.alternate_of, s.page_triage]), draft.plan_revision_decisions, draft.conventions.calibration]);
   }
   const stale = preview !== null && previewBasis() !== preview.basis;
   const proposal = !stale && preview?.answer.document_roles;
   const rows = proposal && preview ? proposal.rows.map(row => ({ ...row, role: preview.choices[row.document_id] ?? row.role })) : [];
-  const next = rows.length ? applyDocumentRoles(draft, selected, rows) : null;
+  const next = rows.length ? applyDocumentRoles(draft, selected, rows, new Set(Object.keys(preview?.choices ?? {}))) : null;
   const hold = selected.length > 80 ? "Réduisez la sélection à 80 documents pour proposer un cadrage."
     : getUnresolvedPlanRevisionIds(draft).size ? "Réglez les conflits de versions dans Mes documents avant de demander un cadrage." : "";
 
@@ -89,7 +89,7 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
     </div>
     {preview && proposal && <fieldset className="grid min-w-0 gap-2" disabled={disabled || busy}>
       <legend className="mb-1 font-semibold">Rôle des documents pour ce métré</legend>
-      <p className="text-xs text-muted-foreground">Une pièce en consultation seule reste dans le dossier et ne sera pas transmise au métré. Les vues complémentaires servent au recoupement.</p>
+      <p className="text-xs text-muted-foreground">Une référence est lue sans comptage. Une pièce exclue reste dans le dossier. Pour une zone, vous gardez la main sur le tracé.</p>
       {rows.map(row => {
         const source = selected.find(s => s.document_id === row.document_id);
         const role = source && readingRole(source);
@@ -105,8 +105,7 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
             onChange={event => setPreview({ ...preview, choices: { ...preview.choices,
               [row.document_id]: event.target.value as BriefDocumentRole } })}>
             <option value="review">{roleLabels.review}</option>
-            <option value={role}>{roleLabels[role]}</option>
-            {!locked && <option value="consult">{roleLabels.consult}</option>}
+            {allowedDocumentRoles(draft, source).map(option => <option key={option} value={option}>{roleLabels[option]}</option>)}
           </NativeSelect>
         </div>;
       })}
@@ -116,7 +115,7 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
           const corrected = rows.some((row, i) => row.role !== proposal.rows[i].role);
           onChange(corrected ? next : attachTakeoffPreparationAssistanceProvenance(next, preview.answer, proposal.id));
           setPreview(null);
-          setNotice("Rôles appliqués au brouillon. Vérifiez la sélection dans Mes documents.");
+          setNotice("Rôles appliqués au brouillon. Vérifiez les périmètres et tracez les zones demandées.");
         }}>Appliquer au brouillon</Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setPreview(null)}>Ignorer</Button>
         {!next && <p className="text-sm text-warning">{rows.some(row => row.role === "review")

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, X } from "lucide-react";
 import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
@@ -12,7 +12,6 @@ import { isArticleToChooseLine, laborHoursForQuantity } from "@/lib/estimates/as
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
 import { AssemblyCatalogueInput } from "./AssemblyCatalogueSearch";
 import { AssemblyCostBar } from "./AssemblyCostBar";
-import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatHours, type AssemblyCostPreview } from "./assembly-cost-preview";
 import {
@@ -34,6 +33,9 @@ type Props = {
   item: AssemblyDraftItem;
   cost: AssemblyCostPreview["lines"][number];
   selected: boolean;
+  hidden: boolean;
+  last: boolean;
+  move?: (offset: number) => void;
   disabled: boolean;
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes: EstimateAssemblySupplyType[];
@@ -50,6 +52,9 @@ export function AssemblyCostRow({
   item,
   cost,
   selected,
+  hidden,
+  last,
+  move,
   disabled,
   laborRoles,
   supplyTypes,
@@ -77,6 +82,7 @@ export function AssemblyCostRow({
   return (
     <section
       id={id}
+      hidden={hidden}
       data-testid="assembly-item-row"
       className={style.row}
       data-selected={selected}
@@ -104,37 +110,31 @@ export function AssemblyCostRow({
             />
           </Button>
           <div className="min-w-0 grow">
-            <FieldLabel className="sr-only" htmlFor={id + "-title-input"}>
-              Désignation *
-            </FieldLabel>
-            <AssemblyCatalogueInput
-              id={id + "-title-input"}
-              className={style.title}
-              value={item.title}
-              searchEnabled={!laborOnly}
-              onChange={(title) => update({ title })}
-              onSelect={(suggestion) => update(linkToCatalogueItem(item, suggestion, { laborRoles, supplyTypes }))}
-            />
+            {item.productId ? (
+              <div className="pl-1 font-semibold wrap-anywhere">
+                <ProductEditLink productId={item.productId}>{item.title || article?.designation || "Article"}</ProductEditLink>
+              </div>
+            ) : (
+              <>
+                <FieldLabel className="sr-only" htmlFor={id + "-title-input"}>
+                  Désignation *
+                </FieldLabel>
+                <AssemblyCatalogueInput
+                  id={id + "-title-input"}
+                  className={style.title}
+                  value={item.title}
+                  searchEnabled={!laborOnly}
+                  onChange={(title) => update({ title })}
+                  onSelect={(suggestion) => update(linkToCatalogueItem(item, suggestion, { laborRoles, supplyTypes }))}
+                />
+              </>
+            )}
             <div className="flex flex-wrap items-center gap-x-2 pl-1 text-xs text-muted-foreground">
-              {item.costType === "material" && <ComponentKind />}
               {item.productId ? (
                 <>
                   <span className="font-mono wrap-anywhere">
                     <ProductEditLink productId={item.productId}>{article?.reference || "Article lié"}</ProductEditLink>
                   </span>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="link"
-                    disabled={disabled}
-                    onClick={() => update(UNLINKED)}
-                    aria-label={`Délier l’article de la ligne ${number}`}
-                  >
-                    Délier
-                  </Button>
-                  {article && !article.has_reference_price && (
-                    <span className="text-warning">Sans prix de référence</span>
-                  )}
                   {article && !article.is_active && <span>Article archivé</span>}
                 </>
               ) : (
@@ -197,7 +197,7 @@ export function AssemblyCostRow({
               <output
                 id={id + "-unit-cost"}
                 aria-label={`Prix de référence de la ligne ${number}`}
-                className={cn(style.value, cost.missingPrice && "text-warning")}
+                className={cn(style.value, cost.missingPrice && "rounded-control bg-warning-subtle px-2 text-xs text-warning")}
               >
                 {cost.missingPrice ? "Sans prix" : formatEUR(counted.unit_cost_ht_cents)}
               </output>
@@ -246,7 +246,7 @@ export function AssemblyCostRow({
             {laborOnly || cost.missingPrice ? "—" : formatDraftCost(cost.fo)}
           </span>
           {!laborOnly && (
-            <div className={foClass}>
+            <div className={foClass} data-neutral={!manual && Number(item.kFo || 1) === 1}>
               <FieldLabel className="sr-only" htmlFor={id + "-k-fo"}>
                 Coefficient FO
               </FieldLabel>
@@ -325,7 +325,7 @@ export function AssemblyCostRow({
           />
           {cost.hasTime && !cost.hours && item.laborHoursPerUnit !== null &&
             <span className="text-xs text-muted-foreground">{decimal.format(item.laborHoursPerUnit)} h par unité · total arrondi</span>}
-          <div className={moClass}>
+          <div className={moClass} data-neutral={Number(item.kMo || 1) === 1}>
             <FieldLabel className="sr-only" htmlFor={id + "-k-mo"}>
               Coefficient MO
             </FieldLabel>
@@ -364,20 +364,9 @@ export function AssemblyCostRow({
           >
             <ChevronDown className={detail ? "rotate-180" : ""} aria-hidden="true" />
           </Button>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            className="hover:text-danger"
-            onClick={remove}
-            disabled={disabled}
-            aria-label={`Retirer la ligne ${number}`}
-          >
-            <X aria-hidden="true" />
-          </Button>
         </div>
       </div>
-      {!laborOnly && item.title.trim() && (
+      {!laborOnly && item.title.trim() && ((!item.productId && !counted.unit_cost_ht_cents) || !cost.hasTime) && (
         <div className="flex flex-wrap items-center gap-2 px-4 pb-2 text-xs text-muted-foreground">
           {(!item.productId && !counted.unit_cost_ht_cents) && (
             <NativeSelect size="sm" className="w-auto max-w-full" aria-label={"Fourniture de la ligne " + number}
@@ -414,6 +403,46 @@ export function AssemblyCostRow({
         </p>
       )}
       <div hidden={!detail} id={id + "-detail"} className={style.detail}>
+        <div className="flex flex-wrap items-center gap-1">
+          <Button type="button" variant="outline" size="icon-sm" disabled={disabled || !move || index === 0}
+            aria-label="Monter la ligne" onClick={() => move?.(-1)}><ArrowUp aria-hidden="true" /></Button>
+          <Button type="button" variant="outline" size="icon-sm" disabled={disabled || !move || last}
+            aria-label="Descendre la ligne" onClick={() => move?.(1)}><ArrowDown aria-hidden="true" /></Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            className="hover:text-danger"
+            onClick={remove}
+            disabled={disabled}
+            aria-label={`Retirer la ligne ${number}`}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+        {item.productId && <div>
+            <FieldLabel htmlFor={id + "-title-input"}>
+              Désignation de la ligne *
+            </FieldLabel>
+            <AssemblyCatalogueInput
+              id={id + "-title-input"}
+              className={style.title}
+              value={item.title}
+              searchEnabled={!laborOnly}
+              onChange={(title) => update({ title })}
+              onSelect={(suggestion) => update(linkToCatalogueItem(item, suggestion, { laborRoles, supplyTypes }))}
+            />
+            <Button
+              type="button"
+              size="xs"
+              variant="link"
+              disabled={disabled}
+              onClick={() => update(UNLINKED)}
+              aria-label={`Délier l’article de la ligne ${number}`}
+            >
+              Délier
+            </Button>
+        </div>}
         {!laborOnly && (item.productId || counted.unit_cost_ht_cents > 0) &&
           <div>
             <Button type="button" variant="outline" size="sm" disabled={disabled}

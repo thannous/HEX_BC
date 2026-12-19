@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { byText } from "@/lib/text/compare";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 import { componentCoefficient } from "../consultation/needs";
 import { readFoPriceOrigin } from "../fo-price-origin";
@@ -69,7 +70,7 @@ export function saleSubjects(items: Item[], unreadable = new Set<string>()): Sal
       }
     }
     const ordered = parts.map(part => ({ part, order: JSON.stringify(part) }))
-      .sort((a, b) => a.order < b.order ? -1 : a.order > b.order ? 1 : 0).map(p => p.part);
+      .sort((a, b) => byText(a.order, b.order)).map(p => p.part);
     return [assembly, meta.ouvrage_unit, root.title.trim(), root.description?.trim(), ordered];
   }
   function visit(parent: string | null, depth: number) {

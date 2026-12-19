@@ -1,7 +1,12 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(19);
+select plan(25);
+
+select ok((select not public and file_size_limit = 10485760 and
+    allowed_mime_types = array['application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+    from storage.buckets where id='supplier-consultation-quotes'),
+  'stockage privé, 10 Mio au maximum, PDF et XLSX uniquement');
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('b7650000-0000-4000-8000-000000000001', 'ecart-a@example.test', '{}'),
@@ -25,11 +30,28 @@ select set_config('test.quote', current_setting('test.tenant_id') || '/' || auth
   '/b7650000-0000-4000-8000-000000000101/' || repeat('a',64) || '.pdf',true);
 select lives_ok($$insert into storage.objects(bucket_id,name) values
   ('supplier-consultation-quotes',current_setting('test.quote'))$$,'original privé du brouillon');
+select lives_ok($$insert into storage.objects(bucket_id,name) values
+  ('supplier-consultation-quotes',replace(current_setting('test.quote'),'.pdf','.xlsx'))$$,'classeur du brouillon');
+select throws_ok($$insert into storage.objects(bucket_id,name) values
+  ('supplier-consultation-quotes',replace(current_setting('test.quote'),repeat('a',64),'devis'))$$,
+  '42501',null,'nom sans empreinte refusé');
 select throws_ok($$insert into storage.objects(bucket_id,name) values
   ('supplier-consultation-quotes',replace(current_setting('test.quote'),'.pdf','.html'))$$,'42501',null,'extension refusée');
 select throws_ok($$insert into storage.objects(bucket_id,name) values
   ('supplier-consultation-quotes',replace(current_setting('test.quote'),'000000000101','000000000102'))$$,'42501',null,'autre version refusée');
 select is((select count(*) from storage.objects where name=current_setting('test.quote')),1::bigint,'original du brouillon lisible');
+with changed as (
+  update storage.objects set metadata='{"size":12}'
+  where bucket_id='supplier-consultation-quotes' and name=current_setting('test.quote') returning id
+)
+select is((select count(*) from changed), 0::bigint, 'aucune modification de l’original par son auteur');
+-- Comme le service Storage, autoriser la requête DELETE afin de tester la règle de ligne elle-même.
+select set_config('storage.allow_delete_query', 'true', true);
+with removed as (
+  delete from storage.objects
+  where bucket_id='supplier-consultation-quotes' and name=current_setting('test.quote') returning id
+)
+select is((select count(*) from removed), 0::bigint, 'aucune suppression de l’original par son auteur');
 update public.supplier_consultation_workspaces set workspace='{"names":"A"}'
   where revision=current_setting('test.old')::uuid;
 update public.supplier_consultation_workspaces set workspace='{"names":"B"}' where revision=current_setting('test.old')::uuid;
@@ -40,6 +62,8 @@ select throws_ok($$insert into public.supplier_consultation_workspaces (tenant_i
  where id='b7650000-0000-4000-8000-000000000101'$$,'42501',null,'usurpation interdite');
 select set_config('request.jwt.claim.sub','b7650000-0000-4000-8000-000000000002',true);
 select is_empty($$select * from public.supplier_consultation_workspaces$$,'autre compte');
+select is_empty($$select name from storage.objects where name=current_setting('test.quote')$$,
+  'original du brouillon invisible à une autre entreprise');
 reset role;
 -- Fixture only: acceptance normally runs through the locked sending workflow.
 set local session_replication_role = replica;
@@ -57,7 +81,8 @@ select set_config('request.jwt.claim.sub','b7650000-0000-4000-8000-000000000001'
 select is((select workspace->>'names' from public.supplier_consultation_workspaces),'A','historique accessible à son auteur');
 select is((select count(*) from storage.objects where name=current_setting('test.quote')),1::bigint,'original accessible après acceptation');
 select throws_ok($$insert into storage.objects(bucket_id,name) values
-  ('supplier-consultation-quotes',replace(current_setting('test.quote'),'.pdf','.xlsx'))$$,'42501',null,'aucun ajout après acceptation');
+  ('supplier-consultation-quotes',replace(current_setting('test.quote'),repeat('a',64),repeat('b',64)))$$,
+  '42501',null,'aucun ajout après acceptation');
 update public.supplier_consultation_workspaces set workspace='{"names":"C"}';
 select is((select workspace->>'names' from public.supplier_consultation_workspaces),'A','aucune écriture après acceptation');
 reset role;
