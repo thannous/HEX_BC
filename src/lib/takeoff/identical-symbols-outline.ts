@@ -17,6 +17,7 @@ export type OutlineSource = {
 
 const SAMPLES = 40;
 const MAX_EDGE = 64;
+const MAX_OFFSET = 0.36 * MAX_EDGE;
 const JOIN = 0.06;
 const LIMITED = "limited";
 const yieldThread = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -266,9 +267,9 @@ export async function recoverOutline(page: OutlinePage, raw: OutlineSource, poin
     : { color: page.groups[raw.path(o.anchor).group].color, paint: o.paint, samples: o.samples };
   const seeds: Outline[] = [];
   let trials = 0, visited = 0, scanned = 0, previousRange = -1;
-  // The compact directory indexes the first vertex. At 36% off centre, a corner can
-  // be 86% of an edge away. Search the nearby cells first on heavily hatched pages.
-  for (const range of [MAX_EDGE / 3, MAX_EDGE / 2, 0.86 * MAX_EDGE]) {
+  // The compact directory indexes the first vertex. Include the far corner of an
+  // off-centre symbol, searching nearby cells first on heavily hatched pages.
+  for (const range of [MAX_EDGE / 3, MAX_EDGE / 2, MAX_EDGE / 2 + MAX_OFFSET]) {
     for (const id of raw.nearby({ x0: point.x - range, x1: point.x + range, y0: point.y - range, y1: point.y + range })) {
       if (++scanned % 256 === 0 && stop()) return LIMITED;
       const path = raw.path(id);
@@ -281,7 +282,10 @@ export async function recoverOutline(page: OutlinePage, raw: OutlineSource, poin
       const shape = trace(page.points, raw, id, mask[path.group], !!page.groups[path.group].ambiguousFill);
       if (!shape || (picked && (span(shape.box) < 2 * span(picked) ||
         !pointInRing(centre(picked), shape.ring, 0, shape.ring.length / 2)))) continue;
-      if (distance(point, centre(shape.box)) > 0.36 * span(shape.box) || !pointInRing(point, shape.ring, 0, shape.ring.length / 2)) continue;
+      // A tiny symbol at fit-to-page zoom can be just five pixels across. Allow
+      // rounding towards the edge inside a mask whose ink is checked separately.
+      const reach = Math.min(MAX_OFFSET, (shape.mask ? 0.45 : 0.36) * span(shape.box));
+      if (distance(point, centre(shape.box)) > reach || !pointInRing(point, shape.ring, 0, shape.ring.length / 2)) continue;
       if (!seeds.some((s) => distance(centre(s.box), centre(shape.box)) < 0.5 && Math.abs(s.length - shape.length) < 1)) seeds.push(shape);
     }
     if (seeds.length) break;

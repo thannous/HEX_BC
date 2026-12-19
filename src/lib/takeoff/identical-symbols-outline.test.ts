@@ -130,6 +130,15 @@ it("requires visible ink around a mask and offers the other fragmented outline f
   }
 });
 
+it("allows a rounded screen tap near the inside edge of a verified mask without reaching outside", async () => {
+  const page = diffusers(), compact = await zones(page);
+  for (const [x, count] of [[108.5, 2], [112, 0]]) {
+    const result = await identicalSymbolsAtPoint(reading(page), at(x), Infinity);
+    expect(result.occurrences).toHaveLength(count);
+    expect(await compact(x)).toEqual(result);
+  }
+});
+
 function cover(page: VectorPageExtraction, x: number, radius: number, group = 0) {
   const start = page.points.length / 2;
   const l = x - radius, r = x + radius, t = 100 - radius, b = 100 + radius;
