@@ -110,7 +110,7 @@ armyTest("HUB10 before the automatic start, the zone's options still copy an old
   await expect(dialog.getByText("Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
   // The launch names the version it writes to, even with the advanced settings closed.
   await expect(dialog.getByRole("region", "Lancement", { exact: true })
-    .getByText("Destination : Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
+    .getByText("Devis lié : Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
   await validateTakeoffPreparation(dialog);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
   await recordEvidence(ui.army, "HUB10-version-target", { source: estimate, current, labels, selectedSourceVersionId: estimate.versionId,
