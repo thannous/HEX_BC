@@ -190,5 +190,20 @@ select is((select count(*) from private.assembly_review_emails
   where tenant_id = pg_temp.rid(101) and pending_count = 1 and delivery_state = 'suppressed'
     and last_delivery_code = 'RECIPIENT_UNAVAILABLE'), 2::bigint, 'the e-mails of a closed company are withdrawn');
 
+-- Nobody to write to yet: the wait is kept and told once a validator can be reached.
+update auth.users set email_confirmed_at = null where id in (pg_temp.rid(5), pg_temp.rid(7));
+insert into public.estimate_assemblies (id, tenant_id, created_by, name, review_state)
+values (pg_temp.rid(209), pg_temp.rid(102), pg_temp.rid(5), 'Brouillon fictif 6', 'draft');
+set local role service_role;
+select is(public.queue_assembly_review_emails(interval '0'), 0, 'a company without a reachable validator queues nothing');
+reset role;
+select is((select count(*) from private.assembly_review_watch
+  where tenant_id = pg_temp.rid(102) and notified_at is null), 1::bigint, 'its wait is not marked as told');
+update auth.users set email_confirmed_at = now() where id = pg_temp.rid(5);
+set local role service_role;
+select is(public.queue_assembly_review_emails(interval '0'), 1, 'the validator who can now be reached is told');
+reset role;
+select is(pg_temp.told(102), '5:1:pending', 'with the ouvrage that waited');
+
 select * from finish();
 rollback;

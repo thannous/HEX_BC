@@ -154,8 +154,11 @@ begin
     get diagnostics added = row_count;
     queued := queued + added;
 
-    update private.assembly_review_watch w set notified_at = run_at
-    where w.tenant_id = company.tenant_id and w.notified_at is null;
+    -- With nobody to write to yet, the wait is kept for the sweep that finds a validator.
+    if added > 0 then
+      update private.assembly_review_watch w set notified_at = run_at
+      where w.tenant_id = company.tenant_id and w.notified_at is null;
+    end if;
   end loop;
   return queued;
 end;
