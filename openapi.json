@@ -9425,6 +9425,109 @@
         }
       }
     },
+    "/api/affaires/{projectId}/takeoff/items/proofs": {
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Lire les preuves d’un poste du métré",
+        "description": "Recherche en lecture seule dans la dernière liste accessible de l’affaire. Un libellé complet et un lot facultatif doivent identifier un seul poste. Les homonymes et les absences sont signalés sans retourner de mesure.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireTakeoffItemProofsProjectIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Libellé complet et lot facultatif ou identifiant du poste.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAffaireTakeoffItemProofsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Poste et sources de ses mesures ou résultat de recherche sans poste unique.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffItemProofResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/affaires/{projectId}/takeoff/items/remeasure": {
       "get": {
         "tags": [
@@ -67264,6 +67367,1947 @@
               "replayed"
             ],
             "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ReadAffaireTakeoffItemProofsProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ReadAffaireTakeoffItemProofsRequest": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "section": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "itemId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "itemId"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ApiTakeoffItemProofResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "missing",
+                      "ambiguous"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "found"
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "revisionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "line": {
+                    "type": "object",
+                    "properties": {
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "position": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "expectedUnit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "sectionPath": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "family": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "origin": {
+                        "type": "string",
+                        "enum": [
+                          "dpgf",
+                          "template",
+                          "manual",
+                          "dossier"
+                        ]
+                      },
+                      "reference": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "quantity": {
+                                "type": "number"
+                              },
+                              "dpgfReference": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "quantity",
+                              "dpgfReference"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "to_measure",
+                          "reading",
+                          "incomplete",
+                          "failed",
+                          "measured",
+                          "uncertain",
+                          "not_found"
+                        ],
+                        "description": "to_measure (aucun plan interrogé), reading (un plan en file ou en lecture), incomplete (un plan terminé sans réponse), failed (aucun plan n’a répondu), measured, uncertain, not_found (verdict d’une couverture complète)."
+                      },
+                      "coverage": {
+                        "type": "object",
+                        "properties": {
+                          "expected": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "answered": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "inFlight": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "ended": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "expected",
+                          "answered",
+                          "inFlight",
+                          "ended"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "observed": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "quantity": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "partial": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "quantity",
+                              "unit",
+                              "partial"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "quantityOptions": {
+                        "type": "object",
+                        "properties": {
+                          "verifiedQuantity": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "unit": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "alternativeSource": {
+                            "type": "string",
+                            "enum": [
+                              "measured",
+                              "entered"
+                            ]
+                          },
+                          "alternativeQuantity": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "alternativeUnit": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "allowCount": {
+                            "type": "boolean"
+                          },
+                          "allowAlternative": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "verifiedQuantity",
+                          "unit",
+                          "alternativeSource",
+                          "alternativeQuantity",
+                          "alternativeUnit",
+                          "allowCount",
+                          "allowAlternative"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "wholeEntry": {
+                        "type": "object",
+                        "properties": {
+                          "quantity": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "included": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "quantity",
+                          "unit",
+                          "included"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "retained": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "quantity": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "measured",
+                                  "entered",
+                                  "verified_count",
+                                  "mixed"
+                                ]
+                              },
+                              "partial": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "quantity",
+                              "unit",
+                              "source",
+                              "partial"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "verticalPart": {
+                        "description": "Dans la portée de l’affaire, la part verticale du poste et ce que la ligne en fait. Présente seulement si la demande porte verticalPart=1.",
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "measure": {
+                            "type": "string",
+                            "enum": [
+                              "length",
+                              "slabs"
+                            ]
+                          },
+                          "quantity": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "unit": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 16
+                          },
+                          "scope": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "all"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "shaft"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 999
+                                  },
+                                  "label": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "number",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "outside"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "lines": {
+                            "minItems": 1,
+                            "maxItems": 1200,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "nature": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 8
+                                },
+                                "materialKey": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "diameterKey": {
+                                  "type": "string",
+                                  "maxLength": 40
+                                },
+                                "material": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "diameter": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 20
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "nature",
+                                "materialKey",
+                                "diameterKey",
+                                "material",
+                                "diameter"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "verticals": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "leftOut": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "registerRevision": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "stackRevision": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "listRevision": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "setBy": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "setAt": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "counted",
+                              "whole_entry",
+                              "set_aside",
+                              "unit_changed",
+                              "unit_conflict",
+                              "withdrawn"
+                            ],
+                            "description": "counted (ajoutée aux mesures des plans), whole_entry (un total saisi pour toute l’affaire la remplace), set_aside (toutes les réponses écartées), unit_changed (pas dans l’unité du poste : elle ne compte pas), unit_conflict (pas de total dans une seule unité), withdrawn (retirée)."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "revision",
+                          "active",
+                          "measure",
+                          "quantity",
+                          "unit",
+                          "scope",
+                          "lines",
+                          "verticals",
+                          "leftOut",
+                          "registerRevision",
+                          "stackRevision",
+                          "listRevision",
+                          "setBy",
+                          "setAt",
+                          "status"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "entry": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "itemId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "scope": {
+                                "type": "string",
+                                "enum": [
+                                  "affaire",
+                                  "plan"
+                                ]
+                              },
+                              "planKey": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "description": "Identité logique du plan (pièce du dossier, ou copie déposée dans le jeu de plans) : stable d’une copie à l’autre."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "quantity": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "unit": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "category": {
+                                "type": "string",
+                                "enum": [
+                                  "site_survey",
+                                  "other_drawing",
+                                  "dpgf_cctp",
+                                  "written_confirmation",
+                                  "documented_calculation",
+                                  "hypothesis"
+                                ]
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "included": {
+                                "type": "boolean",
+                                "description": "Une hypothèse ne compte qu’une fois incluse par sa propre décision."
+                              },
+                              "actorId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "previous": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "quantity": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "unit": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64
+                                      }
+                                    },
+                                    "required": [
+                                      "quantity",
+                                      "unit"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "itemId",
+                              "scope",
+                              "planKey",
+                              "revision",
+                              "quantity",
+                              "unit",
+                              "category",
+                              "note",
+                              "included",
+                              "actorId",
+                              "at",
+                              "previous"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "gap": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "quantity": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "description": "Unité de la quantité à retenir. Présente seulement si la demande porte gapUnit=1.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "percent": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "requiresReview": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "quantity",
+                              "percent",
+                              "requiresReview"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reasons": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "planCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "pending",
+                          "accepted",
+                          "set_aside",
+                          "entered",
+                          "none"
+                        ]
+                      },
+                      "readings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "planKey": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "description": "Identité logique du plan (pièce du dossier, ou copie déposée dans le jeu de plans) : stable d’une copie à l’autre."
+                            },
+                            "planName": {
+                              "type": "string"
+                            },
+                            "location": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "queued",
+                                "running",
+                                "succeeded",
+                                "failed",
+                                "canceled",
+                                "not_started"
+                              ]
+                            },
+                            "answer": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "verifyOutline": {
+                                      "description": "Le relevé concerne un contour à vérifier avant de choisir la quantité.",
+                                      "type": "boolean",
+                                      "const": true
+                                    },
+                                    "compareWritten": {
+                                      "description": "Contrôle écrit et relevé demandé sur ce poste, pour la version lue du plan accessible.",
+                                      "type": "boolean",
+                                      "const": true
+                                    },
+                                    "drawingPages": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "page": {
+                                            "type": "integer",
+                                            "exclusiveMinimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "implantation",
+                                              "synoptique",
+                                              "coupe",
+                                              "detail",
+                                              "mixte",
+                                              "autre",
+                                              "reference"
+                                            ]
+                                          },
+                                          "observed": {
+                                            "type": "boolean",
+                                            "const": true
+                                          }
+                                        },
+                                        "required": [
+                                          "page",
+                                          "kind"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "answerId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "revision": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "description": "Empreinte de la réponse lue ; une commande nomme la réponse par son identifiant."
+                                    },
+                                    "jobId": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "outcome": {
+                                      "type": "string",
+                                      "enum": [
+                                        "measured",
+                                        "uncertain",
+                                        "not_found"
+                                      ]
+                                    },
+                                    "quantity": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "quantity": {
+                                              "type": "number",
+                                              "exclusiveMinimum": 0
+                                            },
+                                            "unit": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            }
+                                          },
+                                          "required": [
+                                            "quantity",
+                                            "unit"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Le total d’une réponse mesurée : la somme de ses contributions."
+                                    },
+                                    "reasonCode": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "reasonText": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Ce que la lecture du plan dit du poste, jamais un message de la base."
+                                    },
+                                    "searchedPages": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "unreadablePages": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "observations": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "observationId": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "role": {
+                                            "type": "string",
+                                            "enum": [
+                                              "contribution",
+                                              "candidate",
+                                              "alternative"
+                                            ],
+                                            "description": "contribution : comptée dans le total de la réponse ; candidate : un indice ; alternative : une autre lecture, jamais ajoutée."
+                                          },
+                                          "quantity": {
+                                            "type": "number",
+                                            "exclusiveMinimum": 0
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          "page": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "exclusiveMinimum": 0,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "evidence": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "confidence": {
+                                            "anyOf": [
+                                              {
+                                                "type": "number",
+                                                "minimum": 0,
+                                                "maximum": 1
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "method": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "takeoffItemId": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "description": "La ligne de l’analyse qu’une contribution est : ce que la revue ciblée corrige."
+                                          },
+                                          "vectorItemId": {
+                                            "description": "La géométrie attestée qui étaye cette lecture vectorielle.",
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "measurementBasis": {
+                                            "type": "string"
+                                          },
+                                          "lowConfidence": {
+                                            "description": "Sa confiance est sous le seuil de l’entreprise.",
+                                            "type": "boolean",
+                                            "const": true
+                                          },
+                                          "row": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "quantity": {
+                                                    "type": "number"
+                                                  },
+                                                  "unit": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 64
+                                                  },
+                                                  "isVerified": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "isExcluded": {
+                                                    "type": "boolean"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "quantity",
+                                                  "unit",
+                                                  "isVerified",
+                                                  "isExcluded"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "description": "Cette ligne telle qu’elle est revue : ce qu’une acceptation vérifie et ce que le tableau retient."
+                                          }
+                                        },
+                                        "required": [
+                                          "observationId",
+                                          "role",
+                                          "quantity",
+                                          "unit",
+                                          "page",
+                                          "evidence",
+                                          "confidence",
+                                          "method",
+                                          "takeoffItemId",
+                                          "row"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "candidate": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "quantity": {
+                                              "type": "number",
+                                              "exclusiveMinimum": 0
+                                            },
+                                            "unit": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            }
+                                          },
+                                          "required": [
+                                            "quantity",
+                                            "unit"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Valeur candidate d’une réponse incertaine : jamais une quantité mesurée."
+                                    },
+                                    "uncertainty": {
+                                      "description": "Couverture du candidat et motifs de l’incertitude, avec leur page quand elle est connue.",
+                                      "type": "object",
+                                      "properties": {
+                                        "partial": {
+                                          "type": "boolean"
+                                        },
+                                        "planUnavailable": {
+                                          "type": "boolean",
+                                          "const": true
+                                        },
+                                        "reasons": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "code": {
+                                                "type": "string",
+                                                "maxLength": 64
+                                              },
+                                              "by": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "model",
+                                                  "worker",
+                                                  "member"
+                                                ]
+                                              },
+                                              "text": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "page": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "integer",
+                                                    "exclusiveMinimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "code",
+                                              "by",
+                                              "text",
+                                              "page"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "partial",
+                                        "reasons"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "anomalies": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "hypothesis",
+                                          "low_confidence",
+                                          "missing_evidence",
+                                          "rule_failed",
+                                          "rules_stale",
+                                          "alert",
+                                          "unit_mismatch"
+                                        ]
+                                      }
+                                    },
+                                    "readAt": {
+                                      "type": "string"
+                                    },
+                                    "replacesManualAt": {
+                                      "description": "Lecture qui a remplacé un comptage à la main du poste sur ce plan : sa date.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "answerId",
+                                    "revision",
+                                    "jobId",
+                                    "outcome",
+                                    "quantity",
+                                    "reasonCode",
+                                    "reasonText",
+                                    "searchedPages",
+                                    "unreadablePages",
+                                    "observations",
+                                    "candidate",
+                                    "anomalies",
+                                    "readAt"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "verifiedMarks": {
+                              "type": "object",
+                              "properties": {
+                                "revision": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "counted": {
+                                  "type": "boolean"
+                                },
+                                "unit": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "quantity": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "pages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "verified": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "revision",
+                                "counted",
+                                "unit",
+                                "quantity",
+                                "pages"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "quantityDecision": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "verified_count",
+                                    "entered",
+                                    "measured"
+                                  ]
+                                },
+                                "marksRevision": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "entryRevision": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "marksRevision",
+                                "entryRevision"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "decision": {
+                              "anyOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "accepted"
+                                        },
+                                        "revision": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "actorId": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "at": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "revision",
+                                        "actorId",
+                                        "at"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "set_aside"
+                                        },
+                                        "revision": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "reason": {
+                                          "type": "string",
+                                          "enum": [
+                                            "out_of_scope",
+                                            "duplicate",
+                                            "reading_error",
+                                            "other"
+                                          ]
+                                        },
+                                        "note": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "actorId": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "at": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "revision",
+                                        "reason",
+                                        "note",
+                                        "actorId",
+                                        "at"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "entry": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "itemId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "scope": {
+                                      "type": "string",
+                                      "enum": [
+                                        "affaire",
+                                        "plan"
+                                      ]
+                                    },
+                                    "planKey": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "Identité logique du plan (pièce du dossier, ou copie déposée dans le jeu de plans) : stable d’une copie à l’autre."
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "revision": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "quantity": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "unit": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    "category": {
+                                      "type": "string",
+                                      "enum": [
+                                        "site_survey",
+                                        "other_drawing",
+                                        "dpgf_cctp",
+                                        "written_confirmation",
+                                        "documented_calculation",
+                                        "hypothesis"
+                                      ]
+                                    },
+                                    "note": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "included": {
+                                      "type": "boolean",
+                                      "description": "Une hypothèse ne compte qu’une fois incluse par sa propre décision."
+                                    },
+                                    "actorId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    },
+                                    "previous": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "quantity": {
+                                              "type": "number",
+                                              "exclusiveMinimum": 0
+                                            },
+                                            "unit": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            }
+                                          },
+                                          "required": [
+                                            "quantity",
+                                            "unit"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "itemId",
+                                    "scope",
+                                    "planKey",
+                                    "revision",
+                                    "quantity",
+                                    "unit",
+                                    "category",
+                                    "note",
+                                    "included",
+                                    "actorId",
+                                    "at",
+                                    "previous"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sent": {
+                              "type": "boolean",
+                              "description": "Le plan de la réponse est envoyé au devis : aucun geste en bloc n’écrit ses lignes."
+                            },
+                            "attempt": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "unit": {
+                                      "type": "string",
+                                      "enum": [
+                                        "queued",
+                                        "running",
+                                        "failed",
+                                        "canceled"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "unit",
+                                    "reason"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Une nouvelle lecture de ce plan, après la réponse courante : en cours, ou terminée sans réponse (avec son motif). La réponse courante reste celle affichée et décidée."
+                            }
+                          },
+                          "required": [
+                            "planKey",
+                            "planName",
+                            "location",
+                            "unit",
+                            "answer",
+                            "decision",
+                            "entry",
+                            "sent",
+                            "attempt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "targets": {
+                        "type": "object",
+                        "properties": {
+                          "itemId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "entryRevision": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Révision de la saisie de la portée (0 sans saisie)."
+                          },
+                          "answers": {
+                            "maxItems": 20000,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "answerId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "answerRevision": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128
+                                },
+                                "decisionRevision": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "entryRevision": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "description": "Révision de la saisie du plan qui tient lieu de cette réponse dans la portée de l’affaire (0 sans saisie ou dans la portée d’un plan)."
+                                },
+                                "marksRevision": {
+                                  "description": "Révision des repères comptés de la réponse que la sélection a vue (0 sans repères ; absente, comptée 0) : une acceptance la compare.",
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "answerId",
+                                "answerRevision",
+                                "decisionRevision",
+                                "entryRevision"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "verticalRevision": {
+                            "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "itemId",
+                          "entryRevision",
+                          "answers"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "remeasurePlans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Identité logique du plan (pièce du dossier, ou copie déposée dans le jeu de plans) : stable d’une copie à l’autre."
+                        }
+                      },
+                      "eligibility": {
+                        "type": "object",
+                        "properties": {
+                          "accept_measured": {
+                            "type": "object",
+                            "properties": {
+                              "eligible": {
+                                "type": "boolean"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_measured",
+                                      "coverage_incomplete",
+                                      "anomaly",
+                                      "dpgf_gap",
+                                      "unit_conflict",
+                                      "already_decided",
+                                      "entered",
+                                      "no_answer",
+                                      "quantity_choice",
+                                      "already_set_aside",
+                                      "not_set_aside",
+                                      "not_entry_state",
+                                      "no_entry_to_include",
+                                      "reading",
+                                      "no_plan",
+                                      "sent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "eligible",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "set_aside": {
+                            "type": "object",
+                            "properties": {
+                              "eligible": {
+                                "type": "boolean"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_measured",
+                                      "coverage_incomplete",
+                                      "anomaly",
+                                      "dpgf_gap",
+                                      "unit_conflict",
+                                      "already_decided",
+                                      "entered",
+                                      "no_answer",
+                                      "quantity_choice",
+                                      "already_set_aside",
+                                      "not_set_aside",
+                                      "not_entry_state",
+                                      "no_entry_to_include",
+                                      "reading",
+                                      "no_plan",
+                                      "sent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "eligible",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "reinstate": {
+                            "type": "object",
+                            "properties": {
+                              "eligible": {
+                                "type": "boolean"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_measured",
+                                      "coverage_incomplete",
+                                      "anomaly",
+                                      "dpgf_gap",
+                                      "unit_conflict",
+                                      "already_decided",
+                                      "entered",
+                                      "no_answer",
+                                      "quantity_choice",
+                                      "already_set_aside",
+                                      "not_set_aside",
+                                      "not_entry_state",
+                                      "no_entry_to_include",
+                                      "reading",
+                                      "no_plan",
+                                      "sent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "eligible",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "enter_quantity": {
+                            "type": "object",
+                            "properties": {
+                              "eligible": {
+                                "type": "boolean"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_measured",
+                                      "coverage_incomplete",
+                                      "anomaly",
+                                      "dpgf_gap",
+                                      "unit_conflict",
+                                      "already_decided",
+                                      "entered",
+                                      "no_answer",
+                                      "quantity_choice",
+                                      "already_set_aside",
+                                      "not_set_aside",
+                                      "not_entry_state",
+                                      "no_entry_to_include",
+                                      "reading",
+                                      "no_plan",
+                                      "sent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "eligible",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "include_entry": {
+                            "type": "object",
+                            "properties": {
+                              "eligible": {
+                                "type": "boolean"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_measured",
+                                      "coverage_incomplete",
+                                      "anomaly",
+                                      "dpgf_gap",
+                                      "unit_conflict",
+                                      "already_decided",
+                                      "entered",
+                                      "no_answer",
+                                      "quantity_choice",
+                                      "already_set_aside",
+                                      "not_set_aside",
+                                      "not_entry_state",
+                                      "no_entry_to_include",
+                                      "reading",
+                                      "no_plan",
+                                      "sent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "eligible",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "remeasure": {
+                            "type": "object",
+                            "properties": {
+                              "eligible": {
+                                "type": "boolean"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_measured",
+                                      "coverage_incomplete",
+                                      "anomaly",
+                                      "dpgf_gap",
+                                      "unit_conflict",
+                                      "already_decided",
+                                      "entered",
+                                      "no_answer",
+                                      "quantity_choice",
+                                      "already_set_aside",
+                                      "not_set_aside",
+                                      "not_entry_state",
+                                      "no_entry_to_include",
+                                      "reading",
+                                      "no_plan",
+                                      "sent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "eligible",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "accept_measured",
+                          "set_aside",
+                          "reinstate",
+                          "enter_quantity",
+                          "include_entry",
+                          "remeasure"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "itemId",
+                      "position",
+                      "label",
+                      "expectedUnit",
+                      "sectionPath",
+                      "family",
+                      "origin",
+                      "reference",
+                      "state",
+                      "coverage",
+                      "observed",
+                      "retained",
+                      "entry",
+                      "gap",
+                      "reasons",
+                      "planCount",
+                      "decision",
+                      "readings",
+                      "targets",
+                      "remeasurePlans",
+                      "eligibility"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "proofPlanNames": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "proofPlanRevisions": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "projectId",
+                  "revisionId",
+                  "line",
+                  "proofPlanNames",
+                  "proofPlanRevisions"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "required": [

@@ -20,6 +20,8 @@ import {
   itemRemeasureResultSchema,
   itemReviewCommandSchema,
   itemReviewResultSchema,
+  itemProofLookupSchema,
+  itemProofResponseSchema,
   itemSelectionRequestSchema,
   itemSelectionResponseSchema,
   itemTableLineResponseSchema,
@@ -1267,6 +1269,19 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
     success: [{ status: "200", description: "Une page de l’historique.", schema: {
       schemaName: "ApiTakeoffItemHistoryResponse", schema: z.object({ ok: z.literal(true), data: itemHistoryResponseSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "read-affaire-takeoff-item-proofs",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/items/proofs",
+    summary: "Lire les preuves d’un poste du métré",
+    description: "Recherche en lecture seule dans la dernière liste accessible de l’affaire. Un libellé complet et un lot facultatif doivent identifier un seul poste. Les homonymes et les absences sont signalés sans retourner de mesure.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: itemProofLookupSchema, description: "Libellé complet et lot facultatif ou identifiant du poste." },
+    success: [{ status: "200", description: "Poste et sources de ses mesures ou résultat de recherche sans poste unique.", schema: {
+      schemaName: "ApiTakeoffItemProofResponse", schema: z.object({ ok: z.literal(true), data: itemProofResponseSchema }), io: "output",
     } }],
   },
   {

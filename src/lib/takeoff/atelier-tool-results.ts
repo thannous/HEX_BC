@@ -82,7 +82,7 @@ export const takeoffToolResults = {
   ]),
   lister_preuves_poste: z.union([
     z.strictObject({
-      poste: z.string(), mesure: quantity, unite: z.string().nullable(), partiel: z.boolean(),
+      ...identity, lot: z.string().nullable(), mesure: quantity, unite: z.string().nullable(), partiel: z.boolean(),
       total: z.int().nonnegative(), suivant: z.int().nonnegative().nullable(),
       preuves: z.array(z.strictObject({
         preuve: z.string().nullable(), plan: z.string().nullable(), indice: z.string().nullable(), page: z.int().positive().nullable(),

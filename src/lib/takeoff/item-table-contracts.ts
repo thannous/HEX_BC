@@ -225,6 +225,20 @@ const lineSchema = z.object({
     Record<(typeof ITEM_REVIEW_GESTURES)[number], typeof eligibilitySchema>).strict(),
 }).strict() satisfies z.ZodType<ItemTableLine>;
 
+export const itemProofLabelSchema = z.string().trim().min(1).max(4000);
+export const itemProofLookupSchema = z.union([
+  z.strictObject({ label: itemProofLabelSchema, section: itemProofLabelSchema.optional() }),
+  z.strictObject({ itemId: uuid }),
+]);
+export type ItemProofLookup = z.infer<typeof itemProofLookupSchema>;
+export const itemProofResponseSchema = z.union([
+  z.strictObject({ status: z.enum(["missing", "ambiguous"]) }),
+  z.strictObject({
+    status: z.literal("found"), projectId: uuid, revisionId: uuid, line: lineSchema,
+    proofPlanNames: z.record(z.string(), z.string()), proofPlanRevisions: z.record(z.string(), z.string()),
+  }),
+]);
+
 export const itemTableResponseSchema = z.object({
   projectId: uuid,
   canReview: z.boolean().describe("Le membre peut revoir les postes (opérateur du métré de l’affaire)."),

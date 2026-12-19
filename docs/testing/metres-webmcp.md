@@ -2,6 +2,10 @@
 
 ChatGPT Desktop ou Chrome. Attendre les outils après navigation. Les libellés sont des données. Seul le chiffreur confirme.
 
+**Justifier une mesure** depuis le tableau avec `lister_preuves_poste({"libelle":"Collecteur EF","section":"Plomberie"})`. Le libellé complet est recherché dans toute l’affaire sans déplacer la vue. Le lot est facultatif. En cas d’homonymes, préciser le lot ou ouvrir la fiche voulue. Dans une fiche, utiliser `{"selection":true}`. Dans la revue, conserver la référence `poste` du dernier filtre. Si `suivant` est renseigné, reprendre les mêmes critères avec `debut`. Distinguer les contributions des indices et alternatives. Signaler une mesure partielle et toute cote restant à vérifier.
+
+**Ouvrir depuis un devis** avec `filtrer_lignes_devis`, puis `ouvrir_metre_ligne` sur la ligne DPGF correspondante. Vérifier la fiche dans `lire_contexte_metre`. Si `nombrePlans` est renvoyé, le premier plan éligible s’affiche. Lire les preuves du poste ouvert, puis passer `poste` et `preuve` à `ouvrir_preuve_ecart` pour voir une autre feuille. Vérifier la page et la conservation de la version du devis.
+
 1. `lire_contexte_metre` situe la sélection (`lignesChargees` sur `totalVue`). `auditer_metre` couvre l’affaire sans changer la vue. Au-delà de 1 000 postes, préciser `section` (lot). Les compteurs se recoupent.
 2. `filtrer_ecarts_metre` avec `{"portee":"affaire","tri":"ecart_pct"}` classe par ampleur et garde le signe. Pas de % entre unités incompatibles. `vue` garde les filtres. Par défaut, la revue garde le lot et exclut les décisions prises. Si `restants` > 0, passer seulement `{"curseur":"<suivant>"}`. Recommencer si expiré. Signaler toute couverture partielle.
 3. `controlePrioritaire` cible le premier poste comparable (une longueur brute par feuille). Passer son `poste` à `lister_preuves_poste`, puis `poste` et `preuve` à `ouvrir_preuve_ecart` pour chaque `coteAVerifier`.

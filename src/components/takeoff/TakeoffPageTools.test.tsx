@@ -6,7 +6,7 @@ import { z } from "zod";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
 import { summarizeItemAudit } from "@/lib/takeoff/item-audit";
-import { fetchItemAudit, fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
+import { fetchItemAudit, fetchItemLine, fetchItemProofs, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import {
   FIXTURE_ITEM_PROJECT, fixtureAnswer, fixtureItemId, fixtureItemTable, fixturePoste, fixtureReading,
 } from "@/lib/takeoff/item-table.test-fixtures";
@@ -27,7 +27,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemAudit: vi.fn(), fetchItemLine: vi.fn(), fetchItemTable: vi.fn() }));
+vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemAudit: vi.fn(), fetchItemProofs: vi.fn(), fetchItemLine: vi.fn(), fetchItemTable: vi.fn() }));
 
 const base = `/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff`;
 const FIXTURE_TENANT = "00000000-0000-4000-8000-0000000000a1";
@@ -107,6 +107,55 @@ async function mountTools() {
 }
 
 describe("Outils WebMCP du métré", () => {
+  it("justifie un poste hors filtre sans parcourir ni déplacer le tableau et périme ses preuves au changement de vue", async () => {
+    window.history.replaceState(null, "", `${base}?posteSection=Autre`);
+    const { executeTool, rerender } = await mountTools();
+    const revisionId = fixture.list!.revisionId;
+    const table = { query: query(), revisionId, page: { lines: [], total: 0 } };
+    rerender(page(<Screen table={table} />));
+    vi.mocked(fetchItemProofs).mockResolvedValue({ status: "found", projectId: FIXTURE_ITEM_PROJECT, revisionId, line: lavabo,
+      proofPlanNames: { [lavabo.readings[0].answer!.answerId]: "Plan scellé" }, proofPlanRevisions: {} });
+    const read = (input: object) => executeTool("lister_preuves_poste", input);
+    for (const input of [{}, { selection: true }, { section: "Lot" }, { poste: lavabo.itemId, libelle: "Lavabo" },
+      { selection: true, libelle: "Lavabo" }, { libelle: "Lavabo", debut: 1 }]) expect(await read(input)).toHaveProperty("erreur");
+    expect(fetchItemProofs).not.toHaveBeenCalled();
+    const result = await read({ libelle: " Lavabo " }) as { poste: string; preuves: { preuve: string }[] };
+    expect(result).toMatchObject({ poste: lavabo.itemId, mesure: 3, libelle: "Lavabo", preuves: [{ plan: "Plan scellé" }] });
+    expect(fetchItemProofs).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, { label: "Lavabo" }, expect.any(AbortSignal));
+    expect(fetchItemTable).not.toHaveBeenCalled();
+    expect(query()).toBe("posteSection=Autre");
+    const proof = result.preuves[0].preuve;
+    expect(proof).toBeTruthy();
+    expect(await executeTool(detailTool, { poste: fixtureItemId(2), preuve: proof })).toHaveProperty("erreur");
+    rerender(page(<Screen table={{ ...table, revisionId: "nouvelle" }} />));
+    expect(await executeTool(detailTool, { poste: lavabo.itemId, preuve: proof })).toHaveProperty("erreur");
+    expect(await read({ libelle: "Lavabo" })).toHaveProperty("erreur");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("associe la lecture à la fiche ouverte et refuse une réponse différée sur une autre vue", async () => {
+    window.history.replaceState(null, "", `${base}?poste=${lavabo.itemId}`);
+    const { executeTool, rerender } = await mountTools();
+    const detail = { ...detailFacts(), query: query(), line: lavabo, planName: "RDC", decision: { shown: true as const },
+      planIdentity: { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 1, documentKey: "pdf" } };
+    rerender(page(<Screen detail={detail} />));
+    vi.mocked(fetchItemProofs).mockResolvedValue({ status: "found", projectId: FIXTURE_ITEM_PROJECT,
+      revisionId: fixture.list!.revisionId, line: lavabo, proofPlanNames: {}, proofPlanRevisions: {} });
+    expect(await executeTool("lister_preuves_poste", { selection: true })).toMatchObject({ mesure: 3 });
+    expect(fetchItemProofs).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, { itemId: lavabo.itemId }, expect.any(AbortSignal));
+    const changed = structuredClone(lavabo);
+    changed.readings[0].answer!.revision = "f".repeat(64);
+    vi.mocked(fetchItemProofs).mockResolvedValueOnce({ status: "found", projectId: FIXTURE_ITEM_PROJECT,
+      revisionId: fixture.list!.revisionId, line: changed, proofPlanNames: {}, proofPlanRevisions: {} });
+    expect(await executeTool("lister_preuves_poste", { selection: true })).toHaveProperty("erreur");
+    const result = executeTool("lister_preuves_poste", { selection: true });
+    rerender(page(<Screen detail={{ ...detail, confirming: true }} />));
+    expect(await result).toHaveProperty("erreur");
+    expect(await executeTool("lister_preuves_poste", { selection: true })).toHaveProperty("erreur");
+    expect(fetchItemProofs).toHaveBeenCalledTimes(3);
+  });
+
   it("lit le contexte et l’audit d’un lot sans déplacer la vue ni exporter les identifiants", async () => {
     window.history.replaceState(null, "", `${base}?posteSection=Plomberie&posteGap=review`);
     const { tools, executeTool, rerender } = await mountTools();
@@ -114,7 +163,7 @@ describe("Outils WebMCP du métré", () => {
     rerender(page(<Screen table={{ query: query(), selected: 2, revisionId, page: filtered() }} />));
     const context = await executeTool(contextTool, {});
     expect(context).toMatchObject({ vue: "tableau", lots: ["Plomberie"], selection: 2, filtreEcarts: true,
-      totalVue: 1, premiereLigne: 1, lignesChargees: 1, feuille: null, actions: [auditTool, filterTool] });
+      totalVue: 1, premiereLigne: 1, lignesChargees: 1, feuille: null, actions: [auditTool, filterTool, "lister_preuves_poste", detailTool] });
     const bilan = summarizeItemAudit(fixture.page.lines);
     vi.mocked(fetchItemAudit).mockResolvedValue({ projectId: FIXTURE_ITEM_PROJECT, revisionId, section: "Plomberie", bilan });
     const report = await executeTool(auditTool, { section: "plomberié" });
@@ -472,6 +521,30 @@ describe("Outils WebMCP du métré", () => {
     expect((await list(part.suivant)).preuves[0].page).toBe(part.suivant);
     await expect(executeTool(detailTool, { poste: fixtureItemId(2), preuve: part.preuves[1].preuve })).resolves.toHaveProperty("erreur");
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("ouvre une preuve hors du plan filtré et garde la version de devis de ce poste", async () => {
+    const versionId = fixtureItemId(3);
+    window.history.replaceState(null, "", `${base}?postePlan=ancien&posteAnalyse=${fixtureItemId(4)}&poste=${lavabo.itemId}&versionId=${versionId}`);
+    const { executeTool, rerender } = await mountTools();
+    const answer = lavabo.readings[0].answer!;
+    const planIdentity = { itemId: lavabo.itemId, planRequest: "ancien", page: 1, documentKey: "ancien" };
+    const detail = { ...detailFacts(), query: query(), line: { ...lavabo, readings: [] },
+      planName: "Ancien", planIdentity, decision: { shown: true as const } };
+    rerender(page(<Screen detail={detail} />));
+    vi.mocked(fetchItemProofs).mockResolvedValue({ status: "found", projectId: FIXTURE_ITEM_PROJECT, revisionId: fixture.list!.revisionId,
+      line: lavabo, proofPlanNames: {}, proofPlanRevisions: {} });
+    const read = await executeTool("lister_preuves_poste", { selection: true }) as { preuves: { preuve: string }[] };
+    const opening = executeTool(detailTool, { poste: lavabo.itemId, preuve: read.preuves[0].preuve });
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
+    const params = new URLSearchParams(query());
+    expect(Object.fromEntries(params)).toMatchObject({ versionId, poste: lavabo.itemId, plan: "plan-rdc", reponse: answer.answerId });
+    expect(params.has("postePlan") || params.has("posteAnalyse")).toBe(false);
+    const identity = { ...planIdentity, planRequest: "plan-rdc", answerId: answer.answerId, answerRevision: answer.revision,
+      page: answer.observations[0].page! };
+    rerender(page(<Screen detail={{ ...detail, query: query(), line: lavabo, planIdentity: identity }}
+      plan={{ query: query(), identity, name: "RDC", painted: true, unavailable: null }} />));
+    expect(await opening).toMatchObject({ plan: { nom: "RDC", affiche: true } });
   });
 
   it.each(["autre réponse", "autre révision", "même preuve"])("vérifie le PDF effectivement ouvert à page identique (%s)", async (variant) => {

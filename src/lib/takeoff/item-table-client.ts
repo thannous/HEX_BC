@@ -19,6 +19,8 @@ import {
   itemReviewResultSchema,
   itemReviewStaleDetailsSchema,
   itemHistoryResponseSchema,
+  itemProofResponseSchema,
+  type ItemProofLookup,
   itemSelectionResponseSchema,
   itemTableLineResponseSchema,
   itemTableResponseSchema,
@@ -36,6 +38,11 @@ const READ_FAILURE = "Impossible de lire les postes du métré.";
 const WRITE_FAILURE = "Impossible d’enregistrer la décision sur les postes.";
 
 const base = (projectId: string) => `/api/affaires/${encodeURIComponent(projectId)}/takeoff/items`;
+
+export function fetchItemProofs(projectId: string, lookup: ItemProofLookup, signal: AbortSignal) {
+  return call(`${base(projectId)}/proofs`, { method: "POST", body: JSON.stringify(lookup), signal, cache: "no-store" },
+    itemProofResponseSchema, READ_FAILURE, TAKEOFF_READ_REQUEST_TIMEOUT_MS);
+}
 
 export function fetchItemAudit(projectId: string, section: string | null, signal: AbortSignal) {
   const query = new URLSearchParams({ auditMetre: "1" });
