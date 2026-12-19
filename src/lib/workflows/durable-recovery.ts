@@ -8,6 +8,7 @@ import {
   drainProcurementStorageCleanupOutbox,
   type ProcurementStorageCleanupDrainResult,
 } from "@/lib/procurement/storage-cleanup-outbox";
+import { drainAssemblyReviewEmails, type AssemblyReviewEmailDrain } from "@/lib/estimates/assembly-review-email";
 import { drainTakeoffCompletionEmails } from "@/lib/takeoff/completion-email";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { DurableWorkflowRpcClient } from "@/lib/workflows/affaire-intake-lifecycle";
@@ -34,6 +35,7 @@ export type DurableRecoveryResult = {
   procurementStorageCleanup: ProcurementStorageCleanupDrainResult;
   emailOutbox: EmailOutboxDrainResult;
   takeoffCompletionEmail: { claimed: number; failed: boolean };
+  assemblyReviewEmail: AssemblyReviewEmailDrain;
 };
 
 type DurableRecoveryTableClient = {
@@ -70,6 +72,7 @@ type DurableRecoveryDependencies = {
   markDead?: (workId: string) => Promise<void>;
   drainEmailOutbox?: typeof drainEstimateEmailOutbox;
   drainCompletionEmails?: typeof drainTakeoffCompletionEmails;
+  drainReviewEmails?: typeof drainAssemblyReviewEmails;
 };
 
 function normalizeDueWorkflow(value: unknown): DueWorkflow | null {
@@ -317,6 +320,17 @@ export async function recoverDurableWorkflows(
     console.error("takeoff.completion_email.recovery_failed");
   }
 
+  // The ouvrages that wait for a validation are told to those who may validate them. Best effort, as above.
+  let assemblyReviewEmail: AssemblyReviewEmailDrain = { queued: 0, claimed: 0, failed: false };
+  try {
+    const drainReviewEmails = dependencies.drainReviewEmails
+      ?? (serviceRoleClient ? drainAssemblyReviewEmails : null);
+    assemblyReviewEmail = (await drainReviewEmails?.()) ?? assemblyReviewEmail;
+  } catch {
+    assemblyReviewEmail = { queued: 0, claimed: 0, failed: true };
+    console.error("assembly_review.email.recovery_failed");
+  }
+
   const { data: dueData, error: dueError } = await client.rpc(
     "list_due_affaire_intake_workflows",
     {
@@ -415,6 +429,7 @@ export async function recoverDurableWorkflows(
   return {
     recoveredUnknownTakeoffJobs: countRows(recoveredData),
     takeoffCompletionEmail,
+    assemblyReviewEmail,
     dueCount: due.length + launchCount,
     dispatchedCount,
     failedCount: failures.length,

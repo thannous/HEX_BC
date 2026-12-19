@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PlusIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import useSWR from "swr";
 
@@ -12,7 +13,9 @@ import {
 import { AssemblyDimensionVariantsDialog } from "@/components/estimates/AssemblyDimensionVariantsDialog";
 import { AssemblyReviewDialog } from "@/components/estimates/AssemblyReviewDialog";
 import { NativeSelect } from "@/components/ui/native-select";
-import { awaitingReview } from "@/lib/estimates/assembly-review";
+import {
+  AWAITING_REVIEW_PARAM, AWAITING_REVIEW_STATES, AWAITING_REVIEW_VALUE, awaitingReview,
+} from "@/lib/estimates/assembly-review";
 import { ActiveColumnFilters, type ColumnFilters } from "@/components/estimates/AssemblyColumnFilter";
 import type { AssemblyLibraryBrowse } from "@/lib/estimates/schemas";
 import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
@@ -68,7 +71,19 @@ export default function EstimateAssembliesPage() {
   const confirm = useConfirm();
   const [search, setSearch] = useState("");
   const [mode, setMode] = useState<AssemblyLibraryBrowse["mode"]>("name");
-  const [filters, setFilters] = useState<ColumnFilters>({});
+  // The notice of the ouvrages to validate, and its e-mail, open the library on them. The filter then lives in the
+  // page like any other: the address forgets it, so that removing it is not undone by a reload.
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const opensOnAwaiting = searchParams.get(AWAITING_REVIEW_PARAM) === AWAITING_REVIEW_VALUE;
+  const [filters, setFilters] = useState<ColumnFilters>(() => opensOnAwaiting ? { states: [...AWAITING_REVIEW_STATES] } : {});
+  useEffect(() => {
+    if (!opensOnAwaiting) return;
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete(AWAITING_REVIEW_PARAM);
+    router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
+  }, [opensOnAwaiting, pathname, router, searchParams]);
   const [offset, setOffset] = useState(0);
   const resetFilters = useCallback(() => {
     setSearch("");

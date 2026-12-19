@@ -1,9 +1,13 @@
-import { CircleCheckIcon, CircleSlashIcon, CircleXIcon, MailWarningIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  CircleCheckIcon, CircleSlashIcon, CircleXIcon, ClipboardCheckIcon, MailWarningIcon, TriangleAlertIcon,
+} from "lucide-react";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardCollection, CardTitle } from "@/components/ui/card";
+import { ASSEMBLIES_AWAITING_REVIEW_HREF } from "@/lib/estimates/assembly-review";
+import { countAssembliesAwaitingReview } from "@/lib/estimates/assembly-review-server";
 import { listTakeoffCompletionNotifications } from "@/lib/takeoff/completion-notifications";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -36,12 +40,37 @@ export default async function NotificationsPage({
   const { page: rawPage } = await searchParams;
   const number = typeof rawPage === "string" ? Number(rawPage) : 1;
   const page = Number.isSafeInteger(number) && number > 0 && number < 1_000_000 ? number : 1;
-  const { notifications, hasOlder, takeoffEnabled } = await listTakeoffCompletionNotifications(page);
+  const [{ notifications, hasOlder, takeoffEnabled }, awaitingReview] = await Promise.all([
+    listTakeoffCompletionNotifications(page), countAssembliesAwaitingReview(),
+  ]);
   const linkClassName = cn(buttonVariants({ variant: "link" }), styles.link);
+  const manyAwaiting = awaitingReview > 1;
 
   return (
     <section aria-labelledby="notifications-title" className={styles.page}>
       <h1 id="notifications-title" className={styles.title}>Notifications</h1>
+      {/* What waits now, not a dated notice: it leaves the page once the ouvrages are validated. */}
+      {awaitingReview > 0 && (
+        <Card className={cn(styles.row, styles.standing)} role="status">
+          <div className={styles.content}>
+            <ClipboardCheckIcon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, "text-warning")} />
+            <div>
+              <CardTitle className={styles.outcome}>
+                {awaitingReview} {manyAwaiting ? "ouvrages attendent" : "ouvrage attend"} une validation
+              </CardTitle>
+              <p className={styles.detail}>
+                {manyAwaiting ? "Tant qu’ils ne sont pas validés, ils ne peuvent pas entrer dans un devis."
+                  : "Tant qu’il n’est pas validé, il ne peut pas entrer dans un devis."}
+              </p>
+            </div>
+          </div>
+          <CardAction className={styles.actions}>
+            <Link href={ASSEMBLIES_AWAITING_REVIEW_HREF} className={linkClassName}>
+              {manyAwaiting ? "Ouvrir les ouvrages à valider" : "Ouvrir l’ouvrage à valider"}
+            </Link>
+          </CardAction>
+        </Card>
+      )}
       {notifications.length === 0 ? (
         <p className={styles.empty}>Vous n’avez aucune notification de métré.</p>
       ) : (
