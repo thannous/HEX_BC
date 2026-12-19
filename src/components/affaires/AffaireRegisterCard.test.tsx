@@ -283,6 +283,23 @@ describe("AffaireRegisterCard", () => {
     expect(screen.getByText("Aucun point ne correspond à ces filtres.")).toBeVisible();
   });
 
+  it("keeps filters available without claiming zero counts before the summary arrives", () => {
+    const props = { projectId: "affaire-fictive", versionId: null, scopeOptions: { lots: [], lines: [] } };
+    const { rerender } = render(<AffaireRegisterCard {...props} registerPage={null} />);
+    const views = within(screen.getByRole("group", { name: "Vues du registre" }));
+    for (const name of ["Hypothèses", "Pièces", "Bloquants"]) {
+      expect(views.getByRole("button", { name })).toBeEnabled();
+    }
+    expect(screen.queryByTestId("register-open-count")).toBeNull();
+    expect(screen.queryByText(/Aucun blocage/)).toBeNull();
+
+    const page = registerPage({ items: [POINTS[0]], summary: { ...SUMMARY, openMissingPieceCount: 0 } });
+    rerender(<AffaireRegisterCard {...props} registerPage={page} />);
+    expect(views.getByRole("button", { name: "Hypothèses 1" })).toBeVisible();
+    expect(views.getByRole("button", { name: "Pièces 0" })).toBeVisible();
+    expect(views.getByRole("button", { name: "Bloquants 1" })).toBeVisible();
+  });
+
   it("keeps its heading while the register loads or fails to load", () => {
     const { unmount } = renderRegister({ registerPage: null });
     expect(screen.getByText("Chargement du registre…")).toBeVisible();

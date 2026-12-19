@@ -139,7 +139,7 @@ export function useAffaireRegisterCardController({
     closedOnly || search ||
     filterStatus || filterSeverity || filterKind || filterRevalidationRequired || filterBlockingOnly
   );
-  const effectiveSummary = summary ?? registerPage?.summary ?? buildDerivedSummary(items);
+  const effectiveSummary = summary ?? registerPage?.summary ?? (registerPage ? buildDerivedSummary(items) : undefined);
   const activeFiltersLabel = [
     filterStatus ? AFFAIRE_REGISTER_STATUS_LABELS[filterStatus] : null,
     filterSeverity ? AFFAIRE_REGISTER_SEVERITY_LABELS[filterSeverity] : null,

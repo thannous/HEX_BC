@@ -13,7 +13,6 @@ import { RegisterSubmissionBlockers } from "./register/RegisterSubmissionBlocker
 import { RegisterSummaryCards } from "./register/RegisterSummaryCards";
 import { RegisterTimeline } from "./register/RegisterTimeline";
 import { RegisterTransitionDialog } from "./register/RegisterTransitionDialog";
-import { getRegisterBlockingCount } from "./register/registerViewModel";
 import type { AffaireRegisterCardProps } from "./register/registerTypes";
 import { useAffaireRegisterCardController } from "./register/useAffaireRegisterCardController";
 import "./register/RegisterList.css";
@@ -51,6 +50,7 @@ export function AffaireRegisterCard({
   }
 
   const page = controller.registerPage;
+  const summary = controller.effectiveSummary;
   const hasPages = Boolean(page?.filters.cursor || page?.nextCursor);
   const canAdd = !isReadOnly && !controller.isFormExpanded;
 
@@ -61,7 +61,7 @@ export function AffaireRegisterCard({
         title="Points à traiter"
         titleHidden
         tag={isReadOnly ? READ_ONLY_TAG : null}
-        context={controller.isLoading ? null : <RegisterSummaryCards projectId={props.projectId} summary={controller.effectiveSummary} />}
+        context={!controller.isLoading && summary ? <RegisterSummaryCards projectId={props.projectId} summary={summary} /> : null}
         actions={<>
           {canAdd && <RegisterAddPointButton onOpen={() => controller.setIsFormExpanded(true)} />}
           <RegisterExportActions projectId={props.projectId} versionId={versionId} />
@@ -97,18 +97,17 @@ export function AffaireRegisterCard({
         <RegisterFiltersBar
           search={controller.search}
           closedOnly={controller.closedOnly}
-          summary={controller.effectiveSummary}
+          summary={summary}
           filterStatus={controller.filterStatus}
           filterSeverity={controller.filterSeverity}
           filterKind={controller.filterKind}
           filterRevalidationRequired={controller.filterRevalidationRequired}
           filterBlockingOnly={controller.filterBlockingOnly}
-          blockingCount={getRegisterBlockingCount(controller.effectiveSummary)}
           hasActiveFilters={controller.hasActiveFilters}
           onApplyFilters={controller.applyFilters}
           onResetFilters={controller.resetFilters}
         />
-        <RegisterSubmissionBlockers summary={controller.effectiveSummary} />
+        {summary && <RegisterSubmissionBlockers summary={summary} />}
         <div className="sr-only" aria-live="polite">
           {controller.isFilterPending ? "Mise à jour des filtres…" : controller.items.length + " résultats"}
         </div>

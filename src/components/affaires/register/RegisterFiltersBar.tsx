@@ -16,17 +16,17 @@ import {
   type AffaireRegisterEntryStatus,
 } from "@/lib/affaires/register";
 import type { RegisterFilters } from "./registerTypes";
+import { getRegisterBlockingCount } from "./registerViewModel";
 
 type RegisterFiltersBarProps = {
   search: string;
   closedOnly: boolean;
-  summary: AffaireRegisterSummary;
+  summary: AffaireRegisterSummary | undefined;
   filterStatus: string;
   filterSeverity: string;
   filterKind: string;
   filterRevalidationRequired: boolean;
   filterBlockingOnly: boolean;
-  blockingCount: number;
   hasActiveFilters: boolean;
   onApplyFilters: (next: RegisterFilters) => void;
   onResetFilters: () => void;
@@ -45,7 +45,6 @@ export function RegisterFiltersBar({
   filterKind,
   filterRevalidationRequired,
   filterBlockingOnly,
-  blockingCount,
   hasActiveFilters,
   onApplyFilters,
   onResetFilters,
@@ -80,17 +79,17 @@ export function RegisterFiltersBar({
             type="button"
             aria-pressed={quickFilter && filterStatus === "open" && filterKind === "assumption"}
             onClick={() => onApplyFilters({ ...clearDetailedFilters, status: "open", kind: "assumption" })}>
-            Hypothèses <span className="typo-data">{summary.openAssumptionCount}</span>
+            Hypothèses {summary && <span className="typo-data">{summary.openAssumptionCount}</span>}
           </Button>
           <Button variant="ghost" size="sm" type="button" aria-pressed={quickFilter && filterStatus === "open" && filterKind === "missing_piece"}
             onClick={() => onApplyFilters({ ...clearDetailedFilters, status: "open", kind: "missing_piece" })}>
-            Pièces <span className="typo-data">{summary.openMissingPieceCount}</span>
+            Pièces {summary && <span className="typo-data">{summary.openMissingPieceCount}</span>}
           </Button>
           <Button variant="ghost" size="sm" type="button"
             aria-pressed={filterBlockingOnly && !hasDetailedFilters}
             onClick={() => onApplyFilters({ ...clearDetailedFilters, blockingOnly: true })}
           >
-            Bloquants <span className="typo-data">{blockingCount}</span>
+            Bloquants {summary && <span className="typo-data">{getRegisterBlockingCount(summary)}</span>}
           </Button>
           <Button variant="ghost" size="sm" type="button" aria-pressed={closedOnly}
             onClick={() => onApplyFilters({ ...clearDetailedFilters, closedOnly: true })}>Clôturés</Button>
