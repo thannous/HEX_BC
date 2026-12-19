@@ -59,17 +59,18 @@ returns boolean
 language sql stable security definer
 set search_path = ''
 as $$
+  -- A member with no open company has no active one: false, never null.
   select exists (
     select from public.tenant_memberships m
     where m.tenant_id = p_tenant_id and m.user_id = p_user_id and m.role in ('admin', 'engineer')
-  ) and p_tenant_id = (
+  ) and coalesce(p_tenant_id = (
     select active.tenant_id
     from public.tenant_memberships active
     join public.tenants active_tenant on active_tenant.id = active.tenant_id and active_tenant.is_active
     where active.user_id = p_user_id
     order by active.is_default desc, active.created_at asc
     limit 1
-  );
+  ), false);
 $$;
 revoke all on function private.assembly_review_validator(uuid, uuid) from public, anon, authenticated, service_role;
 

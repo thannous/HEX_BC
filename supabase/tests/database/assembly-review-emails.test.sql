@@ -145,7 +145,7 @@ set local role service_role;
 select lives_ok($t$select public.queue_assembly_review_emails(interval '0', interval '0')$t$, 'a sweep after the validation');
 select is((select count(*) from public.claim_assembly_review_email()), 0::bigint, 'nothing is left to send');
 reset role;
-select is(pg_temp.told(101), '1:3:sent 2:3:suppressed', 'only an e-mail that has not left can be withdrawn');
+select is(pg_temp.told(101), '1:3:sent 2:3:suppressed', 'an e-mail that has left stays as it is');
 select is((select count(*) from private.assembly_review_watch where tenant_id = pg_temp.rid(101)), 0::bigint,
   'what no longer waits is forgotten');
 
@@ -176,6 +176,19 @@ reset role;
 select is((select count(*) from private.assembly_review_emails
   where tenant_id = pg_temp.rid(101) and pending_count = 1 and delivery_state = 'pending'), 2::bigint,
   'a company that only had withdrawn e-mails today is still told');
+
+-- A company closed while its e-mails wait: its members have no active company left, and nothing is sent.
+update public.tenants set is_active = false
+where id in (select tenant_id from public.tenant_memberships where user_id in (pg_temp.rid(1), pg_temp.rid(2)));
+select is(private.assembly_review_validator(pg_temp.rid(101), pg_temp.rid(1)), false,
+  'the administrator of a closed company only is not a validator');
+set local role service_role;
+select lives_ok($t$select public.queue_assembly_review_emails(interval '0')$t$, 'a sweep after the company closed');
+select is((select count(*) from public.claim_assembly_review_email()), 0::bigint, 'a closed company is not written to');
+reset role;
+select is((select count(*) from private.assembly_review_emails
+  where tenant_id = pg_temp.rid(101) and pending_count = 1 and delivery_state = 'suppressed'
+    and last_delivery_code = 'RECIPIENT_UNAVAILABLE'), 2::bigint, 'the e-mails of a closed company are withdrawn');
 
 select * from finish();
 rollback;
