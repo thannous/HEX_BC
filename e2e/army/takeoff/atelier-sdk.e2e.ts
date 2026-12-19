@@ -355,9 +355,16 @@ async function checkMultiplePlans({ browser, app, screen }: Pick<NativeUi, "brow
   expect(await checkQuoteNavigation(browser, quote.version, quote.line, label)).toMatchObject({ nombrePlans: 2 });
   await expect(screen.getByRole("heading", label, { exact: true })).toBeVisible();
   await expect(screen.getByRole("img", "A-RDC-B.pdf, page 2", { exact: true })).toBeVisible();
-  const detail = await read({ selection: true });
-  if (!("preuves" in detail) || !detail.preuves[1]?.preuve) throw new Error("Seconde feuille absente du poste.");
-  expect(detail).toMatchObject({ libelle: label, mesure: 180, total: 2 });
+  await expect.poll(() => browser.webmcp.callTool("lire_contexte_metre", {})).toMatchObject({
+    vue: "detail", libellePoste: label, feuille: { nom: "A-RDC-B.pdf", page: 2, affiche: true },
+  });
+  // The decision may still refresh the detail after the first paint. Only the read can be retried.
+  let detail: Awaited<ReturnType<typeof read>> | undefined;
+  await expect.poll(async () => {
+    detail = await read({ selection: true });
+    return detail;
+  }).toMatchObject({ libelle: label, mesure: 180, total: 2 });
+  if (!detail || !("preuves" in detail) || !detail.preuves[1]?.preuve) throw new Error("Seconde feuille absente du poste.");
   const shown = await browser.webmcp.callTool("ouvrir_preuve_ecart", { poste: detail.poste, preuve: detail.preuves[1].preuve });
   expect(shown).toMatchObject({ plan: { nom: "B-Etage-B.pdf", page: 7, affiche: true } });
   await expect(screen.getByRole("img", "B-Etage-B.pdf, page 7", { exact: true })).toBeVisible();

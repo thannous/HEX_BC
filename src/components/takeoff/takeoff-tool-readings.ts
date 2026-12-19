@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { itemProofLabelSchema, itemTableSectionTitleSchema } from "@/lib/takeoff/item-table-contracts";
 import { fetchItemProofs } from "@/lib/takeoff/item-table-client";
-import { readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
+import { readItemDetailAddress, readItemDetailPerimeter } from "@/lib/takeoff/item-detail-address";
 import { modalDialogOpen } from "@/lib/modal-dialog";
 import type { TakeoffToolViewStore } from "./takeoff-tool-view";
 import { labelExcerpt } from "@/lib/takeoff/label-excerpt";
@@ -86,7 +86,10 @@ export function listProofs(poste: string, line: ItemTableResponseLine, plans: Pa
 /** A new reading can replace a contribution without changing the project's list revision. */
 function sameReadings(shown: ItemTableResponseLine, current: ItemTableResponseLine, from: URL) {
   const address = readItemDetailAddress(from.searchParams);
-  if (address.kind !== "detail") return false;
+  const perimeter = readItemDetailPerimeter(from.searchParams);
+  if (address.kind !== "detail" || perimeter.kind === "invalid") return false;
+  // Only a plan or an analysis may intentionally show a subset of the item's readings.
+  if (perimeter.kind === "affaire" && shown.readings.length !== current.readings.length) return false;
   const { planKey, jobId, answerId } = address.address;
   const answers = new Map(current.readings.map(reading => [reading.planKey, reading.answer]));
   if (jobId && (!planKey || answers.get(planKey)?.jobId !== jobId)) return false;

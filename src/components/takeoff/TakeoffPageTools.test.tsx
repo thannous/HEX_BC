@@ -149,11 +149,15 @@ describe("Outils WebMCP du métré", () => {
     vi.mocked(fetchItemProofs).mockResolvedValueOnce({ status: "found", projectId: FIXTURE_ITEM_PROJECT,
       revisionId: fixture.list!.revisionId, line: changed, proofPlanNames: {}, proofPlanRevisions: {} });
     expect(await executeTool("lister_preuves_poste", { selection: true })).toHaveProperty("erreur");
+    const extended = { ...lavabo, readings: [...lavabo.readings, { ...lavabo.readings[0], planKey: "nouveau-plan" }] };
+    vi.mocked(fetchItemProofs).mockResolvedValueOnce({ status: "found", projectId: FIXTURE_ITEM_PROJECT,
+      revisionId: fixture.list!.revisionId, line: extended, proofPlanNames: {}, proofPlanRevisions: {} });
+    expect(await executeTool("lister_preuves_poste", { selection: true })).toHaveProperty("erreur");
     const result = executeTool("lister_preuves_poste", { selection: true });
     rerender(page(<Screen detail={{ ...detail, confirming: true }} />));
     expect(await result).toHaveProperty("erreur");
     expect(await executeTool("lister_preuves_poste", { selection: true })).toHaveProperty("erreur");
-    expect(fetchItemProofs).toHaveBeenCalledTimes(3);
+    expect(fetchItemProofs).toHaveBeenCalledTimes(4);
   });
 
   it("lit le contexte et l’audit d’un lot sans déplacer la vue ni exporter les identifiants", async () => {
