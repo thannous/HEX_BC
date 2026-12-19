@@ -83,7 +83,7 @@ precondition(reading.origin.earlier && reading.origin.affaireId == nil && readin
     && reading.origin.poste.isEmpty && reading.lengths.total == 9001)
 precondition(reading.open(onB) == .earlierSession && reading.open(.free) == .earlierSession)
 reading.keep(.free)
-precondition(reading.open(.free) == .ready && reading.open(onB) == .elsewhere)
+precondition(reading.open(.free) == .ready && reading.open(onB) == .ready && reading.origin.earlier)
 reading.signedOut()
 precondition(reading.open(.free) == .earlierSession)
 reading.restart(onB)

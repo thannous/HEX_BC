@@ -25,7 +25,8 @@ final class Reading {
             return Opening.READY;
         }
         if (shown.same(kept)) return Opening.READY;
-        if (origin.earlier && kept == null) return Opening.EARLIER_SESSION;
+        // What an earlier session left is asked about once: resumed, it has no affaire left to tell from the one shown.
+        if (origin.earlier) return kept == null ? Opening.EARLIER_SESSION : Opening.READY;
         return origin.differs(shown) ? Opening.ELSEWHERE : Opening.READY;
     }
 

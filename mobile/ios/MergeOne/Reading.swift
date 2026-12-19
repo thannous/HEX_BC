@@ -75,7 +75,8 @@ struct Reading {
             return .ready
         }
         if shown.same(as: kept) { return .ready }
-        if origin.earlier && kept == nil { return .earlierSession }
+        // What an earlier session left is asked about once: resumed, it has no affaire left to tell from the one shown.
+        if origin.earlier { return kept == nil ? .earlierSession : .ready }
         return origin.differs(from: shown) ? .elsewhere : .ready
     }
 

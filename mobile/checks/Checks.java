@@ -91,7 +91,8 @@ public final class Checks {
         check(reading.open(onB) == Reading.Opening.EARLIER_SESSION && reading.open(Origin.FREE) == Reading.Opening.EARLIER_SESSION,
             "Connexion : choix demandé");
         reading.keep(Origin.FREE);
-        check(reading.open(Origin.FREE) == Reading.Opening.READY && reading.open(onB) == Reading.Opening.ELSEWHERE, "Reprise après connexion");
+        check(reading.open(Origin.FREE) == Reading.Opening.READY && reading.open(onB) == Reading.Opening.READY
+            && reading.origin().earlier, "Reprise après connexion : une seule question");
         reading.signedOut();
         check(reading.open(Origin.FREE) == Reading.Opening.EARLIER_SESSION, "Nouvelle connexion, nouveau choix");
         reading.restart(onB);
