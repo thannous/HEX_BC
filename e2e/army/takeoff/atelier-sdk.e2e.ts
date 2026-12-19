@@ -518,7 +518,7 @@ describe("Atelier TI-772", () => {
       (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: multi.planSetId, projectId: multi.projectId });
       const multiPath = `/dashboard/affaires/${multi.projectId}/takeoff`;
       const quote = await seedRetainDestination(multi.projectId, multi.items[labels[60]], owner.tenantId, owner.userId,
-        100, { label: labels[60], unit: "m" });
+        100, { label: labels[60], unit: "ml" });
       ownEstimate(army, { projectId: multi.projectId, versionId: quote.version });
       const before = [await readOwnedLines(multi.projectId), await readOwnedVersions(multi.projectId), await countOwnedReceipts(multi.projectId)];
       await checkMultiplePlans({ app, browser, screen }, multiPath, quote, labels[60]);
