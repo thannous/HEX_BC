@@ -415,7 +415,7 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
     return (
       <>
         {frameButton}
-        {!selecting ? <span className="text-xs text-muted-foreground">sur le plan, puis Rechercher</span> : null}
+        {!selecting ? <span className="text-xs text-muted-foreground" data-workspace-hint="">sur le plan, puis Rechercher</span> : null}
         <SearchStatus state={state} />
       </>
     );

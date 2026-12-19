@@ -10,6 +10,7 @@
 		25D7DF0683C577626DCE2530 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 215F849F09425E2C1B25360D /* Workspace.swift */; };
 		36A29AD1C90D0FF386AD8F9F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F79ED1BA99A49E6DB5237421 /* Assets.xcassets */; };
 		5BE5D6CEE648C80AA4FEECA2 /* Lengths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DAE333C151D14741E57D6F5 /* Lengths.swift */; };
+		7A41C0D2E9B35F6610D8A4C7 /* Reading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C2E81F4A07B6D35E1F09B28 /* Reading.swift */; };
 		B7057B140D1545A332BC2234 /* MeasurementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F05B82CADD818A78EFE1D6 /* MeasurementsView.swift */; };
 		C061886B708CF3208190143A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 36CB10726C3F2AAFEF703A64 /* Foundation.framework */; };
 		D4FFFD14C14CC63262A97629 /* MergeOneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58FB08B56513FADB34E0345C /* MergeOneApp.swift */; };
@@ -21,6 +22,7 @@
 		357773A3EE77F176AA13C567 /* MergeOne.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MergeOne.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		36CB10726C3F2AAFEF703A64 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		3DAE333C151D14741E57D6F5 /* Lengths.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Lengths.swift; sourceTree = "<group>"; };
+		9C2E81F4A07B6D35E1F09B28 /* Reading.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reading.swift; sourceTree = "<group>"; };
 		58FB08B56513FADB34E0345C /* MergeOneApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MergeOneApp.swift; sourceTree = "<group>"; };
 		65F05B82CADD818A78EFE1D6 /* MeasurementsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeasurementsView.swift; sourceTree = "<group>"; };
 		C37B1B849C30BAD4672B38AB /* WebSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebSession.swift; sourceTree = "<group>"; };
@@ -44,6 +46,7 @@
 			isa = PBXGroup;
 			children = (
 				3DAE333C151D14741E57D6F5 /* Lengths.swift */,
+				9C2E81F4A07B6D35E1F09B28 /* Reading.swift */,
 				65F05B82CADD818A78EFE1D6 /* MeasurementsView.swift */,
 				58FB08B56513FADB34E0345C /* MergeOneApp.swift */,
 				C37B1B849C30BAD4672B38AB /* WebSession.swift */,
@@ -154,6 +157,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5BE5D6CEE648C80AA4FEECA2 /* Lengths.swift in Sources */,
+				7A41C0D2E9B35F6610D8A4C7 /* Reading.swift in Sources */,
 				B7057B140D1545A332BC2234 /* MeasurementsView.swift in Sources */,
 				D4FFFD14C14CC63262A97629 /* MergeOneApp.swift in Sources */,
 				E347A946080E376FBD98CCF4 /* WebSession.swift in Sources */,

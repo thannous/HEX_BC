@@ -201,7 +201,7 @@ export function ItemDetailPlanOnlyTrail({ items, reading, progress }: {
 }) {
   const planOnly = useWorkspacePlanOnly(), narrow = useWorkspaceNarrow();
   if (!planOnly) return !narrow && progress ? (
-    <p className={cn(styles.floating, "flex min-h-9 items-center px-2 text-xs font-medium tabular-nums")}>{progress}</p>
+    <p className={cn(styles.floating, styles.progress, "flex min-h-9 items-center px-2 text-xs font-medium tabular-nums")}>{progress}</p>
   ) : null;
   return <>
     {items ? <Breadcrumbs items={items} className={cn(styles.floating, styles.trail)} /> : null}
