@@ -193,6 +193,8 @@ export type EstimateEditorTableProps = {
   qualityFilter: EstimateQualityFilter;
   /** The assistant's send chip (TI-742): the blockers already read, `count: null` before the first answer, null when absent. */
   assistantSendBlockers?: { count: number | null } | null;
+  /** Where the send stands for the draft as it is now: the « Contrôles » menu shows it beside « Finalisation » (TI-855). */
+  sendDeliveryKind?: EstimateDeliveryState["kind"];
   /** @deprecated Les erreurs globales sont rendues par EstimateEditorAlerts. */
   actionError?: string | null;
   marginMultiplier: number;
@@ -318,8 +320,8 @@ export type EstimateChecklistProps = {
   onShowAnomalies: () => void;
   onBeforeGeneratePdf?: () => Promise<boolean>;
   onPdfPrepared?: (data: EstimateEditorData) => void;
-  /** The PDF is ready: the caller reads the send's preconditions again. */
-  onPdfReady?: () => void;
+  /** Reads the send control again: after a PDF generated from the panel, or on demand when it could not be read. */
+  onRecheckSend?: () => void;
 };
 
 export type EstimateSettingsSummaryBarProps = {

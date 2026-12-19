@@ -1390,10 +1390,20 @@ export function useEstimateEditorState({
     sendBlockingFlags,
     assistantSendBlockers,
     isSendGatingRefreshing,
+    currentSendGating,
+    isCurrentSendGatingPending,
     sendWorkflowPhaseLabel,
   } = statusController.meta;
   // Lot 2 : fermée en 2.6, l'émission manuelle d'une v3 est ouverte par 2.7 (gel du document, contrat client 2).
   const canSend = canSendForStatus && !isViewerReadOnly;
+  // Where the send stands, from the control's answer to the draft as it is now: every criterion met, the PDF may
+  // still be missing, and an answer to an earlier state of the draft says nothing of this one (TI-855).
+  const sendDelivery = useMemo(() => resolveEstimateDeliveryState({
+    isDraft: canSendForStatus,
+    answer: currentSendGating,
+    isChecking: isCurrentSendGatingPending,
+    previousBlockingFlags: sendBlockingFlags,
+  }), [canSendForStatus, currentSendGating, isCurrentSendGatingPending, sendBlockingFlags]);
 
   const supplierController = useEstimateEditorSupplierController({
     document: editorDocument,
@@ -1588,6 +1598,7 @@ export function useEstimateEditorState({
       qualityCounts,
       qualityFilter,
       assistantSendBlockers,
+      sendDeliveryKind: sendDelivery.kind,
       marginMultiplier:
         totals?.appliedMarginMultiplier ?? editorTableBaseConfig.marginMultiplier,
       discountCents: totals?.discountCents ?? editorTableBaseConfig.discountCents,
@@ -1715,6 +1726,7 @@ export function useEstimateEditorState({
       qualityCounts,
       qualityFilter,
       assistantSendBlockers,
+      sendDelivery.kind,
       qualityFlagsByItemId,
       handleTrackSuggestionCorrections,
       supplyTypes,
@@ -1737,16 +1749,17 @@ export function useEstimateEditorState({
   );
   // The finalisation panel names the blockers to an administrator too, whom the alert leaves to force the send.
   const needsSendBlockerLines = isSendBlockedForCurrentUser || isSendGatingDialogOpen ||
-    (isFinalizationPanelOpen && sendBlockingFlags.length > 0);
+    (isFinalizationPanelOpen && sendDelivery.kind === "blocked");
   const sendBlockerLines = useMemo<readonly SendBlockerLine[]>(
     () => needsSendBlockerLines ? estimateLinesInOrder(items) : EMPTY_SEND_BLOCKER_LINES,
     [needsSendBlockerLines, items]
   );
+  // The open panel names each blocker beside its action: the alert above it would say them a second time.
   const alertFlags = useMemo(
-    () => canSend && isSendBlockedForCurrentUser ? editorSendAlertFlags(sendBlockingFlags, sendBlockerLines.length) : [],
-    [canSend, isSendBlockedForCurrentUser, sendBlockingFlags, sendBlockerLines.length]
+    () => canSend && isSendBlockedForCurrentUser && !isFinalizationPanelOpen
+      ? editorSendAlertFlags(sendBlockingFlags, sendBlockerLines.length) : [],
+    [canSend, isSendBlockedForCurrentUser, isFinalizationPanelOpen, sendBlockingFlags, sendBlockerLines.length]
   );
-  const hasSendControlAnswer = assistantSendBlockers?.count != null;
   const checklistVersionId = version?.id ?? null;
   const checklistProjectId = version?.project_id ?? null;
   // Lifting a blocker is a write: a member the server would refuse is shown the reasons, not the actions.
@@ -1757,13 +1770,7 @@ export function useEstimateEditorState({
         ? {
             checklist,
             anomalyCount: qualityCounts.totalFlagsCount,
-            // The send control's own answer: every criterion met, the PDF may still be missing (TI-855).
-            delivery: resolveEstimateDeliveryState({
-              isDraft: canSendForStatus,
-              blockingFlags: hasSendControlAnswer ? sendBlockingFlags : null,
-              isChecking: isSendGatingRefreshing,
-              lineCount: sendBlockerLines.length,
-            }),
+            delivery: sendDelivery,
             readOnly: isChecklistReadOnly,
             versionId: checklistVersionId,
             projectId: checklistProjectId,
@@ -1772,7 +1779,7 @@ export function useEstimateEditorState({
             onShowAnomalies: handleShowChecklistAnomalies,
             onBeforeGeneratePdf: flushBeforeExternalAction,
             onPdfPrepared: reconcileEditorData,
-            onPdfReady: requestPdfGatingRead,
+            onRecheckSend: requestPdfGatingRead,
           }
         : null,
     [
@@ -1781,11 +1788,8 @@ export function useEstimateEditorState({
       handleShowChecklistAnomalies,
       isFinalizationPanelOpen,
       qualityCounts.totalFlagsCount,
-      canSendForStatus,
-      hasSendControlAnswer,
-      sendBlockingFlags,
+      sendDelivery,
       sendBlockerLines,
-      isSendGatingRefreshing,
       isChecklistReadOnly,
       checklistVersionId,
       checklistProjectId,

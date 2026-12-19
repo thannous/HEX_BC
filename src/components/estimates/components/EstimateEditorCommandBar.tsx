@@ -26,6 +26,7 @@ import type { EstimateColumnId } from "@/hooks/useEstimateColumnWidths";
 import type { EstimateQualityFilter } from "@/lib/estimates/editor-quality-filter";
 import type { EstimateOutlierMethod } from "@/lib/estimates/outlier-detection";
 import { parseNumberInput } from "@/lib/estimates/editor-values";
+import type { EstimateDeliveryState } from "@/lib/estimates/send-blockers";
 import { cn } from "@/lib/utils";
 import type { UiMode } from "@/lib/ui-mode";
 
@@ -33,7 +34,8 @@ type EstimateEditorCommandBarProps = {
   uiMode: UiMode;
   isViewerMode?: boolean;
   qualityCounts: EstimateQualityFlagCounts;
-  sendBlockerCount?: number | null;
+  /** Where the send stands for the draft as it is now; only « ready » and « blocked » are shown. */
+  sendDelivery?: EstimateDeliveryState["kind"];
   qualityFilter: EstimateQualityFilter;
   outlierDetectionMethod: EstimateOutlierMethod;
   outlierThreshold: number;
@@ -162,7 +164,7 @@ export function EstimateEditorCommandBar({
   uiMode,
   isViewerMode = false,
   qualityCounts,
-  sendBlockerCount,
+  sendDelivery,
   qualityFilter,
   outlierDetectionMethod,
   outlierThreshold,
@@ -531,12 +533,12 @@ export function EstimateEditorCommandBar({
                         >
                           Finalisation
                         </h3>
-                        {/* The send control's answer, in the panel's own words; nothing while it is unknown. */}
-                        {sendBlockerCount == null ? null : sendBlockerCount > 0 ? (
+                        {/* The send control's answer to the draft as it is now; nothing while it has none. */}
+                        {sendDelivery === "blocked" ? (
                           <Badge variant="danger" size="sm" data-testid="estimate-editor-finalization-state">Envoi bloqué</Badge>
-                        ) : (
+                        ) : sendDelivery === "ready" ? (
                           <Badge variant="success" size="sm" data-testid="estimate-editor-finalization-state">Prêt à envoyer</Badge>
-                        )}
+                        ) : null}
                       </div>
                       <Button
                         type="button"

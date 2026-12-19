@@ -36,7 +36,10 @@ type EstimateSendBlockersProps = SendBlockerNavigation & {
    * says the send is blocked (TI-855).
    */
   dense?: boolean;
-  /** With `dense`, the member reads the blockers without the right to lift them: only the lines to look at are offered. */
+  /**
+   * With `dense`, the member's role cannot change the draft: what only leads somewhere stays (lines, register,
+   * approvals), what writes goes (PDF generation, settings, V0 review).
+   */
   readOnly?: boolean;
   onBeforeGeneratePdf?: () => Promise<boolean>;
   onPdfPrepared?: (data: EstimateEditorData) => void;
@@ -89,20 +92,25 @@ export function EstimateSendBlockerList({
 }: Readonly<DisplayProps>) {
   if (dense) {
     return (
-      <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi" data-testid="estimate-send-blockers">
+      <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi" data-testid="estimate-finalization-blockers">
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const { target } = flag;
           return (
             <li key={`${flag.key}-${index}`} title={flag.description} data-blocker={flag.key}
               className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
-              <span className="min-w-0 text-sm font-medium text-foreground"><UiText value={flag.label} /></span>
+              <span className="min-w-0 text-sm font-medium text-foreground">
+                <UiText value={flag.label} />
+                {/* The description stays out of sight on a row this short; it is still read out. */}
+                <span className="sr-only"> : <UiText value={flag.description} /></span>
+              </span>
               {target?.kind === "lines" ? (
-                // Showing a line changes nothing: a member who only reads may follow it too.
                 <EstimateSendBlockerLineScope target={target} versionId={versionId} onShowLine={onShowLine} />
-              ) : readOnly ? null : category === "pdf" ? (
-                <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus} className="h-9" label="Générer le PDF"
-                  onBeforeGenerate={onBeforeGeneratePdf} onPrepared={onPdfPrepared} onSuccess={() => onPdfReady?.()} />
+              ) : category === "pdf" ? (
+                readOnly ? null : (
+                  <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus} className="h-9" label="Générer le PDF"
+                    onBeforeGenerate={onBeforeGeneratePdf} onPrepared={onPdfPrepared} onSuccess={() => onPdfReady?.()} />
+                )
               ) : formatSendBlockerRegisterAction(flag) ? (
                 projectId ? (
                   <Link href={buildSendBlockerRegisterHref(projectId, flag)} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -112,7 +120,8 @@ export function EstimateSendBlockerList({
               ) : (
                 <div className="flex flex-wrap justify-end gap-2 empty:hidden">
                   <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
-                    onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
+                    onOpenSettings={readOnly ? undefined : onOpenSettings}
+                    onOpenVersionZero={readOnly ? undefined : onOpenVersionZero} />
                 </div>
               )}
             </li>

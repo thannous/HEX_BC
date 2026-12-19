@@ -6,6 +6,7 @@ import {
   CircleCheckIcon,
   LoaderCircleIcon,
   LockIcon,
+  RefreshCwIcon,
   TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -19,7 +20,7 @@ import type {
   EstimateChecklistCriterion,
   EstimateChecklistStatus,
 } from "@/lib/estimates/checklist";
-import type { EstimateDeliveryState } from "@/lib/estimates/send-blockers";
+import { editorSendAlertFlags, type EstimateDeliveryState } from "@/lib/estimates/send-blockers";
 import type { EstimateChecklistProps } from "@/hooks/estimate-editor-view-props";
 
 const STATUS_BADGE_VARIANT: Record<
@@ -50,10 +51,14 @@ function getCriterionCounterLabel(criterion: EstimateChecklistCriterion) {
   return `${Math.max(criterion.totalCount - criterion.missingCount, 0)}/${criterion.totalCount}`;
 }
 
-function CriterionRow({ criterion, onSelect }: {
-  criterion: EstimateChecklistCriterion; onSelect: (criterion: EstimateChecklistCriterion) => void;
+function CriterionRow({ criterion, blocksSend, onSelect }: {
+  criterion: EstimateChecklistCriterion;
+  /** The send control names this criterion's flag among its blockers: the row says so, whatever its own severity. */
+  blocksSend: boolean;
+  onSelect: (criterion: EstimateChecklistCriterion) => void;
 }) {
-  const { Icon, className, name } = STATUS_ICON[criterion.status];
+  const status = blocksSend ? "blocking" : criterion.status;
+  const { Icon, className, name } = STATUS_ICON[status];
   const counter = getCriterionCounterLabel(criterion);
   const content = (
     <>
@@ -72,7 +77,7 @@ function CriterionRow({ criterion, onSelect }: {
     );
   }
   return (
-    <li data-criterion={criterion.key} data-status={criterion.status}>
+    <li data-criterion={criterion.key} data-status={status}>
       <Button type="button" variant="ghost" className={ROW_ACTION_CLASS} title={criterion.description}
         aria-label={`${criterion.label}, ${name} : ${criterion.description}`} onClick={() => onSelect(criterion)}
         rightIcon={<ChevronRightIcon aria-hidden="true" />}>
@@ -82,12 +87,13 @@ function CriterionRow({ criterion, onSelect }: {
   );
 }
 
-function DeliveryBadge({ delivery }: { delivery: EstimateDeliveryState }) {
+/** Under the title « Envoi », one word is the state. */
+function DeliveryBadge({ delivery, onRecheck }: { delivery: EstimateDeliveryState; onRecheck?: () => void }) {
   switch (delivery.kind) {
     case "ready":
-      return <Badge variant="success" size="sm"><CircleCheckIcon aria-hidden="true" />Prêt à envoyer</Badge>;
+      return <Badge variant="success" size="sm"><CircleCheckIcon aria-hidden="true" />Prêt</Badge>;
     case "blocked":
-      return <Badge variant="danger" size="sm"><CircleAlertIcon aria-hidden="true" />Envoi bloqué</Badge>;
+      return <Badge variant="danger" size="sm"><CircleAlertIcon aria-hidden="true" />Bloqué</Badge>;
     case "checking":
       return (
         <Badge variant="neutral" size="sm">
@@ -95,7 +101,18 @@ function DeliveryBadge({ delivery }: { delivery: EstimateDeliveryState }) {
         </Badge>
       );
     case "unknown":
-      return <Badge variant="outline" size="sm" title="Le contrôle d’envoi n’a pas pu être lu.">Non vérifié</Badge>;
+      // The control could not be read: nothing is claimed, and the read is one tap away.
+      return (
+        <span className="flex items-center gap-1">
+          <Badge variant="outline" size="sm">Non vérifié</Badge>
+          {onRecheck ? (
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Vérifier l’envoi à nouveau"
+              title="Vérifier à nouveau" onClick={onRecheck} data-testid="estimate-checklist-recheck">
+              <RefreshCwIcon aria-hidden="true" />
+            </Button>
+          ) : null}
+        </span>
+      );
     case "issued":
       return <Badge variant="neutral" size="sm">Devis émis</Badge>;
   }
@@ -104,7 +121,7 @@ function DeliveryBadge({ delivery }: { delivery: EstimateDeliveryState }) {
 /**
  * The finalisation panel (TI-855): what the calculations lack, then where the send stands, each read from its own
  * source. Every cause is named once, beside what lifts it: a criterion that is unmet carries its lines, so the send's
- * own list leaves that blocker out.
+ * own list leaves that blocker out and the criterion's row takes the blocking mark.
  */
 export function EstimateChecklist({
   checklist,
@@ -121,11 +138,14 @@ export function EstimateChecklist({
   onOpenVersionZero,
   onBeforeGeneratePdf,
   onPdfPrepared,
-  onPdfReady,
+  onRecheckSend,
 }: EstimateChecklistProps & SendBlockerNavigation & { onShowLine?: (itemId: string) => boolean }) {
+  // An empty draft is not asked for its PDF before its first line: the alert's own rule.
+  const sendFlags = delivery.kind === "blocked" ? editorSendAlertFlags(delivery.flags, sendBlockerLines.length) : [];
+  const blocking = new Set(sendFlags.map((flag) => flag.key));
   const carried = new Set(checklist.criteria.flatMap((criterion) =>
     !criterion.isComplete && criterion.qualityFlag ? [criterion.qualityFlag as string] : []));
-  const blockers = delivery.kind === "blocked" ? delivery.flags.filter((flag) => !carried.has(flag.key)) : [];
+  const blockers = sendFlags.filter((flag) => !carried.has(flag.key));
 
   return (
     <aside
@@ -158,7 +178,8 @@ export function EstimateChecklist({
         </div>
         <ul className="mt-2">
           {checklist.criteria.map((criterion) => (
-            <CriterionRow key={criterion.key} criterion={criterion} onSelect={onCriterionClick} />
+            <CriterionRow key={criterion.key} criterion={criterion} onSelect={onCriterionClick}
+              blocksSend={!criterion.isComplete && criterion.qualityFlag !== null && blocking.has(criterion.qualityFlag)} />
           ))}
           {anomalyCount > 0 ? (
             <li className="mt-1 border-t border-border pt-1">
@@ -179,8 +200,8 @@ export function EstimateChecklist({
         className="border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6 xl:border-t xl:border-l-0 xl:pt-4 xl:pl-0"
         data-testid="estimate-checklist-delivery" data-state={delivery.kind}>
         <div className="flex items-center justify-between gap-2">
-          <h3 id="estimate-finalization-delivery" className={SECTION_TITLE_CLASS}>Remise</h3>
-          <DeliveryBadge delivery={delivery} />
+          <h3 id="estimate-finalization-delivery" className={SECTION_TITLE_CLASS}>Envoi</h3>
+          <DeliveryBadge delivery={delivery} onRecheck={onRecheckSend} />
         </div>
         {blockers.length > 0 ? (
           <div className="mt-2">
@@ -197,7 +218,7 @@ export function EstimateChecklist({
               onOpenVersionZero={onOpenVersionZero}
               onBeforeGeneratePdf={onBeforeGeneratePdf}
               onPdfPrepared={onPdfPrepared}
-              onPdfReady={onPdfReady}
+              onPdfReady={onRecheckSend}
             />
           </div>
         ) : null}

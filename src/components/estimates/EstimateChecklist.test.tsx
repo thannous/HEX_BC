@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EstimateChecklist } from "@/components/estimates/EstimateChecklist";
 import { computeEstimateChecklist } from "@/lib/estimates/checklist";
 import type { EstimateQualityFlagsByItemId } from "@/lib/estimate-quality";
-import { resolveEstimateDeliveryState, type EstimateDeliveryState } from "@/lib/estimates/send-blockers";
+import type { EstimateDeliveryState, SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import type { Database } from "@/types/database";
 
@@ -25,13 +25,22 @@ const PRICE: EstimateSendGatingFlag = {
   description: "Le prix unitaire de fourniture est absent ou égal à 0.",
 };
 const READY: EstimateDeliveryState = { kind: "ready" };
-const blocked = (...flags: EstimateSendGatingFlag[]) =>
-  resolveEstimateDeliveryState({ isDraft: true, blockingFlags: flags, isChecking: false, lineCount: ITEMS.length });
+const ROLE: EstimateSendGatingFlag = {
+  key: "missing_labor_role", severity: "blocking", count: 1, itemIds: ["line-1"], label: "Rôle MO manquant",
+  description: "Une ligne avec main-d’œuvre n’a pas de rôle.",
+};
+const APPROVAL: EstimateSendGatingFlag = {
+  key: "rule_violation", severity: "blocking", count: 1, itemIds: [], label: "Règles métier non respectées",
+  description: "Une règle demande une approbation.", details: { violations: [{ action: "require_approval", rule_type: "min_margin" }] },
+};
+const blocked = (...flags: EstimateSendGatingFlag[]): EstimateDeliveryState => ({ kind: "blocked", flags });
 
 function renderChecklist(options: {
   flags?: EstimateQualityFlagsByItemId; delivery?: EstimateDeliveryState; readOnly?: boolean; anomalyCount?: number;
+  lines?: readonly SendBlockerLine[];
 } = {}) {
-  const handlers = { onCriterionClick: vi.fn(), onShowAnomalies: vi.fn(), onShowLine: vi.fn(() => true) };
+  const handlers = { onCriterionClick: vi.fn(), onShowAnomalies: vi.fn(), onShowLine: vi.fn(() => true),
+    onRecheckSend: vi.fn(), onOpenSettings: vi.fn() };
   render(
     <EstimateChecklist
       checklist={computeEstimateChecklist({ items: ITEMS, qualityFlagsByItemId: options.flags ?? {}, settings: SETTINGS })}
@@ -40,7 +49,7 @@ function renderChecklist(options: {
       readOnly={options.readOnly ?? false}
       versionId={VERSION_ID}
       projectId="affaire-1"
-      sendBlockerLines={LINES}
+      sendBlockerLines={options.lines ?? LINES}
       {...handlers}
     />
   );
@@ -83,18 +92,35 @@ describe("EstimateChecklist", () => {
     const { count, delivery } = renderChecklist({ delivery: blocked(PDF) });
 
     expect(count()).toBe("5/5 critères validés");
-    expect(delivery.getByText("Envoi bloqué")).toBeTruthy();
-    expect(delivery.queryByText("Prêt à envoyer")).toBeNull();
+    expect(delivery.getByText("Bloqué")).toBeTruthy();
+    expect(delivery.queryByText("Prêt")).toBeNull();
     const row = within(delivery.getByRole("listitem"));
     expect(row.getByText("PDF absent")).toBeTruthy();
     expect(row.getByRole("button", { name: "Générer le PDF" })).toBeTruthy();
   });
 
-  it("reads « Prêt à envoyer » only from the send control, whatever the criteria say", () => {
+  it("reads « Prêt » only from the send control, whatever the criteria say", () => {
     const { count, delivery } = renderChecklist({ flags: { "line-1": ["missing_labor_role"] } });
 
     expect(count()).toBe("4/5 critères validés");
-    expect(delivery.getByText("Prêt à envoyer")).toBeTruthy();
+    expect(criterion("labor_roles").dataset.status).toBe("warning");
+    expect(delivery.getByText("Prêt")).toBeTruthy();
+    expect(delivery.queryByRole("list")).toBeNull();
+  });
+
+  // A company may make a warning criterion block its sends: the row that carries the blocker says so.
+  it("marks as blocking the criterion whose flag the send control names, when nothing else blocks", () => {
+    const { delivery } = renderChecklist({ flags: { "line-1": ["missing_labor_role"] }, delivery: blocked(ROLE) });
+
+    expect(criterion("labor_roles").dataset.status).toBe("blocking");
+    expect(delivery.getByText("Bloqué")).toBeTruthy();
+    expect(delivery.queryByRole("list")).toBeNull();
+  });
+
+  it("does not ask an empty draft for its PDF before its first line", () => {
+    const { delivery } = renderChecklist({ delivery: blocked(PDF), lines: [] });
+
+    expect(delivery.getByText("Bloqué")).toBeTruthy();
     expect(delivery.queryByRole("list")).toBeNull();
   });
 
@@ -118,11 +144,24 @@ describe("EstimateChecklist", () => {
     const { panel, delivery } = renderChecklist({ delivery: blocked(PRICE, PDF), readOnly: true });
 
     expect(panel.getByTestId("estimate-checklist-read-only").textContent).toBe("Lecture seule");
-    expect(delivery.getByText("Envoi bloqué")).toBeTruthy();
+    expect(delivery.getByText("Bloqué")).toBeTruthy();
     expect(delivery.getByText("PDF absent")).toBeTruthy();
     expect(delivery.queryByRole("button")).toBeNull();
     // Looking at the line changes nothing.
     expect(delivery.getByRole("link", { name: "1 ligne" })).toBeTruthy();
+  });
+
+  // A director approves requests without writing the quote: the way to the approvals stays, the settings do not open.
+  it("keeps for a read-only role what only leads somewhere", () => {
+    const writer = renderChecklist({ delivery: blocked(APPROVAL) });
+    expect(writer.delivery.getByRole("link", { name: "Ouvrir les approbations" })).toBeTruthy();
+    expect(writer.delivery.getByRole("button", { name: "Revoir les prix" })).toBeTruthy();
+    cleanup();
+
+    const reader = renderChecklist({ delivery: blocked(APPROVAL), readOnly: true });
+    expect(reader.delivery.getByRole("link", { name: "Ouvrir les approbations" }).getAttribute("href"))
+      .toBe(`/dashboard/estimates/${VERSION_ID}#approval`);
+    expect(reader.delivery.queryByRole("button")).toBeNull();
   });
 
   it("claims nothing while the send control has no answer", () => {
@@ -132,7 +171,10 @@ describe("EstimateChecklist", () => {
 
     const unread = renderChecklist({ delivery: { kind: "unknown" } });
     expect(unread.delivery.getByText("Non vérifié")).toBeTruthy();
-    expect(unread.delivery.queryByText("Prêt à envoyer")).toBeNull();
+    expect(unread.delivery.queryByText("Prêt")).toBeNull();
+    // The control could not be read: reading it again is one tap away.
+    fireEvent.click(unread.delivery.getByRole("button", { name: "Vérifier l’envoi à nouveau" }));
+    expect(unread.onRecheckSend).toHaveBeenCalledTimes(1);
     cleanup();
 
     const issued = renderChecklist({ delivery: { kind: "issued" } });
@@ -153,7 +195,8 @@ describe("EstimateChecklist", () => {
   it("says each thing once: no sentence repeats the state the badges give", () => {
     const { panel } = renderChecklist({ flags: { "line-2": ["missing_price"] }, delivery: blocked(PRICE, PDF), anomalyCount: 1 });
 
-    expect(panel.getAllByText("Envoi bloqué")).toHaveLength(1);
+    expect(panel.getAllByText("Bloqué")).toHaveLength(1);
+    expect(panel.getAllByText("Envoi")).toHaveLength(1);
     expect(panel.queryByText(/critère bloquant|Priorité|en haut de la page|sera relancé/u)).toBeNull();
     expect(panel.queryByRole("progressbar")).toBeNull();
   });

@@ -518,6 +518,7 @@ export function EstimateEditorTable({
   qualityCounts,
   qualityFilter,
   assistantSendBlockers = null,
+  sendDeliveryKind,
   actionError = null,
   marginMultiplier,
   discountCents,
@@ -2311,7 +2312,7 @@ export function EstimateEditorTable({
             showFullTableOnMobile={showFullTableOnMobile}
             toolbarNode={
               <EstimateEditorCommandBar
-                sendBlockerCount={assistantSendBlockers?.count}
+                sendDelivery={sendDeliveryKind}
                 onOpenPriceGaps={() => setPriceGapsOpen(true)}
                 uiMode={uiMode}
                 isViewerMode={isViewerMode}

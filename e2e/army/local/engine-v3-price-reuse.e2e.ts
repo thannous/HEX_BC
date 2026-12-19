@@ -127,11 +127,27 @@ armyTest("PRX03 the editor justifies different sale prices in the same quote and
     await expect(dialog.getByRole("status")).toContainText(reason);
     await captureScreen(ui, army, "prx03-motif-recharge");
     await dialog.getByRole("button", "Fermer", { exact: true }).click();
+    // TI-855: the calculations and the send are two states. This draft has no PDF: the panel says so, beside what
+    // lifts it, whatever its criteria count.
+    const toggleFinalization = async () => {
+      await screen.getByRole("button", "Contrôles", { exact: false }).click();
+      await screen.getByTestId("estimate-editor-toggle-finalization-button").click();
+    };
+    await toggleFinalization();
+    const delivery = screen.getByTestId("estimate-checklist-delivery");
+    await expect(delivery).toHaveAttribute("data-state", "blocked");
+    await expect(delivery).toContainText("PDF absent");
+    await expect(delivery.getByRole("button", "Générer le PDF", { exact: true })).toBeVisible();
+    await expect(screen.getByTestId("estimate-checklist-criteria-count")).toContainText("/5");
+    await captureScreen(ui, army, "prx03-finalisation");
+    await toggleFinalization();
+    await expect(screen.getByTestId("estimate-checklist")).toHaveCount(0);
     await browser.setViewport({ width: 390, height: 844 });
     // TI-855: the narrow screen reads the HT, its tax and the TTC together, as the version stores them.
     const [ht, tax, ttc] = before.version.totals.map(Number);
-    await expect.poll(async () => normalized(await screen.getByTestId("estimate-mobile-totals").textContent()))
-      .toBe(`Total HT${eur(ht)}TVA 20 %${eur(tax)}TTC${eur(ttc)}`);
+    const figures = (text: string | null) => normalized(text).replace(/ /g, "");
+    await expect.poll(async () => figures(await screen.getByTestId("estimate-mobile-totals").textContent()))
+      .toBe(figures(`Total HT${eur(ht)}TVA 20 %${eur(tax)}TTC${eur(ttc)}`));
     await screen.getByTestId("estimate-mobile-display-button").click();
     await screen.getByTestId("estimate-mobile-display-sheet").getByRole("button", "Écarts de prix").click();
     await expect(dialog.getByRole("status")).toContainText(reason);

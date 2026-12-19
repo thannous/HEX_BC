@@ -51,16 +51,23 @@ export type EstimateDeliveryState =
 
 export function resolveEstimateDeliveryState(input: {
   isDraft: boolean;
-  /** The blockers of the last control answered for this draft; null without an answer. */
-  blockingFlags: readonly EstimateSendGatingFlag[] | null;
+  /** The control's answer to the draft's current token; null while it has none. */
+  answer: { canSend: boolean; blockingFlags: readonly EstimateSendGatingFlag[] } | null;
+  /** That token's check is still running. */
   isChecking: boolean;
-  lineCount: number;
+  /** The blockers of the last answer shown, for an earlier token. */
+  previousBlockingFlags: readonly EstimateSendGatingFlag[];
 }): EstimateDeliveryState {
   if (!input.isDraft) return { kind: "issued" };
-  if (!input.blockingFlags) return input.isChecking ? { kind: "checking" } : { kind: "unknown" };
-  if (input.blockingFlags.length === 0) return { kind: "ready" };
-  // An empty draft stays blocked, without being asked for its PDF before its first line.
-  return { kind: "blocked", flags: editorSendAlertFlags(input.blockingFlags, input.lineCount) };
+  if (input.answer) {
+    if (input.answer.blockingFlags.length > 0) return { kind: "blocked", flags: input.answer.blockingFlags };
+    // « Ready » is the control's word: an answer that refuses the send without naming why claims nothing.
+    return input.answer.canSend ? { kind: "ready" } : { kind: "unknown" };
+  }
+  if (!input.isChecking) return { kind: "unknown" };
+  // While a write is checked, a blocker is not called lifted before the control says so, and « ready » does not
+  // outlive the token it answered.
+  return input.previousBlockingFlags.length > 0 ? { kind: "blocked", flags: input.previousBlockingFlags } : { kind: "checking" };
 }
 
 type SendBlockerScope = { versionId: string; projectId: string | null; lines: readonly SendBlockerLine[] };
