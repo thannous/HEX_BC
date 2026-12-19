@@ -1,5 +1,5 @@
 -- The e-mails of the ouvrages that wait for a validation: who is told, when, how often, and who may run the sweep.
--- Disposable tenants and accounts only; every assertion reads its own fixtures.
+-- Disposable tenants and accounts only. The claims read the whole queue: the test database holds no other e-mail.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
@@ -48,6 +48,10 @@ select throws_ok($t$select public.settle_assembly_review_email(pg_temp.rid(1), p
   '42501', null, 'a member cannot settle an e-mail');
 select throws_ok($t$select 1 from private.assembly_review_emails$t$, '42501', null, 'a member cannot read the e-mails');
 select throws_ok($t$select 1 from private.assembly_review_watch$t$, '42501', null, 'a member cannot read the watch');
+reset role;
+set local role anon;
+select throws_ok($t$select public.queue_assembly_review_emails()$t$, '42501', null, 'a visitor cannot queue the e-mails');
+select throws_ok($t$select * from public.claim_assembly_review_email()$t$, '42501', null, 'a visitor cannot claim an e-mail');
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
 
@@ -106,13 +110,42 @@ select is(public.settle_assembly_review_email((current_setting('test.claim')::js
 reset role;
 select is(pg_temp.told(101), '1:3:sent 2:3:pending', 'the sent e-mail is settled, the other still due');
 
+-- A sender that stopped with its lease: the e-mail is claimed again once the lease has ended, never before.
+set local role service_role;
+select set_config('test.claim', (select row_to_json(c)::text from public.claim_assembly_review_email() c), true);
+select is(current_setting('test.claim')::jsonb ->> 'recipient_email', 'validation-2@example.test', 'the next e-mail is claimed');
+select is((select count(*) from public.claim_assembly_review_email()), 0::bigint, 'a leased e-mail is not claimed twice');
+reset role;
+update private.assembly_review_emails set lease_expires_at = now() - interval '1 second' where delivery_state = 'sending';
+set local role service_role;
+select set_config('test.reclaim', (select row_to_json(c)::text from public.claim_assembly_review_email() c), true);
+select is((current_setting('test.reclaim')::jsonb ->> 'attempt_count')::int, 2, 'an ended lease is claimed again, as a second attempt');
+select is(public.settle_assembly_review_email((current_setting('test.claim')::jsonb ->> 'id')::uuid,
+  (current_setting('test.claim')::jsonb ->> 'lease_token')::uuid, 'sent', null, 'late-provider-id'), false,
+  'the sender that lost its lease records nothing');
+select is(public.settle_assembly_review_email((current_setting('test.reclaim')::jsonb ->> 'id')::uuid,
+  (current_setting('test.reclaim')::jsonb ->> 'lease_token')::uuid, 'pending', 'PROVIDER_RATE_LIMITED', null, now()), true,
+  'a retry is scheduled');
+reset role;
+select is(pg_temp.told(101), '1:3:sent 2:3:pending', 'the retried e-mail is due again');
+
+-- A reader who may no longer validate is not written to by a retry.
+update public.tenant_memberships set role = 'viewer' where tenant_id = pg_temp.rid(101) and user_id = pg_temp.rid(2);
+set local role service_role;
+select lives_ok($t$select public.queue_assembly_review_emails(interval '0')$t$, 'a sweep after the engineer lost the role');
+reset role;
+select is((select delivery_state || ':' || last_delivery_code from private.assembly_review_emails
+  where tenant_id = pg_temp.rid(101) and recipient_user_id = pg_temp.rid(2)), 'suppressed:RECIPIENT_UNAVAILABLE',
+  'the e-mail of a former validator is withdrawn');
+update public.tenant_memberships set role = 'engineer' where tenant_id = pg_temp.rid(101) and user_id = pg_temp.rid(2);
+
 -- Once everything is validated or gone, an e-mail that has not left has nothing to tell.
 delete from public.estimate_assemblies where tenant_id = pg_temp.rid(101) and review_state in ('draft', 'review');
 set local role service_role;
 select lives_ok($t$select public.queue_assembly_review_emails(interval '0', interval '0')$t$, 'a sweep after the validation');
 select is((select count(*) from public.claim_assembly_review_email()), 0::bigint, 'nothing is left to send');
 reset role;
-select is(pg_temp.told(101), '1:3:sent 2:3:suppressed', 'the unsent e-mail is withdrawn, the sent one kept');
+select is(pg_temp.told(101), '1:3:sent 2:3:suppressed', 'only an e-mail that has not left can be withdrawn');
 select is((select count(*) from private.assembly_review_watch where tenant_id = pg_temp.rid(101)), 0::bigint,
   'what no longer waits is forgotten');
 
@@ -124,6 +157,25 @@ select lives_ok($t$select public.queue_assembly_review_emails(interval '0', inte
 select throws_ok($t$select public.queue_assembly_review_emails(interval '-1 minute')$t$, '22023', null, 'a negative delay is refused');
 reset role;
 select is(pg_temp.told(101), '1:3:sent 2:3:suppressed 1:1:pending 2:1:pending', 'a new wait is told with its own count');
+
+-- Validated before the e-mails left: they are withdrawn, and a withdrawn e-mail does not use the company's quiet day.
+delete from public.estimate_assemblies where id = pg_temp.rid(207);
+set local role service_role;
+select lives_ok($t$select public.queue_assembly_review_emails(interval '0')$t$, 'a sweep after the last draft is gone');
+reset role;
+select is((select string_agg(distinct last_delivery_code, ' ') from private.assembly_review_emails
+  where tenant_id = pg_temp.rid(101) and pending_count = 1 and delivery_state = 'suppressed'), 'NOTHING_TO_VALIDATE',
+  'e-mails that have nothing left to tell are withdrawn');
+update private.assembly_review_emails set created_at = created_at - interval '2 days'
+where tenant_id = pg_temp.rid(101) and delivery_state = 'sent';
+insert into public.estimate_assemblies (id, tenant_id, created_by, name, review_state)
+values (pg_temp.rid(208), pg_temp.rid(101), pg_temp.rid(2), 'Brouillon fictif 5', 'draft');
+set local role service_role;
+select lives_ok($t$select public.queue_assembly_review_emails(interval '0')$t$, 'a sweep within a day of withdrawn e-mails');
+reset role;
+select is((select count(*) from private.assembly_review_emails
+  where tenant_id = pg_temp.rid(101) and pending_count = 1 and delivery_state = 'pending'), 2::bigint,
+  'a company that only had withdrawn e-mails today is still told');
 
 select * from finish();
 rollback;

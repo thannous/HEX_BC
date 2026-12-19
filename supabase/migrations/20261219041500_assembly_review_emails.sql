@@ -2,6 +2,11 @@
 -- validate them (administrators and engineers) are told by one e-mail per person, at most once a day per company.
 -- The recovery sweep finds what waits: nothing is added to the transactions that write an ouvrage.
 
+begin;
+
+-- The index takes a SHARE lock on the ouvrages. Give up instead of queueing their writers behind an open import.
+set local lock_timeout = '5s';
+
 -- The review index leads with the tenant; the sweep reads every company's waiting ouvrages.
 create index estimate_assemblies_awaiting_review_idx on public.estimate_assemblies (tenant_id)
   where review_state in ('draft', 'review');
@@ -47,10 +52,32 @@ create index assembly_review_emails_due_idx on private.assembly_review_emails
 alter table private.assembly_review_emails enable row level security;
 revoke all on private.assembly_review_emails from public, anon, authenticated, service_role;
 
+-- Who may validate a company's ouvrages and reads them in the application: an administrator or an engineer of an
+-- open company that is their active one (public.current_tenant_id), where the link of the e-mail opens.
+create function private.assembly_review_validator(p_tenant_id uuid, p_user_id uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (
+    select from public.tenant_memberships m
+    where m.tenant_id = p_tenant_id and m.user_id = p_user_id and m.role in ('admin', 'engineer')
+  ) and p_tenant_id = (
+    select active.tenant_id
+    from public.tenant_memberships active
+    join public.tenants active_tenant on active_tenant.id = active.tenant_id and active_tenant.is_active
+    where active.user_id = p_user_id
+    order by active.is_default desc, active.created_at asc
+    limit 1
+  );
+$$;
+revoke all on function private.assembly_review_validator(uuid, uuid) from public, anon, authenticated, service_role;
+
 -- One sweep: forget what no longer waits, see what waits now, and queue one e-mail per validator of each company
 -- whose newly seen ouvrages have waited p_settle (an import validated at once tells nobody), unless the company was
--- written to within p_quiet. Ouvrages seen meanwhile are told with the next e-mail. An ouvrage that leaves and
--- re-enters the wait between two sweeps keeps its row and is not told again.
+-- reached within p_quiet (an e-mail that failed or was withdrawn does not count). Ouvrages seen meanwhile are told
+-- with the next e-mail. An ouvrage that leaves and re-enters the wait between two sweeps keeps its row and is not
+-- told again.
 create function public.queue_assembly_review_emails(
   p_settle interval default interval '15 minutes', p_quiet interval default interval '24 hours'
 )
@@ -87,12 +114,19 @@ begin
     and not exists (select from private.assembly_review_watch w where w.assembly_id = a.id)
   on conflict (assembly_id) do nothing;
 
-  -- An e-mail that was not sent yet has nothing left to tell once the company's ouvrages are all validated.
+  -- An e-mail that has not left yet (a retry can wait for hours) is withdrawn once the company's ouvrages are all
+  -- validated, or once its reader may no longer validate them.
   update private.assembly_review_emails e
   set delivery_state = 'suppressed', next_attempt_at = null, lease_token = null, lease_expires_at = null,
-    last_delivery_code = 'NOTHING_TO_VALIDATE'
-  where (e.delivery_state = 'pending' or (e.delivery_state = 'sending' and e.lease_expires_at <= run_at))
-    and not exists (select from private.assembly_review_watch w where w.tenant_id = e.tenant_id);
+    last_delivery_code = case when still.validator then 'NOTHING_TO_VALIDATE' else 'RECIPIENT_UNAVAILABLE' end
+  from (
+    select due.id, private.assembly_review_validator(due.tenant_id, due.recipient_user_id) as validator,
+      exists (select from private.assembly_review_watch w where w.tenant_id = due.tenant_id) as waiting
+    from private.assembly_review_emails due
+    where due.delivery_state = 'pending' or (due.delivery_state = 'sending' and due.lease_expires_at <= run_at)
+  ) still
+  where e.id = still.id and not (still.validator and still.waiting)
+    and (e.delivery_state = 'pending' or (e.delivery_state = 'sending' and e.lease_expires_at <= run_at));
 
   for company in
     select w.tenant_id, count(*)::integer as waiting
@@ -103,26 +137,19 @@ begin
       and not exists (
         select from private.assembly_review_emails e
         where e.tenant_id = w.tenant_id and e.created_at > run_at - p_quiet
+          and e.delivery_state not in ('failed', 'suppressed')
       )
     order by w.tenant_id
   loop
-    -- The validators whose active company this is: the link opens the library of their active company.
+    -- One e-mail per validator with a confirmed address.
     insert into private.assembly_review_emails (
       tenant_id, recipient_user_id, recipient_email, pending_count, created_at, next_attempt_at
     )
     select company.tenant_id, m.user_id, trim(u.email), company.waiting, run_at, run_at
     from public.tenant_memberships m
     join auth.users u on u.id = m.user_id
-    where m.tenant_id = company.tenant_id and m.role in ('admin', 'engineer')
-      and u.email_confirmed_at is not null and u.deleted_at is null and nullif(trim(u.email), '') is not null
-      and company.tenant_id = (
-        select active.tenant_id
-        from public.tenant_memberships active
-        join public.tenants active_tenant on active_tenant.id = active.tenant_id and active_tenant.is_active
-        where active.user_id = m.user_id
-        order by active.is_default desc, active.created_at asc
-        limit 1
-      );
+    where m.tenant_id = company.tenant_id and private.assembly_review_validator(m.tenant_id, m.user_id)
+      and u.email_confirmed_at is not null and u.deleted_at is null and nullif(trim(u.email), '') is not null;
     get diagnostics added = row_count;
     queued := queued + added;
 
@@ -183,3 +210,5 @@ $$;
 revoke all on function public.settle_assembly_review_email(uuid, uuid, text, text, text, timestamptz)
   from public, anon, authenticated;
 grant execute on function public.settle_assembly_review_email(uuid, uuid, text, text, text, timestamptz) to service_role;
+
+commit;

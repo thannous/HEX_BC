@@ -32,6 +32,9 @@ const MAX_ATTEMPTS = 6;
 // Resend retains the key for 24 hours: a later attempt could send the message twice.
 const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1_000;
 const SEND_TIMEOUT_MS = 15_000;
+// The sweep that sends these e-mails recovers other work after them: the rest of the queue waits for the next one.
+const DRAIN_BUDGET_MS = 30_000;
+const CONFIGURATION_UNAVAILABLE = "DELIVERY_CONFIGURATION_UNAVAILABLE";
 
 /** What the e-mail says: how many ouvrages wait, why it matters, and where to validate them. */
 export function assemblyReviewEmailWording(count: number, link: string) {
@@ -58,19 +61,22 @@ function retryOrStop(claim: AssemblyReviewEmailClaim, now: Date, code: string): 
   return { state: "pending", code, retryAt: new Date(now.getTime() + delay * 1_000).toISOString() };
 }
 
+/** Sends one claimed e-mail, records its outcome and returns it. */
 export async function deliverAssemblyReviewEmail(
   claim: AssemblyReviewEmailClaim,
   io: DeliveryIO,
   env: Readonly<Record<string, string | undefined>>,
   now: Date,
-) {
+): Promise<Settlement> {
+  const settle = async (result: Settlement) => {
+    await io.settle(result);
+    return result;
+  };
   if (now.getTime() - Date.parse(claim.created_at) >= IDEMPOTENCY_WINDOW_MS) {
-    await io.settle({ state: "failed", code: "IDEMPOTENCY_WINDOW_EXPIRED" });
-    return;
+    return settle({ state: "failed", code: "IDEMPOTENCY_WINDOW_EXPIRED" });
   }
   if (!isOneMailbox(claim.recipient_email)) {
-    await io.settle({ state: "failed", code: "RECIPIENT_UNAVAILABLE" });
-    return;
+    return settle({ state: "failed", code: "RECIPIENT_UNAVAILABLE" });
   }
 
   let request: CreateEmailOptions;
@@ -83,51 +89,58 @@ export async function deliverAssemblyReviewEmail(
     const routed = routeOutgoingEmail(readOutgoingEmailRouting(env), { to: claim.recipient_email, subject });
     request = { from, to: routed.to, subject: routed.subject, text };
   } catch {
-    await io.settle(retryOrStop(claim, now, "DELIVERY_CONFIGURATION_UNAVAILABLE"));
-    return;
+    return settle(retryOrStop(claim, now, CONFIGURATION_UNAVAILABLE));
   }
 
   let response: Awaited<ReturnType<DeliveryIO["send"]>>;
   try {
     response = await io.send(request, `assembly-review/${claim.id}`);
   } catch {
-    await io.settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN"));
-    return;
+    return settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN"));
   }
-  if (response.data?.id) {
-    await io.settle({ state: "sent", providerId: response.data.id });
-  } else if (response.error?.name === "invalid_idempotent_request") {
-    // The key was used with another message (the configuration changed between two attempts): never a second send.
-    await io.settle({ state: "failed", code: "PROVIDER_IDEMPOTENCY_CONFLICT" });
-  } else if (response.error?.name === "rate_limit_exceeded") {
-    await io.settle(retryOrStop(claim, now, "PROVIDER_RATE_LIMITED"));
-  } else if (response.error?.statusCode && [400, 401, 403, 404, 422].includes(response.error.statusCode)) {
-    await io.settle({ state: "failed", code: "PROVIDER_REJECTED" });
-  } else {
-    await io.settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN"));
+  if (response.data?.id) return settle({ state: "sent", providerId: response.data.id });
+  // The key was used with another message (the configuration changed between two attempts): never a second send.
+  if (response.error?.name === "invalid_idempotent_request") {
+    return settle({ state: "failed", code: "PROVIDER_IDEMPOTENCY_CONFLICT" });
   }
+  if (response.error?.name === "rate_limit_exceeded") return settle(retryOrStop(claim, now, "PROVIDER_RATE_LIMITED"));
+  if (response.error?.statusCode && [400, 401, 403, 404, 422].includes(response.error.statusCode)) {
+    return settle({ state: "failed", code: "PROVIDER_REJECTED" });
+  }
+  return settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN"));
 }
 
 /**
  * One turn of the recovery sweep: queue the e-mails of the companies whose ouvrages wait for a validation, then send
  * what is due. A database that has not received the migration yet has nothing to send: that is not a failure.
+ * These e-mails are kept out of the application's reach, so what stops one is said here: an e-mail given up is
+ * logged by its code, and a deployment that cannot write one (no sender, origin or test mailbox) fails the drain,
+ * which the sweep's check reports.
  */
-export async function drainAssemblyReviewEmails(options: { limit?: number } = {}): Promise<AssemblyReviewEmailDrain> {
+export async function drainAssemblyReviewEmails(
+  options: { limit?: number; clock?: () => number } = {},
+): Promise<AssemblyReviewEmailDrain> {
   const client = createServiceRoleClient();
+  const clock = options.clock ?? Date.now;
   const { data: queued, error: queueError } = await client.rpc("queue_assembly_review_emails");
-  if (queueError?.code === "PGRST202") return { queued: 0, claimed: 0, failed: false };
+  if (queueError?.code === "PGRST202") {
+    console.warn("assembly_review.email.migration_missing");
+    return { queued: 0, claimed: 0, failed: false };
+  }
   if (queueError) throw new Error("Impossible de préparer les courriels des ouvrages à valider.");
 
   const limit = Math.max(1, Math.min(options.limit ?? 10, 50));
+  const deadline = clock() + DRAIN_BUDGET_MS;
   let claimed = 0;
-  for (let index = 0; index < limit; index += 1) {
+  let failed = false;
+  for (let index = 0; index < limit && clock() < deadline; index += 1) {
     const { data, error } = await client.rpc("claim_assembly_review_email");
     if (error) throw new Error("Impossible de réserver le courriel des ouvrages à valider.");
     const row = data?.[0];
     if (!row?.lease_token) break;
     claimed += 1;
 
-    await deliverAssemblyReviewEmail(row, {
+    const outcome = await deliverAssemblyReviewEmail(row, {
       async settle(result) {
         const { error } = await client.rpc("settle_assembly_review_email", {
           p_id: row.id,
@@ -143,7 +156,9 @@ export async function drainAssemblyReviewEmails(options: { limit?: number } = {}
         idempotencyKey: key,
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       }),
-    }, process.env, new Date());
+    }, process.env, new Date(clock()));
+    if (outcome.state !== "sent" && outcome.code === CONFIGURATION_UNAVAILABLE) failed = true;
+    if (outcome.state === "failed") console.error("assembly_review.email.given_up", { code: outcome.code });
   }
-  return { queued: queued ?? 0, claimed, failed: false };
+  return { queued: queued ?? 0, claimed, failed };
 }
