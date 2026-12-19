@@ -67,13 +67,22 @@ describe("read-only takeoff audit", () => {
 
   it("accepts only the whole affaire or one explicit lot", async () => {
     await read("1");
-    expect(readAffaireItemAudit).toHaveBeenCalledWith(PROJECT, null);
+    expect(readAffaireItemAudit).toHaveBeenCalledWith(PROJECT, null, false);
     await read("1&section=Plomberie");
-    expect(readAffaireItemAudit).toHaveBeenCalledWith(PROJECT, "Plomberie");
+    expect(readAffaireItemAudit).toHaveBeenCalledWith(PROJECT, "Plomberie", false);
+    await read("1&section=Plomberie&detailEcart=1");
+    expect(readAffaireItemAudit).toHaveBeenCalledWith(PROJECT, "Plomberie", true);
     expect(readAffaireItemTable).not.toHaveBeenCalled();
   });
 
-  it.each(["0", "1&auditMetre=1", "1&offset=0", "1&section=+", "1&section=A&section=B", "1&retainedByLevel=1"])(
+  it("only requests the maximum on an audit", async () => {
+    const result = await getItems(new Request(`http://localhost/api/affaires/${PROJECT}/takeoff/items?detailEcart=1`),
+      { params: Promise.resolve({ projectId: PROJECT }) });
+    expect(result.status).toBe(400);
+    expect(readAffaireItemTable).not.toHaveBeenCalled();
+  });
+
+  it.each(["0", "1&detailEcart=0", "1&detailEcart=1&detailEcart=1", "1&auditMetre=1", "1&offset=0", "1&section=+", "1&section=A&section=B", "1&retainedByLevel=1"])(
     "rejects ambiguous requests %s", async suffix => {
       expect((await read(suffix)).status).toBe(400);
       expect(readAffaireItemAudit).not.toHaveBeenCalled();

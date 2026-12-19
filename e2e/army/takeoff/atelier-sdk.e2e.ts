@@ -54,8 +54,10 @@ async function checkReviewPages(browser: NativeUi["browser"]) {
   const before = await browser.url();
   expect(await call("lire_contexte_metre", {})).toMatchObject({ vue: "revue", lots: ["Plomberie"], totalVue: 57, premiereLigne: 1, lignesChargees: 50 });
   expect(await call("auditer_metre", { section: "plomberie" })).toMatchObject({ portee: "lot", total: 57, ecartsEnAttente: 57 });
-  expect(await call("auditer_metre", {})).toMatchObject({ portee: "affaire", total: 61, ecartsEnAttente: 61,
-    preuvesIncompletes: 0, plusGrandEcartEnAttente: { libelle: "Gaine zone 61", lot: "Ventilation", ecartPct: 80 } });
+  const audit = await call("auditer_metre", {});
+  expect(audit).toMatchObject({ portee: "affaire", total: 61, ecartsEnAttente: 61,
+    preuvesIncompletes: 0, plusGrandEcartEnAttente: { libelle: "Gaine zone 61", lot: "Ventilation", ecartPct: 80, dpgf: 100, mesure: 180, ecart: 80 } });
+  expect(audit).not.toHaveProperty("plusGrandEcartEnAttente.poste");
   expect(await browser.url()).toBe(before);
   const first = await filter({ portee: "affaire", tri: "ecart_pct" });
   expect(first).toMatchObject({ total: 61, tri: "ecart_pct", section: null, portee: "affaire" });
@@ -346,6 +348,14 @@ async function checkMultiplePlans({ browser, app, screen }: Pick<NativeUi, "brow
   const start = await browser.url();
   const read = async (input: { libelle: string } | { selection: true }) =>
     takeoffToolResults.lister_preuves_poste.parse(await browser.webmcp.callTool("lister_preuves_poste", input));
+  const audit = takeoffToolResults.auditer_metre.parse(await browser.webmcp.callTool("auditer_metre", {}));
+  const top = "total" in audit && audit.plusGrandEcartEnAttente;
+  if (!top || !("poste" in top) || !top.poste) throw new Error("Maximum sans référence.");
+  expect(top).toMatchObject({ dpgf: 100, mesure: 180, ecart: 80, ecartPct: 80, unite: "m", partiel: false });
+  const explained = await browser.webmcp.callTool("lister_preuves_poste", { poste: top.poste, avecLecture: true });
+  expect(takeoffToolResults.lister_preuves_poste.parse(explained)).toMatchObject({ mesure: 180, preuves: [
+    { quantite: 135, lecture: expect.any(String) }, { quantite: 45, lecture: expect.any(String) },
+  ] });
   const named = await read({ libelle: label });
   expect(named).toMatchObject({ libelle: label, lot: "Ventilation", mesure: 180, partiel: false, suivant: null, preuves: [
     { plan: "A-RDC-B.pdf", page: 2, quantite: 135 }, { plan: "B-Etage-B.pdf", page: 7, quantite: 45 },

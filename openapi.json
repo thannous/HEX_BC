@@ -8307,6 +8307,24 @@
             }
           },
           {
+            "name": "auditMetre",
+            "in": "query",
+            "description": "Bilan de toute l’affaire ou d’une seule section. Seuls section et detailEcart sont compatibles.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsAuditMetreParameter"
+            }
+          },
+          {
+            "name": "detailEcart",
+            "in": "query",
+            "description": "Avec auditMetre=1, inclure le poste et les quantités du plus grand écart relatif en attente. Le signe est conservé. La quantité comparée peut différer du relevé brut et du retenu.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsDetailEcartParameter"
+            }
+          },
+          {
             "name": "retainedByLevel",
             "in": "query",
             "description": "Pour comparer une maquette, lire les quantités retenues par lieu du métré sur toute l’affaire. Seul offset est compatible. Le nombre de postes est limité à 2 000 par page et ajusté selon le nombre de plans et le poids en octets. Avancer de rows.length jusqu’à list.itemCount. Recommencer à zéro si la révision change ou si un poste revient.",
@@ -8516,7 +8534,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Une page du tableau des postes ou, avec retainedByLevel=1, les quantités retenues par lieu sur la page.",
+            "description": "Tableau des postes, bilan d’audit ou quantités retenues par lieu.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8566,7 +8584,7 @@
             }
           },
           "409": {
-            "description": "Liste modifiée pendant la lecture des quantités par niveau. Recommencer la lecture.",
+            "description": "Lecture par niveau ou audit incomplet, liste modifiée ou section absente. Relire le métré.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8576,7 +8594,7 @@
             }
           },
           "422": {
-            "description": "Plus de 1 000 postes à comparer sous le filtre gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts. En lecture par niveau, un poste seul dépasse la taille maximale de réponse.",
+            "description": "Plus de 1 000 postes à comparer avec auditMetre=1 ou gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts. En lecture par niveau, un poste seul dépasse la taille maximale de réponse.",
             "content": {
               "application/json": {
                 "schema": {
@@ -61375,6 +61393,14 @@
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
+      "GetAffaireTakeoffItemsAuditMetreParameter": {
+        "type": "string",
+        "const": "1"
+      },
+      "GetAffaireTakeoffItemsDetailEcartParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsRetainedByLevelParameter": {
         "type": "string",
         "const": "1"
@@ -63957,6 +63983,267 @@
                   "offset",
                   "limit",
                   "rows"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "revisionId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "section": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "bilan": {
+                    "type": "object",
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "sansDpgf": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "ecarts": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "ecartsEnAttente": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "ecartsSansPourcentage": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "sansMesure": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "lecturesIncompletes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "incertains": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "anomalies": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "conflitsUnites": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "preuvesIncompletes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "exemplePreuveIncomplete": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "exempleIncertain": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "exempleAnomalie": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "exempleConflitUnites": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "plusGrandEcartEnAttente": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "libelle": {
+                                    "type": "string"
+                                  },
+                                  "lot": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "ecartPct": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "libelle",
+                                  "lot",
+                                  "ecartPct"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "libelle": {
+                                    "type": "string"
+                                  },
+                                  "lot": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "ecartPct": {
+                                    "type": "number"
+                                  },
+                                  "unite": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "uniteMesure": {
+                                    "type": "string"
+                                  },
+                                  "uniteRetenu": {
+                                    "type": "string"
+                                  },
+                                  "dpgf": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "mesure": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "retenu": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "ecart": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "dontLiaisonsVerticales": {
+                                    "type": "number"
+                                  },
+                                  "poste": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "quantiteComparee": {
+                                    "type": "number"
+                                  },
+                                  "partiel": {
+                                    "type": "boolean"
+                                  },
+                                  "retenuPartiel": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "libelle",
+                                  "lot",
+                                  "ecartPct",
+                                  "unite",
+                                  "dpgf",
+                                  "mesure",
+                                  "retenu",
+                                  "ecart",
+                                  "quantiteComparee",
+                                  "partiel"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "sansDpgf",
+                      "ecarts",
+                      "ecartsEnAttente",
+                      "ecartsSansPourcentage",
+                      "sansMesure",
+                      "lecturesIncompletes",
+                      "incertains",
+                      "anomalies",
+                      "conflitsUnites",
+                      "preuvesIncompletes",
+                      "exemplePreuveIncomplete",
+                      "exempleIncertain",
+                      "exempleAnomalie",
+                      "exempleConflitUnites",
+                      "plusGrandEcartEnAttente"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "projectId",
+                  "revisionId",
+                  "section",
+                  "bilan"
                 ],
                 "additionalProperties": false
               }

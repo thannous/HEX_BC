@@ -107,6 +107,101 @@ async function mountTools() {
 }
 
 describe("Outils WebMCP du métré", () => {
+  it("retrouve le maximum hors filtre même quand le libellé est tronqué et périme sa référence", async () => {
+    window.history.replaceState(null, "", `${base}?posteSection=Autre`);
+    const { executeTool, rerender, tools } = await mountTools();
+    const revisionId = fixture.list!.revisionId;
+    const table = { query: query(), revisionId, page: { lines: [], total: 0 } };
+    rerender(page(<Screen table={table} />));
+    const line = { ...lavabo, label: "Équipement ".repeat(18) + "en sous-sol" };
+    const bilan = summarizeItemAudit([line], true);
+    vi.mocked(fetchItemAudit).mockResolvedValue({ projectId: FIXTURE_ITEM_PROJECT, revisionId, section: null, bilan });
+    const report = await executeTool(auditTool, {});
+    expect(z.fromJSONSchema(tools.get(auditTool)!.outputSchema!).safeParse(report).success).toBe(true);
+    expect(report).toMatchObject({ plusGrandEcartEnAttente: { ...expected, partiel: false, libelle: expect.stringContaining("…") } });
+    vi.mocked(fetchItemProofs).mockResolvedValue({ status: "found", projectId: FIXTURE_ITEM_PROJECT, revisionId, line,
+      proofPlanNames: {}, proofPlanRevisions: {} });
+    const read = () => executeTool("lister_preuves_poste", { poste: line.itemId, avecLecture: true });
+    expect(await read()).toMatchObject({ mesure: 3, preuves: [{ lecture: "symboles relevés" }] });
+    expect(fetchItemProofs).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, { itemId: line.itemId }, expect.any(AbortSignal));
+    expect(fetchItemTable).not.toHaveBeenCalled();
+    expect(query()).toBe("posteSection=Autre");
+    rerender(page(<Screen table={{ ...table, revisionId: "autre" }} />));
+    expect(await read()).toHaveProperty("erreur");
+    expect(fetchItemProofs).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuse de justifier un ancien maximum après une correction ou une décision sur la même liste", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const revisionId = fixture.list!.revisionId;
+    rerender(page(<Screen table={{ query: query(), revisionId, page: filtered() }} />));
+    vi.mocked(fetchItemAudit).mockResolvedValue({ projectId: FIXTURE_ITEM_PROJECT, revisionId, section: null,
+      bilan: summarizeItemAudit([lavabo], true) });
+    const read = (debut = 0) => executeTool("lister_preuves_poste", { poste: lavabo.itemId, debut });
+    const found = { status: "found" as const, projectId: FIXTURE_ITEM_PROJECT, revisionId, line: lavabo,
+      proofPlanNames: {}, proofPlanRevisions: {} };
+    await executeTool(auditTool, {});
+    vi.mocked(fetchItemProofs).mockResolvedValueOnce(found);
+    expect(await read()).toHaveProperty("preuves");
+    for (const change of [{ observed: { quantity: 6, unit: "u", partial: false } }, { decision: "accepted" as const }]) {
+      await executeTool(auditTool, {});
+      expect(await read(1)).toHaveProperty("erreur");
+      vi.mocked(fetchItemProofs).mockResolvedValueOnce({ ...found, line: { ...lavabo, ...change } });
+      expect(await read()).toMatchObject({ erreur: expect.stringContaining("auditer_metre") });
+    }
+  });
+
+  it("limite les extraits aux contributions demandées et signale les coupures sans révéler de lien", async () => {
+    const { executeTool, rerender, tools } = await mountTools();
+    const revisionId = fixture.list!.revisionId;
+    rerender(page(<Screen table={{ query: query(), revisionId, page: filtered() }} />));
+    const line = structuredClone(lavabo);
+    const answer = line.readings[0].answer!;
+    const obs = answer.observations[0];
+    answer.observations = [
+      { ...obs, evidence: "Sur deux tronçons\n" + "🧱".repeat(220) },
+      { ...obs, evidence: "https://exemple.fr/storage/v1/secret" },
+      { ...obs, role: "alternative", evidence: "alternative confidentielle" },
+      { ...obs, role: "candidate", evidence: "indice confidentiel" },
+    ];
+    vi.mocked(fetchItemProofs).mockResolvedValue({ status: "found", projectId: FIXTURE_ITEM_PROJECT, revisionId, line,
+      proofPlanNames: {}, proofPlanRevisions: {} });
+    const read = (avecLecture?: boolean) => executeTool("lister_preuves_poste", { libelle: "Lavabo", avecLecture });
+    expect(JSON.stringify(await read())).not.toContain("lecture");
+    const result = await read(true);
+    expect(z.fromJSONSchema(tools.get("lister_preuves_poste")!.outputSchema!).safeParse(result).success).toBe(true);
+    expect(result).toMatchObject({ preuves: expect.arrayContaining([expect.objectContaining({
+      lecture: expect.stringMatching(/^Sur deux tronçons 🧱/), lectureTronquee: true,
+    })]) });
+    expect(JSON.stringify(result)).not.toMatch(/secret|confidentiel/);
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(1500);
+  });
+
+  it("distingue la contribution brute, la valeur revue et une exclusion", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const revisionId = fixture.list!.revisionId;
+    rerender(page(<Screen table={{ query: query(), revisionId, page: filtered() }} />));
+    const line = structuredClone(lavabo);
+    const answer = line.readings[0].answer!;
+    const obs = answer.observations[0];
+    answer.observations = [
+      { ...obs, quantity: 2, row: { ...obs.row!, quantity: 1 } },
+      { ...obs, quantity: 1, row: { ...obs.row!, quantity: 1, isExcluded: true }, evidence: "extrait exclu" },
+    ];
+    line.gap = { quantity: -4, percent: -80, requiresReview: true, unit: "u" };
+    line.reference = { quantity: 5, dpgfReference: null };
+    expect(summarizeItemAudit([line], true).plusGrandEcartEnAttente).toMatchObject({
+      mesure: 3, dpgf: 5, retenu: null, quantiteComparee: 1, ecart: -4, ecartPct: -80,
+    });
+    vi.mocked(fetchItemProofs).mockResolvedValue({ status: "found", projectId: FIXTURE_ITEM_PROJECT, revisionId, line,
+      proofPlanNames: {}, proofPlanRevisions: {} });
+    const result = await executeTool("lister_preuves_poste", { libelle: "Lavabo", avecLecture: true });
+    expect(result).toMatchObject({ mesure: 3, preuves: [
+      { quantite: 2, quantiteRevisee: 1, uniteRevisee: "u", exclue: false }, { quantite: 1, exclue: true },
+    ] });
+    expect(JSON.stringify(result)).not.toContain("extrait exclu");
+  });
+
   it("justifie un poste hors filtre sans parcourir ni déplacer le tableau et périme ses preuves au changement de vue", async () => {
     window.history.replaceState(null, "", `${base}?posteSection=Autre`);
     const { executeTool, rerender } = await mountTools();
