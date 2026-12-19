@@ -14,6 +14,7 @@ import { decisions, matchingPdf, type PresentedRow } from "./dce-presentation";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 import { roleName } from "./dce-study-advice";
 import { ImageView, OfficeView } from "./DcePreviewContent";
+import { ReadingError, PriorityStar, ReadingToggle, type ReadingGuide } from "./DceReadingTools";
 import "./AffaireDocumentDesk.css";
 
 const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
@@ -22,6 +23,7 @@ const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
 });
 
 export default function DcePreview({
+  guide,
   inventory,
   items,
   position,
@@ -35,6 +37,7 @@ export default function DcePreview({
   decide,
   close,
 }: {
+  guide: ReadingGuide;
   inventory: PresentedRow[];
   items: PresentedRow[];
   position: number;
@@ -151,6 +154,12 @@ export default function DcePreview({
               <ChevronRight />
             </Button>
           </div>
+          {!compare && current === "keep" && selected.copy === undefined && (
+            <fieldset disabled={saving} className="flex min-w-0 items-center gap-1">
+              <PriorityStar guide={guide} row={selected} />
+              {guide.reasons.has(selected.index) && <ReadingToggle reading={guide.reading} row={selected} />}
+            </fieldset>
+          )}
           <div className="flex items-center gap-1">
             <a
               className="flex min-h-8 items-center gap-2 rounded-control px-2 hover:bg-surface-subtle"
@@ -246,6 +255,7 @@ export default function DcePreview({
           ) : null}
         </div>
         {!compare && <fieldset disabled={saving} className="min-w-0 max-h-[45dvh] shrink-0 space-y-2 overflow-auto border-t border-border px-2 py-2 sm:px-4">
+          <ReadingError reading={guide.reading} />
           {error}
           {selected.retainedBy !== undefined && (
             <p className="text-sm text-muted-foreground">

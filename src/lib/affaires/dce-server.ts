@@ -50,6 +50,19 @@ const draftSelection = selection.extend({
   confirmed: z.array(index).max(DCE_FILES),
 });
 const draftRevision = z.number().int().min(0).max(999_999_999);
+const marksSchema = z.object({
+  reader: dceHash,
+  revision: draftRevision,
+  pinned: z.array(index).max(DCE_FILES),
+  dismissed: z.array(index).max(DCE_FILES),
+  read: z.array(index).max(DCE_FILES),
+}).strict();
+const readingFolder = (id: string, user: string) => id + "/reading/" + sha(user);
+function validMarks({ pinned, dismissed, read }: z.infer<typeof marksSchema>, count: number) {
+  const pins = new Set(pinned);
+  return [pinned, dismissed, read].every(group => group.every((i, n) =>
+    i < count && (!n || i > group[n - 1]))) && !dismissed.some(i => pins.has(i));
+}
 const draftPath = (id: string, revision: number) => id + "/drafts/" + String(revision).padStart(10, "0");
 const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("list") }),
@@ -68,6 +81,7 @@ const commands = z.discriminatedUnion("action", [
     parts: z.array(z.object({ index, part: index }).strict()).min(2).max(MAX_PARTS_PER_REQUEST),
   }),
   z.object({ action: z.literal("open"), id: dceHash }),
+  z.object({ action: z.literal("reading"), id: dceHash, marks: marksSchema }).strict(),
   z.object({
     action: z.literal("read"),
     id: dceHash,
@@ -233,9 +247,10 @@ async function archive(projectId: string, preview?: AbortSignal) {
   }
   // Immutable, zero-padded slots give us compare-and-set across workers without
   // enumerating every previous edit. A retry of the same bytes is idempotent.
-  async function lastRevision(id: string) {
+  async function lastRevision(id: string, kind: "draft" | "reading" = "draft") {
     preview?.throwIfAborted();
-    const { data, error } = await storage.list(root + id + "/drafts", {
+    const folder = kind === "draft" ? id + "/drafts" : readingFolder(id, context.userId);
+    const { data, error } = await storage.list(root + folder, {
       offset: 0, limit: 1, sortBy: { column: "name", order: "desc" },
     }, { signal: preview });
     preview?.throwIfAborted();
@@ -359,6 +374,7 @@ async function archive(projectId: string, preview?: AbortSignal) {
     chunk,
     inventory,
     user: context.userId,
+    reader: (id: string) => sha(root + readingFolder(id, context.userId)),
     access: { context, project },
   };
 }
@@ -538,6 +554,22 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     await complete(store, id, files);
     const latest = await store.latestChoice(id);
     const draft = await store.latestDraft(id);
+    // Per-reader preferences are optional. A failed read must neither hide a
+    // deposit nor let a fresh empty selection replace a saved one.
+    let marks: z.infer<typeof marksSchema> | null = {
+      reader: store.reader(id), revision: 0, pinned: [], dismissed: [], read: [],
+    };
+    try {
+      const rev = await store.lastRevision(id, "reading");
+      if (rev) {
+        const path = readingFolder(id, store.user) + "/" + String(rev).padStart(10, "0");
+        marks = marksSchema.parse(await store.read(path, preview));
+        if (marks.revision !== rev || marks.reader !== store.reader(id) || !validMarks(marks, files.length)) marks = null;
+      }
+    } catch {
+      preview?.throwIfAborted();
+      marks = null;
+    }
     const known = new Set(await store.list(id + "/signals"));
     const cached: string[] = [], legacy: string[] = [];
     for (let start = 0; start < files.length; start += 5) {
@@ -549,6 +581,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     }
     return {
       count: files.length,
+      marks,
       ...(draft && { draft }),
       choice: latest
         ? {
@@ -598,6 +631,20 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     for (let page = 0; page < signals.length; page += 5)
       await store.save(id + "/signals/" + signalKey(files, cmd.index + page), Buffer.from(JSON.stringify(signals.slice(page, page + 5))));
     return { files: batch, signals };
+  }
+  if (cmd.action === "reading") {
+    if (cmd.marks.reader !== store.reader(id))
+      throw conflict("Le compte ou le dossier a changé. Rechargez la page.");
+    if (!validMarks(cmd.marks, files.length))
+      throw badRequest("Les repères ne correspondent pas aux pièces du dépôt.");
+    const current = await store.lastRevision(id, "reading");
+    const revision = cmd.marks.revision + 1;
+    if (current !== cmd.marks.revision && current !== revision)
+      throw conflict("Vos priorités ont changé. Rechargez-les avant de réessayer.");
+    if (!current) await complete(store, id, files);
+    const path = readingFolder(id, store.user) + "/" + String(revision).padStart(10, "0");
+    await store.save(path, Buffer.from(JSON.stringify({ ...cmd.marks, revision })));
+    return { revision };
   }
   if (cmd.action === "draft") {
     const { decisions, confirmed, lots } = cmd.selection;

@@ -249,8 +249,18 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }).uncheck();
   await button("Valider les lots").click();
   await expect(button("À vérifier (2)")).toBeVisible();
+  await button("Principales (10)").click();
+  await button("Commencer la lecture").click();
+  await button("Marquer comme lue").click();
+  await expect(button("Marquer comme non lue")).toBeVisible();
+  await button("Fermer l’aperçu").click();
+  await page.getByRole("button", { name: /Retirer des principales.*CCTP-zone-1\.txt/ }).click();
+  await expect(button("Principales (9)")).toBeVisible();
   await page.browser.reload();
   await waitForHydration(page.browser);
+  await expect(button("Principales (9)")).toBeVisible();
+  await button("Principales (9)").click();
+  await expect(page.getByText("1 / 9 lues", { exact: true })).toBeVisible();
   await button("Revoir les lots").click();
   await expect(page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ })).not.toBeChecked();
   await button("Valider les lots").click();

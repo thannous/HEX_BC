@@ -97,10 +97,10 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
     if (!current || running.current) return;
     const refreshed: Dossier[] = [];
     for (const part of depositsOf(current)) {
-      const { choice, draft } = await previewDce<Pick<Dossier, "choice" | "draft">>(
+      const { choice, draft, marks } = await previewDce<Pick<Dossier, "choice" | "draft" | "marks">>(
         projectId, { preview: "open", id: part.id },
       );
-      refreshed.push({...part, choice, draft});
+      refreshed.push({...part, choice, draft, marks});
     }
     setCurrent(prev => prev === current ? workingFolder(refreshed) : prev);
   }
@@ -225,7 +225,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
       )}
       {current && (
         <DceSelection
-          key={depositsOf(current).map(d => [d.id, d.choice?.receipt, d.draft?.revision].join(":")).join("/")}
+          key={depositsOf(current).map(d => [d.id, d.choice?.receipt, d.draft?.revision, d.marks?.reader, d.marks?.revision].join(":")).join("/")}
           partial={!!missing.length}
           version={!missing.length ? version : undefined}
           onBusy={setSaving}

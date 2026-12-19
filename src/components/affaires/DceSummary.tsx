@@ -31,6 +31,11 @@ export function DceMethod({ volume, extracts }: { volume: number; extracts: numb
         exploitable du lot choisi et écarte les copies. Vos classements manuels sont prioritaires.
       </p>
       <p>
+        « Principales » propose jusqu’à dix pièces retenues par lot à partir des noms, des vues et des
+        tableaux repérés. Les étoiles et la progression de lecture sont personnelles. Elles ne valident
+        aucune pièce pour le devis.
+      </p>
+      <p>
         « Pour information » regroupe les pièces à consulter pour comprendre le projet et les liens
         entre lots. Elles restent hors métré et chiffrage.
       </p>

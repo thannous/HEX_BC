@@ -21,7 +21,10 @@ const paths = [
   "Plans/maquette.nwd",
 ];
 const files = paths.map((path, i) => ({ path, parts: [String(i === 2 ? 0 : i).repeat(64)], size: 10 }));
-const dossier: Dossier = { id: "a".repeat(64), files, signals: files.map((f) => identify(f.path)) };
+const dossier: Dossier = {
+  id: "a".repeat(64), files, signals: files.map((f) => identify(f.path)),
+  marks: { reader: "a".repeat(64), revision: 0, pinned: [], dismissed: [], read: [] },
+};
 const lot = "Lot 21 · Plomberie";
 
 function Example({ submit, source = dossier }: { submit: () => void; source?: Dossier }) {
@@ -45,6 +48,99 @@ describe("Dossier de consultation", () => {
   });
   afterEach(() => {
     vi.mocked(client.saveDceDraft).mockRestore();
+    if (vi.isMockFunction(client.saveDceMarks)) vi.mocked(client.saveDceMarks).mockRestore();
+  });
+
+  it("ouvre les principales des grands dossiers et reprend la lecture sans valider le tri", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const save = vi.spyOn(client, "saveDceMarks").mockImplementation(async (_project, _id, marks) => marks.revision + 1);
+    const props = { project: "demo", view: "dossier" as const, submit, disabled: false, navigate: vi.fn() };
+    const part = (id: string, names: string[]): Dossier => ({
+      id: id.repeat(64),
+      files: names.map((path, i) => ({ path, size: 12, parts: [id + i.toString(16).padStart(63, "0")] })),
+      signals: names.map(name => identify(name)),
+      marks: { reader: id.repeat(64), revision: 0, pinned: [], dismissed: [], read: [] },
+      draft: { lots: [lot], decisions: names.map(() => "keep"), confirmed: [], revision: 7 },
+    });
+    const a = part("a", Array.from({length: 20}, (_, i) => "Notice-" + i + ".pdf"));
+    const b = part("b", ["CCTP.pdf", "Synoptique.pdf"]);
+    const initial = render(<DceSelection {...props} dossier={workingFolder([a,b])!} />);
+    expect(button("Principales (2)")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Retenues (22)")).toBeVisible();
+    expect(screen.queryByText("Notice 1")).toBeNull();
+    await user.click(button("Commencer la lecture"));
+    await user.click(await screen.findByRole("button", { name: "Marquer comme lue" }));
+    expect(save).toHaveBeenCalledWith("demo", b.id, { ...b.marks, read: [0] });
+    await user.click(button("Fermer l’aperçu"));
+    await user.click(button(/Retirer des principales.*Synoptique/));
+    expect(button("Principales (1)")).toBeVisible();
+    expect(save).toHaveBeenLastCalledWith("demo", b.id, { ...b.marks, revision: 1, read: [0], dismissed: [1] });
+    await user.click(button("Retenues (22)"));
+    await user.click(button(/Ajouter aux principales.*Notice-1\.pdf/));
+    expect(save).toHaveBeenLastCalledWith("demo", a.id, { ...a.marks, pinned: [1] });
+    initial.unmount();
+    const saved = save.mock.calls.map(([, , marks]) => ({ ...marks, revision: marks.revision + 1 }));
+    render(<DceSelection {...props} dossier={workingFolder([{...b, marks: saved[1]}, {...a, marks: saved[2]}])!} />);
+    expect(button("Principales (2)")).toHaveAttribute("aria-pressed", "true");
+    await user.click(button("Reprendre la lecture"));
+    expect(await screen.findByRole("link", { name: "Télécharger l’original" }))
+      .toHaveAttribute("href", client.endpoint("demo") + "?id=" + a.id + "&index=1");
+    expect(client.saveDceDraft).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("annule une étoile et revient aux pièces à vérifier sur demande explicite", async () => {
+    const user = userEvent.setup();
+    const save = vi.spyOn(client, "saveDceMarks").mockImplementation(async (_project, _id, marks) => marks.revision + 1);
+    const files = Array.from({ length: 22 }, (_, i) => ({
+      path: i ? "Notice-" + i + ".pdf" : "CCTP.pdf", size: 12, parts: [i.toString(16).padStart(64, "0")],
+    }));
+    const source: Dossier = { ...dossier, files, signals: files.map(f => identify(f.path)),
+      draft: { revision: 1, lots: [lot], decisions: files.map((_, i) => i === 21 ? "review" : "keep"), confirmed: [] } };
+    const props = { project: "demo", dossier: source, disabled: false, submit: vi.fn(), navigate: vi.fn() };
+    const page = render(<DceSelection {...props} view="dossier" />);
+    await user.click(button(/Retirer des principales.*CCTP/));
+    await user.click(button("Annuler"));
+    expect(save).toHaveBeenLastCalledWith("demo", dossier.id, { ...dossier.marks, revision: 1 });
+    expect(button("Principales (1)")).toHaveAttribute("aria-pressed", "true");
+    page.rerender(<DceSelection {...props} view="overview" />);
+    await user.click(button("Vérifier les pièces"));
+    page.rerender(<DceSelection {...props} view="dossier" />);
+    expect(button("À vérifier (1)")).toHaveAttribute("aria-pressed", "true");
+    await user.click(button("Revoir les lots"));
+    page.rerender(<DceSelection {...props} view="overview" />);
+    await user.click(button("Vérifier les pièces"));
+    page.rerender(<DceSelection {...props} view="dossier" />);
+    expect(button("À vérifier (1)")).toHaveAttribute("aria-pressed", "true");
+    expect(client.saveDceDraft).not.toHaveBeenCalled();
+  });
+
+  it("conserve le dernier état confirmé en cas de conflit et recharge uniquement les priorités", async () => {
+    const user = userEvent.setup();
+    const marks = { reader: dossier.id, revision: 0, pinned: [], dismissed: [], read: [] };
+    const save = vi.spyOn(client, "saveDceMarks").mockRejectedValue(new Error("conflit"));
+    const reload = vi.spyOn(client, "previewDce").mockResolvedValue({ marks: { ...marks, revision: 1, dismissed: [0] } });
+    try {
+      render(<DceSelection project="demo" view="dossier" submit={vi.fn()} navigate={vi.fn()} disabled={false}
+        dossier={{ ...dossier, marks, draft: { revision: 1, lots: [lot], decisions: ["keep","keep","skip","review"], confirmed: [] } }} />);
+      await user.click(button("Principales (1)"));
+      await user.click(button(/Retirer des principales.*CCTP/));
+      expect(button(/Retirer des principales.*CCTP/)).toBeDisabled();
+      await user.click(button("Recharger mes priorités"));
+      expect(button("Principales (0)")).toBeVisible();
+      await user.click(button("Voir les retenues pour ajouter une étoile"));
+      expect(button(/Ajouter aux principales.*CCTP/)).toBeEnabled();
+      expect(save).toHaveBeenCalledTimes(1);
+      reload.mockResolvedValueOnce({ marks: { ...marks, reader: "b".repeat(64) } });
+      await user.click(button(/Ajouter aux principales.*CCTP/));
+      await user.click(button("Recharger mes priorités"));
+      expect(screen.getByRole("alert")).toHaveTextContent("Le compte a changé");
+      expect(button(/Ajouter aux principales.*CCTP/)).toBeDisabled();
+      expect(client.saveDceDraft).not.toHaveBeenCalled();
+    } finally {
+      reload.mockRestore();
+    }
   });
 
   it("retrouve un plan dans tous les imports et enregistre au bon emplacement", async () => {

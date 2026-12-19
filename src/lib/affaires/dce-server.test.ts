@@ -940,6 +940,33 @@ it("checks project write access before any privileged read, including downloads"
   expect(requireAffaireAccess).toHaveBeenCalledWith("p", "write");
   expect(createServiceRoleClient).not.toHaveBeenCalled();
 });
+it("isolates reading preferences across accounts and rejects invalid, stale or corrupt positions", async () => {
+  const { id } = await begin();
+  await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
+  const open = async () => (await dceAction("p", { action: "open", id })) as { marks: { reader: string } };
+  const first = await open();
+  const marks = { reader: first.marks.reader, revision: 0, pinned: [0], read: [0], dismissed: [1] };
+  const command = { action: "reading", id, marks };
+  const access = await requireAffaireAccess("p", "write");
+  const asOther = () => vi.mocked(requireAffaireAccess).mockResolvedValueOnce({
+    ...access, context: { ...access.context, userId: "other" },
+  });
+  asOther();
+  await expect(dceAction("p", command)).rejects.toThrow(/compte/);
+  for (const invalid of [{ read: [2] }, { read: [1, 0] }, { read: [1, 1] }, { dismissed: [0] }])
+    await expect(dceAction("p", { ...command, marks: { ...marks, ...invalid } })).rejects.toThrow(/repères/);
+  await expect(dceAction("p", command)).resolves.toEqual({ revision: 1 });
+  await expect(dceAction("p", command)).resolves.toEqual({ revision: 1 });
+  await expect(dceAction("p", { ...command, marks: { ...marks, read: [] } })).rejects.toThrow(/changé/);
+  await expect(open()).resolves.toMatchObject({ marks: { ...marks, revision: 1 }, choice: null });
+  asOther();
+  await expect(open()).resolves.toMatchObject({ marks: { revision: 0, read: [], pinned: [], dismissed: [] } });
+  const path = [...objects.keys()].find(key => key.includes("/reading/"))!;
+  objects.set(path, Buffer.from(JSON.stringify({ ...marks, revision: 1, read: [2] })));
+  await expect(open()).resolves.toMatchObject({ marks: null, count: 2 });
+  expect(write).not.toHaveBeenCalled();
+});
+
 it("keeps a partial classification on the deposit without creating an approval or copying anything", async () => {
   const { id } = await begin();
   const selection = { lots: ["Lot 23"], decisions: ["review", "reference"], confirmed: [] };
