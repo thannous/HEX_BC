@@ -45,12 +45,12 @@ describe("the post's panel of the workshop", () => {
     render(<AtelierPostePanel line={measured({ reference: { quantity: 10, dpgfReference: "3.1.2" },
       gap: { requiresReview: true } as ItemTableResponseLine["gap"] })} listOrigin="dpgf" wholeAffaire sheet={null} />);
     expect(details()).toEqual({ "Prévu à la DPGF": "10 u", Écart: "2 u de plus · +20 %" });
-    expect(screen.getByText("2 u de plus", { exact: false })).toHaveAttribute("data-tone", "warning");
+    expect(screen.getByText("2 u de plus").closest("dd")).toHaveAttribute("data-tone", "warning");
     cleanup();
     // N60: once the poste is decided, its gap is still said, no longer an alert.
     render(<AtelierPostePanel line={measured({ decision: "accepted", reference: { quantity: 10, dpgfReference: "3.1.2" },
       gap: { requiresReview: true } as ItemTableResponseLine["gap"] })} listOrigin="dpgf" wholeAffaire sheet={null} />);
-    expect(screen.getByText("2 u de plus", { exact: false })).not.toHaveAttribute("data-tone", "warning");
+    expect(screen.getByText("2 u de plus").closest("dd")).toHaveAttribute("data-tone", "default");
   });
 
   // TI-854: 10 m planned, 9 m measured.

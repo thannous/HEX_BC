@@ -119,9 +119,10 @@ export function AtelierPostePanel({ line, affaireLine, listOrigin, wholeAffaire,
     ...(reference ? [{ term: ITEM_COMPARISON_LABELS.reference, value: reference, mono: comparison.reference.kind === "value" }] : []),
     // One row, a figure or the reason there is none: « no comparison possible » never reads as « no gap ».
     // A list that comes from no DPGF has nothing to compare with: no row at all.
-    // The words of `describeItemGapFigure`; in a narrow panel the percentage goes to the next line whole.
+    // The words of `describeItemGapFigure`; in a narrow panel a long gap breaks between its quantity and its percentage.
     ...(gap ? [{ term: ITEM_COMPARISON_LABELS.gap, value: gapPercent
-      ? <>{describeItemGap(gap)} <span className="whitespace-nowrap">· {gapPercent}</span></> : describeItemGap(gap),
+      ? <><span className="whitespace-nowrap">{describeItemGap(gap)}</span> <span className="whitespace-nowrap">· {gapPercent}</span></>
+      : describeItemGap(gap),
       tone: gap.quantity !== 0 && itemGapToVerify(total) ? "warning" as const : "default" as const }]
       : comparison.unavailable && comparison.unavailable !== "no_reference" ? [{ term: ITEM_COMPARISON_LABELS.gap,
         value: describeItemGapUnavailable(comparison.unavailable), tone: "muted" as const, mono: false }] : []),
