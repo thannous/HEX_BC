@@ -2,6 +2,7 @@ import "server-only";
 
 import { Resend, type CreateEmailOptions, type ErrorResponse } from "resend";
 
+import { emailAppOrigin } from "@/lib/email/app-origin";
 import { canonicalJsonHash } from "@/lib/email/estimate-email-hash";
 import { isOneMailbox, readOutgoingEmailRouting, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -52,16 +53,8 @@ const GIVEN_BACK_DELAY_MS = 30_000;
 // The end on the affaire's activity, the job's or the request's: every reader of the affaire may open it, and it shows a
 // failure's reason. A request's link names it, so that the activity opens on its plans.
 function affaireEmailUrl(projectId: string, target: { job: string } | { request: string } | null, origin: string | undefined) {
-  if (!origin) throw new Error("Missing takeoff email origin.");
-  const url = new URL(origin);
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (
-    (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
-    url.username || url.password || url.pathname !== "/" || url.search || url.hash
-  ) {
-    throw new Error("Invalid takeoff email origin.");
-  }
-  const link = new URL(target ? `/dashboard/affaires/${projectId}/takeoff` : `/dashboard/affaires/${projectId}`, url.origin);
+  const link = new URL(target ? `/dashboard/affaires/${projectId}/takeoff` : `/dashboard/affaires/${projectId}`,
+    emailAppOrigin(origin));
   if (target && "job" in target) link.searchParams.set("job", target.job);
   if (target && "request" in target) link.searchParams.set("request", target.request);
   return link.href;

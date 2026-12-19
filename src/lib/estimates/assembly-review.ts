@@ -43,6 +43,13 @@ export function parseAssemblyReview(row: Record<string, unknown>): AssemblyRevie
   };
 }
 
+/** The library opened on what waits for a validation: where the notice and its e-mail lead. */
+export const AWAITING_REVIEW_PARAM = "statut";
+export const AWAITING_REVIEW_VALUE = "a-valider";
+export const ASSEMBLIES_AWAITING_REVIEW_HREF =
+  `/dashboard/estimates/assemblies?${AWAITING_REVIEW_PARAM}=${AWAITING_REVIEW_VALUE}`;
+export const AWAITING_REVIEW_STATES = ["draft", "review"] as const satisfies readonly AssemblyReviewState[];
+
 export function awaitingReview(review?: AssemblyReview) {
   return review?.state === "draft" || review?.state === "review";
 }

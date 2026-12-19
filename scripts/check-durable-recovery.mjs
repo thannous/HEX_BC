@@ -86,7 +86,9 @@ function checkResult(body) {
     !isDrain(body.emailOutbox, ["claimed", "sent", "failed", "dead"]) ||
     ("blocked" in body.emailOutbox && !hasCounters(body.emailOutbox, ["blocked"])) ||
     ("takeoffCompletionEmail" in body && (!hasCounters(body.takeoffCompletionEmail, ["claimed"]) ||
-      typeof body.takeoffCompletionEmail.failed !== "boolean"))) {
+      typeof body.takeoffCompletionEmail.failed !== "boolean")) ||
+    ("assemblyReviewEmail" in body && (!hasCounters(body.assemblyReviewEmail, ["queued", "claimed"]) ||
+      typeof body.assemblyReviewEmail.failed !== "boolean"))) {
     reject("invalid-response");
   }
   const storage = body.procurementStorageCleanup;
@@ -113,8 +115,12 @@ function checkResult(body) {
     emailErrors: email.errors.length,
     takeoffEmailClaimed: body.takeoffCompletionEmail?.claimed ?? 0,
     takeoffEmailDrainFailed: body.takeoffCompletionEmail?.failed ?? false,
+    assemblyReviewEmailQueued: body.assemblyReviewEmail?.queued ?? 0,
+    assemblyReviewEmailClaimed: body.assemblyReviewEmail?.claimed ?? 0,
+    assemblyReviewEmailDrainFailed: body.assemblyReviewEmail?.failed ?? false,
   })}`);
   if (body.takeoffCompletionEmail?.failed) reject("takeoff-email-drain-unavailable");
+  if (body.assemblyReviewEmail?.failed) reject("assembly-review-email-drain-unavailable");
   if ((email.blocked ?? 0) > 0) reject("email-actor-blocked");
   if (body.deadCount > 0 || email.dead > 0) reject("retry-budget-exhausted");
   if (storage.skipped || storage.failed > storage.claimed ||
