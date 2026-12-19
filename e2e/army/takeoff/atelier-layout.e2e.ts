@@ -125,7 +125,8 @@ describe("Métré et longueurs des libellés", () => {
           await expect(screen.getByRole("table", "Quantités par lot et poste")).toBeVisible();
           await shot(mode + "-one-320");
           await screen.getByLabel("Quantités", { exact: true }).selectOption({ label: "Écarts à arbitrer" });
-          await expect(screen.getByText("Aucun poste pour ces filtres.")).toBeVisible();
+          // The post measures what its DPGF plans: no gap to settle, said apart from « nothing to compare with ».
+          await expect(screen.getByText("Aucun écart à arbitrer pour ces filtres.")).toBeVisible();
           await shot(mode + "-empty-320");
         }
       }

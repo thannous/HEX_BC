@@ -132,7 +132,18 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(row).toContainText("7 m");
     await expect(row).toContainText("6 m");
     await expect(row).toContainText("Écart à arbitrer");
+    // TI-854: each post's gap to the DPGF on its row, the witness 10 m planned and 9 m measured included.
+    const pipeGap = "1 m de moins · -14,29 %";
+    await expect(row.getByText(pipeGap, { exact: true })).toBeVisible();
+    await expect(screen.getByRole("row", new RegExp(insulation)).getByText("1 m de moins · -10 %", { exact: true })).toBeVisible();
     await app.screenshot("01-revue");
+    // On a tablet and on a phone the gap stays on the post's row.
+    for (const [width, height] of [[820, 1180], [390, 844]] as const) {
+      await browser.setViewport({ width, height });
+      await expect(row.getByText(pipeGap, { exact: true })).toBeVisible();
+      await app.screenshot(`01-revue-${width}`);
+    }
+    await browser.setViewport({ width: 1440, height: 960 });
     const openWorkshop = row.getByRole("button", "Vue du plan", { exact: true });
     await openWorkshop.click();
     const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
@@ -207,8 +218,14 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(settings).toHaveAttribute("aria-expanded", "false");
     const postePanel = viewer.getByRole("region", "Poste sélectionné", { exact: true });
     await expect(postePanel).toContainText("À décider");
-    await expect(postePanel).toContainText("Mesuré sur plan");
+    // The figure's label is set in capitals by its style: read by its text, not as shown.
+    await expect(postePanel.getByText("Mesuré sur plan", { exact: true })).toBeVisible();
     await expect(postePanel).toContainText("Prévu à la DPGF");
+    // The review's gap, on the whole affaire; the sheet's own count apart, beside the variant never added to it.
+    await expect(postePanel.getByText(pipeGap, { exact: true })).toBeVisible();
+    await expect(postePanel).toContainText("Affaire entière");
+    await expect(postePanel.getByText("6 m · à décider", { exact: true })).toBeVisible();
+    await expect(postePanel).toContainText("Variante non retenue");
     await expect(postePanel.getByRole("link", "Ouvrir le poste de métré", { exact: true })).toBeVisible();
     await expect(screen.getByRole("group", "Résidence des Tilleuls · Dossier témoin · Métré", { exact: true })).toBeVisible();
     await expect(screen.getByRole("tablist", "Feuilles du poste", { exact: true })
