@@ -7,7 +7,7 @@ vi.mock("@/lib/takeoff/vectors/read-server", () => ({ checkAttestedTakeoffPlan: 
 // The real extraction, page frames and renderer, which a case holds or makes fail.
 vi.mock("@/lib/takeoff/vectors/extraction", async (original) => {
   const actual = await original<typeof import("@/lib/takeoff/vectors/extraction")>();
-  return { ...actual, extractVectorPage: vi.fn(actual.extractVectorPage) };
+  return { ...actual, extractVectorPageForZones: vi.fn(actual.extractVectorPageForZones) };
 });
 vi.mock("@/lib/takeoff/count-mark-geometry-server", async (original) => {
   const actual = await original<typeof import("@/lib/takeoff/count-mark-geometry-server")>();
@@ -23,7 +23,7 @@ import { notFound } from "@/lib/http/api-error";
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { countMarkPageFrames } from "@/lib/takeoff/count-mark-geometry-server";
 import { fictionalSheets } from "@/lib/takeoff/bench/count-pins/fiction";
-import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
+import { extractVectorPageForZones, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { denseFictionalSheet } from "@/lib/takeoff/identical-symbols-dense.test-utils";
 import { IDENTICAL_SYMBOLS_LIMITS, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { identicalSymbolPages } from "@/lib/takeoff/identical-symbols-pages";
@@ -170,20 +170,37 @@ describe("POST identical-symbols", () => {
 
   const answerOf = async (response: Response) => identicalSymbolsResponseSchema.parse((await response.json()).data);
 
+  it("rechecks access before reusing a complete answer on a zoned sheet", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
+    // Exercise the real compact reader on the same small, known pump layout.
+    vi.mocked(extractVectorPageForZones).mockImplementationOnce((bytes, page, options) =>
+      actual.extractVectorPageForZones(bytes, page, options, { paths: 0, points: 0 }));
+    const first = await answerOf(await post(PROJECT, tapOnPump()));
+    expect(first.status).toBe("vector");
+    expect(first.occurrences.filter(({ legend }) => !legend)).toHaveLength(sheets[0].truth.filter((pin) => pin.organ === "pompe").length);
+    expect((await answerOf(await post(PROJECT, tapOnPump()))).occurrences).toEqual(first.occurrences);
+    vi.mocked(requireAffaireAccess).mockRejectedValueOnce(notFound("Affaire introuvable."));
+    expect((await post(PROJECT, tapOnPump())).status).toBe(404);
+    expect(extractVectorPageForZones).toHaveBeenCalledTimes(1);
+    expect(checkAttestedTakeoffPlan).toHaveBeenCalledTimes(2);
+    expect(requireAffaireAccess).toHaveBeenCalledTimes(3);
+    expect(writes).toEqual([]);
+  }, 20_000);
+
   it("reads a page again after a read that may pass (out of time, its child killed), within the same tap", async () => {
-    vi.mocked(extractVectorPage).mockRejectedValueOnce(new VectorExtractionError("timeout", "fictif"));
+    vi.mocked(extractVectorPageForZones).mockRejectedValueOnce(new VectorExtractionError("timeout", "fictif"));
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("vector");
-    expect(extractVectorPage).toHaveBeenCalledTimes(2);
+    expect(extractVectorPageForZones).toHaveBeenCalledTimes(2);
     forgetIdenticalSymbolPages();
-    vi.mocked(extractVectorPage).mockRejectedValueOnce(new VectorExtractionError("failed", "fictif"));
+    vi.mocked(extractVectorPageForZones).mockRejectedValueOnce(new VectorExtractionError("failed", "fictif"));
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("vector");
   }, 20_000);
 
   it("remembers for a while a page that cannot be read, without extracting it again", async () => {
-    vi.mocked(extractVectorPage).mockRejectedValueOnce(new VectorExtractionError("too_large", "fictif"));
+    vi.mocked(extractVectorPageForZones).mockRejectedValueOnce(new VectorExtractionError("too_large", "fictif"));
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("unreadable");
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("unreadable");
-    expect(extractVectorPage).toHaveBeenCalledTimes(1);
+    expect(extractVectorPageForZones).toHaveBeenCalledTimes(1);
   }, 20_000);
 
   it("stops a computation whose request was aborted, and answers a newer tap", async () => {
@@ -289,7 +306,7 @@ describe("POST identical-symbols", () => {
   it("skips the page reads nobody waits for any more: three sheets tapped quickly read the first, already under way, and the last", async () => {
     const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
     const extraction = hold();
-    vi.mocked(extractVectorPage).mockImplementationOnce(async (...args) => { await extraction.held; return actual.extractVectorPage(...args); });
+    vi.mocked(extractVectorPageForZones).mockImplementationOnce(async (...args) => { await extraction.held; return actual.extractVectorPageForZones(...args); });
     for (const digest of ["a", "b", "c"]) vi.mocked(checkAttestedTakeoffPlan).mockResolvedValueOnce(attestedAs(digest.repeat(64)));
     const [first, second] = [new AbortController(), new AbortController()];
     const taps = [post(PROJECT, tapOnPump(), first.signal), post(PROJECT, tapOnPump(), second.signal), post(PROJECT, tapOnPump())];
@@ -302,13 +319,13 @@ describe("POST identical-symbols", () => {
     expect((await answerOf(await taps[1])).occurrences).toEqual([]);
     extraction.release();
     expect((await answerOf(await taps[2])).status).toBe("vector");
-    expect(extractVectorPage).toHaveBeenCalledTimes(2);
+    expect(extractVectorPageForZones).toHaveBeenCalledTimes(2);
   }, 30_000);
 
   it("answers « busy » beyond the page reads queued one after the other", async () => {
     const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
     const extraction = hold();
-    vi.mocked(extractVectorPage).mockImplementationOnce(async (...args) => { await extraction.held; return actual.extractVectorPage(...args); });
+    vi.mocked(extractVectorPageForZones).mockImplementationOnce(async (...args) => { await extraction.held; return actual.extractVectorPageForZones(...args); });
     const digests = ["a", "b", "c", "d"];
     for (const digest of digests) vi.mocked(checkAttestedTakeoffPlan).mockResolvedValueOnce(attestedAs(digest.repeat(64)));
     const taps: Promise<Response>[] = [];
