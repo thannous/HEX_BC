@@ -786,6 +786,8 @@ export function TakeoffPreparationPage({
   const purchase = draft.conventions.purchase;
   const perItem = draft.objective === "measure_all" || draft.conventions.unit_mode === "per_item";
   const edit = (target: TakeoffPageTarget) => () => goTo(target, true);
+  // A launch on a version links the analysis to it; a launch request links none.
+  const linkedToEstimate = !analysisOnly && Boolean(estimateVersionId);
   const recap: RecapRow[] = [
     { term: "Plans", value: <>{plural(plansToRead, "plan", "plans")}
       <ul className="mt-1 space-y-1 text-sm">{retainedPlans.map(plan =>
@@ -802,9 +804,10 @@ export function TakeoffPreparationPage({
     { term: "Périmètre", value: scopeSummary.charAt(0).toLocaleUpperCase("fr") + scopeSummary.slice(1), onEdit: edit("scope") },
     ...(postesShown ? [{ term: method.automatic ? "Méthode" : "Postes", value: itemList ? describePreparationItemList(itemList, method.automatic) : "À choisir", onEdit: edit("postes") }] : []),
     { term: "Points", value: describePreparationPoints(draft.unknowns), onEdit: edit("questions") },
-    { term: "Résultats", value: draft.destination.kind === "estimate_review"
-      ? `Proposés à la version cible du devis après votre revue${draft.destination.reviewer ? `, relus par ${draft.destination.reviewer}` : ""}`
-      : "En analyse, sans devis : vous les relisez dans la revue avant tout envoi au devis",
+    // The estimate, said once (TI-854): the version the analysis is linked to, then the one that receives the quantities,
+    // chosen at their send. That nothing is written before is the recap's own sentence, under its confirmation.
+    { term: "Devis", value: `${linkedToEstimate ? "Lié au lancement · destinataire confirmé à l’envoi" : "Aucun lié · destinataire choisi à l’envoi"}${
+      draft.destination.kind === "estimate_review" && draft.destination.reviewer ? ` · relu par ${draft.destination.reviewer}` : ""}`,
     ...(destinationShown && { onEdit: edit("destination") }) },
   ];
 
@@ -877,7 +880,7 @@ export function TakeoffPreparationPage({
     plans: plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
     quantities: [measureSummary, postesShown && (itemList ? describePreparationItemList(itemList, method.automatic) : "Lecture de la liste…"),
       openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : null].filter(Boolean).join(" · "),
-    launch: draft.destination.kind === "estimate_review" ? "Revue du devis" : "Analyse sans devis",
+    launch: linkedToEstimate ? "Devis lié, non modifié" : "Sans devis lié",
   };
   // Keep the same fields mounted, including refused page entries and unfinished
   // questions. Editing a row exposes only its controls above the live recap.
@@ -1020,7 +1023,6 @@ export function TakeoffPreparationPage({
           { term: planChoice?.relaunch ? "Plans à relancer" : "Plans à lire", value: plansToRead },
           { term: "Mesures", value: measureSummary, mono: false },
           { term: "Questions du métré", value: openPoints, tone: openPoints ? "warning" : "default" },
-          { term: "Destination", value: draft.destination.kind === "estimate_review" ? "Revue du devis" : "Métré de l’affaire · aucun devis modifié", mono: false },
         ]} />
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => goTo("quantities")}>Quantités</Button>

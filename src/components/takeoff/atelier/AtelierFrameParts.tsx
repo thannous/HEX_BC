@@ -12,8 +12,9 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { workspaceContent, WorkspacePanel, WorkspaceStrip, WorkspaceTabs } from "@/components/workspace";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
-import { describeItemGapFigure, describeItemReference, ITEM_COMPARISON_LABELS, itemComparison,
+import { describeItemGap, describeItemGapPercent, describeItemGapUnavailable, describeItemReference, ITEM_COMPARISON_LABELS, itemComparison,
   type ItemListOrigin } from "@/lib/takeoff/item-comparison";
+import { describeSheetAlternatives, describeSheetCounted, itemSheetSummary } from "@/lib/takeoff/item-sheet-summary";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { formatItemQuantity, ITEM_DECISION_LABELS, itemGapToVerify } from "@/lib/takeoff/item-table-labels";
 
@@ -90,38 +91,58 @@ const DECISION_STATE: Record<ItemTableResponseLine["decision"], { sign: StateSig
 };
 
 /**
- * The post shown, at the top of the end column: its decision, its lot, its name, what the plan measures (the figure),
- * then that figure beside the DPGF's and their gap, and the sheet shown. No decision here: the post's detail takes them.
+ * The post shown, at the top of the end column: its decision, its lot, its name and what the plans measure (the figure,
+ * with its perimeter), then the DPGF and the gap computed on the whole affaire, the same as the review's (TI-854), and
+ * what the sheet shown holds apart from that total. No decision here: the post's detail takes them.
+ * `affaireLine`: in a plan's scope, the post over the whole affaire once read; without it the gap says its perimeter.
  */
-export function AtelierPostePanel({ line, listOrigin, wholeAffaire, sheet }: {
+export function AtelierPostePanel({ line, affaireLine, listOrigin, wholeAffaire, sheet, shown }: {
   line: ItemTableResponseLine;
+  affaireLine?: ItemTableResponseLine | null;
   listOrigin: ItemListOrigin | null | undefined;
   wholeAffaire: boolean;
   sheet: string | null;
+  /** The sheet shown: the answer that read it and its page. */
+  shown?: { answerId: string; page: number } | null;
 }) {
-  const comparison = itemComparison(line, { listOrigin, wholeAffaire });
+  const affaire = wholeAffaire ? line : affaireLine ?? null;
+  // What the gap and the figure are read on: the whole affaire, or the plan's own reading until the affaire is read.
+  const total = affaire ?? line;
+  const comparison = itemComparison(total, { listOrigin, wholeAffaire: affaire !== null });
   const state = DECISION_STATE[line.decision];
-  const { measured, gap } = comparison;
+  const { gap } = comparison;
+  const gapPercent = gap ? describeItemGapPercent(gap) : null;
   const reference = describeItemReference(comparison.reference);
+  const onSheet = shown ? itemSheetSummary(line, shown.answerId, shown.page) : null;
+  const alternatives = onSheet ? describeSheetAlternatives(onSheet) : null;
   const details: DefinitionItem[] = [
-    { term: ITEM_COMPARISON_LABELS.measured, value: measured.kind === "value"
-      ? `${QUANTITY_FORMAT.format(measured.quantity)} ${measured.unit}${measured.partial ? " (partiel)" : ""}`
-      : measured.kind === "to_verify" ? ITEM_COMPARISON_LABELS.toVerify : "—" },
     ...(reference ? [{ term: ITEM_COMPARISON_LABELS.reference, value: reference, mono: comparison.reference.kind === "value" }] : []),
-    ...(gap && gap.quantity !== 0 ? [{ term: ITEM_COMPARISON_LABELS.gap, value: describeItemGapFigure(gap),
-      tone: itemGapToVerify(line) ? "warning" as const : "default" as const }] : []),
+    // One row, a figure or the reason there is none: « no comparison possible » never reads as « no gap ».
+    // A list that comes from no DPGF has nothing to compare with: no row at all.
+    // The words of `describeItemGapFigure`; in a narrow panel the percentage goes to the next line whole.
+    ...(gap ? [{ term: ITEM_COMPARISON_LABELS.gap, value: gapPercent
+      ? <>{describeItemGap(gap)} <span className="whitespace-nowrap">· {gapPercent}</span></> : describeItemGap(gap),
+      tone: gap.quantity !== 0 && itemGapToVerify(total) ? "warning" as const : "default" as const }]
+      : comparison.unavailable && comparison.unavailable !== "no_reference" ? [{ term: ITEM_COMPARISON_LABELS.gap,
+        value: describeItemGapUnavailable(comparison.unavailable), tone: "muted" as const, mono: false }] : []),
+    ...(onSheet ? [{ term: "Sur cette feuille", value: describeSheetCounted(onSheet) }] : []),
+    ...(alternatives ? [{ term: "Variante non retenue", value: alternatives, tone: "muted" as const }] : []),
     // Keep the sheet suffix and page visible even on a touch screen without hover.
     ...(sheet ? [{ term: "Feuille", value: <span className="wrap-anywhere" title={sheet}>{compactPlanName(sheet, 19)}</span>, mono: false }] : []),
   ];
+  // The figure is the one the review shows for this post, also while a reading of it is still to verify.
+  const observed = total.observed;
+  const note = [affaire ? "Affaire entière" : "Ce plan seul", observed?.partial ? "partiel" : null,
+    total.state === "uncertain" ? "à vérifier" : null].filter(Boolean).join(" · ");
   return <div className={workspaceContent.body}>
     <div className={styles.posteHead}>
       <Badge variant={state.tone}>{state.sign && <StateSign kind={state.sign} />}{ITEM_DECISION_LABELS[line.decision]}</Badge>
       {line.sectionPath.length > 0 && <OneLine as="p" className="typo-meta">{line.sectionPath.join(" › ")}</OneLine>}
       <p className={workspaceContent.sectionTitle}>{line.label}</p>
     </div>
-    <KeyFigure size="atelier" value={measured.kind === "value" ? QUANTITY_FORMAT.format(measured.quantity) : "—"}
-      unit={measured.kind === "value" ? measured.unit : undefined} />
-    <DefinitionList items={details} />
+    <KeyFigure size="atelier" label={ITEM_COMPARISON_LABELS.measured} value={observed ? QUANTITY_FORMAT.format(observed.quantity) : "—"}
+      unit={observed?.unit} note={note} />
+    {details.length > 0 && <DefinitionList items={details} />}
   </div>;
 }
 

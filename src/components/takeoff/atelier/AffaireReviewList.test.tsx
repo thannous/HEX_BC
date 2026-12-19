@@ -11,10 +11,10 @@ import { AffaireReviewList, reviewRowActions } from "./AffaireReviewList";
 
 // Fictional posts of a fictional affaire: a measured pipe, a basin searched but not found, a sink nobody read yet.
 function review(items = [fixturePoste(1, "Conduite cuivre Ø 22 mm"), fixturePoste(2, "Lavabo PMR"), fixturePoste(3, "Évier inox", { expectedUnit: "m" })]) {
-  const data = fixtureItemTable({ items, readings: [
+  const data = { ...fixtureItemTable({ items, readings: [
     fixtureReading(1, "plan-rdc", fixtureAnswer("measured", 6)),
     fixtureReading(2, "plan-rdc", fixtureAnswer("not_found", null)),
-  ].filter(reading => items.some(({ id }) => id === reading.itemId)) });
+  ].filter(reading => items.some(({ id }) => id === reading.itemId)) }), hasDpgfReference: false };
   const navigation = { open: vi.fn(), openCount: vi.fn(), filter: vi.fn(), paginate: vi.fn() };
   const sheetName = (_answerId: string, page: number) => `Plan RDC · p. ${page}`;
   render(<AffaireReviewList projectId={FIXTURE_ITEM_PROJECT} name="Résidence des Tilleuls" acceptedAmount={null} data={data} error={null}
@@ -55,6 +55,47 @@ describe("the affaire's review list", () => {
     const { data, navigation } = review();
     await userEvent.setup().click(screen.getByRole("button", { name: "Ouvrir le prochain poste à décider" }));
     expect(navigation.open).toHaveBeenCalledWith(expect.objectContaining({ itemId: data.page.lines[0].itemId }));
+  });
+
+  // TI-854: 10 m planned, 9 m measured; the plan's panel shows the same figure for the same post.
+  function gaps(filter = "") {
+    const items = [fixturePoste(1, "Calorifuge EF", { expectedUnit: "m", referenceQuantity: 10, origin: "dpgf" }),
+      fixturePoste(2, "Conduite EF", { expectedUnit: "m", referenceQuantity: 6, origin: "dpgf" }),
+      fixturePoste(3, "Vanne d’arrêt", { origin: "dpgf" }), fixturePoste(4, "Siphon de sol", { referenceQuantity: 3, origin: "dpgf" })];
+    const metres = (quantity: number) => fixtureAnswer("measured", quantity, { quantity: { quantity, unit: "m" } });
+    const data = { ...fixtureItemTable({ items, listOrigin: "dpgf", readings: [fixtureReading(1, "plan-rdc", metres(9)),
+      fixtureReading(2, "plan-rdc", metres(6)), fixtureReading(3, "plan-rdc", fixtureAnswer("measured", 2))] }), hasDpgfReference: true };
+    render(<AffaireReviewList projectId={FIXTURE_ITEM_PROJECT} name="Résidence des Tilleuls" acceptedAmount={null} data={data} error={null}
+      address={readItemTableAddress(new URLSearchParams(filter), "poste")} navigation={null}
+      opener={{ itemId: null, ref: createRef() }} sheetName={() => "Plan RDC · p. 1"} pilot={null} />);
+  }
+  const gapOf = (label: string) => within(row(label)).getAllByRole("cell")[3].textContent;
+
+  it("shows each post's gap to the DPGF, and the reason where none can be computed", () => {
+    gaps();
+    expect(screen.getByRole("columnheader", { name: "Écart" })).toBeTruthy();
+    expect(gapOf("Calorifuge EF")).toBe("Écart1 m de moins · -10 %");
+    // No gap and no comparison are two answers.
+    expect(gapOf("Conduite EF")).toBe("ÉcartAucun écart");
+    expect(gapOf("Vanne d’arrêt")).toBe("ÉcartDPGF sans quantité");
+    expect(gapOf("Siphon de sol")).toBe("ÉcartNon mesuré");
+  });
+
+  it("leaves the gap's column out of a list that has no DPGF quantity", () => {
+    review();
+    expect(screen.queryByRole("columnheader", { name: "Écart" })).toBeNull();
+  });
+
+  it("tells an empty gap filter from a list with nothing to compare", () => {
+    const empty = (hasDpgfReference: boolean) => render(<AffaireReviewList projectId={FIXTURE_ITEM_PROJECT} name="Résidence des Tilleuls"
+      acceptedAmount={null} data={{ ...fixtureItemTable({ items: [] }), hasDpgfReference }} error={null}
+      address={readItemTableAddress(new URLSearchParams("posteGap=review"), "poste")} navigation={null}
+      opener={{ itemId: null, ref: createRef() }} sheetName={() => ""} pilot={null} />);
+    const { unmount } = empty(true);
+    expect(screen.getByText("Aucun écart à arbitrer pour ces filtres.")).toBeTruthy();
+    unmount();
+    empty(false);
+    expect(screen.getByText("Aucune comparaison possible : aucun poste ne porte de quantité DPGF.")).toBeTruthy();
   });
 
   it("offers no ink button when nothing on the page can be shown", () => {

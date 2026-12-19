@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  describeItemGap, describeItemGapPercent, describeItemReference, hasItemGapToExamine, itemComparison, itemListOriginOf, itemProofObservation, itemProofPage,
+  describeItemGap, describeItemGapFigure, describeItemGapPercent, describeItemGapUnavailable, describeItemReference, hasItemGapToExamine, itemComparison, itemListOriginOf, itemProofObservation, itemProofPage,
 } from "./item-comparison";
 
 type Line = Parameters<typeof itemComparison>[0];
@@ -60,6 +60,30 @@ describe("itemComparison", () => {
     expect(uncertain).toMatchObject({ measured: { kind: "to_verify" }, gap: null });
   });
 
+  // TI-854: 10 m planned, 9 m measured, the same figure wherever the post is shown; and a reason wherever there is none.
+  it("says the witness gap whole, and why a post has none: never « no gap » for « no comparison »", () => {
+    const witness = itemComparison(pvc({ observed: { quantity: 9, unit: "m", partial: false } }), affaire);
+    expect(witness.unavailable).toBeNull();
+    expect(describeItemGapFigure(witness.gap!)).toBe("1 m de moins · -10 %");
+    const reason = (line: Line, options = affaire) => {
+      const { gap, unavailable } = itemComparison(line, options);
+      expect(gap).toBeNull();
+      return describeItemGapUnavailable(unavailable!);
+    };
+    expect(reason(pvc({ reference: null }))).toBe("DPGF sans quantité");
+    expect(reason(pvc({ reference: null, origin: "manual" }))).toBe("Absent de la DPGF");
+    expect(reason(pvc({ reference: null, origin: "template" }), { wholeAffaire: true, listOrigin: "template" as never })).toBe("Sans DPGF");
+    expect(reason(pvc(), { ...affaire, wholeAffaire: false })).toBe("Sur l’affaire entière");
+    expect(reason(pvc({ state: "uncertain" }))).toBe("Mesure à vérifier");
+    expect(reason(pvc({ observed: null, state: "not_found" }))).toBe("Non mesuré");
+    expect(reason(pvc({ coverage: { expected: 2, answered: 1, inFlight: 1, ended: 0 } }))).toBe("Mesure partielle");
+    expect(reason(pvc({ expectedUnit: "m²" }))).toBe("Unités différentes");
+    expect(reason(pvc({ observed: { quantity: -1, unit: "m", partial: false } }))).toBe("Non comparable");
+    // A post measured exactly as planned is compared: it says « Aucun écart », with no reason.
+    const even = itemComparison(pvc({ observed: { quantity: 10, unit: "m", partial: false } }), affaire);
+    expect(even.unavailable).toBeNull();
+    expect(describeItemGapFigure(even.gap!)).toBe("Aucun écart");
+  });
 
   it("says why the DPGF has no quantity: missing on its own row, absent from a DPGF list, nothing for a template", () => {
     expect(describeItemReference(itemComparison(pvc({ reference: null }), affaire).reference)).toBe("Quantité DPGF non renseignée");

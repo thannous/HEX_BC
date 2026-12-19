@@ -385,8 +385,9 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(launch()).toBeDisabled();
     expect(within(missing()).getByRole("button", { name: "Cochez « Je confirme ce récapitulatif » avant de lancer." })).toBeVisible();
     expect(within(recap()).getByText("Plans").nextElementSibling).toHaveTextContent("1 plan");
-    expect(within(recap()).getByText("Résultats").nextElementSibling)
-      .toHaveTextContent("En analyse, sans devis : vous les relisez dans la revue avant tout envoi au devis");
+    // The estimate is said once: none linked, the receiving one chosen at the send; the sentence under says nothing enters before.
+    expect(within(recap()).getByText("Devis").nextElementSibling).toHaveTextContent("Aucun lié · destinataire choisi à l’envoi");
+    expect(within(summary()).queryByText("Destination")).not.toBeInTheDocument();
     expect(screen.getByText("Le métré lit ces plans avec ces réglages. Rien n’entre au devis sans votre validation dans la revue.")).toBeVisible();
 
     await user.click(recapConfirmation());
@@ -982,13 +983,13 @@ describe("TakeoffPreparationPanel as a page", () => {
       destinationControls={<label>Version cible<select defaultValue={VERSION_ID}><option value={VERSION_ID}>V2</option></select></label>} />);
     await steps();
     fireEvent.click(step("Vérifier et lancer"));
-    expect(within(summary()).getByText("Destination").nextElementSibling).toHaveTextContent("Revue du devis");
+    expect(within(summary()).queryByText("Destination")).not.toBeInTheDocument();
+    expect(within(recap()).getByText("Devis").nextElementSibling).toHaveTextContent("Lié au lancement · destinataire confirmé à l’envoi");
     expect(screen.getByRole("combobox", { name: "Version cible", hidden: true })).not.toBeVisible();
-    expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("Destination : Un nouveau brouillon sera créé depuis V1 avant lancement.")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("Devis lié : Un nouveau brouillon sera créé depuis V1 avant lancement.")).toBeVisible();
     fireEvent.click(within(openStep()).getByText("Réglages avancés"));
     expect(screen.getByRole("combobox", { name: "Version cible" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Destination des résultats" })).toHaveValue("estimate_review");
-    expect(within(recap()).getByText("Résultats").nextElementSibling).toHaveTextContent("Proposés à la version cible du devis après votre revue");
     fireEvent.click(recapConfirmation());
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
   });

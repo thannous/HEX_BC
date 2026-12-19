@@ -1,8 +1,8 @@
 /* « Revue de l’affaire »: what is particular to its table on the register table (src/styles/registers.css). The
    designation takes the room the other columns leave and never gets under 18rem, so it reads to its diameter. The
-   thresholds are the card widths where, the other columns at their widest (an 11rem lot and sheet, « Quantité retenue
-   partielle », « Vue du plan » and « Compter »), it would: the sheet's name folds first (the « Vue du plan » button
-   keeps it in its title), then the lot (the filter above says it). */
+   thresholds are the card widths where, the other columns at their widest (an 11rem lot and sheet, a 12rem gap,
+   « Quantité retenue partielle », « Vue du plan » and « Compter »), it would: the sheet's name folds first (the
+   « Vue du plan » button keeps it in its title), then the lot (the filter above says it). */
 
 .filters {
   display: flex;
@@ -41,6 +41,42 @@
   min-inline-size: 5rem;
 }
 
+/* The gap's figure and its percentage: one line with room before them, two lines in a narrow table (a tablet held
+   upright), where the designation also gives a little so that the row's actions stay in view. */
+.table [data-column="gap"] {
+  padding-inline-start: var(--space-4);
+}
+
+.gapPart,
+.gapBetween {
+  white-space: pre;
+}
+
+@container (width >= 46rem) and (width < 58rem) {
+  .table [data-column="gap"] {
+    padding-inline-start: var(--space-1);
+  }
+
+  .gapPart {
+    display: block;
+  }
+
+  .gapBetween {
+    display: none;
+  }
+
+  /* The reason there is no gap wraps as well. */
+  .gapReason {
+    display: block;
+    min-inline-size: 5rem;
+    white-space: normal;
+  }
+
+  .table .label {
+    min-inline-size: 15rem;
+  }
+}
+
 .actions {
   text-align: end;
 }
@@ -56,9 +92,14 @@
     overflow-wrap: anywhere;
   }
 
+  .table [data-column="gap"],
   .table [data-column="decision"],
   .table .actions {
     grid-column: 1 / -1;
+  }
+
+  .table [data-column="gap"] {
+    padding-inline-start: 0;
   }
 
   .table .actions {
@@ -86,13 +127,13 @@
   gap: var(--space-1);
 }
 
-@container (width < 79rem) {
+@container (width < 91rem) {
   .table [data-column="sheet"] {
     display: none;
   }
 }
 
-@container (width < 67rem) {
+@container (width < 79rem) {
   .table [data-column="lot"] {
     display: none;
   }

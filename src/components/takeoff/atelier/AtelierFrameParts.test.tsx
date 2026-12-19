@@ -25,41 +25,82 @@ const measured = (extra: Partial<ItemTableResponseLine> = {}): ItemTableResponse
 });
 
 function details() {
-  return Object.fromEntries(screen.getAllByRole("term").map(term => [term.textContent, term.nextElementSibling?.textContent]));
+  return Object.fromEntries(screen.queryAllByRole("term").map(term => [term.textContent, term.nextElementSibling?.textContent]));
 }
 
 describe("the post's panel of the workshop", () => {
-  it("says the decision, the lot, the post and what the plan measures, without a DPGF to compare with", () => {
+  const figure = () => document.querySelector("[data-slot=key-figure]")?.textContent;
+
+  it("says the decision, the lot, the post and what the plans measure, without a DPGF to compare with", () => {
     render(<AtelierPostePanel line={measured()} listOrigin="template" wholeAffaire sheet="Plan RDC · p. 2" />);
     expect(screen.getByText("À décider")).toBeVisible();
     expect(screen.getByText("Plomberie › Appareils sanitaires")).toBeVisible();
     expect(screen.getByText("Lavabo PMR")).toBeVisible();
-    expect(screen.getByText("12")).toBeVisible();
-    expect(details()).toEqual({ "Mesuré sur plan": "12 u", Feuille: "Plan RDC · p. 2" });
+    // The figure says what it is and its perimeter once: no row repeats it, and a list without DPGF has no gap row.
+    expect(figure()).toBe("Mesuré sur plan12uAffaire entière");
+    expect(details()).toEqual({ Feuille: "Plan RDC · p. 2" });
   });
 
   it("sets the DPGF beside the measure, and their gap on the whole affaire, to check when the guard asks", () => {
     render(<AtelierPostePanel line={measured({ reference: { quantity: 10, dpgfReference: "3.1.2" },
       gap: { requiresReview: true } as ItemTableResponseLine["gap"] })} listOrigin="dpgf" wholeAffaire sheet={null} />);
-    expect(details()).toEqual({ "Mesuré sur plan": "12 u", "Prévu à la DPGF": "10 u", Écart: "2 u de plus · +20 %" });
-    expect(screen.getByText("2 u de plus · +20 %")).toHaveAttribute("data-tone", "warning");
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 u", Écart: "2 u de plus · +20 %" });
+    expect(screen.getByText("2 u de plus", { exact: false })).toHaveAttribute("data-tone", "warning");
     cleanup();
     // N60: once the poste is decided, its gap is still said, no longer an alert.
     render(<AtelierPostePanel line={measured({ decision: "accepted", reference: { quantity: 10, dpgfReference: "3.1.2" },
       gap: { requiresReview: true } as ItemTableResponseLine["gap"] })} listOrigin="dpgf" wholeAffaire sheet={null} />);
-    expect(screen.getByText("2 u de plus · +20 %")).not.toHaveAttribute("data-tone", "warning");
+    expect(screen.getByText("2 u de plus", { exact: false })).not.toHaveAttribute("data-tone", "warning");
   });
 
-  it("says no gap for a post read on one plan, another perimeter than the DPGF's", () => {
-    render(<AtelierPostePanel line={measured({ reference: { quantity: 10, dpgfReference: null } })} listOrigin="dpgf"
-      wholeAffaire={false} sheet={null} />);
-    expect(details()).toEqual({ "Mesuré sur plan": "12 u", "Prévu à la DPGF": "10 u" });
+  // TI-854: 10 m planned, 9 m measured.
+  it("shows the review's gap for the witness post, and « Aucun écart » for a post measured as planned", () => {
+    const witness = measured({ expectedUnit: "m", observed: { quantity: 9, unit: "m", partial: false }, reference: { quantity: 10, dpgfReference: null } });
+    render(<AtelierPostePanel line={witness} listOrigin="dpgf" wholeAffaire sheet={null} />);
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "1 m de moins · -10 %" });
+    cleanup();
+    render(<AtelierPostePanel line={{ ...witness, observed: { quantity: 10, unit: "m", partial: false } }} listOrigin="dpgf" wholeAffaire sheet={null} />);
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "Aucun écart" });
+  });
+
+  it("says the gap is the affaire's for a post read on one plan, then shows it once the affaire is read", () => {
+    const onPlan = measured({ expectedUnit: "m", observed: { quantity: 4, unit: "m", partial: false }, reference: { quantity: 10, dpgfReference: null } });
+    render(<AtelierPostePanel line={onPlan} listOrigin="dpgf" wholeAffaire={false} sheet={null} />);
+    expect(figure()).toBe("Mesuré sur plan4mCe plan seul");
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "Sur l’affaire entière" });
+    expect(screen.getByText("Sur l’affaire entière")).toHaveAttribute("data-tone", "muted");
+    cleanup();
+    render(<AtelierPostePanel line={onPlan} affaireLine={{ ...onPlan, observed: { quantity: 9, unit: "m", partial: false } }}
+      listOrigin="dpgf" wholeAffaire={false} sheet={null} />);
+    expect(figure()).toBe("Mesuré sur plan9mAffaire entière");
+    expect(details()).toEqual({ "Prévu à la DPGF": "10 m", Écart: "1 m de moins · -10 %" });
+  });
+
+  it("keeps the figure the list shows while a reading is to verify, and says why no gap is computed", () => {
+    render(<AtelierPostePanel line={measured({ state: "uncertain", observed: { quantity: 18, unit: "u", partial: false },
+      reference: { quantity: 20, dpgfReference: null } })} listOrigin="dpgf" wholeAffaire sheet={null} />);
+    expect(figure()).toBe("Mesuré sur plan18uAffaire entière · à vérifier");
+    expect(details()).toEqual({ "Prévu à la DPGF": "20 u", Écart: "Mesure à vérifier" });
+  });
+
+  it("sets the sheet's own count and the variant not retained apart from the affaire's figure", () => {
+    const [reading] = basinLine.readings;
+    const answer = reading.answer!;
+    const [contribution] = answer.observations;
+    const line = measured({ readings: [{ ...reading, decision: null, entry: null, answer: { ...answer, observations: [
+      { ...contribution, role: "contribution", quantity: 4, unit: "u", page: 2, row: { quantity: 4, unit: "u", isVerified: false, isExcluded: false } },
+      { ...contribution, observationId: "variante", role: "alternative", quantity: 4, unit: "u", page: 2, row: null },
+    ] } }] });
+    render(<AtelierPostePanel line={line} listOrigin="template" wholeAffaire sheet="Plan RDC · p. 2" shown={{ answerId: answer.answerId, page: 2 }} />);
+    expect(figure()).toBe("Mesuré sur plan12uAffaire entière");
+    expect(details()).toEqual({ "Sur cette feuille": "4 u · à décider", "Variante non retenue": "4 u", Feuille: "Plan RDC · p. 2" });
   });
 
   it("shows a dash for a post the plan has not measured", () => {
     render(<AtelierPostePanel line={measured({ observed: null, decision: "none" })} listOrigin={null} wholeAffaire sheet={null} />);
     expect(screen.getByText("Rien à décider")).toBeVisible();
-    expect(details()).toEqual({ "Mesuré sur plan": "—" });
+    expect(figure()).toBe("Mesuré sur plan—Affaire entière");
+    expect(details()).toEqual({});
   });
 });
 

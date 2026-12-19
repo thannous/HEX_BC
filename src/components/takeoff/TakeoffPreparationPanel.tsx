@@ -590,7 +590,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
           // The brief's launch confirms its own plans: « Confirmer sans lancer » is offered on the plan set's page only.
           confirmation={briefConfirmation ? undefined
             : { disabled: !canConfirmForHand, busy: confirming, run: confirmForHandMeasure }} />,
-        destination: !analysisOnly && destinationSummary ? <p>Destination : {destinationSummary}</p> : null,
+        destination: !analysisOnly && destinationSummary ? <p>Devis lié : {destinationSummary}</p> : null,
         payment: recovery ?? (paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null),
         // A held launch's notice is said above the steps, from every step; the others stay beside the button.
         notices: <>{pagesNotice}{launchDisabled ? selectionNotice && <p role="status" className="text-sm text-muted-foreground">{selectionNotice}</p> : statusNotices}{reservations}</>,
