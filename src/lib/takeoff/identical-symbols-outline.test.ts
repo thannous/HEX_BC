@@ -66,6 +66,24 @@ it("keeps a repeated foreground symbol even inside a pale architectural outline"
   expect(beside.occurrences.map(o => Math.round(o.box.x0 * 600))).toEqual([80, 480]);
 });
 
+it("follows a faint curved rim past straight extensions at both tangencies", async () => {
+  const bowl = (x: number): Stroke[] => [
+    { points: [[x - 8, 114], [x - 9, 108], [x - 10, 102], [x - 10, 96]] },
+    { points: [[x - 10, 96], [x - 9, 92], [x - 7, 89], [x - 4, 87], [x, 86]] },
+    { points: [[x, 86], [x + 4, 87], [x + 7, 89], [x + 9, 92], [x + 10, 96]] },
+    { points: [[x + 10, 96], [x + 10, 102], [x + 9, 108], [x + 8, 114]] },
+    { points: [[x + 8, 114], [x - 8, 114]] },
+    { points: [[x - 10, 96], [x - 10, 128]] },
+    { points: [[x + 10, 96], [x + 10, 128]] },
+  ];
+  const page = fictionalStrokesPage([...bowl(100), ...bowl(300).reverse()]);
+  page.groups = [pen("#cccccc")];
+  const direct = await identicalSymbolsAtPoint(reading(page), at(103), Infinity);
+  expect(direct.occurrences.map(o => [o.box.x0 * 600, o.box.y1 * 600, o.doubts]))
+    .toEqual([[90, 114, undefined], [290, 114, ["stroke"]]]);
+  expect(await (await zones(page))(103)).toEqual(direct);
+});
+
 it("keeps a valid single-stroke symbol when the optional outline search reaches its cap", async () => {
   const hatch = Array.from({ length: 33000 }, (_, i): Stroke => {
     const x = 112 + i % 120 / 10, y = 110 + Math.floor(i / 120) / 20;
@@ -221,6 +239,39 @@ async function saturated({ paths, ...page }: VectorPageExtraction) {
   const compact = await symbolZones({ ...page, points, pathRuns, pathCount: paths.length + n });
   return compact.find({ jobId: "test", planFileId: "test", page: 1, at: at() }, Infinity, () => false);
 }
+
+function insetFixtures(segments: number) {
+  const strokes: Stroke[] = [];
+  const backgrounds = new Set<number>();
+  for (const [x, w, radius, h = 11] of [[100, 20, 10], [200, 17, 10], [320, 17, 7], [410, 17, 10], [500, 20, 10, 14]]) {
+    backgrounds.add(strokes.length);
+    const top = 100 - h, bottom = 100 + h;
+    strokes.push({ closed: true, points: [[x - w, top], [x + w, top], [x + w, bottom], [x - w, bottom]] });
+    // The backing is shortened at the service duct. Only part of its perimeter is printed.
+    strokes.push({ points: [[x - w, top], [x + w, top]] }, { points: [[x + w, top], [x + w, bottom]] },
+      { points: [[x + w, bottom], [x - w + 9, bottom]] });
+    const vertex = (i: number): [number, number] => [x + radius * Math.cos(i * 2 * Math.PI / segments),
+      100 + (segments === 512 ? 6 : 8) * Math.sin(i * 2 * Math.PI / segments)];
+    for (let i = 0; i < segments; i++) {
+      if (x === 410 && i === 17) continue;
+      strokes.push({ points: [vertex(i), vertex(i + 1)] });
+    }
+  }
+  const page = fictionalStrokesPage(strokes);
+  page.groups = [pen("#000000")];
+  for (const id of backgrounds) page.paths[id].group = page.groups.push({ ...pen("#ffffff"), fill: true, compoundFill: id }) - 1;
+  return page;
+}
+
+it.each([288, 512])("pairs interrupted housings with %i segments, rejecting different or open rims", async segments => {
+  const page = insetFixtures(segments);
+  const result = await identicalSymbolsAtPoint(reading(page), at(), Infinity);
+  expect(result.occurrences.map(o => [Math.round(o.box.x0 * 600), o.doubts])).toEqual([[80, undefined], [183, ["stroke"]]]);
+  expect(await (await zones(page))(100)).toEqual(result);
+  expect((await saturated(page))?.occurrences).toEqual(result.occurrences);
+  cover(page, 200, 10.5, page.groups.push({ ...pen("#ffffff"), fill: true }) - 1);
+  expect((await saturated(page))?.occurrences).toEqual([]);
+});
 
 it("still checks printed contours directly when a dense neighbour prevents building the zone index", async () => {
   const result = await saturated(diffusers());
