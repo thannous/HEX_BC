@@ -56,6 +56,7 @@ public final class Checks {
             String affaire = workspace.affaire(row[1]);
             check(row[2].equals(affaire == null ? "-" : affaire), line);
             check(workspace.signIn(row[1]) == row[3].equals("yes"), line);
+            check(workspace.member(row[1]) == row[4].equals("yes"), line);
         }
 
         // Two fictional affaires, a poste of the first, and what their pages state of themselves.

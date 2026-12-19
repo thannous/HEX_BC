@@ -40,6 +40,13 @@ final class Workspace {
         return contains(target) && "/login".equals(URI.create(target).getRawPath());
     }
 
+    /** A page the server gives to a signed-in member only. */
+    boolean member(String target) {
+        if (!contains(target)) return false;
+        String path = URI.create(target).getRawPath();
+        return "/dashboard".equals(path) || path != null && path.startsWith("/dashboard/");
+    }
+
     String home() {
         return origin.resolve("/dashboard").toString();
     }

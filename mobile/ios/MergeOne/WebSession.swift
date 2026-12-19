@@ -15,6 +15,7 @@ final class WebSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     var externalHost: String { externalURL?.host ?? "" }
     /// The sign-in page was shown.
     var onSignIn: () -> Void = {}
+    private var signedOutTold = false
     // What the page shown states of itself for a reading (SurveyOrigin on the site): text to display, read once on request.
     private static let origin = """
         (function(){var d=document.documentElement.dataset;\
@@ -43,7 +44,11 @@ final class WebSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             let from = change.oldValue ?? nil, to = change.newValue ?? nil
             Task { @MainActor in
                 guard let self else { return }
-                if self.workspace.signIn(to) && !self.workspace.signIn(from) { self.onSignIn() }
+                // Once per sign-out: sign-up and the legal pages lead back to the sign-in page without a new session.
+                if self.workspace.signIn(to) {
+                    if !self.signedOutTold { self.onSignIn() }
+                    self.signedOutTold = true
+                } else if self.workspace.member(to) { self.signedOutTold = false }
                 guard let from, let to, from.path == "/login", to.path != "/login", self.workspace.contains(to) else { return }
                 let scroll = self.browser.scrollView
                 scroll.setZoomScale(scroll.minimumZoomScale, animated: false)

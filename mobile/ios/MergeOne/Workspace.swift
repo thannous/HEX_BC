@@ -21,6 +21,12 @@ struct Workspace {
         return found.1.lowercased()
     }
 
+    /// A page the server gives to a signed-in member only.
+    func member(_ url: URL?) -> Bool {
+        guard contains(url), let path = url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: true) })?.percentEncodedPath else { return false }
+        return path == "/dashboard" || path.hasPrefix("/dashboard/")
+    }
+
     /// The sign-in page: whoever reads the screen next may be another member.
     func signIn(_ url: URL?) -> Bool {
         contains(url) && url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: true) }?.percentEncodedPath == "/login"

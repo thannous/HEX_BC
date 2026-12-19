@@ -45,11 +45,12 @@ for row in navigation {
     precondition(workspace.home.absoluteString == origin + "/dashboard")
     precondition(workspace.contains(URL(string: row[2])) == (row[1] == "yes"), row[2])
 }
-let contexts = try cases("contexts", columns: 4)
+let contexts = try cases("contexts", columns: 5)
 for row in contexts {
     let workspace = Workspace(origin: URL(string: row[0] == "local" ? "http://localhost:3001" : "https://hex-bc.vercel.app")!)
     precondition((workspace.affaire(URL(string: row[1])) ?? "-") == row[2], row[1])
     precondition(workspace.signIn(URL(string: row[1])) == (row[3] == "yes"), row[1])
+    precondition(workspace.member(URL(string: row[1])) == (row[4] == "yes"), row[1])
 }
 
 // Two fictional affaires, a poste of the first, and what their pages state of themselves.

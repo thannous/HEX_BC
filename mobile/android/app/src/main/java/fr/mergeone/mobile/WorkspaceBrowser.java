@@ -41,7 +41,7 @@ final class WorkspaceBrowser extends WebViewClient {
     private final DocumentPicker picker;
     private final Runnable historyChanged;
     private final Runnable signedOut;
-    private boolean atSignIn;
+    private boolean signedOutTold;
     private final ProgressBar loading;
     private final View offline;
     private WebView browser;
@@ -185,10 +185,11 @@ final class WorkspaceBrowser extends WebViewClient {
     }
 
     @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
-        // Once on reaching the sign-in page, not for each address visited on it.
-        boolean signIn = workspace.signIn(url);
-        if (signIn && !atSignIn) signedOut.run();
-        atSignIn = signIn;
+        // Once per sign-out: sign-up and the legal pages lead back to the sign-in page without a new session.
+        if (workspace.signIn(url)) {
+            if (!signedOutTold) signedOut.run();
+            signedOutTold = true;
+        } else if (workspace.member(url)) signedOutTold = false;
         historyChanged.run();
     }
 

@@ -605,13 +605,35 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
         });
         for (let index = 0; index < count; index += 1) {
           let row = (await frame()).rows[index];
-          await expect.poll(async () => {
-            const earlier = row;
-            row = (await frame()).rows[index];
-            return row.x === earlier.x && row.y === earlier.y;
-          }).toBe(true);
-          expect(row.reached, `le centre de la ligne ${index + 1} (${Math.round(row.x)}, ${Math.round(row.y)}) est le sien`).toBe(true);
-          await press(row.x, row.y);
+          // The bars under the plan leave and come back with each poste and carry the sheets with them: a press counts
+          // only if the row still had its centre under it when the press came, as the page saw it; otherwise the row is
+          // read and pressed again.
+          let aimed: { centred: boolean; own: boolean } | null = null;
+          for (let aim = 0; aim < 5 && !aimed?.centred; aim += 1) {
+            await expect.poll(async () => {
+              const earlier = row;
+              row = (await frame()).rows[index];
+              return row.x === earlier.x && row.y === earlier.y;
+            }).toBe(true);
+            expect(row.reached, `le centre de la ligne ${index + 1} (${Math.round(row.x)}, ${Math.round(row.y)}) est le sien`).toBe(true);
+            await ui.browser.evaluate(({ id }) => {
+              const page = window as unknown as { rowPress?: { centred: boolean; own: boolean } | null };
+              page.rowPress = null;
+              addEventListener("pointerdown", (event) => {
+                const target = document.getElementById(`poste-detail-${id}`);
+                const box = target?.getBoundingClientRect();
+                page.rowPress = {
+                  centred: Boolean(box) && Math.abs(event.clientX - (box!.left + box!.width / 2)) < 2
+                    && Math.abs(event.clientY - (box!.top + box!.height / 2)) < 2,
+                  own: event.target instanceof Node && Boolean(target?.contains(event.target)),
+                };
+              }, { capture: true, once: true });
+              return null;
+            }, { id: row.id });
+            await press(row.x, row.y);
+            aimed = await ui.browser.evaluate(() => (window as unknown as { rowPress?: { centred: boolean; own: boolean } | null }).rowPress ?? null);
+          }
+          expect(aimed, `la ligne ${index + 1} reçoit l’appui fait en son centre`).toEqual({ centred: true, own: true });
           await expect.poll(async () => (await frame()).poste).toBe(row.id);
           await expect.poll(async () => (await frame()).rows[index].selected).toBe(true);
           if (headed) await expect(evidence.getByRole("heading", row.label, { exact: true })).toBeVisible();
