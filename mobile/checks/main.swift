@@ -64,6 +64,7 @@ precondition(onPoste.poste == "Réseau EF" && onPoste.zone == "R+1")
 precondition(onB.affaireId == b && onB.affaire.isEmpty && onB.posteId == nil)
 precondition(Origin(affaireId: a, labels: nil).affaire.isEmpty && Origin(affaireId: nil, labels: [a, "x", "", "", ""]) == .free)
 precondition(Origin.clean(String(repeating: "x", count: 80)).count == 60)
+precondition(Origin.clean(String(repeating: "😀", count: 80)).count == 60 && Origin.clean(String(repeating: "😀", count: 80)).hasSuffix("😀…"))
 
 var reading = Reading()
 precondition(reading.open(onPoste) == .ready && reading.origin == onPoste)

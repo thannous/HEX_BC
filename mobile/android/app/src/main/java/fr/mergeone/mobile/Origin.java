@@ -57,7 +57,8 @@ final class Origin {
     }
 
     static String clean(String label) {
-        String text = label.replaceAll("[\\s\\p{Cntrl}]+", " ").trim();
-        return text.length() <= LONGEST ? text : text.substring(0, LONGEST - 1).trim() + "…";
+        String text = label.replaceAll("[\\s\\p{Cc}]+", " ").trim();
+        if (text.codePointCount(0, text.length()) <= LONGEST) return text;
+        return text.substring(0, text.offsetByCodePoints(0, LONGEST - 1)).trim() + "…";
     }
 }

@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.PersistableBundle;
 import android.text.Editable;
@@ -167,6 +168,8 @@ final class Measurements {
 
     /** The sign-in page was shown: what names the affaire leaves the screen at once. */
     void signedOut() {
+        // The page it was opened from goes with them: erasing the reading afterwards starts a free one.
+        shown = Origin.FREE;
         reading.signedOut();
         refresh();
     }
@@ -231,8 +234,11 @@ final class Measurements {
 
     private void refresh() {
         origin.setText(place());
-        origin.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            reading.origin().affaireId == null ? R.drawable.ruler : R.drawable.folder, 0, 0, 0);
+        // Same size as the icon under it (the bar draws the ruler larger), so both lines start together.
+        Drawable mark = activity.getDrawable(reading.origin().affaireId == null ? R.drawable.ruler : R.drawable.folder);
+        int side = activity.getResources().getDimensionPixelSize(R.dimen.mark);
+        mark.setBounds(0, 0, side, side);
+        origin.setCompoundDrawablesRelative(mark, null, null, null);
         heading.setText(draft.size() == 0 ? activity.getString(R.string.total)
             : activity.getString(R.string.total_last, draft.at(draft.size() - 1)));
         total.setText(activity.getString(R.string.metres, draft.total()));

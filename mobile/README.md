@@ -4,7 +4,7 @@ SwiftUI et [WebKit](https://developer.apple.com/documentation/webkit/wkwebview) 
 
 ## Sur le chantier
 
-**Relevé** fonctionne même si le serveur est indisponible. Ajoutez les longueurs en mètres. `4`, `2,35` et `2.65` donnent `9,00 m`. Le calcul se fait en millimètres entiers. Vérifiez les tronçons et l’unité avant de coller le nombre copié. Le relevé affiche d’où il part : libre, ou l’affaire, le poste et la zone de la page ouverte. Il reste en mémoire jusqu’à l’arrêt du processus et l’écran le dit dès l’ouverture. Seul un ajout compte : fermer avec une saisie en attente demande de l’ajouter, de continuer ou de l’abandonner. Ouvert depuis une autre affaire ou un autre poste, il demande de reprendre ou de recommencer. À la déconnexion, les longueurs restent et les noms d’affaire sont oubliés. Aucun devis n’est modifié.
+**Relevé** fonctionne même si le serveur est indisponible. Ajoutez les longueurs en mètres. `4`, `2,35` et `2.65` donnent `9,00 m`. Le calcul se fait en millimètres entiers. Vérifiez les tronçons et l’unité avant de coller le nombre copié. Le relevé libre et le champ en attente restent en mémoire jusqu’à l’arrêt du processus. Seul un ajout compte. Il affiche son origine et, rouvert depuis une autre affaire ou un autre poste, demande de le reprendre ou de recommencer : rien n’est transféré. Aucun devis n’est modifié.
 
 ## Installation locale
 

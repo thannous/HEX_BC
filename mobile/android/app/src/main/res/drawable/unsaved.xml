@@ -2,6 +2,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="20dp" android:height="20dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="@color/ink" android:fillType="evenOdd"
-        android:pathData="M6,19 a5,5 0,0 1,-0.6 -9.96 A6.5,6.5 0,0 1,18 10.5 a4.3,4.3 0,0 1,0.5 8.5 Z M3.3,4.7 L4.7,3.3 L20.7,19.3 L19.3,20.7 Z"/>
+    <!-- A cloud in outline, like the folder and the copy, left open where the stroke crosses it. -->
+    <group>
+        <clip-path android:pathData="M3.1,0 H24 V20.9 Z M0,2.6 V24 H21.4 Z"/>
+        <path android:strokeColor="@color/ink" android:strokeWidth="2" android:strokeLineJoin="round"
+            android:pathData="M7.5,18 A4,4 0,1 1,7.6 10 A5,5 0,0 1,17.5 11 A3.5,3.5 0,0 1,17.5 18 Z"/>
+    </group>
+    <path android:strokeColor="@color/ink" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M4,3.75 L20.25,20"/>
 </vector>

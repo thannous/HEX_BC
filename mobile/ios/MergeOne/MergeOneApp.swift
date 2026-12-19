@@ -101,7 +101,8 @@ private struct WorkspaceView: View {
             let kept = reading.lengths.segments.isEmpty ? "Saisie en attente" : "\(Lengths.metres(reading.lengths.total)) m"
             Text("\(asked == .elsewhere ? "\(kept) · \(reading.origin.place)" : kept)\nUne nouvelle mesure efface ce relevé.")
         }
-        .onAppear { session.onSignIn = { reading.signedOut() } }
+        // The page the reading was opened from goes with them: erasing it afterwards starts a free one.
+        .onAppear { session.onSignIn = { reading.signedOut(); shown = .free } }
         .alert("Quitter MergeOne ?", isPresented: $session.askExternal) {
             Button("Annuler", role: .cancel, action: session.cancelExternal)
             Button("Ouvrir dans le navigateur", action: session.openExternal)

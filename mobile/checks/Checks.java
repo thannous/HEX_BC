@@ -70,6 +70,8 @@ public final class Checks {
         check(b.equals(onB.affaireId) && onB.affaire.isEmpty() && onB.posteId == null, "Libellés d’une autre affaire écartés");
         check(Origin.of(a, null).affaire.isEmpty() && Origin.of(null, new String[] { a, "x", "", "", "" }) == Origin.FREE, "Sans libellé");
         check(Origin.clean("x".repeat(80)).length() == 60, "Libellé borné");
+        String faces = Origin.clean("😀".repeat(80));
+        check(faces.codePointCount(0, faces.length()) == 60 && faces.endsWith("😀…"), "Libellé borné sans couper un caractère");
 
         Reading reading = new Reading();
         check(reading.open(onPoste) == Reading.Opening.READY && reading.origin() == onPoste, "Relevé vide rattaché à la page");

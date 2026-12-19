@@ -30,7 +30,7 @@ export function ItemDetailPlanLayers({ open, onOpenChange, insets, onOpenItem }:
   const layers = usePlanLayers();
   const active = layers?.hasActiveOverlay === true;
   return (
-    <div className={styles.layersCorner} style={{ left: Math.max(insets.left, EDGE), bottom: Math.max(insets.bottom, EDGE) }}>
+    <div className={styles.layersCorner} data-workspace-canvas-control="" style={{ left: Math.max(insets.left, EDGE), bottom: Math.max(insets.bottom, EDGE) }}>
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger render={<Button variant="outline" />} className={styles.layersButton} data-testid="poste-detail-calques"
           aria-label={active ? "Calques du plan · calques actifs" : "Calques du plan"}>

@@ -101,8 +101,8 @@
 
 /* Under 64rem the windows are sheets, sized by the frame: no grip, before the frame has measured itself too. */
 @container (width < 64rem) {
-  .columnGrip,
-  .windowGrip {
+  :where([data-workspace]:not([data-workspace-sideways])) .columnGrip,
+  :where([data-workspace]:not([data-workspace-sideways])) .windowGrip {
     display: none;
   }
 }

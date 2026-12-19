@@ -170,19 +170,19 @@
    height (its basis, --workspace-window-block-size, set by its grip) while the column has the room. When it has not,
    the windows of automatic height give way first (a thousand times faster), down to their headings; then the sized
    ones shrink too, so the column never runs past the workspace and no grip falls out of it. */
-@container (width >= 64rem) {
-  .end {
+@container (width >= 64rem) or ((width >= 40rem) and (height < 30rem)) {
+  :where([data-workspace]:not([data-workspace-narrow])) .end {
     align-self: start;
     max-block-size: 100%;
   }
 
-  .end > [data-workspace-window][data-workspace-sized],
-  .end > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-sized] {
+  :where([data-workspace]:not([data-workspace-narrow])) .end > [data-workspace-window][data-workspace-sized],
+  :where([data-workspace]:not([data-workspace-narrow])) .end > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-sized] {
     flex: 0 1 var(--workspace-window-block-size);
   }
 
-  .end:has(> [data-workspace-sized], > :where([data-workspace-kept]) > [data-workspace-sized]) > [data-workspace-window]:not([data-workspace-sized]),
-  .end:has(> [data-workspace-sized], > :where([data-workspace-kept]) > [data-workspace-sized]) > :where([data-workspace-kept]) > [data-workspace-window]:not([data-workspace-sized]) {
+  :where([data-workspace]:not([data-workspace-narrow])) .end:has(> [data-workspace-sized], > :where([data-workspace-kept]) > [data-workspace-sized]) > [data-workspace-window]:not([data-workspace-sized]),
+  :where([data-workspace]:not([data-workspace-narrow])) .end:has(> [data-workspace-sized], > :where([data-workspace-kept]) > [data-workspace-sized]) > :where([data-workspace-kept]) > [data-workspace-window]:not([data-workspace-sized]) {
     flex-shrink: 1000;
   }
 }
@@ -286,12 +286,12 @@
 }
 
 /* Between 64rem and 80rem the side columns narrow, so the drawing between them keeps a useful width. */
-@container (64rem <= width < 80rem) {
-  .start {
+@container (64rem <= width < 80rem) or ((40rem <= width < 64rem) and (height < 30rem)) {
+  :where([data-workspace]:not([data-workspace-narrow])) .start {
     inline-size: var(--workspace-panel-width-start-compact);
   }
 
-  .end {
+  :where([data-workspace]:not([data-workspace-narrow])) .end {
     inline-size: var(--workspace-end-size, var(--workspace-panel-width-end-compact));
   }
 }
@@ -301,7 +301,7 @@
    their heading at first (useWorkspaceNarrow). The sheet rows shrink before the tabs and the toolbar do. The
    notice spans the width under the top row, above the sheets. */
 @container (width < 64rem) {
-  .overlay {
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) auto;
     grid-template-areas:
@@ -311,15 +311,15 @@
       "bottom bottom";
   }
 
-  .start,
-  .end {
+  :where([data-workspace]:not([data-workspace-sideways])) .start,
+  :where([data-workspace]:not([data-workspace-sideways])) .end {
     inline-size: auto;
     max-block-size: var(--workspace-sheet-max-block-size);
     justify-content: end;
   }
 
-  .overlay:not(:has(> .end)) > .start,
-  .overlay:not(:has(> .start)) > .end {
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:not(:has(> .end)) > .start,
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:not(:has(> .start)) > .end {
     grid-column: 1 / -1;
   }
 }
@@ -354,6 +354,40 @@
   /* An action whose words are hidden (compactLabel) keeps its icon: never an empty pill. */
   .toolAction[data-compact-label] svg {
     display: block;
+  }
+}
+
+/* A workspace with rails on a phone held sideways: wide enough for a column of windows, too short for bottom sheets (a
+   list capped at 45 % of 20rem shows less than a row, and a press on the next row lands on the sheet under it). It
+   keeps the rails and the windows of the wide layout. Workspace.tsx marks it (data-workspace-sideways, and no
+   data-workspace-narrow) with the two bounds the queries here repeat: the rules of the wide layout apply to a frame
+   that is not narrow, those of the sheets to a frame that is not sideways, so a workspace without rails keeps its
+   sheets at these sizes. It has one top row: the tabs shorten and scroll, the document's controls and the strip keep
+   their width. */
+@container (40rem <= width < 64rem) and (height < 30rem) {
+  :where([data-workspace-sideways]) .topRow {
+    flex-wrap: nowrap;
+  }
+
+  :where([data-workspace-sideways]) .topTools,
+  :where([data-workspace-sideways]) .topEnd {
+    flex: none;
+  }
+
+  /* Beside a column of windows a bar over the drawing has little width: its words keep a readable line, its actions
+     go under them, and a hint that only spells out its action (data-workspace-hint) is left to that action. */
+  :where([data-workspace-sideways]) .canvasBar[data-in-flow] {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  :where([data-workspace-sideways]) .canvasBar[data-in-flow] > .canvasBarStatus {
+    flex: 1 1 auto;
+    min-inline-size: min(100%, 11rem);
+  }
+
+  :where([data-workspace-sideways]) .overlay [data-workspace-hint] {
+    display: none;
   }
 }
 
@@ -408,7 +442,7 @@
 }
 
 @container (width < 64rem) {
-  .overlay:has(> .assistantPlace) {
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:has(> .assistantPlace) {
     grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) auto;
     grid-template-areas:
       "top top"
@@ -1167,7 +1201,7 @@ a.tab {
 
 /* Before the frame has measured itself (the server's page), a workspace narrower than 64rem shows no rail either. */
 @container (width < 64rem) {
-  .railSlot {
+  :where([data-workspace]:not([data-workspace-sideways])) .railSlot {
     display: none;
   }
 }
@@ -1325,7 +1359,7 @@ a.tab {
 
 /* With rails, the bottom of the canvas holds what a tool lays there (a card, a bar) and, under it, the assistant's
    entry: one column, centred in what the windows leave free. « Plan seul » is in the start rail. */
-@container (width >= 64rem) {
+@container (width >= 64rem) or ((width >= 40rem) and (height < 30rem)) {
   .overlay[data-workspace-rails] > .bottom {
     display: flex;
     flex-direction: column;
@@ -1504,7 +1538,7 @@ a.tab {
   display: none;
 }
 
-@container (width >= 64rem) {
+@container (width >= 64rem) or ((width >= 40rem) and (height < 30rem)) {
   .end[data-workspace-zones] {
     box-sizing: content-box;
     align-self: stretch;
@@ -1548,7 +1582,7 @@ a.tab {
   }
 }
 
-@container (64rem <= width < 80rem) {
+@container (64rem <= width < 80rem) or ((40rem <= width < 64rem) and (height < 30rem)) {
   .endGripRoom {
     inline-size: var(--workspace-end-size, var(--workspace-panel-width-end-compact));
   }

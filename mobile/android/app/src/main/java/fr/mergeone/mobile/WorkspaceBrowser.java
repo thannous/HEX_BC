@@ -41,6 +41,7 @@ final class WorkspaceBrowser extends WebViewClient {
     private final DocumentPicker picker;
     private final Runnable historyChanged;
     private final Runnable signedOut;
+    private boolean atSignIn;
     private final ProgressBar loading;
     private final View offline;
     private WebView browser;
@@ -184,7 +185,10 @@ final class WorkspaceBrowser extends WebViewClient {
     }
 
     @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
-        if (workspace.signIn(url)) signedOut.run();
+        // Once on reaching the sign-in page, not for each address visited on it.
+        boolean signIn = workspace.signIn(url);
+        if (signIn && !atSignIn) signedOut.run();
+        atSignIn = signIn;
         historyChanged.run();
     }
 

@@ -521,4 +521,228 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
       boundary: "Owned stack; fictional PDF and answer seeded by the database's functions; the plan's two failures are "
         + "answers of the browser's route (HTTP 500), the third read reaches the application. No AI call, no e-mail." });
   });
+
+  // TI-852. A phone held sideways (923 × 307, 874 × 402 and 667 × 375 CSS pixels): « Liste des postes » stood in a
+  // bottom sheet 16 px tall for rows of 36, and a press at the centre of a row opened the sheet under it. A workspace
+  // that wide and that short now keeps the rails and the windows of the wide layout. With three postes then twenty, a
+  // press at the centre of each row shown selects that poste and no other window opens or closes; the plan keeps a
+  // part of the screen; the list scrolls to its last row; the search, « Plan seul » and a turn of the phone give the
+  // page, the poste and the zoom back. A tablet held upright and a desk are the controls. Nothing is decided or measured.
+  test("POSTE-PAYSAGE01 sélectionne chaque poste par le centre de sa ligne sur un téléphone en paysage", { ...options, timeout: 600_000 },
+    async ({ ui }) => {
+      const { app, screen, army } = ui;
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PAYSAGE" });
+      const planPdf = await fictionalPlanPdf(`${army.runPrefix} plan en paysage`);
+      const seed = (count: number) => {
+        const labels = Array.from({ length: count }, (_, index) => `Poste fictif ${index + 1}`);
+        return seedPublishedItemTable(owner, { name: `${army.runPrefix}-PAYSAGE-${count}`, labels,
+          answers: labels.map((_, index): SeededAnswer => (index % 2 ? "uncertain" : "measured")), planPdf });
+      };
+      const affaires = [{ count: 3, seeded: await seed(3) }, { count: 20, seeded: await seed(20) }];
+      const written = async () => Promise.all(affaires.map(async ({ seeded }) => ({
+        decisions: await readOwnedDecisions(seeded.projectId), entries: await readOwnedEntries(seeded.projectId),
+        rows: await readOwnedRows(seeded.jobId), events: await countOwnedReviewEvents(seeded.projectId) })));
+      const before = await written();
+      const windows = screen.getByRole("toolbar", "Fenêtres", { exact: true });
+      const listWindow = windows.getByRole("button", "Liste des postes", { exact: true });
+      const list = screen.getByRole("listbox", "Liste des postes", { exact: true });
+      const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
+      const address = (seeded: (typeof affaires)[number]["seeded"], item: number) =>
+        `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${seeded.planId}&posteAnalyse=${seeded.jobId}&poste=${seeded.itemIds[item]}`;
+      const press = async (x: number, y: number) => {
+        await ui.mouse.move(x, y);
+        await ui.mouse.down();
+        await ui.mouse.up();
+      };
+      /** The frame as the page lays it: its layout, the top row's parts, the windows shown, the list's rows (each with its
+       *  centre and whether that point is the row's), the list's scroll, and how much of the plan's sheet a press reaches. */
+      const frame = () => ui.browser.evaluate(({ ids }) => {
+        const root = document.querySelector("[data-workspace]")!;
+        const shown = (element: Element | null) => element instanceof HTMLElement && element.checkVisibility();
+        const rows = [...document.querySelectorAll<HTMLElement>('#poste-detail-fenetre-postes [role="option"]')].map((row) => {
+          const box = row.getBoundingClientRect();
+          const x = box.left + box.width / 2, y = box.top + box.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return { id: row.id.replace("poste-detail-", ""), label: row.querySelector("span")?.textContent ?? row.textContent ?? "", x, y,
+            reached: hit !== null && row.contains(hit), selected: row.getAttribute("aria-selected") === "true" };
+        });
+        let scroller: HTMLElement | null = document.querySelector<HTMLElement>('#poste-detail-fenetre-postes [role="listbox"]');
+        while (scroller && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+        const region = document.querySelector('[role="region"][aria-label="Plan du poste"]')!;
+        const sheet = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]:not([hidden])')?.getBoundingClientRect();
+        // A grid of points over the sheet: those a press gives to the plan, not to a panel, a bar or a button over it.
+        let free = 0;
+        if (sheet) for (let column = 1; column < 8; column += 1) for (let line = 1; line < 8; line += 1) {
+          const hit = document.elementFromPoint(sheet.left + (sheet.width * column) / 8, sheet.top + (sheet.height * line) / 8);
+          if (hit && region.contains(hit) && !hit.closest("button, [role=status], [data-workspace-canvas-control]")) free += 1;
+        }
+        const tops = [...root.querySelectorAll<HTMLElement>("[data-workspace-slot^=top]")].map((slot) => slot.getBoundingClientRect())
+          .filter((box) => box.width > 0 && box.height > 0).map((box) => Math.round(box.top));
+        return {
+          narrow: root.hasAttribute("data-workspace-narrow"), sideways: root.hasAttribute("data-workspace-sideways"),
+          planOnly: root.hasAttribute("data-plan-only"),
+          rails: [...root.querySelectorAll("[data-workspace-slot^=rail-]")].filter(shown).length,
+          topRows: new Set(tops).size, windows: ids.filter((id) => shown(document.getElementById(id))),
+          rows, listHeight: scroller?.clientHeight ?? 0, listScroll: scroller?.scrollTop ?? 0, free,
+          poste: new URLSearchParams(location.search).get("poste"),
+          zoom: [...document.querySelectorAll("button")].find((button) => /Rétablir le zoom/.test(button.getAttribute("aria-label") ?? ""))?.textContent ?? null,
+          sheet: sheet ? [sheet.left, sheet.top, sheet.width, sheet.height].map(Math.round) : null,
+        };
+      }, { ids: [...NARROW_START, ...NARROW_END] });
+      /** Presses the centre of each of the first rows the list shows: the poste, its row, its heading; no other window. */
+      const pressRows = async (count: number) => {
+        const { windows: open, narrow } = await frame();
+        // The poste's heading shows where its window is open: beside the list in the wide layout, folded under it as a sheet.
+        const headed = !narrow && await windows.getByRole("button", "Poste sélectionné", { exact: true }).getAttribute("aria-expanded") === "true";
+        const pressed: Array<{ label: string; x: number; y: number; poste: string | null }> = [];
+        // The list opens on the poste of the address, which may be far down: back to its first rows, then each row is
+        // pressed once it stands still (two readings at the same place).
+        await ui.browser.evaluate(() => {
+          let scroller: HTMLElement | null = document.querySelector<HTMLElement>('#poste-detail-fenetre-postes [role="listbox"]');
+          while (scroller && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+          scroller?.scrollTo({ top: 0, behavior: "instant" });
+          return null;
+        });
+        for (let index = 0; index < count; index += 1) {
+          let row = (await frame()).rows[index];
+          await expect.poll(async () => {
+            const earlier = row;
+            row = (await frame()).rows[index];
+            return row.x === earlier.x && row.y === earlier.y;
+          }).toBe(true);
+          expect(row.reached, `le centre de la ligne ${index + 1} (${Math.round(row.x)}, ${Math.round(row.y)}) est le sien`).toBe(true);
+          await press(row.x, row.y);
+          await expect.poll(async () => (await frame()).poste).toBe(row.id);
+          await expect.poll(async () => (await frame()).rows[index].selected).toBe(true);
+          if (headed) await expect(evidence.getByRole("heading", row.label, { exact: true })).toBeVisible();
+          expect((await frame()).windows).toEqual(open);
+          pressed.push({ label: row.label, x: Math.round(row.x), y: Math.round(row.y), poste: (await frame()).poste });
+        }
+        return pressed;
+      };
+      const shots: Record<string, string> = {};
+      const sideways: Record<string, unknown> = {};
+
+      // 1. Sideways, three postes then twenty: the wide layout in one top row, the list a window its rail button opens.
+      for (const { count, seeded } of affaires) {
+        for (const viewport of [{ width: 923, height: 307 }, { width: 874, height: 402 }, { width: 667, height: 375 }]) {
+          const key = `${count}-postes-${viewport.width}x${viewport.height}`;
+          await ui.browser.setViewport(viewport);
+          await app.open(address(seeded, count - 1));
+          await expect(screen.getByRole("img", /^plan-1\.pdf, page \d$/)).toBeVisible({ timeout: 60_000 });
+          await expect.poll(async () => { const { narrow, sideways } = await frame(); return { narrow, sideways }; })
+            .toEqual({ narrow: false, sideways: true });
+          await expect(windows.getByRole("button", "Poste sélectionné", { exact: true })).toHaveAttribute("aria-expanded", "true");
+          if (await listWindow.getAttribute("aria-expanded") !== "true") await listWindow.click();
+          await expect(list).toBeVisible();
+          const laid = await frame();
+          expect({ rails: laid.rails, topRows: laid.topRows, rows: laid.rows.length }).toEqual({ rails: 2, topRows: 1, rows: count });
+          // More than two rows of the list show, and beside it a press still reaches the plan's sheet: at least a
+          // seventh of the 49 points tried on it, under the bars the selected poste lays over the plan.
+          expect(laid.listHeight).toBeGreaterThan(72);
+          expect(laid.free).toBeGreaterThanOrEqual(7);
+          const pressed = await pressRows(3);
+          await expect(screen.getByRole("img", /^plan-1\.pdf, page \d$/)).toBeVisible({ timeout: 30_000 });
+          shots[key] = await app.screenshot(`poste-paysage-${key}`);
+          sideways[key] = { listHeight: laid.listHeight, free: laid.free, pressed };
+        }
+      }
+
+      // 2. Twenty postes at 874 × 402: the list scrolls to its last row, pressed at its centre like the others.
+      await ui.browser.setViewport({ width: 874, height: 402 });
+      await ui.browser.evaluate(() => {
+        [...document.querySelectorAll('#poste-detail-fenetre-postes [role="option"]')].at(-1)!.scrollIntoView({ block: "nearest" });
+        return null;
+      });
+      await expect.poll(async () => (await frame()).listScroll).toBeGreaterThan(0);
+      let last = (await frame()).rows.at(-1)!;
+      await expect.poll(async () => {
+        const earlier = last;
+        last = (await frame()).rows.at(-1)!;
+        return last.x === earlier.x && last.y === earlier.y;
+      }).toBe(true);
+      expect(last.reached).toBe(true);
+      await press(last.x, last.y);
+      await expect.poll(async () => (await frame()).poste).toBe(last.id);
+      await expect(evidence.getByRole("heading", last.label, { exact: true })).toBeVisible();
+
+      // 3. The search is its icon in the one top row: a press opens the field, a query finds each page, and emptied
+      // it is the icon again.
+      const field = screen.getByRole("searchbox", "Rechercher dans le plan", { exact: true });
+      const search = async () => (await ui.locator("[data-plan-search]").boundingBox())!;
+      const icon = await search();
+      expect(icon.width).toBeLessThanOrEqual(icon.height);
+      await press(icon.x + icon.width / 2, icon.y + icon.height / 2);
+      await expect(field).toBeFocused();
+      await expect.poll(async () => (await search()).width).toBeGreaterThan(icon.width * 2);
+      await field.fill("fictif");
+      await expect(screen.getByRole("region", "Résultats de la recherche dans le plan")).toContainText("9 résultats", { timeout: 45_000 });
+      expect((await frame()).topRows).toBe(1);
+      shots.search = await app.screenshot("poste-paysage-recherche");
+      // Emptied, a press outside it (here the row already selected) closes its card and leaves the icon.
+      await field.fill("");
+      const again = (await frame()).rows.at(-1)!;
+      expect(again.reached, "la ligne sélectionnée reste atteignable à côté de la carte de recherche").toBe(true);
+      await press(again.x, again.y);
+      await expect.poll(async () => (await search()).width).toBe(icon.width);
+      expect((await frame()).poste).toBe(last.id);
+
+      // 4. Another page, zoomed twice; « Plan seul » and back; the phone turned upright and back: the page, the poste,
+      // the zoom and the sheet's place stay, and the list is where it was.
+      const planTools = screen.getByRole("toolbar", "Outils du plan", { exact: true });
+      await screen.getByRole("button", "Page suivante", { exact: true }).click();
+      const page = screen.getByRole("img", /^plan-1\.pdf, page \d$/);
+      await expect(page).toBeVisible({ timeout: 30_000 });
+      const zoomIn = planTools.getByRole("button", "Zoom avant", { exact: true });
+      await zoomIn.click();
+      await zoomIn.click();
+      await expect.poll(async () => (await frame()).zoom).not.toBe("100 %");
+      const kept = async () => {
+        const { poste, zoom, sheet } = await frame();
+        return { page: await page.getAttribute("aria-label"), poste, zoom, sheet };
+      };
+      const framed = await kept();
+      expect(framed.poste).toBe(last.id);
+      await planTools.getByRole("button", "Plan seul", { exact: true }).click();
+      await expect(screen.getByRole("button", "Afficher l’interface", { exact: true })).toBeVisible();
+      await expect(list).toHaveCount(0);
+      expect(await kept()).toMatchObject({ page: framed.page, poste: framed.poste, zoom: framed.zoom });
+      shots.planOnly = await app.screenshot("poste-paysage-plan-seul");
+      await screen.getByRole("button", "Afficher l’interface", { exact: true }).click();
+      await expect(list).toBeVisible();
+      await expect.poll(kept).toEqual(framed);
+      await ui.browser.setViewport({ width: 402, height: 874 });
+      await expect.poll(async () => (await frame()).narrow).toBe(true);
+      expect(await kept()).toMatchObject({ page: framed.page, poste: framed.poste, zoom: framed.zoom });
+      await ui.browser.setViewport({ width: 874, height: 402 });
+      await expect.poll(async () => (await frame()).narrow).toBe(false);
+      await expect.poll(kept).toEqual(framed);
+      await expect(list).toBeVisible();
+      expect((await frame()).rows.find((row) => row.selected)?.id).toBe(last.id);
+      shots.turned = await app.screenshot("poste-paysage-retour");
+
+      // 5. The controls. A tablet held upright keeps its bottom sheets and a desk its windows: there too a press at
+      // the centre of a row selects it.
+      const controls: Record<string, unknown> = {};
+      for (const [name, viewport, narrow] of [["tablette", { width: 820, height: 1024 }, true], ["bureau", { width: 1280, height: 800 }, false]] as const) {
+        await ui.browser.setViewport(viewport);
+        await app.open(address(affaires[1].seeded, 19));
+        await expect(screen.getByRole("img", /^plan-1\.pdf, page \d$/)).toBeVisible({ timeout: 60_000 });
+        await expect.poll(async () => (await frame()).narrow).toBe(narrow);
+        if (narrow) {
+          const heading = ui.locator('#poste-detail-fenetre-postes button[aria-controls][aria-expanded]');
+          if (await heading.getAttribute("aria-expanded") !== "true") await heading.press("Enter");
+        } else if (await listWindow.getAttribute("aria-expanded") !== "true") await listWindow.click();
+        await expect(list).toBeVisible();
+        controls[name] = await pressRows(3);
+        shots[name] = await app.screenshot(`poste-paysage-${name}`);
+      }
+
+      // Nothing was decided, measured or reviewed on either affaire.
+      expect(await written()).toEqual(before);
+      await recordEvidence(army, "POSTE-PAYSAGE01", { projects: affaires.map(({ count, seeded }) => ({ count, projectId: seeded.projectId })),
+        sideways, controls, screenshots: shots,
+        boundary: "Owned stack; fictional PDF and answers seeded by the database's functions; no AI call, no e-mail. A desktop "
+          + "browser at a phone's sizes, pressed with the mouse at each row's centre: no physical device, no on-screen keyboard." });
+    });
 });
