@@ -135,7 +135,7 @@ describe("editorSendAlertFlags", () => {
 describe("resolveEstimateDeliveryState", () => {
   const pdf = { ...flag("no_pdf_generated"), itemIds: [versionId] };
   const price = { ...flag("missing_price"), itemIds: ["l1"] };
-  const draft = { isDraft: true, isChecking: false, previousBlockingFlags: [] };
+  const draft = { isDraft: true, isChecking: false, hasUnsavedWork: false, previousBlockingFlags: [] };
   const answer = (blockingFlags: (typeof pdf)[], canSend = blockingFlags.length === 0) => ({ canSend, blockingFlags });
 
   it("keeps a draft blocked by its missing PDF alone, and names it", () => {
@@ -149,6 +149,14 @@ describe("resolveEstimateDeliveryState", () => {
     expect(resolveEstimateDeliveryState({ ...draft, answer: null })).toEqual({ kind: "unknown" });
     // A refusal whose reasons could not be read is not a « ready ».
     expect(resolveEstimateDeliveryState({ ...draft, answer: answer([], false) })).toEqual({ kind: "unknown" });
+  });
+
+  it("does not call ready a draft whose latest work is still on screen only", () => {
+    const unsaved = { ...draft, hasUnsavedWork: true };
+    expect(resolveEstimateDeliveryState({ ...unsaved, answer: answer([]) })).toEqual({ kind: "checking" });
+    // What blocked the saved draft is still named: only the save can lift it.
+    expect(resolveEstimateDeliveryState({ ...unsaved, answer: answer([pdf]) })).toEqual({ kind: "blocked", flags: [pdf] });
+    expect(resolveEstimateDeliveryState({ ...unsaved, isDraft: false, answer: answer([]) })).toEqual({ kind: "issued" });
   });
 
   it("does not call a blocker lifted, nor a draft still ready, while a write is checked", () => {

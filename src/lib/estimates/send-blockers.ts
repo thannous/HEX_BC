@@ -55,14 +55,18 @@ export function resolveEstimateDeliveryState(input: {
   answer: { canSend: boolean; blockingFlags: readonly EstimateSendGatingFlag[] } | null;
   /** That token's check is still running. */
   isChecking: boolean;
+  /** The screen holds work the server has not received: the answer speaks of the draft before it. */
+  hasUnsavedWork: boolean;
   /** The blockers of the last answer shown, for an earlier token. */
   previousBlockingFlags: readonly EstimateSendGatingFlag[];
 }): EstimateDeliveryState {
   if (!input.isDraft) return { kind: "issued" };
   if (input.answer) {
     if (input.answer.blockingFlags.length > 0) return { kind: "blocked", flags: input.answer.blockingFlags };
-    // « Ready » is the control's word: an answer that refuses the send without naming why claims nothing.
-    return input.answer.canSend ? { kind: "ready" } : { kind: "unknown" };
+    // « Ready » is the control's word: an answer that refuses the send without naming why claims nothing, and one
+    // given before the work still on screen is saved will be asked again.
+    if (!input.answer.canSend) return { kind: "unknown" };
+    return input.hasUnsavedWork ? { kind: "checking" } : { kind: "ready" };
   }
   if (!input.isChecking) return { kind: "unknown" };
   // While a write is checked, a blocker is not called lifted before the control says so, and « ready » does not

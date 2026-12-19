@@ -1402,8 +1402,10 @@ export function useEstimateEditorState({
     isDraft: canSendForStatus,
     answer: currentSendGating,
     isChecking: isCurrentSendGatingPending,
+    // Buffered edits, writes in flight and unsaved settings alike.
+    hasUnsavedWork: hasPendingChanges,
     previousBlockingFlags: sendBlockingFlags,
-  }), [canSendForStatus, currentSendGating, isCurrentSendGatingPending, sendBlockingFlags]);
+  }), [canSendForStatus, currentSendGating, hasPendingChanges, isCurrentSendGatingPending, sendBlockingFlags]);
 
   const supplierController = useEstimateEditorSupplierController({
     document: editorDocument,
