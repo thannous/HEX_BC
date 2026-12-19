@@ -1,7 +1,8 @@
 "use client";
 
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
-import { editorSendAlertFlags, estimateLinesInOrder, type SendBlockerLine } from "@/lib/estimates/send-blockers";
+import { editorSendAlertFlags, estimateLinesInOrder, resolveEstimateDeliveryState, type SendBlockerLine } from "@/lib/estimates/send-blockers";
+import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { useRouter } from "next/navigation";
 import { saveEstimateEditorSettings } from "@/hooks/estimate-editor-settings-save";
 import { useEstimateEditorDocument } from "@/hooks/useEstimateEditorDocument";
@@ -779,7 +780,6 @@ export function useEstimateEditorState({
     dismissedOutlierFlagsByItemId,
     outlierActionPendingByItemId,
     isFinalizationPanelOpen,
-    isChecklistCollapsed,
     scrollTargetItemId: checklistScrollTargetItemId,
   } = qualityController.state;
   const {
@@ -788,7 +788,6 @@ export function useEstimateEditorState({
     changeOutlierThreshold: handleOutlierThresholdChange,
     toggleOutlierDismiss: handleToggleOutlierDismiss,
     toggleFinalizationPanel: handleToggleFinalizationPanel,
-    toggleChecklistCollapsed: handleToggleChecklistCollapsed,
     selectChecklistCriterion: handleChecklistCriterionClick,
     showChecklistAnomalies: handleShowChecklistAnomalies,
     focusItem: handleChecklistFocusItem,
@@ -1391,10 +1390,22 @@ export function useEstimateEditorState({
     sendBlockingFlags,
     assistantSendBlockers,
     isSendGatingRefreshing,
+    currentSendGating,
+    isCurrentSendGatingPending,
     sendWorkflowPhaseLabel,
   } = statusController.meta;
   // Lot 2 : fermée en 2.6, l'émission manuelle d'une v3 est ouverte par 2.7 (gel du document, contrat client 2).
   const canSend = canSendForStatus && !isViewerReadOnly;
+  // Where the send stands, from the control's answer to the draft as it is now: every criterion met, the PDF may
+  // still be missing, and an answer to an earlier state of the draft says nothing of this one (TI-855).
+  const sendDelivery = useMemo(() => resolveEstimateDeliveryState({
+    isDraft: canSendForStatus,
+    answer: currentSendGating,
+    isChecking: isCurrentSendGatingPending,
+    // Buffered edits, writes in flight and unsaved settings alike.
+    hasUnsavedWork: hasPendingChanges,
+    previousBlockingFlags: sendBlockingFlags,
+  }), [canSendForStatus, currentSendGating, hasPendingChanges, isCurrentSendGatingPending, sendBlockingFlags]);
 
   const supplierController = useEstimateEditorSupplierController({
     document: editorDocument,
@@ -1589,6 +1600,7 @@ export function useEstimateEditorState({
       qualityCounts,
       qualityFilter,
       assistantSendBlockers,
+      sendDeliveryKind: sendDelivery.kind,
       marginMultiplier:
         totals?.appliedMarginMultiplier ?? editorTableBaseConfig.marginMultiplier,
       discountCents: totals?.discountCents ?? editorTableBaseConfig.discountCents,
@@ -1716,6 +1728,7 @@ export function useEstimateEditorState({
       qualityCounts,
       qualityFilter,
       assistantSendBlockers,
+      sendDelivery.kind,
       qualityFlagsByItemId,
       handleTrackSuggestionCorrections,
       supplyTypes,
@@ -1736,38 +1749,55 @@ export function useEstimateEditorState({
       resolvedVersionId,
     ]
   );
+  // The finalisation panel names the blockers to an administrator too, whom the alert leaves to force the send.
+  const needsSendBlockerLines = isSendBlockedForCurrentUser || isSendGatingDialogOpen ||
+    (isFinalizationPanelOpen && sendDelivery.kind === "blocked");
   const sendBlockerLines = useMemo<readonly SendBlockerLine[]>(
-    () => isSendBlockedForCurrentUser || isSendGatingDialogOpen ? estimateLinesInOrder(items) : EMPTY_SEND_BLOCKER_LINES,
-    [isSendBlockedForCurrentUser, isSendGatingDialogOpen, items]
+    () => needsSendBlockerLines ? estimateLinesInOrder(items) : EMPTY_SEND_BLOCKER_LINES,
+    [needsSendBlockerLines, items]
   );
+  // The open panel names each blocker beside its action: the alert above it would say them a second time.
   const alertFlags = useMemo(
-    () => canSend && isSendBlockedForCurrentUser ? editorSendAlertFlags(sendBlockingFlags, sendBlockerLines.length) : [],
-    [canSend, isSendBlockedForCurrentUser, sendBlockingFlags, sendBlockerLines.length]
+    () => canSend && isSendBlockedForCurrentUser && !isFinalizationPanelOpen
+      ? editorSendAlertFlags(sendBlockingFlags, sendBlockerLines.length) : [],
+    [canSend, isSendBlockedForCurrentUser, isFinalizationPanelOpen, sendBlockingFlags, sendBlockerLines.length]
   );
+  const checklistVersionId = version?.id ?? null;
+  const checklistProjectId = version?.project_id ?? null;
+  // Lifting a blocker is a write: a member the server would refuse is shown the reasons, not the actions.
+  const isChecklistReadOnly = profile ? !canWriteEstimateWorkflows(profile.tenant_role) : false;
   const checklistProps = useMemo<EstimateChecklistProps | null>(
     () =>
-      isFinalizationPanelOpen
+      isFinalizationPanelOpen && checklistVersionId
         ? {
             checklist,
-            isCollapsed: isChecklistCollapsed,
             anomalyCount: qualityCounts.totalFlagsCount,
-            affectedLineCount: qualityCounts.linesWithAnomaliesCount,
-            sendBlockerCount: alertFlags.length,
-            onToggleCollapsed: handleToggleChecklistCollapsed,
+            delivery: sendDelivery,
+            readOnly: isChecklistReadOnly,
+            versionId: checklistVersionId,
+            projectId: checklistProjectId,
+            sendBlockerLines,
             onCriterionClick: handleChecklistCriterionClick,
             onShowAnomalies: handleShowChecklistAnomalies,
+            onBeforeGeneratePdf: flushBeforeExternalAction,
+            onPdfPrepared: reconcileEditorData,
+            onRecheckSend: requestPdfGatingRead,
           }
         : null,
     [
       checklist,
       handleChecklistCriterionClick,
       handleShowChecklistAnomalies,
-      handleToggleChecklistCollapsed,
-      isChecklistCollapsed,
       isFinalizationPanelOpen,
-      qualityCounts.linesWithAnomaliesCount,
       qualityCounts.totalFlagsCount,
-      alertFlags.length,
+      sendDelivery,
+      sendBlockerLines,
+      isChecklistReadOnly,
+      checklistVersionId,
+      checklistProjectId,
+      flushBeforeExternalAction,
+      reconcileEditorData,
+      requestPdfGatingRead,
     ]
   );
 

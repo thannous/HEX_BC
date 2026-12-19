@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ESTIMATE_GATING_FLAG_KEYS } from "@/lib/estimates/gating-policy";
 
-import { displaySendBlockers, editorSendAlertFlags, estimateLinesInOrder, presentSendBlockers, sendBlockersNameLines, type EstimateTreeRow } from "./send-blockers";
+import { displaySendBlockers, editorSendAlertFlags, estimateLinesInOrder, presentSendBlockers, resolveEstimateDeliveryState, sendBlockersNameLines, type EstimateTreeRow } from "./send-blockers";
 
 const versionId = "version-1";
 const projectId = "affaire-1";
@@ -128,6 +128,48 @@ describe("editorSendAlertFlags", () => {
     expect(editorSendAlertFlags(blockers, 0)).toEqual([other]);
     expect(blockers).toEqual([pdf, other]);
     expect(editorSendAlertFlags(blockers, 1)).toEqual([pdf, other]);
+  });
+});
+
+// TI-855: the send's state is the send control's answer to the draft as it stands, whatever the calculation criteria say.
+describe("resolveEstimateDeliveryState", () => {
+  const pdf = { ...flag("no_pdf_generated"), itemIds: [versionId] };
+  const price = { ...flag("missing_price"), itemIds: ["l1"] };
+  const draft = { isDraft: true, isChecking: false, hasUnsavedWork: false, previousBlockingFlags: [] };
+  const answer = (blockingFlags: (typeof pdf)[], canSend = blockingFlags.length === 0) => ({ canSend, blockingFlags });
+
+  it("keeps a draft blocked by its missing PDF alone, and names it", () => {
+    expect(resolveEstimateDeliveryState({ ...draft, answer: answer([pdf]) })).toEqual({ kind: "blocked", flags: [pdf] });
+    expect(resolveEstimateDeliveryState({ ...draft, answer: answer([price, pdf]) })).toEqual({ kind: "blocked", flags: [price, pdf] });
+  });
+
+  it("reads « ready » only from an answer to the current draft that allows the send", () => {
+    expect(resolveEstimateDeliveryState({ ...draft, answer: answer([]) })).toEqual({ kind: "ready" });
+    expect(resolveEstimateDeliveryState({ ...draft, answer: null, isChecking: true })).toEqual({ kind: "checking" });
+    expect(resolveEstimateDeliveryState({ ...draft, answer: null })).toEqual({ kind: "unknown" });
+    // A refusal whose reasons could not be read is not a « ready ».
+    expect(resolveEstimateDeliveryState({ ...draft, answer: answer([], false) })).toEqual({ kind: "unknown" });
+  });
+
+  it("does not call ready a draft whose latest work is still on screen only", () => {
+    const unsaved = { ...draft, hasUnsavedWork: true };
+    expect(resolveEstimateDeliveryState({ ...unsaved, answer: answer([]) })).toEqual({ kind: "unsaved" });
+    // What blocked the saved draft is still named: only the save can lift it.
+    expect(resolveEstimateDeliveryState({ ...unsaved, answer: answer([pdf]) })).toEqual({ kind: "blocked", flags: [pdf] });
+    expect(resolveEstimateDeliveryState({ ...unsaved, isDraft: false, answer: answer([]) })).toEqual({ kind: "issued" });
+  });
+
+  it("does not call a blocker lifted, nor a draft still ready, while a write is checked", () => {
+    const checking = { ...draft, answer: null, isChecking: true };
+    expect(resolveEstimateDeliveryState({ ...checking, previousBlockingFlags: [pdf] })).toEqual({ kind: "blocked", flags: [pdf] });
+    // The earlier answer said « ready »: it answered another draft.
+    expect(resolveEstimateDeliveryState({ ...checking, previousBlockingFlags: [] })).toEqual({ kind: "checking" });
+    // The check failed: the earlier blockers are not repeated as today's.
+    expect(resolveEstimateDeliveryState({ ...draft, answer: null, previousBlockingFlags: [pdf] })).toEqual({ kind: "unknown" });
+  });
+
+  it("claims nothing about the send of a version that already left", () => {
+    expect(resolveEstimateDeliveryState({ ...draft, isDraft: false, answer: answer([pdf]) })).toEqual({ kind: "issued" });
   });
 });
 

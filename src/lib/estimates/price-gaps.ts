@@ -16,20 +16,48 @@ export type PriceGap = {
   occurrences: Occurrence[];
 };
 
+/** Why a priced line was left out of the comparisons: what is missing before its sale PU can be compared. */
+export type PriceComparisonGap = "supplyCost" | "salePrice" | "unit";
+
+/**
+ * What the control read, so that « no gap » never reads as « checked » when nothing could be compared (TI-855):
+ * a comparison is a group of at least two lines sharing article, DN, unit and service.
+ */
+export type PriceComparison = {
+  /** The comparisons whose prices differ. */
+  gaps: PriceGap[];
+  comparisons: number;
+  /** The lines those comparisons read. */
+  comparedLines: number;
+  /** The priced lines of the version: the compared ones are among them. */
+  pricedLines: number;
+  /** Lines naming a DN left out for want of data, by what is missing. */
+  insufficient: Record<PriceComparisonGap, number>;
+};
+
 /** Uses the sale PU projected by the grid, before multiplying by quantity. */
-export function findPriceGaps(items: readonly PriceGapItem[], versionId: string, v3: boolean): PriceGap[] {
+export function comparePrices(items: readonly PriceGapItem[], versionId: string, v3: boolean): PriceComparison {
   const scoped = items.filter((item) => item.version_id === versionId);
   const path = sectionPaths(scoped);
   const groups = new Map<string, PriceGap>();
+  const insufficient: PriceComparison["insufficient"] = { supplyCost: 0, salePrice: 0, unit: 0 };
+  let pricedLines = 0;
   for (const item of scoped) {
-    const cents = item.pu_ht_cents;
-    if (item.item_type !== "line" || (item.pricing_status ?? "priced") !== "priced" ||
-        cents == null || !Number.isSafeInteger(cents) || cents <= 0) continue;
-    const rawUnit = (v3 ? item.unit_code : item.description)?.trim();
-    const unit = normalizeMeasurementUnit(rawUnit).unitCode ?? rawUnit?.toLowerCase();
-    if (!unit || computeEstimateQualityFlagsForItem(item).includes("missing_price")) continue;
+    if (item.item_type !== "line" || (item.pricing_status ?? "priced") !== "priced") continue;
+    pricedLines++;
+    // Only a title naming one DN is read: a line outside the control lacks nothing for it.
     const article = exactDnArticleKey(item.title);
     if (!article) continue;
+    const cents = item.pu_ht_cents;
+    const rawUnit = (v3 ? item.unit_code : item.description)?.trim();
+    const unit = normalizeMeasurementUnit(rawUnit).unitCode ?? rawUnit?.toLowerCase();
+    // A PU without its supply cost is half a price: the cost is the first thing to complete.
+    const missing: PriceComparisonGap | null = computeEstimateQualityFlagsForItem(item).includes("missing_price") ? "supplyCost"
+      : cents == null || !Number.isSafeInteger(cents) || cents <= 0 ? "salePrice" : !unit ? "unit" : null;
+    if (missing || cents == null || !unit) {
+      if (missing) insufficient[missing]++;
+      continue;
+    }
     const nature = resolveEstimateLineNature(item);
     const detail = v3 ? (item.description ?? "").trim().replace(/\s+/gu, " ").toLowerCase() : "";
     const identity = JSON.stringify([article, unit, nature, item.product_id, detail]);
@@ -40,7 +68,27 @@ export function findPriceGaps(items: readonly PriceGapItem[], versionId: string,
     }
     group.occurrences.push({ id: item.id, parentId: item.parent_id, title: item.title, path: path(item), cents });
   }
-  return [...groups.values()].filter(({ occurrences }) => occurrences.some(({ cents }) => cents !== occurrences[0].cents));
+  const compared = [...groups.values()].filter(({ occurrences }) => occurrences.length > 1);
+  const comparedLines = compared.reduce((count, { occurrences }) => count + occurrences.length, 0);
+  return {
+    gaps: compared.filter(({ occurrences }) => occurrences.some(({ cents }) => cents !== occurrences[0].cents)),
+    comparisons: compared.length, comparedLines, pricedLines, insufficient,
+  };
+}
+
+export function findPriceGaps(items: readonly PriceGapItem[], versionId: string, v3: boolean): PriceGap[] {
+  return comparePrices(items, versionId, v3).gaps;
+}
+
+const SHORTFALL_LABELS: Record<PriceComparisonGap, string> = {
+  supplyCost: "sans coût de fourniture", salePrice: "sans prix de vente", unit: "sans unité",
+};
+
+/** The data missing before more lines can be compared, each reason with its count of lines: « 1 sans coût de fourniture ». */
+export function priceComparisonShortfalls(comparison: PriceComparison) {
+  return (Object.keys(SHORTFALL_LABELS) as PriceComparisonGap[])
+    .filter((key) => comparison.insufficient[key] > 0)
+    .map((key) => ({ key, label: `${comparison.insufficient[key]} ${SHORTFALL_LABELS[key]}` }));
 }
 
 /** A reason survives reorder and quantity edits. A move, a new price or a different set of lines needs a fresh review. */
