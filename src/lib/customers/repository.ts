@@ -10,6 +10,7 @@ import {
   type AffaireCustomerContact,
   type Customer,
   type CustomerContact,
+  type CustomerContactCivility,
   type SavedCustomerContact,
 } from "@/lib/customers/contracts";
 import type { Database } from "@/types/database";
@@ -27,6 +28,7 @@ export type CustomerScope = { supabase: Supabase; tenantId: string };
 type ContactRow = {
   id: string;
   customer_id: string;
+  civility: string | null;
   last_name: string;
   first_name: string | null;
   job_title: string | null;
@@ -36,7 +38,7 @@ type ContactRow = {
 };
 type CustomerRow = { id: string; name: string; customer_contacts: ContactRow[] | null };
 
-const CONTACT_COLUMNS = "id, customer_id, last_name, first_name, job_title, phone, email, position";
+const CONTACT_COLUMNS = "id, customer_id, civility, last_name, first_name, job_title, phone, email, position";
 const CUSTOMER_COLUMNS = `id, name, customer_contacts!customer_contacts_customer_tenant_fkey(${CONTACT_COLUMNS})`;
 /** L'interlocuteur choisi d'une affaire, embarqué avec elle par sa clé composite. */
 export const AFFAIRE_CUSTOMER_CONTACT_EMBED =
@@ -87,7 +89,8 @@ export function customerErrorMessage(error: DatabaseErrorLike, fallback: string)
 
 function toContact(row: ContactRow): CustomerContact {
   return {
-    id: row.id, customerId: row.customer_id, lastName: row.last_name, firstName: row.first_name,
+    id: row.id, customerId: row.customer_id, civility: row.civility === "madame" || row.civility === "monsieur" ? row.civility : null,
+    lastName: row.last_name, firstName: row.first_name,
     jobTitle: row.job_title, phone: row.phone, email: row.email, position: row.position,
   };
 }
@@ -161,6 +164,7 @@ export async function renameCustomer(scope: CustomerScope, customerId: string, n
 }
 
 export type CustomerContactFields = {
+  civility: CustomerContactCivility | null;
   lastName: string;
   firstName: string | null;
   jobTitle: string | null;
@@ -170,7 +174,7 @@ export type CustomerContactFields = {
 
 function contactColumns(fields: CustomerContactFields) {
   return {
-    last_name: fields.lastName, first_name: fields.firstName, job_title: fields.jobTitle,
+    civility: fields.civility, last_name: fields.lastName, first_name: fields.firstName, job_title: fields.jobTitle,
     phone: fields.phone, email: fields.email,
   };
 }

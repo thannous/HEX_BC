@@ -392,6 +392,22 @@
       ]
     },
     {
+      "id": "client-mail",
+      "note": "MAIL01 : « Préparer le mail » d'un devis suit les textes standard, ceux de l'entreprise puis ceux du membre, nomme ce qui manque et n'envoie rien. Le moteur de champs est aussi celui du message de consultation (MRC).",
+      "paths": [
+        "src/lib/client-mail/**",
+        "src/lib/text/field-template.ts",
+        "src/components/estimates/client-mail/**",
+        "src/app/dashboard/_actions/client-mail.ts",
+        "src/app/dashboard/admin/client-mail/**",
+        "e2e/army/critical/client-mail.e2e.ts"
+      ],
+      "journeys": [
+        "e2e/army/critical/client-mail.e2e.ts",
+        "e2e/army/critical/material-request-consultation.e2e.ts"
+      ]
+    },
+    {
       "id": "finance",
       "note": "FIN01 : seul l'administrateur de la société active ouvre Finance ; l'exemple reste sans sauvegarde et la feuille s'enregistre sous son nom. NOM01 et NOM02 suivent, la nomenclature affichant les numéros SIT, FAC et AVO calculés par src/lib/finance/numbering.ts.",
       "paths": [
@@ -584,7 +600,8 @@
         "e2e/army/local/engine-v3-fail-closed.e2e.ts",
         "e2e/army/local/engine-v3-site-cost.e2e.ts",
         "e2e/army/local/estimate-row-limit-reads.e2e.ts",
-        "e2e/army/local/legacy-access-parity.e2e.ts"
+        "e2e/army/local/legacy-access-parity.e2e.ts",
+        "e2e/army/critical/client-mail.e2e.ts"
       ]
     },
     {

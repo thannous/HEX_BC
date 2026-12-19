@@ -8,6 +8,7 @@ import { useUserContext } from "@/lib/auth/user-context";
 import { AiAccessCard } from "@/components/ai/AiAccessCard";
 import {GoogleDriveConnectionCard} from "@/components/affaires/GoogleDriveConnectionCard";
 import { DecisionsCapabilityCard } from "@/components/ai/DecisionsCapabilityCard";
+import { ClientMailTemplateSettings } from "@/components/estimates/client-mail/ClientMailTemplateSettings";
 import { ConsultationTemplateSettings } from "@/components/material-requests/ConsultationTemplateSettings";
 import { Disclosure } from "@/components/ui/disclosure";
 import { LoadingState } from "@/components/layout/loading-state";
@@ -359,6 +360,9 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
           <AiAccessCard />
           <DecisionsCapabilityCard />
         </div>
+      </div>
+      <div className="mt-6">
+        <ClientMailTemplateSettings />
       </div>
       <div className="mt-6">
         <ConsultationTemplateSettings />

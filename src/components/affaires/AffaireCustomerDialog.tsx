@@ -12,9 +12,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskSection } from "@/components/ui/task-dialog";
 import {
+  CUSTOMER_CONTACT_CIVILITIES,
+  CUSTOMER_CONTACT_CIVILITY_LABELS,
   CUSTOMER_CONTACT_EMAIL_MAX,
   CUSTOMER_CONTACT_JOB_TITLE_MAX,
   CUSTOMER_CONTACT_NAME_MAX,
@@ -34,7 +37,8 @@ import {
 export type AffaireCustomerDialogOutcome = { addedContactIds: string[] };
 
 type ContactField = "lastName" | "firstName" | "jobTitle" | "phone" | "email";
-type ContactDraft = Record<ContactField, string>;
+/** The form's values as typed; `civility` is "" for none (the « — » choice). */
+type ContactDraft = Record<ContactField, string> & { civility: CustomerContact["civility"] | "" };
 
 const CONTACT_FIELDS: { key: ContactField; label: string; max: number; type?: "tel" | "email"; required?: boolean; autoComplete: string }[] = [
   { key: "lastName", label: "Nom", max: CUSTOMER_CONTACT_NAME_MAX, required: true, autoComplete: "family-name" },
@@ -44,14 +48,14 @@ const CONTACT_FIELDS: { key: ContactField; label: string; max: number; type?: "t
   { key: "email", label: "E-mail", max: CUSTOMER_CONTACT_EMAIL_MAX, type: "email", autoComplete: "email" },
 ];
 
-const EMPTY_CONTACT: ContactDraft = { lastName: "", firstName: "", jobTitle: "", phone: "", email: "" };
+const EMPTY_CONTACT: ContactDraft = { civility: "", lastName: "", firstName: "", jobTitle: "", phone: "", email: "" };
 
 /** The button the focus returns to: « Ajouter un interlocuteur », or one of a row's (« Garder » in its confirmation). */
 type FocusTarget = { kind: "add" } | { kind: "edit" | "remove" | "keep"; contactId: string };
 
 function draftOf(contact: CustomerContact): ContactDraft {
   return {
-    lastName: contact.lastName, firstName: contact.firstName ?? "", jobTitle: contact.jobTitle ?? "",
+    civility: contact.civility ?? "", lastName: contact.lastName, firstName: contact.firstName ?? "", jobTitle: contact.jobTitle ?? "",
     phone: contact.phone ?? "", email: contact.email ?? "",
   };
 }
@@ -106,11 +110,29 @@ export function ContactForm({ customerId, contact, pending, onSubmit, onCancel }
     >
       <p className="m-0 text-sm font-semibold text-foreground">{title}</p>
       <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-2">
+          <label htmlFor={`${ids}-civility`} className="text-sm font-medium text-foreground">Civilité</label>
+          <NativeSelect
+            id={`${ids}-civility`}
+            autoComplete="honorific-prefix"
+            value={draft.civility ?? ""}
+            disabled={pending}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft((current) => ({ ...current, civility: CUSTOMER_CONTACT_CIVILITIES.find((entry) => entry === value) ?? "" }));
+            }}
+          >
+            <option value="">—</option>
+            {CUSTOMER_CONTACT_CIVILITIES.map((entry) => (
+              <option key={entry} value={entry}>{CUSTOMER_CONTACT_CIVILITY_LABELS[entry]}</option>
+            ))}
+          </NativeSelect>
+        </div>
         {CONTACT_FIELDS.map((field, index) => {
           const id = `${ids}-${field.key}`;
           const error = errors[field.key];
           return (
-            <div key={field.key} className={`flex min-w-0 flex-col gap-2${field.key === "email" ? " sm:col-span-2" : ""}`}>
+            <div key={field.key} className="flex min-w-0 flex-col gap-2">
               <label htmlFor={id} className="text-sm font-medium text-foreground">
                 {field.label}{field.required ? <span aria-hidden="true" className="text-danger"> *</span> : null}
               </label>
@@ -225,7 +247,7 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
   const saveContact = async (contact: CustomerContact | null, draft: ContactDraft): Promise<string | null> => {
     const result = await run(() => saveCustomerContactAction({
       customerId: customer.id, ...(contact ? { contactId: contact.id } : {}),
-      lastName: draft.lastName, firstName: draft.firstName, jobTitle: draft.jobTitle, phone: draft.phone, email: draft.email,
+      civility: draft.civility, lastName: draft.lastName, firstName: draft.firstName, jobTitle: draft.jobTitle, phone: draft.phone, email: draft.email,
     }));
     if (!result.ok) return result.message;
     const { customer: next, contactId } = result.value;

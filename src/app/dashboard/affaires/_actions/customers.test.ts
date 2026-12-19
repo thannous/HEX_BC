@@ -153,6 +153,23 @@ describe("fiche client actions (TI-768)", () => {
       .toEqual({ contactId: addedId, customer: CUSTOMER_ID, contacts: [CONTACT_ID, addedId] });
   });
 
+  it("stores the civility of an interlocutor, none for the empty choice, and refuses another word (TI-859)", async () => {
+    const stored = async (civility: unknown) => {
+      state.calls.length = 0;
+      state.answer = (call) => ({ data: call.op === "update" ? { id: CONTACT_ID } : customerRow([contactRow({ civility: "madame" })]), error: null });
+      const result = await saveCustomerContactAction({ customerId: CUSTOMER_ID, contactId: CONTACT_ID, lastName: "Fictive", civility } as never);
+      return { result, payload: writes()[0]?.payload as { civility?: unknown } | undefined };
+    };
+    const saved = await stored("madame");
+    expect(saved.payload?.civility).toBe("madame");
+    expect(saved.result.ok && saved.result.value.customer.contacts[0]?.civility).toBe("madame");
+    expect((await stored("")).payload?.civility).toBeNull();
+    expect((await stored(undefined)).payload?.civility).toBeNull();
+    const refused = await stored("Docteur");
+    expect(refused.result).toEqual({ ok: false, message: "Civilité invalide." });
+    expect(refused.payload).toBeUndefined();
+  });
+
   it("changes an interlocutor of the fiche and answers its id with the fiche", async () => {
     state.answer = (call) => ({ data: call.op === "update" ? { id: CONTACT_ID } : customerRow([contactRow({ job_title: "Gérant" })]),
       error: null });

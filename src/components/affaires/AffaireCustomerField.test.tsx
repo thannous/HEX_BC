@@ -33,11 +33,11 @@ import { AffaireProjectDetailsCard, type AffaireProjectDetailsValues } from "@/c
 const FICHE_ID = "00000000-0000-4000-8000-0000000000a1";
 const OTHER_ID = "00000000-0000-4000-8000-0000000000b1";
 const LEA: CustomerContact = {
-  id: "00000000-0000-4000-8000-0000000000c1", customerId: FICHE_ID, lastName: "Fictive", firstName: "Léa",
+  id: "00000000-0000-4000-8000-0000000000c1", customerId: FICHE_ID, civility: null, lastName: "Fictive", firstName: "Léa",
   jobTitle: "Conductrice de travaux", phone: "01 00 00 00 01", email: "lea.fictive@example.test", position: 0,
 };
 const MARC: CustomerContact = {
-  id: "00000000-0000-4000-8000-0000000000c2", customerId: FICHE_ID, lastName: "Fictif", firstName: "Marc",
+  id: "00000000-0000-4000-8000-0000000000c2", customerId: FICHE_ID, civility: null, lastName: "Fictif", firstName: "Marc",
   jobTitle: null, phone: null, email: "marc.fictif@example.test", position: 1,
 };
 const ATELIERS: Customer = { id: FICHE_ID, name: "Ateliers Fictifs", contacts: [LEA, MARC] };
@@ -253,7 +253,7 @@ describe("the client of an affaire's fiche", () => {
   it("adds an interlocutor through « Fiche client », which becomes the choice, then removes it", async () => {
     const user = userEvent.setup();
     fiches[1] = { ...DURAND, contacts: [] };
-    const added: CustomerContact = { id: "00000000-0000-4000-8000-0000000000e1", customerId: OTHER_ID, lastName: "Fictive",
+    const added: CustomerContact = { id: "00000000-0000-4000-8000-0000000000e1", customerId: OTHER_ID, civility: null, lastName: "Fictive",
       firstName: "Inès", jobTitle: "Acheteuse", phone: "01 00 00 00 03", email: "ines.fictive@example.test", position: 0 };
     actions.saveContact.mockImplementation(() => {
       fiches[1] = { ...fiches[1], contacts: [added] };
@@ -281,13 +281,14 @@ describe("the client of an affaire's fiche", () => {
 
     await user.type(within(form).getByLabelText(/^Nom/), "Fictive");
     await user.type(within(form).getByLabelText("Prénom"), "Inès");
+    await user.selectOptions(within(form).getByLabelText("Civilité"), "Madame");
     await user.type(within(form).getByLabelText("Fonction"), "Acheteuse");
     await user.type(within(form).getByLabelText("Téléphone"), "01 00 00 00 03");
     await user.clear(within(form).getByLabelText("E-mail"));
     await user.type(within(form).getByLabelText("E-mail"), "ines.fictive@example.test");
     await user.click(within(form).getByRole("button", { name: "Enregistrer l’interlocuteur" }));
 
-    expect(actions.saveContact).toHaveBeenCalledWith({ customerId: OTHER_ID, lastName: "Fictive", firstName: "Inès",
+    expect(actions.saveContact).toHaveBeenCalledWith({ customerId: OTHER_ID, civility: "madame", lastName: "Fictive", firstName: "Inès",
       jobTitle: "Acheteuse", phone: "01 00 00 00 03", email: "ines.fictive@example.test" });
     expect(await within(dialog).findByText("Inès Fictive — Acheteuse")).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Terminer" }));
@@ -674,9 +675,9 @@ describe("a fiche emptied then dismissed, with a search that filters as the serv
 
 describe("« Fiche client », its interlocutors and the focus", () => {
   let fiches: Customer[];
-  const INES: CustomerContact = { id: "00000000-0000-4000-8000-0000000000e1", customerId: OTHER_ID, lastName: "Fictive",
+  const INES: CustomerContact = { id: "00000000-0000-4000-8000-0000000000e1", customerId: OTHER_ID, civility: null, lastName: "Fictive",
     firstName: "Inès", jobTitle: "Acheteuse", phone: null, email: null, position: 0 };
-  const HUGO: CustomerContact = { id: "00000000-0000-4000-8000-0000000000e2", customerId: OTHER_ID, lastName: "Fictif",
+  const HUGO: CustomerContact = { id: "00000000-0000-4000-8000-0000000000e2", customerId: OTHER_ID, civility: null, lastName: "Fictif",
     firstName: "Hugo", jobTitle: "Gérant", phone: null, email: null, position: 1 };
 
   beforeEach(() => {
