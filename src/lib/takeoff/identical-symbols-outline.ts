@@ -1,0 +1,241 @@
+import { normalizedLettering, penDifference, PEN_DIFFERENCE } from "./bench/count-pins/symbol-doubts";
+import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
+import { isNearWhite, lightnessSaturation, parseHexColor } from "./vectors/colors";
+import type { VectorPageExtraction, VectorPath } from "./vectors/extraction";
+import { distanceToSegment, emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
+
+/** A full page or a view of the zone directory. Path ids stay in PDF paint order. */
+export type OutlineSource = {
+  length: number;
+  path: (id: number) => VectorPath;
+  /** Skip unrelated pens directly in the compact directory, without decoding paths. */
+  groupAt?: (id: number) => number;
+  nearby: (box: Box) => Iterable<number>;
+};
+
+const SAMPLES = 40;
+const MAX_EDGE = 64;
+const JOIN = 0.06;
+const LIMITED = "limited";
+const yieldThread = () => new Promise<void>((resolve) => setImmediate(resolve));
+const span = (box: Box) => Math.max(box.x1 - box.x0, box.y1 - box.y0);
+const centre = (box: Box) => ({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+type Outline = { box: Box; length: number; samples: Point[]; ring: number[]; anchor: number; mask: boolean };
+
+/** A faint architectural outline can be picked if a sequence of curves really closes.
+ * A white paint can only suggest a boundary, never prove the presence of equipment. */
+export function faintOutline(color: string) {
+  const rgb = parseHexColor(color);
+  return !!rgb && lightnessSaturation(rgb).lightness <= 0.85;
+}
+
+function trace(points: Float32Array, raw: OutlineSource, id: number, mask: boolean): Outline | null {
+  const path = raw.path(id);
+  const x = (k: number) => points[2 * k], y = (k: number) => points[2 * k + 1];
+  const ring: number[] = [];
+  function append(part: VectorPath, reverse: boolean) {
+    for (let i = ring.length ? 1 : 0; i < part.count; i++) {
+      const k = part.start + (reverse ? part.count - 1 - i : i);
+      ring.push(x(k), y(k));
+    }
+  }
+  append(path, false);
+  // CAD exports often paint consecutive pieces of one curve as separate open paths.
+  // Never jump to another pen or decide between two branches of a pipe.
+  if (!mask) {
+    const used = new Set([id]);
+    let previous = path.start;
+    const same = (i: number, j: number) => Math.abs(x(i) - x(j)) < JOIN && Math.abs(y(i) - y(j)) < JOIN;
+    const joins = (k: number) => Math.abs(x(k) - ring[ring.length - 2]) < JOIN && Math.abs(y(k) - ring[ring.length - 1]) < JOIN;
+    while (!joins(path.start)) {
+      if (used.size >= 16 || ring.length > 256) return null;
+      let next = -1, reverse = false, crossbar = false;
+      for (let i = Math.max(0, id - 32); i < Math.min(raw.length, id + 33); i++) {
+        if (used.has(i)) continue;
+        const other = raw.path(i);
+        if (other.group !== path.group || other.closed || other.filled || other.clipped || other.count > 128) continue;
+        const end = other.start + other.count - 1;
+        const front = joins(other.start), back = joins(end);
+        // A short closing stroke can be inset slightly where a curved outline meets a wall.
+        if (used.size >= 3 && other.count === 2 && !front && !back) {
+          const gap = Math.min(1.75, 0.12 * Math.hypot(x(end) - x(other.start), y(end) - y(other.start)));
+          const spans = (a: number, b: number) => Math.hypot(x(a) - ring[0], y(a) - ring[1]) <= gap
+            && Math.hypot(x(b) - ring[ring.length - 2], y(b) - ring[ring.length - 1]) <= gap;
+          crossbar ||= spans(other.start, end) || spans(end, other.start);
+        }
+        if (front === back) continue;
+        const far = front ? end : other.start;
+        // Duplicate paints of the same edge are common, including in the opposite direction.
+        if (same(far, previous)) continue;
+        if (next !== -1) {
+          const prior = raw.path(next);
+          if (same(far, reverse ? prior.start : prior.start + prior.count - 1)) continue;
+          return null;
+        }
+        next = i;
+        reverse = back;
+      }
+      if (next < 0 && crossbar) break;
+      if (next < 0) return null;
+      used.add(next);
+      const piece = raw.path(next);
+      previous = reverse ? piece.start + piece.count - 1 : piece.start;
+      append(piece, reverse);
+    }
+    if (ring.length < 16) return null;
+  }
+  const box = emptyBox(), lengths = [];
+  let length = 0, area = 0;
+  for (let i = 0; i < ring.length; i += 2) {
+    const j = (i + 2) % ring.length;
+    extendBox(box, ring[i], ring[i + 1]);
+    area += ring[i] * ring[j + 1] - ring[j] * ring[i + 1];
+    length += Math.hypot(ring[i] - ring[j], ring[i + 1] - ring[j + 1]);
+    lengths.push(length);
+  }
+  const edge = span(box);
+  if (edge < 6 || edge > MAX_EDGE || Math.abs(area) < 0.62 * edge * edge || length > 5 * edge) return null;
+  const samples: Point[] = [];
+  for (let i = 0, k = 0; i < SAMPLES; i++) {
+    const d = (i + 0.5) * length / SAMPLES;
+    while (lengths[k] < d) k++;
+    const a = 2 * k, b = (a + 2) % ring.length;
+    const t = (lengths[k] - d) / (lengths[k] - (lengths[k - 1] ?? 0));
+    samples.push({ x: ring[a] * t + ring[b] * (1 - t), y: ring[a + 1] * t + ring[b + 1] * (1 - t) });
+  }
+  return { box, length, samples, ring, anchor: id, mask };
+}
+
+/** Compare at equal arc lengths, allowing a different starting vertex, rotation and reflection.
+ * Distances to two separated samples and to the opposite side constrain the whole contour. */
+function resembles(a: Outline, b: Outline) {
+  if (Math.abs(b.length / a.length - 1) > 0.08) return false;
+  const tolerance = 0.022 * a.length;
+  for (let shift = 0; shift < SAMPLES; shift++) {
+    for (const step of [1, -1]) {
+      const at = (i: number) => b.samples[(shift + 2 * SAMPLES + i * step) % SAMPLES];
+      let ok = true;
+      for (let i = 0; ok && i < SAMPLES; i++) {
+        for (const j of [0, 10, (i + 20) % SAMPLES]) {
+          if (Math.abs(distance(a.samples[i], a.samples[j]) - distance(at(i), at(j)) * a.length / b.length) > tolerance) {
+            ok = false;
+            break;
+          }
+        }
+      }
+      if (ok) return true;
+    }
+  }
+  return false;
+}
+
+/** The PDF's white knock-out behind a symbol also occurs under labels and on empty paper.
+ * Verify printed strokes of one colour along the boundary, independently of the mask. */
+function outlineInk(page: VectorPageExtraction, raw: OutlineSource, outline: Outline, visible: boolean[], stop: () => boolean) {
+  const { box, samples } = outline;
+  const covered = new Map<string, Set<number>>();
+  const { points } = page;
+  let budget = 16384;
+  for (const id of raw.nearby({ x0: box.x0 - 1, y0: box.y0 - 1, x1: box.x1 + 1, y1: box.y1 + 1 })) {
+    if (--budget < 0 || (budget % 64 === 0 && stop())) return LIMITED;
+    const path = raw.path(id), group = page.groups[path.group];
+    if (!visible[path.group] || group.fill || isNearWhite(group.color) || path.clipped || !parseHexColor(group.color)) continue;
+    const tolerance = Math.min(0.8, 0.38 + group.width / 2);
+    for (let k = path.start + 1; k < path.start + path.count; k++) {
+      if (--budget < 0) return LIMITED;
+      const x0 = points[2 * k - 2], y0 = points[2 * k - 1], x1 = points[2 * k], y1 = points[2 * k + 1];
+      if (Math.min(x0, x1) < box.x0 - 1 || Math.max(x0, x1) > box.x1 + 1 ||
+          Math.min(y0, y1) < box.y0 - 1 || Math.max(y0, y1) > box.y1 + 1) continue;
+      const color = [...covered.keys()].find(c => c === group.color || penDifference(c, group.color) <= PEN_DIFFERENCE) ?? group.color;
+      if (covered.size >= 16 && !covered.has(color)) continue;
+      const ink = covered.get(color) ?? new Set<number>();
+      covered.set(color, ink);
+      for (let j = 0; j < samples.length; j++) {
+        if (!ink.has(j) && distanceToSegment(samples[j], { x0, y0, x1, y1 }) <= tolerance) ink.add(j);
+      }
+      if (ink.size >= 0.78 * SAMPLES) return color;
+    }
+  }
+  return null;
+}
+
+export async function recoverOutline(page: VectorPageExtraction, raw: OutlineSource, point: Point, picked: Box | undefined,
+  stop: () => boolean): Promise<{ found: Box[]; limited: boolean } | typeof LIMITED | null> {
+  if (stop()) return null;
+  const hidden = new Set(page.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
+  const usable = page.groups.map((g) => !g.ambiguousFill && !g.knockout && (g.layer === null || !hidden.has(g.layer)));
+  const mask = page.groups.map((g) => !!g.fill && isNearWhite(g.color));
+  const stroke = page.groups.map((g) => !g.fill && !!parseHexColor(g.color) && (!isNearWhite(g.color) || faintOutline(g.color)));
+  const eligible = (p: VectorPath) => p.count >= 4 && p.count <= 128 && !p.clipped && usable[p.group] &&
+    (mask[p.group] ? p.closed : !p.closed && !p.filled && stroke[p.group]);
+  const ink = (o: Outline) => o.mask ? outlineInk(page, raw, o, usable, stop) : page.groups[raw.path(o.anchor).group].color;
+  const radius = MAX_EDGE / 2;
+  const seeds: Outline[] = [];
+  let trials = 0, visited = 0, scanned = 0;
+  // The compact directory indexes the first vertex. At 36% off centre, a corner can
+  // be 86% of an edge away. Search the nearby cells first on heavily hatched pages.
+  for (const range of [radius, 0.86 * MAX_EDGE]) {
+    for (const id of raw.nearby({ x0: point.x - range, x1: point.x + range, y0: point.y - range, y1: point.y + range })) {
+      if (++scanned % 256 === 0 && stop()) return LIMITED;
+      const path = raw.path(id);
+      const dx = Math.abs(page.points[2 * path.start] - point.x), dy = Math.abs(page.points[2 * path.start + 1] - point.y);
+      if (Math.max(dx, dy) > range || (range > radius && Math.max(dx, dy) <= radius)) continue;
+      if (++visited > 32768) return LIMITED;
+      if (!eligible(path)) continue;
+      if (picked && !mask[path.group] && isNearWhite(page.groups[path.group].color)) continue;
+      if (++trials > 2048 || stop()) return LIMITED;
+      const shape = trace(page.points, raw, id, mask[path.group]);
+      if (!shape || (picked && (span(shape.box) < 2 * span(picked) ||
+        !pointInRing(centre(picked), shape.ring, 0, shape.ring.length / 2)))) continue;
+      if (distance(point, centre(shape.box)) > 0.36 * span(shape.box) || !pointInRing(point, shape.ring, 0, shape.ring.length / 2)) continue;
+      if (!seeds.some((s) => distance(centre(s.box), centre(shape.box)) < 0.5 && Math.abs(s.length - shape.length) < 1)) seeds.push(shape);
+    }
+    if (seeds.length) break;
+  }
+  if (!seeds.length) return null;
+  if (page.texts.length > 20000) return LIMITED;
+  seeds.sort((a, b) => distance(point, centre(a.box)) / span(a.box) - distance(point, centre(b.box)) / span(b.box));
+  const captions = page.texts.map(t => ({ ...textCentre(t), width: Math.abs(t.width), str: t.str }));
+  const label = (o: Outline) => normalizedLettering(captions.filter((t) =>
+    t.x >= o.box.x0 && t.x <= o.box.x1 && t.y >= o.box.y0 && t.y <= o.box.y1 &&
+    t.width <= span(o.box) && pointInRing(t, o.ring, 0, o.ring.length / 2)).map((t) => t.str));
+  for (const seed of seeds.slice(0, 3)) {
+    if (stop()) break;
+    const color = ink(seed);
+    if (color === LIMITED) return LIMITED;
+    if (!color) continue;
+    const anchor = raw.path(seed.anchor);
+    const possible = usable.map((shown, group) => shown && (seed.mask ? mask[group] : group === anchor.group));
+    const found = [seed.box];
+    const text = label(seed);
+    if (text && seed.mask && anchor.count <= 6) continue;
+    let limited = false, tries = 0;
+    for (let i = 0; i < raw.length; i++) {
+      if (i % 32768 === 0) {
+        await yieldThread();
+        if (stop()) { limited = true; break; }
+      }
+      if (raw.groupAt && !possible[raw.groupAt(i)]) continue;
+      const p = raw.path(i);
+      if (!possible[p.group] || !eligible(p)) continue;
+      if (seed.mask && Math.abs(p.count - anchor.count) > Math.max(2, anchor.count / 3)) continue;
+      if (++tries % 256 === 0) {
+        await yieldThread();
+        if (stop() || tries > 100_000) { limited = true; break; }
+      }
+      const shape = trace(page.points, raw, i, seed.mask);
+      if (!shape || !resembles(seed, shape)) continue;
+      const at = centre(shape.box);
+      if (found.some((b) => distance(at, centre(b)) < 0.4 * span(b))) continue;
+      const pen = ink(shape);
+      if (pen === LIMITED) { limited = true; break; }
+      if (!pen || penDifference(color, pen) > PEN_DIFFERENCE || text !== label(shape)) continue;
+      found.push(shape.box);
+      if (found.length >= IDENTICAL_SYMBOLS_LIMITS.occurrences) { limited = true; break; }
+    }
+    if (found.length > 1) return { found, limited };
+    if (limited) return LIMITED;
+  }
+  return null;
+}

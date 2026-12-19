@@ -203,6 +203,20 @@ describe("« Symboles identiques » on the plan", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each(["vector", "raster"] as const)("lets a member refine a %s suggestion without rearming the tool", async status => {
+    fetchMock.mockImplementation(async () => answer({ ...NINE, status, occurrences: [
+      copy(0.5, 0.4), { ...copy(0.4, 0.2), ...(status === "vector" ? { doubts: ["stroke" as const] } : {}) },
+    ] }));
+    render(<Plan />);
+    await settle();
+    arm();
+    await tap(500, 300);
+    expect(said()).not.toHaveTextContent("qu’une fois");
+    fireEvent.click(screen.getByRole("button", { name: "Encadrer le symbole" }));
+    expect(screen.getByRole("group", { name: "Rectangle du symbole" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("says when nothing is recognised, and searches again from a framed symbol", async () => {
     fetchMock.mockImplementation(async () => answer(nothing()));
     render(<Plan />);

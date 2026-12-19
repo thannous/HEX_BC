@@ -3,7 +3,7 @@ import { vectorSymbolHitsInZones, type SymbolPattern } from "./count-marks-symbo
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
   identicalSymbolsAtPoint, identicalSymbolsInBox, SYMBOL_MAX_EDGE_PT, symbolNeighbourhood,
-  type IdenticalSymbolsReading, type VectorReading,
+  type FrameHint, type IdenticalSymbolsReading, type VectorReading,
 } from "./identical-symbols-match";
 import { zoneInstallationOf } from "./identical-symbols-zones-legend";
 import { vectorPathOfRun, type CompactVectorPage, type VectorPageExtraction } from "./vectors/extraction";
@@ -158,7 +158,7 @@ export async function symbolZones(source: CompactVectorPage) {
     if (paths && !stop()) yield read(selected, stop, owned, retry);
   }
 
-  async function find(request: IdenticalSymbolsRequest, deadline: number, aborted: () => boolean) {
+  async function find(request: IdenticalSymbolsRequest, deadline: number, aborted: () => boolean, suggestFrame?: FrameHint) {
     const stop = () => aborted() || performance.now() >= deadline;
     if (stop()) return limited();
     const { at, box } = request;
@@ -174,11 +174,22 @@ export async function symbolZones(source: CompactVectorPage) {
     const { page, index } = seed;
     const reading: VectorReading = {
       page, index, get area() { return symbolNeighbourhood(page); }, onInstallation: legend.onInstallation,
+      outlines: {
+        length: pathCount,
+        groupAt: (id) => runs[run[id]],
+        path: (id) => vectorPathOfRun(runs[run[id]], starts[id], runs[run[id] + 2], runs[run[id] + 3]),
+        *nearby(box) {
+          for (const c of cells(box)) for (let p = head[c]; p >= 0; p = next[p]) {
+            const x = points[2 * starts[p]], y = points[2 * starts[p] + 1];
+            if (x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) yield p;
+          }
+        },
+      },
       matchZones: (pattern) => vectorSymbolHitsInZones(page, pattern, index.paintedWith(pattern.ids), deadline,
         (retry) => batches(pattern, stop, retry), aborted),
     };
     if (stop()) return limited();
-    const answer = await (at ? identicalSymbolsAtPoint(reading, at, deadline, { aborted })
+    const answer = await (at ? identicalSymbolsAtPoint(reading, at, deadline, { aborted }, suggestFrame)
       : identicalSymbolsInBox(reading, box!, deadline, { aborted }));
     if (answer?.status === "vector" && legend.limited) return { ...answer, status: "limited" as const };
     if (answer?.status === "vector" && !stop()) last = { key, answer: structuredClone(answer) };
