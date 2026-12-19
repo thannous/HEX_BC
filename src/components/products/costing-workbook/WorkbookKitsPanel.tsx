@@ -156,7 +156,7 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
           <Alert variant={failed.length > 0 ? "warning" : "success"}>
             {result.created === 0
               ? "Aucun ouvrage créé."
-              : `${formatCount(result.created)} ${plural(result.created, "ouvrage créé dans la bibliothèque.", "ouvrages créés dans la bibliothèque.")}`}
+              : `${formatCount(result.created)} ${plural(result.created, "ouvrage créé dans la bibliothèque, en brouillon : validez-le avant de le placer dans un devis.", "ouvrages créés dans la bibliothèque, en brouillon : validez-les avant de les placer dans un devis.")}`}
             {failed.length > 0 ? ` ${formatCount(failed.length)} ${plural(failed.length, "kit refusé", "kits refusés")} : ${failed.slice(0, 5).map(({ kit_code }) => kit_code).join(", ")}${failed.length > 5 ? "…" : ""}. Relancez l’import pour réessayer.` : ""}
           </Alert>
         ) : null}
