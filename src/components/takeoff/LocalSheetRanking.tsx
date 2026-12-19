@@ -10,13 +10,15 @@ import type { LocalSheetSuggestion } from "@/lib/takeoff/local-sheet-classifier"
 import { TAKEOFF_PAGE_TYPE_LABELS, takeoffSourceRetainedPages } from "@/lib/takeoff/page-triage";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { plural } from "@/lib/text/plural";
+import { useLocalSheetTool } from "./useLocalSheetTool";
 
 type Result = { id: string; sheets: (LocalSheetSuggestion & { page: number })[]; error: string | null };
 const PAGE_SIZE = 60;
 const BASIS = { title: "Cartouche", text: "Texte", filename: "Nom du fichier", none: "Indices insuffisants" };
 
 function priority(sheet: LocalSheetSuggestion, trade: string) {
-  const match = trade ? sheet.trades.includes(trade) : sheet.type === "reseau" || sheet.type === "schema";
+  const match = trade ? sheet.trades.includes(trade) || sheet.specialties?.includes(trade)
+    : sheet.type === "reseau" || sheet.type === "schema";
   return match ? 0 : sheet.uncertain ? 1 : 2;
 }
 
@@ -63,7 +65,6 @@ export function LocalSheetRanking({ projectId, sources, disabled, retain }: {
     }
   }
 
-  if (!pending.length && !results.length) return null;
   const documents = new Map(sources.map((source) => [source.document_id, source]));
   const rows = results.flatMap(({ id, sheets }) => {
     const source = documents.get(id)!;
@@ -71,8 +72,20 @@ export function LocalSheetRanking({ projectId, sources, disabled, retain }: {
     return sheets.map((sheet) => ({ source, sheet, count: sheets.length, checked: retained.has(sheet.page) }));
   });
   const trades = [...new Set(rows.flatMap(({ sheet }) => sheet.trades))].sort();
+  const specialties = [...new Set(rows.flatMap(({ sheet }) => sheet.specialties ?? []))].sort();
   rows.sort((a, b) => priority(a.sheet, trade) - priority(b.sheet, trade));
+  const visible = rows.slice(offset, offset + PAGE_SIZE);
+  const list = useLocalSheetTool(open && !busy && visible.length > 0 ? {
+    lotPrioritaire: trade || null, total: rows.length, debut: offset,
+    classementPartiel: pending.length > 0 || results.some(({ error }) => !!error),
+    feuilles: visible.map(({ source, sheet, checked }) => ({
+      plan: source.document_name, page: sheet.page, type: sheet.type ? TAKEOFF_PAGE_TYPE_LABELS[sheet.type] : null,
+      lots: sheet.trades, specialites: sheet.specialties ?? [], source: BASIS[sheet.basis],
+      aVerifier: sheet.uncertain, motif: sheet.reviewReason ?? null, cochee: checked,
+    })),
+  } : null);
 
+  if (!pending.length && !results.length) return null;
   return <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" className="max-w-full whitespace-normal" aria-expanded={open}
@@ -92,6 +105,9 @@ export function LocalSheetRanking({ projectId, sources, disabled, retain }: {
           <NativeSelect wrapperClassName="w-auto max-w-full" value={trade} onChange={(event) => { setTrade(event.target.value); setOffset(0); }}>
             <option value="">Tous les lots</option>
             {trades.map((item) => <option key={item}>{item}</option>)}
+            {specialties.length > 0 && <optgroup label="Spécialités">
+              {specialties.map((item) => <option key={item}>{item}</option>)}
+            </optgroup>}
           </NativeSelect>
         </label>
         <p className="takeoff-prep-note">Le lot change l’ordre des feuilles. Seules vos cases modifient la sélection.</p>
@@ -102,8 +118,8 @@ export function LocalSheetRanking({ projectId, sources, disabled, retain }: {
           <Button type="button" disabled={offset + PAGE_SIZE >= rows.length} variant="outline" className="max-w-full whitespace-normal"
             onClick={() => setOffset(offset + PAGE_SIZE)}>Suivantes</Button>
         </div>}
-        <ul key={offset} aria-label="Classement local des feuilles" className="max-h-80 divide-y divide-border overflow-auto">
-          {rows.slice(offset, offset + PAGE_SIZE).map(({ source, sheet, count, checked }) => <li key={`${source.document_id}:${sheet.page}`}>
+        <ul ref={list} key={offset} aria-label="Classement local des feuilles" className="max-h-80 divide-y divide-border overflow-auto">
+          {visible.map(({ source, sheet, count, checked }) => <li key={`${source.document_id}:${sheet.page}`}>
             <label className="flex items-center gap-2 py-2">
               <input type="checkbox" className="size-5 shrink-0" aria-label={`Classement local · Retenir la page ${sheet.page} de ${source.document_name}`}
                 checked={checked} disabled={disabled || busy}
@@ -113,7 +129,8 @@ export function LocalSheetRanking({ projectId, sources, disabled, retain }: {
                 {sheet.type && `${TAKEOFF_PAGE_TYPE_LABELS[sheet.type]} · `}
                 {sheet.trades.length > 0 && `${sheet.trades.join(" / ")} · `}
                 <span className="text-muted-foreground">{BASIS[sheet.basis]}</span>
-                {sheet.uncertain && <span className="font-medium text-warning"> · À vérifier</span>}
+                {sheet.uncertain && <span className="font-medium text-warning"> · À vérifier{sheet.reviewReason && ` · ${sheet.reviewReason}`}</span>}
+                {!!sheet.specialties?.length && <span className="block text-muted-foreground">{sheet.specialties.join(" / ")}</span>}
               </span>
             </label>
           </li>)}

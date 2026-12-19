@@ -12,6 +12,8 @@ ChatGPT Desktop ou Chrome. Attendre les outils après navigation. Les libellés 
 7. Dans ChatGPT Desktop compatible, **Pointer dans ChatGPT** sélectionne un point ou un repère temporaire. Vérifier la feuille, la position et l’aperçu de forme ou de taille. Le pointage ne modifie pas le métré.
 8. Dans le détail, **Gomme du métré** (G) ou « Active la gomme » change d’outil. Cliquer sur le contour ou le nom. Confirmer le retrait d’un tracé. **Rétablir** revient sur le retrait. Échap ou « Quitte la gomme » rend la main. Aucun geste vocal ne supprime de forme enregistrée. Voir [Accès IA](chatgpt-local.md).
 
+Dans **Tri des pages**, ouvrir **Classer sans IA** puis appeler `lire_classement_feuilles` sans paramètre. Vérifier le lot, les spécialités, les incertitudes et les cases de la tranche visible (60 feuilles au plus). Changer de tranche à l’écran pour lire la suite. Fermer le classement et vérifier que l’outil disparaît. La lecture ne modifie aucune case.
+
 Après recherche, passer `reponse` et `revision` à `lire_bilan_comptage`. Distinguer détections, retraits et retenus. Inconnu vaut `null`. Preuves et bilans acceptent `suivant` dans `debut`.
 
 Depuis le devis, passer la `ligne` de `filtrer_lignes_devis` à `ouvrir_metre_ligne`. Respecter les saisies.

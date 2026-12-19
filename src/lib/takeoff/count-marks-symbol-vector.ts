@@ -62,7 +62,8 @@ function judgedHits(vector: VectorPageExtraction, found: readonly Found[], setAs
   keep: (centre: Point) => boolean) {
   const kept = found.filter(({ x, y, pathIds }) => keep({ x, y })
     && !pathIds.some((id) => vector.groups[vector.paths[id].group].ambiguousFill));
-  const reference = referenceScale(kept);
+  // An approximate reconstruction must never change the reference for an exact copy.
+  const reference = referenceScale(kept.filter((entry) => !entry.doubts.includes("stroke")));
   const candidates = withSizeDoubt(kept, reference).map(({ x, y, box, pathIds, scale, doubts }) => ({
     x, y, box, pathIds, method: "symbol_vector" as const, confidence: copyLikelihood(doubts, sizeRatio(scale, reference)), doubts,
   }));
@@ -82,11 +83,10 @@ function judgedHits(vector: VectorPageExtraction, found: readonly Found[], setAs
 export function vectorSymbolHits(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number,
   options: { index?: SymbolIndex; keep?: (centre: Point) => boolean; maxAttempts?: number; aborted?: () => boolean } = {}) {
   const { index = indexSymbolPage(vector), keep = () => true, maxAttempts = VECTOR_MATCH_ATTEMPTS, aborted } = options;
-  const match = index.matchPattern(pattern, { onePerPathSet: true, maxAttempts, maxMatches: 1200, deadline, aborted,
-    modelPage: isModelPage(pattern, vector) });
-  const found = match.pins.flatMap(({ x, y, box, pathIds, scale, doubts, model }) => box
-    ? [{ x, y, box, pathIds: pathIds ?? [], scale, doubts, model }] : []);
-  return { ...judgedHits(vector, found, match.setAside, keep), limited: match.limited || performance.now() >= deadline };
+  const search = matchSlices(vector, pattern, deadline, index, keep, aborted, 1200, maxAttempts, false);
+  let result = search.next();
+  while (!result.done) result = search.next();
+  return result.value;
 }
 
 /** The longest stretch a cooperative match works before it lets the server's other requests run. */
@@ -104,20 +104,36 @@ const yieldToOthers = () => new Promise<void>((resolve) => setImmediate(resolve)
 export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number,
   options: { index: SymbolIndex; keep?: (centre: Point) => boolean; aborted: () => boolean; maxMatches?: number }) {
   const { index, keep = () => true, aborted, maxMatches = 1200 } = options;
+  const search = matchSlices(vector, pattern, deadline, index, keep, aborted, maxMatches, Infinity, true);
+  let result = search.next();
+  while (!result.done) {
+    await yieldToOthers();
+    result = search.next();
+  }
+  return result.value;
+}
+
+/** Finish the exact search first. Only revisit failed outlines, with the time, attempts and slots left.
+ * Both readers follow the same order, including across pauses during the second pass. */
+function* matchSlices(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number, index: SymbolIndex,
+  keep: (centre: Point) => boolean, aborted: (() => boolean) | undefined, maxMatches: number, attempts: number, sliced: boolean) {
   const found = new Map<string, Found>();
   const setAside = new Map<string, SetAsideCopy>();
+  const failed = pattern.framed && pattern.marked && pattern.shapes.length <= 33 ? new Set<number>() : undefined;
+  let revisit: number[] | undefined;
   let resume: { id: number; orientation: number } | undefined;
   let limited = false;
   for (;;) {
-    if (aborted() || performance.now() >= deadline || found.size >= maxMatches) {
+    if (aborted?.() || performance.now() >= deadline || found.size >= maxMatches || attempts <= 0) {
       limited = true;
       break;
     }
-    const slice = index.matchPattern(pattern, { onePerPathSet: true, maxMatches: maxMatches - found.size, deadline, aborted,
-      resume, pause: performance.now() + SLICE_MS, modelPage: isModelPage(pattern, vector) });
+    const slice = index.matchPattern(pattern, { onePerPathSet: true, maxAttempts: attempts, maxMatches: maxMatches - found.size,
+      collect: revisit ? undefined : failed, revisit, deadline, aborted, resume,
+      pause: sliced ? performance.now() + SLICE_MS : undefined, modelPage: isModelPage(pattern, vector) });
+    attempts -= slice.attempts;
     for (const { x, y, box, pathIds, scale, doubts, model } of slice.pins) {
       const key = (pathIds ?? []).join(",");
-      // Of a path set's poses across slices, the least doubtful is kept, as within one slice.
       const known = found.get(key);
       if (box && (!known || doubts.length < known.doubts.length)) found.set(key, { x, y, box, pathIds: pathIds ?? [], scale, doubts, model });
     }
@@ -126,9 +142,16 @@ export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pat
       limited = true;
       break;
     }
-    if (!slice.resume) break;
-    resume = slice.resume;
-    await yieldToOthers();
+    resume = slice.resume ?? undefined;
+    if (!resume) {
+      if (revisit || !failed?.size) break;
+      // A symmetric copy may have failed under other poses. Do not retry its successful outline.
+      const kept = new Set([...found.values()].flatMap(({ pathIds }) => pathIds));
+      revisit = [...failed].filter((id) => !kept.has(id));
+      if (!revisit.length) break;
+      limited = failed.size > 1200;
+    }
+    if (sliced) yield;
   }
   return { ...judgedHits(vector, [...found.values()], [...setAside.values()], keep), limited: limited || performance.now() >= deadline };
 }
