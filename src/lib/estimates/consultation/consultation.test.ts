@@ -3,7 +3,7 @@ import {
   fixturePoste, fixtureAnswer, fixtureItemTable, fixtureReading, FIXTURE_MEMBER, FIXTURE_ITEM_PROJECT, fixtureItemId,
 } from "@/lib/takeoff/item-table.test-fixtures";
 import { resizeOuvrage } from "../ouvrage-quantity";
-import { changesSince, createBatch, decision, manualNeed, previewMessage, quantityOf, toDraftLine, workspaceSchema } from "./drafts";
+import { changesSince, createBatch, decision, manualNeed, matchesSupplySelection, previewMessage, quantityOf, toDraftLine, workspaceSchema } from "./drafts";
 import { retainedMeasure } from "./measurements";
 import { collectSupplies, consultationNeeds, needReviews, type Item } from "./needs";
 import { priceReview, purchaseCost, type PriceBook, type Tariff } from "./prices";
@@ -109,6 +109,20 @@ describe("Prix d’achat et communication", () => {
     expect(review({}, 30).reasons).toContain("Minimum 70 ml");
     expect(review({ currency: "GBP" }).state).toBe("check");
   });
+  it("distingue un prix manquant d’un prix expiré, gratuit ou inclus", () => {
+    const noPrice = priceReview(null, 80, "ml", book);
+    expect(matchesSupplySelection("missing", noPrice.state)).toBe(true);
+    const expired = review({ valid_from: "2026-05-31" });
+    expect(matchesSupplySelection("missing", expired.state)).toBe(false);
+    expect(matchesSupplySelection("review", expired.state)).toBe(true);
+    expect(matchesSupplySelection("review", review({}).state)).toBe(false);
+    expect(matchesSupplySelection("all", review({}).state)).toBe(true);
+    for (const zero_price_kind of ["free", "included"] as const) {
+      const cost = purchaseCost(line({ unit_price_ht_cents: 0, selected_supplier_price_id: "selected", product_id: "A" }),
+        { ...book, tariffs: new Map([["selected", { ...tariff, unit_price_cents: 0, zero_price_kind }]]) });
+      expect(matchesSupplySelection("missing", priceReview(cost, 80, "ml", book).state)).toBe(false);
+    }
+  });
   it("deux lignes de 50 ne satisfont pas le minimum de 70 de chaque fournisseur", () => {
     const rows = ["A", "B"].map(id => line({ id, product_id: "A", quantity: 50, selected_supplier_price_id: id }));
     const groups = collectSupplies(rows, [], { ...book, tariffs: new Map([["A", tariff], ["B", { ...tariff, supplier: "Négoce B" }]]) });
@@ -168,7 +182,14 @@ it("distingue tube extérieur, calibre et compatibilité, avec un repère commun
   const a = batch.recipients[0];
   Object.assign(a.articles[0], { details: "DN40 compatible eau osmosée", family: "Comptage", ref: "REF45", price: "99,50" });
   a.articles[1].unitOnly = true;
+  const beforeNote = sellerDocument(batch, a);
+  a.quoteFiles = [{ hash: "a".repeat(64), format: "pdf", name: "Prix-interne.pdf" }];
+  a.internalNote = "Relance privée\nAutre propose 50 €";
+  const saved = workspaceSchema.parse({ whole: [], choices: {}, manual: [], batches: [batch] });
+  expect(saved.batches[0].recipients[0].internalNote).toBe(a.internalNote);
+  expect(saved.batches[0].recipients[0].quoteFiles).toEqual(a.quoteFiles);
   const doc = sellerDocument(batch, a)!;
+  expect(doc).toEqual(beforeNote);
   const message = doc.parts.join("\n");
   expect(message).toContain("4 u × Compteur DN40 compatible eau osmosée × REF45 [A001]");
   expect(message).not.toMatch(/DN63|DN40 DN40|99,50/);
@@ -199,6 +220,9 @@ it("distingue tube extérieur, calibre et compatibilité, avec un repère commun
   book.Sheets.Articles.E2.v = "Autre compteur";
   await expect(readReply(doc, returned())).rejects.toThrow("modifié");
   const next = createBatch([...batch.lines].reverse(), ["Fictif"], a.deadline, "EUR", fixture, batch);
+  expect(next.recipients[0].internalNote).toBe(a.internalNote);
+  expect(next.recipients[0].quoteFiles).toBeUndefined();
+  expect(createBatch(batch.lines, ["Fictif"], a.deadline, "EUR", fixture, undefined, [batch]).recipients[0].internalNote).toBeUndefined();
   expect(next.lines[1].marker).toBe("A001");
   expect(next.recipients[0].articles[1]).toMatchObject({ price: "", ref: "REF45" });
   for (const intro of ["prix interne 18", "prix 18", "Autre 13", "marge 10 %"]) {

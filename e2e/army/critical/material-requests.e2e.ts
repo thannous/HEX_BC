@@ -547,7 +547,7 @@ armyTest(
 // - with nothing to link or retain, the bulk actions leave the screen without a word on why, or on what to do
 //   (TI-690: a bulk action at zero is no longer shown as a grey button; its sentence stays).
 armyTest(
-  "MR10 a corrected message is split again in place of its draft lines, never over a validated one, and the purchasing is one click from the affaire",
+  "MR10 a corrected message is split again in place of its draft lines, never over a validated one, and the affaire separates consultations from purchasing",
   { session: "army", tags: ["critical", "material-requests"], timeout: 300_000 },
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
@@ -562,7 +562,14 @@ armyTest(
     await browser.goto(`/dashboard/affaires/${ids.projectId}`, { waitUntil: "domcontentloaded" });
     const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
     await navigation.getByRole("link", "Consultations", { exact: true }).tap({ timeout: 60_000 });
-    await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${ids.projectId}/demandes-materiel$`), { timeout: 60_000 });
+    await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${ids.projectId}/demandes-materiel\\?consultations=1$`), { timeout: 60_000 });
+    await expect(screen.getByRole("heading", "Consultations fournisseurs", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByLabel("Désignation", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toHaveCount(0);
+    await expect(screen.getByRole("region", "Coût des fournitures", { exact: true })).toHaveCount(0);
+    await app.screenshot("consultation-premier-article");
+    // Order and technician links retain their independent destination.
+    await browser.goto(`/dashboard/affaires/${ids.projectId}/demandes-materiel`, { waitUntil: "domcontentloaded" });
     await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible({ timeout: 60_000 });
 
     // An SMS that writes its articles on one line, separated by commas.

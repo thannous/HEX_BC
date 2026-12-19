@@ -21,6 +21,7 @@ export type ArmyState = {
   /** Takeoff jobs whose source PDF a journey stored as a direct upload (TI-662): `takeoff-files/<tenant>/<job>/`. */
   ownedTakeoffUploads?: Array<{ projectId: string; tenantId: string; jobId: string }>;
   ownedIntakeCopies?: Array<{ projectId: string; storagePath: string }>;
+  ownedQuote?: OwnedEstimate & { tenantId: string; userId: string; hash: string };
   ownedPriceLookupProjects?: string[];
   ownedPurchaseOrders?: OwnedPurchaseOrder[];
 };
@@ -138,6 +139,12 @@ export async function restrictCriticalBrowser(browser: Browser, app: App, army?:
       (army?.ownedIntakeCopies ?? []).some((copy) =>
         army?.ownedEstimates.some((estimate) => estimate.projectId === copy.projectId) &&
         url.pathname === `/storage/v1/object/sign/affaire-intake/${copy.storagePath.split("/").map(encodeURIComponent).join("/")}`);
+    // Only the exact synthetic PDF generated for this journey's own estimate, on its loopback stack.
+    const quote = army?.ownedQuote;
+    const ownedQuoteFile = localBackend && quote && ["POST", "GET", "OPTIONS"].includes(route.request.method) &&
+      army.ownedEstimates.some(e => e.versionId === quote.versionId && e.projectId === quote.projectId) &&
+      /^[a-f0-9]{64}$/.test(quote.hash) &&
+      url.pathname === `/storage/v1/object/supplier-consultation-quotes/${quote.tenantId}/${quote.userId}/${quote.versionId}/${quote.hash}.pdf`;
     // A material request original (TI-690) goes straight to storage through a signed upload URL: bodies are
     // capped by the proxy and by the hosting platform. Only the bucket path of a campaign affaire is allowed.
     const materialRequestUpload = /^\/storage\/v1\/object\/upload\/sign\/material-requests\/[0-9a-f-]{36}\/([0-9a-f-]{36})\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[^/]+$/i.exec(url.pathname);
@@ -167,7 +174,7 @@ export async function restrictCriticalBrowser(browser: Browser, app: App, army?:
     if (ownedManualStatus) manualEstimateAdmissions.delete(army);
     const forbiddenMutation = !readOnly && !collectedOrderSend && !ownedManualStatus &&
       /\/(send|email-dispatch|approve|status|invite|invitations|portal-tokens)(\/|$)/.test(url.pathname);
-    if ((url.origin !== origin && !auth && !performanceLookup && !ownedPriceLookup && !ownedPlanUpload && !ownedMaterialRequestUpload && !ownedPlanRead && !ownedTakeoffUploadRead && !ownedPurchaseRead && !ownedPdfRead && !ownedIntakeRead) || forbiddenMutation) {
+    if ((url.origin !== origin && !auth && !performanceLookup && !ownedPriceLookup && !ownedPlanUpload && !ownedMaterialRequestUpload && !ownedPlanRead && !ownedTakeoffUploadRead && !ownedPurchaseRead && !ownedPdfRead && !ownedIntakeRead && !ownedQuoteFile) || forbiddenMutation) {
       await route.abort();
       const safePath = url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, "[id]");
       throw new Error(`Critical campaign blocked ${route.request.method} ${url.hostname}${safePath}; external request or email/status mutation.`);
