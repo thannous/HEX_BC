@@ -5,7 +5,7 @@ import { cropRasterSymbol, matchRasterSymbol, type RasterSymbol } from "./count-
 import { symbolPatternOrNull, vectorSymbolHitsInSlices, type SymbolPattern } from "./count-marks-symbol-vector";
 import type { IdenticalSymbolOccurrence, IdenticalSymbolsStatus } from "./identical-symbols-contracts";
 import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
-import { faintOutline, recoverOutline, type OutlinePage, type OutlineSource } from "./identical-symbols-outline";
+import { faintOutline, recoverOutline, type OutlinePage, type OutlineSource, type OutlineTap } from "./identical-symbols-outline";
 import { isNearWhite } from "./vectors/colors";
 import type { VectorPageExtraction } from "./vectors/extraction";
 import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
@@ -362,7 +362,7 @@ function ambiguousFrame(page: VectorPageExtraction, area: SymbolNeighbourhood, p
 
 /** The compact page can check contours directly even if a surrounding hatch would
  * exceed the local symbol index budget. A contour by itself never confirms a copy. */
-export async function outlineReading(page: OutlinePage, outlines: OutlineSource, point: Point, stop: () => boolean,
+export async function outlineReading(page: OutlinePage, outlines: OutlineSource, point: OutlineTap, stop: () => boolean,
   onInstallation: VectorReading["onInstallation"], picked?: Box): Promise<IdenticalSymbolsReading | null> {
   const resolved = await recoverOutline(page, outlines, point, picked, stop);
   if (!resolved) return null;
@@ -407,7 +407,7 @@ function hasInk(page: VectorPageExtraction, ids: number[]) {
 export async function identicalSymbolsAtPoint(reading: VectorReading, at: { x: number; y: number; tolerance: number },
   deadline: number, budget: MatchBudget = {}, suggestFrame?: FrameHint): Promise<IdenticalSymbolsReading> {
   const { page, index, area } = reading;
-  const point = { x: at.x * page.width, y: at.y * page.height };
+  const point = { x: at.x * page.width, y: at.y * page.height, radiusOnPage: at.tolerance * page.width };
   const candidate = symbolAtPoint(page, area, point, tapRadius(at.tolerance, page.width));
   const symbol = candidate && !background(page, candidate) && hasInk(page, candidate.paths) ? candidate : null;
   const stop = () => performance.now() >= deadline || !!budget.aborted?.();

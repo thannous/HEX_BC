@@ -5,6 +5,7 @@ import type { VectorPageExtraction, VectorPath } from "./vectors/extraction";
 import { emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
 
 export type OutlinePage = Pick<VectorPageExtraction, "points" | "layers" | "groups" | "texts" | "width" | "height">;
+export type OutlineTap = Point & { radiusOnPage: number };
 
 /** A full page or a view of the zone directory. Path ids stay in PDF paint order. */
 export type OutlineSource = {
@@ -254,7 +255,7 @@ async function printedBoxes(page: OutlinePage, raw: OutlineSource, found: { shap
   return found.filter(visible).map(c => c.shape.box);
 }
 
-export async function recoverOutline(page: OutlinePage, raw: OutlineSource, point: Point, picked: Box | undefined,
+export async function recoverOutline(page: OutlinePage, raw: OutlineSource, point: OutlineTap, picked: Box | undefined,
   stop: () => boolean): Promise<{ found: Box[]; limited: boolean } | typeof LIMITED | null> {
   if (stop()) return null;
   const hidden = new Set(page.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
@@ -284,7 +285,8 @@ export async function recoverOutline(page: OutlinePage, raw: OutlineSource, poin
         !pointInRing(centre(picked), shape.ring, 0, shape.ring.length / 2)))) continue;
       // A tiny symbol at fit-to-page zoom can be just five pixels across. Allow
       // rounding towards the edge inside a mask whose ink is checked separately.
-      const reach = Math.min(MAX_OFFSET, (shape.mask ? 0.45 : 0.36) * span(shape.box));
+      const edge = span(shape.box);
+      const reach = Math.min(MAX_OFFSET, (shape.mask && edge < point.radiusOnPage ? 0.45 : 0.36) * edge);
       if (distance(point, centre(shape.box)) > reach || !pointInRing(point, shape.ring, 0, shape.ring.length / 2)) continue;
       if (!seeds.some((s) => distance(centre(s.box), centre(shape.box)) < 0.5 && Math.abs(s.length - shape.length) < 1)) seeds.push(shape);
     }

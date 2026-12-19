@@ -184,7 +184,7 @@ export async function symbolZones(source: CompactVectorPage) {
     const seed = read(window, stop);
     if (!seed) {
       if (!at || stop()) return limited();
-      const point = { x: at.x * width, y: at.y * height };
+      const point = { x: at.x * width, y: at.y * height, radiusOnPage: at.tolerance * width };
       const recovered = await outlineReading(source, outlines, point, stop, legend.onInstallation);
       return recovered ? { ...recovered, status: "limited" as const } : limited();
     }

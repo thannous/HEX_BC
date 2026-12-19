@@ -17,7 +17,8 @@ const ring = (x: number, radius = 29): Stroke => ({
 async function zones({ paths, ...page }: VectorPageExtraction) {
   const pathRuns = Uint32Array.from(paths.flatMap(p => [p.group, 1, p.count, Number(p.closed)]));
   const index = await symbolZones({ ...page, pathRuns, pathCount: paths.length });
-  return (x: number) => index.find({ jobId: "test", planFileId: "test", page: 1, at: at(x) }, Infinity, () => false);
+  return (x: number, tolerance = at(x).tolerance) => index.find(
+    { jobId: "test", planFileId: "test", page: 1, at: { ...at(x), tolerance } }, Infinity, () => false);
 }
 
 it("checks first vertices beyond the local cells on both a full page and a compact page", async () => {
@@ -132,10 +133,10 @@ it("requires visible ink around a mask and offers the other fragmented outline f
 
 it("allows a rounded screen tap near the inside edge of a verified mask without reaching outside", async () => {
   const page = diffusers(), compact = await zones(page);
-  for (const [x, count] of [[108.5, 2], [112, 0]]) {
-    const result = await identicalSymbolsAtPoint(reading(page), at(x), Infinity);
+  for (const [x, tolerance, count] of [[108.5, 0.05, 2], [112, 0.05, 0], [108.5, 1 / 600, 0]]) {
+    const result = await identicalSymbolsAtPoint(reading(page), { ...at(x), tolerance }, Infinity);
     expect(result.occurrences).toHaveLength(count);
-    expect(await compact(x)).toEqual(result);
+    expect(await compact(x, tolerance)).toEqual(result);
   }
 });
 
