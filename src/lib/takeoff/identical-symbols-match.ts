@@ -29,6 +29,9 @@ import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing
 
 /** The largest symbol, in sheet points (34 mm), and as a share of the page's shorter side. */
 export const SYMBOL_MAX_EDGE_PT = 96;
+/** At fit-to-page zoom the pointer tolerance can span several rooms. Allow at most
+ * about 2 mm on paper to reach a neighbouring stroke. A contour can still enclose the tap. */
+export const tapRadius = (tolerance: number, pageWidth: number) => Math.min(6, tolerance * pageWidth);
 const SYMBOL_MAX_PAGE_SHARE = 0.2;
 /** The smallest symbol, in sheet points: below, a dot or a tick. */
 const SYMBOL_MIN_EDGE_PT = 1.5;
@@ -223,9 +226,11 @@ export function symbolAtPoint(page: VectorPageExtraction, area: SymbolNeighbourh
     if (!group.symbol || !group.box) continue;
     const symbol = withoutAttachedLines(page, area, group.members);
     const edge = Math.max(symbol.box.x1 - symbol.box.x0, symbol.box.y1 - symbol.box.y0);
-    // Without them it is still a symbol; else the group as it grew is.
-    return edge >= SYMBOL_MIN_EDGE_PT && !straight(page, symbol.members) ? { paths: symbol.members, box: symbol.box }
-      : { paths: group.members, box: group.box };
+    if (edge < SYMBOL_MIN_EDGE_PT || straight(page, symbol.members)) return { paths: group.members, box: group.box };
+    // A discarded leader may have been the nearest stroke. Its far end is not a tap on the equipment.
+    if (symbol.members.length < group.members.length &&
+        !symbol.members.some(member => distanceToPath(page, member, at) <= radius)) continue;
+    return { paths: symbol.members, box: symbol.box };
   }
   return null;
 }
@@ -363,7 +368,7 @@ export async function identicalSymbolsAtPoint(reading: VectorReading, at: { x: n
   deadline: number, budget: MatchBudget = {}, suggestFrame?: FrameHint): Promise<IdenticalSymbolsReading> {
   const { page, index, area } = reading;
   const point = { x: at.x * page.width, y: at.y * page.height };
-  const candidate = symbolAtPoint(page, area, point, at.tolerance * page.width);
+  const candidate = symbolAtPoint(page, area, point, tapRadius(at.tolerance, page.width));
   const symbol = candidate && !background(page, candidate) &&
     candidate.paths.some(i => !isNearWhite(page.groups[page.paths[i].group].color)) ? candidate : null;
   const stop = () => performance.now() >= deadline || !!budget.aborted?.();

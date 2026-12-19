@@ -29,6 +29,30 @@ it("checks first vertices beyond the local cells on both a full page and a compa
   expect(await (await zones(page))(96)).toEqual(result);
 });
 
+it("keeps a fit-to-page tap local even with a distant dense cell inside the screen tolerance margin", async () => {
+  const atWideZoom = { ...at(), tolerance: 0.05 };
+  const page = fictionalStrokesPage([{ points: [[115, 95], [125, 95], [125, 105], [115, 105]], closed: true }]);
+  expect((await identicalSymbolsAtPoint(reading(page), atWideZoom, Infinity)).status).toBe("no_symbol");
+  const paths = 120001;
+  const points = new Float32Array(paths * 4);
+  for (let i = 0; i < paths; i++) points.set([320, 100, 321, 101], 4 * i);
+  const index = await symbolZones({ ...page, points, pathCount: paths, pathRuns: Uint32Array.of(0, paths, 2, 0) });
+  const request = { jobId: "test", planFileId: "test", page: 1, at: atWideZoom };
+  expect((await index.find(request, Infinity, () => false))?.status).toBe("no_symbol");
+});
+
+it("does not follow a discarded leader to a distant symbol on a full or compact page", async () => {
+  const page = fictionalStrokesPage([100, 300].flatMap((x): Stroke[] => [
+    { closed: true, points: [[x - 5, 100], [x, 95], [x + 5, 100], [x, 105]] },
+    { points: [[x + 5, 100], [x + 85, 100]] },
+  ]));
+  const direct = reading(page), compact = await zones(page);
+  for (const [x, expected] of [[100, "vector"], [185, "no_symbol"]] as const) {
+    expect((await identicalSymbolsAtPoint(direct, at(x), Infinity)).status).toBe(expected);
+    expect((await compact(x))?.status).toBe(expected);
+  }
+});
+
 it("keeps a repeated foreground symbol even inside a pale architectural outline", async () => {
   const diamond = (x: number): Stroke => ({ closed: true, points: [[x - 5, 100], [x, 95], [x + 5, 100], [x, 105]] });
   const page = fictionalStrokesPage([diamond(100), diamond(300), ring(100, 20), ring(500, 20)]);

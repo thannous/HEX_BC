@@ -2,7 +2,7 @@ import { indexSymbolPage, SymbolIndexLimit } from "./bench/count-pins/symbols";
 import { vectorSymbolHitsInZones, type SymbolPattern } from "./count-marks-symbol-vector";
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
-  identicalSymbolsAtPoint, identicalSymbolsInBox, SYMBOL_MAX_EDGE_PT, symbolNeighbourhood,
+  identicalSymbolsAtPoint, identicalSymbolsInBox, SYMBOL_MAX_EDGE_PT, symbolNeighbourhood, tapRadius,
   type FrameHint, type IdenticalSymbolsReading, type VectorReading,
 } from "./identical-symbols-match";
 import { zoneInstallationOf } from "./identical-symbols-zones-legend";
@@ -166,7 +166,7 @@ export async function symbolZones(source: CompactVectorPage) {
     if (last?.key === key) return structuredClone(last.answer);
     // Keep an extra full neighbour beyond the tap's possible group: a stroke joining a
     // wall across the margin must still be able to disqualify an oversized symbol.
-    const pad = at ? at.tolerance * width + 2 * SYMBOL_MAX_EDGE_PT + 1 : 1;
+    const pad = at ? tapRadius(at.tolerance, width) + 2 * SYMBOL_MAX_EDGE_PT + 1 : 1;
     const window = cells({ x0: (at?.x ?? box!.x0) * width - pad, y0: (at?.y ?? box!.y0) * height - pad,
       x1: (at?.x ?? box!.x1) * width + pad, y1: (at?.y ?? box!.y1) * height + pad });
     const seed = read(window, stop);
