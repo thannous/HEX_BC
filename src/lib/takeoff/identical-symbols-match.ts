@@ -5,7 +5,7 @@ import { cropRasterSymbol, matchRasterSymbol, type RasterSymbol } from "./count-
 import { symbolPatternOrNull, vectorSymbolHitsInSlices, type SymbolPattern } from "./count-marks-symbol-vector";
 import type { IdenticalSymbolOccurrence, IdenticalSymbolsStatus } from "./identical-symbols-contracts";
 import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
-import { faintOutline, recoverOutline, type OutlineSource } from "./identical-symbols-outline";
+import { faintOutline, recoverOutline, type OutlinePage, type OutlineSource } from "./identical-symbols-outline";
 import { isNearWhite } from "./vectors/colors";
 import type { VectorPageExtraction } from "./vectors/extraction";
 import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
@@ -360,6 +360,29 @@ function ambiguousFrame(page: VectorPageExtraction, area: SymbolNeighbourhood, p
   }
 }
 
+/** The compact page can check contours directly even if a surrounding hatch would
+ * exceed the local symbol index budget. A contour by itself never confirms a copy. */
+export async function outlineReading(page: OutlinePage, outlines: OutlineSource, point: Point, stop: () => boolean,
+  onInstallation: VectorReading["onInstallation"], picked?: Box): Promise<IdenticalSymbolsReading | null> {
+  const resolved = await recoverOutline(page, outlines, point, picked, stop);
+  if (!resolved) return null;
+  if (resolved === "limited") return { status: "limited", example: null, occurrences: [] };
+  const [example, ...others] = resolved.found.map((box): Occurrence => {
+    const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
+    return { box: normalised(box, page.width, page.height), legend: onInstallation?.(centre) === false };
+  });
+  const copies = [example, ...others.filter(o => o.legend)];
+  const questions = others.filter(o => !o.legend).map((o): Occurrence => ({ ...o, doubts: ["stroke"] }));
+  // If the review bar cannot show all suggestions, keep the local ones first.
+  const distance = ({ box }: Occurrence) => Math.hypot((box.x0 + box.x1) * page.width / 2 - point.x,
+    (box.y0 + box.y1) * page.height / 2 - point.y);
+  if (questions.length > QUESTIONS_PRESENTED) questions.sort((a, b) => distance(a) - distance(b));
+  const list = presentQuestions(copies, questions, IDENTICAL_SYMBOLS_LIMITS.occurrences);
+  return { status: resolved.limited ? "limited" : "vector", example: example.box,
+    occurrences: [...copies, ...inReadingOrder(list.shown.slice(copies.length), null)],
+    ...(list.unpresented ? { unpresented: list.unpresented } : {}) };
+}
+
 /**
  * The symbol tapped at a normalised point of a vector page and its copies, or `no_symbol`, matched in slices that let the
  * server serve its other requests, until the deadline or the request's abort.
@@ -378,24 +401,13 @@ export async function identicalSymbolsAtPoint(reading: VectorReading, at: { x: n
   // not a reason to ignore a contour that actually contains the tap.
   const under = symbol && point.x >= symbol.box.x0 && point.x <= symbol.box.x1 &&
     point.y >= symbol.box.y0 && point.y <= symbol.box.y1 ? symbol : null;
-  const resolved = under && under.paths.length > 1 ? null : await recoverOutline(page, outlines, point, under?.box, stop);
-  // An optional outline search hitting its own cap must not discard a valid foreground symbol.
-  if (resolved === "limited" && !symbol) return { status: "limited", example: null, occurrences: [] };
-  if (resolved && resolved !== "limited") {
-    const [example, ...others] = resolved.found.map((box): Occurrence => {
-      const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
-      return { box: normalised(box, page.width, page.height), legend: reading.onInstallation?.(centre) === false };
-    });
-    const copies = [example, ...others.filter(o => o.legend)];
-    const questions = others.filter(o => !o.legend).map((o): Occurrence => ({ ...o, doubts: ["stroke"] }));
-    // If the review bar cannot show all suggestions, keep the local ones first.
-    const distance = ({ box }: Occurrence) => Math.hypot((box.x0 + box.x1) * page.width / 2 - point.x,
-      (box.y0 + box.y1) * page.height / 2 - point.y);
-    if (questions.length > QUESTIONS_PRESENTED) questions.sort((a, b) => distance(a) - distance(b));
-    const list = presentQuestions(copies, questions, IDENTICAL_SYMBOLS_LIMITS.occurrences);
-    return { status: resolved.limited ? "limited" : "vector", example: example.box,
-      occurrences: [...copies, ...inReadingOrder(list.shown.slice(copies.length), null)],
-      ...(list.unpresented ? { unpresented: list.unpresented } : {}) };
+  // A large off-centre group can be a duct running across the equipment.
+  const offCentre = under && Math.hypot((under.box.x0 + under.box.x1) / 2 - point.x,
+    (under.box.y0 + under.box.y1) / 2 - point.y) > 16;
+  if (!under || under.paths.length === 1 || offCentre) {
+    const result = await outlineReading(page, outlines, point, stop, reading.onInstallation, offCentre ? undefined : under?.box);
+    // An optional outline search hitting its own cap must not discard a valid foreground symbol.
+    if (result && (result.example || !symbol)) return result;
   }
   if (stop()) return { status: "limited", example: null, occurrences: [] };
   if (!symbol) return { status: "no_symbol", example: null, occurrences: [] };

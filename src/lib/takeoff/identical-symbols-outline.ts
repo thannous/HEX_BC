@@ -4,6 +4,8 @@ import { isNearWhite, lightnessSaturation, parseHexColor } from "./vectors/color
 import type { VectorPageExtraction, VectorPath } from "./vectors/extraction";
 import { distanceToSegment, emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
 
+export type OutlinePage = Pick<VectorPageExtraction, "points" | "layers" | "groups" | "texts" | "width" | "height">;
+
 /** A full page or a view of the zone directory. Path ids stay in PDF paint order. */
 export type OutlineSource = {
   length: number;
@@ -30,7 +32,7 @@ export function faintOutline(color: string) {
   return !!rgb && lightnessSaturation(rgb).lightness <= 0.85;
 }
 
-function trace(points: Float32Array, raw: OutlineSource, id: number, mask: boolean): Outline | null {
+function trace(points: Float32Array, raw: OutlineSource, id: number, mask: boolean, frameOnly: boolean): Outline | null {
   const path = raw.path(id);
   const x = (k: number) => points[2 * k], y = (k: number) => points[2 * k + 1];
   const ring: number[] = [];
@@ -41,6 +43,14 @@ function trace(points: Float32Array, raw: OutlineSource, id: number, mask: boole
     }
   }
   append(path, false);
+  // The interior of an ambiguous fill says nothing. Its bounds can only suggest
+  // a rectangular frame, whose four edges must be independently present in the ink.
+  if (frameOnly) {
+    const bounds = emptyBox();
+    for (let i = 0; i < ring.length; i += 2) extendBox(bounds, ring[i], ring[i + 1]);
+    const { x0, y0, x1, y1 } = bounds;
+    ring.splice(0, ring.length, x0, y0, x1, y0, x1, y1, x0, y1);
+  }
   // CAD exports often paint consecutive pieces of one curve as separate open paths.
   // Never jump to another pen or decide between two branches of a pipe.
   if (!mask) {
@@ -132,13 +142,16 @@ function resembles(a: Outline, b: Outline) {
 
 /** The PDF's white knock-out behind a symbol also occurs under labels and on empty paper.
  * Verify printed strokes of one colour along the boundary, independently of the mask. */
-function outlineInk(page: VectorPageExtraction, raw: OutlineSource, outline: Outline, visible: boolean[], stop: () => boolean) {
+function outlineInk(page: OutlinePage, raw: OutlineSource, outline: Outline, visible: boolean[], stop: () => boolean) {
   const { box, samples } = outline;
+  const minimum = page.groups[raw.path(outline.anchor).group].ambiguousFill ? 0.95 : 0.78;
   const covered = new Map<string, Set<number>>();
   const { points } = page;
   let budget = 16384;
   for (const id of raw.nearby({ x0: box.x0 - 1, y0: box.y0 - 1, x1: box.x1 + 1, y1: box.y1 + 1 })) {
     if (--budget < 0 || (budget % 64 === 0 && stop())) return LIMITED;
+    // Ink underneath the white mask may have been fully covered in PDF paint order.
+    if (id <= outline.anchor) continue;
     const path = raw.path(id), group = page.groups[path.group];
     if (!visible[path.group] || group.fill || isNearWhite(group.color) || path.clipped || !parseHexColor(group.color)) continue;
     const tolerance = Math.min(0.8, 0.38 + group.width / 2);
@@ -154,44 +167,44 @@ function outlineInk(page: VectorPageExtraction, raw: OutlineSource, outline: Out
       for (let j = 0; j < samples.length; j++) {
         if (!ink.has(j) && distanceToSegment(samples[j], { x0, y0, x1, y1 }) <= tolerance) ink.add(j);
       }
-      if (ink.size >= 0.78 * SAMPLES) return color;
+      if (ink.size >= minimum * SAMPLES) return color;
     }
   }
   return null;
 }
 
-export async function recoverOutline(page: VectorPageExtraction, raw: OutlineSource, point: Point, picked: Box | undefined,
+export async function recoverOutline(page: OutlinePage, raw: OutlineSource, point: Point, picked: Box | undefined,
   stop: () => boolean): Promise<{ found: Box[]; limited: boolean } | typeof LIMITED | null> {
   if (stop()) return null;
   const hidden = new Set(page.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
-  const usable = page.groups.map((g) => !g.ambiguousFill && !g.knockout && (g.layer === null || !hidden.has(g.layer)));
   const mask = page.groups.map((g) => !!g.fill && isNearWhite(g.color));
+  const usable = page.groups.map((g, i) => (!g.ambiguousFill || mask[i]) && !g.knockout && (g.layer === null || !hidden.has(g.layer)));
   const stroke = page.groups.map((g) => !g.fill && !!parseHexColor(g.color) && (!isNearWhite(g.color) || faintOutline(g.color)));
   const eligible = (p: VectorPath) => p.count >= 4 && p.count <= 128 && !p.clipped && usable[p.group] &&
     (mask[p.group] ? p.closed : !p.closed && !p.filled && stroke[p.group]);
   const ink = (o: Outline) => o.mask ? outlineInk(page, raw, o, usable, stop) : page.groups[raw.path(o.anchor).group].color;
-  const radius = MAX_EDGE / 2;
   const seeds: Outline[] = [];
-  let trials = 0, visited = 0, scanned = 0;
+  let trials = 0, visited = 0, scanned = 0, previousRange = -1;
   // The compact directory indexes the first vertex. At 36% off centre, a corner can
   // be 86% of an edge away. Search the nearby cells first on heavily hatched pages.
-  for (const range of [radius, 0.86 * MAX_EDGE]) {
+  for (const range of [MAX_EDGE / 3, MAX_EDGE / 2, 0.86 * MAX_EDGE]) {
     for (const id of raw.nearby({ x0: point.x - range, x1: point.x + range, y0: point.y - range, y1: point.y + range })) {
       if (++scanned % 256 === 0 && stop()) return LIMITED;
       const path = raw.path(id);
       const dx = Math.abs(page.points[2 * path.start] - point.x), dy = Math.abs(page.points[2 * path.start + 1] - point.y);
-      if (Math.max(dx, dy) > range || (range > radius && Math.max(dx, dy) <= radius)) continue;
+      if (Math.max(dx, dy) > range || Math.max(dx, dy) <= previousRange) continue;
       if (++visited > 32768) return LIMITED;
       if (!eligible(path)) continue;
       if (picked && !mask[path.group] && isNearWhite(page.groups[path.group].color)) continue;
       if (++trials > 2048 || stop()) return LIMITED;
-      const shape = trace(page.points, raw, id, mask[path.group]);
+      const shape = trace(page.points, raw, id, mask[path.group], !!page.groups[path.group].ambiguousFill);
       if (!shape || (picked && (span(shape.box) < 2 * span(picked) ||
         !pointInRing(centre(picked), shape.ring, 0, shape.ring.length / 2)))) continue;
       if (distance(point, centre(shape.box)) > 0.36 * span(shape.box) || !pointInRing(point, shape.ring, 0, shape.ring.length / 2)) continue;
       if (!seeds.some((s) => distance(centre(s.box), centre(shape.box)) < 0.5 && Math.abs(s.length - shape.length) < 1)) seeds.push(shape);
     }
     if (seeds.length) break;
+    previousRange = range;
   }
   if (!seeds.length) return null;
   if (page.texts.length > 20000) return LIMITED;
@@ -209,7 +222,7 @@ export async function recoverOutline(page: VectorPageExtraction, raw: OutlineSou
     const possible = usable.map((shown, group) => shown && (seed.mask ? mask[group] : group === anchor.group));
     const found = [seed.box];
     const text = label(seed);
-    if (text && seed.mask && anchor.count <= 6) continue;
+    if (text && seed.mask && (anchor.count <= 6 || page.groups[anchor.group].ambiguousFill)) continue;
     let limited = false, tries = 0;
     for (let i = 0; i < raw.length; i++) {
       if (i % 32768 === 0) {
@@ -219,12 +232,11 @@ export async function recoverOutline(page: VectorPageExtraction, raw: OutlineSou
       if (raw.groupAt && !possible[raw.groupAt(i)]) continue;
       const p = raw.path(i);
       if (!possible[p.group] || !eligible(p)) continue;
-      if (seed.mask && Math.abs(p.count - anchor.count) > Math.max(2, anchor.count / 3)) continue;
       if (++tries % 256 === 0) {
         await yieldThread();
         if (stop() || tries > 100_000) { limited = true; break; }
       }
-      const shape = trace(page.points, raw, i, seed.mask);
+      const shape = trace(page.points, raw, i, seed.mask, !!page.groups[p.group].ambiguousFill);
       if (!shape || !resembles(seed, shape)) continue;
       const at = centre(shape.box);
       if (found.some((b) => distance(at, centre(b)) < 0.4 * span(b))) continue;

@@ -130,6 +130,49 @@ it("requires visible ink around a mask and offers the other fragmented outline f
   }
 });
 
+it("still checks printed contours directly when a dense neighbour prevents building the zone index", async () => {
+  const { paths, ...page } = diffusers();
+  const n = 120001;
+  const points = new Float32Array(page.points.length + 4 * n);
+  points.set(page.points);
+  for (let i = 0; i < n; i++) points.set([260, 100, 261, 101], page.points.length + 4 * i);
+  const pathRuns = Uint32Array.of(...paths.flatMap(p => [p.group, 1, p.count, Number(p.closed)]), 1, n, 2, 0);
+  const compact = await symbolZones({ ...page, points, pathRuns, pathCount: paths.length + n });
+  const result = await compact.find({ jobId: "test", planFileId: "test", page: 1, at: at() }, Infinity, () => false);
+  expect(result?.status).toBe("limited");
+  expect(result?.occurrences.map(o => [o.box.x0 * 600, o.doubts])).toEqual([[90, undefined], [190, ["stroke"]]]);
+});
+
+it.each([false, true])("ignores ink hidden behind a later white mask without a local index (ambiguous %s)", async ambiguous => {
+  const page = fictionalStrokesPage([]);
+  page.groups = [{ ...pen("#ffffff"), fill: true, ...(ambiguous ? { ambiguousFill: true } : {}) },
+    { ...pen("#0000ff"), width: 0.2 }];
+  const n = 120001;
+  const points = new Float32Array(40 + n * 4);
+  const runs: number[] = [];
+  let start = 0;
+  for (const x of [100, 420]) {
+    points.set([x - 9.7, 90.3, x + 9.7, 90.3, x + 9.7, 109.7, x - 9.7, 109.7, x - 9.7, 90.3,
+      x - 10, 90, x + 10, 90, x + 10, 110, x - 10, 110, x - 10, 90], start);
+    start += 20;
+    runs.push(1, 1, 5, 1, 0, 1, 5, 1);
+  }
+  for (let i = 0; i < n; i++) points.set([230, 130, 231, 131], start + 4 * i);
+  const compact = await symbolZones({ ...page, points, pathRuns: Uint32Array.of(...runs, 1, n, 2, 0), pathCount: n + 4 });
+  const result = await compact.find({ jobId: "test", planFileId: "test", page: 1, at: at() }, Infinity, () => false);
+  expect(result).toEqual({ status: "limited", example: null, occurrences: [] });
+});
+
+it("uses the bounds of an ambiguous white fill only with independent ink on all four sides", async () => {
+  const page = diffusers();
+  page.groups[0].ambiguousFill = true;
+  expect((await identicalSymbolsAtPoint(reading(page), at(), Infinity)).occurrences).toHaveLength(2);
+  // Two missing fragments on the top edge of the first frame.
+  page.paths[1].clipped = 1;
+  page.paths[2].clipped = 1;
+  expect((await identicalSymbolsAtPoint(reading(page), at(), Infinity)).occurrences).toEqual([]);
+});
+
 it("excludes repeated labels, clipped strokes and hidden outlines", async () => {
   const page = diffusers();
   page.texts = [100, 200].map(x => ({ str: "A", width: 5, height: 6, angle: 0, x: x - 2, y: 102 }));

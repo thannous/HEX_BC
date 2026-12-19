@@ -2,7 +2,7 @@ import { indexSymbolPage, SymbolIndexLimit } from "./bench/count-pins/symbols";
 import { vectorSymbolHitsInZones, type SymbolPattern } from "./count-marks-symbol-vector";
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
-  identicalSymbolsAtPoint, identicalSymbolsInBox, SYMBOL_MAX_EDGE_PT, symbolNeighbourhood, tapRadius,
+  identicalSymbolsAtPoint, identicalSymbolsInBox, outlineReading, SYMBOL_MAX_EDGE_PT, symbolNeighbourhood, tapRadius,
   type FrameHint, type IdenticalSymbolsReading, type VectorReading,
 } from "./identical-symbols-match";
 import { zoneInstallationOf } from "./identical-symbols-zones-legend";
@@ -158,6 +158,18 @@ export async function symbolZones(source: CompactVectorPage) {
     if (paths && !stop()) yield read(selected, stop, owned, retry);
   }
 
+  const outlines: NonNullable<VectorReading["outlines"]> = {
+    length: pathCount,
+    groupAt: (id) => runs[run[id]],
+    path: (id) => vectorPathOfRun(runs[run[id]], starts[id], runs[run[id] + 2], runs[run[id] + 3]),
+    *nearby(box) {
+      for (const c of cells(box)) for (let p = head[c]; p >= 0; p = next[p]) {
+        const x = points[2 * starts[p]], y = points[2 * starts[p] + 1];
+        if (x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) yield p;
+      }
+    },
+  };
+
   async function find(request: IdenticalSymbolsRequest, deadline: number, aborted: () => boolean, suggestFrame?: FrameHint) {
     const stop = () => aborted() || performance.now() >= deadline;
     if (stop()) return limited();
@@ -170,21 +182,16 @@ export async function symbolZones(source: CompactVectorPage) {
     const window = cells({ x0: (at?.x ?? box!.x0) * width - pad, y0: (at?.y ?? box!.y0) * height - pad,
       x1: (at?.x ?? box!.x1) * width + pad, y1: (at?.y ?? box!.y1) * height + pad });
     const seed = read(window, stop);
-    if (!seed) return limited();
+    if (!seed) {
+      if (!at || stop()) return limited();
+      const point = { x: at.x * width, y: at.y * height };
+      const recovered = await outlineReading(source, outlines, point, stop, legend.onInstallation);
+      return recovered ? { ...recovered, status: "limited" as const } : limited();
+    }
     const { page, index } = seed;
     const reading: VectorReading = {
       page, index, get area() { return symbolNeighbourhood(page); }, onInstallation: legend.onInstallation,
-      outlines: {
-        length: pathCount,
-        groupAt: (id) => runs[run[id]],
-        path: (id) => vectorPathOfRun(runs[run[id]], starts[id], runs[run[id] + 2], runs[run[id] + 3]),
-        *nearby(box) {
-          for (const c of cells(box)) for (let p = head[c]; p >= 0; p = next[p]) {
-            const x = points[2 * starts[p]], y = points[2 * starts[p] + 1];
-            if (x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) yield p;
-          }
-        },
-      },
+      outlines,
       matchZones: (pattern) => vectorSymbolHitsInZones(page, pattern, index.paintedWith(pattern.ids), deadline,
         (retry) => batches(pattern, stop, retry), aborted),
     };
