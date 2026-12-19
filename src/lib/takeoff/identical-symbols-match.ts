@@ -59,9 +59,13 @@ export function symbolNeighbourhood(page: VectorPageExtraction) {
     if ((!visible[path.group] && !(faint[path.group] && !path.closed && path.count >= 4)) || path.count > 256) return;
     const box = emptyBox();
     for (let i = path.start; i < path.start + path.count; i++) extendBox(box, points[2 * i], points[2 * i + 1]);
-    if (Math.max(box.x1 - box.x0, box.y1 - box.y0) > maxEdge || Math.hypot(box.x1 - box.x0, box.y1 - box.y0) <= 0.08) return;
+    if (Math.max(box.x1 - box.x0, box.y1 - box.y0) > maxEdge) return;
+    // Keep tiny consecutive lines for reconstructing a rim, as in the compact
+    // directory. They must not seed or grow an ordinary foreground selection.
+    const length = Math.hypot(box.x1 - box.x0, box.y1 - box.y0);
+    if (length <= 0.08 && (!length || path.count !== 2 || path.closed || path.clipped || page.groups[path.group].fill)) return;
     bounds.set([box.x0, box.y0, box.x1, box.y1], 4 * id);
-    vertices[id] = path.count;
+    if (length > 0.08) vertices[id] = path.count;
     for (let cx = Math.floor(box.x0 / CELL_PT); cx <= Math.floor(box.x1 / CELL_PT); cx++) {
       for (let cy = Math.floor(box.y0 / CELL_PT); cy <= Math.floor(box.y1 / CELL_PT); cy++) {
         const key = cx + "/" + cy;
@@ -77,7 +81,7 @@ export function symbolNeighbourhood(page: VectorPageExtraction) {
     for (let cx = Math.floor(box.x0 / CELL_PT); cx <= Math.floor(box.x1 / CELL_PT); cx++) {
       for (let cy = Math.floor(box.y0 / CELL_PT); cy <= Math.floor(box.y1 / CELL_PT); cy++) {
         for (const id of grid.get(cx + "/" + cy) ?? []) {
-          if (!includeFaint && !visible[paths[id].group]) continue;
+          if (!includeFaint && (!vertices[id] || !visible[paths[id].group])) continue;
           const other = boxOf(id);
           if (other.x0 <= box.x1 && other.x1 >= box.x0 && other.y0 <= box.y1 && other.y1 >= box.y0) found.add(id);
         }
@@ -367,6 +371,12 @@ export async function outlineReading(page: OutlinePage, outlines: OutlineSource,
   const resolved = await recoverOutline(page, outlines, point, picked, stop);
   if (!resolved) return null;
   if (resolved === "limited") return { status: "limited", example: null, occurrences: [] };
+  return reviewContours(page, point, resolved, "vector", onInstallation);
+}
+
+/** Recovered outlines are suggestions for review, including on scanned sheets. */
+export function reviewContours(page: { width: number; height: number }, point: Point, resolved: { found: Box[]; limited: boolean },
+  status: "vector" | "raster", onInstallation?: VectorReading["onInstallation"]): IdenticalSymbolsReading {
   const [example, ...others] = resolved.found.map((box): Occurrence => {
     const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
     return { box: normalised(box, page.width, page.height), legend: onInstallation?.(centre) === false };
@@ -378,7 +388,7 @@ export async function outlineReading(page: OutlinePage, outlines: OutlineSource,
     (box.y0 + box.y1) * page.height / 2 - point.y);
   if (questions.length > QUESTIONS_PRESENTED) questions.sort((a, b) => distance(a) - distance(b));
   const list = presentQuestions(copies, questions, IDENTICAL_SYMBOLS_LIMITS.occurrences);
-  return { status: resolved.limited ? "limited" : "vector", example: example.box,
+  return { status: resolved.limited ? "limited" : status, example: example.box,
     occurrences: [...copies, ...inReadingOrder(list.shown.slice(copies.length), null)],
     ...(list.unpresented ? { unpresented: list.unpresented } : {}) };
 }

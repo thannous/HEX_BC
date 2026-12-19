@@ -6,9 +6,10 @@ import { installationOf } from "./count-marks-symbol-vector";
 import { drawnRenderEdge, rasterPageRead, RENDER_EDGE, type SymbolPageSource } from "./count-marks-symbol-reader-server";
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
-  identicalRasterSymbols, identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood, type IdenticalSymbolsReading,
+  identicalRasterSymbols, identicalSymbolsAtPoint, identicalSymbolsInBox, reviewContours, symbolNeighbourhood, type IdenticalSymbolsReading,
   type FrameHint, type VectorReading,
 } from "./identical-symbols-match";
+import { wallOpenings } from "./identical-symbols-openings";
 import { symbolZones } from "./identical-symbols-zones";
 import { scanFrame } from "./identical-symbols-scan";
 import { extractVectorPageForZones, VectorExtractionError } from "./vectors/extraction";
@@ -238,6 +239,13 @@ export function identicalSymbolPages() {
     if ("failed" in raster) return empty(raster.failed === "failed" ? "unreadable" : raster.failed === "busy" ? "busy" : "limited");
     const { width, height } = frame.geometry;
     const box = frameBox ?? scanFrame(raster.raster, request.at!);
+    if (!box && !drawn && request.at) {
+      const until = Math.min(deadline, performance.now() + RASTER_MATCH_MS);
+      const openings = await wallOpenings(raster.raster, request.at, () => isAborted() || performance.now() >= until);
+      if (openings === "limited") return empty("limited");
+      if (openings) return reviewContours(raster.raster,
+        { x: request.at.x * raster.raster.width, y: request.at.y * raster.raster.height }, openings, "raster");
+    }
     if (!box) return empty("raster");
     const legend = drawing?.onInstallation ?? zones?.onInstallation;
     const result = identicalRasterSymbols(raster.raster, box, Math.min(deadline, performance.now() + (drawn ? DRAWN_RASTER_MATCH_MS : RASTER_MATCH_MS)),
