@@ -130,15 +130,90 @@ it("requires visible ink around a mask and offers the other fragmented outline f
   }
 });
 
-it("still checks printed contours directly when a dense neighbour prevents building the zone index", async () => {
-  const { paths, ...page } = diffusers();
+function cover(page: VectorPageExtraction, x: number, radius: number, group = 0) {
+  const start = page.points.length / 2;
+  const l = x - radius, r = x + radius, t = 100 - radius, b = 100 + radius;
+  page.points = Float32Array.of(...page.points, l, t, r, t, r, b, l, b);
+  page.paths.push({ group, start, count: 4, closed: true });
+}
+
+it.each([100, 200])("excludes an outlined mask painted over at %i on full and compact pages", async x => {
+  const page = diffusers();
+  // Keep another visible copy so a covered model cannot be silently replaced.
+  page.paths.forEach(p => { if (p.group === 4) p.group = 1; });
+  cover(page, x, 12);
+  const expected = x === 100 ? [] : [90, 490];
+  const result = await identicalSymbolsAtPoint(reading(page), at(), Infinity);
+  expect(result.occurrences.map(o => Math.round(o.box.x0 * 600))).toEqual(expected);
+  expect(await (await zones(page))(100)).toEqual(result);
+});
+
+it("checks distant fill vertices and honours hidden layers and ink redrawn over the paint", async () => {
+  const page = diffusers();
+  page.groups.push({ ...pen("#999999"), fill: true });
+  cover(page, 200, 80, 5);
+  expect((await (await zones(page))(100))?.occurrences).toEqual([]);
+  page.groups[5].layer = "off";
+  expect((await (await zones(page))(100))?.occurrences).toHaveLength(2);
+  page.groups[5].layer = null;
+  const repaint = page.paths.slice(18, 34);
+  for (const p of repaint) {
+    const start = page.points.length / 2;
+    page.points = Float32Array.of(...page.points, ...page.points.slice(2 * p.start, 2 * (p.start + p.count)));
+    page.paths.push({ ...p, start });
+  }
+  expect((await (await zones(page))(100))?.occurrences).toHaveLength(2);
+});
+
+it("does not offer faint curves under an opaque area", async () => {
+  const page = fictionalStrokesPage([ring(100), ring(500)]);
+  page.groups = [pen("#cccccc"), { ...pen("#ffffff"), fill: true }];
+  cover(page, 500, 48, 1);
+  expect((await (await zones(page))(100))?.occurrences).toEqual([]);
+});
+
+it("keeps a partly labelled diffuser for review but rejects a sliver", async () => {
+  const page = diffusers();
+  cover(page, 212, 12);
+  expect((await (await zones(page))(100))?.occurrences[1]?.doubts).toEqual(["stroke"]);
+  cover(page, 203, 12);
+  expect((await (await zones(page))(100))?.occurrences).toEqual([]);
+});
+
+it("preserves the visible hole in a compound fill", async () => {
+  const page = diffusers();
+  page.groups.push({ ...page.groups[0], compoundFill: 1 }, { ...page.groups[0], compoundFill: 1, knockout: true });
+  cover(page, 200, 80, 5);
+  cover(page, 200, 12, 6);
+  expect((await (await zones(page))(100))?.occurrences).toHaveLength(2);
+});
+
+it("checks paint at the actual inset stroke even when the white background is wider", async () => {
+  const page = fictionalStrokesPage([]);
+  page.groups = [{ ...pen("#ffffff"), fill: true }, { ...pen("#0000ff"), width: 0.2 }];
+  for (const x of [100, 200]) {
+    cover(page, x, 10);
+    cover(page, x, 9.55, 1);
+    const stroke = page.paths[page.paths.length - 1];
+    page.points = Float32Array.of(...page.points, ...page.points.slice(2 * stroke.start, 2 * stroke.start + 2));
+    stroke.count++;
+    cover(page, x, 9.8);
+  }
+  expect(await saturated(page)).toEqual({ status: "limited", example: null, occurrences: [] });
+});
+
+async function saturated({ paths, ...page }: VectorPageExtraction) {
   const n = 120001;
   const points = new Float32Array(page.points.length + 4 * n);
   points.set(page.points);
   for (let i = 0; i < n; i++) points.set([260, 100, 261, 101], page.points.length + 4 * i);
   const pathRuns = Uint32Array.of(...paths.flatMap(p => [p.group, 1, p.count, Number(p.closed)]), 1, n, 2, 0);
   const compact = await symbolZones({ ...page, points, pathRuns, pathCount: paths.length + n });
-  const result = await compact.find({ jobId: "test", planFileId: "test", page: 1, at: at() }, Infinity, () => false);
+  return compact.find({ jobId: "test", planFileId: "test", page: 1, at: at() }, Infinity, () => false);
+}
+
+it("still checks printed contours directly when a dense neighbour prevents building the zone index", async () => {
+  const result = await saturated(diffusers());
   expect(result?.status).toBe("limited");
   expect(result?.occurrences.map(o => [o.box.x0 * 600, o.doubts])).toEqual([[90, undefined], [190, ["stroke"]]]);
 });

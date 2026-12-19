@@ -383,6 +383,23 @@ export async function outlineReading(page: OutlinePage, outlines: OutlineSource,
     ...(list.unpresented ? { unpresented: list.unpresented } : {}) };
 }
 
+// A small white cover may join the group it hides. In that case the ordinary matcher
+// must not select the cover itself as the example, bypassing the outline check.
+function hasInk(page: VectorPageExtraction, ids: number[]) {
+  const top = page.paths[ids[ids.length - 1]], group = page.groups[top.group];
+  const cover = group.fill && !group.knockout && group.compoundFill === undefined && isNearWhite(group.color);
+  return ids.some(id => {
+    const path = page.paths[id];
+    if (isNearWhite(page.groups[path.group].color)) return false;
+    if (!cover) return true;
+    for (let k = path.start; k < path.start + path.count; k++) {
+      const point = { x: page.points[2 * k], y: page.points[2 * k + 1] };
+      if (!pointInRing(point, page.points, top.start, top.count)) return true;
+    }
+    return false;
+  });
+}
+
 /**
  * The symbol tapped at a normalised point of a vector page and its copies, or `no_symbol`, matched in slices that let the
  * server serve its other requests, until the deadline or the request's abort.
@@ -392,8 +409,7 @@ export async function identicalSymbolsAtPoint(reading: VectorReading, at: { x: n
   const { page, index, area } = reading;
   const point = { x: at.x * page.width, y: at.y * page.height };
   const candidate = symbolAtPoint(page, area, point, tapRadius(at.tolerance, page.width));
-  const symbol = candidate && !background(page, candidate) &&
-    candidate.paths.some(i => !isNearWhite(page.groups[page.paths[i].group].color)) ? candidate : null;
+  const symbol = candidate && !background(page, candidate) && hasInk(page, candidate.paths) ? candidate : null;
   const stop = () => performance.now() >= deadline || !!budget.aborted?.();
   const outlines = reading.outlines ?? { length: page.paths.length, path: (i: number) => page.paths[i],
     nearby: (box: Box) => area.near(box, true) };
