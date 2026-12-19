@@ -110,8 +110,8 @@ armyTest(
     const preview = dialog.getByRole("region", "Aperçu de la feuille Kits", { exact: true });
     const confirm = dialog.getByRole("button", "Confirmer l'import", { exact: true });
     async function savedKits() {
-      const response = await apiRequest<Envelope<{ assemblies: { id: string; name: string }[] }>>(
-        browser, "GET", `/api/estimates/assemblies?search=${encodeURIComponent(army.runPrefix)}`,
+      const response = await apiRequest<Envelope<{ assemblies: { id: string; name: string; review_state: string }[] }>>(
+        browser, "GET", `/api/estimates/assemblies?scope=library&search=${encodeURIComponent(army.runPrefix)}`,
       );
       expect(response.status).toBe(200);
       return response.body.data.assemblies;
@@ -167,6 +167,8 @@ armyTest(
     await expect(dialog.getByText(/3 ouvrages créés/)).toBeVisible();
     const saved = await savedKits();
     expect(saved.map(kit => kit.name).sort()).toEqual(kits.map(kit => kit.name));
+    // An imported ouvrage is a draft: it is validated before the estimate picker offers it.
+    expect(saved.map(kit => kit.review_state)).toEqual(kits.map(() => "draft"));
     for (const { id, name } of saved) {
       const { quantity } = kits.find(kit => kit.name === name)!;
       const result = await apiRequest<Envelope<{ assembly: { items: unknown[] } }>>(browser, "GET", `/api/estimates/assemblies/${id}`);

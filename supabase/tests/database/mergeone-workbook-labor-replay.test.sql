@@ -17,12 +17,17 @@ create temporary table second_application as select * from workbook_functions;
 \ir ../../migrations/20261210045341_mergeone_workbook_article_labor_defaults.sql
 create temporary table with_labor as select * from workbook_functions;
 \ir ../../migrations/20261210045341_mergeone_workbook_article_labor_defaults.sql
+create temporary table labor_replayed as select * from workbook_functions;
+\ir ../../migrations/20261219002018_imported_kits_start_as_drafts.sql
+create temporary table with_draft_kits as select * from workbook_functions;
+\ir ../../migrations/20261219002018_imported_kits_start_as_drafts.sql
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(3);
+select plan(4);
 select set_eq('select * from second_application', 'select * from first_application', 'the import batch migration is replayable');
-select set_eq('select * from workbook_functions', 'select * from with_labor', 'the labor migration is replayable');
+select set_eq('select * from labor_replayed', 'select * from with_labor', 'the labor migration is replayable');
+select set_eq('select * from workbook_functions', 'select * from with_draft_kits', 'the draft kits migration is replayable');
 select set_eq('select * from workbook_functions', 'select * from before_replay', 'replaying the chain preserves all six function definitions');
 select * from finish();
 rollback;

@@ -23,15 +23,18 @@ function existingAssembly(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function mockDatabase(assembly = existingAssembly()) {
+function mockDatabase(assembly: ReturnType<typeof existingAssembly> | null = existingAssembly()) {
   const insertLines = vi.fn(async (lines: Record<string, unknown>[]) => {
-    assembly.items = lines.map((_, index) => ({ id: `ligne-${index}` }));
+    if (assembly) assembly.items = lines.map((_, index) => ({ id: `ligne-${index}` }));
     return { error: null };
   });
-  const insertHeader = vi.fn(() => { throw new Error("Un nouvel en-tête doublerait l’ouvrage en attente."); });
+  const insertHeader = vi.fn((header: Record<string, unknown>) => {
+    if (assembly) throw new Error("Un nouvel en-tête doublerait l’ouvrage en attente.");
+    return { select: () => ({ single: async () => ({ data: { id: ASSEMBLY_ID, ...header }, error: null }) }) };
+  });
   const from = (table: string) => {
     const filters = new Map<string, unknown>();
-    const rows = () => (table === "estimate_assemblies" ? [assembly] : []).filter((row) =>
+    const rows = () => (table === "estimate_assemblies" && assembly ? [assembly] : []).filter((row) =>
       [...filters].every(([column, value]) => Reflect.get(row, column) === value));
     const query = {
       select: () => query,
@@ -63,6 +66,19 @@ async function postImport(previewToken?: string) {
 }
 
 describe("POST /api/catalogue/workbook-import/kits", () => {
+  it("creates a new kit as a draft, to be validated before it enters an estimate", async () => {
+    const { insertHeader, insertLines } = mockDatabase(null);
+
+    const preview = await postImport();
+    expect(preview).toMatchObject({ to_create: 1, already_in_library: 0 });
+    expect(await postImport(preview.preview_token!)).toMatchObject({ created: 1, not_imported: [] });
+
+    expect(insertHeader).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      tenant_id: TENANT, reference_code: "KIT.FICT.20", review_state: "draft",
+    }));
+    expect(insertLines).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ assembly_id: ASSEMBLY_ID })]);
+  });
+
   it("resumes an interrupted import on the same header and skips the finished kit on the next run", async () => {
     const { insertHeader, insertLines } = mockDatabase();
 
