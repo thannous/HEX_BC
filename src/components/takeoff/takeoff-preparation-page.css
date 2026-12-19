@@ -164,7 +164,6 @@
 /* Page triage and sheet scales keep their tabular layout. */
 .takeoff-prep-table { container-type: inline-size; margin-inline: calc(-1 * var(--space-2)); }
 .takeoff-prep-table .register-table { --register-table-edge: var(--space-2); }
-.takeoff-prep-table .takeoff-prep-name { inline-size: 100%; max-inline-size: 0; font-weight: 500; }
 /* Short columns side by side need more air than the register's 8px to read apart. */
 .takeoff-prep-table tr > :is(th, td):nth-child(n + 3) { padding-inline-start: var(--space-4); }
 .takeoff-prep-state { display: inline-flex; align-items: center; gap: var(--space-1); max-inline-size: 14rem; font-size: var(--font-size-xs); color: var(--muted-foreground); }

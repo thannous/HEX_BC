@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -488,8 +488,10 @@ it("confirms in one click without plans, payment or opening preparation, and hon
   expect(refusal).toBeVisible();
   expect(refusal).toHaveTextContent("Une pièce reste à valider.");
   expect(refresh).not.toHaveBeenCalled();
+  // The refusal shows before the transition ends: the button is busy until then, and the refresh follows the action.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Confirmer sans métré" })).toBeEnabled());
   await user.click(screen.getByRole("button", { name: "Confirmer sans métré" }));
-  expect(refresh).toHaveBeenCalledOnce();
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   expect(openPreparation).not.toHaveBeenCalled();
 });
 

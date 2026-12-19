@@ -5,6 +5,7 @@ import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { BriefDocuments, buildBriefSourceHref } from "./BriefDocuments";
 import { ConsultationRulesCheck } from "./ConsultationRulesCheck";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { plural } from "@/lib/text/plural";
 import { useSearchParams } from "next/navigation";
 import { useState, useRef, type ReactNode } from "react";
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, FileTextIcon, MapIcon, MapPinIcon, SquarePenIcon } from "lucide-react";
@@ -87,7 +88,7 @@ export function BriefSourceAnnotation({ projectId, sources, location = false }: 
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="link" size="xs" />} className="brief-source-trigger">
-        {uniqueSources.length} {location ? "source" : "pièce"}{uniqueSources.length > 1 ? "s" : ""}
+        {plural(uniqueSources.length, location ? "source" : "pièce")}
         <ChevronDownIcon aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
@@ -256,7 +257,7 @@ export function BriefReviewPanel({
             const unit = group.key === "scope" ? "pièce" : "élément";
             return (
               <TabsTrigger key={group.key} value={group.key} data-section={group.key}
-                aria-label={`${group.label}, ${count} ${unit}${count > 1 ? "s" : ""}, ${briefOutdated ? "à actualiser" : !needsReview(group) ? "vide" : validated ? "validée" : "à relire"}`}
+                aria-label={`${group.label}, ${plural(count, unit)}, ${briefOutdated ? "à actualiser" : !needsReview(group) ? "vide" : validated ? "validée" : "à relire"}`}
                 disabled={Boolean(editingSection && group.key !== activeSection)}
                 className="brief-review-tab" data-validated={validated}>
                 <span className="brief-step" aria-hidden="true">{validated ? <CheckIcon /> : index + 1}</span>

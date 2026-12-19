@@ -3,7 +3,7 @@ import { scaleBook, scaleSummary } from "./sheet-zones";
 import { drawingPageKind, isSupportingView } from "@/lib/takeoff/drawing-view";
 import { formatPageSelection, MAX_SELECTED_PAGES } from "@/lib/takeoff/page-selection";
 import type { TakeoffPreparation, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
-import { formatSheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
+import { formatSheetScaleRatio } from "@/lib/takeoff/sheet-scale-input";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
 
 /** The ratios retained for the sheets of one file of the preparation. */
@@ -68,7 +68,7 @@ export function sheetScaleOrigins(plan: TakeoffPreparationSource, calibration?: 
     } else if (calibration && calibratedPage === page) {
       label = calibrationOrigin(plan, calibration) ?? label;
     } else if (row && !isSupportingView(drawingPageKind(plan, page))) {
-      const ratio = "1/" + formatSheetScaleDenominator(row.denominator);
+      const ratio = formatSheetScaleRatio(row.denominator);
       if (row.basis === "cartouche_format") label = ratio + " · Cartouche et format";
       if (row.basis === "confirmed") label = ratio + " · Confirmation manuelle";
     }

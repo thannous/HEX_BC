@@ -1,4 +1,4 @@
-import { ESTABLISHMENT_DATE_LABEL, OfferAgreement, OfferConditions, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
+import { ESTABLISHMENT_DATE_LABEL, OfferAgreement, OfferConditions, OfferDelay, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./PreliminaryNotice";
 import { COMMERCIAL_TITLE, estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_LABEL, PRELIMINARY_STATUS, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
@@ -240,7 +240,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
         </div>)}
       </dl>
       {c.version.contractorRole === "subcontractor" ? <p className="mb-5 text-xs">{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</p> : null}
-          {offerSections(limits).delay && <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d’exécution")}</strong><br />{offerText(offerSections(limits).delay ?? "")}</p>}
+          <OfferDelay templateA={templateA} limits={limits} />
         </div>
         {!preliminary && <OfferAgreement templateA={templateA} />}
       </div>

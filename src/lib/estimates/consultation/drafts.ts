@@ -154,7 +154,7 @@ export function createBatch(lines: DraftLine[], suppliers: string[], deadline: s
 const privateText = /€|\$|£|\b(?:eur|usd|gbp|marges?|prix|remises?|co[uû]ts?|offres?|concurrents?|tarifs?|p\.?\s*u\.?|ht|ttc|k[_ ]?(?:fo|mo))\b|\bp\.?\s*[av]\.?\s*[:=]?\s*\d|\d\s*%/iu;
 const clean = (s = "") => s.replace(/[–—]/gu, "-").replace(/\s+/gu, " ").trim();
 
-export function commercialLabel(title: string, precision: string, unit: string) {
+function commercialLabel(title: string, precision: string, unit: string) {
   const line: ConsultationLine = { position: 1, designation: title, precision, unit, quantity: null,
     dimension: null, material: null, originalText: null, supplierSku: null, reference: null };
   if (competitionNeedsType(line)) return "";

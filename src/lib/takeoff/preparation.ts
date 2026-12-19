@@ -260,6 +260,12 @@ export type TakeoffPreparationReadiness = {
   reservations: TakeoffPreparationIssue[];
 };
 
+/** The first blocker that also holds the proposal of postes: a scope or source conflict, never the confirmation alone. */
+export function takeoffProposalBlocker(blockers: readonly TakeoffPreparationIssue[]) {
+  return blockers.find(({ code }) => (code.startsWith("scope_") && code !== "scope_confirmation_required")
+    || code === "source_duplicate" || code === "source_revision_conflict");
+}
+
 export function createEmptyTakeoffPreparation(input: {
   estimateVersionId?: string | null;
 } = {}): TakeoffPreparation {

@@ -4,6 +4,7 @@ import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 import type { KitTime } from "./use-assembly-kit-times";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -42,8 +43,8 @@ export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, se
     <section className={style.strip} aria-label="Composition illustrée">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <h3 className="font-semibold">
-          Composition <span className="ml-1 text-xs font-normal text-muted-foreground">{items.length} {items.every(row => row.costType === "material") ? "article" : "ligne"}{items.length > 1 ? "s" : ""}</span>
-          {kits.length > 0 && <span className="ml-2 text-xs text-info">· {kits.length} sous-kit{kits.length > 1 ? "s" : ""}</span>}
+          Composition <span className="ml-1 text-xs font-normal text-muted-foreground">{plural(items.length, items.every(row => row.costType === "material") ? "article" : "ligne")}</span>
+          {kits.length > 0 && <span className="ml-2 text-xs text-info">· {plural(kits.length, "sous-kit")}</span>}
         </h3>
         <Button type="button" variant="outline" size="sm" onClick={addArticles} disabled={disabled || !canAdd}>
           <Plus aria-hidden="true" />

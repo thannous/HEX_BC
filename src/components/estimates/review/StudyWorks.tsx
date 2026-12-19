@@ -8,7 +8,10 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { consultationCsv, groupConsultationArticles } from "@/lib/estimates/price-proposal-consultation";
 import { priceLabels, quantityIssue, studyCounts, studyCoverage, toObtain, type Study, type StudyRow } from "@/lib/estimates/review/study";
+import { downloadBlob } from "@/lib/browser-download";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { foldWords } from "@/lib/text/fold";
+import { plural } from "@/lib/text/plural";
 
 export const filters = { all: "Tous les postes", obtain: "Prix à obtenir", ...priceLabels, labor: "Pose à compléter",
   quantities: "Quantités à revoir", controls: "Contrôles liés", others: "Hors chiffrage" };
@@ -30,12 +33,7 @@ function download(rows: StudyRow[]) {
     id: row.id, title: row.title, quantity: quantityIssue(row) ? null : row.quantity,
     unit_code: row.unit, section_path: [row.path || row.groupName],
   }))));
-  const url = URL.createObjectURL(new Blob(["\uFEFF", consultationCsv(articles)], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "prix-a-obtenir.csv";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob(["\uFEFF", consultationCsv(articles)], { type: "text/csv;charset=utf-8" }), "prix-a-obtenir.csv");
 }
 const tone = { missing: "danger", check: "warning", replace: "warning", documented: "success" } as const;
 
@@ -64,7 +62,7 @@ function WorkLine({ row, saleId, actions }: { row: StudyRow; saleId?: string; ac
         <div className="text-xs text-muted-foreground">{row.nature}</div>
       </div>
       <div className={quantityIssue(row) ? "text-warning" : ""}>
-        <span className="md:hidden">Quantité · </span>{row.quantity == null ? "Inconnue" : row.quantity.toLocaleString("fr-FR") + " " + row.unit}
+        <span className="md:hidden">Quantité · </span>{row.quantity == null ? "Inconnue" : QUANTITY_FORMAT.format(row.quantity) + " " + row.unit}
         {row.provisional && <p>Provisoire</p>}
       </div>
       <div>{row.state ? <>
@@ -72,7 +70,7 @@ function WorkLine({ row, saleId, actions }: { row: StudyRow; saleId?: string; ac
         {row.cost != null && row.state !== "missing" && <p className="mt-1 text-xs">{money(row.cost)}/{row.unit || "?"}</p>}
       </> : <span className="text-muted-foreground">Hors achats</span>}</div>
       <span className={row.laborIssue ? "text-warning" : ""}><span className="md:hidden">Pose · </span>
-        {row.laborIssue ?? (row.hours == null || !Number(row.hours) ? "—" : Number(row.hours).toLocaleString("fr-FR") + " h")}</span>
+        {row.laborIssue ?? (row.hours == null || !Number(row.hours) ? "—" : QUANTITY_FORMAT.format(Number(row.hours)) + " h")}</span>
       <span className="font-medium tabular-nums"><span className="md:hidden">PU vente · </span>
         {row.active && row.sale ? money(row.sale) : "—"}</span>
     </div>
@@ -113,7 +111,7 @@ export function StudyWorks(props: Props) {
       </>}
     </div>
     <div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
-      <span>{visible.length} {visible.length > 1 ? "postes" : "poste"} · {groups.size} {groups.size > 1 ? "ouvrages ou rubriques" : "ouvrage ou rubrique"}</span>
+      <span>{plural(visible.length, "poste")} · {plural(groups.size, "ouvrage ou rubrique", "ouvrages ou rubriques")}</span>
       {groups.size > 1 && <Coverage rows={visible} money={props.money} />}
       <p className="w-full">Avant remise générale, sur les postes affichés avec quantité, achats et pose renseignés.
         {toPrice.length > 0 && " Les quantités à revoir restent vides dans le CSV."}</p>
@@ -126,7 +124,7 @@ export function StudyWorks(props: Props) {
         defaultOpen={groups.size === 1 || (filter !== "all" && groups.size < 6)} label={<span className="block py-2">
           <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <span><span className="font-semibold">{first.groupName}</span>
-              <span className="ml-2 text-xs text-muted-foreground">{first.kit ? "Kit" : "Rubrique"} · {lines.length} {lines.length > 1 ? "postes" : "poste"}</span>
+              <span className="ml-2 text-xs text-muted-foreground">{first.kit ? "Kit" : "Rubrique"} · {plural(lines.length, "poste")}</span>
             </span>
             <Coverage rows={lines} money={props.money} />
           </span>
@@ -134,8 +132,8 @@ export function StudyWorks(props: Props) {
             {issues > 0 && <Badge variant="danger">{issues} PU à obtenir</Badge>}
             {counts.check > 0 && <Badge variant="warning">{counts.check} à vérifier</Badge>}
             {counts.labor > 0 && <Badge variant="warning">{counts.labor} pose à revoir</Badge>}
-            {counts.quantities > 0 && <Badge variant="warning">{counts.quantities} {counts.quantities > 1 ? "quantités" : "quantité"} à revoir</Badge>}
-            {counts.controls > 0 && <Badge variant="neutral">{counts.controls} {counts.controls > 1 ? "contrôles" : "contrôle"}</Badge>}
+            {counts.quantities > 0 && <Badge variant="warning">{plural(counts.quantities, "quantité")} à revoir</Badge>}
+            {counts.controls > 0 && <Badge variant="neutral">{plural(counts.controls, "contrôle")}</Badge>}
             {counts.purchases > 0 && <span className="self-center text-muted-foreground">{counts.documented}/{counts.purchases} achats documentés</span>}
           </span>
         </span>}>

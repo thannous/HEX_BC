@@ -42,6 +42,11 @@ import {
 } from "@/lib/estimates/assemblies-client";
 import type { DimensionVariantsCreation } from "@/lib/estimates/assembly-dimension-variants-contract";
 
+/** The detail read carries no review issues: the editor takes them from the library row. */
+function withListReview(detail: EstimateAssemblyDetail, listed: EstimateAssemblySummary["review"]): EstimateAssemblyDetail {
+  return { ...detail, review: detail.review ? { ...detail.review, issues: listed?.issues ?? [], parents: listed?.parents ?? [] } : undefined };
+}
+
 /** What the library says after « Décliner sur d'autres dimensions »: the kits created, then those that were not. */
 function describeDimensionVariants(outcome: DimensionVariantsCreation) {
   const rounded = outcome.created.flatMap((kit) =>
@@ -161,9 +166,7 @@ export default function EstimateAssembliesPage() {
     setBusyAssemblyId(assembly.id);
     try {
       const detail = await fetchEstimateAssembly(assembly.id);
-      setEditingAssembly({ ...detail, review: detail.review ? {
-        ...detail.review, issues: assembly.review?.issues ?? [], parents: assembly.review?.parents ?? [],
-      } : undefined });
+      setEditingAssembly(withListReview(detail, assembly.review));
       setIsModalOpen(true);
     } catch (error) {
       setActionError(
@@ -414,9 +417,7 @@ export default function EstimateAssembliesPage() {
             try {
               const [detail, freshPage] = await Promise.all([fetchEstimateAssembly(editingAssembly.id), refreshRows()]);
               const review = freshPage?.rows.find(row => row.id === detail.id)?.review ?? editingAssembly.review;
-              setEditingAssembly({ ...detail, review: detail.review ? {
-                ...detail.review, issues: review?.issues ?? [], parents: review?.parents ?? [],
-              } : undefined });
+              setEditingAssembly(withListReview(detail, review));
               setRefreshedAssemblies(previous => ({ ...previous, [detail.id]: detail }));
               setActionError(null);
             } catch {

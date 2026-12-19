@@ -9,6 +9,7 @@ import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/act
 import type { LocalSheetSuggestion } from "@/lib/takeoff/local-sheet-classifier";
 import { TAKEOFF_PAGE_TYPE_LABELS, takeoffSourceRetainedPages } from "@/lib/takeoff/page-triage";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
+import { plural } from "@/lib/text/plural";
 
 type Result = { id: string; sheets: (LocalSheetSuggestion & { page: number })[]; error: string | null };
 const PAGE_SIZE = 60;
@@ -83,8 +84,8 @@ export function LocalSheetRanking({ projectId, sources, disabled, retain }: {
       <p className="takeoff-prep-note">Lecture du texte et des cartouches dans MergeOne, sans appel facturé.</p>
     </div>
     {open && <>
-      <p role="status">{busy ? `Classement en cours · ${pending.length} document${pending.length > 1 ? "s" : ""} en attente` :
-        `${rows.length} feuille${rows.length > 1 ? "s" : ""} · ${rows.filter(({ sheet }) => sheet.uncertain).length} à vérifier`}</p>
+      <p role="status">{busy ? `Classement en cours · ${plural(pending.length, "document")} en attente` :
+        `${plural(rows.length, "feuille")} · ${rows.filter(({ sheet }) => sheet.uncertain).length} à vérifier`}</p>
       {results.map(({ id, error }) => error && <p className="text-warning" key={id}>{documents.get(id)?.document_name} · {error}</p>)}
       {rows.length > 0 && <>
         <label className="flex flex-wrap items-center gap-2">Lot prioritaire

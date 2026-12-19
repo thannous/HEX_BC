@@ -34,14 +34,12 @@ export async function prepareCompanyTerms(input: unknown) {
   const { current, templateA } = settings;
   if (revision !== (current?.updated_at ?? null)) return { error: conflict };
   const body = parsed.data.body.replace(/\r\n?/g, "\n");
-  if (!isTenantAdmin && (!current?.is_active || current.body.trim().replace(/\r\n?/g, "\n") !== body)) {
-    return { error: forbidden };
-  }
+  const changed = !current?.is_active || current.body.trim().replace(/\r\n?/g, "\n") !== body;
+  if (!isTenantAdmin && changed) return { error: forbidden };
   // Reject unsupported characters instead of silently dropping them in Helvetica.
   if (/[^\n\u0020-\u007E\u00A0-\u00FFŒœŸ€•…‘’“”–—\u202F]/u.test(offerTextFor(templateA)(body))) {
     return { error: "Le texte contient un caractère que le PDF ne peut pas afficher. Vérifiez les symboles et les tabulations." };
   }
-  const changed = !current?.is_active || current.body.trim().replace(/\r\n?/g, "\n") !== body;
   if (activate && !changed) return { error: "Cette version est déjà active." };
   const version = (current?.version ?? 0) + (changed ? 1 : 0);
   const title = current?.title ?? "Conditions générales de vente";

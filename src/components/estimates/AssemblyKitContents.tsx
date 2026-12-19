@@ -8,6 +8,7 @@ import { Box, Layers } from "lucide-react";
 import { fetchEstimateAssembly } from "@/lib/estimates/assemblies-client";
 import { formatEUR } from "@/lib/money";
 import { readLineHoursPerUnit } from "@/lib/estimates/assembly-article-link";
+import { formatHours } from "./assembly-cost-preview";
 import { metadataRecord } from "./assembly-editor-draft";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 
@@ -36,7 +37,7 @@ export function KitContents({ id, expanded = false }: { id: string; expanded?: b
             {line.unit_cost_ht_cents ? formatEUR(line.unit_cost_ht_cents) + " / " + (line.unit || "u") :
               zeroLabel(line.source_metadata, "supply_reason", line.linked_article?.has_reference_price)}
           </span>}
-          <span className="text-warning">{line.h_mo ? line.h_mo.toLocaleString("fr-FR") + " h" :
+          <span className="text-warning">{line.h_mo ? formatHours(line.h_mo) :
             roundedTimeLabel(line.source_metadata, line.default_quantity)}</span>
         </div>)}
         {data.members?.map(member => <div key={member.id}>
@@ -54,7 +55,7 @@ function roundedTimeLabel(metadata: unknown, quantity: number | null) {
 }
 
 function zeroLabel(metadata: unknown, key: string, validatedPrice?: boolean) {
-  const reason = (metadata as Record<string, unknown> | null)?.[key];
+  const reason = metadataRecord(metadata)[key];
   if (reason === "third") return "Fourni par un tiers";
   if (reason === "included") return "Déjà inclus";
   if (reason === "zero" || validatedPrice) return "Zéro confirmé";
