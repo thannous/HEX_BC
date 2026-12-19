@@ -37,27 +37,31 @@ export function faintOutline(color: string) {
 
 function trace(points: Float32Array, raw: OutlineSource, id: number, mask: boolean, frameOnly: boolean): Outline | null {
   const path = raw.path(id);
-  const x = (k: number) => points[2 * k], y = (k: number) => points[2 * k + 1];
   const ring: number[] = [], edges: number[] = [];
-  function append(part: VectorPath, reverse: boolean, source: number) {
-    for (let i = ring.length ? 1 : 0; i < part.count; i++) {
-      const k = part.start + (reverse ? part.count - 1 - i : i);
-      if (!mask && ring.length) edges.push(source);
-      ring.push(x(k), y(k));
+  // Closed masks dominate large sheets. Collect their vertices without
+  // setting up open-path joins for every filled polygon.
+  if (mask) {
+    // An ambiguous fill may only suggest a rectangle. Verify its ink separately.
+    if (frameOnly) {
+      const bounds = emptyBox();
+      for (let i = path.start; i < path.start + path.count; i++) extendBox(bounds, points[2 * i], points[2 * i + 1]);
+      const { x0, y0, x1, y1 } = bounds;
+      ring.push(x0, y0, x1, y0, x1, y1, x0, y1);
+    } else {
+      for (let k = path.start * 2; k < (path.start + path.count) * 2; k++) ring.push(points[k]);
     }
-  }
-  append(path, false, id);
-  // The interior of an ambiguous fill says nothing. Its bounds can only suggest
-  // a rectangular frame, whose four edges must be independently present in the ink.
-  if (frameOnly) {
-    const bounds = emptyBox();
-    for (let i = 0; i < ring.length; i += 2) extendBox(bounds, ring[i], ring[i + 1]);
-    const { x0, y0, x1, y1 } = bounds;
-    ring.splice(0, ring.length, x0, y0, x1, y0, x1, y1, x0, y1);
-  }
-  // CAD exports often paint consecutive pieces of one curve as separate open paths.
-  // Never jump to another pen or decide between two branches of a pipe.
-  if (!mask) {
+  } else {
+    // CAD exports often paint consecutive pieces of one curve as separate open paths.
+    // Never jump to another pen or decide between two branches of a pipe.
+    const x = (k: number) => points[2 * k], y = (k: number) => points[2 * k + 1];
+    function append(part: VectorPath, reverse: boolean, source: number) {
+      for (let i = ring.length ? 1 : 0; i < part.count; i++) {
+        const k = part.start + (reverse ? part.count - 1 - i : i);
+        if (ring.length) edges.push(source);
+        ring.push(x(k), y(k));
+      }
+    }
+    append(path, false, id);
     const used = new Set([id]);
     let previous = path.start;
     const same = (i: number, j: number) => Math.abs(x(i) - x(j)) < JOIN && Math.abs(y(i) - y(j)) < JOIN;
