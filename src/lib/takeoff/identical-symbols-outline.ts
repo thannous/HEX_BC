@@ -26,7 +26,7 @@ const span = (box: Box) => Math.max(box.x1 - box.x0, box.y1 - box.y0);
 const centre = (box: Box) => ({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 type Outline = { box: Box; length: number; samples: Point[]; ring: number[]; anchor: number; mask: boolean; paint: Int32Array };
-type Ink = { color: string; paint: Int32Array; samples: Point[] };
+type Ink = { color: string; paint: Int32Array; samples: Point[]; inset?: Outline };
 
 /** A faint architectural outline can be picked if a sequence of curves really closes.
  * A white paint can only suggest a boundary, never prove the presence of equipment. */
@@ -37,27 +37,31 @@ export function faintOutline(color: string) {
 
 function trace(points: Float32Array, raw: OutlineSource, id: number, mask: boolean, frameOnly: boolean): Outline | null {
   const path = raw.path(id);
-  const x = (k: number) => points[2 * k], y = (k: number) => points[2 * k + 1];
   const ring: number[] = [], edges: number[] = [];
-  function append(part: VectorPath, reverse: boolean, source: number) {
-    for (let i = ring.length ? 1 : 0; i < part.count; i++) {
-      const k = part.start + (reverse ? part.count - 1 - i : i);
-      if (!mask && ring.length) edges.push(source);
-      ring.push(x(k), y(k));
+  // Closed masks dominate large sheets. Collect their vertices without
+  // setting up open-path joins for every filled polygon.
+  if (mask) {
+    // An ambiguous fill may only suggest a rectangle. Verify its ink separately.
+    if (frameOnly) {
+      const bounds = emptyBox();
+      for (let i = path.start; i < path.start + path.count; i++) extendBox(bounds, points[2 * i], points[2 * i + 1]);
+      const { x0, y0, x1, y1 } = bounds;
+      ring.push(x0, y0, x1, y0, x1, y1, x0, y1);
+    } else {
+      for (let k = path.start * 2; k < (path.start + path.count) * 2; k++) ring.push(points[k]);
     }
-  }
-  append(path, false, id);
-  // The interior of an ambiguous fill says nothing. Its bounds can only suggest
-  // a rectangular frame, whose four edges must be independently present in the ink.
-  if (frameOnly) {
-    const bounds = emptyBox();
-    for (let i = 0; i < ring.length; i += 2) extendBox(bounds, ring[i], ring[i + 1]);
-    const { x0, y0, x1, y1 } = bounds;
-    ring.splice(0, ring.length, x0, y0, x1, y0, x1, y1, x0, y1);
-  }
-  // CAD exports often paint consecutive pieces of one curve as separate open paths.
-  // Never jump to another pen or decide between two branches of a pipe.
-  if (!mask) {
+  } else {
+    // CAD exports often paint consecutive pieces of one curve as separate open paths.
+    // Never jump to another pen or decide between two branches of a pipe.
+    const x = (k: number) => points[2 * k], y = (k: number) => points[2 * k + 1];
+    function append(part: VectorPath, reverse: boolean, source: number) {
+      for (let i = ring.length ? 1 : 0; i < part.count; i++) {
+        const k = part.start + (reverse ? part.count - 1 - i : i);
+        if (ring.length) edges.push(source);
+        ring.push(x(k), y(k));
+      }
+    }
+    append(path, false, id);
     const used = new Set([id]);
     let previous = path.start;
     const same = (i: number, j: number) => Math.abs(x(i) - x(j)) < JOIN && Math.abs(y(i) - y(j)) < JOIN;
@@ -85,6 +89,14 @@ function trace(points: Float32Array, raw: OutlineSource, id: number, mask: boole
         if (next !== -1) {
           const prior = raw.path(next);
           if (same(far, reverse ? prior.start : prior.start + prior.count - 1)) continue;
+          // A wall tangent to a bowl can extend past its rim. Follow the curve
+          // over a straight spur, but never choose between two curves.
+          if (other.count === 2 && prior.count > 2 && !same(far, path.start)) continue;
+          if (prior.count === 2 && other.count > 2 && !same(reverse ? prior.start : prior.start + 1, path.start)) {
+            next = i;
+            reverse = back;
+            continue;
+          }
           return null;
         }
         next = i;
@@ -99,6 +111,10 @@ function trace(points: Float32Array, raw: OutlineSource, id: number, mask: boole
     }
     if (ring.length < 16) return null;
   }
+  return sampleOutline(ring, edges, id, mask);
+}
+
+function sampleOutline(ring: number[], edges: number[], id: number, mask: boolean): Outline | null {
   const box = emptyBox(), lengths = [];
   let length = 0, area = 0;
   for (let i = 0; i < ring.length; i += 2) {
@@ -145,11 +161,54 @@ function resembles(a: Outline, b: Outline) {
   return false;
 }
 
+// Allow a shortened housing at a duct, in either reading direction and orientation.
+function similarHousing(a: Box, b: Box) {
+  const narrow = (box: Box) => Math.min(box.x1 - box.x0, box.y1 - box.y0);
+  const close = (x: number, y: number) => Math.min(x, y) >= 0.8 * Math.max(x, y);
+  return close(span(a), span(b)) && close(narrow(a), narrow(b));
+}
+
+/** Some CAD exports use hundreds of consecutive short lines for the inset rim,
+ * while the white backing is interrupted by the service duct. Require a second
+ * closed, substantial contour in the same pen before comparing those fixtures. */
+function insetRim(page: OutlinePage, raw: OutlineSource, outer: Outline, parts: number[], color: string) {
+  const { points } = page, { box } = outer;
+  const ring: number[] = [], edges: number[] = [];
+  let previous = -2, group = -1;
+  for (const id of parts) {
+    const p = raw.path(id);
+    if (page.groups[p.group].color !== color) continue;
+    const k = 2 * p.start, x = points[k], y = points[k + 1], endX = points[k + 2], endY = points[k + 3];
+    if (previous + 1 !== id || group !== p.group || edges.length >= 512 ||
+        Math.abs(ring[ring.length - 2] - x) > JOIN || Math.abs(ring[ring.length - 1] - y) > JOIN) {
+      ring.length = edges.length = 0;
+      ring.push(x, y);
+    }
+    previous = id;
+    group = p.group;
+    edges.push(id);
+    ring.push(endX, endY);
+    if (Math.hypot(endX - ring[0], endY - ring[1]) > JOIN) continue;
+    const rim = edges.length >= 12 && sampleOutline(ring, edges, edges[0], false);
+    if (rim) {
+      const b = rim.box;
+      const w = (b.x1 - b.x0) / (box.x1 - box.x0), h = (b.y1 - b.y0) / (box.y1 - box.y0);
+      if (Math.min(w, h) >= 0.4 && Math.max(w, h) <= 0.9 && b.x0 > box.x0 && b.y0 > box.y0 &&
+          b.x1 < box.x1 && b.y1 < box.y1 && pointInRing(centre(box), rim.ring, 0, rim.ring.length / 2)) return rim;
+    }
+    previous = -2;
+  }
+}
+
 /** The PDF's white knock-out behind a symbol also occurs under labels and on empty paper.
  * Verify printed strokes of one colour along the boundary, independently of the mask. */
 function outlineInk(page: OutlinePage, raw: OutlineSource, outline: Outline, visible: boolean[], stop: () => boolean) {
   const { box, samples } = outline;
-  const minimum = Math.ceil(SAMPLES * (page.groups[raw.path(outline.anchor).group].ambiguousFill ? 0.95 : 0.78));
+  const background = page.groups[raw.path(outline.anchor).group];
+  const minimum = Math.ceil(SAMPLES * (background.ambiguousFill ? 0.95 : 0.78));
+  const inset = !background.ambiguousFill && background.compoundFill !== undefined &&
+    span(box) > 1.4 * Math.min(box.x1 - box.x0, box.y1 - box.y0);
+  const parts: number[] = [];
   const covered = new Map<string, Ink>();
   const { points } = page;
   let budget = 16384;
@@ -159,6 +218,7 @@ function outlineInk(page: OutlinePage, raw: OutlineSource, outline: Outline, vis
     if (id <= outline.anchor) continue;
     const path = raw.path(id), group = page.groups[path.group];
     if (!visible[path.group] || group.fill || isNearWhite(group.color) || path.clipped || !parseHexColor(group.color)) continue;
+    if (inset && path.count === 2 && !path.closed) parts.push(id);
     const tolerance = Math.min(0.8, 0.38 + group.width / 2);
     for (let k = path.start + 1; k < path.start + path.count; k++) {
       if (--budget < 0) return LIMITED;
@@ -183,10 +243,19 @@ function outlineInk(page: OutlinePage, raw: OutlineSource, outline: Outline, vis
       }
     }
   }
+  if (parts.length >= 12) {
+    parts.sort((a, b) => a - b);
+    for (const ink of covered.values()) {
+      if (sampleCount(ink) < 0.7 * SAMPLES) continue;
+      if (stop()) return LIMITED;
+      const rim = insetRim(page, raw, outline, parts, ink.color);
+      if (rim) return { ...ink, inset: rim };
+    }
+  }
   return [...covered.values()].find(ink => sampleCount(ink) >= minimum) ?? null;
 }
 
-const sampleCount = ({ paint }: Ink) => paint.reduce((n, id) => n + Number(id >= 0), 0);
+const sampleCount = ({ paint }: Pick<Ink, "paint">) => paint.reduce((n, id) => n + Number(id >= 0), 0);
 
 /** An opaque fill can start far outside the indexed neighbourhood. Check all candidates
  * together in one pass, keeping only samples whose last stroke still shows through. */
@@ -195,7 +264,7 @@ async function printedBoxes(page: OutlinePage, raw: OutlineSource, found: { shap
   const fills = page.groups.map(g => !!g.fill && (g.layer === null || !hidden.has(g.layer)));
   if (!fills.some(Boolean)) return found.map(c => c.shape.box);
   let first = raw.length;
-  const sorted = found.map(({ ink }) => {
+  const sorted = found.flatMap(({ ink }) => ink.inset ? [ink, ink.inset] : [ink]).map(ink => {
     const box = emptyBox();
     ink.samples.forEach(({ x, y }, j) => {
       if (ink.paint[j] < 0) return;
@@ -250,7 +319,8 @@ async function printedBoxes(page: OutlinePage, raw: OutlineSource, found: { shap
   flush();
   // The complete shape was verified above. A label can hide part of a diffuser,
   // but a sliver or just one side of a square is too little even for a suggestion.
-  const visible = (c: { ink: Ink }) => sampleCount(c.ink) >= 0.4 * SAMPLES;
+  const visible = ({ ink }: { ink: Ink }) => sampleCount(ink) >= 0.4 * SAMPLES &&
+    (!ink.inset || sampleCount(ink.inset) >= 0.7 * SAMPLES);
   if (!visible(found[0])) return [];
   return found.filter(visible).map(c => c.shape.box);
 }
@@ -264,7 +334,7 @@ export async function recoverOutline(page: OutlinePage, raw: OutlineSource, poin
   const stroke = page.groups.map((g) => !g.fill && !!parseHexColor(g.color) && (!isNearWhite(g.color) || faintOutline(g.color)));
   const eligible = (p: VectorPath) => p.count >= 4 && p.count <= 128 && !p.clipped && usable[p.group] &&
     (mask[p.group] ? p.closed : !p.closed && !p.filled && stroke[p.group]);
-  const ink = (o: Outline) => o.mask ? outlineInk(page, raw, o, usable, stop)
+  const ink = (o: Outline): Ink | typeof LIMITED | null => o.mask ? outlineInk(page, raw, o, usable, stop)
     : { color: page.groups[raw.path(o.anchor).group].color, paint: o.paint, samples: o.samples };
   const seeds: Outline[] = [];
   let trials = 0, visited = 0, scanned = 0, previousRange = -1;
@@ -324,12 +394,15 @@ export async function recoverOutline(page: OutlinePage, raw: OutlineSource, poin
         if (stop() || tries > 100_000) { limited = true; break; }
       }
       const shape = trace(page.points, raw, i, seed.mask, !!page.groups[p.group].ambiguousFill);
-      if (!shape || !resembles(seed, shape)) continue;
+      if (!shape || (model.inset
+        ? !similarHousing(seed.box, shape.box) || page.groups[p.group].compoundFill === undefined
+        : !resembles(seed, shape))) continue;
       const at = centre(shape.box);
       if (found.some(({ shape: { box: b } }) => distance(at, centre(b)) < 0.4 * span(b))) continue;
       const pen = ink(shape);
       if (pen === LIMITED) { limited = true; break; }
       if (!pen || penDifference(model.color, pen.color) > PEN_DIFFERENCE || text !== label(shape)) continue;
+      if (model.inset ? !pen.inset || !resembles(model.inset, pen.inset) : pen.inset) continue;
       found.push({ shape, ink: pen });
       if (found.length >= IDENTICAL_SYMBOLS_LIMITS.occurrences) { limited = true; break; }
     }
