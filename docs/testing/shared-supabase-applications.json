@@ -2199,6 +2199,48 @@
         "La cible reste ACTIVE_HEALTHY. Les 222 avis de sécurité (58 INFO et 164 WARN) sont stables par catégorie et aucun ne cite la nouvelle fonction.",
         "La migration a été appliquée avant vingt-quatre autres fichiers de main absents du registre, sans en dépendre : 20261210055241_custom_takeoff_plan_reading, 20261212023300_document_code_rules, 20261212042000_prefer_full_document_codes, les six fichiers de 20261212224001_affaire_preparation à 20261214110435_validate_intake_personal_batch_ceiling et les quinze fichiers de 20261214133103_finance_plans à 20261218121428_affaire_notes. Ils restent à appliquer sur accord, en plus de l’abandon consigné dans sharedMigrationDecisions."
       ]
+    },
+    {
+      "date": "2026-12-19",
+      "title": "Rattrapage des migrations de main absentes de la base partagée",
+      "migrations": [
+        "20261210055241_custom_takeoff_plan_reading",
+        "20261212023300_document_code_rules",
+        "20261212042000_prefer_full_document_codes",
+        "20261212224001_affaire_preparation",
+        "20261212224402_edit_affaire_brief_lots",
+        "20261212230100_validate_affaire_transfer",
+        "20261213004306_affaire_reference_search",
+        "20261214110434_intake_personal_batch_ceiling",
+        "20261214110435_validate_intake_personal_batch_ceiling",
+        "20261214133103_finance_plans",
+        "20261214133104_finance_document_numbers",
+        "20261214133105_finance_admin_only",
+        "20261214150140_tenant_role_policy",
+        "20261214150625_check_affaire_creation_right",
+        "20261214150820_affaire_scope_reads",
+        "20261214152409_membership_affaire_policy",
+        "20261217083230_supplier_consultation_workspaces",
+        "20261217093000_offer_basis_limits",
+        "20261217103600_assembly_draft_reviews",
+        "20261217121700_assembly_library_filters",
+        "20261217130817_default_project_reference",
+        "20261217150000_read_accepted_supplier_consultations",
+        "20261217153337_estimate_company_logo",
+        "20261218121428_affaire_notes",
+        "20261219002018_imported_kits_start_as_drafts"
+      ],
+      "checks": [
+        "Le propriétaire a donné son accord le 19 décembre pour appliquer les migrations de main absentes de la base partagée, y compris celle de la PR #1533 fusionnée entre-temps. Toutes sont fusionnées dans main au commit 4f559c2 (544 fichiers). Les dix-huit plus récentes viennent des PR #1463, #1469, #1476, #1495, #1496, #1499, #1501, #1502, #1508, #1509, #1523 et #1533. https://github.com/thannous/HEX_BC/pull/1533",
+        "La cible était ACTIVE_HEALTHY, sans transaction ouverte depuis plus de 30 secondes. Le registre comptait 573 entrées et s’arrêtait à la version distante 20261218232629. Aucune migration déjà appliquée avec un horodatage postérieur ne redéfinit les objets remplacés par les trois fichiers les plus anciens du lot (lecture de plan, codes de documents).",
+        "Le connecteur apply_migration a appliqué chaque fichier seul, sous son nom complet, dans l’ordre des horodatages, entre les versions distantes 20261219032731 et 20261219033625. Le registre est passé à 598 entrées. Chaque entrée contient un seul bloc SQL dont la taille et le SHA-256 sont ceux du fichier fusionné et du manifeste. Le SHA-256 des 25 empreintes jointes dans l’ordre des noms est d9bc47f2e98c7ea228e045388fdbe5996c68ce87a3ddc5410da24a2a0a442694 des deux côtés. L’empreinte des 573 entrées précédentes est inchangée.",
+        "Les 51 fichiers de main horodatés depuis le 10 décembre sont tous au registre sous leur nom exact. Seul l’abandon consigné dans sharedMigrationDecisions reste absent.",
+        "Les 42 fonctions créées ou remplacées par le lot sont présentes avec un chemin de recherche vide. Aucune n’est exécutable par PUBLIC ou anon. Les 20 déclencheurs attendus sont présents. Les quatre correctifs en place ont trouvé leurs ancrages : création d’affaire, contrôle des plans du métré, matérialisation des ouvrages et import du classeur MergeOne. La contrainte intake_batch_personal_ceiling est validée.",
+        "Les quatre nouvelles tables (finance_plans, tenant_role_revisions, supplier_consultation_workspaces, affaire_notes) ont la RLS active, zéro ligne et aucun droit pour anon. estimate_projects porte trois politiques restrictives de plus. Aucune entreprise n’a de révision de rôles : les règles antérieures s’appliquent donc sans changement.",
+        "La migration des filtres de bibliothèque a rouvert les ouvrages historiques comme prévu : les 7 ouvrages de la base sont passés de legacy à review et ne peuvent plus être insérés dans un devis avant validation. L’écran de validation est dans main. La dernière mise en production listée par GitHub date du 9 décembre.",
+        "Des sondes anonymes de PostgREST sur cinq nouvelles fonctions, trois nouvelles tables et une nouvelle colonne ont renvoyé 401 avec SQLSTATE 42501, alors qu’un nom inexistant renvoie 404 PGRST202. Aucune lecture ni écriture n’a été faite sous un compte connecté sur la cible.",
+        "La cible reste ACTIVE_HEALTHY. Les avis de sécurité passent de 222 à 230 (59 INFO et 171 WARN). Les sept nouveaux avertissements portent sur des fonctions SECURITY DEFINER réservées à authenticated et contrôlées dans leur corps : adopt_takeoff_plan_proposal, read_affaire_assignment, read_role_history, read_role_policy, save_role_policy, transfer_affaire et update_affaire_fiche. Le nouvel avis INFO rls_enabled_no_policy sur private.tenant_role_revisions correspond au refus intentionnel d’accès direct."
+      ]
     }
   ]
 }
