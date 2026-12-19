@@ -23,6 +23,68 @@ function sheet(width: number, height: number, positions: number[][], pipe = fals
 }
 
 describe("symbol searches on a binary page", () => {
+  it.each([
+    { paper: 173, stroke: 34 }, { paper: 244, stroke: 181 },
+  ])("separates ink from uneven paper on a scan (paper $paper, stroke $stroke)", ({ paper, stroke }) => {
+    const width = 193, height = 88;
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      const shade = paper + (i * 13) % 23 - 11;
+      rgba.set([shade, shade, shade, 255], i * 4);
+    }
+    const positions = [[0, 0], [65, 33], [width - 24, height - 24]];
+    for (const [left, top] of positions) {
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
+        if (x && x !== 23 && y && y !== 23 && Math.hypot(x - 11.5, y - 11.5) > 9) continue;
+        const shade = stroke + (x + left + y) % 9;
+        rgba.set([shade, shade, shade, 255], 4 * ((top + y) * width + left + x));
+      }
+    }
+    const page = symbolBitmap(width, height, rgba);
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 26 / width, y1: 26 / height })!;
+    expect(symbol).toMatchObject({ width: 24, height: 24 });
+    const matches = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(positions);
+  });
+
+  it("keeps the holes of a dense scan symbol distinct from a solid wall before reaching the hit limit", () => {
+    const width = 280, height = 152;
+    const ink = new Uint8Array(width * height);
+    for (let y = 0; y < 80; y++) ink.fill(1, y * width, (y + 1) * width);
+    for (const x0 of [0, 85, 204]) {
+      for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) {
+        if ((x + 1) % 4 !== 0 || y === 0 || y === 19) ink[(110 + y) * width + x0 + x] = 1;
+      }
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0.7, x1: 21 / width, y1: 1 })!;
+    const matches = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences.map(hit => hit.box.x0)).toEqual([0, 85, 204]);
+  });
+
+  it.each([-1, 1])("recovers a diagonal copy on a scan, respecting the selection (sign %i)", sign => {
+    const { symbol } = sheet(48, 28, [[0, 0]]);
+    const width = 120, height = 62;
+    const ink = new Uint8Array(width * height);
+    // At 45° the 40 × 24 frame fits into 45 × 45 pixels.
+    for (let y = -22; y <= 22; y++) for (let x = -22; x <= 22; x++) {
+      const u = Math.floor((x + sign * y) / Math.SQRT2 + 20);
+      const v = Math.floor((y - sign * x) / Math.SQRT2 + 12);
+      if (u < 0 || u >= 40 || v < 0 || v >= 24 || !symbol.ink[40 * v + u]) continue;
+      for (const centre of [22, 97]) ink[(y + 27) * width + x + centre] = 1;
+    }
+    const result = matchRasterSymbol({ width, height, ink }, symbol, {
+      ...options, drawing: false, eligible: p => p.x > 0.5,
+    });
+    expect(result.limited).toBe(false);
+    expect(result.occurrences).toHaveLength(1);
+    expect(result.occurrences[0]).toMatchObject({
+      method: "symbol_keypoints", box: { x0: 75, y0: 5, x1: 120, y1: 50 },
+    });
+  });
+
   it("packs unaligned rows with the same opacity and darkness cutoffs, including a partial last byte", () => {
     const width = 37, height = 13;
     const rgba = Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => (i * 13 + (i % 5)) % 256);
@@ -558,8 +620,9 @@ describe("symbol searches on a binary page", () => {
     expect(matches.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expected);
   });
 
-  it("finds the exact lower-right copy before noise uses up the match budget", () => {
-    const width = 101, height = 101, side = 16;
+  it.each([{ side: 11, limited: true }, { side: 16, limited: false }])(
+    "keeps the exact lower-right copy on a noisy scan (side $side)", ({ side, limited }) => {
+    const width = 101, height = 101;
     let state = 42;
     const pixel = () => {
       state = (Math.imul(1664525, state) + 1013904223) >>> 0;
@@ -572,7 +635,10 @@ describe("symbol searches on a binary page", () => {
     for (let y = 0; y < side; y++) page.ink.set(ink.subarray(y * side, (y + 1) * side), (y0 + y) * width + x0);
     const symbol = { width: side, height: side, ink, pageWidth: width, pageHeight: height };
     const result = matchRasterSymbol(page, symbol, { ...options, drawing: false });
-    expect(result.limited).toBe(true);
+    // With sufficient detail, the paper test rejects the noise before the
+    // budget runs out. The small example still exercises the interruption.
+    expect(result.limited).toBe(limited);
+    if (!limited) expect(result.occurrences).toHaveLength(1);
     expect(result.occurrences[0].box).toEqual({ x0, y0, x1: width, y1: height });
   });
 
