@@ -27,7 +27,10 @@ import {
  *  6. a draft's mail does not follow the affaire, its interlocutor and the caller as they are now;
  *  7. an issued version's mail contradicts its frozen copy, or greets someone who is no longer the frozen
  *     interlocutor by their civility;
- *  8. the PDF is said ready when it is absent, older than the content, or failed.
+ *  8. the PDF is said ready when it is absent, older than the content, or failed;
+ *  9. a tab left open on one company writes its texts into the company the member works in now;
+ * 10. the civility column is not installed yet (code deployed before its migration) and the mail cannot be prepared;
+ * 11. the whole issued copy (its lines, its logo) is read where a few fields are needed.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -122,7 +125,7 @@ describe("client mail templates", () => {
     });
     signIn(client);
 
-    expect(await readClientMailTemplates()).toEqual({ personal: OWN, company: COMPANY, can_edit_company: false, available: true });
+    expect(await readClientMailTemplates()).toEqual({ tenant_id: TENANT, personal: OWN, company: COMPANY, can_edit_company: false, available: true });
     expect(client.calls).toEqual([
       { table: "client_mail_personal_templates", op: "select", filters: { tenant_id: TENANT, user_id: USER },
         columns: "preliminary_subject, preliminary_body, quote_subject, quote_body, signature" },
@@ -134,7 +137,7 @@ describe("client mail templates", () => {
   it("tells an admin of the active tenant they can change the company's (3)", async () => {
     const client = fakeClient({});
     signIn(client, "admin");
-    expect(await readClientMailTemplates()).toEqual({ personal: null, company: null, can_edit_company: true, available: true });
+    expect(await readClientMailTemplates()).toEqual({ tenant_id: TENANT, personal: null, company: null, can_edit_company: true, available: true });
   });
 
   it("answers « not installed » where the tables do not exist yet, and a server error for any other failure (4)", async () => {
@@ -142,7 +145,7 @@ describe("client mail templates", () => {
       { code: "42P01", message: "relation \"public.client_mail_personal_templates\" does not exist" }]) {
       const client = fakeClient({ "client_mail_personal_templates.select": [{ error }] });
       signIn(client);
-      expect(await readClientMailTemplates()).toEqual({ personal: null, company: null, can_edit_company: false, available: false });
+      expect(await readClientMailTemplates()).toEqual({ tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: false });
     }
     const client = fakeClient({ "tenant_client_mail_templates.select": [{ error: { code: "42501", message: "permission denied" } }] });
     signIn(client);
@@ -153,7 +156,7 @@ describe("client mail templates", () => {
     const client = fakeClient({ "client_mail_personal_templates.update": [{ data: [OWN] }] });
     signIn(client);
 
-    expect(await savePersonalClientMailTemplates(OWN)).toEqual({ personal: OWN });
+    expect(await savePersonalClientMailTemplates(TENANT, OWN)).toEqual({ personal: OWN });
     expect(client.calls).toHaveLength(1);
     expect(client.calls[0]).toMatchObject({ op: "update", values: OWN, filters: { tenant_id: TENANT, user_id: USER } });
   });
@@ -161,7 +164,7 @@ describe("client mail templates", () => {
   it("adds the row of a first save, and replaces the one another tab added meanwhile (2)", async () => {
     const first = fakeClient({ "client_mail_personal_templates.update": [{ data: [] }], "client_mail_personal_templates.insert": [{ data: OWN }] });
     signIn(first);
-    expect(await savePersonalClientMailTemplates(OWN)).toEqual({ personal: OWN });
+    expect(await savePersonalClientMailTemplates(TENANT, OWN)).toEqual({ personal: OWN });
     expect(first.calls.map((call) => call.op)).toEqual(["update", "insert"]);
     expect(first.calls[1].values).toEqual(OWN);
 
@@ -170,7 +173,7 @@ describe("client mail templates", () => {
       "client_mail_personal_templates.insert": [{ error: { code: "23505", message: "duplicate key" } }],
     });
     signIn(raced);
-    expect(await savePersonalClientMailTemplates(OWN)).toEqual({ personal: OWN });
+    expect(await savePersonalClientMailTemplates(TENANT, OWN)).toEqual({ personal: OWN });
     expect(raced.calls.map((call) => call.op)).toEqual(["update", "insert", "update"]);
   });
 
@@ -178,8 +181,8 @@ describe("client mail templates", () => {
     const empty = { preliminary_subject: null, preliminary_body: null, quote_subject: null, quote_body: null, signature: null };
     const client = fakeClient({});
     signIn(client);
-    expect(await savePersonalClientMailTemplates(empty)).toEqual({ personal: null });
-    expect(await resetPersonalClientMailTemplates()).toEqual({ personal: null });
+    expect(await savePersonalClientMailTemplates(TENANT, empty)).toEqual({ personal: null });
+    expect(await resetPersonalClientMailTemplates(TENANT)).toEqual({ personal: null });
     expect(client.calls).toEqual([
       { table: "client_mail_personal_templates", op: "delete", filters: { tenant_id: TENANT, user_id: USER } },
       { table: "client_mail_personal_templates", op: "delete", filters: { tenant_id: TENANT, user_id: USER } },
@@ -189,7 +192,7 @@ describe("client mail templates", () => {
   it("says a text the database refuses is empty or too long", async () => {
     const client = fakeClient({ "client_mail_personal_templates.update": [{ error: { code: "23514", message: "violates check constraint" } }] });
     signIn(client);
-    const error = await refusal(savePersonalClientMailTemplates(OWN));
+    const error = await refusal(savePersonalClientMailTemplates(TENANT, OWN));
     expect(error.status).toBe(400);
     expect(error.message).toBe("Un texte est vide ou trop long.");
   });
@@ -198,17 +201,17 @@ describe("client mail templates", () => {
     for (const role of ["engineer", "viewer", "director"] as const) {
       const client = fakeClient({});
       signIn(client, role);
-      expect((await refusal(saveCompanyClientMailTemplates(COMPANY))).status).toBe(403);
-      expect((await refusal(resetCompanyClientMailTemplates())).status).toBe(403);
+      expect((await refusal(saveCompanyClientMailTemplates(TENANT, COMPANY))).status).toBe(403);
+      expect((await refusal(resetCompanyClientMailTemplates(TENANT))).status).toBe(403);
       expect(client.calls).toEqual([]);
       expect(client.rpcCalls).toEqual([]);
     }
 
     const client = fakeClient({}, { save_tenant_client_mail_templates: { data: [{ tenant_id: TENANT, ...COMPANY }] } });
     signIn(client, "admin");
-    expect(await saveCompanyClientMailTemplates(COMPANY)).toEqual({ company: COMPANY });
-    expect(await resetCompanyClientMailTemplates()).toEqual({ company: null });
-    expect(await saveCompanyClientMailTemplates({ preliminary_subject: null, preliminary_body: null, quote_subject: null, quote_body: null }))
+    expect(await saveCompanyClientMailTemplates(TENANT, COMPANY)).toEqual({ company: COMPANY });
+    expect(await resetCompanyClientMailTemplates(TENANT)).toEqual({ company: null });
+    expect(await saveCompanyClientMailTemplates(TENANT, { preliminary_subject: null, preliminary_body: null, quote_subject: null, quote_body: null }))
       .toEqual({ company: null });
     expect(client.rpcCalls).toEqual([
       { name: "save_tenant_client_mail_templates", args: {
@@ -219,10 +222,28 @@ describe("client mail templates", () => {
     expect(client.calls).toEqual([]);
   });
 
+  it("refuses a save or a reset from a screen that read another company, before any write (9)", async () => {
+    const elsewhere = "10000000-0000-4000-8000-000000000009";
+    const client = fakeClient({});
+    signIn(client, "admin");
+    for (const write of [
+      () => savePersonalClientMailTemplates(elsewhere, OWN),
+      () => resetPersonalClientMailTemplates(elsewhere),
+      () => saveCompanyClientMailTemplates(elsewhere, COMPANY),
+      () => resetCompanyClientMailTemplates(elsewhere),
+    ]) {
+      const error = await refusal(write());
+      expect(error.status).toBe(409);
+      expect(error.message).toBe("Vous travaillez maintenant dans une autre entreprise. Rechargez la page.");
+    }
+    expect(client.calls).toEqual([]);
+    expect(client.rpcCalls).toEqual([]);
+  });
+
   it("answers 403 when the database itself refuses the admin (3)", async () => {
     const client = fakeClient({}, { save_tenant_client_mail_templates: { error: { code: "42501", message: "TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY" } } });
     signIn(client, "admin");
-    const error = await refusal(saveCompanyClientMailTemplates(COMPANY));
+    const error = await refusal(saveCompanyClientMailTemplates(TENANT, COMPANY));
     expect(error.status).toBe(403);
     expect(error.message).toBe("Seuls les administrateurs de l’entreprise modifient ses modèles de mail.");
   });
@@ -234,7 +255,8 @@ describe("client mail templates", () => {
 
 const BANK = { tenantName: "Tuyauterie des Rives", hydro: false, tenantId: TENANT, revision: 0, bank: null };
 const PROFILE = { full_name: "Camille Durand", job_title: "Chargée d’affaires", phone: "01 23 45 67 89", work_email: "camille.durand@exemple.test" };
-const CONTACT = { civility: "madame", first_name: "Jeanne", last_name: "Martin", email: "jeanne.martin@exemple.test" };
+const CONTACT_ID = "50000000-0000-4000-8000-000000000001";
+const CONTACT = { id: CONTACT_ID, first_name: "Jeanne", last_name: "Martin", email: "jeanne.martin@exemple.test" };
 
 function versionRow(overrides: { version?: Record<string, unknown>; project?: Record<string, unknown> } = {}) {
   return {
@@ -255,9 +277,11 @@ function prepare(options: {
   role?: Parameters<typeof signIn>[1];
   userId?: string;
   profile?: Record<string, unknown> | null;
+  civility?: Answer;
 } = {}) {
   const client = fakeClient({
     "estimate_versions.select": [{ data: versionRow(options.version) }],
+    "customer_contacts.select": [options.civility ?? { data: { civility: "madame" } }],
     "estimate_documents.select": [{ data: options.document ?? null }],
     "profiles.select": [{ data: options.profile === undefined ? PROFILE : options.profile }],
     "client_mail_personal_templates.select": [{ data: OWN }],
@@ -267,7 +291,7 @@ function prepare(options: {
   return client;
 }
 
-const READY = { status: "ready", last_error: null, file_path: "tenant/devis.pdf", published_content_revision: 7, document_filename: "ABC-DEV-2612-123_V2.pdf", client_contract_snapshot: null };
+const READY = { status: "ready", last_error: null, file_path: "tenant/devis.pdf", published_content_revision: 7, document_filename: "ABC-DEV-2612-123_V2.pdf" };
 
 describe("client mail preparation", () => {
   it("reads a draft as it is now: the affaire, its interlocutor, the caller and the templates (6)", async () => {
@@ -280,7 +304,7 @@ describe("client mail preparation", () => {
       issuer: { name: "Camille Durand", role: "Chargée d’affaires", phone: "01 23 45 67 89", email: "camille.durand@exemple.test", isCaller: true },
       companyName: "Tuyauterie des Rives",
       pdf: { filename: "ABC-DEV-2612-123_V2.pdf", state: "missing" },
-      templates: { personal: OWN, company: COMPANY, can_edit_company: false, available: true },
+      templates: { tenant_id: TENANT, personal: OWN, company: COMPANY, can_edit_company: false, available: true },
     });
     expect(client.calls.find((call) => call.table === "estimate_versions")?.filters).toEqual({ id: VERSION, tenant_id: TENANT });
     expect(client.calls.find((call) => call.table === "estimate_documents")?.filters).toEqual({ tenant_id: TENANT, version_id: VERSION });
@@ -291,7 +315,7 @@ describe("client mail preparation", () => {
     await readClientMailPreparation(VERSION);
     expect(client.calls.map((call) => call.op)).toEqual(Array(client.calls.length).fill("select"));
     expect(client.calls.map((call) => call.table).sort()).toEqual(
-      ["client_mail_personal_templates", "estimate_documents", "estimate_versions", "profiles", "tenant_client_mail_templates"]);
+      ["client_mail_personal_templates", "customer_contacts", "estimate_documents", "estimate_versions", "profiles", "tenant_client_mail_templates"]);
     expect(client.rpcCalls).toEqual([{ name: "read_order_template_bank", args: { p_tenant_id: TENANT } }]);
   });
 
@@ -309,9 +333,37 @@ describe("client mail preparation", () => {
     expect(bare.affaire).toMatchObject({ estimateReference: null, workSubject: null, clientName: null });
     expect(bare.pdf.filename).toBe("Centre_technique_des_Rives.pdf");
 
-    prepare({ version: { project: { customer_contact: [{ ...CONTACT, civility: "Dr", first_name: null, email: " " }] } } });
+    prepare({ version: { project: { customer_contact: [{ ...CONTACT, first_name: null, email: " " }] } }, civility: { data: { civility: "Dr" } } });
     expect((await readClientMailPreparation(VERSION)).contact)
       .toEqual({ civility: null, firstName: null, lastName: "Martin", name: "Martin", email: null });
+  });
+
+  it("greets without a civility where the column is not installed yet or cannot be read, and reads it apart from the version (10)", async () => {
+    for (const error of [{ code: "42703", message: "column customer_contacts.civility does not exist" }, { code: "57014", message: "timeout" }]) {
+      const client = prepare({ civility: { error } });
+      const preparation = await readClientMailPreparation(VERSION);
+      expect(preparation.contact).toEqual({ civility: null, firstName: "Jeanne", lastName: "Martin", name: "Jeanne Martin", email: "jeanne.martin@exemple.test" });
+      expect(client.calls.find((call) => call.table === "estimate_versions")?.columns).not.toContain("civility");
+      expect(client.calls.find((call) => call.table === "customer_contacts"))
+        .toEqual({ table: "customer_contacts", op: "select", columns: "civility", filters: { tenant_id: TENANT, id: CONTACT_ID } });
+    }
+    const without = prepare({ version: { project: { customer_contact: null } } });
+    await readClientMailPreparation(VERSION);
+    expect(without.calls.some((call) => call.table === "customer_contacts")).toBe(false);
+  });
+
+  it("reads the few fields of an issued copy by their paths, and none of it for a draft (11)", async () => {
+    const draft = prepare({ document: READY });
+    await readClientMailPreparation(VERSION);
+    expect(draft.calls.find((call) => call.table === "estimate_documents")?.columns)
+      .toBe("status, last_error, file_path, published_content_revision, document_filename");
+
+    const issued = prepare({ version: { version: { status: "sent" } }, document: READY });
+    await readClientMailPreparation(VERSION);
+    const columns = issued.calls.find((call) => call.table === "estimate_documents")?.columns ?? "";
+    expect(columns).toContain("project:client_contract_snapshot->project");
+    expect(columns).toContain("company_name:client_contract_snapshot->company->>name");
+    expect(columns).not.toMatch(/(^|, )client_contract_snapshot(,|$)/);
   });
 
   it("names the issuer from their work e-mail when the profile has no name, and falls back to the tenant's name (6)", async () => {
@@ -342,15 +394,20 @@ describe("client mail preparation", () => {
     expect((await state({ ...READY, published_content_revision: 6 }, { status: "sent" })).state).toBe("missing");
   });
 
-  const COPY = {
+  const SNAPSHOT = {
     project: { name: "Centre technique (émis)", estimateReference: "ABC-DEV-2612-100_V2", clientName: "Régie émise",
       clientContact: { name: "Jeanne Martin", email: "jeanne.emise@exemple.test" } },
     issuer: { userId: OTHER_USER, displayName: "Paul Fictif", displayRole: "Directeur", phone: "01 00 00 00 00", email: "paul.fictif@exemple.test" },
     company: { name: "Société émettrice" },
   };
+  /** The parts of the issued copy as the read's JSON paths answer them. */
+  const copyColumns = (snapshot: typeof SNAPSHOT | { project: unknown; issuer: unknown; company: { name: string } }) => ({
+    project: snapshot.project, issuer: snapshot.issuer, company_name: snapshot.company.name,
+  });
+  const COPY = copyColumns(SNAPSHOT);
 
   it("repeats what an issued version froze, whatever the affaire and the caller became (7)", async () => {
-    prepare({ version: { version: { status: "sent" } }, document: { ...READY, client_contract_snapshot: COPY } });
+    prepare({ version: { version: { status: "sent" } }, document: { ...READY, ...COPY } });
     const issued = await readClientMailPreparation(VERSION);
     expect(issued.affaire).toEqual({ id: PROJECT, name: "Centre technique (émis)", workSubject: "Réseau incendie",
       clientName: "Régie émise", estimateReference: "ABC-DEV-2612-100_V2" });
@@ -361,7 +418,7 @@ describe("client mail preparation", () => {
     expect(issued.pdf).toEqual({ filename: "ABC-DEV-2612-123_V2.pdf", state: "ready" });
 
     // Without a stored name, the issued PDF downloads under its copy's reference, as the PDF route names it.
-    prepare({ version: { version: { status: "sent" } }, document: { ...READY, document_filename: null, client_contract_snapshot: COPY } });
+    prepare({ version: { version: { status: "sent" } }, document: { ...READY, document_filename: null, ...COPY } });
     expect((await readClientMailPreparation(VERSION)).pdf.filename).toBe("ABC-DEV-2612-100_V2.pdf");
     prepare({ version: { version: { status: "sent" } }, document: null });
     expect((await readClientMailPreparation(VERSION)).pdf).toEqual({ filename: "Devis_émis.pdf", state: "missing" });
@@ -369,23 +426,24 @@ describe("client mail preparation", () => {
 
   it("greets without a civility once the affaire's interlocutor is no longer the frozen one, and none when none was frozen (7)", async () => {
     prepare({
-      version: { version: { status: "sent" }, project: { customer_contact: { civility: "monsieur", first_name: "Marc", last_name: "Autre", email: "marc.autre@exemple.test" } } },
-      document: { ...READY, client_contract_snapshot: COPY },
+      version: { version: { status: "sent" }, project: { customer_contact: { id: CONTACT_ID, first_name: "Marc", last_name: "Autre", email: "marc.autre@exemple.test" } } },
+      civility: { data: { civility: "monsieur" } },
+      document: { ...READY, ...COPY },
     });
     expect((await readClientMailPreparation(VERSION)).contact)
       .toEqual({ civility: null, firstName: null, lastName: "Jeanne Martin", name: "Jeanne Martin", email: "jeanne.emise@exemple.test" });
 
     prepare({ version: { version: { status: "sent" } },
-      document: { ...READY, client_contract_snapshot: { ...COPY, project: { ...COPY.project, clientContact: null } } } });
+      document: { ...READY, ...copyColumns({ ...SNAPSHOT, project: { ...SNAPSHOT.project, clientContact: null } }) } });
     expect((await readClientMailPreparation(VERSION)).contact).toBeNull();
   });
 
   it("knows the caller as the issuer of the version they issued, and reads a historical version without a copy live (7)", async () => {
     prepare({ version: { version: { status: "sent" } }, userId: OTHER_USER, role: "admin",
-      document: { ...READY, client_contract_snapshot: COPY } });
+      document: { ...READY, ...COPY } });
     expect((await readClientMailPreparation(VERSION)).issuer.isCaller).toBe(true);
 
-    prepare({ version: { version: { status: "sent" } }, document: { ...READY, client_contract_snapshot: null } });
+    prepare({ version: { version: { status: "sent" } }, document: { ...READY, project: null, issuer: null, company_name: null } });
     const historical = await readClientMailPreparation(VERSION);
     expect(historical.affaire.name).toBe("Centre technique des Rives");
     expect(historical.contact?.name).toBe("Jeanne Martin");

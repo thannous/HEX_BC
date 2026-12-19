@@ -33,7 +33,6 @@ describe("standard client mail", () => {
       "Camille Durand\nChargée d’affaires\n01 23 45 67 89",
     ].join("\n\n"));
     expect(mail.missing).toEqual([]);
-    expect(mail.signatureAlreadyWritten).toBe(false);
   });
 
   it("keeps a préchiffrage indicative and asks for no signature of the client", () => {
@@ -114,15 +113,40 @@ describe("renderClientMail", () => {
     expect(mail.body).toBe("Bonjour,\n\nCamille Durand\nTuyauterie des Rives\ncamille.durand@exemple.fr\n\nPS : à bientôt.");
   });
 
-  it("does not sign twice when the body already closes with the signature's first line", () => {
-    const mail = renderClientMail({
-      subject: "x", body: "Bonjour,\n\nCordialement,\nCAMILLE DURAND\n\n{signature}", signature: STANDARD_CLIENT_MAIL_SIGNATURE,
-    }, facts());
-    expect(mail.body).toBe("Bonjour,\n\nCordialement,\nCAMILLE DURAND");
-    expect(mail.signatureAlreadyWritten).toBe(true);
-    // The signature not written, its empty fields are not asked for.
-    expect(renderClientMail({ subject: "x", body: "Camille Durand\n{signature}", signature: STANDARD_CLIENT_MAIL_SIGNATURE },
-      facts({ issuer: { name: "Camille Durand", role: null, phone: null, email: null } })).missing).toEqual([]);
+  it("does not write twice the line just above {signature}, and always writes the rest of the signature", () => {
+    // A name typed before {signature}: not signed twice, the role and the phone still written.
+    expect(renderClientMail({
+      subject: "x", body: "Bonjour,\n\nCordialement,\nCAMILLE DURAND\n{signature}", signature: STANDARD_CLIENT_MAIL_SIGNATURE,
+    }, facts()).body).toBe("Bonjour,\n\nCordialement,\nCAMILLE DURAND\nChargée d’affaires\n01 23 45 67 89");
+
+    // A signature that opens with the standard body's own closing: the name and the phone are not lost.
+    expect(renderClientMail({ ...standard("quote"), signature: "Bien cordialement,\nCamille Durand\n06 00 00 00 00" }, facts()).body)
+      .toMatch(/proposition\.\n\nBien cordialement,\n\nCamille Durand\n06 00 00 00 00$/);
+
+    // The same words further up in the body are not the line above: the whole signature is written.
+    expect(renderClientMail({
+      subject: "x", body: "{entreprise}\n\nBonjour,\n\n{signature}", signature: "{entreprise}\n{téléphone émetteur}",
+    }, facts()).body).toBe("Tuyauterie des Rives\n\nBonjour,\n\nTuyauterie des Rives\n01 23 45 67 89");
+
+    // A signature reduced to the line above writes nothing more, and leaves no hole.
+    expect(renderClientMail({ subject: "x", body: "Bonjour,\n\nCamille Durand\n{signature}\n\nPS", signature: "{émetteur}" }, facts()).body)
+      .toBe("Bonjour,\n\nCamille Durand\n\nPS");
+  });
+
+  it("writes every line of the signature under the indentation of {signature}", () => {
+    expect(renderClientMail({ subject: "x", body: "Bonjour,\n\n  {signature}", signature: "{émetteur}\n{entreprise}" }, facts()).body)
+      .toBe("Bonjour,\n\n  Camille Durand\n  Tuyauterie des Rives");
+  });
+
+  it("greets through {salutation} in a text of one's own: by name with a civility, by « Bonjour » alone without", () => {
+    const texts = { subject: "x", body: "{salutation},\n\nVoici notre offre.", signature: "x" };
+    expect(renderClientMail(texts, facts()).body).toBe("Bonjour Madame Martin,\n\nVoici notre offre.");
+    for (const contact of [null, { civility: null, firstName: "Jeanne", lastName: "Martin" }, { civility: "monsieur" as const, firstName: null, lastName: " " }]) {
+      const mail = renderClientMail(texts, facts({ contact }));
+      expect(mail.body).toBe("Bonjour,\n\nVoici notre offre.");
+      expect(mail.missing.length).toBeGreaterThan(0);
+    }
+    expect(renderClientMail(texts, facts({ contact: { civility: null, firstName: "Jeanne", lastName: "Martin" } })).missing).toEqual(["civilité"]);
   });
 
   it("writes no signature a body does not ask for, and does not ask for its fields", () => {
@@ -175,6 +199,18 @@ describe("clientMailTextRefusals", () => {
     expect(clientMailTextRefusals("subject", "{affaire} {id}")).toEqual([
       "L’objet contient un champ inconnu : {id}. Choisissez un champ de la liste ou retirez les accolades.",
     ]);
+  });
+
+  it("refuses a brace left open and a bracket without its pair, which would be written as typed", () => {
+    const brace = "Le corps du message contient une accolade isolée : un champ s’écrit en entier, comme {affaire}.";
+    const bracket = "Le corps du message contient un crochet sans son pendant : un passage facultatif s’écrit [ … ], sans crochets à l’intérieur.";
+    expect(clientMailTextRefusals("body", "Affaire {affaire\nsuite")).toEqual([brace]);
+    expect(clientMailTextRefusals("body", "Affaire affaire}")).toEqual([brace]);
+    expect(clientMailTextRefusals("body", "Affaire {affaire} [réf. {numéro de devis}")).toEqual([bracket]);
+    expect(clientMailTextRefusals("body", "Devis[ ([{numéro de devis}])]")).toEqual([bracket]);
+    // Brackets that hold no field stay plain text, on a line with or without a field.
+    expect(clientMailTextRefusals("subject", "[URGENT] {affaire}[ – {objet des travaux}]")).toEqual([]);
+    expect(clientMailTextRefusals("body", "Voir l’annexe [A\n{affaire}")).toEqual([]);
   });
 
   it("refuses {signature} outside the body", () => {

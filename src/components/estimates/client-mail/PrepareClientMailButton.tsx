@@ -15,7 +15,7 @@ const PrepareClientMailSheet = dynamic(
 /**
  * « Préparer le mail » (TI-859), beside the PDF of a version: opens the subject and the body of the client mail, to
  * copy. Apart from the send and status actions: it sends nothing and changes nothing. The panel stays mounted once
- * opened, so a text retouched by hand is still there if it is closed by mistake; another version starts afresh.
+ * opened, so a text retouched by hand is still there if it is closed by mistake.
  */
 export function PrepareClientMailButton({ versionId }: Readonly<{ versionId: string }>) {
   const [open, setOpen] = useState(false);
@@ -35,7 +35,7 @@ export function PrepareClientMailButton({ versionId }: Readonly<{ versionId: str
       >
         Préparer le mail
       </Button>
-      {opened ? <PrepareClientMailSheet key={versionId} versionId={versionId} open={open} onOpenChange={setOpen} /> : null}
+      {opened ? <PrepareClientMailSheet versionId={versionId} open={open} onOpenChange={setOpen} /> : null}
     </>
   );
 }

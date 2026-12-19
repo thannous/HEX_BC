@@ -11,8 +11,11 @@ import { createFieldTemplate, foldFieldName } from "@/lib/text/field-template";
  * disappears.
  *
  * The fields are a closed list: the contact, the affaire, the document and its issuer. No amount, cost, margin or
- * technical identifier can be written by a template, and a `{…}` that names no field is refused when a template is
- * saved, so no unresolved tag reaches a message.
+ * technical identifier can be written by a template. A `{…}` that names no field, a brace left open and a bracket
+ * without its pair are refused when a template is saved, so no unresolved tag reaches a message.
+ *
+ * {salutation} greets by « Bonjour Madame Martin » when the contact's civility and family name are known, and by
+ * « Bonjour » alone otherwise: a mail never guesses a civility, and never opens without a greeting.
  */
 
 export const CLIENT_MAIL_DOCUMENT_TYPES = ["preliminary", "quote"] as const;
@@ -24,6 +27,7 @@ export const CLIENT_MAIL_DOCUMENT_LABELS: Record<ClientMailDocumentType, string>
 };
 
 export const CLIENT_MAIL_FIELDS = [
+  "salutation",
   "civilité",
   "nom du contact",
   "prénom du contact",
@@ -44,6 +48,7 @@ export type ClientMailField = (typeof CLIENT_MAIL_FIELDS)[number];
 
 /** What the variable picker calls each field. */
 export const CLIENT_MAIL_FIELD_LABELS: Record<ClientMailField, string> = {
+  salutation: "Salutation (Bonjour Madame Martin)",
   "civilité": "Civilité du contact",
   "nom du contact": "Nom du contact",
   "prénom du contact": "Prénom du contact",
@@ -83,7 +88,7 @@ const ENGINE = createFieldTemplate(CLIENT_MAIL_FIELDS);
 export type ClientMailTexts = { subject: string; body: string; signature: string };
 
 const STANDARD_SUBJECT = "{affaire} – {type de document}[ {numéro de devis}][ – {objet des travaux}]";
-const STANDARD_GREETING = "Bonjour[ {civilité} {nom du contact}],";
+const STANDARD_GREETING = "{salutation},";
 const STANDARD_CLOSING = "Bien cordialement,\n\n{signature}";
 
 /** The standard French texts, used where neither the member nor their company wrote one. */
@@ -125,6 +130,9 @@ export function clientMailTextRefusals(part: ClientMailPart, text: string): stri
       `${label} contient ${unknown.length > 1 ? "des champs inconnus" : "un champ inconnu"} : ${unknown.join(", ")}. Choisissez un champ de la liste ou retirez les accolades.`,
     );
   }
+  const stray = ENGINE.strayMarks(text);
+  if (stray.brace) sentences.push(`${label} contient une accolade isolée : un champ s’écrit en entier, comme {affaire}.`);
+  if (stray.bracket) sentences.push(`${label} contient un crochet sans son pendant : un passage facultatif s’écrit [ … ], sans crochets à l’intérieur.`);
   if (part !== "body" && ENGINE.fieldCounts(text).has("signature")) {
     sentences.push("{signature} ne s’écrit que dans le corps du message.");
   }
@@ -163,9 +171,11 @@ function oneLine(value: string | null | undefined): string {
 /** The value of every field but {signature}, on one line each; empty when unknown. */
 export function clientMailValues(facts: ClientMailFacts): Map<ClientMailField, string> {
   const civility = facts.contact?.civility ? CIVILITY_WORDS[facts.contact.civility] : "";
+  const lastName = oneLine(facts.contact?.lastName);
   return new Map<ClientMailField, string>([
+    ["salutation", civility && lastName ? `Bonjour ${civility} ${lastName}` : "Bonjour"],
     ["civilité", civility],
-    ["nom du contact", oneLine(facts.contact?.lastName)],
+    ["nom du contact", lastName],
     ["prénom du contact", oneLine(facts.contact?.firstName)],
     ["client", oneLine(facts.clientName)],
     ["affaire", oneLine(facts.affaireName)],
@@ -186,40 +196,63 @@ export type RenderedClientMail = {
   body: string;
   /** Fields the texts ask for that have no value here, in the list's order: the screen says where to fill each. */
   missing: ClientMailField[];
-  /** The body already closes with the signature's first line: it was not written a second time. */
-  signatureAlreadyWritten: boolean;
 };
 
 function tidyBody(text: string): string {
   return text.replace(/^(?:[ \t]*\n)+/, "").replace(/\n{3,}/g, "\n\n").trimEnd();
 }
 
+/** Stands for the signature while the body is written; never part of a text. */
+const SIGNATURE_MARK = "\u0001";
+
+/**
+ * The body with the signature where {signature} stands, each of its lines under the mark's own indentation. When the
+ * line just above already says the signature's first line (« Camille Durand » typed before {signature}, or a
+ * signature that opens with the body's own « Bien cordialement, »), that line is not written a second time; the rest
+ * of the signature always is.
+ */
+function writeSignature(marked: string, signature: string): string {
+  const lines = signature.split("\n").map((line) => line.trimEnd());
+  while (lines.length > 0 && !lines[0].trim()) lines.shift();
+  const above = marked.slice(0, Math.max(0, marked.indexOf(SIGNATURE_MARK))).split("\n").findLast((line) => line.trim()) ?? "";
+  if (lines.length > 0 && foldFieldName(above.trim()) === foldFieldName(lines[0].trim())) {
+    lines.shift();
+    while (lines.length > 0 && !lines[0].trim()) lines.shift();
+  }
+  return marked
+    .split("\n")
+    .flatMap((line) => {
+      if (!line.includes(SIGNATURE_MARK)) return [line];
+      const indentation = line.trimStart().startsWith(SIGNATURE_MARK) ? /^[ \t]*/.exec(line)?.[0] ?? "" : "";
+      const written = line.replaceAll(SIGNATURE_MARK, lines.join(`\n${indentation}`));
+      return written.trim() ? [written] : [];
+    })
+    .join("\n");
+}
+
 /**
  * The subject and the body the texts write for these facts. The subject is one line. In the body, a vanished line
- * leaves one blank line at most. The signature is written where {signature} stands, unless the body already holds its
- * first line as a line of its own (« Camille Durand » typed before {signature}): a name is never signed twice.
+ * leaves one blank line at most, and the signature is written where {signature} stands.
  */
 export function renderClientMail(texts: ClientMailTexts, facts: ClientMailFacts): RenderedClientMail {
   const values = clientMailValues(facts);
   const subject = ENGINE.render(texts.subject, values).replace(/\s+/g, " ").trim();
-  const bodyAlone = ENGINE.render(texts.body, values);
   const asksSignature = ENGINE.fieldCounts(texts.body).has("signature");
-  const signature = asksSignature ? ENGINE.render(texts.signature, values).trim() : "";
-  const firstSignatureLine = foldFieldName(signature.split("\n").find((line) => line.trim())?.trim() ?? "");
-  const signatureAlreadyWritten = firstSignatureLine !== ""
-    && bodyAlone.split("\n").some((line) => foldFieldName(line.trim()) === firstSignatureLine);
-  const writesSignature = asksSignature && !signatureAlreadyWritten;
-  const body = writesSignature && signature
-    ? ENGINE.render(texts.body, new Map<string, string>([...values, ["signature", signature]]))
-    : bodyAlone;
+  const marked = ENGINE.render(
+    texts.body.replaceAll(SIGNATURE_MARK, ""),
+    new Map<string, string>([...values, ["signature", SIGNATURE_MARK]]),
+  );
+  const body = asksSignature ? writeSignature(marked, ENGINE.render(texts.signature, values)) : marked;
 
   const asked = new Set<ClientMailField>([
     ...ENGINE.fieldCounts(texts.subject).keys(),
     ...ENGINE.fieldCounts(texts.body).keys(),
-    ...(writesSignature ? ENGINE.fieldCounts(texts.signature).keys() : []),
+    ...(asksSignature ? ENGINE.fieldCounts(texts.signature).keys() : []),
   ]);
+  // {salutation} is never empty, but it greets by name only with these two.
+  if (asked.has("salutation")) for (const field of ["civilité", "nom du contact"] as const) asked.add(field);
   const missing = CLIENT_MAIL_FIELDS.filter((field) => field !== "signature" && asked.has(field) && !values.get(field));
-  return { subject, body: tidyBody(body), missing, signatureAlreadyWritten };
+  return { subject, body: tidyBody(body), missing };
 }
 
 /** Invented facts for the previews of the template editors. */

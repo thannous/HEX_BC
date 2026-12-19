@@ -11,6 +11,7 @@ import {
 } from "@/app/dashboard/_actions/client-mail";
 import { PageSection } from "@/components/layout/page-section";
 import { Button } from "@/components/ui/button";
+import { RevealOnHash } from "@/components/ui/reveal-on-hash";
 import {
   CLIENT_MAIL_SETTINGS_ANCHOR,
   CLIENT_MAIL_TEMPLATE_KEYS,
@@ -92,6 +93,8 @@ export function ClientMailTemplateSettings() {
       description="Vos textes pour accompagner un préchiffrage ou un devis. Vous seul les voyez."
       className="scroll-mt-20"
     >
+      {/* The section arrives after the page's own loading state: the address that names it is followed here. */}
+      <RevealOnHash targetId={CLIENT_MAIL_SETTINGS_ANCHOR} />
       {load.status !== "ready" ? <LoadState load={load} retry={retry} /> : (
           <ClientMailTemplateEditor
             withSignature
@@ -102,12 +105,12 @@ export function ClientMailTemplateSettings() {
             canReset={load.templates.personal !== null}
             resetLabel="Revenir aux modèles de l’entreprise"
             onSave={async (record) => {
-              const result = await savePersonalClientMailTemplatesAction(record);
+              const result = await savePersonalClientMailTemplatesAction(load.templates.tenant_id, record);
               if (result.ok) update({ personal: result.value.personal });
               return result.ok ? { ok: true } : result;
             }}
             onReset={async () => {
-              const result = await resetPersonalClientMailTemplatesAction();
+              const result = await resetPersonalClientMailTemplatesAction(load.templates.tenant_id);
               if (!result.ok) return result;
               update({ personal: null });
               return { ok: true, values: editorValues({ personal: null, company: load.templates.company }, "member") };
@@ -134,13 +137,14 @@ export function CompanyClientMailTemplateSettings() {
       resetLabel="Rétablir les textes standard"
       onSave={async (record) => {
         const result = await saveCompanyClientMailTemplatesAction(
+          load.templates.tenant_id,
           Object.fromEntries(CLIENT_MAIL_TEMPLATE_KEYS.map((key) => [key, record[key]])),
         );
         if (result.ok) update({ company: result.value.company });
         return result.ok ? { ok: true } : result;
       }}
       onReset={async () => {
-        const result = await resetCompanyClientMailTemplatesAction();
+        const result = await resetCompanyClientMailTemplatesAction(load.templates.tenant_id);
         if (!result.ok) return result;
         update({ company: null });
         return { ok: true, values: standard };

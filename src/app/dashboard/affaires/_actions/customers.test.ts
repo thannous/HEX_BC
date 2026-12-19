@@ -164,10 +164,49 @@ describe("fiche client actions (TI-768)", () => {
     expect(saved.payload?.civility).toBe("madame");
     expect(saved.result.ok && saved.result.value.customer.contacts[0]?.civility).toBe("madame");
     expect((await stored("")).payload?.civility).toBeNull();
-    expect((await stored(undefined)).payload?.civility).toBeNull();
+    // A screen that does not know the civility (loaded before this change) leaves the stored one as it is.
+    const untouched = await stored(undefined);
+    expect(untouched.result.ok).toBe(true);
+    expect(untouched.payload).not.toHaveProperty("civility");
     const refused = await stored("Docteur");
     expect(refused.result).toEqual({ ok: false, message: "Civilité invalide." });
     expect(refused.payload).toBeUndefined();
+  });
+
+  it("reads and saves the fiches without the civility where its column is not installed yet (TI-859)", async () => {
+    const missing = { code: "42703", message: "column customer_contacts_1.civility does not exist" };
+    const withoutColumn = (call: Call): Answer => {
+      if (call.op === "select" && call.table === "customers") {
+        if (call.columns?.includes("civility")) return { data: null, error: missing };
+        const one = call.filters.some(([, column]) => column === "id");
+        return { data: one ? customerRow([contactRow()]) : [customerRow([contactRow()])], error: null };
+      }
+      const payload = call.payload as Record<string, unknown> | undefined;
+      if (payload && "civility" in payload) {
+        return { data: null, error: { code: "PGRST204", message: "Could not find the 'civility' column of 'customer_contacts' in the schema cache" } };
+      }
+      return { data: { id: CONTACT_ID }, error: null };
+    };
+
+    state.answer = withoutColumn;
+    const read = await getCustomerAction({ customerId: CUSTOMER_ID });
+    expect(read.ok && read.value?.contacts[0]).toMatchObject({ id: CONTACT_ID, civility: null });
+    expect((await searchCustomersAction({ query: "pins" })).ok).toBe(true);
+
+    state.calls.length = 0;
+    const saved = await saveCustomerContactAction({ customerId: CUSTOMER_ID, contactId: CONTACT_ID, lastName: "Fictive", civility: "" } as never);
+    expect(saved.ok).toBe(true);
+    expect(writes().map((call) => "civility" in (call.payload as object))).toEqual([true, false]);
+
+    // A civility cannot be stored yet: said, never dropped in silence.
+    state.calls.length = 0;
+    const refused = await saveCustomerContactAction({ customerId: CUSTOMER_ID, contactId: CONTACT_ID, lastName: "Fictive", civility: "madame" } as never);
+    expect(refused).toEqual({ ok: false, message: "Impossible d'enregistrer l'interlocuteur." });
+    expect(writes()).toHaveLength(1);
+
+    // Any other read failure is still one.
+    state.answer = () => ({ data: null, error: { code: "42501", message: "permission denied for civility" } });
+    expect((await getCustomerAction({ customerId: CUSTOMER_ID })).ok).toBe(false);
   });
 
   it("changes an interlocutor of the fiche and answers its id with the fiche", async () => {

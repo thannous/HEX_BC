@@ -31,7 +31,7 @@ const QUOTE: ClientMailPreparation = {
   issuer: { name: "Camille Durand", role: "Chargée d’affaires", phone: "01 23 45 67 89", email: "camille.durand@exemple.test", isCaller: true },
   companyName: "Tuyauterie des Rives",
   pdf: { filename: "ABC-DEV-2612-123_V2.pdf", state: "missing" },
-  templates: { personal: null, company: null, can_edit_company: false, available: true },
+  templates: { tenant_id: "10000000-0000-4000-8000-000000000001", personal: null, company: null, can_edit_company: false, available: true },
 };
 
 const QUOTE_BODY = [
@@ -68,7 +68,7 @@ describe("PrepareClientMailSheet", () => {
     answer(QUOTE);
     const { panel } = await open();
 
-    expect(panel.getByTestId("client-mail-version")).toHaveTextContent("V2 · ABC-DEV-2612-123_V2");
+    expect(panel.getByTestId("client-mail-version")).toHaveTextContent("ABC-DEV-2612-123_V2");
     expect(panel.getByTestId("client-mail-contact")).toHaveTextContent("Jeanne Martin");
     expect(panel.getByTestId("client-mail-contact")).toHaveTextContent("jeanne.martin@exemple.test");
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("quote");
@@ -92,7 +92,7 @@ describe("PrepareClientMailSheet", () => {
     const templates = {
       personal: { preliminary_subject: null, preliminary_body: null, quote_subject: "Perso {affaire}", quote_body: null, signature: "Camille D." },
       company: { preliminary_subject: null, preliminary_body: null, quote_subject: "Société {affaire}", quote_body: "Bonjour,\n\nSociété.\n\n{signature}" },
-      can_edit_company: false, available: true,
+      tenant_id: QUOTE.templates.tenant_id, can_edit_company: false, available: true,
     };
     answer({ ...QUOTE, templates });
     const own = await open();
@@ -152,11 +152,14 @@ describe("PrepareClientMailSheet", () => {
     await user.selectOptions(panel.getByLabelText("Modèle"), "preliminary");
     const question = panel.getByTestId("client-mail-replace");
     expect(question).toHaveTextContent("Remplacer vos modifications ?");
+    // Asked away from the control that raised it: the question takes the focus, on the answer that loses nothing.
+    expect(within(question).getByRole("button", { name: "Garder" })).toHaveFocus();
     expect(subject().value).toBe("Centre technique des Rives – Devis ABC-DEV-2612-123_V2 – Réseau incendie – urgent");
     expect(panel.getByLabelText<HTMLSelectElement>("Modèle").value).toBe("quote");
 
     await user.click(within(question).getByRole("button", { name: "Garder" }));
     expect(panel.queryByTestId("client-mail-replace")).not.toBeInTheDocument();
+    expect(subject()).toHaveFocus();
     expect(subject().value).toContain("– urgent");
     expect(body().value).toBe(QUOTE_BODY);
 
@@ -202,26 +205,44 @@ describe("PrepareClientMailSheet", () => {
     const first = await open();
     const pdf = first.panel.getByTestId("client-mail-pdf");
     expect(first.panel.getByText("PDF à joindre vous-même")).toBeInTheDocument();
-    expect(pdf).toHaveTextContent("ABC-DEV-2612-123_V2.pdf");
-    expect(pdf).toHaveTextContent("À générer");
+    // Written at each download, at the version's current content: nothing to say of a stored copy.
+    expect(pdf).toHaveTextContent(/^ABC-DEV-2612-123_V2\.pdfTélécharger$/);
     expect(within(pdf).getByRole("link", { name: "Télécharger" }))
       .toHaveAttribute("href", `/dashboard/estimates/${VERSION}/print/pdf?revision=7&download=1`);
     first.unmount();
 
     answer({ ...QUOTE, pdf: { ...QUOTE.pdf, state: "stale" } });
     const stale = await open();
-    expect(stale.panel.getByTestId("client-mail-pdf")).toHaveTextContent("Modifié depuis");
-    stale.unmount();
+    expect(within(stale.panel.getByTestId("client-mail-pdf")).getByRole("link", { name: "Télécharger" })).toBeInTheDocument();
+  });
 
-    answer({ ...QUOTE, pdf: { ...QUOTE.pdf, state: "ready" } });
-    expect((await open()).panel.getByTestId("client-mail-pdf")).toHaveTextContent("À jour");
+  it("names the version once: its number says it from the second one on", async () => {
+    answer(QUOTE);
+    const second = await open();
+    expect(second.panel.getByTestId("client-mail-version")).toHaveTextContent(/^ABC-DEV-2612-123_V2$/);
+    second.unmount();
+
+    answer({ ...QUOTE, version: { ...QUOTE.version, number: 1 }, affaire: { ...QUOTE.affaire, estimateReference: "ABC-DEV-2612-123" } });
+    const first = await open();
+    expect(first.panel.getByTestId("client-mail-version")).toHaveTextContent(/^V1 · ABC-DEV-2612-123$/);
+    first.unmount();
+
+    answer({ ...QUOTE, affaire: { ...QUOTE.affaire, estimateReference: null } });
+    expect((await open()).panel.getByTestId("client-mail-version")).toHaveTextContent(/^V2$/);
+  });
+
+  it("offers to add the e-mail of an interlocutor who has none, on the affaire", async () => {
+    answer({ ...QUOTE, contact: { ...QUOTE.contact!, email: null } });
+    const { panel } = await open();
+    expect(within(panel.getByTestId("client-mail-contact")).getByRole("link", { name: "Ajouter son e-mail" }))
+      .toHaveAttribute("href", `/dashboard/affaires/${QUOTE.affaire.id}`);
   });
 
   it("offers no download for an issued version whose PDF is not found (5)", async () => {
     answer({ ...QUOTE, version: { ...QUOTE.version, status: "sent" }, pdf: { ...QUOTE.pdf, state: "missing" } });
     const missing = await open();
     const pdf = missing.panel.getByTestId("client-mail-pdf");
-    expect(pdf).toHaveTextContent("Introuvable");
+    expect(pdf).toHaveTextContent("Indisponible");
     expect(within(pdf).queryByRole("link")).not.toBeInTheDocument();
     missing.unmount();
 
@@ -264,7 +285,7 @@ describe("PrepareClientMailSheet", () => {
   it("starts afresh for another version: no recipient or text of the previous one (6)", async () => {
     answer(QUOTE);
     const user = userEvent.setup();
-    const view = render(<PrepareClientMailSheet key={VERSION} versionId={VERSION} open onOpenChange={() => undefined} />);
+    const view = render(<PrepareClientMailSheet versionId={VERSION} open onOpenChange={() => undefined} />);
     await screen.findByLabelText("Objet");
     await user.type(subject(), " – urgent");
 
@@ -274,7 +295,7 @@ describe("PrepareClientMailSheet", () => {
       affaire: { ...QUOTE.affaire, name: "Halle des Quais", estimateReference: "ABC-DEV-2612-200" },
       contact: null,
     });
-    view.rerender(<PrepareClientMailSheet key={OTHER_VERSION} versionId={OTHER_VERSION} open onOpenChange={() => undefined} />);
+    view.rerender(<PrepareClientMailSheet versionId={OTHER_VERSION} open onOpenChange={() => undefined} />);
 
     await waitFor(() => expect(subject().value).toBe("Halle des Quais – Devis ABC-DEV-2612-200 – Réseau incendie"));
     expect(screen.getByTestId("client-mail-panel")).not.toHaveTextContent("Jeanne Martin");

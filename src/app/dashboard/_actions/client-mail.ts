@@ -6,6 +6,7 @@ import {
   clientMailCompanyInputSchema,
   clientMailPersonalInputSchema,
   clientMailPreparationInputSchema,
+  clientMailTenantSchema,
   type ClientMailActionResult,
   type ClientMailPersonalRecord,
   type ClientMailPreparation,
@@ -26,7 +27,8 @@ import { ApiError } from "@/lib/http/api-error";
  * The client mail of a quote (TI-859): the actions of « Préparer le mail » and of the template settings. Rights are in
  * the domain module, RLS and the database functions. An action answers `{ ok: true, value }` or
  * `{ ok: false, message }`: the message, in French, is shown as it is (an error thrown by a server action does not
- * reach the browser readable in production). None of them sends, freezes or changes a quote.
+ * reach the browser readable in production). None of them sends, freezes or changes a quote. A save or a reset names
+ * the company its screen read (`tenantId`): it is refused once the member works in another.
  */
 
 const FAILURE_MESSAGE = "L’opération a échoué. Réessayez.";
@@ -65,26 +67,36 @@ export async function readClientMailTemplatesAction(): Promise<ClientMailActionR
 
 /** Replaces the caller's own texts in their active tenant; a text left null follows the company's. */
 export async function savePersonalClientMailTemplatesAction(
+  tenantId: unknown,
   input: unknown,
 ): Promise<ClientMailActionResult<{ personal: ClientMailPersonalRecord | null }>> {
+  const tenant = parsed(clientMailTenantSchema, tenantId);
+  if (!tenant.ok) return tenant;
   const request = parsed(clientMailPersonalInputSchema, input);
   if (!request.ok) return request;
-  return run(() => savePersonalClientMailTemplates(request.value));
+  return run(() => savePersonalClientMailTemplates(tenant.value, request.value));
 }
 
-export async function resetPersonalClientMailTemplatesAction(): Promise<ClientMailActionResult<{ personal: null }>> {
-  return run(() => resetPersonalClientMailTemplates());
+export async function resetPersonalClientMailTemplatesAction(tenantId: unknown): Promise<ClientMailActionResult<{ personal: null }>> {
+  const tenant = parsed(clientMailTenantSchema, tenantId);
+  if (!tenant.ok) return tenant;
+  return run(() => resetPersonalClientMailTemplates(tenant.value));
 }
 
 /** Replaces the company's texts; admins of the active tenant only. */
 export async function saveCompanyClientMailTemplatesAction(
+  tenantId: unknown,
   input: unknown,
 ): Promise<ClientMailActionResult<{ company: ClientMailTemplateRecord | null }>> {
+  const tenant = parsed(clientMailTenantSchema, tenantId);
+  if (!tenant.ok) return tenant;
   const request = parsed(clientMailCompanyInputSchema, input);
   if (!request.ok) return request;
-  return run(() => saveCompanyClientMailTemplates(request.value));
+  return run(() => saveCompanyClientMailTemplates(tenant.value, request.value));
 }
 
-export async function resetCompanyClientMailTemplatesAction(): Promise<ClientMailActionResult<{ company: null }>> {
-  return run(() => resetCompanyClientMailTemplates());
+export async function resetCompanyClientMailTemplatesAction(tenantId: unknown): Promise<ClientMailActionResult<{ company: null }>> {
+  const tenant = parsed(clientMailTenantSchema, tenantId);
+  if (!tenant.ok) return tenant;
+  return run(() => resetCompanyClientMailTemplates(tenant.value));
 }

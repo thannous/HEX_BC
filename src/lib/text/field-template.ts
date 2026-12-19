@@ -41,6 +41,11 @@ export type FieldTemplate<Field extends string> = {
   fieldCounts(source: string): Map<Field, number>;
   /** Whether the template writes this field outside every optional part, where no empty field can take it away. */
   writtenOutsideOptionalParts(source: string, field: Field): boolean;
+  /**
+   * Marks that would be written as typed where a field or an optional part was meant: a brace outside a `{…}`
+   * (« {affaire » left open), and on a line that writes a field, a bracket outside a `[ … ]` (left open, or nested).
+   */
+  strayMarks(source: string): { brace: boolean; bracket: boolean };
 };
 
 export function createFieldTemplate<Field extends string>(fields: readonly Field[]): FieldTemplate<Field> {
@@ -111,6 +116,10 @@ export function createFieldTemplate<Field extends string>(fields: readonly Field
     return `${indentation}${tidied}`.replace(SLOTS, (_, index: string) => placed[Number(index)] ?? "");
   }
 
+  function fieldsOfLine(line: string): boolean {
+    return [...line.matchAll(FIELD)].some((match) => fieldOf(match[1]) !== null);
+  }
+
   return {
     fieldOf,
     render(source, values) {
@@ -142,6 +151,13 @@ export function createFieldTemplate<Field extends string>(fields: readonly Field
         .replace(/\r\n?/g, "\n")
         .split("\n")
         .some((line) => lineSegments(line).some((segment) => segment.kind === "field" && segment.field === field));
+    },
+    strayMarks(source) {
+      const lines = source.replace(/\r\n?/g, "\n").split("\n");
+      return {
+        brace: /[{}]/.test(source.replace(FIELD, "")),
+        bracket: lines.some((line) => fieldsOfLine(line) && /[[\]]/.test(line.replace(OPTIONAL, ""))),
+      };
     },
   };
 }

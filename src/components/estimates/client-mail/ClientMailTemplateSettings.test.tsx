@@ -34,8 +34,16 @@ import { ClientMailTemplateSettings, CompanyClientMailTemplateSettings } from ".
 const COMPANY = { preliminary_subject: null, preliminary_body: null, quote_subject: "Société – {affaire}", quote_body: null };
 const OWN = { preliminary_subject: null, preliminary_body: null, quote_subject: null, quote_body: "Bonjour,\n\nMon devis.\n\n{signature}", signature: "Camille D.\n{entreprise}" };
 
+const TENANT = "10000000-0000-4000-8000-000000000001";
+
 function answer(templates: Partial<ClientMailTemplates>) {
-  actions.read.mockResolvedValue({ ok: true, value: { personal: null, company: null, can_edit_company: false, available: true, ...templates } });
+  actions.read.mockResolvedValue({ ok: true, value: { tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: true, ...templates } });
+}
+
+/** Opens « Insérer un champ » and answers one of its entries. */
+async function fieldEntry(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("button", { name: "Insérer un champ" }));
+  return screen.findByRole("menuitem", { name });
 }
 
 async function openProfile() {
@@ -75,20 +83,21 @@ describe("ClientMailTemplateSettings (Mon profil)", () => {
     actions.savePersonal.mockImplementation(async (record) => ({ ok: true, value: { personal: record } }));
     const user = await openProfile();
 
-    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Enregistrer les modèles" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Revenir aux modèles de l’entreprise" })).not.toBeInTheDocument();
 
     await user.click(tab("Devis"));
     await user.type(field("Objet"), " (suite)");
-    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer les modèles" }));
 
     await screen.findByText("Modèles enregistrés.");
-    expect(actions.savePersonal).toHaveBeenCalledWith({
+    // The save names the company the screen read, so a tab left on another one writes nothing there.
+    expect(actions.savePersonal).toHaveBeenCalledWith(TENANT, {
       preliminary_subject: null, preliminary_body: null, quote_subject: "Société – {affaire} (suite)", quote_body: null, signature: null,
     });
     expect(actions.saveCompany).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Revenir aux modèles de l’entreprise" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Enregistrer les modèles" })).toBeDisabled();
   });
 
   it("goes back to one text of the level above with its own button (1)", async () => {
@@ -98,7 +107,7 @@ describe("ClientMailTemplateSettings (Mon profil)", () => {
 
     await user.click(screen.getByRole("button", { name: "Message : revenir au texte standard" }));
     expect(field<HTMLTextAreaElement>("Message").value).toBe(STANDARD_CLIENT_MAIL.quote.body);
-    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Enregistrer les modèles" })).toBeEnabled();
   });
 
   it("goes back to the company's templates: the member's texts leave the screen (3)", async () => {
@@ -123,26 +132,30 @@ describe("ClientMailTemplateSettings (Mon profil)", () => {
     await user.type(subject, "Offre  pour vous");
     subject.setSelectionRange(6, 6);
 
-    await user.selectOptions(screen.getByLabelText("Insérer un champ"), "numéro de devis");
+    await user.click(await fieldEntry(user, "Numéro de devis"));
     expect(subject.value).toBe("Offre {numéro de devis} pour vous");
-    expect(subject).toHaveFocus();
+    await waitFor(() => expect(subject).toHaveFocus());
     expect(subject.selectionStart).toBe(23);
     expect(screen.getByTestId("client-mail-preview-subject")).toHaveTextContent("Offre ABC-DEV-2612-123 pour vous");
-    expect(screen.getByLabelText<HTMLSelectElement>("Insérer un champ").value).toBe("");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
   it("offers {signature} in the body only (4)", async () => {
     answer({});
     const user = await openProfile();
-    const signatureOption = () => screen.getByRole<HTMLOptionElement>("option", { name: "Signature" });
+    const offered = async (target: string, name: string) => {
+      await user.click(field(target));
+      const entry = await fieldEntry(user, name);
+      const disabled = entry.getAttribute("aria-disabled") === "true";
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+      return !disabled;
+    };
 
-    await user.click(field("Objet"));
-    expect(signatureOption().disabled).toBe(true);
-    await user.click(field("Message"));
-    expect(signatureOption().disabled).toBe(false);
-    await user.click(field("Signature"));
-    expect(signatureOption().disabled).toBe(true);
-    expect(screen.getByRole<HTMLOptionElement>("option", { name: "Nom de l’émetteur" }).disabled).toBe(false);
+    expect(await offered("Objet", "Signature")).toBe(false);
+    expect(await offered("Message", "Signature")).toBe(true);
+    expect(await offered("Signature", "Signature")).toBe(false);
+    expect(await offered("Signature", "Nom de l’émetteur")).toBe(true);
   });
 
   it("refuses an unknown field before saving, and says a refusal of the save (5)", async () => {
@@ -153,13 +166,13 @@ describe("ClientMailTemplateSettings (Mon profil)", () => {
     await user.type(field("Objet"), " {{marge}");
     expect(screen.getByRole("list", { name: "À corriger avant d’enregistrer" }))
       .toHaveTextContent("Préchiffrage · L’objet contient un champ inconnu : {marge}.");
-    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Enregistrer les modèles" })).toBeDisabled();
 
     await user.clear(field("Objet"));
     await user.type(field("Objet"), "Estimation {{affaire}");
-    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer les modèles" }));
     expect(await screen.findByText("Session expirée. Reconnectez-vous.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Enregistrer les modèles" })).toBeEnabled();
   });
 
   it("says a read error, and offers no save where the templates are not installed (7)", async () => {
@@ -177,7 +190,7 @@ describe("ClientMailTemplateSettings (Mon profil)", () => {
     await openProfile();
     expect(screen.getByText(/pas encore disponibles sur cette installation/)).toBeInTheDocument();
     await userEvent.setup().type(field("Objet"), " x");
-    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Enregistrer les modèles" })).toBeDisabled();
   });
 });
 
@@ -199,9 +212,9 @@ describe("CompanyClientMailTemplateSettings (administration)", () => {
     await user.click(tab("Préchiffrage"));
     await user.clear(field("Objet"));
     await user.type(field("Objet"), "Estimation {{affaire}");
-    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer les modèles" }));
     await screen.findByText("Modèles enregistrés.");
-    expect(actions.saveCompany).toHaveBeenCalledWith({
+    expect(actions.saveCompany).toHaveBeenCalledWith(TENANT, {
       preliminary_subject: "Estimation {affaire}", preliminary_body: null, quote_subject: "Société – {affaire}", quote_body: null,
     });
 

@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CheckIcon, CopyIcon, DownloadIcon, FileTextIcon, RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { readClientMailPreparationAction } from "@/app/dashboard/_actions/client-mail";
-import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,6 @@ import {
   clientMailTextsOf,
   isClientMailDocumentType,
   resolveClientMailTexts,
-  type ClientMailPdfState,
   type ClientMailPreparation,
 } from "@/lib/client-mail/contracts";
 import { clientMailFixes } from "@/lib/client-mail/fixes";
@@ -44,24 +43,14 @@ type Draft = { subject?: string; body?: string };
 type Replacement = { kind: "reset" } | { kind: "type"; type: ClientMailDocumentType };
 type Copied = { part: "subject" | "body" | "email"; ok: boolean };
 
-const PDF_BADGES: Record<"draft" | "issued", Record<ClientMailPdfState, { variant: BadgeProps["variant"]; label: string }>> = {
-  draft: {
-    ready: { variant: "success", label: "À jour" },
-    stale: { variant: "warning", label: "Modifié depuis" },
-    missing: { variant: "neutral", label: "À générer" },
-  },
-  issued: {
-    ready: { variant: "success", label: "Émis" },
-    stale: { variant: "danger", label: "Introuvable" },
-    missing: { variant: "danger", label: "Introuvable" },
-  },
-};
+type SheetProps = Readonly<{ versionId: string; open: boolean; onOpenChange: (open: boolean) => void }>;
 
-export function PrepareClientMailSheet({
-  versionId,
-  open,
-  onOpenChange,
-}: Readonly<{ versionId: string; open: boolean; onOpenChange: (open: boolean) => void }>) {
+/** Another version starts afresh: no recipient, template choice or retouched text of the previous one is kept. */
+export function PrepareClientMailSheet(props: SheetProps) {
+  return <VersionMailSheet key={props.versionId} {...props} />;
+}
+
+function VersionMailSheet({ versionId, open, onOpenChange }: SheetProps) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [type, setType] = useState<ClientMailDocumentType | null>(null);
@@ -148,6 +137,13 @@ function Preparation({
   onCopied: (copied: Copied) => void;
 }>) {
   const ids = useId();
+  const keep = useRef<HTMLButtonElement>(null);
+  const subjectField = useRef<HTMLInputElement>(null);
+  const asking = replacement !== null;
+  // The question is asked where the eyes are not always: it takes the focus, which also brings it into view.
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+  }, [asking]);
   const { version, affaire, contact, issuer, pdf } = preparation;
   const texts = clientMailTextsOf(resolveClientMailTexts(type, preparation.templates, { personalSignature: issuer.isCaller }));
   const proposal = renderClientMail(texts, {
@@ -166,8 +162,11 @@ function Preparation({
   const edited = subject !== proposal.subject || body !== proposal.body;
   const fixes = clientMailFixes(proposal.missing, preparation);
   const issued = version.status !== "draft";
-  const pdfBadge = PDF_BADGES[issued ? "issued" : "draft"][pdf.state];
+  // A draft's PDF is written at each download, always at its current content; an issued one is its stored copy.
   const pdfAvailable = !issued || pdf.state === "ready";
+  // The quote number already says its version from the second one on.
+  const versionLabel = `V${version.number}`;
+  const reference = affaire.estimateReference;
 
   async function copy(part: Copied["part"], text: string) {
     try {
@@ -196,7 +195,7 @@ function Preparation({
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Version</dt>
         <dd className="font-medium text-foreground" data-testid="client-mail-version">
-          {[`V${version.number}`, affaire.estimateReference].filter(Boolean).join(" · ")}
+          {reference?.endsWith(`_${versionLabel}`) ? reference : [versionLabel, reference].filter(Boolean).join(" · ")}
         </dd>
         <dt className="text-muted-foreground">Pour</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-x-2" data-testid="client-mail-contact">
@@ -212,7 +211,9 @@ function Preparation({
                     onClick={() => void copy("email", contact.email ?? "")}
                   />
                 </>
-              ) : <span className="text-muted-foreground">sans e-mail</span>}
+              ) : issued ? <span className="text-muted-foreground">sans e-mail</span> : (
+                <Link className="text-primary underline underline-offset-3" href={`/dashboard/affaires/${affaire.id}`}>Ajouter son e-mail</Link>
+              )}
             </>
           ) : issued ? (
             <span className="text-muted-foreground">Aucun interlocuteur sur ce document</span>
@@ -251,8 +252,8 @@ function Preparation({
           className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning-border bg-warning-subtle px-4 py-2">
           <p id={`${ids}-replace`} className="text-sm font-medium text-foreground">Remplacer vos modifications ?</p>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onAsk(null)}>Garder</Button>
-            <Button type="button" size="sm" onClick={() => onReplace(replacement)}>Remplacer</Button>
+            <Button ref={keep} type="button" variant="outline" size="sm" onClick={() => { onAsk(null); subjectField.current?.focus(); }}>Garder</Button>
+            <Button type="button" size="sm" onClick={() => { onReplace(replacement); subjectField.current?.focus(); }}>Remplacer</Button>
           </div>
         </div>
       ) : null}
@@ -262,7 +263,7 @@ function Preparation({
           <Label htmlFor={`${ids}-subject`}>Objet</Label>
           {copyButton("subject", subject, "Copier l’objet")}
         </div>
-        <Input id={`${ids}-subject`} value={subject} onChange={(event) => onDraft({ subject: event.target.value })} />
+        <Input ref={subjectField} id={`${ids}-subject`} value={subject} onChange={(event) => onDraft({ subject: event.target.value })} />
       </div>
 
       <div className="flex min-w-0 flex-col gap-2">
@@ -273,8 +274,8 @@ function Preparation({
         <Textarea id={`${ids}-body`} className="min-h-64 px-4 py-2 text-sm leading-relaxed" value={body}
           onChange={(event) => onDraft({ body: event.target.value })} />
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-          <p role="status" className="text-xs text-muted-foreground">
-            {copied && !copied.ok ? "Copie refusée par le navigateur : sélectionnez le texte et copiez-le à la main." : null}
+          <p role="status" className={copied?.ok ? "sr-only" : "text-xs text-muted-foreground"}>
+            {!copied ? null : copied.ok ? "Copié." : "Copie refusée par le navigateur : sélectionnez le texte et copiez-le à la main."}
           </p>
           {edited ? (
             <Button type="button" variant="ghost" size="sm" leftIcon={<RotateCcwIcon aria-hidden="true" />}
@@ -302,7 +303,9 @@ function Preparation({
         <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="client-mail-pdf">
           <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 break-all text-sm text-foreground">{pdf.filename}</span>
-          <Badge variant={pdfBadge.variant} size="sm">{pdfBadge.label}</Badge>
+          {issued ? (
+            <Badge variant={pdfAvailable ? "success" : "danger"} size="sm">{pdfAvailable ? "Émis" : "Indisponible"}</Badge>
+          ) : null}
           {pdfAvailable ? (
             <a className={buttonVariants({ variant: "outline", size: "sm", className: "ml-auto" })}
               href={`/dashboard/estimates/${version.id}/print/pdf?revision=${version.contentRevision}&download=1`}>

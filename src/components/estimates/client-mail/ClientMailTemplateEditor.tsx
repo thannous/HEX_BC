@@ -1,15 +1,15 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { RotateCcwIcon, SaveIcon } from "lucide-react";
+import { PlusIcon, RotateCcwIcon, SaveIcon } from "lucide-react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -208,23 +208,22 @@ export function ClientMailTemplateEditor({
                   onChange={(event) => change("signature", event.target.value)} />
               </div>
             ) : null}
-            <NativeSelect
-              aria-label="Insérer un champ"
-              size="sm"
-              wrapperClassName="max-w-64"
-              value=""
-              onChange={(event) => {
-                const field = CLIENT_MAIL_FIELDS.find((entry) => entry === event.target.value);
-                if (field && insertable.has(field)) insert(field);
-              }}
-            >
-              <option value="">+ Insérer un champ</option>
-              {CLIENT_MAIL_FIELDS.map((field) => (
-                <option key={field} value={field} disabled={!insertable.has(field)}>{CLIENT_MAIL_FIELD_LABELS[field]}</option>
-              ))}
-            </NativeSelect>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="self-start" />}>
+                <PlusIcon aria-hidden="true" />
+                Insérer un champ
+              </DropdownMenuTrigger>
+              {/* The field lands where the caret was, and the focus goes back there, not to this button. */}
+              <DropdownMenuContent className="w-auto min-w-56" finalFocus={() => fields.current.get(activeTarget)}>
+                {CLIENT_MAIL_FIELDS.map((field) => (
+                  <DropdownMenuItem key={field} className="min-h-9 px-2" disabled={!insertable.has(field)} onSelect={() => insert(field)}>
+                    {CLIENT_MAIL_FIELD_LABELS[field]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <p className="text-xs text-muted-foreground">
-              Un passage entre crochets disparaît quand son champ est vide : <code className="text-foreground">Bonjour[ {"{civilité}"} {"{nom du contact}"}],</code>
+              Un passage entre crochets disparaît quand son champ est vide : <code className="text-foreground">[ – {"{objet des travaux}"}]</code>
             </p>
           </div>
           <figure aria-labelledby={`${ids}-preview`} className="min-w-0 self-start rounded-control border border-border bg-surface-subtle p-4">
@@ -251,7 +250,7 @@ export function ClientMailTemplateEditor({
         ) : null}
         <Button type="submit" disabled={busy !== null || refusals.length > 0 || Boolean(unavailable) || !dirty}
           loading={busy === "save"} leftIcon={<SaveIcon aria-hidden="true" />}>
-          Enregistrer
+          Enregistrer les modèles
         </Button>
       </div>
     </form>

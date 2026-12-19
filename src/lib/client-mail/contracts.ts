@@ -27,16 +27,14 @@ export type ClientMailTemplateRecord = Record<ClientMailTemplateKey, string | nu
 export type ClientMailPersonalRecord = ClientMailTemplateRecord & { signature: string | null };
 
 export type ClientMailTemplates = {
+  /** The company these templates were read in: a save names it, and is refused once the member works in another. */
+  tenant_id: string;
   personal: ClientMailPersonalRecord | null;
   company: ClientMailTemplateRecord | null;
   /** The caller administers their active tenant: the company templates are theirs to change. */
   can_edit_company: boolean;
   /** False where the templates are not installed yet (migration not applied): the standard texts apply. */
   available: boolean;
-};
-
-export const EMPTY_CLIENT_MAIL_TEMPLATES: ClientMailTemplates = {
-  personal: null, company: null, can_edit_company: false, available: true,
 };
 
 const PART_OF_KEY: Record<ClientMailTemplateKey | "signature", ClientMailPart> = {
@@ -70,6 +68,9 @@ export const clientMailCompanyInputSchema = z.object(templateShape).strict();
 export const clientMailPersonalInputSchema = z.object({ ...templateShape, signature: templateText("signature") }).strict();
 export type ClientMailCompanyInput = z.infer<typeof clientMailCompanyInputSchema>;
 export type ClientMailPersonalInput = z.infer<typeof clientMailPersonalInputSchema>;
+
+/** The company a settings screen read its templates in. */
+export const clientMailTenantSchema = z.string("Entreprise invalide.").uuid("Entreprise invalide.");
 
 export const clientMailPreparationInputSchema = z.object({ versionId: z.string().uuid("Version de devis invalide.") }).strict();
 

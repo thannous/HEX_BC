@@ -115,9 +115,9 @@ export const renameCustomerSchema = z.object({
 export const saveCustomerContactSchema = z.object({
   customerId: uuid("Fiche client invalide."),
   contactId: uuid("Interlocuteur invalide.").optional(),
-  /** Aucune civilité : null, absente ou vide (le choix « — » du formulaire). */
+  /** Aucune civilité : null ou vide (le choix « — » du formulaire). Absente : celle de la fiche est laissée telle quelle. */
   civility: z.enum([...CUSTOMER_CONTACT_CIVILITIES, ""], "Civilité invalide.").nullable().optional()
-    .transform((value) => value || null),
+    .transform((value) => (value === undefined ? undefined : value || null)),
   lastName: requiredText(
     CUSTOMER_CONTACT_NAME_MAX,
     "Le nom de l'interlocuteur est requis.",

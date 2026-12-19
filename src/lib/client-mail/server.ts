@@ -6,7 +6,7 @@ import { offerPdfFilename, offerPdfFilenameFromSnapshot } from "@/lib/estimates/
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { formatEstimateReference } from "@/lib/estimates/reference";
 import { getVersionAccessOrThrow, type VersionAccessQuery } from "@/lib/estimates/server-context";
-import { badRequest, forbidden, internalError } from "@/lib/http/api-error";
+import { badRequest, conflict, forbidden, internalError } from "@/lib/http/api-error";
 import { mapSupabaseError, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { readBank } from "@/lib/purchase-orders/templates";
 import { isRecord } from "@/lib/value-guards";
@@ -31,8 +31,11 @@ import type { ClientMailContact } from "./template";
  * active one) and their member, and nobody else reads them. The company's are read by the members of the active
  * tenant and written only through two database functions that check, again, that the caller administers it.
  *
- * Deploy order: where the migration is not applied yet, the read answers `available: false` with no template and the
- * standard texts apply. Any other read failure is the server's and the screens say it.
+ * Deploy order: where the migration is not applied yet, the read answers `available: false` with no template, the
+ * standard texts apply and no civility is read. Any other read failure is the server's and the screens say it.
+ *
+ * A settings screen names the company it read: a save or a reset from a tab left open on another company is refused,
+ * so one company's texts are never written into another.
  */
 
 const PERSONAL = "client_mail_personal_templates";
@@ -42,6 +45,15 @@ const COMPANY_COLUMNS = CLIENT_MAIL_TEMPLATE_KEYS.join(", ");
 const PERSONAL_COLUMNS = `${COMPANY_COLUMNS}, signature`;
 const ADMIN_ONLY = "Seuls les administrateurs de l’entreprise modifient ses modèles de mail.";
 const ADMIN_ONLY_CODE = "TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY";
+
+/** The session with which a settings screen writes: still in the company the screen read its texts in. */
+async function contextOf(expectedTenantId: string): Promise<AuthenticatedTenantContext> {
+  const context = await getAuthenticatedTenantContext();
+  if (context.tenantId !== expectedTenantId) {
+    throw conflict("Vous travaillez maintenant dans une autre entreprise. Rechargez la page.", undefined, "CLIENT_MAIL_TENANT_CHANGED");
+  }
+  return context;
+}
 
 type Row = Partial<Record<keyof ClientMailPersonalRecord, string | null>>;
 
@@ -90,10 +102,10 @@ async function readTemplates(context: AuthenticatedTenantContext): Promise<Clien
   };
   try {
     const [personal, company] = await Promise.all([readPersonal(), readCompany()]);
-    return { personal, company, can_edit_company: context.isTenantAdmin, available: true };
+    return { tenant_id: context.tenantId, personal, company, can_edit_company: context.isTenantAdmin, available: true };
   } catch (error) {
     if (error instanceof TemplatesNotInstalled) {
-      return { personal: null, company: null, can_edit_company: context.isTenantAdmin, available: false };
+      return { tenant_id: context.tenantId, personal: null, company: null, can_edit_company: context.isTenantAdmin, available: false };
     }
     throw error;
   }
@@ -104,8 +116,8 @@ export async function readClientMailTemplates(): Promise<ClientMailTemplates> {
 }
 
 /** « Revenir aux modèles de l'entreprise »: the member's row is removed; repeating it is harmless. */
-export async function resetPersonalClientMailTemplates(): Promise<{ personal: null }> {
-  const context = await getAuthenticatedTenantContext();
+export async function resetPersonalClientMailTemplates(tenantId: string): Promise<{ personal: null }> {
+  const context = await contextOf(tenantId);
   const { error } = await context.supabase.from(PERSONAL).delete()
     .eq("tenant_id", context.tenantId).eq("user_id", context.userId);
   if (error) throw mapTemplateError(error, "Impossible de revenir aux modèles de l’entreprise.");
@@ -114,10 +126,11 @@ export async function resetPersonalClientMailTemplates(): Promise<{ personal: nu
 
 /** Saves the member's own texts: one row per membership, replaced by each save; no text at all removes the row. */
 export async function savePersonalClientMailTemplates(
+  tenantId: string,
   input: ClientMailPersonalInput,
 ): Promise<{ personal: ClientMailPersonalRecord | null }> {
-  if (isEmptyClientMailRecord(input)) return resetPersonalClientMailTemplates();
-  const context = await getAuthenticatedTenantContext();
+  if (isEmptyClientMailRecord(input)) return resetPersonalClientMailTemplates(tenantId);
+  const context = await contextOf(tenantId);
   const failure = "Impossible d’enregistrer vos modèles de mail.";
   const update = async () => {
     const { data, error } = await context.supabase.from(PERSONAL).update(input)
@@ -143,8 +156,8 @@ function requireCompanyAdmin(context: AuthenticatedTenantContext) {
 }
 
 /** « Rétablir les textes standard »: the company's row is removed; repeating it is harmless. */
-export async function resetCompanyClientMailTemplates(): Promise<{ company: null }> {
-  const context = await getAuthenticatedTenantContext();
+export async function resetCompanyClientMailTemplates(tenantId: string): Promise<{ company: null }> {
+  const context = await contextOf(tenantId);
   requireCompanyAdmin(context);
   const { error } = await context.supabase.rpc("reset_tenant_client_mail_templates");
   if (error) throw mapTemplateError(error, "Impossible de rétablir les textes standard.");
@@ -152,10 +165,11 @@ export async function resetCompanyClientMailTemplates(): Promise<{ company: null
 }
 
 export async function saveCompanyClientMailTemplates(
+  tenantId: string,
   input: ClientMailCompanyInput,
 ): Promise<{ company: ClientMailTemplateRecord | null }> {
-  if (isEmptyClientMailRecord(input)) return resetCompanyClientMailTemplates();
-  const context = await getAuthenticatedTenantContext();
+  if (isEmptyClientMailRecord(input)) return resetCompanyClientMailTemplates(tenantId);
+  const context = await contextOf(tenantId);
   requireCompanyAdmin(context);
   const failure = "Impossible d’enregistrer les modèles de l’entreprise.";
   const { data, error } = await context.supabase.rpc("save_tenant_client_mail_templates", {
@@ -175,7 +189,7 @@ export async function saveCompanyClientMailTemplates(
 // ---------------------------------------------------------------------------
 
 type ContactRow = {
-  civility: string | null;
+  id: string;
   first_name: string | null;
   last_name: string;
   email: string | null;
@@ -203,8 +217,20 @@ const MAIL_VERSION_ACCESS: VersionAccessQuery = {
   mode: "owner_or_approval_reader",
   versionColumns: "id, version_number, status, content_revision, exclusions, calc_engine_version",
   projectColumns: "name, estimate_reference, client_name, lot_name",
-  projectEmbeds: "customer_contact:customer_contacts!estimate_projects_customer_contact_fkey(civility, first_name, last_name, email)",
+  projectEmbeds: "customer_contact:customer_contacts!estimate_projects_customer_contact_fkey(id, first_name, last_name, email)",
 };
+
+/**
+ * The interlocutor's civility, read apart from the version: where it cannot be read (the column not installed yet, or
+ * a failed read) the mail greets by « Bonjour » alone, as for an interlocutor who has none.
+ */
+async function readCivility(context: AuthenticatedTenantContext, contactId: string | undefined): Promise<ClientMailContact["civility"]> {
+  if (!contactId) return null;
+  const { data, error } = await context.supabase.from("customer_contacts").select("civility")
+    .eq("tenant_id", context.tenantId).eq("id", contactId).maybeSingle();
+  const value = error ? null : (data as { civility?: unknown } | null)?.civility;
+  return value === "madame" || value === "monsieur" ? value : null;
+}
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -212,10 +238,6 @@ function text(value: unknown): string | null {
 
 function contactName(contact: Pick<ContactRow, "first_name" | "last_name">): string {
   return [contact.first_name ?? "", contact.last_name].join(" ").replace(/\s+/g, " ").trim();
-}
-
-function civilityOf(value: string | null): ClientMailContact["civility"] {
-  return value === "madame" || value === "monsieur" ? value : null;
 }
 
 type IssuedCopy = {
@@ -249,12 +271,19 @@ type DocumentRow = {
   file_path: string | null;
   published_content_revision: number | null;
   document_filename: string | null;
-  client_contract_snapshot: unknown;
+  /** The parts of the issued copy the mail repeats; absent for a draft. */
+  project?: unknown;
+  issuer?: unknown;
+  company_name?: unknown;
 };
 
-async function readDocument(context: AuthenticatedTenantContext, versionId: string): Promise<DocumentRow | null> {
+const DOCUMENT_COLUMNS = "status, last_error, file_path, published_content_revision, document_filename";
+/** Only these parts of an issued copy are read (PostgREST JSON paths), never its lines or its logo. */
+const ISSUED_COPY_COLUMNS = "project:client_contract_snapshot->project, issuer:client_contract_snapshot->issuer, company_name:client_contract_snapshot->company->>name";
+
+async function readDocument(context: AuthenticatedTenantContext, versionId: string, issued: boolean): Promise<DocumentRow | null> {
   const { data, error } = await context.supabase.from("estimate_documents")
-    .select("status, last_error, file_path, published_content_revision, document_filename, client_contract_snapshot")
+    .select(issued ? `${DOCUMENT_COLUMNS}, ${ISSUED_COPY_COLUMNS}` : DOCUMENT_COLUMNS)
     .eq("tenant_id", context.tenantId).eq("version_id", versionId).maybeSingle();
   if (error) throw mapSupabaseError(error, "Impossible de lire le PDF de cette version.");
   return (data ?? null) as DocumentRow | null;
@@ -309,16 +338,21 @@ export async function readClientMailPreparation(versionId: string): Promise<Clie
   const access = await getVersionAccessOrThrow<VersionRow, ProjectRow>(context.supabase, versionId, context, MAIL_VERSION_ACCESS);
   const { version, project } = access;
   const issued = version.status !== "draft";
-  const [document, caller, templates] = await Promise.all([
-    readDocument(context, versionId),
+  const live = Array.isArray(project.customer_contact) ? project.customer_contact[0] ?? null : project.customer_contact;
+  const [document, caller, templates, civility] = await Promise.all([
+    readDocument(context, versionId, issued),
     readCallerIdentity(context),
     readTemplates(context),
+    readCivility(context, live?.id),
   ]);
-  const copy = issued ? issuedCopyOf(document?.client_contract_snapshot) : null;
-  const live = Array.isArray(project.customer_contact) ? project.customer_contact[0] ?? null : project.customer_contact;
+  // A historical version issued without a copy is read live, as a draft is.
+  const snapshot = issued && isRecord(document?.project)
+    ? { project: document.project, issuer: document.issuer, company: { name: document.company_name } }
+    : null;
+  const copy = issuedCopyOf(snapshot);
   const liveName = live ? contactName(live) : "";
   const liveContact: ClientMailPreparation["contact"] = live && liveName
-    ? { civility: civilityOf(live.civility), firstName: text(live.first_name), lastName: text(live.last_name), name: liveName, email: text(live.email) }
+    ? { civility, firstName: text(live.first_name), lastName: text(live.last_name), name: liveName, email: text(live.email) }
     : null;
 
   // An issued copy froze « Prénom Nom » only: the civility and the family name are the live interlocutor's while they
@@ -363,7 +397,7 @@ export async function readClientMailPreparation(versionId: string): Promise<Clie
       // The name the PDF route downloads under: an issued version's stored name, else its copy's; a draft's stored
       // name while it is current, else the one its reference and affaire give now.
       filename: issued
-        ? document?.document_filename ?? offerPdfFilenameFromSnapshot(document?.client_contract_snapshot)
+        ? document?.document_filename ?? offerPdfFilenameFromSnapshot(snapshot)
         : (current ? document?.document_filename : null) ?? offerPdfFilename({ estimateReference, name: affaireName }),
       state: current ? "ready" : ready && !issued ? "stale" : "missing",
     },

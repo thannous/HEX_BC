@@ -31,6 +31,9 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
       'approvals', (select count(*) from public.estimate_approvals a where a.version_id = v.id))
     from public.estimate_versions v where v.id = '${version}';`)).at(-1);
   const before = await witness();
+  // The affaire's number is given by the database at its creation.
+  const reference = (await querySql(`select estimate_reference from public.estimate_projects where id = '${project}';`)).at(-1)?.trim();
+  expect(reference).toMatch(/\S/);
 
   await browser.setViewport({ width: 1280, height: 900 });
   const open = async (path: string) => {
@@ -52,17 +55,18 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   await expect(panel.getByTestId("client-mail-contact")).toContainText("Jeanne Martin");
   await expect(panel.getByTestId("client-mail-contact")).toContainText("jeanne.martin@example.test");
   await expect(panel.getByLabel("Modèle", { exact: true })).toHaveValue("quote");
-  await expect(subject).toHaveValue("Centre technique des Rives – Devis – Réseau incendie");
+  await expect(subject).toHaveValue(`Centre technique des Rives – Devis ${reference} – Réseau incendie`);
   await expect(body).toHaveValue([
     "Bonjour Madame Martin,",
-    "Vous trouverez ci-joint notre devis pour l’affaire Centre technique des Rives – Réseau incendie.",
+    `Vous trouverez ci-joint notre devis ${reference} pour l’affaire Centre technique des Rives – Réseau incendie.`,
     "Je reste à votre disposition pour toute question ou précision sur cette proposition.",
     "Bien cordialement,",
     "Camille Durand\nChargée d’affaires\n01 23 45 67 89",
   ].join("\n\n"));
-  await expect(panel.getByTestId("client-mail-missing")).toContainText("Numéro de devis");
-  await expect(panel.getByTestId("client-mail-pdf")).toContainText("Centre_technique_des_Rives.pdf");
-  await expect(panel.getByTestId("client-mail-pdf")).toContainText("À générer");
+  await expect(panel.getByTestId("client-mail-version")).toContainText(`V1 · ${reference}`);
+  await expect(panel.getByTestId("client-mail-missing")).toHaveCount(0);
+  await expect(panel.getByTestId("client-mail-pdf")).toContainText(`${reference}.pdf`);
+  await expect(panel.getByTestId("client-mail-pdf").getByRole("link", "Télécharger", { exact: true })).toBeVisible();
   await app.screenshot("MAIL01-devis");
 
   // 2. A retouched text is copied as it is, and replaced only after a yes.
@@ -85,7 +89,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   await expect(subject).toHaveValue("Centre technique des Rives – notre offre");
   await panel.getByLabel("Modèle", { exact: true }).selectOption({ value: "preliminary" });
   await question.getByRole("button", "Remplacer", { exact: true }).click();
-  await expect(subject).toHaveValue("Centre technique des Rives – Préchiffrage – Réseau incendie");
+  await expect(subject).toHaveValue(`Centre technique des Rives – Préchiffrage ${reference} – Réseau incendie`);
   await expect(body).toHaveValue(/Cette estimation est indicative et ne nous engage pas\./);
 
   // 3. The company's template, written by its admin, with its preview on invented data.
@@ -96,7 +100,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   await screen.getByRole("tab", "Devis", { exact: true }).click();
   await screen.getByLabel("Objet", { exact: true }).fill("Société – {affaire}");
   await expect(screen.getByTestId("client-mail-preview-subject")).toHaveText("Société – Centre technique des Rives");
-  await screen.getByRole("button", "Enregistrer", { exact: true }).click();
+  await screen.getByRole("button", "Enregistrer les modèles", { exact: true }).click();
   await expect(screen.getByText("Modèles enregistrés.")).toBeVisible();
   await app.screenshot("MAIL01-entreprise");
 
@@ -107,7 +111,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   await expect(section.getByLabel("Objet", { exact: true })).toHaveValue("Société – {affaire}");
   await expect(section.getByText("De l’entreprise", { exact: true })).toBeVisible();
   await section.getByLabel("Signature", { exact: true }).fill("Camille D.\n{entreprise}");
-  await section.getByRole("button", "Enregistrer", { exact: true }).click();
+  await section.getByRole("button", "Enregistrer les modèles", { exact: true }).click();
   await expect(section.getByText("Modèles enregistrés.")).toBeVisible();
 
   // 5. The version's mail follows them: company subject, personal signature, standard body.
