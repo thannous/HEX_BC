@@ -7,9 +7,10 @@ import { drawnRenderEdge, rasterPageRead, RENDER_EDGE, type SymbolPageSource } f
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
   identicalRasterSymbols, identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood, type IdenticalSymbolsReading,
-  type VectorReading,
+  type FrameHint, type VectorReading,
 } from "./identical-symbols-match";
 import { symbolZones } from "./identical-symbols-zones";
+import { scanFrame } from "./identical-symbols-scan";
 import { extractVectorPageForZones, VectorExtractionError } from "./vectors/extraction";
 import { isRasterExtraction } from "./vectors/pipeline";
 
@@ -187,31 +188,34 @@ export function identicalSymbolPages() {
     const drawing = "failed" in vector ? null : vector.drawing;
     const matchDeadline = () => Math.min(deadline, performance.now() + MATCH_MS);
     const zones = "failed" in vector ? undefined : vector.zones;
+    let frameBox = request.box;
+    const suggestFrame: FrameHint = box => { frameBox = box; };
     if (zones) {
       const read = await until(oneAtATime(entry, async () => {
         if (isAborted() || performance.now() >= deadline) return transient;
-        return { answer: await zones.find(request, matchDeadline(), isAborted) };
+        return { answer: await zones.find(request, matchDeadline(), isAborted, suggestFrame) };
       }), aborted);
       if (read === "aborted") return empty("limited");
       if ("failed" in read) return empty(read.failed === "busy" ? "busy" : "limited");
-      if (read.answer) return read.answer;
+      if (read.answer && !(frameBox && read.answer.status === "no_symbol")) return read.answer;
     }
     if (request.at) {
       if ("failed" in vector) return empty("unreadable");
-      // A scan (or a page whose drawing holds no stroke) is read from a framed box: the member is asked to frame it.
-      return drawing ? identicalSymbolsAtPoint(drawing, request.at, matchDeadline(), { aborted: isAborted }) : empty("raster");
+      if (drawing) {
+        const answer = await identicalSymbolsAtPoint(drawing, request.at, matchDeadline(), { aborted: isAborted }, suggestFrame);
+        if (!frameBox || answer.status !== "no_symbol") return answer;
+      }
     }
-    const box = request.box!;
     // A box: the drawing first; without one (a scan, an unreadable drawing, a box holding no drawing), the page's pixels.
     // What this request found of the drawing stays its own: the page's shared state is never told « no drawing ».
-    if (drawing) {
-      const framed = await identicalSymbolsInBox(drawing, box, matchDeadline(), { aborted: isAborted });
+    if (drawing && request.box) {
+      const framed = await identicalSymbolsInBox(drawing, request.box, matchDeadline(), { aborted: isAborted });
       if (framed) return framed;
     }
     // A drawn page (a drawing read, or one too dense to be) is rendered finer for the box and matched with the stricter
     // tuning (count-marks-symbol-raster.ts). The page keeps one picture: one of another size is read again in its place.
     const drawn = drawing !== null || !!zones;
-    const edge = drawn ? drawnRenderEdge(box, frame.geometry) : undefined;
+    const edge = drawn && frameBox ? drawnRenderEdge(frameBox, frame.geometry) : undefined;
     const waiter = { signal: aborted, deadline: Math.min(deadline, performance.now() + READ_PAGE_MS) };
     let raster: Raster | "aborted";
     entry.rasterWaiters.add(waiter);
@@ -233,10 +237,18 @@ export function identicalSymbolPages() {
     if (raster === "aborted") return empty("limited");
     if ("failed" in raster) return empty(raster.failed === "failed" ? "unreadable" : raster.failed === "busy" ? "busy" : "limited");
     const { width, height } = frame.geometry;
+    const box = frameBox ?? scanFrame(raster.raster, request.at!);
+    if (!box) return empty("raster");
     const legend = drawing?.onInstallation ?? zones?.onInstallation;
     const result = identicalRasterSymbols(raster.raster, box, Math.min(deadline, performance.now() + (drawn ? DRAWN_RASTER_MATCH_MS : RASTER_MATCH_MS)),
       // The stricter tuning only on the finer picture it was measured on (a picture of another size read meanwhile).
       legend ? (centre) => legend({ x: centre.x * width, y: centre.y * height }) : undefined, isAborted, drawn && raster.edge === edge);
+    if (request.at) {
+      if (result.status === "limited") return empty("limited");
+      if (result.status !== "raster" || result.occurrences.length < 2 || (drawn && raster.edge !== edge)) {
+        return empty(drawn ? "no_symbol" : "raster");
+      }
+    }
     return zones?.limited && result.status === "raster" ? { ...result, status: "limited" } : result;
   }
 

@@ -2,8 +2,8 @@ import { indexSymbolPage, SymbolIndexLimit } from "./bench/count-pins/symbols";
 import { vectorSymbolHitsInZones, type SymbolPattern } from "./count-marks-symbol-vector";
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
-  identicalSymbolsAtPoint, identicalSymbolsInBox, SYMBOL_MAX_EDGE_PT, symbolNeighbourhood,
-  type IdenticalSymbolsReading, type VectorReading,
+  identicalSymbolsAtPoint, identicalSymbolsInBox, outlineReading, SYMBOL_MAX_EDGE_PT, symbolNeighbourhood, tapRadius,
+  type FrameHint, type IdenticalSymbolsReading, type VectorReading,
 } from "./identical-symbols-match";
 import { zoneInstallationOf } from "./identical-symbols-zones-legend";
 import { vectorPathOfRun, type CompactVectorPage, type VectorPageExtraction } from "./vectors/extraction";
@@ -158,7 +158,19 @@ export async function symbolZones(source: CompactVectorPage) {
     if (paths && !stop()) yield read(selected, stop, owned, retry);
   }
 
-  async function find(request: IdenticalSymbolsRequest, deadline: number, aborted: () => boolean) {
+  const outlines: NonNullable<VectorReading["outlines"]> = {
+    length: pathCount,
+    groupAt: (id) => runs[run[id]],
+    path: (id) => vectorPathOfRun(runs[run[id]], starts[id], runs[run[id] + 2], runs[run[id] + 3]),
+    *nearby(box) {
+      for (const c of cells(box)) for (let p = head[c]; p >= 0; p = next[p]) {
+        const x = points[2 * starts[p]], y = points[2 * starts[p] + 1];
+        if (x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) yield p;
+      }
+    },
+  };
+
+  async function find(request: IdenticalSymbolsRequest, deadline: number, aborted: () => boolean, suggestFrame?: FrameHint) {
     const stop = () => aborted() || performance.now() >= deadline;
     if (stop()) return limited();
     const { at, box } = request;
@@ -166,19 +178,25 @@ export async function symbolZones(source: CompactVectorPage) {
     if (last?.key === key) return structuredClone(last.answer);
     // Keep an extra full neighbour beyond the tap's possible group: a stroke joining a
     // wall across the margin must still be able to disqualify an oversized symbol.
-    const pad = at ? at.tolerance * width + 2 * SYMBOL_MAX_EDGE_PT + 1 : 1;
+    const pad = at ? tapRadius(at.tolerance, width) + 2 * SYMBOL_MAX_EDGE_PT + 1 : 1;
     const window = cells({ x0: (at?.x ?? box!.x0) * width - pad, y0: (at?.y ?? box!.y0) * height - pad,
       x1: (at?.x ?? box!.x1) * width + pad, y1: (at?.y ?? box!.y1) * height + pad });
     const seed = read(window, stop);
-    if (!seed) return limited();
+    if (!seed) {
+      if (!at || stop()) return limited();
+      const point = { x: at.x * width, y: at.y * height, radiusOnPage: at.tolerance * width };
+      const recovered = await outlineReading(source, outlines, point, stop, legend.onInstallation);
+      return recovered ? { ...recovered, status: "limited" as const } : limited();
+    }
     const { page, index } = seed;
     const reading: VectorReading = {
       page, index, get area() { return symbolNeighbourhood(page); }, onInstallation: legend.onInstallation,
+      outlines,
       matchZones: (pattern) => vectorSymbolHitsInZones(page, pattern, index.paintedWith(pattern.ids), deadline,
         (retry) => batches(pattern, stop, retry), aborted),
     };
     if (stop()) return limited();
-    const answer = await (at ? identicalSymbolsAtPoint(reading, at, deadline, { aborted })
+    const answer = await (at ? identicalSymbolsAtPoint(reading, at, deadline, { aborted }, suggestFrame)
       : identicalSymbolsInBox(reading, box!, deadline, { aborted }));
     if (answer?.status === "vector" && legend.limited) return { ...answer, status: "limited" as const };
     if (answer?.status === "vector" && !stop()) last = { key, answer: structuredClone(answer) };
