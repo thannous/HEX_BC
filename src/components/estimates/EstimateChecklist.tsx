@@ -100,6 +100,9 @@ function DeliveryBadge({ delivery, onRecheck }: { delivery: EstimateDeliveryStat
           <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Vérification
         </Badge>
       );
+    case "unsaved":
+      // The save comes first (the editor's own status says when): nothing to press here.
+      return <Badge variant="outline" size="sm" title="Vérifié après l’enregistrement">Non enregistré</Badge>;
     case "unknown":
       // The control could not be read: nothing is claimed, and the read is one tap away.
       return (

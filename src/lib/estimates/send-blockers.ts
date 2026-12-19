@@ -44,6 +44,8 @@ export type EstimateDeliveryState =
   | { kind: "issued" }
   /** The control has not answered for this draft yet. */
   | { kind: "checking" }
+  /** The screen holds work the server has not received: the control is asked once it is saved. */
+  | { kind: "unsaved" }
   /** The control could not be read (refusal, network): nothing is claimed either way. */
   | { kind: "unknown" }
   | { kind: "ready" }
@@ -64,9 +66,9 @@ export function resolveEstimateDeliveryState(input: {
   if (input.answer) {
     if (input.answer.blockingFlags.length > 0) return { kind: "blocked", flags: input.answer.blockingFlags };
     // « Ready » is the control's word: an answer that refuses the send without naming why claims nothing, and one
-    // given before the work still on screen is saved will be asked again.
+    // given before the work still on screen is saved (the editor saves up to a minute later) is not today's.
     if (!input.answer.canSend) return { kind: "unknown" };
-    return input.hasUnsavedWork ? { kind: "checking" } : { kind: "ready" };
+    return input.hasUnsavedWork ? { kind: "unsaved" } : { kind: "ready" };
   }
   if (!input.isChecking) return { kind: "unknown" };
   // While a write is checked, a blocker is not called lifted before the control says so, and « ready » does not

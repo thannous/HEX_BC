@@ -153,7 +153,7 @@ describe("resolveEstimateDeliveryState", () => {
 
   it("does not call ready a draft whose latest work is still on screen only", () => {
     const unsaved = { ...draft, hasUnsavedWork: true };
-    expect(resolveEstimateDeliveryState({ ...unsaved, answer: answer([]) })).toEqual({ kind: "checking" });
+    expect(resolveEstimateDeliveryState({ ...unsaved, answer: answer([]) })).toEqual({ kind: "unsaved" });
     // What blocked the saved draft is still named: only the save can lift it.
     expect(resolveEstimateDeliveryState({ ...unsaved, answer: answer([pdf]) })).toEqual({ kind: "blocked", flags: [pdf] });
     expect(resolveEstimateDeliveryState({ ...unsaved, isDraft: false, answer: answer([]) })).toEqual({ kind: "issued" });

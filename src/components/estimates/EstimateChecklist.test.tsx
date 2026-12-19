@@ -169,6 +169,13 @@ describe("EstimateChecklist", () => {
     expect(first.delivery.getByText("Vérification")).toBeTruthy();
     cleanup();
 
+    // Work still on screen only: the answer was given before it, and nothing here saves it.
+    const unsaved = renderChecklist({ delivery: { kind: "unsaved" } });
+    expect(unsaved.delivery.getByText("Non enregistré")).toBeTruthy();
+    expect(unsaved.delivery.queryByText("Prêt")).toBeNull();
+    expect(unsaved.delivery.queryByRole("button")).toBeNull();
+    cleanup();
+
     const unread = renderChecklist({ delivery: { kind: "unknown" } });
     expect(unread.delivery.getByText("Non vérifié")).toBeTruthy();
     expect(unread.delivery.queryByText("Prêt")).toBeNull();
