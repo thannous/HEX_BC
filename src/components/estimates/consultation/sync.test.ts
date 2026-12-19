@@ -33,8 +33,25 @@ it("transfère un ancien brouillon seulement sur demande", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
   fetchMock.mockResolvedValueOnce(reply({ revision: "A" }));
   await sync.resolve(true);
-  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ scope, work, revision: null });
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ scope, work, revision: null, supportsPrivateFields: true });
   expect(openWorkspace(scope)?.pending).toBe(false);
+});
+
+it("ne renvoie pas automatiquement un brouillon ancien qui ignore les données privées de la même révision", async () => {
+  const recipient = { supplier: "Fictif", deadline: "", date: "", reference: "", articles: [] };
+  const batch = { created: "v1", lines: [], currency: "EUR" as const, knownPostes: [], recipients: [recipient] };
+  const localWork = { ...work, batches: [batch] };
+  const current = { ...work, batches: [{ ...batch, recipients: [{ ...recipient, internalNote: "Note privée" }] }] };
+  const copy = JSON.stringify({ scope, work: localWork, base: "A", pending: true });
+  sessionStorage.setItem(key, copy);
+  const sync = synchronizer("version", scope, { revision: "A", work: current }, vi.fn());
+  expect(sync.status).toBe("conflict");
+  expect(await sync.flush()).toBe(false);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(key)).toBe(copy);
+  fetchMock.mockResolvedValueOnce(reply({ scope, revision: "A", work: current }));
+  await sync.resolve(false);
+  expect(openWorkspace(scope)?.initial).toEqual(current);
 });
 
 it("préserve la base en conflit après rechargement et exige un nouveau choix si le compte évolue encore", async () => {
@@ -67,7 +84,7 @@ it("sérialise les saisies rapides pendant une écriture, puis reprend après un
   expect(openWorkspace(scope)?.base).toBe("A");
   fetchMock.mockResolvedValueOnce(reply({ revision: "B" }));
   expect(await sync.flush()).toBe(true);
-  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ scope, revision: "A", work: remote.work });
+  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ scope, revision: "A", work: remote.work, supportsPrivateFields: true });
   expect(sync.unsaved()).toBe(false);
 });
 

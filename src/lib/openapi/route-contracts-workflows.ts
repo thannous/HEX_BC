@@ -430,11 +430,11 @@ const estimateWorkflowContracts: RouteContract[] = [
     summary: "Enregistrer sa consultation fournisseurs",
     description: "Enregistre les choix, demandes et offres sans modifier le devis. La révision est nulle uniquement à la création.",
     tags: ["Estimates"], pathParameters: [versionIdParameter],
-    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié." },
+    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes." },
     success: [{ status: "200", description: "Nouvelle révision.",
       schema: { schemaName: "SupplierConsultationSaved", io: "output", schema: z.object({ ok: z.literal(true),
         data: z.object({ revision: z.uuid() }) }) } }],
-    extraErrors: [{ status: "409", description: "Révision modifiée depuis la lecture." }, { status: "413", description: "Corps supérieur à 6 Mio." }],
+    extraErrors: [{ status: "409", description: "Révision modifiée ou client incompatible avec les devis joints et les notes internes." }, { status: "413", description: "Corps supérieur à 6 Mio." }],
   },
   {
     id: "list-estimate-draft-versions",

@@ -51,8 +51,14 @@ export const workspaceSchema = z.object({
   batches: z.array(batchSchema.refine(b => b.recipients.length > 0 &&
     b.recipients.every(r => r.articles.length === b.lines.length))),
 });
-export const workspaceInput = z.object({ scope: z.string(), revision: z.uuid().nullable(), work: workspaceSchema }).strict();
+export const workspaceInput = z.object({
+  scope: z.string(), revision: z.uuid().nullable(), work: workspaceSchema,
+  supportsPrivateFields: z.literal(true).optional(),
+}).strict();
 export type Workspace = z.infer<typeof workspaceSchema>;
+export function hasPrivateFields(work: Workspace) {
+  return work.batches.some(b => b.recipients.some(r => r.internalNote || r.quoteFiles?.length));
+}
 export type Batch = z.infer<typeof batchSchema>;
 export type Recipient = z.infer<typeof recipientSchema>;
 type DraftLine = Batch["lines"][number];

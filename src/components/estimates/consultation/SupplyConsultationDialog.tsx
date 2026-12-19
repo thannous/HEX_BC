@@ -146,7 +146,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     setStorageFailed(!sync.change(next, keep));
   }
   async function resolve(useLocal: boolean) {
-    if (status !== "legacy" && !window.confirm(useLocal ? "Remplacer la consultation de votre compte par cette copie locale, offres incluses ?"
+    if (status !== "legacy" && !window.confirm(useLocal ? "Remplacer la consultation du compte par cette copie locale ? Les offres, notes et liens vers les devis absents de cette copie seront perdus."
       : "Abandonner les modifications locales et ouvrir la consultation enregistrée sur votre compte ?")) return;
     setPending(true);
     try { if (await sync.resolve(useLocal)) reload(); }

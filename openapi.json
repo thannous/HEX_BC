@@ -17648,7 +17648,7 @@
           }
         ],
         "requestBody": {
-          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié.",
+          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes.",
           "required": true,
           "content": {
             "application/json": {
@@ -17710,7 +17710,7 @@
             }
           },
           "409": {
-            "description": "Révision modifiée depuis la lecture.",
+            "description": "Révision modifiée ou client incompatible avec les devis joints et les notes internes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -100284,6 +100284,10 @@
               "choices",
               "batches"
             ]
+          },
+          "supportsPrivateFields": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

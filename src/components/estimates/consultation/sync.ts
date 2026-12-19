@@ -1,5 +1,5 @@
 import { jsonRequest } from "@/lib/estimates/client-http";
-import { workspaceSchema, type Workspace } from "@/lib/estimates/consultation/drafts";
+import { hasPrivateFields, workspaceSchema, type Workspace } from "@/lib/estimates/consultation/drafts";
 import { byText } from "@/lib/text/compare";
 import { openWorkspace } from "./workspace";
 
@@ -31,7 +31,8 @@ export function synchronizer(id: string, scope: string, remote: RecordState, not
   let revision = recovered ? local.base : remote.revision;
   let other = remote;
   let dirty = !!recovered && !local.legacy;
-  let conflict = !!recovered && (local.legacy || local.base !== remote.revision);
+  let conflict = !!recovered && (local.legacy || local.base !== remote.revision ||
+    (!local.supportsPrivateFields && !!remote.work && hasPrivateFields(remote.work)));
   let work = initial;
   let keep = !!local?.kept;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +46,7 @@ export function synchronizer(id: string, scope: string, remote: RecordState, not
   async function drain() {
     while (dirty && !conflict) {
       const sent = work;
-      const response = await fetch(path(id), jsonRequest("PUT", { scope, revision, work: sent }));
+      const response = await fetch(path(id), jsonRequest("PUT", { scope, revision, work: sent, supportsPrivateFields: true }));
       if (response.status === 409) {
         const current = await loadConsultation(id, scope);
         // A previous write may have succeeded even though its response was lost.

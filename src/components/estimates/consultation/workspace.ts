@@ -13,12 +13,14 @@ export function openWorkspace(scope: string) {
     const unchanged = () => localStorage.getItem(key) === persistent && sessionStorage.getItem(key) === session;
     const initial: Workspace = { whole: [], choices: {}, manual: [], batches: [] };
     let legacy = false;
+    let supportsPrivateFields = false;
     let pending = false;
     let base: string | null = null;
     if (raw !== null) {
       const envelope = JSON.parse(raw);
       if (envelope.scope !== scope) return null;
       legacy = envelope.pending === undefined;
+      supportsPrivateFields = envelope.supportsPrivateFields === true;
       pending = envelope.pending !== false;
       base = envelope.base ?? null;
       const saved = workspaceSchema.parse(envelope.work);
@@ -26,7 +28,7 @@ export function openWorkspace(scope: string) {
       Object.assign(initial, saved);
     }
     return {
-      initial, pending, legacy, base, kept: !isolated && persistent !== null,
+      initial, pending, legacy, supportsPrivateFields, base, kept: !isolated && persistent !== null,
       unchanged,
       // Another tab may have replaced the profile copy. Only discard our own
       // unchanged session buffer, never remove the new profile copy.
@@ -38,7 +40,7 @@ export function openWorkspace(scope: string) {
       },
       save(work: Workspace, keep: boolean, base: string | null = null, pending = true) {
         if (!unchanged() || (isolated && keep)) return false;
-        const value = JSON.stringify({ scope, work, base, pending });
+        const value = JSON.stringify({ scope, work, base, pending, supportsPrivateFields: true });
         if (keep) {
           localStorage.setItem(key, value);
           persistent = value;
