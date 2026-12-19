@@ -100,6 +100,7 @@ import {
   useWorkspacePanels, Workspace, WORKSPACE_PANE_ATTRIBUTE, WorkspaceNote, WorkspacePanel, workspaceContent,
 } from "@/components/workspace";
 import { useWorkspaceFreeArea } from "@/components/takeoff/workshop/useWorkspaceFreeArea";
+import { SurveyOrigin } from "@/components/mobile/SurveyOrigin";
 import { cn } from "@/lib/utils";
 import {
   itemDetailHref, itemDetailPerimeterParams, ITEM_TABLE_PARAM_PREFIX, type ItemDetailPerimeter, itemTablePageOffset, itemTableReturnHref, type ItemDetailAddress,
@@ -1445,6 +1446,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             the reading under review (its plan's location, its date) is read with it; under 64rem the top row shows it (« Plan
             seul » reads it from the top row's end). */}
         <h1 className="sr-only">Détail du poste</h1>
+        {line && !hideItem ? <SurveyOrigin posteId={line.itemId} poste={line.label} zone={choice.kind === "reading" ? choice.reading.location : null} /> : null}
         {readingLabel && !narrow ? <p className="sr-only">{readingLabel}</p> : null}
         <p role="status" aria-live="polite" className="sr-only">
           {notice || (line && !hideItem ? `${line.label} : ${describeItemLineState(line)}` : "")}

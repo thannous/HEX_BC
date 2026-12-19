@@ -32,10 +32,10 @@ public final class MainActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 33) backRegistration = new BackRegistration();
         measurements = new Measurements(this, this::updateBack);
-        browser = new WorkspaceBrowser(this, this::updateBack);
+        browser = new WorkspaceBrowser(this, this::updateBack, measurements::signedOut);
         findViewById(R.id.back).setOnClickListener(v -> goBack());
-        findViewById(R.id.measure).setOnClickListener(v -> measurements.show(true));
-        findViewById(R.id.work_offline).setOnClickListener(v -> measurements.show(true));
+        findViewById(R.id.measure).setOnClickListener(v -> browser.shown(measurements::open));
+        findViewById(R.id.work_offline).setOnClickListener(v -> browser.shown(measurements::open));
         findViewById(R.id.retry).setOnClickListener(v -> browser.retry());
         findViewById(R.id.menu).setOnClickListener(this::menu);
         updateBack();
@@ -70,7 +70,7 @@ public final class MainActivity extends Activity {
     }
 
     private void goBack() {
-        if (measurements.visible()) measurements.show(false);
+        if (measurements.visible()) measurements.close();
         else if (browser.canGoBack()) browser.back();
     }
 

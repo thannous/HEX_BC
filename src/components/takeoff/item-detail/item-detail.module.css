@@ -340,6 +340,28 @@
   padding-inline-start: var(--space-2);
 }
 
+/* A phone held sideways (the frame's short layout, workspace.module.css): the search is its icon until it is pressed or
+   holds a query, so the top stays one row and the plan keeps its height. The field covers the icon: a press focuses it. */
+@container (40rem <= width < 64rem) and (height < 30rem) {
+  .planSearch:not(:focus-within, :has(.planSearchInput:not(:placeholder-shown)), :has(> .planSearchCard[data-open])) {
+    inline-size: var(--workspace-tool-size-coarse);
+  }
+
+  .planSearch:not(:focus-within, :has(.planSearchInput:not(:placeholder-shown)), :has(> .planSearchCard[data-open])) .planSearchField {
+    position: relative;
+    justify-content: center;
+    min-block-size: var(--workspace-tool-size-coarse);
+    padding-inline: 0;
+  }
+
+  .planSearch:not(:focus-within, :has(.planSearchInput:not(:placeholder-shown)), :has(> .planSearchCard[data-open])) .planSearchInput.planSearchInput {
+    position: absolute;
+    inset: 0;
+    block-size: 100%;
+    opacity: 0;
+  }
+}
+
 .planSearchField:focus-within {
   border-color: var(--primary);
 }

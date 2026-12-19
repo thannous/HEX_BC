@@ -50,7 +50,13 @@ export function measureWorkspaceFreeArea(element: HTMLElement): WorkspaceFreeIns
   // size. A sheet at its cap on a tablet held upright would otherwise keep more room cut as a column, and the plan would
   // be fitted beside it, under the other sheet.
   const narrow = root.hasAttribute(WORKSPACE_NARROW_ATTRIBUTE);
-  const isSheet = (part: Element) => narrow && workspaceSlotOf(part)?.matches("[data-workspace-slot=start], [data-workspace-slot=end]") === true;
+  // Except in a workspace too short for them (a phone held sideways), where the sheet in use stands beside the plan as
+  // a column: its slot says so (--workspace-sheet-side, workspace.module.css).
+  const isSheet = (part: Element) => {
+    const slot = narrow ? workspaceSlotOf(part) : null;
+    return slot?.matches("[data-workspace-slot=start], [data-workspace-slot=end]") === true
+      && getComputedStyle(slot).getPropertyValue("--workspace-sheet-side").trim() === "";
+  };
   // The largest parts first: they decide the shape, the small ones only trim it.
   const parts = floatingParts(root).map((part) => ({ sheet: isSheet(part), box: part.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 0 && box.height > 0)

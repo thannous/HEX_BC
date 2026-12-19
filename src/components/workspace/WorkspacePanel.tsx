@@ -236,6 +236,7 @@ export function WorkspacePanel({
       data-workspace-panel={panelKey}
       data-workspace-window={windowed && !tabbed ? "" : undefined}
       data-workspace-tabbed={tabbed ? "" : undefined}
+      data-workspace-sheet-open={narrow && !isCollapsed ? "" : undefined}
       onKeyDown={closeOnEscape ? (event) => {
         if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement || locked || isCollapsed) return;
         event.stopPropagation();

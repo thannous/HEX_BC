@@ -1,10 +1,10 @@
 import Foundation
 
-func cases(_ file: String) throws -> [[String]] {
+func cases(_ file: String, columns count: Int = 3) throws -> [[String]] {
     let source = try String(contentsOfFile: file + ".tsv", encoding: .utf8)
     return source.split(separator: "\n").map { line in
         let columns = line.components(separatedBy: "\t")
-        precondition(columns.count == 3, "Format inattendu dans \(file)")
+        precondition(columns.count == count, "Format inattendu dans \(file)")
         return columns
     }
 }
@@ -45,4 +45,54 @@ for row in navigation {
     precondition(workspace.home.absoluteString == origin + "/dashboard")
     precondition(workspace.contains(URL(string: row[2])) == (row[1] == "yes"), row[2])
 }
-print("iOS · \(lengths.count) saisies, relevé et \(navigation.count) adresses validés.")
+let contexts = try cases("contexts", columns: 4)
+for row in contexts {
+    let workspace = Workspace(origin: URL(string: row[0] == "local" ? "http://localhost:3001" : "https://hex-bc.vercel.app")!)
+    precondition((workspace.affaire(URL(string: row[1])) ?? "-") == row[2], row[1])
+    precondition(workspace.signIn(URL(string: row[1])) == (row[3] == "yes"), row[1])
+}
+
+// Two fictional affaires, a poste of the first, and what their pages state of themselves.
+let a = "3f2b8c1e-5a47-4d09-9c6e-1b2a3c4d5e6f", b = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+let poste = "9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d", other = "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"
+let onA = Origin(affaireId: a, labels: [a.uppercased(), " Résidence\tfictive ", "", "ignoré", "ignoré"])
+let onPoste = Origin(affaireId: a, labels: [a, "Résidence fictive", poste, "Réseau EF", "R+1"])
+let onOther = Origin(affaireId: a, labels: [a, "Résidence fictive", other, "Évacuation", ""])
+let onB = Origin(affaireId: b, labels: [a, "Résidence fictive", poste, "Réseau EF", "R+1"])
+precondition(onA.affaire == "Résidence fictive" && onA.posteId == nil && onA.poste.isEmpty)
+precondition(onPoste.poste == "Réseau EF" && onPoste.zone == "R+1")
+precondition(onB.affaireId == b && onB.affaire.isEmpty && onB.posteId == nil)
+precondition(Origin(affaireId: a, labels: nil).affaire.isEmpty && Origin(affaireId: nil, labels: [a, "x", "", "", ""]) == .free)
+precondition(Origin.clean(String(repeating: "x", count: 80)).count == 60)
+
+var reading = Reading()
+precondition(reading.open(onPoste) == .ready && reading.origin == onPoste)
+precondition(reading.open(onB) == .ready && reading.origin == onB)
+reading.restart(onPoste)
+for input in ["4", "2", "3"] { precondition(reading.lengths.add(input)) }
+precondition(reading.open(onPoste) == .ready && reading.open(onA) == .ready && reading.open(.free) == .ready)
+precondition(reading.open(onOther) == .elsewhere && reading.open(onB) == .elsewhere)
+precondition(reading.origin == onPoste && reading.lengths.total == 9000)
+reading.keep(onB)
+precondition(reading.open(onB) == .ready && reading.origin == onPoste)
+precondition(reading.open(onOther) == .elsewhere)
+precondition(reading.lengths.add("0,001") && Lengths.metres(reading.lengths.total) == "9,001")
+
+reading.signedOut()
+precondition(reading.origin.earlier && reading.origin.affaireId == nil && reading.origin.affaire.isEmpty
+    && reading.origin.poste.isEmpty && reading.lengths.total == 9001)
+precondition(reading.open(onB) == .earlierSession && reading.open(.free) == .earlierSession)
+reading.keep(.free)
+precondition(reading.open(.free) == .ready && reading.open(onB) == .elsewhere)
+reading.signedOut()
+precondition(reading.open(.free) == .earlierSession)
+reading.restart(onB)
+precondition(reading.isEmpty && reading.origin == onB && reading.lengths.total == 0)
+
+reading.lengths.pending = "1,750"
+precondition(!reading.isEmpty && reading.open(onA) == .elsewhere && reading.lengths.total == 0)
+reading.lengths.pending = ""
+reading.signedOut()
+precondition(reading.origin == .free && reading.open(onA) == .ready)
+
+print("iOS · \(lengths.count) saisies, relevé, \(navigation.count) adresses et \(contexts.count) contextes validés.")

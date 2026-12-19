@@ -357,6 +357,51 @@
   }
 }
 
+/* A phone held sideways: narrower than 64rem and too short for bottom sheets (a list capped at 45 % of 20rem shows
+   less than one row, and a press on the next row lands on the panel under it). The sheet in use stands beside the plan
+   instead, on its half and as tall as the room under the top row; the plan, its notes and its toolbar keep the other
+   half. Folded, the sheets stay the row of headings they are. What measures the free canvas reads
+   --workspace-sheet-side (useWorkspaceFreeArea). */
+@container (40rem <= width < 64rem) and (height < 30rem) {
+  :is(.start, .end):has([data-workspace-sheet-open]) {
+    --workspace-sheet-side: 1;
+    z-index: 1;
+    grid-row: 2 / -1;
+    justify-content: start;
+    max-block-size: none;
+  }
+
+  .start:has([data-workspace-sheet-open]) {
+    grid-column: 1 / 2;
+  }
+
+  .end:has([data-workspace-sheet-open]) {
+    grid-column: 2 / 3;
+  }
+
+  :is(.start, .end) > [data-workspace-sheet-open],
+  :is(.start, .end) > :where([data-workspace-kept]) > [data-workspace-sheet-open] {
+    flex: 1 1 auto;
+  }
+
+  .overlay:has(> .start [data-workspace-sheet-open]) > :is(.notice, .bottom, .assistantPlace) {
+    grid-column: 2 / 3;
+  }
+
+  .overlay:has(> .end [data-workspace-sheet-open]):not(:has(> .start [data-workspace-sheet-open])) > :is(.notice, .bottom, .assistantPlace) {
+    grid-column: 1 / 2;
+  }
+
+  /* One row at the top: the document's own controls keep their width, the tabs shorten. */
+  .topRow {
+    flex-wrap: nowrap;
+  }
+
+  .topTools {
+    flex: none;
+  }
+}
+
 /* ---------- the assistant's places (only when the dashboard has an assistant) ----------
    Its entry beside the toolbar, only in « Plan seul » (Workspace renders it then), at every width: the shell's status
    bar, which holds it otherwise, and the header's button leave with the shell. */

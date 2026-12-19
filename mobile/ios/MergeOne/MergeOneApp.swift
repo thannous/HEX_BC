@@ -12,8 +12,10 @@ struct MergeOneApp: App {
 
 private struct WorkspaceView: View {
     @StateObject private var session = WebSession()
-    @State private var draft = Lengths()
+    @State private var reading = Reading()
+    @State private var shown = Origin.free
     @State private var measuring = false
+    @State private var choice: Reading.Opening?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -32,9 +34,7 @@ private struct WorkspaceView: View {
                     .minimumScaleFactor(0.75)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                Button {
-                    measuring = true
-                } label: {
+                Button(action: openReading) {
                     Label("Relevé", systemImage: "ruler")
                         .font(.subheadline.weight(.semibold))
                         .frame(minHeight: 44)
@@ -66,7 +66,7 @@ private struct WorkspaceView: View {
                         } actions: {
                             Button("Réessayer", action: session.retry)
                                 .buttonStyle(.borderedProminent)
-                            Button("Ouvrir le relevé") { measuring = true }
+                            Button("Ouvrir le relevé", action: openReading)
                                 .buttonStyle(.bordered)
                         }
                     }
@@ -83,9 +83,25 @@ private struct WorkspaceView: View {
         .tint(Color.ink)
         .preferredColorScheme(.light)
         .sheet(isPresented: $measuring) {
-            MeasurementsView(draft: $draft)
+            MeasurementsView(reading: $reading, shown: shown)
                 .tint(Color.ink)
         }
+        .alert(choice == .elsewhere ? "Relevé commencé ailleurs" : "Relevé d’une session précédente",
+               isPresented: Binding(get: { choice != nil }, set: { if !$0 { choice = nil } }), presenting: choice) { _ in
+            Button("Reprendre") {
+                reading.keep(shown)
+                measuring = true
+            }
+            Button("Nouvelle mesure", role: .destructive) {
+                reading.restart(shown)
+                measuring = true
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: { asked in
+            let kept = reading.lengths.segments.isEmpty ? "Saisie en attente" : "\(Lengths.metres(reading.lengths.total)) m"
+            Text("\(asked == .elsewhere ? "\(kept) · \(reading.origin.place)" : kept)\nUne nouvelle mesure efface ce relevé.")
+        }
+        .onAppear { session.onSignIn = { reading.signedOut() } }
         .alert("Quitter MergeOne ?", isPresented: $session.askExternal) {
             Button("Annuler", role: .cancel, action: session.cancelExternal)
             Button("Ouvrir dans le navigateur", action: session.openExternal)
@@ -100,6 +116,26 @@ private struct WorkspaceView: View {
         .overlay {
             if phase != .active { Color.paper.ignoresSafeArea() }
         }
+    }
+}
+
+extension WorkspaceView {
+    /// Opens the reading from the page shown. One started elsewhere is never taken over without a choice.
+    private func openReading() {
+        session.shown { page in
+            shown = page
+            let opening = reading.open(page)
+            if opening == .ready { measuring = true } else { choice = opening }
+        }
+    }
+}
+
+extension Origin {
+    /// Where the reading was started, in one line.
+    var place: String {
+        if earlier { return "Session précédente" }
+        guard affaireId != nil else { return "Libre · hors affaire" }
+        return ([affaire.isEmpty ? "Affaire en cours" : affaire, poste, zone]).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

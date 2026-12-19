@@ -19,7 +19,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Temporary scratchpad. Only an explicit copy transfers a value out of the app. */
+/** Temporary reading. Only an explicit copy transfers a value out of the app, and it follows no page by itself. */
 final class Measurements {
     private final Activity activity;
     private final View panel;
@@ -27,23 +27,28 @@ final class Measurements {
     private final EditText length;
     private final TextView total;
     private final TextView heading;
+    private final TextView origin;
     private final View pending;
     private final Button copy;
     private final View error;
     private final LinearLayout segments;
     private final View erase;
     private final Runnable onChange;
+    private final Reading reading;
     private final Lengths draft;
+    private Origin shown = Origin.FREE;
 
     Measurements(Activity activity, Runnable onChange) {
         this.activity = activity;
         this.onChange = onChange;
-        draft = ((MergeOneApp) activity.getApplication()).draft;
+        reading = ((MergeOneApp) activity.getApplication()).reading;
+        draft = reading.lengths;
         panel = activity.findViewById(R.id.measurements);
         workspace = activity.findViewById(R.id.workspace);
         length = panel.findViewById(R.id.length);
         total = panel.findViewById(R.id.total);
         heading = panel.findViewById(R.id.heading_total);
+        origin = panel.findViewById(R.id.origin);
         pending = panel.findViewById(R.id.pending);
         copy = panel.findViewById(R.id.copy);
         error = panel.findViewById(R.id.error);
@@ -78,16 +83,13 @@ final class Measurements {
             return true;
         });
         panel.findViewById(R.id.add).setOnClickListener(v -> add());
-        panel.findViewById(R.id.close).setOnClickListener(v -> show(false));
+        panel.findViewById(R.id.close).setOnClickListener(v -> close());
         copy.setOnClickListener(v -> copyTotal());
         erase.setOnClickListener(v -> new AlertDialog.Builder(activity)
             .setTitle(R.string.confirm_erase)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.erase_action, (dialog, button) -> {
-                draft.clear();
-                length.setText("");
-                error.setVisibility(View.GONE);
-                refresh();
+                restart();
             }).show());
         refresh();
     }
@@ -102,8 +104,85 @@ final class Measurements {
         return panel.getVisibility() == View.VISIBLE;
     }
 
-    void show(boolean open) {
+    /** Opens the reading from the page shown. One started elsewhere is never taken over without a choice. */
+    void open(Origin page) {
+        shown = page;
+        Reading.Opening opening = reading.open(page);
+        if (opening == Reading.Opening.READY) {
+            show(true);
+            return;
+        }
+        String kept = draft.size() == 0 ? activity.getString(R.string.pending_only)
+            : activity.getString(R.string.metres, draft.total());
+        String from = opening == Reading.Opening.ELSEWHERE ? kept + " · " + place() : kept;
+        new AlertDialog.Builder(activity)
+            .setTitle(opening == Reading.Opening.ELSEWHERE ? R.string.elsewhere_title : R.string.earlier_title)
+            .setMessage(activity.getString(R.string.reading_kept, from))
+            .setNeutralButton(R.string.cancel, null)
+            .setNegativeButton(R.string.new_reading, (dialog, button) -> {
+                restart();
+                show(true);
+            })
+            .setPositiveButton(R.string.resume_reading, (dialog, button) -> {
+                reading.keep(page);
+                show(true);
+            }).show();
+    }
+
+    /** Leaves the reading. A length typed but not added is never added or dropped silently. */
+    void close() {
+        String typed = draft.pending.trim();
+        if (typed.isEmpty()) {
+            length.setText("");
+            show(false);
+            return;
+        }
+        boolean valid = Lengths.parse(typed) != 0;
+        AlertDialog.Builder ask = new AlertDialog.Builder(activity)
+            .setTitle(activity.getString(R.string.pending_title, typed))
+            .setNeutralButton(valid ? R.string.resume_entry : R.string.fix_entry, null)
+            .setNegativeButton(R.string.discard, (dialog, button) -> {
+                length.setText("");
+                show(false);
+            });
+        if (valid) ask.setPositiveButton(R.string.add, (dialog, button) -> {
+            add();
+            show(false);
+        });
+        else ask.setMessage(R.string.pending_invalid);
+        ask.show();
+    }
+
+    /** The sign-in page was shown: what names the affaire leaves the screen at once. */
+    void signedOut() {
+        reading.signedOut();
+        refresh();
+    }
+
+    private void restart() {
+        reading.restart(shown);
+        length.setText("");
+        error.setVisibility(View.GONE);
+        refresh();
+    }
+
+    private String place() {
+        Origin from = reading.origin();
+        if (from.earlier) return activity.getString(R.string.origin_earlier);
+        if (from.affaireId == null) return activity.getString(R.string.origin_free);
+        StringBuilder text = new StringBuilder(from.affaire.isEmpty() ? activity.getString(R.string.origin_affaire) : from.affaire);
+        if (!from.poste.isEmpty()) text.append(" · ").append(from.poste);
+        if (!from.zone.isEmpty()) text.append(" · ").append(from.zone);
+        return text.toString();
+    }
+
+    private void show(boolean open) {
         hideKeyboard();
+        if (open) {
+            if (!length.getText().toString().equals(draft.pending)) length.setText(draft.pending);
+            length.setSelection(length.length());
+            refresh();
+        }
         workspace.setVisibility(open ? View.GONE : View.VISIBLE);
         panel.setVisibility(open ? View.VISIBLE : View.GONE);
         onChange.run();
@@ -139,6 +218,7 @@ final class Measurements {
     }
 
     private void refresh() {
+        origin.setText(place());
         heading.setText(draft.size() == 0 ? activity.getString(R.string.total)
             : activity.getString(R.string.total_last, draft.at(draft.size() - 1)));
         total.setText(activity.getString(R.string.metres, draft.total()));
