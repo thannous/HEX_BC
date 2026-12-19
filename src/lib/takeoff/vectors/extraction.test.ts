@@ -91,7 +91,8 @@ import { describe, expect, it } from "vitest";
 
 import { parseHexColor } from "@/lib/takeoff/vectors/colors";
 import {
-  createVectorDocumentReader, extractVectorPage, VECTOR_EXTRACTION_LIMITS, VectorExtractionError, type VectorPageExtraction,
+  createVectorDocumentReader, extractVectorPage, extractVectorPageForZones, vectorPathOfRun,
+  VECTOR_EXTRACTION_LIMITS, VectorExtractionError, type VectorPageExtraction,
 } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres, polylineLength } from "@/lib/takeoff/vectors/geometry";
 import {
@@ -299,6 +300,45 @@ describe("one isolated vector document", () => {
       await reader.close();
     }
   });
+});
+
+it("keeps a large page compact past either index limit, preserving paths, fills, geometry and text", SPAWN, async () => {
+  const bytes = await buildPdf(async (pdf) => {
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const page = pdf.addPage([250, 200]);
+    page.setRotation(degrees(90));
+    for (const y of [10, 20, 30]) page.drawLine({ start: { x: 10, y }, end: { x: 220, y } });
+    page.drawRectangle({ x: 24, y: 120, width: 8, height: 8 });
+    page.drawText("Plan 01", { font, size: 12, x: 10, y: 80 });
+  });
+  const options = { includeFilledSymbols: true };
+  const expected = await extractVectorPage(bytes, 1, options);
+  expect(expected.paths).toHaveLength(4);
+  const paths = expected.paths.length, points = expected.points.length / 2;
+  const atLimit = await extractVectorPageForZones(bytes, 1, options, { paths, points });
+  expect(atLimit).toEqual({ ...expected, timings: expect.anything(), memory: expect.anything() });
+  for (const limits of [{ paths: paths - 1, points }, { paths, points: points - 1 }]) {
+    const compact = await extractVectorPageForZones(bytes, 1, options, limits);
+    if (!("pathRuns" in compact)) throw new Error("Expected a compact page");
+    const { pathRuns: runs, pathCount, ...page } = compact;
+    expect(compact).not.toHaveProperty("paths");
+    expect(pathCount).toBe(paths);
+    expect(runs).toBeInstanceOf(Uint32Array);
+    expect(runs[1]).toBe(3);
+    const expanded = [];
+    let start = 0;
+    for (let i = 0; i < runs.length; i += 4) {
+      for (let n = 0; n < runs[i + 1]; n++) {
+        expanded.push(vectorPathOfRun(runs[i], start, runs[i + 2], runs[i + 3]));
+        start += runs[i + 2];
+      }
+    }
+    expect({ ...page, paths: expanded }).toEqual({ ...expected, timings: expect.anything(), memory: expect.anything() });
+  }
+  const controller = new AbortController();
+  const pending = extractVectorPageForZones(bytes, 1, { signal: controller.signal }, { paths: 0, points: 0 });
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ reason: "timeout" });
 });
 
 describe("extractVectorPage", () => {

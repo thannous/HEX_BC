@@ -897,6 +897,18 @@ export type VectorPageExtraction = {
   memory: { max_rss_kb: number; heap_used_mb: number };
 };
 
+/** A validated page before allocating one object per path. Each run is
+ * [group, repetitions, points per path, flags], in drawing order. */
+type PageWithRuns<T> = Omit<VectorPageExtraction, "paths"> & { pathRuns: T; pathCount: number };
+export type CompactVectorPage = PageWithRuns<Uint32Array>;
+
+/** Decode the worker's flags identically for an entire page or a single zone. */
+export function vectorPathOfRun(group: number, start: number, count: number, flags: number): VectorPath {
+  return flags > 2 ? { group, start, count, closed: false, clipped: flags - 2 }
+    : flags === 2 ? { group, start, count, closed: true, filled: true }
+    : { group, start, count, closed: flags === 1 };
+}
+
 export class VectorExtractionError extends Error {
   constructor(readonly reason: "timeout" | "too_large" | "failed" | "invalid_output", message: string) {
     super(message);
@@ -904,7 +916,7 @@ export class VectorExtractionError extends Error {
   }
 }
 
-function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: number): VectorPageExtraction {
+function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: number): PageWithRuns<number[]> {
   const bytes = Buffer.from(raw.points, "base64");
   if (bytes.byteLength % 8 !== 0 || bytes.byteLength > VECTOR_EXTRACTION_LIMITS.maxPoints * 8) {
     throw new VectorExtractionError("invalid_output", "Tampon de points invalide.");
@@ -926,25 +938,27 @@ function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: numbe
     pathsCount += repeat;
   }
   if (used * 2 !== points.length) throw new VectorExtractionError("invalid_output", "Tampon de points incomplet.");
-  const paths = new Array<VectorPath>(pathsCount);
-  let start = 0, next = 0;
-  for (let i = 0; i < runs.length; i += 4) {
-    const group = runs[i], repeat = runs[i + 1], count = runs[i + 2], closed = runs[i + 3];
-    for (let n = 0; n < repeat; n++) {
-      paths[next++] = closed > 2 ? { group, start, count, closed: false, clipped: closed - 2 }
-        : closed === 2 ? { group, start, count, closed: true, filled: true }
-        : { group, start, count, closed: closed === 1 };
-      start += count;
-    }
-  }
   return {
     page: raw.page, pages: raw.pages, width: raw.width, height: raw.height, userUnit: raw.userUnit, rotate: raw.rotate,
-    layers: raw.layers, groups: raw.groups, paths, points, counts: raw.counts,
+    layers: raw.layers, groups: raw.groups, pathRuns: runs, pathCount: pathsCount, points, counts: raw.counts,
     texts: decodeGlyphIndexTexts(raw.texts, raw.fonts.map(({ file, ...font }) =>
       glyphIndexFont({ ...font, file: file === null ? null : Buffer.from(file, "base64") })))
       .map(({ str, x, y, width, height, angle }) => ({ str, x, y, width, height, angle })),
     timings: { ...raw.timings, total_ms: Math.round(totalMs) }, memory: raw.memory,
   };
+}
+
+function expandPage({ pathRuns: runs, pathCount, ...page }: PageWithRuns<number[]>): VectorPageExtraction {
+  const paths = new Array<VectorPath>(pathCount);
+  let start = 0, next = 0;
+  for (let i = 0; i < runs.length; i += 4) {
+    const group = runs[i], repeat = runs[i + 1], count = runs[i + 2], flags = runs[i + 3];
+    for (let n = 0; n < repeat; n++) {
+      paths[next++] = vectorPathOfRun(group, start, count, flags);
+      start += count;
+    }
+  }
+  return { ...page, paths };
 }
 
 function pdfjsLocation() {
@@ -984,7 +998,7 @@ function startExtractionWorker(bytes: Uint8Array) {
   return { child, stdout: child.stdout!, exited };
 }
 
-function readExtractionReply(line: string, page: number, elapsedMs: number): VectorPageExtraction {
+function readExtractionReply(line: string, page: number, elapsedMs: number) {
   let parsed: z.infer<typeof OutputSchema>;
   try {
     parsed = OutputSchema.parse(JSON.parse(line.slice(MARKER.length)));
@@ -1002,7 +1016,7 @@ function readExtractionReply(line: string, page: number, elapsedMs: number): Vec
 }
 
 /** Sequential page reads of one document. An interrupted or failed page drops its process; the next read reopens the bytes. */
-export function createVectorDocumentReader(bytes: Uint8Array) {
+function createReader<T>(bytes: Uint8Array, project: (page: PageWithRuns<number[]>) => T) {
   let worker: ReturnType<typeof startExtractionWorker> | null = null;
   let interrupt: (() => void) | null = null;
   let closed = false;
@@ -1021,7 +1035,7 @@ export function createVectorDocumentReader(bytes: Uint8Array) {
     await stopping;
   }
 
-  async function read(page: number, options: ExtractionOptions = {}): Promise<VectorPageExtraction> {
+  async function read(page: number, options: ExtractionOptions = {}): Promise<T> {
     if (bytes.byteLength === 0 || bytes.byteLength > VECTOR_EXTRACTION_LIMITS.maxInputBytes) {
       throw new VectorExtractionError("too_large", "Le PDF est vide ou dépasse la taille lue par l’extraction vectorielle.");
     }
@@ -1069,7 +1083,7 @@ export function createVectorDocumentReader(bytes: Uint8Array) {
       lines.on("line", (line) => {
         if (interrupt !== abort || !line.startsWith(MARKER)) return;
         try {
-          const value = readExtractionReply(line, page, clock() - startedAt);
+          const value = project(readExtractionReply(line, page, clock() - startedAt));
           done();
           resolve(value);
         } catch (error) {
@@ -1086,12 +1100,30 @@ export function createVectorDocumentReader(bytes: Uint8Array) {
   return { read, close };
 }
 
-/** Extracts an individual page with the same isolation, deadline and geometry as a document reader. */
-export async function extractVectorPage(bytes: Uint8Array, page: number, options: ExtractionOptions = {}) {
-  const reader = createVectorDocumentReader(bytes);
+export function createVectorDocumentReader(bytes: Uint8Array) {
+  return createReader(bytes, expandPage);
+}
+
+async function extractOne<T>(bytes: Uint8Array, page: number, options: ExtractionOptions, project: (page: PageWithRuns<number[]>) => T) {
+  const reader = createReader(bytes, project);
   try {
     return await reader.read(page, options);
   } finally {
     await reader.close();
   }
+}
+
+/** Extracts an individual page with the same isolation, deadline and geometry as a document reader. */
+export function extractVectorPage(bytes: Uint8Array, page: number, options: ExtractionOptions = {}) {
+  return extractOne(bytes, page, options, expandPage);
+}
+
+/** Keep the validated runs only when a whole-page index would exceed a limit.
+ * The worker's own point, text and byte budgets still apply to the entire page. */
+export function extractVectorPageForZones(bytes: Uint8Array, page: number, options: ExtractionOptions,
+  limits: { paths: number; points: number }): Promise<VectorPageExtraction | CompactVectorPage> {
+  return extractOne(bytes, page, options, (decoded) =>
+    decoded.pathCount > limits.paths || decoded.points.length / 2 > limits.points
+      ? { ...decoded, pathRuns: new Uint32Array(decoded.pathRuns) }
+      : expandPage(decoded));
 }

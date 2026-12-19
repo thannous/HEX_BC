@@ -131,11 +131,13 @@ export function completeLegendMaterials(legend: PageLegend, groups: readonly Vec
   }
 }
 
-export function readLegend(model: PageModel): PageLegend {
+/** A candidate filter limits row starts, never the texts that can interrupt a sample or complete a split label. */
+export function readLegend(model: PageModel, candidates?: ReadonlySet<VectorText>): PageLegend {
   // The legend along each page axis, its samples after or before its texts; the reading with more entries is the
   // sheet's. On a tie, samples after their texts (TI-662) first, then the characters' axis.
   const preferred = readingAxis(model.extraction.texts);
-  const readings = (["after", "before"] as const).flatMap((side) => [readLegendAlong(model, preferred, side), readLegendAlong(model, 1 - preferred, side)]);
+  const readings = (["after", "before"] as const).flatMap((side) =>
+    [readLegendAlong(model, preferred, side, candidates), readLegendAlong(model, 1 - preferred, side, candidates)]);
   return readings.reduce((best, reading) => (reading.rows > best.rows ? reading : best)).legend;
 }
 
@@ -158,9 +160,10 @@ function adjacentText(left: PlacedLegendText, right: PlacedLegendText, height: n
 }
 
 /** Recover a name and a scope status split into adjacent PDF text fragments before their sample. */
-function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text: string) => T | null) {
+function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text: string) => T | null, candidates?: ReadonlySet<VectorText>) {
   const labels: PlacedLegendLabel<T>[] = [];
   for (const marker of placed) {
+    if (candidates && !candidates.has(marker.text)) continue;
     const token = normalizeToken(marker.text.str).trim();
     const hasStatus = token.search(NON_PROJECT_STATUS) >= 0 || /^(?:DEPOSER|CONSERVER)\.?$/.test(token);
     if (!hasStatus || nonProjectOf(marker.text.str)?.network) continue;
@@ -189,7 +192,8 @@ function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text
  * `codeOf` reads as a code, with the colours of its samples (none black, grey or near-white), drawn on its row after
  * the text or before it.
  */
-function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: string) => T | null, side: SampleSide = "after"): LegendRow<T>[] {
+function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: string) => T | null, side: SampleSide = "after",
+  candidates?: ReadonlySet<VectorText>): LegendRow<T>[] {
   const { extraction, segmentGroup, segmentNearWhite, groups } = model;
   // Rows are read in the sheet's frame (along its horizontal, up across it), reversed for a code that reads the other way.
   const sheet = textFrame((axis * Math.PI) / 2);
@@ -202,10 +206,11 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     return [{ text, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, start, end: start + text.width, h: text.height }];
   });
   const codes: PlacedLegendLabel<T>[] = placed.flatMap((entry) => {
+    if (candidates && !candidates.has(entry.text)) return [];
     const value = codeOf(entry.text.str);
     return value === null ? [] : [{ ...entry, value }];
   });
-  codes.push(...splitStatusLabels(placed, codeOf));
+  codes.push(...splitStatusLabels(placed, codeOf, candidates));
   if (codes.length === 0) return [];
   // The other texts of a code's row, in its frame.
   const rowTexts = (code: (typeof codes)[number]) => extraction.texts
@@ -339,8 +344,8 @@ function legendColor(color: string, networks: readonly NetworkCode[]): LegendCol
 }
 
 /** The legend read with the sheet's horizontal along page x (axis 0) or page y (axis 1), its samples after or before its texts. */
-function readLegendAlong(model: PageModel, axis: number, side: SampleSide): { rows: number; legend: PageLegend } {
-  const rows = columnRows(legendRowsAlong(model, axis, legendValue, side), side === "after");
+function readLegendAlong(model: PageModel, axis: number, side: SampleSide, candidates?: ReadonlySet<VectorText>): { rows: number; legend: PageLegend } {
+  const rows = columnRows(legendRowsAlong(model, axis, legendValue, side, candidates), side === "after");
   const entries: LegendEntry[] = [];
   const nonProject: NonProjectStroke[] = [];
   for (const row of rows) {

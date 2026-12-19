@@ -18,6 +18,8 @@ type Pose = { a: number; b: number; parity: number; x: number; y: number };
 /** A copy found: its centre, its transformation from the model, and its doubts (none: the same symbol). */
 export type SymbolCopy = { x: number; y: number; scale: number; angle: number; mirrored: boolean; pathIds?: number[]; box?: Box;
   doubts: SymbolDoubt[];
+  /** Absolute traversal order for a match split across zones. Exact anchors precede reviews. */
+  order?: number;
   /** The copy is the model itself (its own subpaths). */
   model?: boolean };
 /** A copy set aside, its lettering differing from the model's: the key of its subpaths as a copy's (paintedWith), its centre. */
@@ -37,7 +39,10 @@ function unmap(t: Pose, x: number, y: number) {
   return { x: (t.a * dx + t.b * dy) / n, y: t.parity * (t.a * dy - t.b * dx) / n };
 }
 
-export function indexSymbolPage(page: VectorPageExtraction) {
+/** Coincident fills can otherwise spend a whole request in a single bucket, before matching starts. */
+export class SymbolIndexLimit extends Error {}
+
+export function indexSymbolPage(page: VectorPageExtraction, budget?: { stop: () => boolean; maxFillChecks: number }) {
   const { paths, points } = page;
   const visible = page.groups.map(
     (g) => (g.fill || !isNearWhite(g.color)) && !page.layers.some((l) => l.id === g.layer && !l.visible),
@@ -101,12 +106,18 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     }
   });
 
-  /** The visible subpaths of `count` vertices whose centroid lies within EPS of a point. */
+  let checks = 0;
+  const checkFill = () => {
+    if (budget && ++checks % 8192 === 0 && (checks >= budget.maxFillChecks || budget.stop())) throw new SymbolIndexLimit();
+  };
+  /** The visible outlines of `count` vertices whose centroid lies within EPS of a point. */
   function near(count: number, x: number, y: number) {
     const found: number[] = [];
     for (let bx = Math.floor((x - EPS) / CELL); bx <= Math.floor((x + EPS) / CELL); bx++) {
       for (let by = Math.floor((y - EPS) / CELL); by <= Math.floor((y + EPS) / CELL); by++) {
         for (const id of buckets.get(bucket(count, bx, by)) ?? []) {
+          checkFill();
+          if (!paths[id].closed || paint[paths[id].group] !== "stroke") continue;
           if (vertices[id] && Math.abs(centers[2 * id] - x) <= EPS && Math.abs(centers[2 * id + 1] - y) <= EPS) found.push(id);
         }
       }
@@ -124,7 +135,10 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     for (let shift = 0; shift < n; shift++) {
       for (const step of [1, -1]) {
         let all = true;
-        for (let i = 0; i < n && all; i++) all = close(i, ((shift + step * i) % n + n) % n);
+        for (let i = 0; i < n && all; i++) {
+          checkFill();
+          all = close(i, ((shift + step * i) % n + n) % n);
+        }
         if (all) return true;
       }
     }
@@ -134,8 +148,8 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   // contours must be the same, not only their vertex count, centroid and box (a filled diamond inscribed in a square).
   paths.forEach((p, id) => {
     if (!vertices[id] || !fill[p.group]) return;
-    const outline = near(vertices[id], centers[2 * id], centers[2 * id + 1]).find((other) => other !== id
-      && paint[paths[other].group] === "stroke" && paths[other].closed && sameBounds(id, other) && sameContour(id, other));
+    const outline = near(vertices[id], centers[2 * id], centers[2 * id + 1]).find((other) =>
+      sameBounds(id, other) && sameContour(id, other));
     if (outline === undefined) return;
     filledOutline[outline] = 1;
     outlineFill[outline] = p.group;
@@ -164,8 +178,26 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   texts.forEach((text, id) => push(textCells, Math.floor(text.x / CELL) + "/" + Math.floor(text.y / CELL), id));
   function inCells(map: Map<string, number[]>, box: Box) {
     const found: number[] = [];
-    for (let bx = Math.floor((box.x0 - EPS) / CELL); bx <= Math.floor((box.x1 + EPS) / CELL); bx++) {
-      for (let by = Math.floor((box.y0 - EPS) / CELL); by <= Math.floor((box.y1 + EPS) / CELL); by++) found.push(...map.get(bx + "/" + by) ?? []);
+    if (!map.size) return found;
+    const x0 = Math.floor((box.x0 - EPS) / CELL), x1 = Math.floor((box.x1 + EPS) / CELL);
+    const y0 = Math.floor((box.y0 - EPS) / CELL), y1 = Math.floor((box.y1 + EPS) / CELL);
+    // A large PDF user unit may put millions of empty cells inside one box.
+    // Visit occupied ones in the same x-then-y order as the dense traversal.
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > Math.max(4096, 4 * map.size)) {
+      const occupied = [];
+      for (const [key, ids] of map) {
+        const [x, y] = key.split("/").map(Number);
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) occupied.push({ x, y, ids });
+      }
+      occupied.sort((a, b) => a.x - b.x || a.y - b.y);
+      for (const { ids } of occupied) for (const id of ids) found.push(id);
+      return found;
+    }
+    for (let bx = x0; bx <= x1; bx++) {
+      for (let by = y0; by <= y1; by++) {
+        const ids = map.get(bx + "/" + by);
+        if (ids) for (const id of ids) found.push(id);
+      }
     }
     return found;
   }
@@ -414,7 +446,9 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   type MatchOptions = { onePerPathSet?: boolean; maxAttempts?: number; maxMatches?: number; deadline?: number; aborted?: () => boolean;
     pause?: number; resume?: MatchCursor; modelPage?: boolean;
     /** First pass gathers failed anchors. A separate bounded pass may only revisit those anchors. */
-    collect?: Set<number>; revisit?: readonly number[] };
+    collect?: Set<number>; revisit?: readonly number[];
+    /** A zone owns these anchor paths only. Neighbouring strokes may complete a symbol across its boundary. */
+    anchors?: readonly number[] };
   function matchPattern(p: Pattern, options: MatchOptions = {}) {
     const { shapes, far, ux, uy, norm, px, py } = p;
     const first = shapes[0];
@@ -486,9 +520,10 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     const orientations = 2 * (first.closed ? first.n : 1);
     let cursor: MatchCursor | null = null;
     const resume = options.resume;
-    const count = options.revisit?.length ?? paths.length;
+    const candidates = options.revisit ?? options.anchors;
+    const count = candidates?.length ?? paths.length;
     search: for (let pos = Math.max(0, resume?.id ?? 0); pos < count; pos++) {
-      const id = options.revisit?.[pos] ?? pos;
+      const id = candidates?.[pos] ?? pos;
       const path = paths[id];
       if (vertices[id] !== first.n || path.closed !== first.closed || !paints(first, path.group)) continue;
       for (let orientation = resume && pos === resume.id ? resume.orientation : 0; orientation < orientations; orientation++) {
@@ -538,7 +573,9 @@ export function indexSymbolPage(page: VectorPageExtraction) {
             y = (box.y0 + box.y1) / 2;
           }
           const model = options.modelPage !== false && key === p.ids.join(",");
+          const order = known !== undefined ? pins[known].order : path.start + (review ? points.length : 0);
           const pin = { x, y, scale, angle: Math.atan2(b, a), mirrored: parity < 0, doubts: verdict.doubts,
+            ...(options.anchors ? { order } : {}),
             ...(model ? { model } : {}), ...(options.onePerPathSet ? { pathIds: paintedWith(matched), box } : {}) };
           if (known !== undefined) pins[known] = pin;
           else if (options.onePerPathSet) pathSetPins.set(key, pins.push(pin) - 1);
