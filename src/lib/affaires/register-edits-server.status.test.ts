@@ -109,6 +109,7 @@ function createClarifiedEntryRow() {
 
 function createSupabaseMock(options?: {
   entryRow?: ReturnType<typeof createEntryRow>;
+  availableFile?: { id: string; file_name: string };
   updatedEntryRow?: ReturnType<typeof createEntryRow>;
 }) {
   const eventPayloads: unknown[] = [];
@@ -181,6 +182,23 @@ function createSupabaseMock(options?: {
         return builder;
       }
 
+      if (table === "affaire_intake_documents") {
+        const query = {
+          select: () => query,
+          eq: (field: string, value: string) => {
+            expect(value).toBe(field === "project_id" ? PROJECT_ID : "uploaded");
+            return query;
+          },
+          is: (field: string, value: null) => {
+            expect(["deleted_at","deletion_token"]).toContain(field);
+            expect(value).toBeNull();
+            return query;
+          },
+          in: async () => ({ data: options?.availableFile ? [options.availableFile] : [], error: null }),
+        };
+        return query;
+      }
+
       if (table === "affaire_register_events") {
         return {
           insert: vi.fn(async (payload: unknown) => {
@@ -237,6 +255,73 @@ function createSupabaseMock(options?: {
 describe("updateAffaireRegisterEntryStatus", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each(["absent", "not_supplied"] as const)("stores %s separately in the decision and history", async reason => {
+    const {supabase, updatePayloads, eventPayloads} = createSupabaseMock({ entryRow:createEntryRow({code:"missing_cctp"}) });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await updateAffaireRegisterEntryStatus({projectId:PROJECT_ID, entryId:ENTRY_ID, expectedUpdatedAt:NOW,
+      status:"rejected", documents:[{reason}], comment:"Décision fictive"});
+    const decision = expect.objectContaining({ choices:[{reason}], decidedBy:USER_ID, comment:"Décision fictive" });
+    expect(updatePayloads[0]).toMatchObject({ status:"rejected", metadata:{documentDecision:decision} });
+    expect(eventPayloads[0]).toMatchObject({ after_payload:{documentDecision:decision} });
+  });
+
+  it("does not accept stale decisions or a document outside the active dossier", async () => {
+    const initial = createSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(initial.supabase as never);
+    const input = {projectId:PROJECT_ID,entryId:ENTRY_ID,status:"validated" as const,
+      documents:[{reason:"found" as const,documentId:OWNER_ID}]};
+    await expect(updateAffaireRegisterEntryStatus({...input, expectedUpdatedAt:"old"})).rejects.toThrow("Ce point a changé");
+    expect(initial.updatePayloads).toHaveLength(0);
+    const {supabase,updatePayloads} = createSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await expect(updateAffaireRegisterEntryStatus({...input, expectedUpdatedAt:NOW})).rejects.toThrow("pièce disponible");
+    expect(updatePayloads).toHaveLength(0);
+  });
+
+  it("stores the server file name and refuses to close a pair when one document is awaited", async () => {
+    const file = { id:OWNER_ID, file_name:"Bordereau fictif.xlsx" };
+    const mockPair = () => createSupabaseMock({availableFile:file,entryRow:createEntryRow({code:"missing_bpu_dqe"})});
+    const initial = mockPair();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(initial.supabase as never);
+    const input = {projectId:PROJECT_ID,entryId:ENTRY_ID,expectedUpdatedAt:NOW,
+      documents:[{reason:"found" as const,documentId:OWNER_ID},{reason:"waiting" as const}]};
+    await expect(updateAffaireRegisterEntryStatus({...input,status:"validated"})).rejects.toThrow("incompatible");
+    expect(initial.updatePayloads).toHaveLength(0);
+    const {supabase, updatePayloads} = mockPair();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await updateAffaireRegisterEntryStatus({...input,status:"clarify_with_client"});
+    expect(updatePayloads).toHaveLength(1);
+    expect(updatePayloads[0]).toMatchObject({ status:"clarify_with_client",metadata:{
+      documentDecision:{choices:input.documents,files:{[OWNER_ID]:file.file_name}},
+    }});
+  });
+
+  it("cancels the last client wait without inventing a response for either schedule", async () => {
+    const decision = { choices: [{reason: "waiting"}, {reason: "pending"}],
+      files: {}, comment: null, decidedAt: NOW, decidedBy: USER_ID };
+    const {supabase, updatePayloads} = createSupabaseMock({ entryRow: createEntryRow({
+      code: "missing_bpu_dqe", status: "clarify_with_client",
+      metadata: {...createClarifiedEntryRow().metadata, documentDecision: decision},
+    }) });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    const documents = [{reason: "pending" as const}, {reason: "pending" as const}];
+    await updateAffaireRegisterEntryStatus({projectId: PROJECT_ID, entryId: ENTRY_ID, status: "open", expectedUpdatedAt: NOW, documents});
+    expect(updatePayloads[0]).toMatchObject({status: "open", metadata: {documentDecision: {choices: documents}}});
+    expect(updatePayloads[0]).not.toHaveProperty("metadata.clientClarificationRequest");
+  });
+
+  it("reopens a pair as a draft without losing the other answer", async () => {
+    const decision = { choices: [{reason: "absent"}, {reason: "not_supplied"}],
+      files: {}, comment: "Bordereaux", decidedAt: NOW, decidedBy: USER_ID };
+    const {supabase, updatePayloads} = createSupabaseMock({ entryRow: createEntryRow({
+      code: "missing_bpu_dqe", status: "rejected", metadata: {documentDecision: decision},
+    }) });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await updateAffaireRegisterEntryStatus({projectId: PROJECT_ID, entryId: ENTRY_ID, status: "open"});
+    expect(updatePayloads[0]).toMatchObject({status: "open", metadata: {previousSchedules: decision}});
+    expect(updatePayloads[0]).not.toHaveProperty("metadata.documentDecision");
   });
 
   it("rejects client clarification transitions from resolved entries", async () => {

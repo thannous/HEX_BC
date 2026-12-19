@@ -74,6 +74,17 @@ describe("fetchAffaireRegisterGateSummaries", () => {
     expect(summaries.get(project(4))?.openQuestionsCount).toBe(0);
   });
 
+  it("keeps the unsupplied schedule visible after closure, without adding a blocker", async () => {
+    const row = entry(project(5), { code: "missing_bpu_dqe", status: "rejected", metadata: { documentDecision: {
+      choices: [{ reason: "absent" }, { reason: "not_supplied" }],
+      decidedAt: "2026-03-12T09:00:00Z", decidedBy: project(8), files: {}, comment: null,
+    } } });
+    const { client } = createInMemoryRestApi({ affaire_register_entries: [row] });
+    const summary = await fetchAffaireRegisterGateSummary({ supabase: client as never, projectId: project(5) });
+    expect(summary.openQuestionsCount).toBe(0);
+    expect(summary.nonSupplied).toEqual([{ id: row.id, label: "DQE" }]);
+  });
+
   it("reads every affaire in one request", async () => {
     const { client, requests } = createInMemoryRestApi({ affaire_register_entries: rows });
 

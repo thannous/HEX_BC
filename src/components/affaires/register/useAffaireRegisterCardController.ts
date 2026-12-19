@@ -20,15 +20,13 @@ import {
   buildAffaireRegisterSearchHref,
   parseAffaireRegisterRevalidationSearchParam,
   type AffaireRegisterEntry,
-  type AffaireRegisterEntryKind,
-  type AffaireRegisterEntrySeverity,
-  type AffaireRegisterEntryStatus,
 } from "@/lib/affaires/register";
 
 import type {
   AffaireRegisterCardProps,
   PendingTransition,
   RegisterEntryFormState,
+  RegisterFilters,
   RegisterRevalidationFormState,
 } from "./registerTypes";
 import {
@@ -135,10 +133,13 @@ export function useAffaireRegisterCardController({
       searchParams.get(AFFAIRE_REGISTER_REVALIDATION_QUERY_PARAM) ?? undefined
     );
   const filterBlockingOnly = registerPage?.filters.blockingOnly ?? searchParams.get(AFFAIRE_REGISTER_BLOCKING_QUERY_PARAM) === "1";
+  const closedOnly = registerPage?.filters.closedOnly ?? false;
+  const search = registerPage?.filters.search ?? "";
   const hasActiveFilters = Boolean(
+    closedOnly || search ||
     filterStatus || filterSeverity || filterKind || filterRevalidationRequired || filterBlockingOnly
   );
-  const effectiveSummary = summary ?? buildDerivedSummary(items);
+  const effectiveSummary = summary ?? registerPage?.summary ?? buildDerivedSummary(items);
   const activeFiltersLabel = [
     filterStatus ? AFFAIRE_REGISTER_STATUS_LABELS[filterStatus] : null,
     filterSeverity ? AFFAIRE_REGISTER_SEVERITY_LABELS[filterSeverity] : null,
@@ -148,14 +149,7 @@ export function useAffaireRegisterCardController({
     .filter(Boolean)
     .join(" · ");
 
-  function applyFilters(next: {
-    status?: AffaireRegisterEntryStatus | null;
-    severity?: AffaireRegisterEntrySeverity | null;
-    kind?: AffaireRegisterEntryKind | null;
-    revalidationRequired?: boolean;
-    blockingOnly?: boolean;
-    cursor?: string | null;
-  }) {
+  function applyFilters(next: RegisterFilters) {
     const nextStatus =
       "status" in next ? next.status ?? null : registerPage?.filters.status ?? null;
     const nextSeverity =
@@ -173,6 +167,12 @@ export function useAffaireRegisterCardController({
     const nextSearchParams = new URLSearchParams(searchParams.toString());
     // Clearing a legacy register deep link must not fall back to the dossier.
     nextSearchParams.set("view", "register");
+    const text = (next.search ?? search).trim();
+    if (text) nextSearchParams.set("registerSearch", text);
+    else nextSearchParams.delete("registerSearch");
+    if (next.closedOnly ?? (closedOnly && !next.status && !next.blockingOnly && !next.revalidationRequired)) {
+      nextSearchParams.set("registerClosed", "1");
+    } else nextSearchParams.delete("registerClosed");
     const href = buildAffaireRegisterSearchHref({
       pathname,
       searchParams: nextSearchParams,
@@ -196,6 +196,8 @@ export function useAffaireRegisterCardController({
       kind: null,
       revalidationRequired: false,
       blockingOnly: false,
+      closedOnly: false,
+      search: "",
       cursor: null,
     });
   }
@@ -441,6 +443,8 @@ export function useAffaireRegisterCardController({
     filterKind,
     filterRevalidationRequired,
     hasActiveFilters,
+    closedOnly,
+    search,
     effectiveSummary,
     activeFiltersLabel,
     isFilterPending,

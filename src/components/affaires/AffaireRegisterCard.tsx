@@ -24,11 +24,6 @@ const EMPTY_TIMELINE_EVENTS: NonNullable<AffaireRegisterCardProps["timelineEvent
 
 const READ_ONLY_TAG = <Badge variant="neutral">Consultation uniquement</Badge>;
 
-/**
- * The affaire's « Points à traiter » section, in the synthèse register: its heading with the open points as its fact,
- * one card holding the views, the filters, what blocks the remise and the points, with their recent history folded at its
- * end. The hub's title already says « Points à traiter »: the section's own title is read out, not shown.
- */
 export function AffaireRegisterCard({
   isReadOnly = false,
   errorMessage,
@@ -66,26 +61,43 @@ export function AffaireRegisterCard({
         title="Points à traiter"
         titleHidden
         tag={isReadOnly ? READ_ONLY_TAG : null}
-        context={<RegisterSummaryCards summary={controller.effectiveSummary} />}
-        actions={<RegisterExportActions projectId={props.projectId} versionId={versionId} />}
+        context={controller.isLoading ? null : <RegisterSummaryCards projectId={props.projectId} summary={controller.effectiveSummary} />}
+        actions={<>
+          {canAdd && <RegisterAddPointButton onOpen={() => controller.setIsFormExpanded(true)} />}
+          <RegisterExportActions projectId={props.projectId} versionId={versionId} />
+        </>}
       />
       <RegisterCard
         flush
-        footer={canAdd || (page && hasPages) ? (
-          <>
-            {canAdd ? <RegisterAddPointButton onOpen={() => controller.setIsFormExpanded(true)} /> : null}
-            {page && hasPages ? (
-              <RegisterPagination
-                cursor={page.filters.cursor}
-                nextCursor={page.nextCursor}
-                isFilterPending={controller.isFilterPending}
-                onApplyCursor={(cursor) => controller.applyFilters({ cursor })}
-              />
-            ) : null}
-          </>
+        footer={page && hasPages ? (
+          <RegisterPagination
+            cursor={page.filters.cursor}
+            nextCursor={page.nextCursor}
+            isFilterPending={controller.isFilterPending}
+            onApplyCursor={(cursor) => controller.applyFilters({ cursor })}
+          />
         ) : undefined}
       >
+        {!isReadOnly && controller.isFormExpanded ? (
+          <RegisterEntryForm
+            form={controller.form}
+            activeScopeOptions={controller.activeScopeOptions}
+            versionId={versionId}
+            isMutationPending={controller.isMutationPending}
+            canCreateEntry={controller.canCreateEntry}
+            formHint={controller.formHint}
+            formReadinessMessage={controller.formReadinessMessage}
+            scopeHelpMessage={controller.scopeHelpMessage}
+            onToggleExpanded={controller.setIsFormExpanded}
+            onUpdateForm={controller.updateForm}
+            onScopeTypeChange={controller.handleScopeTypeChange}
+            onCreateEntry={() => void controller.handleCreateEntry()}
+          />
+        ) : null}
         <RegisterFiltersBar
+          search={controller.search}
+          closedOnly={controller.closedOnly}
+          summary={controller.effectiveSummary}
           filterStatus={controller.filterStatus}
           filterSeverity={controller.filterSeverity}
           filterKind={controller.filterKind}
@@ -111,27 +123,13 @@ export function AffaireRegisterCard({
             hasActiveFilters={controller.hasActiveFilters}
             isReadOnly={isReadOnly}
             isMutationPending={controller.isMutationPending}
-            pendingEntryId={controller.pendingEntryId}
+            versionId={versionId}
+            onAddDocuments={props.onAddDocuments}
+            onOpenDocuments={props.onOpenDocuments}
             focusedEntryId={page?.filters.focusEntryId}
             onOpenTransitionDialog={controller.openTransitionDialog}
           />
         )}
-        {!isReadOnly && controller.isFormExpanded ? (
-          <RegisterEntryForm
-            form={controller.form}
-            activeScopeOptions={controller.activeScopeOptions}
-            versionId={versionId}
-            isMutationPending={controller.isMutationPending}
-            canCreateEntry={controller.canCreateEntry}
-            formHint={controller.formHint}
-            formReadinessMessage={controller.formReadinessMessage}
-            scopeHelpMessage={controller.scopeHelpMessage}
-            onToggleExpanded={controller.setIsFormExpanded}
-            onUpdateForm={controller.updateForm}
-            onScopeTypeChange={controller.handleScopeTypeChange}
-            onCreateEntry={() => void controller.handleCreateEntry()}
-          />
-        ) : null}
         {controller.inlineFeedback ? (
           <RegisterCardNote role="status" className="text-foreground-secondary">{controller.inlineFeedback.message}</RegisterCardNote>
         ) : null}

@@ -142,6 +142,20 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await critical.click();
   await expect(critical).toHaveAttribute("aria-expanded", "true");
   await expect.poll(() => ui.browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await ui.browser.setViewport({ width: 1550, height: 980 });
+  const piece = register.getByTestId("register-entry").filter({hasText: texts[2]});
+  await piece.getByRole("button", "Traiter " + texts[2], {exact:true}).click();
+  await ui.app.screenshot("register-documents-1550");
+  await piece.getByRole("button", /^Document non fourni/).click();
+  const decision = ui.screen.getByRole("dialog", "Document non fourni", {exact:true});
+  await decision.getByRole("button", "Écarter le point", {exact:true}).click();
+  await expect(register.getByTestId("register-open-count")).toHaveText("4 points ouverts");
+  await ui.browser.reload();
+  await register.getByRole("button", "Clôturés", {exact:true}).click();
+  await expect(register.getByTestId("register-entry")).toHaveCount(1);
+  await expect(piece.getByText("Document non fourni", {exact:true}).first()).toBeVisible();
+  const [reason] = await querySql("SELECT metadata->'documentDecision'->'choices'->0->>'reason' FROM public.affaire_register_entries WHERE id = '" + f.entries[2].id + "' AND tenant_id = '" + f.tenantId + "';");
+  expect(reason).toBe("not_supplied");
   await recordEvidence(ui.army, "register-compact", { ...f, downloads: downloads.map((d) => d.path), screenshots: { desktopShot, menuShot, mobileShot }, persistedStatus: status, mobileOverflow: false });
 });
 

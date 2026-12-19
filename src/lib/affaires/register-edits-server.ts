@@ -1,3 +1,7 @@
+import {
+  documentChoicesSchema, documentSlots, documentStatus, documentSummary, readDocumentDecision,
+  type RegisterDocumentDecision,
+} from "./register-documents";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { z } from "zod";
 
@@ -93,6 +97,8 @@ const updateAffaireRegisterEntryStatusInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
   entryId: z.string().uuid("entryId invalide."),
   status: affaireRegisterEntryStatusSchema,
+  documents: documentChoicesSchema.optional(),
+  expectedUpdatedAt: z.string().optional(),
   comment: z.string().trim().max(320).nullable().optional(),
 });
 
@@ -252,20 +258,51 @@ export async function updateAffaireRegisterEntryStatus(
     throw notFound("Entrée du registre introuvable.");
   }
 
-  if (entry.status === parsed.status) {
+  let decision: RegisterDocumentDecision | null = null;
+  const previous = readDocumentDecision(entry.metadata);
+  if (parsed.documents) {
+    const choices = parsed.documents;
+    if (entry.kind !== "missing_piece" || isAffaireRegisterEntryResolved(entry.status) ||
+        choices.length !== documentSlots(entry.code).length ||
+        (choices.every(choice => choice.reason === "pending") && !(choices.length === 2 && previous?.choices.length === 2)) ||
+        parsed.status !== documentStatus(choices)) {
+      throw badRequest("Décision incompatible avec la pièce à traiter.");
+    }
+    if (parsed.expectedUpdatedAt !== entry.updated_at) {
+      throw badRequest("Ce point a changé. Actualisez le registre avant de décider.");
+    }
+    const ids = [...new Set(choices.flatMap(choice => choice.reason === "found" ? [choice.documentId] : []))];
+    const files: Record<string, string> = {};
+    if (ids.length) {
+      const result = await context.supabase.from("affaire_intake_documents")
+        .select("id, file_name").eq("project_id", project.id).eq("upload_status", "uploaded")
+        .is("deleted_at", null).is("deletion_token", null).in("id", ids);
+      if (result.error) throw mapSupabaseError(result.error, "Impossible de vérifier les pièces.");
+      for (const file of result.data ?? []) files[file.id] = file.file_name;
+      if (ids.some(id => !files[id])) throw badRequest("Sélectionnez une pièce disponible dans cette affaire.");
+    }
+    decision = {
+      choices, files, decidedAt: new Date().toISOString(), decidedBy: context.userId,
+      comment: parsed.comment || null,
+    };
+  }
+
+  if (entry.status === parsed.status && !decision) {
     return {
       ok: true,
       entry: toAffaireRegisterEntry(entry),
     } as const;
   }
 
-  if (parsed.status === "clarify_with_client" && entry.status !== "open") {
+  if (parsed.status === "clarify_with_client" && entry.status !== "open" && !decision) {
     throw badRequest(
       "Seules les entrées ouvertes peuvent être basculees en clarification client."
     );
   }
 
-  const comment = normalizeAffaireRegisterText(parsed.comment ?? "", 320) || null;
+  const comment = normalizeAffaireRegisterText(
+    [decision && documentSummary(decision), parsed.comment].filter(Boolean).join(" · "), 320
+  ) || null;
   const clarificationRequest =
     parsed.status === "clarify_with_client"
       ? ({
@@ -278,6 +315,15 @@ export async function updateAffaireRegisterEntryStatus(
       : null;
   const nextMetadata = { ...entry.metadata };
 
+  if (decision) {
+    nextMetadata.documentDecision = decision;
+    delete nextMetadata.previousSchedules;
+  } else {
+    if (parsed.status === "open" && previous?.choices.length === 2) {
+      nextMetadata.previousSchedules = previous;
+    }
+    delete nextMetadata.documentDecision;
+  }
   if (clarificationRequest) {
     nextMetadata.clientClarificationRequest = clarificationRequest;
   } else if ("clientClarificationRequest" in nextMetadata) {
@@ -318,12 +364,14 @@ export async function updateAffaireRegisterEntryStatus(
         : "status_changed",
     reason: comment,
     beforePayload: {
+      ...(previous ? { documentDecision: previous } : {}),
       status: entry.status,
       clientClarificationRequest:
         extractAffaireRegisterClientClarificationRequest(entry.metadata),
       revalidationRequest: extractAffaireRegisterRevalidationRequest(entry.metadata),
     } satisfies Json,
     afterPayload: {
+      ...(decision ? { documentDecision: decision } : {}),
       status: parsed.status,
       clientClarificationRequest: clarificationRequest,
       revalidationRequest:
@@ -383,11 +431,14 @@ export async function requestAffaireRegisterRevalidation(
     impactedStages,
     comment,
   } satisfies AffaireRegisterRevalidationRequest;
-  const nextMetadata = {
+  const nextMetadata: Record<string, unknown> = {
     ...entry.metadata,
     revalidationRequest,
   };
 
+  const previous = readDocumentDecision(entry.metadata);
+  if (previous?.choices.length === 2) nextMetadata.previousSchedules = previous;
+  delete nextMetadata.documentDecision;
   if ("clientClarificationRequest" in nextMetadata) {
     delete nextMetadata.clientClarificationRequest;
   }
@@ -420,6 +471,7 @@ export async function requestAffaireRegisterRevalidation(
     eventType: "revalidation_requested",
     reason: comment,
     beforePayload: {
+      ...(previous ? { documentDecision: previous } : {}),
       status: entry.status,
       clientClarificationRequest:
         extractAffaireRegisterClientClarificationRequest(entry.metadata),

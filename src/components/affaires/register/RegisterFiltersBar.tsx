@@ -1,14 +1,16 @@
 "use client";
 
 import { useId, useState } from "react";
-import { SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   AFFAIRE_REGISTER_KIND_LABELS,
   AFFAIRE_REGISTER_SEVERITY_LABELS,
   AFFAIRE_REGISTER_STATUS_LABELS,
+  type AffaireRegisterSummary,
   type AffaireRegisterEntryKind,
   type AffaireRegisterEntrySeverity,
   type AffaireRegisterEntryStatus,
@@ -16,6 +18,9 @@ import {
 import type { RegisterFilters } from "./registerTypes";
 
 type RegisterFiltersBarProps = {
+  search: string;
+  closedOnly: boolean;
+  summary: AffaireRegisterSummary;
   filterStatus: string;
   filterSeverity: string;
   filterKind: string;
@@ -34,6 +39,7 @@ const FIELD_LABEL = "flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-
  * other filters folded behind their button. A filter in force stays visible, each removable on its own.
  */
 export function RegisterFiltersBar({
+  closedOnly, search, summary,
   filterStatus,
   filterSeverity,
   filterKind,
@@ -47,6 +53,8 @@ export function RegisterFiltersBar({
   const [expanded, setExpanded] = useState(false);
   const filtersId = useId();
   const activeFilters: { key: string; label: string; clear: RegisterFilters }[] = [];
+  if (closedOnly) activeFilters.push({key: "closed", label: "Clôturés", clear: {closedOnly:false}});
+  if (search) activeFilters.push({key: "search", label: search, clear: {search:""}});
   if (filterStatus) {
     activeFilters.push({ key: "status", label: AFFAIRE_REGISTER_STATUS_LABELS[filterStatus as AffaireRegisterEntryStatus], clear: { status: null } });
   }
@@ -60,21 +68,43 @@ export function RegisterFiltersBar({
     activeFilters.push({ key: "revalidation", label: "Revalidation requise", clear: { revalidationRequired: false } });
   }
   const hasDetailedFilters = activeFilters.length > 0;
-  const clearDetailedFilters = { status: null, severity: null, kind: null, revalidationRequired: false, cursor: null };
+  const quickFilter = !filterSeverity && !filterRevalidationRequired && !filterBlockingOnly && !closedOnly;
+  const clearDetailedFilters = { closedOnly: false, blockingOnly: false, search: "", status: null, severity: null, kind: null, revalidationRequired: false, cursor: null };
 
   return (
     <div className="pb-2">
       <div className="flex flex-wrap items-center justify-between gap-2 px-6 pb-2">
         <div className="journey-view-switch register-views" role="group" aria-label="Vues du registre">
-          <button type="button" aria-pressed={!hasActiveFilters} onClick={onResetFilters}>Tous</button>
-          <button
+          <Button variant="ghost" size="sm" type="button" aria-pressed={!hasActiveFilters} onClick={onResetFilters}>Tous</Button>
+          <Button variant="ghost" size="sm"
             type="button"
+            aria-pressed={quickFilter && filterStatus === "open" && filterKind === "assumption"}
+            onClick={() => onApplyFilters({ ...clearDetailedFilters, status: "open", kind: "assumption" })}>
+            Hypothèses <span className="typo-data">{summary.openAssumptionCount}</span>
+          </Button>
+          <Button variant="ghost" size="sm" type="button" aria-pressed={quickFilter && filterStatus === "open" && filterKind === "missing_piece"}
+            onClick={() => onApplyFilters({ ...clearDetailedFilters, status: "open", kind: "missing_piece" })}>
+            Pièces <span className="typo-data">{summary.openMissingPieceCount}</span>
+          </Button>
+          <Button variant="ghost" size="sm" type="button"
             aria-pressed={filterBlockingOnly && !hasDetailedFilters}
             onClick={() => onApplyFilters({ ...clearDetailedFilters, blockingOnly: true })}
           >
             Bloquants <span className="typo-data">{blockingCount}</span>
-          </button>
+          </Button>
+          <Button variant="ghost" size="sm" type="button" aria-pressed={closedOnly}
+            onClick={() => onApplyFilters({ ...clearDetailedFilters, closedOnly: true })}>Clôturés</Button>
         </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <form key={search} role="search" className="flex min-w-0 items-center rounded-control border border-border px-2"
+          onSubmit={event => {
+            event.preventDefault();
+            onApplyFilters({ search: String(new FormData(event.currentTarget).get("q") ?? ""), cursor: null });
+          }}>
+          <Input type="search" aria-label="Rechercher un point" placeholder="Rechercher un point" name="q" maxLength={100}
+            defaultValue={search} className="h-9 min-w-0 border-0 shadow-none text-sm" />
+          <Button variant="ghost" size="sm" type="submit" className="cursor-pointer p-1" aria-label="Lancer la recherche"><Search size={16} aria-hidden /></Button>
+        </form>
         <Button
           variant="ghost"
           size="sm"
@@ -87,13 +117,14 @@ export function RegisterFiltersBar({
           Filtres
           {hasDetailedFilters ? <span className="typo-data" aria-hidden="true">{activeFilters.length}</span> : null}
         </Button>
+        </div>
       </div>
       {hasDetailedFilters && !expanded ? (
-        <div className="flex flex-wrap items-center gap-2 px-6 pb-2" role="group" aria-label="Filtres actifs">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 px-6 pb-2" role="group" aria-label="Filtres actifs">
           {activeFilters.map((filter) => (
-            <Button key={filter.key} variant="outline" size="xs" aria-label={`Retirer le filtre « ${filter.label} »`}
+            <Button key={filter.key} variant="outline" size="xs" className="max-w-full" aria-label={`Retirer le filtre « ${filter.label} »`}
               onClick={() => onApplyFilters({ ...filter.clear, cursor: null })}>
-              {filter.label}
+              <span className="truncate">{filter.label}</span>
               <X aria-hidden="true" />
             </Button>
           ))}
