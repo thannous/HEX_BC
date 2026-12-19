@@ -4,7 +4,8 @@ import { z } from "zod";
  * Fiches clients (TI-768) : le contrat partagé par l'écran et les actions serveur. Les limites sont celles de la base
  * (migration 20261207173715_customer_records.sql) : un nom de fiche de 1 à 200 caractères, unique dans l'entreprise
  * quelles que soient sa casse et ses espaces ; un interlocuteur avec un nom (1 à 120), un prénom et une fonction
- * (120 au plus), un téléphone (40 au plus) et un e-mail (254 au plus, forme « x@y.z »), tous facultatifs sauf le nom.
+ * (120 au plus), un téléphone (40 au plus) et un e-mail (254 au plus, forme « x@y.z »), tous facultatifs sauf le nom,
+ * et une civilité (Madame, Monsieur ou aucune : migration 20261219054500_client_mail_templates.sql) pour le saluer.
  * Chaque texte est rogné (la classe d'espaces de `String.prototype.trim`, celle de la base), ses suites d'espaces
  * réduites à une seule ; un texte vide devient null.
  */
@@ -19,9 +20,14 @@ export const CUSTOMER_CONTACT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CUSTOMER_SEARCH_LIMIT = 20;
 export const CUSTOMER_SEARCH_QUERY_MAX = 200;
 
+export const CUSTOMER_CONTACT_CIVILITIES = ["madame", "monsieur"] as const;
+export type CustomerContactCivility = (typeof CUSTOMER_CONTACT_CIVILITIES)[number];
+export const CUSTOMER_CONTACT_CIVILITY_LABELS: Record<CustomerContactCivility, string> = { madame: "Madame", monsieur: "Monsieur" };
+
 export type CustomerContact = {
   id: string;
   customerId: string;
+  civility: CustomerContactCivility | null;
   lastName: string;
   firstName: string | null;
   jobTitle: string | null;
@@ -109,6 +115,9 @@ export const renameCustomerSchema = z.object({
 export const saveCustomerContactSchema = z.object({
   customerId: uuid("Fiche client invalide."),
   contactId: uuid("Interlocuteur invalide.").optional(),
+  /** Aucune civilité : null ou vide (le choix « — » du formulaire). Absente : celle de la fiche est laissée telle quelle. */
+  civility: z.enum([...CUSTOMER_CONTACT_CIVILITIES, ""], "Civilité invalide.").nullable().optional()
+    .transform((value) => (value === undefined ? undefined : value || null)),
   lastName: requiredText(
     CUSTOMER_CONTACT_NAME_MAX,
     "Le nom de l'interlocuteur est requis.",

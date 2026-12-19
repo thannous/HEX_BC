@@ -16,6 +16,7 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativePdfActions } from "./print/NativePdfActions";
+import { PrepareClientMailButton } from "@/components/estimates/client-mail/PrepareClientMailButton";
 import { EstimateDetailActionsMenu } from "@/components/estimates/EstimateDetailActionsMenu";
 import { EstimateApprovalActions } from "@/components/estimates/EstimateApprovalActions";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
@@ -61,7 +62,7 @@ import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { isLikelyLargeEstimate } from "@/lib/estimates/large-estimate-hint";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
-import { canAccessOwnerResource } from "@/lib/estimates/server-context";
+import { canAccessApprovalResource, canAccessOwnerResource } from "@/lib/estimates/server-context";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
@@ -273,6 +274,7 @@ async function renderEstimateV3Detail(input: {
   approvalJournal: Awaited<ReturnType<typeof listEstimateApprovalDecisionJournal>> | null;
   canEditVersion: boolean;
   canCompareVersions: boolean;
+  canPrepareClientMail: boolean;
   initialBlockers?: ReturnType<typeof readInitialBlockers>;
 }) {
   const { version, versionId, items } = input;
@@ -322,6 +324,7 @@ async function renderEstimateV3Detail(input: {
               </Link>
             ) : null}
             <NativePdfActions versionId={versionId} revision={version.content_revision} />
+            {input.canPrepareClientMail ? <PrepareClientMailButton versionId={versionId} /> : null}
             <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={input.canEditVersion} />
             {input.canEditVersion ? (
               <NavigationLink className={buttonVariants({ variant: "primary", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
@@ -480,6 +483,11 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
     context: { userId: profile.id, tenantRole },
     resourceUserId: project.user_id,
   }));
+  // TI-859: whoever reaches the PDF of this version may prepare the mail that goes with it.
+  const canPrepareClientMail = Boolean(profile && tenantRole && project && canAccessApprovalResource({
+    context: { userId: profile.id, tenantRole },
+    resourceUserId: project.user_id,
+  }));
   const items = await readAllEstimateItems({
     supabase,
     tenantId: version.tenant_id,
@@ -493,7 +501,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
   if (usesSaleCoefficients(estimateEngine)) {
     return renderEstimateV3Detail({
       supabase, version, versionId, items, timelinePage, approvalSummary, approvalJournal,
-      canEditVersion, canCompareVersions, initialBlockers,
+      canEditVersion, canCompareVersions, canPrepareClientMail, initialBlockers,
     });
   }
   const calcEngineVersion = requireHistoricalEngine(estimateEngine);
@@ -669,6 +677,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
               </Link>
             ) : null}
             <NativePdfActions versionId={versionId} revision={version.content_revision} />
+            {canPrepareClientMail ? <PrepareClientMailButton versionId={versionId} /> : null}
             <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion} />
             {canEditVersion ? (
               <NavigationLink
