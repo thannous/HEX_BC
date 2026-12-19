@@ -235,7 +235,7 @@ describe("AffaireRegisterCard", () => {
 
   it("can resume a client wait when the other schedule is still undecided", async () => {
     const pair = entry({id: "combo", text: "BPU / DQE", kind: "missing_piece", code: "missing_bpu_dqe",
-      status: "clarify_with_client", documentDecision: {choices: [{reason: "waiting"}, {reason: "pending"}],
+      status: "clarify_with_client", documentDecision: {label: "BPU · En attente client / DQE · À vérifier", choices: [{reason: "waiting"}, {reason: "pending"}],
         files: {}, decidedAt: POINTS[0].updatedAt, decidedBy: "agent", comment: null}});
     renderRegister({registerPage: registerPage({items: [pair]})});
     fireEvent.click(screen.getByRole("button", {name: "Traiter BPU / DQE"}));

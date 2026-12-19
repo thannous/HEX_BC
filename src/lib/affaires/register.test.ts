@@ -104,6 +104,14 @@ describe("affaire register continuation contract", () => {
           versionId: null,
           sourceDocumentId: null,
           sourceFileName: "memo-exclusions.pdf",
+          documentDecision: {
+            choices: [{ reason: "not_supplied" }],
+            files: {},
+            label: "Document non fourni",
+            comment: "Chiffrage sans annexe",
+            decidedAt: "2026-03-14T09:45:00.000Z",
+            decidedBy: "11111111-1111-4111-8111-111111111111",
+          },
           createdBy: null,
           createdByName: null,
           updatedBy: null,
@@ -149,6 +157,7 @@ describe("affaire register continuation contract", () => {
     expect(exportResult.csvContent).toContain(
       "Exclusions;Pièce manquante;Attention;Rejetée;Variante volontairement exclue du perimetre"
     );
+    expect(exportResult.csvContent).toContain("Document non fourni · Chiffrage sans annexe");
     expect(exportResult.csvFilename).toBe("registre-revue-aff-42-hydro-express.csv");
   });
 });

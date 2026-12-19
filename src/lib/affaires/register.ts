@@ -1,4 +1,4 @@
-import { documentSummary, type RegisterDocumentDecision } from "./register-documents";
+import type { RegisterDocumentDecision } from "./register-documents";
 import { z } from "zod";
 
 export const affaireRegisterEntryKindSchema = z.enum([
@@ -227,7 +227,7 @@ export type AffaireRegisterCursor = z.infer<typeof affaireRegisterCursorSchema>;
 
 export type AffaireRegisterEntry = {
   previousSchedules?: RegisterDocumentDecision | null;
-  documentDecision?: RegisterDocumentDecision | null;
+  documentDecision?: (RegisterDocumentDecision & { label: string }) | null;
   id: string;
   kind: AffaireRegisterEntryKind;
   code: string | null;
@@ -1042,7 +1042,7 @@ function resolveAffaireRegisterReviewExportRationale(
   }
 
   if (entry.documentDecision) {
-    return [documentSummary(entry.documentDecision), entry.documentDecision.comment].filter(Boolean).join(" · ");
+    return [entry.documentDecision.label, entry.documentDecision.comment].filter(Boolean).join(" · ");
   }
 
   if (entry.status === "clarify_with_client") {

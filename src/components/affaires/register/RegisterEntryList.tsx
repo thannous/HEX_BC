@@ -14,7 +14,6 @@ import {
   isAffaireRegisterEntryResolved,
   type AffaireRegisterEntry,
 } from "@/lib/affaires/register";
-import { documentSummary } from "@/lib/affaires/register-documents";
 import { ConsultationRulesCheck } from "../ConsultationRulesCheck";
 import { RegisterDocumentActions } from "./RegisterDocumentActions";
 import type { AffaireRegisterCardProps, PendingTransition } from "./registerTypes";
@@ -75,7 +74,7 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
       <p>Indiquez dans la décision quelle formulation fait foi.</p>
     </div>}
     {decision && <div className="reg-evidence">
-      <strong>{documentSummary(decision)}</strong>
+      <strong>{decision.label}</strong>
       {decision.comment && <p>{decision.comment}</p>}
       {Object.entries(decision.files).map(([id,name]) =>
         briefContext?.documents?.some(doc => doc.documentId === id && !doc.isBeingDeleted) ?
@@ -171,7 +170,7 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
                 <span>{impact.label}</span>
                 {isPrevious(entry,props.briefContext) && <span className="text-warning">Absente du brief actuel · à rapprocher</span>}
               </span>
-              {entry.documentDecision && <span className="reg-decision">{documentSummary(entry.documentDecision)}</span>}
+              {entry.documentDecision && <span className="reg-decision">{entry.documentDecision.label}</span>}
             </span>
             <ChevronRight aria-hidden />
           </Button>

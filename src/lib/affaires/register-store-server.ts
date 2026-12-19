@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { documentStatus, previousSchedules, readDocumentDecision } from "./register-documents";
+import { documentStatus, documentSummary, previousSchedules, readDocumentDecision } from "./register-documents";
 import { badRequest, mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database, Json } from "@/types/database";
@@ -229,7 +229,8 @@ export function toAffaireRegisterEntry(
     continuationDecision,
     revalidationRequest,
     previousSchedules: row.status === "open" && row.code === "missing_bpu_dqe" ? previousSchedules(row.metadata) : null,
-    documentDecision: decision && documentStatus(decision.choices) === row.status ? decision : null,
+    documentDecision: decision && documentStatus(decision.choices) === row.status
+      ? { ...decision, label: documentSummary(decision) } : null,
     history: [],
   };
 }
