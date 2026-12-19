@@ -2,19 +2,24 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ChevronRightIcon } from "lucide-react";
 
+import { buttonVariants } from "@/components/ui/button";
 import type { SendBlockerLine, SendBlockerTarget } from "@/lib/estimates/send-blockers";
+import { plural } from "@/lib/text/plural";
 
 const LINK_CLASS = "font-medium text-primary underline underline-offset-2";
 type ShowLine = (id: string) => boolean;
 type LineTarget = Extract<SendBlockerTarget, { kind: "lines" }>;
 
-function LineLink({ line, versionId, onShowLine, disabled, children }: {
-  line: SendBlockerLine; versionId: string; onShowLine?: ShowLine; disabled?: boolean; children?: ReactNode;
+function LineLink({ line, versionId, onShowLine, disabled, className = LINK_CLASS, title, children }: {
+  line: SendBlockerLine; versionId: string; onShowLine?: ShowLine; disabled?: boolean; className?: string; title?: string;
+  children?: ReactNode;
 }) {
   return (
     <Link
-      className={LINK_CLASS}
+      className={className}
+      title={title}
       href={`/dashboard/estimates/${versionId}/edit?focusItemId=${encodeURIComponent(line.id)}`}
       prefetch={false}
       aria-disabled={disabled || undefined}
@@ -52,5 +57,20 @@ export function EstimateSendBlockerLines({ target, versionId, onShowLine, disabl
       ) : null}
       <LineLink line={firstLine} versionId={versionId} onShowLine={onShowLine} disabled={disabled}>Corriger dans l’éditeur</LineLink>
     </div>
+  );
+}
+
+/** A dense row's single action: how many lines the blocker names, opening the first one (TI-855). */
+export function EstimateSendBlockerLineScope({ target, versionId, onShowLine }: {
+  target: LineTarget; versionId: string; onShowLine?: ShowLine;
+}) {
+  const firstLine = target.lines[0];
+  if (!firstLine) return null;
+  return (
+    <LineLink line={firstLine} versionId={versionId} onShowLine={onShowLine} title={firstLine.title}
+      className={buttonVariants({ variant: "outline", size: "sm" })}>
+      {plural(target.lines.length + target.more, "ligne")}
+      <ChevronRightIcon aria-hidden="true" />
+    </LineLink>
   );
 }

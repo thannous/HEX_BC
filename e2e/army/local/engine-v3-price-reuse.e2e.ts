@@ -109,6 +109,10 @@ armyTest("PRX03 the editor justifies different sale prices in the same quote and
     }
     await app.open(`/dashboard/estimates/${versionId}/edit`);
     await openControl();
+    // TI-855: the control says what it read before any gap. Two groups of two lines among the six priced ones (the
+    // DN 50 and the DN 40 sold by the unit stand alone, the « Inclus » line is not priced), one of them with a gap.
+    await expect(dialog.getByTestId("estimate-price-gap-summary"))
+      .toHaveText(/Rapprochements\s*2\s*Postes comparés\s*4\/6\s*Écarts\s*1/);
     const entries = normalized(await dialog.getByRole("list").textContent());
     expect(entries).toContain("RDC");
     expect(entries).toContain("R+1");
@@ -124,6 +128,10 @@ armyTest("PRX03 the editor justifies different sale prices in the same quote and
     await captureScreen(ui, army, "prx03-motif-recharge");
     await dialog.getByRole("button", "Fermer", { exact: true }).click();
     await browser.setViewport({ width: 390, height: 844 });
+    // TI-855: the narrow screen reads the HT, its tax and the TTC together, as the version stores them.
+    const [ht, tax, ttc] = before.version.totals.map(Number);
+    await expect.poll(async () => normalized(await screen.getByTestId("estimate-mobile-totals").textContent()))
+      .toBe(`Total HT${eur(ht)}TVA 20 %${eur(tax)}TTC${eur(ttc)}`);
     await screen.getByTestId("estimate-mobile-display-button").click();
     await screen.getByTestId("estimate-mobile-display-sheet").getByRole("button", "Écarts de prix").click();
     await expect(dialog.getByRole("status")).toContainText(reason);

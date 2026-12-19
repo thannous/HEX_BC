@@ -3,9 +3,10 @@
 import Link from "next/link";
 
 import { EstimateSendBlockerActions, type SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
-import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
+import { EstimateSendBlockerLineScope, EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
 import { UiText } from "@/components/i18n/ui-copy";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
+import { buttonVariants } from "@/components/ui/button";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { DisplaySendBlocker } from "@/lib/estimates/send-blocker-display";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
@@ -30,6 +31,13 @@ type EstimateSendBlockersProps = SendBlockerNavigation & {
    * when a write adds or lifts one (V3E20, V3E21, bulk-edit undo).
    */
   collapsible?: boolean;
+  /**
+   * Each blocker as one row, its name beside what lifts it, without title or sentence: the finalisation panel already
+   * says the send is blocked (TI-855).
+   */
+  dense?: boolean;
+  /** With `dense`, the member reads the blockers without the right to lift them: only the lines to look at are offered. */
+  readOnly?: boolean;
   onBeforeGeneratePdf?: () => Promise<boolean>;
   onPdfPrepared?: (data: EstimateEditorData) => void;
   /** The PDF is ready: the caller reads the send's preconditions again. */
@@ -73,10 +81,46 @@ export function EstimateSendBlockerList({
   onOpenVersionZero,
   showForceNote = false,
   collapsible = false,
+  dense = false,
+  readOnly = false,
   onBeforeGeneratePdf,
   onPdfPrepared,
   onPdfReady,
 }: Readonly<DisplayProps>) {
+  if (dense) {
+    return (
+      <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi" data-testid="estimate-send-blockers">
+        {flags.map((flag, index) => {
+          const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
+          const { target } = flag;
+          return (
+            <li key={`${flag.key}-${index}`} title={flag.description} data-blocker={flag.key}
+              className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
+              <span className="min-w-0 text-sm font-medium text-foreground"><UiText value={flag.label} /></span>
+              {target?.kind === "lines" ? (
+                // Showing a line changes nothing: a member who only reads may follow it too.
+                <EstimateSendBlockerLineScope target={target} versionId={versionId} onShowLine={onShowLine} />
+              ) : readOnly ? null : category === "pdf" ? (
+                <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus} className="h-9" label="Générer le PDF"
+                  onBeforeGenerate={onBeforeGeneratePdf} onPrepared={onPdfPrepared} onSuccess={() => onPdfReady?.()} />
+              ) : formatSendBlockerRegisterAction(flag) ? (
+                projectId ? (
+                  <Link href={buildSendBlockerRegisterHref(projectId, flag)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    Registre affaire
+                  </Link>
+                ) : null
+              ) : (
+                <div className="flex flex-wrap justify-end gap-2 empty:hidden">
+                  <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
+                    onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
   const count = flags.length;
   // The editor counts other warnings separately. Here only send blockers count.
   const title = count === 1 ? "Un point bloque l’envoi." : `${count} points bloquent l’envoi.`;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ESTIMATE_GATING_FLAG_KEYS } from "@/lib/estimates/gating-policy";
 
-import { displaySendBlockers, editorSendAlertFlags, estimateLinesInOrder, presentSendBlockers, sendBlockersNameLines, type EstimateTreeRow } from "./send-blockers";
+import { displaySendBlockers, editorSendAlertFlags, estimateLinesInOrder, presentSendBlockers, resolveEstimateDeliveryState, sendBlockersNameLines, type EstimateTreeRow } from "./send-blockers";
 
 const versionId = "version-1";
 const projectId = "affaire-1";
@@ -128,6 +128,32 @@ describe("editorSendAlertFlags", () => {
     expect(editorSendAlertFlags(blockers, 0)).toEqual([other]);
     expect(blockers).toEqual([pdf, other]);
     expect(editorSendAlertFlags(blockers, 1)).toEqual([pdf, other]);
+  });
+});
+
+// TI-855: the send's state is the send control's answer, whatever the calculation criteria say.
+describe("resolveEstimateDeliveryState", () => {
+  const pdf = { ...flag("no_pdf_generated"), itemIds: [versionId] };
+  const price = { ...flag("missing_price"), itemIds: ["l1"] };
+  const draft = { isDraft: true, isChecking: false, lineCount: 3 };
+
+  it("keeps a draft blocked by its missing PDF alone, and names it", () => {
+    expect(resolveEstimateDeliveryState({ ...draft, blockingFlags: [pdf] })).toEqual({ kind: "blocked", flags: [pdf] });
+    expect(resolveEstimateDeliveryState({ ...draft, blockingFlags: [price, pdf] })).toEqual({ kind: "blocked", flags: [price, pdf] });
+  });
+
+  it("reads « ready » only from a control that answered without a blocker", () => {
+    expect(resolveEstimateDeliveryState({ ...draft, blockingFlags: [] })).toEqual({ kind: "ready" });
+    expect(resolveEstimateDeliveryState({ ...draft, blockingFlags: null, isChecking: true })).toEqual({ kind: "checking" });
+    expect(resolveEstimateDeliveryState({ ...draft, blockingFlags: null })).toEqual({ kind: "unknown" });
+  });
+
+  it("keeps an empty draft blocked without asking for its PDF before its first line", () => {
+    expect(resolveEstimateDeliveryState({ ...draft, lineCount: 0, blockingFlags: [pdf] })).toEqual({ kind: "blocked", flags: [] });
+  });
+
+  it("claims nothing about the send of a version that already left", () => {
+    expect(resolveEstimateDeliveryState({ ...draft, isDraft: false, blockingFlags: [pdf] })).toEqual({ kind: "issued" });
   });
 });
 

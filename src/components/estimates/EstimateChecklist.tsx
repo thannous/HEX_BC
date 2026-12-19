@@ -1,5 +1,17 @@
 "use client";
 
+import {
+  ChevronRightIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  LoaderCircleIcon,
+  LockIcon,
+  TriangleAlertIcon,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
+import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -7,6 +19,7 @@ import type {
   EstimateChecklistCriterion,
   EstimateChecklistStatus,
 } from "@/lib/estimates/checklist";
+import type { EstimateDeliveryState } from "@/lib/estimates/send-blockers";
 import type { EstimateChecklistProps } from "@/hooks/estimate-editor-view-props";
 
 const STATUS_BADGE_VARIANT: Record<
@@ -18,268 +31,178 @@ const STATUS_BADGE_VARIANT: Record<
   blocking: "danger",
 };
 
-const STATUS_PANEL_CLASSNAME: Record<EstimateChecklistStatus, string> = {
-  complete: "border-success-border bg-success-subtle",
-  warning: "border-warning-border bg-warning-subtle",
-  blocking: "border-danger-border bg-danger-subtle",
+/** The state is read from the icon: its name is only spoken. */
+const STATUS_ICON: Record<EstimateChecklistStatus, { Icon: LucideIcon; className: string; name: string }> = {
+  complete: { Icon: CircleCheckIcon, className: "text-success", name: "validé" },
+  warning: { Icon: TriangleAlertIcon, className: "text-warning", name: "à vérifier" },
+  blocking: { Icon: CircleAlertIcon, className: "text-danger", name: "à corriger" },
 };
 
-const STATUS_TEXT_CLASSNAME: Record<EstimateChecklistStatus, string> = {
-  complete: "text-success",
-  warning: "text-warning",
-  blocking: "text-danger",
-};
+const SECTION_TITLE_CLASS = "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
+/** As wide as a row that opens: the icons and the counts of both kinds of row stand in one column. */
+const ROW_CLASS = "flex min-h-11 w-full items-center gap-2 border border-transparent px-2";
+/** A row that opens what it names: the whole row is the target, a finger's height on a tablet. */
+const ROW_ACTION_CLASS = "h-auto min-h-11 w-full justify-start px-2 text-left font-normal";
 
-const PROGRESS_BAR_CLASSNAME: Record<EstimateChecklistStatus, string> = {
-  complete: "bg-success",
-  warning: "bg-warning",
-  blocking: "bg-danger",
-};
-
-const STATUS_LABEL: Record<EstimateChecklistStatus, string> = {
-  complete: "Critères complétés",
-  warning: "À vérifier",
-  blocking: "Action requise",
-};
-
-/** Always what is in order out of the total, met or not: the count never changes meaning with the colour. */
+/** What is in order out of the lines read; a criterion of the settings has no count, its icon answers. */
 function getCriterionCounterLabel(criterion: EstimateChecklistCriterion) {
-  if (criterion.totalCount <= 0) return "0";
-  return `${criterion.totalCount - criterion.missingCount}/${criterion.totalCount}`;
+  if (!criterion.qualityFlag) return null;
+  return `${Math.max(criterion.totalCount - criterion.missingCount, 0)}/${criterion.totalCount}`;
 }
 
-function pluralize(count: number, singular: string, plural = `${singular}s`) {
-  return count === 1 ? singular : plural;
+function CriterionRow({ criterion, onSelect }: {
+  criterion: EstimateChecklistCriterion; onSelect: (criterion: EstimateChecklistCriterion) => void;
+}) {
+  const { Icon, className, name } = STATUS_ICON[criterion.status];
+  const counter = getCriterionCounterLabel(criterion);
+  const content = (
+    <>
+      <Icon aria-hidden="true" className={cn("size-4 shrink-0", className)} />
+      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{criterion.label}</span>
+      {counter ? <span className="text-xs tabular-nums text-muted-foreground">{counter}</span> : null}
+    </>
+  );
+  if (criterion.isComplete) {
+    return (
+      <li className={ROW_CLASS} title={criterion.description} data-criterion={criterion.key} data-status={criterion.status}>
+        {content}
+        <span aria-hidden="true" className="size-4 shrink-0" />
+        <span className="sr-only">{name}</span>
+      </li>
+    );
+  }
+  return (
+    <li data-criterion={criterion.key} data-status={criterion.status}>
+      <Button type="button" variant="ghost" className={ROW_ACTION_CLASS} title={criterion.description}
+        aria-label={`${criterion.label}, ${name} : ${criterion.description}`} onClick={() => onSelect(criterion)}
+        rightIcon={<ChevronRightIcon aria-hidden="true" />}>
+        {content}
+      </Button>
+    </li>
+  );
 }
 
+function DeliveryBadge({ delivery }: { delivery: EstimateDeliveryState }) {
+  switch (delivery.kind) {
+    case "ready":
+      return <Badge variant="success" size="sm"><CircleCheckIcon aria-hidden="true" />Prêt à envoyer</Badge>;
+    case "blocked":
+      return <Badge variant="danger" size="sm"><CircleAlertIcon aria-hidden="true" />Envoi bloqué</Badge>;
+    case "checking":
+      return (
+        <Badge variant="neutral" size="sm">
+          <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Vérification
+        </Badge>
+      );
+    case "unknown":
+      return <Badge variant="outline" size="sm" title="Le contrôle d’envoi n’a pas pu être lu.">Non vérifié</Badge>;
+    case "issued":
+      return <Badge variant="neutral" size="sm">Devis émis</Badge>;
+  }
+}
+
+/**
+ * The finalisation panel (TI-855): what the calculations lack, then where the send stands, each read from its own
+ * source. Every cause is named once, beside what lifts it: a criterion that is unmet carries its lines, so the send's
+ * own list leaves that blocker out.
+ */
 export function EstimateChecklist({
   checklist,
-  isCollapsed,
   anomalyCount,
-  affectedLineCount,
-  sendBlockerCount,
-  onToggleCollapsed,
+  delivery,
+  readOnly,
+  versionId,
+  projectId,
+  sendBlockerLines,
   onCriterionClick,
   onShowAnomalies,
-}: EstimateChecklistProps) {
-  const progressBarClassName = PROGRESS_BAR_CLASSNAME[checklist.status];
-  const primaryIssue =
-    checklist.criteria.find((criterion) => criterion.status === "blocking") ??
-    checklist.criteria.find((criterion) => criterion.status === "warning") ??
-    null;
+  onShowLine,
+  onOpenSettings,
+  onOpenVersionZero,
+  onBeforeGeneratePdf,
+  onPdfPrepared,
+  onPdfReady,
+}: EstimateChecklistProps & SendBlockerNavigation & { onShowLine?: (itemId: string) => boolean }) {
+  const carried = new Set(checklist.criteria.flatMap((criterion) =>
+    !criterion.isComplete && criterion.qualityFlag ? [criterion.qualityFlag as string] : []));
+  const blockers = delivery.kind === "blocked" ? delivery.flags.filter((flag) => !carried.has(flag.key)) : [];
 
   return (
     <aside
-      data-slot="card" className="h-fit w-full rounded-card border border-border bg-surface p-card shadow-card xl:sticky xl:top-[calc(var(--shell-top-offset)+var(--space-4))]"
+      data-slot="card" className="h-fit w-full space-y-4 rounded-card border border-border bg-surface p-card shadow-card xl:sticky xl:top-[calc(var(--shell-top-offset)+var(--space-4))]"
       data-testid="estimate-checklist"
       aria-labelledby="estimate-finalization-title"
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2
-            id="estimate-finalization-title"
-            className="text-base font-semibold text-foreground"
-          >
-            Finalisation
-          </h2>
-          <p className="mt-1 text-xs leading-reading text-muted-foreground">
-            Les points à traiter avant l’envoi du devis.
-          </p>
-        </div>
-        {/* The criteria are only part of the send's control: all met, the send may still be blocked (PDF, business rules). */}
-        {sendBlockerCount > 0 ? (
-          <Badge variant="danger" size="sm">Envoi bloqué</Badge>
-        ) : (
-          <Badge variant={STATUS_BADGE_VARIANT[checklist.status]} size="sm">
-            {STATUS_LABEL[checklist.status]}
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="estimate-finalization-title" className="text-base font-semibold text-foreground">
+          Finalisation
+        </h2>
+        {readOnly ? (
+          <Badge variant="outline" size="sm" data-testid="estimate-checklist-read-only">
+            <LockIcon aria-hidden="true" />Lecture seule
           </Badge>
-        )}
+        ) : null}
       </div>
 
-      <div className="mt-4 flex items-baseline justify-between gap-4">
-        <p className="text-sm font-semibold text-foreground">
-          {checklist.completedCount}/{checklist.totalCount} critères validés
-        </p>
-        <span className="text-xs text-muted-foreground">
-          {checklist.progressPercent}%
-        </span>
-      </div>
-      <div
-        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted"
-        role="progressbar"
-        aria-label="Progression des critères de finalisation"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={checklist.progressPercent}
-      >
-        <div
-          className={cn(
-            "h-full rounded-full transition-all motion-reduce:transition-none",
-            progressBarClassName,
-          )}
-          style={{ width: `${checklist.progressPercent}%` }}
-        />
-      </div>
-
-      {sendBlockerCount > 0 ? (
-        <p className="mt-2 text-xs font-semibold text-danger" data-testid="estimate-checklist-send-blockers">
-          Envoi bloqué par{" "}
-          {sendBlockerCount === 1 ? "un point bloquant" : `${sendBlockerCount} points bloquants`}, détaillé
-          {sendBlockerCount === 1 ? "" : "s"} dans l’alerte en haut de la page.
-        </p>
-      ) : null}
-
-      {checklist.blockingCount > 0 ? (
-        <p className="mt-2 text-xs font-semibold text-danger">
-          {checklist.blockingCount}{" "}
-          {pluralize(
-            checklist.blockingCount,
-            "critère bloquant",
-            "critères bloquants",
-          )}
-        </p>
-      ) : checklist.warningCount > 0 ? (
-        <p className="mt-2 text-xs font-semibold text-warning">
-          {checklist.warningCount}{" "}
-          {pluralize(
-            checklist.warningCount,
-            "point à vérifier",
-            "points à vérifier",
-          )}
-        </p>
-      ) : null}
-
-      {primaryIssue ? (
-        <div
-          className={cn(
-            "mt-4 rounded-control border p-4",
-            STATUS_PANEL_CLASSNAME[primaryIssue.status],
-          )}
-        >
-          <p
-            className={cn(
-              "text-xs font-semibold uppercase tracking-widest",
-              STATUS_TEXT_CLASSNAME[primaryIssue.status],
-            )}
-          >
-            Priorité
-          </p>
-          <p className="mt-1 text-sm font-semibold text-foreground">
-            {primaryIssue.label}
-          </p>
-          <p className="mt-1 text-xs leading-reading text-foreground-secondary">
-            {primaryIssue.description}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            className="mt-4 min-h-11 w-full"
-            onClick={() => onCriterionClick(primaryIssue)}
-          >
-            {primaryIssue.targetItemId
-              ? "Afficher la première ligne concernée"
-              : "Ouvrir le paramétrage"}
-          </Button>
+      {/* Above the grid, on a tablet, the two states stand side by side and leave the lines their height. */}
+      <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-1 xl:gap-4">
+      <section aria-labelledby="estimate-finalization-calculations" data-testid="estimate-checklist-calculations"
+        data-status={checklist.status}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 id="estimate-finalization-calculations" className={SECTION_TITLE_CLASS}>Calculs</h3>
+          <Badge variant={STATUS_BADGE_VARIANT[checklist.status]} size="sm" className="tabular-nums"
+            data-testid="estimate-checklist-criteria-count">
+            {checklist.completedCount}/{checklist.totalCount}
+            <span className="sr-only"> critères validés</span>
+          </Badge>
         </div>
-      ) : null}
-
-      {anomalyCount > 0 ? (
-        <div className="mt-4 rounded-control border border-warning-border bg-warning-subtle p-4">
-          <div className="flex items-baseline justify-between gap-4">
-            <p className="text-sm font-semibold text-foreground">
-              {anomalyCount} {pluralize(anomalyCount, "anomalie")}
-            </p>
-            <span className="text-xs text-warning">
-              {affectedLineCount}{" "}
-              {pluralize(
-                affectedLineCount,
-                "ligne concernée",
-                "lignes concernées",
-              )}
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            className="mt-4 min-h-11 w-full"
-            onClick={onShowAnomalies}
-          >
-            Afficher les lignes concernées
-          </Button>
-        </div>
-      ) : null}
-
-      <p className="mt-4 rounded-control bg-surface-subtle px-4 py-2 text-xs leading-reading text-muted-foreground">
-        Le contrôle complet sera relancé lors de l’envoi.
-      </p>
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="md"
-        className="mt-4 min-h-11 w-full justify-between"
-        onClick={onToggleCollapsed}
-        aria-expanded={!isCollapsed}
-        aria-controls="estimate-finalization-criteria"
-      >
-        {isCollapsed ? "Voir les critères" : "Masquer les critères"}
-        <span className="text-xs text-muted-foreground">
-          {checklist.totalCount}
-        </span>
-      </Button>
-
-      {!isCollapsed ? (
-        <div id="estimate-finalization-criteria" className="mt-2 space-y-2">
+        <ul className="mt-2">
           {checklist.criteria.map((criterion) => (
-            <div
-              key={criterion.key}
-              className={cn(
-                "rounded-control border px-4 py-2",
-                STATUS_PANEL_CLASSNAME[criterion.status],
-              )}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p
-                    className={cn(
-                      "text-sm font-semibold",
-                      STATUS_TEXT_CLASSNAME[criterion.status],
-                    )}
-                  >
-                    {criterion.label}
-                  </p>
-                  <p className="mt-1 text-xs leading-reading text-foreground-secondary">
-                    {criterion.description}
-                  </p>
-                </div>
-                <span
-                  className={cn(
-                    "shrink-0 text-xs font-medium",
-                    STATUS_TEXT_CLASSNAME[criterion.status],
-                  )}
-                >
-                  {getCriterionCounterLabel(criterion)}
-                </span>
-              </div>
-              {!criterion.isComplete ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="md"
-                  className="mt-2 min-h-10 w-full text-foreground-secondary"
-                  onClick={() => onCriterionClick(criterion)}
-                >
-                  {criterion.targetItemId
-                    ? "Afficher la ligne"
-                    : "Ouvrir le paramétrage"}
-                </Button>
-              ) : null}
-            </div>
+            <CriterionRow key={criterion.key} criterion={criterion} onSelect={onCriterionClick} />
           ))}
+          {anomalyCount > 0 ? (
+            <li className="mt-1 border-t border-border pt-1">
+              <Button type="button" variant="ghost" className={ROW_ACTION_CLASS} onClick={onShowAnomalies}
+                aria-label={`Afficher les lignes en anomalie (${anomalyCount})`} data-testid="estimate-checklist-anomalies"
+                rightIcon={<ChevronRightIcon aria-hidden="true" />}>
+                <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">Anomalies</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{anomalyCount}</span>
+              </Button>
+            </li>
+          ) : null}
+        </ul>
+      </section>
+
+      {/* The criteria never answer for the send: all met, the PDF may still be missing. */}
+      <section aria-labelledby="estimate-finalization-delivery"
+        className="border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6 xl:border-t xl:border-l-0 xl:pt-4 xl:pl-0"
+        data-testid="estimate-checklist-delivery" data-state={delivery.kind}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 id="estimate-finalization-delivery" className={SECTION_TITLE_CLASS}>Remise</h3>
+          <DeliveryBadge delivery={delivery} />
         </div>
-      ) : null}
+        {blockers.length > 0 ? (
+          <div className="mt-2">
+            <EstimateSendBlockers
+              dense
+              readOnly={readOnly}
+              flags={blockers}
+              lines={sendBlockerLines}
+              versionId={versionId}
+              versionStatus="draft"
+              projectId={projectId}
+              onShowLine={onShowLine}
+              onOpenSettings={onOpenSettings}
+              onOpenVersionZero={onOpenVersionZero}
+              onBeforeGeneratePdf={onBeforeGeneratePdf}
+              onPdfPrepared={onPdfPrepared}
+              onPdfReady={onPdfReady}
+            />
+          </div>
+        ) : null}
+      </section>
+      </div>
     </aside>
   );
 }

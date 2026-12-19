@@ -14,6 +14,7 @@ import {
   formatCurrency,
   type SupportedEstimateCurrency,
 } from "@/lib/money";
+import type { EstimateV3TotalsRecap } from "@/lib/estimates/v3-editor";
 import type { Database } from "@/types/database";
 
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
@@ -48,6 +49,8 @@ type MobileEstimateListProps = {
   currency: SupportedEstimateCurrency;
   lineCount: number;
   grandTotalCents: number;
+  /** HT, tax and TTC read together (TI-855); absent, the band keeps the grid's HT alone. */
+  totals?: EstimateV3TotalsRecap;
   isReadOnly: boolean;
   showFullTable: boolean;
   columnPreset: ColumnPreset;
@@ -104,6 +107,7 @@ export function MobileEstimateList({
   currency,
   lineCount,
   grandTotalCents,
+  totals,
   isReadOnly,
   showFullTable,
   columnPreset,
@@ -324,11 +328,16 @@ export function MobileEstimateList({
         </button>
       ) : (
         <>
-          <div className="estimate-mobile-list__summary">
-            <span>Total HT</span>
-            <strong className="tabular-nums">
-              {formatCurrency(grandTotalCents, currency)}
-            </strong>
+          <div className="estimate-mobile-list__summary" data-testid="estimate-mobile-totals">
+            {(totals
+              ? [["Total HT", totals.htCents], [totals.taxLabel, totals.taxCents], ["TTC", totals.ttcCents]] as const
+              : [["Total HT", grandTotalCents]] as const
+            ).map(([label, cents]) => (
+              <div key={label}>
+                <span>{label}</span>
+                <strong className="tabular-nums">{formatCurrency(cents, currency)}</strong>
+              </div>
+            ))}
           </div>
 
           <div

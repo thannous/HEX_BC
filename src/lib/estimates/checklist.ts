@@ -79,10 +79,11 @@ function linesAmong(missingCount: number, totalCount: number, one: string, sever
 const CHECKLIST_CRITERION_DEFINITIONS: ChecklistCriterionDefinition[] = [
   {
     key: "prices",
-    label: "Prix",
-    description: "Toutes les lignes ont un prix FO valide.",
+    // The purchase cost of the supply, never a sale price (TI-855): the name the editor gives it everywhere else.
+    label: "Coûts de fourniture",
+    description: "Toutes les lignes ont un coût d’achat de fourniture.",
     unmetDescription: (missing, total) =>
-      linesAmong(missing, total, "n’a pas de prix FO valide", "n’ont pas de prix FO valide"),
+      linesAmong(missing, total, "n’a pas de coût d’achat de fourniture", "n’ont pas de coût d’achat de fourniture"),
     severity: "blocking",
     qualityFlag: "missing_price",
   },
@@ -106,7 +107,7 @@ const CHECKLIST_CRITERION_DEFINITIONS: ChecklistCriterionDefinition[] = [
   },
   {
     key: "margin_defined",
-    label: "Marge définie",
+    label: "Marge",
     description: "Le multiplicateur de marge est renseigné.",
     unmetDescription: () => "La marge n’est pas renseignée dans le paramétrage.",
     severity: "blocking",
@@ -114,7 +115,7 @@ const CHECKLIST_CRITERION_DEFINITIONS: ChecklistCriterionDefinition[] = [
   },
   {
     key: "validity_dates",
-    label: "Dates de validité",
+    label: "Validité",
     description: "La date du devis et la validité (jours) sont renseignées.",
     unmetDescription: () => "La date du devis ou la validité (jours) n’est pas renseignée.",
     severity: "warning",

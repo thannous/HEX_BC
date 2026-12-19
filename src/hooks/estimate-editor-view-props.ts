@@ -39,8 +39,8 @@ import type {
   ApplyEstimateStructureDraftResult,
 } from "@/lib/estimates/structure-drafts-client";
 import type { EstimateSupplierPreselectionReview } from "@/lib/estimates/supplier-preselection";
-import type { EstimateV3SummaryView } from "@/lib/estimates/v3-editor";
-import type { SendBlockerLine } from "@/lib/estimates/send-blockers";
+import type { EstimateV3SummaryView, EstimateV3TotalsRecap } from "@/lib/estimates/v3-editor";
+import type { EstimateDeliveryState, SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import type { SupportedEstimateCurrency } from "@/lib/money";
 import type { AutoSaveStatus } from "@/hooks/useAutoSave";
@@ -297,6 +297,8 @@ export type EstimateEditorTableProps = {
   ribbonAlertsNode?: React.ReactNode;
   /** Totals of the version, pinned under the table. */
   totalsFooterNode?: React.ReactNode;
+  /** HT, tax and TTC of the version, for the compact list's band; absent, the band keeps the grid's HT alone. */
+  mobileTotals?: EstimateV3TotalsRecap;
   isFinalizationPanelOpen?: boolean;
   onToggleFinalizationPanel?: () => void;
   onOpenSettings?: () => void;
@@ -304,14 +306,20 @@ export type EstimateEditorTableProps = {
 
 export type EstimateChecklistProps = {
   checklist: EstimateChecklistResult;
-  isCollapsed: boolean;
   anomalyCount: number;
-  affectedLineCount: number;
-  /** How many points block the send, as the editor's alert counts them; 0 when that alert is not shown. */
-  sendBlockerCount: number;
-  onToggleCollapsed: () => void;
+  /** Where the send stands, read from the send control and never from the criteria (TI-855). */
+  delivery: EstimateDeliveryState;
+  /** The member's role cannot change a draft: the panel names the reasons and offers no action on them. */
+  readOnly: boolean;
+  versionId: string;
+  projectId: string | null;
+  sendBlockerLines: readonly SendBlockerLine[];
   onCriterionClick: (criterion: EstimateChecklistCriterion) => void;
   onShowAnomalies: () => void;
+  onBeforeGeneratePdf?: () => Promise<boolean>;
+  onPdfPrepared?: (data: EstimateEditorData) => void;
+  /** The PDF is ready: the caller reads the send's preconditions again. */
+  onPdfReady?: () => void;
 };
 
 export type EstimateSettingsSummaryBarProps = {

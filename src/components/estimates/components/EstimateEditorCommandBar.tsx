@@ -523,19 +523,20 @@ export function EstimateEditorCommandBar({
                   onSelect={() => { controlsClose(); onOpenPriceGaps(); }} />}
                 {onToggleFinalizationPanel ? (
                   <section aria-labelledby="estimate-display-finalization-title">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h3
                           id="estimate-display-finalization-title"
                           className={PANEL_SECTION_TITLE_CLASS}
                         >
                           Finalisation
                         </h3>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                          {sendBlockerCount != null && sendBlockerCount > 0 &&
-                            `${sendBlockerCount} motif${sendBlockerCount > 1 ? "s" : ""} avant envoi · `}
-                          Générer le PDF après vérification des prix.
-                        </p>
+                        {/* The send control's answer, in the panel's own words; nothing while it is unknown. */}
+                        {sendBlockerCount == null ? null : sendBlockerCount > 0 ? (
+                          <Badge variant="danger" size="sm" data-testid="estimate-editor-finalization-state">Envoi bloqué</Badge>
+                        ) : (
+                          <Badge variant="success" size="sm" data-testid="estimate-editor-finalization-state">Prêt à envoyer</Badge>
+                        )}
                       </div>
                       <Button
                         type="button"

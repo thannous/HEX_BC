@@ -579,6 +579,7 @@ export function EstimateEditorTable({
   ribbonHeaderNode,
   ribbonAlertsNode,
   totalsFooterNode,
+  mobileTotals,
   isFinalizationPanelOpen = false,
   onToggleFinalizationPanel,
   onOpenSettings,
@@ -2286,6 +2287,7 @@ export function EstimateEditorTable({
                   currency={currency}
                   lineCount={visibleLineIdList.length}
                   grandTotalCents={grandTotals.htTotal}
+                  totals={mobileTotals}
                   isReadOnly={isReadOnly}
                   showFullTable={showFullTableOnMobile}
                   columnPreset={columnVisibility.preset}

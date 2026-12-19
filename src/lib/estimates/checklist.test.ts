@@ -21,7 +21,7 @@ describe("estimate checklist", () => {
     const input = { items: lines(3), qualityFlagsByItemId: {}, settings: SETTINGS };
 
     expect(computeEstimateChecklist(input).criteria.map(({ description, isComplete }) => [isComplete, description])).toEqual([
-      [true, "Toutes les lignes ont un prix FO valide."],
+      [true, "Toutes les lignes ont un coût d’achat de fourniture."],
       [true, "Toutes les lignes ont une quantité valide."],
       [true, "Chaque ligne avec du temps MO a un rôle sélectionné."],
       [true, "Le multiplicateur de marge est renseigné."],
@@ -38,7 +38,7 @@ describe("estimate checklist", () => {
 
     expect(computeEstimateChecklist(input).criteria.map(({ key, description, missingCount, totalCount }) =>
       [key, description, missingCount, totalCount])).toEqual([
-      ["prices", "2 lignes sur 3 n’ont pas de prix FO valide.", 2, 3],
+      ["prices", "2 lignes sur 3 n’ont pas de coût d’achat de fourniture.", 2, 3],
       ["quantities", "1 ligne sur 3 n’a pas de quantité valide.", 1, 3],
       ["labor_roles", "2 lignes sur 3 ont du temps MO sans rôle sélectionné.", 2, 3],
       ["margin_defined", "La marge n’est pas renseignée dans le paramétrage.", 1, 1],

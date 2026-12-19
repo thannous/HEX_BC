@@ -71,7 +71,6 @@ export type EstimateEditorQualityController = {
     dismissedOutlierFlagsByItemId: EstimateOutlierFlagsByItemId;
     outlierActionPendingByItemId: Record<string, boolean>;
     isFinalizationPanelOpen: boolean;
-    isChecklistCollapsed: boolean;
     scrollTargetItemId: string | null;
   };
   actions: {
@@ -84,7 +83,6 @@ export type EstimateEditorQualityController = {
       dismissed: boolean
     ) => Promise<void>;
     toggleFinalizationPanel: () => void;
-    toggleChecklistCollapsed: () => void;
     selectChecklistCriterion: (criterion: EstimateChecklistCriterion) => void;
     showChecklistAnomalies: () => void;
     focusItem: (itemId: string) => void;
@@ -125,7 +123,6 @@ export function useEstimateEditorQualityController({
   const [qualityFilter, setQualityFilter] =
     useState<EstimateQualityFilter>("all_lines");
   const [isFinalizationPanelOpen, setIsFinalizationPanelOpen] = useState(false);
-  const [isChecklistCollapsed, setIsChecklistCollapsed] = useState(true);
   const [scrollTargetItemId, setScrollTargetItemId] = useState<string | null>(
     null
   );
@@ -389,10 +386,6 @@ export function useEstimateEditorQualityController({
     setIsFinalizationPanelOpen((previous) => !previous);
   }, []);
 
-  const toggleChecklistCollapsed = useCallback(() => {
-    setIsChecklistCollapsed((previous) => !previous);
-  }, []);
-
   const selectChecklistCriterion = useCallback(
     (criterion: EstimateChecklistCriterion) => {
       if (!criterion.targetItemId) {
@@ -435,12 +428,10 @@ export function useEstimateEditorQualityController({
       dismissedOutlierFlagsByItemId,
       outlierActionPendingByItemId,
       isFinalizationPanelOpen,
-      isChecklistCollapsed,
       scrollTargetItemId,
     }),
     [
       dismissedOutlierFlagsByItemId,
-      isChecklistCollapsed,
       isFinalizationPanelOpen,
       outlierActionPendingByItemId,
       outlierConfig,
@@ -456,7 +447,6 @@ export function useEstimateEditorQualityController({
       changeOutlierThreshold,
       toggleOutlierDismiss,
       toggleFinalizationPanel,
-      toggleChecklistCollapsed,
       selectChecklistCriterion,
       showChecklistAnomalies,
       focusItem,
@@ -470,7 +460,6 @@ export function useEstimateEditorQualityController({
       markScrollHandled,
       selectChecklistCriterion,
       showChecklistAnomalies,
-      toggleChecklistCollapsed,
       toggleFinalizationPanel,
       toggleOutlierDismiss,
     ]

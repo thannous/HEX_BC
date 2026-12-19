@@ -35,6 +35,34 @@ export function editorSendAlertFlags(flags: readonly EstimateSendGatingFlag[], l
   return lineCount === 0 ? flags.filter(({ key }) => key !== "no_pdf_generated") : flags;
 }
 
+/**
+ * Where a draft stands for its send, apart from its calculation criteria (TI-855): the send control's own answer. A
+ * draft with every criterion met may still lack its PDF, so the criteria never answer for the send.
+ */
+export type EstimateDeliveryState =
+  /** Sent, accepted or archived: the control only concerns drafts. */
+  | { kind: "issued" }
+  /** The control has not answered for this draft yet. */
+  | { kind: "checking" }
+  /** The control could not be read (refusal, network): nothing is claimed either way. */
+  | { kind: "unknown" }
+  | { kind: "ready" }
+  | { kind: "blocked"; flags: readonly EstimateSendGatingFlag[] };
+
+export function resolveEstimateDeliveryState(input: {
+  isDraft: boolean;
+  /** The blockers of the last control answered for this draft; null without an answer. */
+  blockingFlags: readonly EstimateSendGatingFlag[] | null;
+  isChecking: boolean;
+  lineCount: number;
+}): EstimateDeliveryState {
+  if (!input.isDraft) return { kind: "issued" };
+  if (!input.blockingFlags) return input.isChecking ? { kind: "checking" } : { kind: "unknown" };
+  if (input.blockingFlags.length === 0) return { kind: "ready" };
+  // An empty draft stays blocked, without being asked for its PDF before its first line.
+  return { kind: "blocked", flags: editorSendAlertFlags(input.blockingFlags, input.lineCount) };
+}
+
 type SendBlockerScope = { versionId: string; projectId: string | null; lines: readonly SendBlockerLine[] };
 export type SendBlockerTarget =
   /** Lines of the version: the first titles, and how many more lines the flag names. */
