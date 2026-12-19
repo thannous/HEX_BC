@@ -2,7 +2,7 @@ import { symbolSeedPaths } from "./bench/count-pins/legend";
 import { presentQuestions, QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { cropRasterSymbol, matchRasterSymbol, type RasterSymbol } from "./count-marks-symbol-raster";
-import { symbolPatternOrNull, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
+import { symbolPatternOrNull, vectorSymbolHitsInSlices, type SymbolPattern } from "./count-marks-symbol-vector";
 import type { IdenticalSymbolOccurrence, IdenticalSymbolsStatus } from "./identical-symbols-contracts";
 import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
 import { isNearWhite } from "./vectors/colors";
@@ -26,7 +26,7 @@ import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing
  */
 
 /** The largest symbol, in sheet points (34 mm), and as a share of the page's shorter side. */
-const SYMBOL_MAX_EDGE_PT = 96;
+export const SYMBOL_MAX_EDGE_PT = 96;
 const SYMBOL_MAX_PAGE_SHARE = 0.2;
 /** The smallest symbol, in sheet points: below, a dot or a tick. */
 const SYMBOL_MIN_EDGE_PT = 1.5;
@@ -279,18 +279,19 @@ function withTheExample(occurrences: readonly Occurrence[], example: Box | null,
   return inReadingOrder(all, example).slice(0, IDENTICAL_SYMBOLS_LIMITS.occurrences);
 }
 export type VectorReading = { page: VectorPageExtraction; index: SymbolIndex; area: SymbolNeighbourhood;
+  matchZones?: (pattern: SymbolPattern) => ReturnType<typeof vectorSymbolHitsInSlices>;
   /** Whether a point (in points) lies on the installation; null when the legend's regions could not be read in their
    *  time: then no copy is said to be a legend's. */
   onInstallation: ((point: Point) => boolean) | null };
 /** The request's abort, asked between the match's slices and inside them. */
 export type MatchBudget = { aborted?: () => boolean };
 
-async function vectorReading({ page, index, onInstallation }: VectorReading, paths: number[] | null, deadline: number,
+async function vectorReading({ page, index, onInstallation, matchZones }: VectorReading, paths: number[] | null, deadline: number,
   example: Box | null, budget: MatchBudget = {}): Promise<IdenticalSymbolsReading | null> {
   const pattern = symbolPatternOrNull(page, index, paths);
   if (!pattern) return null;
   const { width, height } = page;
-  const found = await vectorSymbolHitsInSlices(page, pattern, deadline, { index, aborted: budget.aborted ?? (() => false),
+  const found = matchZones ? await matchZones(pattern) : await vectorSymbolHitsInSlices(page, pattern, deadline, { index, aborted: budget.aborted ?? (() => false),
     keep: (centre) => centre.x >= 0 && centre.x <= width && centre.y >= 0 && centre.y <= height });
   const legendAt = (x: number, y: number) => onInstallation ? !onInstallation({ x, y }) : false;
   // A legend's copy is shown as one, whatever its doubts; the others doubted come after the copies, most probable first.
