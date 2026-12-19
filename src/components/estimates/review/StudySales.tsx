@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { readStudySales } from "@/app/dashboard/_actions/study-sales";
 import { frenchDateOnly } from "@/lib/date-only";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { saleComparison, type HistoryResult } from "@/lib/estimates/review/sales-history";
 import type { StudySubject } from "@/lib/estimates/review/study";
 import type { ReviewSession } from "./useBeforeSendReview";
@@ -35,7 +36,7 @@ function References({ session, subject, status, money, disabled }: Pick<Props, "
   const perUnit = (value: number) => money(value) + "/" + subject.unit;
   return <div className="grid gap-2">
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-surface-subtle p-2">
-      <div><strong>{subject.title}</strong> · {subject.quantity.toLocaleString("fr-FR")} {subject.unit}
+      <div><strong>{subject.title}</strong> · {QUANTITY_FORMAT.format(subject.quantity)} {subject.unit}
         <p>PU actuel · {subject.cents == null ? "Chiffrage à compléter" : perUnit(subject.cents)}</p>
       </div>
       <Button type="button" onClick={compare} disabled={disabled || loading}>
@@ -64,7 +65,7 @@ function References({ session, subject, status, money, disabled }: Pick<Props, "
         {ref.project} · V{ref.number}
       </a>
       <span>Devis du {frenchDateOnly(ref.date)}</span>
-      <span>{ref.quantity.toLocaleString("fr-FR")} {subject.unit} · {ref.occurrences} poste(s)</span>
+      <span>{QUANTITY_FORMAT.format(ref.quantity)} {subject.unit} · {ref.occurrences} poste(s)</span>
       <strong className="tabular-nums">{perUnit(ref.cents)}</strong>
     </div>)}
   </div>;

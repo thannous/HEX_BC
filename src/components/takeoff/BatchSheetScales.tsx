@@ -15,7 +15,7 @@ import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
 import type { TakeoffPreparation, TakeoffPreparationSource as Source } from "@/lib/takeoff/preparation";
 import { planFingerprint } from "@/lib/takeoff/read-sheet-zones";
 import { measurementPages } from "@/lib/takeoff/scope-restrictions";
-import { formatSheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
+import { formatSheetScaleRatio as ratio } from "@/lib/takeoff/sheet-scale-input";
 import { sheetScaleOrigins, withConfirmedSheetScale, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
 import { scaleBook, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { plural } from "@/lib/text/plural";
@@ -44,14 +44,14 @@ export function SheetScalesRecap({ plans, calibration }: {
   );
 }
 
-const ratio = (value: number) => "1/" + formatSheetScaleDenominator(value);
 const pageKey = (source: Source, page: number) => source.document_id + "/" + page;
 
 function pageScope(source: Source, page: number, areas: readonly TakeoffPlanArea[]) {
   const local = areas.filter(area => area.page === page && retainedContour(source, area));
   const labels = local.filter(a => a.mode === "include").map(a => a.label);
   const included = labels.length ? "Zone " + labels.join(", ") : "Plan entier";
-  return local.some(a => a.mode === "exclude") ? included + " avec exclusions" : included;
+  const excluded = local.some(a => a.mode === "exclude");
+  return { whole: !labels.length && !excluded, label: excluded ? included + " avec exclusions" : included };
 }
 
 type Props = {
@@ -221,12 +221,12 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
     <ul className="takeoff-scale-list">
       {rows.map(({ key, source, page, label, info, accepted, views }) => {
         const scope = pageScope(source, page, areas);
-        const Icon = scope === "Plan entier" ? MapIcon : Scan;
+        const Icon = scope.whole ? MapIcon : Scan;
         const action = accepted ? "Retenue" : "Vérifier";
         return <li key={key}>
           <Icon className="takeoff-scale-icon" aria-hidden="true" />
           <div className="min-w-0 wrap-anywhere"><strong className="font-medium">{source.document_name}</strong>
-            <p className="takeoff-prep-note">{["Page " + page, scope, views].filter(Boolean).join(" · ")}</p></div>
+            <p className="takeoff-prep-note">{["Page " + page, scope.label, views].filter(Boolean).join(" · ")}</p></div>
           <span className="takeoff-scale-value">{label}</span>
           <Button type="button" size="sm" variant={accepted ? "ghost" : "outline"}
             className={accepted ? "text-success" : "text-primary"} disabled={busy}

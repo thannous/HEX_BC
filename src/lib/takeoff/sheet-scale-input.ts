@@ -18,6 +18,11 @@ export function formatSheetScaleDenominator(value: number | null | undefined): s
   return AMBIGUOUS_THOUSANDS.test(text) ? `${text}0` : text;
 }
 
+/** A retained scale as a ratio: « 1/100 ». */
+export function formatSheetScaleRatio(denominator: number): string {
+  return "1/" + formatSheetScaleDenominator(denominator);
+}
+
 /**
  * The denominator of a sheet's scale as a member types it: the denominator alone (« 100 », « 100,7 ») or the ratio as
  * the title block prints it (« 1/100 », « 1:100 », « 1/100e », « 1/100ème »). Null for anything else, never a guess:

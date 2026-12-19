@@ -46,6 +46,12 @@ export function OfferConditions({ templateA, limits, preliminary, newPage }: { t
   </section>;
 }
 
+export function OfferDelay({ templateA, limits }: { templateA?: boolean; limits: string }) {
+  const offerText = offerTextFor(templateA);
+  const { delay } = offerSections(limits);
+  return delay ? <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d’exécution")}</strong><br />{offerText(delay)}</p> : null;
+}
+
 export function OfferAgreement({ templateA }: { templateA?: boolean }) {
   return <section className="border border-border text-sm">
     <h3 className="bg-orange-700 py-1 text-center font-bold text-white print-color-adjust">Bon pour accord du client</h3>

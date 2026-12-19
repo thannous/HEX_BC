@@ -44,7 +44,7 @@ import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
 import {
   changeTakeoffObjective, getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS,
   TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES, TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES,
-  type TakeoffObjective, type TakeoffPreparation, type TakeoffPreparationIssue, type TakeoffSpecificObjective,
+  takeoffProposalBlocker, type TakeoffObjective, type TakeoffPreparation, type TakeoffPreparationIssue, type TakeoffSpecificObjective,
 } from "@/lib/takeoff/preparation";
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "@/lib/takeoff/preparation-from-dossier";
 import type { PreparationItemList } from "@/lib/takeoff/preparation-item-list-server";
@@ -55,7 +55,7 @@ import "./takeoff-preparation-page.css";
 /** Where a missing piece is set: the launch list leads there, opening the step and the settings that hold it. */
 export type TakeoffPageTarget = "plans" | "quantities" | "scope" | "unit" | "scale" | "postes" | "questions" | "pages" | "purchase" | "destination"
   | "ai" | "payment" | "triage" | "conventions" | "confirm" | "launch";
-export type TakeoffPageMissing = { key: string; message: string; target: TakeoffPageTarget; documentId?: string };
+export type TakeoffPageMissing = { key: string; message: string; target: TakeoffPageTarget; documentId?: string; issue?: TakeoffPreparationIssue };
 
 const MEASURES = ["count", "measure_length", "measure_area", "extract_quantities"] as const satisfies readonly TakeoffSpecificObjective[];
 const USAGES = ["compare_dpgf", "prepare_purchase"] as const satisfies readonly TakeoffSpecificObjective[];
@@ -249,7 +249,7 @@ export function TakeoffPreparationPage({
   const pending: TakeoffPageMissing[] = [
     ...extraMissing,
     ...blockers.flatMap((issue, index) => CONFIRMATIONS.has(issue.code) ? [] :
-      [{ key: `${issue.code}-${index}`, message: issue.message, target: targetOf(issue), documentId: issue.source_document_id ?? undefined }]),
+      [{ key: `${issue.code}-${index}`, message: issue.message, target: targetOf(issue), documentId: issue.source_document_id ?? undefined, issue }]),
     ...(blockers.some(({ code }) => CONFIRMATIONS.has(code))
       ? [{ key: "confirmation", message: "Cochez « Je confirme ce récapitulatif » avant de lancer.", target: "confirm" as const }] : []),
   ];
@@ -399,7 +399,7 @@ export function TakeoffPreparationPage({
   const [drawing, setDrawing] = useState<{ area: TakeoffPlanArea | null; document_id: string; page: number; mode?: TakeoffPlanArea["mode"] } | null>(null);
   const canAdd = !locked && areas.length < MAX_TAKEOFF_PLAN_AREAS;
   const decisions = missing.map((item) => {
-    const issue = blockers.find((entry, index) => entry.outline_page && item.key === `${entry.code}-${index}`);
+    const issue = item.issue?.outline_page ? item.issue : undefined;
     const plan = issue && drawable.find(source => source.document_id === issue.source_document_id);
     const outline = plan && issue?.outline_page ? { document_id: plan.document_id, page: issue.outline_page } : undefined;
     return { ...item, outline, message: plan && outline ? `${plan.document_name} · p. ${outline.page}` : item.message };
@@ -733,8 +733,7 @@ export function TakeoffPreparationPage({
   }
 
   function postesStep() {
-    const issue = blockers.find(({ code }) => (code.startsWith("scope_") && code !== "scope_confirmation_required")
-      || code === "source_duplicate" || code === "source_revision_conflict");
+    const issue = takeoffProposalBlocker(blockers);
     const proposalHold = issue?.message ?? (retainedPlans.length === 0 ? "Sélectionnez un plan à mesurer."
       : retainedPlans.length > 20 ? "Retenez au maximum 20 plans."
       : retainedPlans.some(p => pageEntries[p.document_id]) ? "Vérifiez les pages retenues."
@@ -923,14 +922,14 @@ export function TakeoffPreparationPage({
             : <Badge variant={decisions.length ? "warning" : "success"}>{decisions.length}</Badge>}
         </h3>
         {decisions.length ? <ul aria-label="Pour lancer le métré">
-          {decisions.map(({ key, message, target, outline, documentId }) => <li key={key}>
+          {decisions.map(({ key, message, target, outline, documentId, issue }) => <li key={key}>
             <Button type="button" variant="ghost" className="takeoff-decision h-auto whitespace-normal font-normal px-0" disabled={Boolean(outline && locked)}
               onClick={() => {
                 if (outline && canAdd) setDrawing({ ...outline, area: null });
                 else goTo(target, step === "launch" && !waiting, documentId);
               }}>
               <span>{outline ? <><strong>{canAdd ? "Délimiter sur le plan" : "Vérifier le périmètre"}</strong>
-                <small>{message}</small></> : key.startsWith("scope_instruction_conflict-")
+                <small>{message}</small></> : issue?.code === "scope_instruction_conflict"
                 ? <><strong>Vérifier le périmètre</strong><small>{message}</small></> : message}</span>
               <ArrowRight aria-hidden className="size-4 shrink-0" />
             </Button>

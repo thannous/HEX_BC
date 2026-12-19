@@ -87,7 +87,7 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
     analysis = await planReview(projectId, query, signal);
   } else {
     const unreadableOfferChoiceIds = new Set<string>();
-    const items = await readAllEstimateItems({ supabase, tenantId, versionId, fresh: true, unreadableOfferChoiceIds });
+    const items = await readAllEstimateItems({ supabase, tenantId, versionId: version.id, sizeHint: version, fresh: true, unreadableOfferChoiceIds });
     const context = await resolveEstimateV3LineContext({ supabase, tenantId, version, projectUserId: project.user_id, lineItems: items });
     const compute = (lines: Item[]) => computeVersionBreakdown({ calcEngineVersion: 3, v3: buildEstimateV3Input({ version, lines, ...context }) });
     const breakdown = compute(items);

@@ -104,6 +104,7 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
   const today = localDay();
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
+  const locked = pending || status === "legacy" || status === "conflict";
   const [proposal, setProposal] = useState<ProposedCost>();
   const [linked] = useState(() => {
     if (inline || reviewLines) return -1;
@@ -185,7 +186,7 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
   }
   function revise(next: "needs" | "prepare" = "needs") {
     if (!browsing || !latest) { setTab(next); return; }
-    if (pending || status === "legacy" || status === "conflict") return;
+    if (locked) return;
     const currentIndex = work.batches.indexOf(latest);
     if (preparing?.index === currentIndex) { selectBatch(currentIndex, next); return; }
     if (preparing && !window.confirm("Remplacer la préparation en cours par cette révision ?")) return;
@@ -228,9 +229,9 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
   const board = inline && work.batches.length > 0 && browsing;
   return <DialogBody ref={body} className={inline ? "min-w-0" : "overflow-y-auto overscroll-contain"}>
     <div className="flex flex-wrap items-center gap-2">
-      {work.batches.length > 0 && <Button type="button" disabled={pending || status === "legacy" || status === "conflict"}
+      {work.batches.length > 0 && <Button type="button" disabled={locked}
         variant="outline" onClick={startNew}>Nouvelle consultation</Button>}
-      {browsing && latest && <Button type="button" disabled={pending || status === "legacy" || status === "conflict"}
+      {browsing && latest && <Button type="button" disabled={locked}
         variant="outline" onClick={() => revise()}>Réviser la demande</Button>}
       {browsing && preparing && <Button type="button" variant="outline" disabled={pending}
         onClick={() => selectBatch(preparing.index, "needs")}>Reprendre la préparation</Button>}
@@ -269,7 +270,7 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Garder cette copie</Button></>}
     </div>
     <label className="flex items-center gap-2 text-xs">
-      <input type="checkbox" checked={keep} disabled={pending || status === "legacy" || status === "conflict"} onChange={e => {
+      <input type="checkbox" checked={keep} disabled={locked} onChange={e => {
         const ok = sync.preference(e.target.checked);
         setStorageFailed(!ok);
         if (ok) setKeep(e.target.checked);
@@ -283,7 +284,7 @@ function Workshop({ initial, reviewLines, items, numbers, onClose, onFocus, vers
       {changes.map((c, i) => <p key={i}>{c}</p>)}
       <p>Confirmez les nouvelles quantités dans les besoins. La consultation précédente reste consultable.</p>
     </div>}
-    <fieldset disabled={pending || status === "legacy" || status === "conflict"} className="min-w-0 space-y-4">
+    <fieldset disabled={locked} className="min-w-0 space-y-4">
       {tab === "needs" && <>
         {data.note && <p className="text-xs">{data.note}</p>}
         <SupplyNeeds reviewLines={reviewLines} needs={needs} groups={data.groups} numbers={numbers} today={data.today} currency={data.currency}

@@ -7,7 +7,7 @@ import { PDFDocument } from "pdf-lib";
 import { appendMaskedPage, retainedFrames } from "./scoped-pdf-server";
 import { canOutlinePage, DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
 import { drawingPurpose } from "./drawing-view";
-import { evaluateTakeoffPreparation, type TakeoffPreparation } from "./preparation";
+import { evaluateTakeoffPreparation, takeoffProposalBlocker, type TakeoffPreparation } from "./preparation";
 import { scopePassage } from "./plan-reading-passages";
 
 import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
@@ -179,9 +179,7 @@ async function readDossier(context: AuthenticatedTenantContext, projectId: strin
   // Preserve invalid page numbers for the readiness check instead of silently interpreting the page as a whole.
   const areas = (retained.scope.plan_areas ?? []).filter(area => retainedPlans.some(p => p.document_id === area.document_id));
   const scope = { ...retained.scope, plan_areas: areas };
-  const problem = evaluateTakeoffPreparation({ ...retained, scope }, { sealed: true }).blockers.find(({ code }) =>
-    (code.startsWith("scope_") && code !== "scope_confirmation_required") ||
-    code === "source_duplicate" || code === "source_revision_conflict");
+  const problem = takeoffProposalBlocker(evaluateTakeoffPreparation({ ...retained, scope }, { sealed: true }).blockers);
   if (problem) throw unprocessableEntity(problem.message);
   const perimeter = { ...planReadingScope(scope), confirmed: undefined };
   // Keep the same safeguards against transmitting prices and quantities as the detailed reading.

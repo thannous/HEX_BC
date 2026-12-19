@@ -4,14 +4,13 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { formatCurrency } from "@/lib/money";
+import { formatEUR as money } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { Batch } from "@/lib/estimates/consultation/drafts";
 import { consultationCosts, costPatches, costTotals } from "@/lib/estimates/consultation/costs";
 import type { Item, Need } from "@/lib/estimates/consultation/needs";
 
 export type ApplyCosts = (entries: NonNullable<ReturnType<typeof costPatches>>) => Promise<boolean | void>;
-const money = (cents: number) => formatCurrency(cents, "EUR");
 type Props = {
   numbers: Readonly<Record<string, string>>;
   batch: Batch; needs: Need[]; items: readonly Item[]; versionId: string; maxOperations: number;
@@ -46,15 +45,8 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
   const busy = useRef(false);
   const router = useRouter();
   const r = batch.recipients[supplier];
-  const byKit = new Map<string, typeof rows>();
-  const selected = new Set<string>();
-  for (const row of rows) {
-    const id = row.target.kit?.id ?? "";
-    const group = byKit.get(id) ?? [];
-    group.push(row);
-    byKit.set(id, group);
-    if (!row.identical && (choices.get(row.target.identity) ?? !row.protected)) selected.add(row.target.id);
-  }
+  const byKit = Map.groupBy(rows, row => row.target.kit?.id ?? "");
+  const selected = new Set(rows.filter(row => !row.identical && (choices.get(row.target.identity) ?? !row.protected)).map(row => row.target.id));
   const overLimit = selected.size > maxOperations;
   const totals = costTotals(rows, selected);
   const [confirmation, setConfirmation] = useState("");

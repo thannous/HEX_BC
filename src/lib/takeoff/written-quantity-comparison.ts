@@ -92,7 +92,7 @@ function collect(reading: Reading, marksCurrent: boolean) {
   return { reading, written, drawing, unreliable, partial, verifySource, verifyOutline: answer.verifyOutline };
 }
 
-export function describeWrittenGap(gap: NonNullable<QuantityCheck["gap"]>) {
+function describeWrittenGap(gap: NonNullable<QuantityCheck["gap"]>) {
   return (gap.quantity > 0 ? "+" : "") + formatItemQuantity(gap.quantity, gap.unit)
     + (gap.percent === null ? "" : " (" + formatItemPercent(gap.percent) + ")");
 }

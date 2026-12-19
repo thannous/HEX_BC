@@ -17,7 +17,7 @@ import {
 } from "@/lib/takeoff/brief-takeoff-framing";
 import { QUANTITY_FORMAT as formatDistance } from "@/lib/format/fr";
 import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
-import { formatSheetScaleDenominator, sheetScaleDenominator, SHEET_SCALE_INPUT_HINT } from "@/lib/takeoff/sheet-scale-input";
+import { formatSheetScaleDenominator, formatSheetScaleRatio, sheetScaleDenominator, SHEET_SCALE_INPUT_HINT } from "@/lib/takeoff/sheet-scale-input";
 import type { CheckedSheetScale } from "@/lib/takeoff/sheet-scale-retained";
 import { pointedView, type PrintedViews } from "@/lib/takeoff/printed-scale-views";
 import { MM_PER_POINT, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
@@ -145,7 +145,7 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
       </p>}
       {pointing && reading && <p className="text-sm">Contrôle local uniquement. Pour conserver une échelle par vue, utilisez « Plusieurs échelles ».</p>}
       {mode === "Plusieurs échelles" && <p className="text-sm">
-        {candidates.length > 1 && "Échelles repérées · " + candidates.map(n => "1/" + formatSheetScaleDenominator(n)).join(", ") + ". "}
+        {candidates.length > 1 && "Échelles repérées · " + candidates.map(formatSheetScaleRatio).join(", ") + ". "}
         Cadrez chaque vue à mesurer, vérifiez sa cote et cochez son inclusion. Seules les vues cochées seront mesurées.
       </p>}
       {mode === "Cartouche" && <div className="flex shrink-0 flex-wrap items-center gap-4 text-sm">

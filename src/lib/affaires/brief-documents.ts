@@ -12,6 +12,8 @@ const planRoles = {
   autre: "Rôle à préciser",
 } satisfies Record<DrawingKind, string>;
 
+const usable = (file: DossierDocument) => !file.isBeingDeleted && (!file.uploadStatus || file.uploadStatus === "uploaded");
+
 function documentRole(document?: DossierDocument): { role: string; view?: DrawingKind } {
   if (!document) return { role: planRoles.autre, view: "autre" };
   const category = savedCategory(document);
@@ -64,7 +66,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
     const file = files.get(id);
     const row: BriefDocumentRow = {
       id, name: file?.fileName ?? name, lots: new Map(), otherLots: [], ...documentRole(file),
-      available: !documents || Boolean(file && !file.isBeingDeleted && (!file.uploadStatus || file.uploadStatus === "uploaded")),
+      available: !documents || Boolean(file && usable(file)),
     };
     rows.set(id, row);
     return row;
@@ -72,7 +74,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
   for (const source of inventory) rowFor(source.sourceDocumentId, source.sourceFileName).inventorySource = source;
   if (!inventory.length) {
     for (const file of files.values()) {
-      if (!file.isBeingDeleted && (!file.uploadStatus || file.uploadStatus === "uploaded")) rowFor(file.documentId, file.fileName);
+      if (usable(file)) rowFor(file.documentId, file.fileName);
     }
   }
   // Older briefs may have links to documents only in their original summary.

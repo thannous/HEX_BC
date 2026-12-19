@@ -1,27 +1,25 @@
 "use client";
 
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { roundPlanShapeBox } from "@/lib/takeoff/plan-shapes/geometry";
+import { planShapeBoxOfCorners } from "@/lib/takeoff/plan-shapes/geometry";
 
 import { attachPlanAnnotationControls, type PlanAnnotationChoice } from "./plan-annotation-controls";
 import { attachPlanAnnotationSurface, type PlanAnnotationHit } from "./plan-annotation-surface";
 import { Outline } from "./plan-mark-outline";
 import type { PlanMark, PlanMarkView } from "./plan-mark-view";
-import { previewBox, readPlanAnnotation } from "./takeoff-plan-command";
+import { planGestureShapes, previewBox, readPlanAnnotation } from "./takeoff-plan-command";
 import { TakeoffToolViewContext } from "./takeoff-tool-view";
 
 type Props = { owner: object; visit: object; size?: PlanMarkView["size"]; mark: PlanMark | null };
 type Feedback = { visit: object; hit: PlanAnnotationHit; choice: PlanAnnotationChoice | null };
-const kinds = { entourer: "circle", encadrer: "rectangle", losange: "diamond" } as const;
 
 function FeedbackLayer({ hit, choice, size }: Pick<Feedback, "hit" | "choice"> & Pick<PlanMarkView, "size">) {
   if (choice && choice.targetId === hit.id && hit.selected) {
-    const { x0, y0, x1, y1 } = previewBox(size, { x: hit.x / 100, y: hit.y / 100 }, undefined, choice.taille);
-    const box = roundPlanShapeBox([x0, y0, x1, y1]);
+    const box = planShapeBoxOfCorners(previewBox(size, { x: hit.x / 100, y: hit.y / 100 }, undefined, choice.taille));
     return <svg aria-hidden="true" data-chatgpt-preview={choice.forme}
       className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1 1" preserveAspectRatio="none">
-      <Outline box={box} kind={kinds[choice.forme]} stroke="var(--trace-halo)" weight={6} />
-      <Outline box={box} kind={kinds[choice.forme]} stroke="var(--color-info)" weight={3} />
+      <Outline box={box} kind={planGestureShapes[choice.forme]} stroke="var(--trace-halo)" weight={6} />
+      <Outline box={box} kind={planGestureShapes[choice.forme]} stroke="var(--color-info)" weight={3} />
     </svg>;
   }
   return <span aria-hidden="true" data-chatgpt-point={hit.selected ? "selection" : "survol"}

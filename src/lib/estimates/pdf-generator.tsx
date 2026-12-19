@@ -444,12 +444,16 @@ async function loadLaborRatesByRoleId(input: {
 }
 
 // Template A excludes the annex on preliminary estimates even if a default requires it.
+function omitsTermsAnnex(version: Pick<VersionWithProject, "quote_tenant" | "exclusions">) {
+  return usesEstimateTemplateA(version.quote_tenant) && preliminaryOffer(version.exclusions).preliminary;
+}
+
 async function loadEstimateTermsTemplate(input: {
   version: Pick<VersionWithProject, "quote_tenant" | "exclusions">;
   supabase: Supabase;
   tenantId: string;
 }): Promise<EstimateTermsTemplate | null> {
-  if (usesEstimateTemplateA(input.version.quote_tenant) && preliminaryOffer(input.version.exclusions).preliminary) return null;
+  if (omitsTermsAnnex(input.version)) return null;
   const { data, error } = await input.supabase
     .from("estimate_terms_templates")
     .select(
@@ -510,21 +514,25 @@ function isEstimateTermsSchemaUnavailable(error: SupabaseErrorLike) {
   );
 }
 
+/** The company is read alongside the profile: its name is only the fallback of the issuer's. */
 async function loadPdfIssuer(input: {
-  companyName: string;
+  company: Promise<{ name: string }>;
   supabase: Supabase;
   userId: string;
 }): Promise<PdfIssuer> {
-  const { data } = await input.supabase
-    .from("profiles")
-    .select("full_name, job_title, phone, work_email")
-    .eq("id", input.userId)
-    .maybeSingle();
+  const [{ data }, company] = await Promise.all([
+    input.supabase
+      .from("profiles")
+      .select("full_name, job_title, phone, work_email")
+      .eq("id", input.userId)
+      .maybeSingle(),
+    input.company,
+  ]);
   const issuerDisplay = normalizeDocumentIssuerDisplay({
     issuerName: data?.full_name,
     issuerRole: data?.job_title,
     issuerEmail: data?.work_email,
-    fallbackName: input.companyName,
+    fallbackName: company.name,
   });
 
   return {
@@ -782,11 +790,13 @@ async function prepareOfferPdf(input: {
 }) {
   const { context, access, versionId, existing, layout, publication } = input;
   const engine = requireEstimateEngineVersion(access.version);
-  const preview = !publication && usesSaleCoefficients(engine)
-    ? await loadEstimateV3DocumentSource({ supabase: context.supabase, tenantId: context.tenantId, versionId })
+  // The terms depend on the version alone: they are read alongside the lines, whichever reader these use.
+  const pendingPreview = !publication && usesSaleCoefficients(engine)
+    ? loadEstimateV3DocumentSource({ supabase: context.supabase, tenantId: context.tenantId, versionId })
     : null;
-  const [items, termsTemplate] = await Promise.all([
-    preview?.items ?? loadItems({
+  const [preview, items, termsTemplate] = await Promise.all([
+    pendingPreview,
+    pendingPreview ? pendingPreview.then(source => source.items) : loadItems({
       supabase: context.supabase,
       tenantId: context.tenantId,
       versionId,
@@ -807,7 +817,7 @@ async function prepareOfferPdf(input: {
   const stored = capturedTerms(existing, allowDevelopmentTerms);
   const termsSnapshot = effectiveLayout.includeTerms
     ? termsForNewPdf(stored, termsTemplate)
-    : usesEstimateTemplateA(access.version.quote_tenant) && preliminaryOffer(access.version.exclusions).preliminary ? null : stored;
+    : omitsTermsAnnex(access.version) ? null : stored;
   // Only the renderer of a draft can distinguish blanks from actual zeros.
   // Adapt a disposable copy after calculation. Publication always receives
   // the original quantities and the strict contract checks them unchanged.
@@ -1107,8 +1117,8 @@ async function resolveOfferIdentity(input: {
     }
     return { project: identity.project, issuer: identity.issuer, company: identity.company };
   }
-  const company = await loadOfferCompany(context);
-  const issuer = await loadPdfIssuer({ ...context, companyName: company.name });
+  const pendingCompany = loadOfferCompany(context);
+  const [company, issuer] = await Promise.all([pendingCompany, loadPdfIssuer({ ...context, company: pendingCompany })]);
   return { project: capturedProject, company, issuer: {
     userId: context.userId, displayName: issuer.name, displayRole: issuer.role,
     phone: issuer.phone, email: issuer.email,
@@ -1284,8 +1294,7 @@ export async function resolveEstimatePdfPreviewLayout(
   // Never add today's terms to an issued copy, even when a newer policy requires them.
   if (issued) {
     const layout = normalizeEstimatePdfLayoutOptions(existing?.layout_options);
-    const historicalPreliminary = templateA && preliminaryOffer(access.version.exclusions).preliminary;
-    if (layout.includeTerms && (historicalPreliminary || !stored)) {
+    if (layout.includeTerms && (omitsTermsAnnex(access.version) || !stored)) {
       return { layout, terms: null, originalOnly: true, templateA };
     }
     return { layout, terms: layout.includeTerms ? stored : null, templateA };

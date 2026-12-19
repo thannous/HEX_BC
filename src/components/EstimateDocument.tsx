@@ -1,5 +1,4 @@
-import { OfferAgreement, OfferConditions, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
-import { offerSections } from "@/lib/estimates/commercial-document-text";
+import { OfferAgreement, OfferConditions, OfferDelay, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { PreliminaryNotice } from "./estimate-document/PreliminaryNotice";
 import { COMMERCIAL_TITLE, estimateDocumentTitle, preliminaryOffer } from "@/lib/estimates/preliminary";
 
@@ -569,7 +568,7 @@ export function EstimateDocument({
         </div>
         )}
 
-          {offerSections(conditionsText).delay && <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d’exécution")}</strong><br />{offerText(offerSections(conditionsText).delay ?? "")}</p>}
+          <OfferDelay templateA={templateA} limits={conditionsText} />
         </div>
         {!preliminary && <OfferAgreement templateA={templateA} />}
       </div>

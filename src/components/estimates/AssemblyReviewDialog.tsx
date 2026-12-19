@@ -10,6 +10,7 @@ import { saveAssemblyReviews, type EstimateAssemblySummary } from "@/lib/estimat
 import { awaitingReview, reviewLabels, type AssemblyChecks } from "@/lib/estimates/assembly-review";
 import { readDimensionFamily } from "@/lib/estimates/assembly-dimension-variants";
 import { formatEUR } from "@/lib/money";
+import { plural } from "@/lib/text/plural";
 import { KitContents } from "./AssemblyKitContents";
 
 const controls = { composition: "Composition, quantités et inclusions", prices: "Prix d’achat", time: "Temps de pose et métiers" };
@@ -123,7 +124,7 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved }: Props) 
         <Button variant="ghost" disabled={busy} onClick={onClose}>Annuler</Button>
         {single && <Button variant="outline" disabled={busy} onClick={() => void submit(false)}>Enregistrer les contrôles</Button>}
         <Button disabled={busy || !canValidate} onClick={() => void submit(true)}>
-          {single ? "Valider le kit" : "Valider " + chosen.length + (chosen.length > 1 ? " kits" : " kit")}
+          {single ? "Valider le kit" : "Valider " + plural(chosen.length, "kit")}
         </Button>
       </DialogFooter>
     </DialogContent>

@@ -22,6 +22,11 @@ export function roundPlanShapeBox(box: PlanShapeBox): PlanShapeBox {
   return [round(box[0]), round(box[1]), round(box[2]), round(box[3])];
 }
 
+/** The rounded shape box of a rectangle given by its two corners. */
+export function planShapeBoxOfCorners({ x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }): PlanShapeBox {
+  return roundPlanShapeBox([x0, y0, x1, y1]);
+}
+
 /**
  * The box a drag from `start` to `end` gives on a page of `size` points, or null when it is smaller than `minSidePt` on
  * either side. A circle's box is a square on paper, on the side of the larger move, from the start towards the end, cut

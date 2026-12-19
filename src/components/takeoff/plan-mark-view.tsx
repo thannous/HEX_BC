@@ -7,12 +7,12 @@ import { modalDialogOpen } from "@/lib/modal-dialog";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { broughtScale, type PlanBox } from "@/lib/takeoff/plan-bring";
 import { planShapeBoxSchema, planShapeLabelSchema, type PlanShapeBox, type PlanShapeKind } from "@/lib/takeoff/plan-shapes/contracts";
-import { roundPlanShapeBox } from "@/lib/takeoff/plan-shapes/geometry";
+import { planShapeBoxOfCorners } from "@/lib/takeoff/plan-shapes/geometry";
 
 import { useAnnotations } from "./plan-annotations/AnnotationScope";
 import { usePlanShapes } from "./plan-shapes/planShapesContext";
 import type { PdfPageState } from "./review/usePdfPage";
-import { readAnnotationMode } from "./plan-annotation-button";
+import { planAnnotationAvailable, readAnnotationMode } from "./plan-annotation-button";
 import { Outline } from "./plan-mark-outline";
 import { TakeoffBrowserToolsEnabledContext, TakeoffToolViewContext, useTakeoffToolView, type TakeoffToolViews } from "./takeoff-tool-view";
 
@@ -30,8 +30,6 @@ export type PlanMarkView = {
   preview(mark: PlanMark | null): boolean;
   current(): PlanMark | null;
 };
-
-const shapeBox = ({ x0, y0, x1, y1 }: PlanBox) => roundPlanShapeBox([x0, y0, x1, y1]);
 
 /** Check the whole outline in the area left by the panels, in screen pixels. Leave space for the confirmation itself. */
 function markPlacement(box: PlanShapeBox, { size, scale, offset, free }: Frame) {
@@ -117,7 +115,7 @@ export function usePlanMarkView(owner: Owner | null, sheet: PlanMarkView["sheet"
       },
     } : undefined,
     preview(mark) {
-      if (!active() || erasing || mark && !planShapeBoxSchema.safeParse(shapeBox(mark.box)).success) return false;
+      if (!active() || erasing || mark && !planShapeBoxSchema.safeParse(planShapeBoxOfCorners(mark.box)).success) return false;
       show(mark ? { key, mark, url: window.location.href, revision, viewer } : null);
       return true;
     },
@@ -141,11 +139,11 @@ export function usePlanMarkView(owner: Owner | null, sheet: PlanMarkView["sheet"
   const { panel, overlap } = useBottomOverlap(!!visible, frame?.free);
   const annotation = browserTools && !erasing && key && owner && typeof window !== "undefined" &&
     !new URLSearchParams(window.location.search).has(EARLIER_ANALYSIS_PARAM) &&
-    typeof (document as Document & { oai?: { annotation?: { registerSurface?: unknown } } }).oai?.annotation?.registerSurface === "function"
+    planAnnotationAvailable()
     ? <Suspense fallback={null}><PlanAnnotationLayer owner={owner} visit={visit} size={view?.size} mark={visible?.mark ?? null} /></Suspense> : null;
   if (!visible || !frame) return { editing: editing || erasing, drawing: <>{annotation}</>, controls: null };
   const { mark } = visible;
-  const box = shapeBox(mark.box);
+  const box = planShapeBoxOfCorners(mark.box);
   const { size, scale } = frame;
   const free = { ...frame.free, height: Math.max(8, frame.free.height - overlap) };
   const { above, inView, maxHeight } = markPlacement(box, { ...frame, free });

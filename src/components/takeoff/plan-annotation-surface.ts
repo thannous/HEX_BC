@@ -1,4 +1,4 @@
-import { planShapeContains, roundPlanShapeBox } from "@/lib/takeoff/plan-shapes/geometry";
+import { planShapeBoxOfCorners, planShapeContains } from "@/lib/takeoff/plan-shapes/geometry";
 
 import type { PlanMark } from "./plan-mark-view";
 
@@ -27,10 +27,6 @@ const shapes = { circle: "Cercle", rectangle: "Rectangle", diamond: "Losange" };
 const percent = (coordinate: number) => Math.round(coordinate * 10_000) / 100;
 const display = (value: number) => String(value).replace(".", ",") + " %";
 
-function markBox({ x0, y0, x1, y1 }: PlanMark["box"]) {
-  return roundPlanShapeBox([x0, y0, x1, y1]);
-}
-
 function centre({ box }: PlanMark) {
   return { x: percent((box.x0 + box.x1) / 2), y: percent((box.y0 + box.y1) / 2) };
 }
@@ -51,7 +47,7 @@ function pick({ prefix, shape: shapeId, scene: { mark, page, repere } }: View, b
   if (![left, top, width, height, clientX, clientY].every(Number.isFinite) || width <= 0 || height <= 0) return null;
   const u = (clientX - left) / width, v = (clientY - top) / height;
   if (u < 0 || u > 1 || v < 0 || v > 1) return null;
-  const shape = mark && planShapeContains(mark.kind, markBox(mark.box), { x: u, y: v }) ? mark : null;
+  const shape = mark && planShapeContains(mark.kind, planShapeBoxOfCorners(mark.box), { x: u, y: v }) ? mark : null;
   const { x, y } = shape ? centre(shape) : { x: percent(u), y: percent(v) };
   const id = shape && shapeId ? shapeId : `${prefix}-point-${Math.round(x * 100)}-${Math.round(y * 100)}`;
   const name = shape ? shapes[shape.kind] + " temporaire" : "Point du plan";
@@ -97,7 +93,7 @@ export function attachPlanAnnotationSurface(element: HTMLElement, read: () => Pl
       show(null);
     }
     if (!visit || !scene) return null;
-    const signature = scene.mark && [scene.mark.kind, ...markBox(scene.mark.box)].join("-");
+    const signature = scene.mark && [scene.mark.kind, ...planShapeBoxOfCorners(scene.mark.box)].join("-");
     if (visit.signature !== signature) {
       // Recreating an erased mark at the same place must never redeem its old target.
       visit.signature = signature;
