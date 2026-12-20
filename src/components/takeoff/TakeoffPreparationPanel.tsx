@@ -47,6 +47,11 @@ const PLAN_STATE_LABELS: Record<RelaunchPlanState, string> = {
   not_analysed: "Non lu",
 };
 
+function briefPlanCountIssue(count: number) {
+  if (count === 0) return "Retenez au moins un plan disponible.";
+  return count > 20 ? "Choisissez au maximum 20 plans." : null;
+}
+
 type BriefConfirmation = {
   reviewedAt?: string | null;
   plans?: BriefPlanOption[];
@@ -217,7 +222,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     const active = new Set(launchSources?.filter((source) => source.active && source.kind === "plan").map((source) => source.document_id));
     return offeredBriefPlans?.filter(({ id }) => active.has(id)).map(({ id, version }) => ({ id, version })) ?? [];
   }, [offeredBriefPlans, launchSources]);
-  const briefPlanCountInvalid = Boolean(briefConfirmation && (!briefPlans.length || briefPlans.length > 20));
+  const briefPlanCountInvalid = Boolean(briefConfirmation && briefPlanCountIssue(briefPlans.length));
   // The plans the launch reads, as the seal compares them with a list approved from the plans (item-list-server.ts).
   const launchPlans = useMemo(() => JSON.stringify(launchSources?.filter((source) => source.active && source.kind === "plan")
     .map(plan => ({ document_id: plan.document_id, plan_set_id: plan.plan_set_id ?? null, content_hash: plan.content_hash,
@@ -516,10 +521,12 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const legacyNotice = draft.provenance?.converted_from_legacy && <p className="text-sm text-muted-foreground">Préparation précédente adaptée à l’analyse détaillée. Vérifiez les sources et le périmètre avant le lancement.</p>;
 
   if (asPage) {
+    // Until the brief can offer plans, assess the draft for the badge. Only offered plans can authorize a launch.
+    const briefPlanIssue = briefConfirmation && briefPlanCountIssue(offeredBriefPlans === undefined ? selectedPlanCount : briefPlans.length);
     const extraMissing: TakeoffPageMissing[] = [
       ...(emptyChoice ? [{ key: "plans-choice", target: "plans" as const, message: !availablePlans.length ? "Aucun plan actif dans ce jeu de plans."
         : isRelaunch ? "Cochez au moins un plan à relancer." : "Cochez au moins un plan à lire." }] : []),
-      ...(briefPlanCountInvalid ? [{ key: "brief-plans", target: "plans" as const, message: briefPlans.length ? "Choisissez au maximum 20 plans." : "Retenez au moins un plan disponible." }] : []),
+      ...(briefPlanIssue ? [{ key: "brief-plans", target: "plans" as const, message: briefPlanIssue }] : []),
       ...(needsAnalysisDestination ? [{ key: "analysis-destination", target: "destination" as const, message: "Cette préparation visait une version de devis : choisissez « Analyser sans devis »." }] : []),
       ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
       ...(itemListMissing ? [{ key: "postes", target: "postes" as const, message: "Choisissez les postes à mesurer." }] : []),

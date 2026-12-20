@@ -49,6 +49,7 @@ describe("BriefTakeoffPreparation", () => {
     readChoices.mockResolvedValue({ notice: null, plans: [], unavailable: "plan_launch_inactive" });
     show(BRIEF_REVIEW_SECTIONS);
     await waitFor(() => expect(panel).toHaveBeenLastCalledWith(expect.objectContaining({ launchDisabled: true,
+      briefConfirmation: expect.objectContaining({ plans: undefined }),
       launchNotice: "Le lancement par plan est indisponible pour l’instant. Les plans du dossier ne sont pas en cause." })));
   });
 

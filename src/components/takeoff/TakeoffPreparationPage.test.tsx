@@ -417,6 +417,46 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(serverAccepts(saved).can_launch).toBe(true);
   });
 
+  it("keeps a whole plan ready while the brief cannot read its launch choices", async () => {
+    const notice = "L’état du métré de cette affaire n’est pas encore connu.";
+    const brief = { notice: null, onReload: vi.fn(), onLaunch: vi.fn() };
+    const user = userEvent.setup();
+    const { rerender } = render(<TakeoffPreparationPanel {...props} briefConfirmation={brief} launchDisabled launchNotice={notice} />);
+    await steps();
+    expect(screen.getByRole("combobox", { name: "Périmètre de " + SOURCE.document_name })).toHaveValue("whole");
+    expect(step("Plans et périmètre")).toHaveAccessibleDescription(expect.stringContaining("Prêt"));
+    expect(step("Vérifier et lancer")).toHaveAccessibleDescription(expect.stringContaining("En attente"));
+    await user.click(step("Vérifier et lancer"));
+    expect(screen.getByText(notice)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+
+    // A real answer with no available plans still rules out the selection.
+    rerender(<TakeoffPreparationPanel {...props} briefConfirmation={{ ...brief, plans: [] }} launchDisabled />);
+    expect(step("Plans et périmètre")).toHaveAccessibleDescription(expect.stringContaining("À compléter"));
+    expect(screen.getByText("Retenez au moins un plan disponible.")).toBeVisible();
+  });
+
+  it.each([0, 20, 21])("checks the draft count of %i plans when the brief has no launch choices yet", async (count) => {
+    stored.objective = "extract_quantities";
+    stored.sources = [{ ...SOURCE, document_id: "cctp", kind: "cctp", document_name: "CCTP.pdf", plan_set_id: null },
+      ...Array.from({ length: count }, (_, i) => ({ ...SOURCE, document_id: "plan-" + i, document_name: "Niveau " + i + ".pdf" }))];
+    stored = validatedDraft(stored);
+    availableSources = stored.sources;
+    render(<TakeoffPreparationPanel {...props} launchDisabled
+      briefConfirmation={{ notice: null, onReload: vi.fn(), onLaunch: vi.fn() }} />);
+    await steps();
+    expect(step("Plans et périmètre")).toHaveAccessibleDescription(expect.stringContaining(count === 20 ? "Prêt" : "À compléter"));
+  });
+
+  it("still asks for a missing outline while the brief launch is unavailable", async () => {
+    stored.sources[0]!.plan_scope = "zone";
+    render(<TakeoffPreparationPanel {...props} launchDisabled
+      briefConfirmation={{ notice: null, onReload: vi.fn(), onLaunch: vi.fn() }} />);
+    await steps();
+    expect(step("Plans et périmètre")).toHaveAccessibleDescription(expect.stringContaining("À compléter"));
+    expect(within(missing()).getByRole("button", { name: /^Délimiter sur le plan/ })).toBeVisible();
+  });
+
   it("requires confirmations from the brief and sends only the plans to read", async () => {
     stored = { ...createEmptyTakeoffPreparation(), processing: { level: "C", provider: "chatgpt" }, objective: "count",
       scope: { ...createEmptyTakeoffPreparation().scope, lots: ["Plomberie"] },
