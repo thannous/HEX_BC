@@ -266,7 +266,11 @@ export type LabVectorGroup = {
   geometry_capped: boolean;
 };
 
+export type LabSideHint = { color: string; nearby_size: string; pairs: number; paper_mm: number; x_pct: number; y_pct: number };
+
 export type LabVectorPage = {
+  /** Paper evidence only, never included in the measured totals. Null if the safety budget ran out. */
+  side_hints?: LabSideHint[] | null;
   document: { id: string; sha256: string; pages: number };
   page: number;
   mode: "layers" | "colours" | "raster";
@@ -276,7 +280,7 @@ export type LabVectorPage = {
   detection: number | null;
   groups: LabVectorGroup[];
   segments: { total: number; shown: number; cap: number; capped: boolean };
-  networks: Array<{ network: string; material: string | null; dn: number | null; runs: number; length_pt: number; length_m: number | null }>;
+  networks: Array<{ network: string; sub_network?: number; material: string | null; dn: number | null; printed_size?: string | null; runs: number; length_pt: number; length_m: number | null }>;
   surfaces: Array<{ room: string; printed_m2: number; polygon_m2: number | null; deviation: number | null }>;
   /** The « classe de calque » run whose answers this reading applies (readVectorPage's decisions), or null: keywords only. */
   run: { id: string; campaign: string; created_at: string; answers: number; applied: number } | null;

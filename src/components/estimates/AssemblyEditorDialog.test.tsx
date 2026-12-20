@@ -8,6 +8,7 @@ waitFor
 import userEvent from "@testing-library/user-event";
 import { afterEach,describe,expect,it,vi } from "vitest";
 
+import { ConfirmProvider } from "@/components/feedback/confirm-provider";
 import {
 AssemblyEditorDialog,
 type AssemblyEditorInput,
@@ -128,6 +129,59 @@ describe("AssemblyEditorDialog", () => {
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  function openEditor(isSubmitting = false) {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onSubmit = vi.fn();
+    render(
+      <ConfirmProvider>
+        <AssemblyEditorDialog isSubmitting={isSubmitting} initialValue={ASSEMBLY}
+          supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={onClose} onSubmit={onSubmit} />
+      </ConfirmProvider>,
+    );
+    const backdrop = screen.getByRole("presentation", { hidden: true });
+    return { user, onClose, onSubmit, backdrop };
+  }
+
+  it("closes a pristine editor only when clicking outside", async () => {
+    const { user, backdrop, onClose, onSubmit } = openEditor();
+    await user.click(screen.getByDisplayValue(ASSEMBLY.name));
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps edits after cancelling an outside click and only discards them on confirmation", async () => {
+    const { user, backdrop, onClose, onSubmit } = openEditor();
+    const name = screen.getByDisplayValue(ASSEMBLY.name);
+    await user.type(name, " bis");
+    await user.click(backdrop);
+    await user.click(await screen.findByRole("button", { name: "Continuer la saisie" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(name).toHaveValue(ASSEMBLY.name + " bis");
+    await user.click(backdrop);
+    await user.click(await screen.findByRole("button", { name: "Fermer sans enregistrer" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("ignores an outside click while saving", async () => {
+    const { user, backdrop, onClose } = openEditor(true);
+    await user.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("does not dismiss the editor through a nested dialog", async () => {
+    const { user, onClose } = openEditor();
+    await user.click(screen.getByRole("button", { name: "Commentaire interne" }));
+    const [, nestedBackdrop] = screen.getAllByRole("presentation", { hidden: true });
+    await user.click(nestedBackdrop);
+    expect(screen.getByRole("dialog", { name: "Commentaire interne" })).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it.each([

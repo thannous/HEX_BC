@@ -5,6 +5,7 @@ import { PlusIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import type { CatalogueItem } from "@/components/catalogue/types";
+import { useConfirm } from "@/components/feedback/confirm-provider";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -87,6 +88,7 @@ export function AssemblyEditorDialog({
   onReviewSaved,
   onSubmit,
 }: AssemblyEditorDialogProps) {
+  const confirm = useConfirm();
   const isEditMode = Boolean(initialValue);
   const [name, setName] = useState(() => initialValue?.name ?? "");
   const [description, setDescription] = useState(() => initialValue?.description ?? "");
@@ -441,9 +443,21 @@ export function AssemblyEditorDialog({
   return (
     <Dialog
       open
-      closeOnOutsidePress={false}
-      onOpenChange={(open) => {
-        if (!open && !isSubmitting) onClose();
+      closeOnOutsidePress={!isSubmitting}
+      onOpenChange={async (open, details) => {
+        if (open || isSubmitting) return;
+        if (dirty && details.reason === "outside-press") {
+          details.cancel();
+          const discard = await confirm({
+            title: "Fermer l’ouvrage sans enregistrer ?",
+            description: "Les modifications en cours seront perdues.",
+            cancelLabel: "Continuer la saisie",
+            confirmLabel: "Fermer sans enregistrer",
+            tone: "danger",
+          });
+          if (!discard) return;
+        }
+        onClose();
       }}
     >
       <DialogContent

@@ -285,8 +285,17 @@ describe("readAffaireItemAudit", () => {
     expect(result).toMatchObject({ projectId: PROJECT, section: "Plomberie", bilan: { total: 4, sansDpgf: 1, ecarts: 2,
       ecartsEnAttente: 2, preuvesIncompletes: 0, plusGrandEcartEnAttente: { libelle: "Poste 0", lot: "Plomberie", ecartPct: 200 } } });
     expect(calls.filter(call => call.name === "read_takeoff_item_table")).toHaveLength(1);
+    expect(result.bilan.plusGrandEcartEnAttente).not.toHaveProperty("poste");
     expect((await readAffaireItemAudit(PROJECT, null)).bilan.total).toBe(5);
     await expect(readAffaireItemAudit(PROJECT, "Absent")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("returns just the winning quantities on request without a second read or exposing a raw answer", async () => {
+    seedGapRows();
+    const audit = itemAuditResponse.parse(await readAffaireItemAudit(PROJECT, "Plomberie", true));
+    expect(audit.bilan.plusGrandEcartEnAttente).toEqual({ poste: itemId(0), libelle: "Poste 0", lot: "Plomberie",
+      dpgf: 1, mesure: 3, retenu: null, quantiteComparee: 3, ecart: 2, ecartPct: 200, unite: "u", partiel: false });
+    expect(calls.filter(call => call.name === "read_takeoff_item_table")).toHaveLength(1);
   });
 
   it("keeps the guard but ranks incompatible units after comparable pairs", async () => {

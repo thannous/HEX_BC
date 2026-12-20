@@ -59,6 +59,16 @@ export function drawnExclusion(strokes: DrawnStrokes, texts: readonly VectorText
   };
 }
 
+// Selection can join collinear subpaths. Exclude the full slash even when the PDF encoded two halves.
+function joinedTick(a: Segment, b: Segment): Segment {
+  const outer = (s: Segment, other: Segment) => {
+    const start = { x: s.x0, y: s.y0 }, end = { x: s.x1, y: s.y1 };
+    return distanceToSegment(start, other) > distanceToSegment(end, other) ? start : end;
+  };
+  const p = outer(a, b), q = outer(b, a);
+  return { x0: p.x, y0: p.y, x1: q.x, y1: q.y };
+}
+
 function exclusionOf(strokes: DrawnStrokes, texts: readonly VectorText[]): ExclusionReader {
   const heading = sampleHeading(texts);
   const frames = titledFrames(strokes, texts);
@@ -84,11 +94,13 @@ function exclusionOf(strokes: DrawnStrokes, texts: readonly VectorText[]): Exclu
     const segments = Array.from({ length: strokes.count }, (_, i) =>
       ({ x0: s[4*i], y0: s[4*i+1], x1: s[4*i+2], y1: s[4*i+3] }));
     const pipes = texts.filter(t => parsePipeLabel(t.str).network);
-    findCotes([...texts], new SegmentIndex(segments, strokes.pageSize.width), 1, () => false, false, (id, first, last) => {
+    findCotes([...texts], new SegmentIndex(segments, strokes.pageSize.width), 1, () => false, false, (id, first, last, ...halves) => {
       const line = segments[id];
       // A pipe can carry its own dimension. Its network label keeps it measurable.
       if (!pipes.some(t => distanceToSegment(t, line) < 3 * t.height)) dimensions.push(line);
-      dimensions.push(segments[first], segments[last]);
+      if (halves.length === 2) {
+        dimensions.push(joinedTick(segments[first], segments[halves[0]]), joinedTick(segments[last], segments[halves[1]]));
+      } else dimensions.push(segments[first], segments[last]);
     });
   }
   return ({ points, style }) => {

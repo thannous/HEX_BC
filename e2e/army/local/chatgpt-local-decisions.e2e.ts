@@ -592,6 +592,12 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   await expect(row(decisions.layer)).toContainText("à revoir");
   await expect(lengths.getByRole("listitem")).toHaveCount(1);
   await expect(lengths).toContainText("EF 5,00 m");
+  if (process.env.E2E_ARMY_NATIVE_WEBMCP === "1") {
+    await expect.poll(async () => (await browser.webmcp.tools()).some(t => t.name === "lire_axes_feuille")).toBe(true);
+    expect(await browser.webmcp.callTool("lire_axes_feuille", {})).toMatchObject({
+      page: 1, echelle: "verified", denominateur: 50, axes: [{ reseau: "EF", longueurEnPlanM: 5 }],
+    });
+  }
   await expect(shown).toHaveText("3 / 3 éléments affichés");
   await expect(drawn).toHaveCount(3);
   await expect.poll(() => browser.evaluate(() => [document.scrollingElement!.scrollHeight, window.innerHeight])

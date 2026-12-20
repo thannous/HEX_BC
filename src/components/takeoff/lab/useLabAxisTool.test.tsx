@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { LabVectorPage } from "@/lib/takeoff/lab/contracts";
+import { desktopReadTools } from "@/lib/webmcp/desktop-tools";
+import type { WebMcpTool } from "@/lib/webmcp/model-context";
+import { axisPage, useLabAxisTool } from "./useLabAxisTool";
+
+const page: LabVectorPage = {
+  document: { id: "local", sha256: "f".repeat(64), pages: 2 },
+  page: 1, mode: "colours", size_pt: [500, 300],
+  scale: { status: "unverified", denominator: null, reason: "no_dimension_format_differs",
+    cartouche: "1/50", cotes: 0, consistent_cotes: 0 },
+  groups: [], detection: null, segments: { total: 0, shown: 0, cap: 100, capped: false },
+  networks: Array.from({ length: 6 }, (_, index) => ({
+    network: "EU", material: "pvc", dn: 20 + index, printed_size: `Ø ${20 + index}`, runs: 1, length_pt: 72, length_m: 2,
+  })),
+  side_hints: [{ color: "#0077ce", nearby_size: "DN 22", pairs: 3, paper_mm: 100, x_pct: 10, y_pct: 20 }],
+  surfaces: [], run: null, timings: { extraction_ms: 0, reading_ms: 0 },
+};
+
+afterEach(() => {
+  Reflect.deleteProperty(document, "modelContext");
+});
+
+describe("lire_axes_feuille", () => {
+  it("isolates raw paper lengths, clears site metres on a scan and skips the lab identifiers", () => {
+    const first = axisPage(page, 0);
+    expect(first.axes).toHaveLength(5);
+    expect(first.groupesSansDimension).toBe(0);
+    expect(axisPage({ ...page, networks: [{ ...page.networks[0], printed_size: null }] }, 0).groupesSansDimension).toBe(1);
+    expect(first.axes[0]).toMatchObject({ dimension: "Ø 20", longueurEnPlanM: null, longueurPapierMm: 25.4 });
+    expect(first.alerte).toContain("format du PDF");
+    expect(JSON.stringify(first)).not.toContain(page.document.sha256);
+    const scale = { ...page.scale, status: "verified" as const, reason: null, denominator: 50 };
+    const last = axisPage({ ...page, scale }, 5);
+    expect(last.axes).toHaveLength(1);
+    expect(last.axes[0].longueurEnPlanM).toBe(2);
+    expect(last.indicesSepares).toEqual([{ couleur: "#0077ce", dimensionProche: "DN 22", paires: 3, papierMm: 100, exempleX: 10, exempleY: 20 }]);
+    expect(last.suivant).toBeNull();
+    expect(axisPage({ ...page, scale, mode: "raster" }, 0).axes[0].longueurEnPlanM).toBeNull();
+    expect(axisPage({ ...page, side_hints: null }, 0).totalIndices).toBeNull();
+  });
+
+  it("only exposes the enabled browser page and rejects a cursor from another reading", async () => {
+    const registerTool = vi.fn<(tool: WebMcpTool) => Promise<void>>().mockResolvedValue(undefined);
+    Object.defineProperty(document, "modelContext", { configurable: true, value: { registerTool } });
+    const { rerender, unmount } = renderHook(({ enabled, reading }) => useLabAxisTool(enabled, reading),
+      { initialProps: { enabled: false, reading: page as LabVectorPage | null } });
+    expect(registerTool).not.toHaveBeenCalled();
+    rerender({ enabled: true, reading: page });
+    const tool = registerTool.mock.calls[0][0];
+    expect(tool).toMatchObject({ name: "lire_axes_feuille", annotations: { readOnlyHint: true }, browserOnly: true });
+    expect(desktopReadTools().some(t => t.name === tool.name)).toBe(false);
+    const context = { signal: new AbortController().signal };
+    const call = (input: unknown) => tool.execute(input, context);
+    expect(await call({ projet: "autre" })).toHaveProperty("erreur");
+    const result = await call({}) as ReturnType<typeof axisPage>;
+    expect(result.suivant).toBeTruthy();
+    expect(await call({ suite: result.suivant })).toMatchObject({ suivant: null, totalIndices: 1 });
+    const next = await call({}) as ReturnType<typeof axisPage>;
+    rerender({ enabled: true, reading: null });
+    expect(await call({})).toHaveProperty("erreur");
+    rerender({ enabled: true, reading: { ...page, page: 2 } });
+    expect(registerTool).toHaveBeenCalledOnce();
+    expect(await call({ suite: next.suivant })).toHaveProperty("erreur");
+    expect(await call({})).toMatchObject({ page: 2 });
+    unmount();
+    expect(await call({})).toHaveProperty("erreur");
+  });
+});
