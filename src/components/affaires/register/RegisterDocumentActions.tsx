@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Clock3, FileCheck2, FileMinus2, Files, Minus, Plus } from "lucide-react";
+import { ChevronRight, FileCheck2, Files, MessageSquare, Plus, X } from "lucide-react";
 
 import { updateAffaireRegisterEntryStatusAction } from "@/app/dashboard/affaires/_actions/register";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -14,27 +14,22 @@ import { Textarea } from "@/components/ui/textarea";
 import type { AffaireRegisterEntry } from "@/lib/affaires/register";
 import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
 import {
-  documentReasons, documentStatus, documentSlots, type DocumentChoice, type DocumentReason,
+  documentReasons, documentStatus, documentSlots, outstandingChoices, type DocumentChoice, type DocumentReason,
 } from "@/lib/affaires/register-documents";
 import type { AffaireRegisterCardProps } from "./registerTypes";
 import { getErrorMessage } from "./registerViewModel";
 
-const decisions = [
-  { reason: "absent", icon: Minus, hint: "Écarter le point. Cette pièce n’est pas prévue pour l’affaire." },
-  { reason: "not_supplied", icon: FileMinus2, hint: "Chiffrer sans cette pièce et conserver la mention de son absence." },
-  { reason: "waiting", icon: Clock3, hint: "Garder le point ouvert. La remise attendra le retour client." },
-  { reason: "found", icon: FileCheck2, hint: "Sélectionner la pièce du dossier qui répond à ce point." },
-] as const;
-
 function choiceFor(reason: DocumentReason): DocumentChoice {
+  if (reason === "answered") return { reason, answer: "" };
   return reason === "found" ? { reason, documentId: "" } : { reason };
 }
 
 type Props = Pick<AffaireRegisterCardProps, "projectId" | "versionId" | "briefContext" | "onAddDocuments" | "onOpenDocuments"> & {
   entry: AffaireRegisterEntry;
+  answer: string;
 };
 
-export function RegisterDocumentActions({ entry, projectId, versionId, briefContext, onAddDocuments, onOpenDocuments }: Props) {
+export function RegisterDocumentActions({ entry, answer, projectId, versionId, briefContext, onAddDocuments, onOpenDocuments }: Props) {
   const toast = useToast();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -42,24 +37,28 @@ export function RegisterDocumentActions({ entry, projectId, versionId, briefCont
   const [suspended, setSuspended] = useState<DocumentChoice[] | null>(null);
   const [note, setNote] = useState("");
   const [draft, setDraft] = useState<DocumentChoice[] | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const retained = entry.documentDecision ?? entry.previousSchedules;
   const slots = documentSlots(entry.code);
   const grouped = slots.length > 1;
   const files = briefContext?.documents?.filter(doc => doc.uploadStatus === "uploaded" && !doc.isBeingDeleted) ?? [];
   const status = draft && documentStatus(draft);
+  const needsAnswer = draft?.some(c => c.reason === "answered" && !c.answer.trim());
   const needsFile = draft?.some(c => c.reason === "found" && !files.some(f => f.documentId === c.documentId));
   const outcomes = {
     rejected: "Le point sera écarté. Le motif restera consultable dans le registre.",
     clarify_with_client: "La remise restera bloquée jusqu’à la décision sur la pièce attendue. Aucun message ne sera envoyé.",
     open: "Le point restera ouvert tant qu’une pièce reste à vérifier.",
-    validated: "Le point sera traité avec la pièce sélectionnée comme justificatif. Son classement restera inchangé.",
+    validated: draft?.some(choice => choice.reason === "answered") ? "Le point sera traité avec les réponses indiquées."
+      : "Le point sera traité avec la pièce sélectionnée comme justificatif. Son classement restera inchangé.",
   };
   const unchanged = draft && ((!entry.documentDecision && draft.every(c => c.reason === "pending")) ||
     JSON.stringify(draft) === JSON.stringify(entry.documentDecision?.choices));
 
   function open(choices: DocumentChoice[]) {
     setError("");
-    if (!suspended || (!grouped && choices[0].reason !== "found")) {
-      setNote(grouped ? entry.documentDecision?.comment ?? entry.previousSchedules?.comment ?? "" : "");
+    if (!suspended || (choices !== suspended && (grouped || choices[0].reason !== "found"))) {
+      setNote(answer.trim() || retained?.comment || "");
       setDraft(choices);
     } else {
       setDraft(suspended);
@@ -79,7 +78,7 @@ export function RegisterDocumentActions({ entry, projectId, versionId, briefCont
   }
 
   function confirm() {
-    if (!draft || !status || pending || needsFile || unchanged) return;
+    if (!draft || !status || pending || needsFile || needsAnswer || unchanged) return;
     start(async () => {
       try {
         await updateAffaireRegisterEntryStatusAction({
@@ -96,35 +95,50 @@ export function RegisterDocumentActions({ entry, projectId, versionId, briefCont
   }
 
   return <>
+    {!(grouped && !entry.documentDecision && entry.previousSchedules) && <>
+    <Button variant="ghost" type="button" className="reg-action" aria-expanded={rejecting} onClick={() => setRejecting(!rejecting)}>
+      <X aria-hidden /><span>Écarter ce point<small>Document inexistant ou non fourni.</small></span><ChevronRight aria-hidden />
+    </Button>
+    {rejecting && <div className="flex flex-wrap gap-2">
+      {(["absent", "not_supplied"] as const).map(reason =>
+        <Button size="sm" variant="outline" type="button" key={reason}
+          onClick={() => open(outstandingChoices(entry.code, retained?.choices, {reason}))}>{documentReasons[reason]}</Button>)}
+    </div>}
+    {entry.status === "open" && <Button variant="ghost" type="button" className="reg-action" data-action="waiting"
+      onClick={() => open(outstandingChoices(entry.code, retained?.choices, {reason:"waiting"}))}>
+      <MessageSquare aria-hidden /><span>Demander un retour client<small>Attendre le document. Aucun message envoyé.</small></span><ChevronRight aria-hidden />
+    </Button>}
+    </>}
     {grouped ? <Button variant="ghost" type="button" className="reg-action" onClick={() =>
-      open(entry.documentDecision?.choices ?? entry.previousSchedules?.choices ?? slots.map(() => choiceFor("pending")))}>
-      <Files aria-hidden /> <span>Renseigner le BPU et le DQE<small>Décidez séparément pour chaque pièce.</small></span><ChevronRight aria-hidden />
-    </Button> : decisions.map(({ reason, icon: Icon, hint }) =>
-      reason === "waiting" && entry.status === "clarify_with_client" ? null :
-      <Button variant="ghost" key={reason} type="button" className="reg-action" data-action={reason} onClick={() => open([choiceFor(reason)])}>
-        <Icon aria-hidden /><span>{documentReasons[reason]}{" "}<small>{hint}</small></span><ChevronRight aria-hidden />
-      </Button>
-    )}
+      open(retained?.choices ?? slots.map(() => choiceFor("pending")))}>
+      <Files aria-hidden /><span>Renseigner le BPU et le DQE<small>Décider séparément ou rattacher des pièces.</small></span><ChevronRight aria-hidden />
+    </Button> : <Button variant="ghost" type="button" className="reg-action" onClick={() => open([choiceFor("found")])}>
+      <FileCheck2 aria-hidden /><span>Document retrouvé<small>Rattacher la pièce du dossier.</small></span><ChevronRight aria-hidden />
+    </Button>}
     {suspended && <Button variant="outline" onClick={() => open(suspended)}>Reprendre la décision en cours</Button>}
     <Dialog open={draft !== null} closeOnOutsidePress={false} onOpenChange={visible => { if (!pending && !visible) setDraft(null); }}>
       {draft && status && <TaskDialogContent
         title={grouped ? "Décision par document" : documentReasons[draft[0].reason]}
         bodyLabel="Décision sur la pièce" showCloseButton={!pending}
         footerAlert={error || undefined}
-        footerNote={needsFile ? "Sélectionnez une pièce disponible dans le dossier." : unchanged ? "Choisissez une situation pour la pièce concernée." : outcomes[status]}
+        footerNote={needsAnswer ? "Indiquez la réponse de chaque pièce concernée." : needsFile ? "Sélectionnez une pièce disponible dans le dossier." : unchanged ? "Choisissez une situation pour la pièce concernée." : outcomes[status]}
         actions={<>
           <Button variant="outline" disabled={pending} onClick={() => setDraft(null)}>Annuler</Button>
-          <Button loading={pending} disabled={Boolean(unchanged || needsFile)} onClick={confirm}>
+          <Button loading={pending} disabled={Boolean(unchanged || needsFile || needsAnswer)} onClick={confirm}>
             {grouped ? "Enregistrer" : status === "rejected" ? "Écarter le point" : status === "validated" ? "Confirmer la pièce" : "Confirmer l’attente"}
           </Button>
         </>}>
         <p className="font-medium wrap-anywhere">{entry.text}</p>
-        {grouped && entry.previousSchedules && <p className="text-sm text-muted-foreground">Les réponses précédentes sont préremplies. Vérifiez les deux pièces avant de confirmer.</p>}
+        {grouped && <p className="text-sm text-muted-foreground">Vérifiez les deux pièces avant de confirmer.</p>}
         {draft.map((choice, index) => <div key={slots[index]} className="grid gap-2">
           {grouped && <label className="grid gap-1">{slots[index]}
             <NativeSelect disabled={pending} value={choice.reason} onChange={event => change(index, choiceFor(event.target.value as DocumentReason))}>
               {Object.entries(documentReasons).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
+          </label>}
+          {choice.reason === "answered" && <label className="grid gap-1">Réponse · {slots[index]}
+            <Textarea disabled={pending} rows={2} maxLength={320} value={choice.answer}
+              onChange={event => change(index, {reason:"answered", answer:event.target.value})} />
           </label>}
           {choice.reason === "found" && <label className="grid gap-1">Pièce du dossier {grouped ? "· " + slots[index] : ""}
             <NativeSelect disabled={pending} value={choice.documentId} onChange={event => change(index, {reason:"found", documentId:event.target.value})}>

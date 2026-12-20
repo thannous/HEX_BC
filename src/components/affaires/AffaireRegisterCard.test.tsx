@@ -89,6 +89,46 @@ function pointGroup(text: string) {
 }
 
 describe("AffaireRegisterCard", () => {
+  it("keeps a direct answer across point changes and errors and sends the reviewed timestamp", async () => {
+    updateStatus.mockRejectedValueOnce(new Error("Le point a changé")).mockResolvedValue({});
+    renderRegister({ registerPage: registerPage({}, { focusEntryId: "p-1" }) });
+    const answer = "Hauteur contrôlée sur la coupe.";
+    const field = () => screen.getByRole("textbox", { name: "Votre réponse" });
+    fireEvent.change(field(), { target: { value: answer } });
+    fireEvent.click(screen.getByRole("button", { name: /^Traiter Plan du sous-sol/ }));
+    expect(field()).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: /^Traiter Hauteur/ }));
+    expect(field()).toHaveValue(answer);
+    const submit = screen.getByRole("button", { name: "Enregistrer la réponse et traiter" });
+    fireEvent.click(submit);
+    await screen.findByText("Le point a changé");
+    expect(field()).toHaveValue(answer);
+    fireEvent.click(submit);
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledTimes(2));
+    expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      entryId: "p-1", status: "validated", comment: answer, expectedUpdatedAt: POINTS[0].updatedAt,
+    }));
+  });
+
+  it("uses the current project client and never validates from a suggestion", () => {
+    const onEditClient = vi.fn();
+    const item = entry({ id: "c", text: "Atelier fictif est indiqué comme client dans les pièces." });
+    renderRegister({ registerPage: registerPage({ items: [item] }, { focusEntryId: "c" }),
+      briefContext: { clientName: "Entreprise confirmée", onEditClient } });
+    fireEvent.click(screen.getByRole("button", { name: "Modifier la fiche client" }));
+    expect(onEditClient).toHaveBeenCalledWith("Atelier fictif");
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre ce client" }));
+    expect(screen.getByRole("textbox", { name: "Votre réponse" })).toHaveValue("Client confirmé sur la fiche · Entreprise confirmée");
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it("shows a retained answer without exposing edits in read-only mode", () => {
+    const item = entry({ id: "x", text: "Référence à confirmer", status: "validated", resolution: "Confirmée sur la notice." });
+    renderRegister({ isReadOnly: true, registerPage: registerPage({ items: [item] }, { focusEntryId: "x" }) });
+    expect(screen.getByText("Confirmée sur la notice.")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Votre réponse" })).toBeNull();
+  });
+
   it("heads the section with its open points, and lists the points blocking first, each with its type and impact", () => {
     renderRegister();
     const section = screen.getByRole("region", { name: "Points à traiter" });
@@ -195,15 +235,55 @@ describe("AffaireRegisterCard", () => {
   });
 
   it.each([["Document inexistant","absent","rejected"],["Document non fourni","not_supplied","rejected"],
-    ["Attendre le document","waiting","clarify_with_client"]])("records %s only on confirmation", async (label,reason,status) => {
+    ["Demander un retour client","waiting","clarify_with_client"]])("records %s only on confirmation", async (label,reason,status) => {
     renderRegister();
     fireEvent.click(screen.getByRole("button", { name: "Traiter Plan du sous-sol attendu" }));
+    if (reason !== "waiting") fireEvent.click(screen.getByRole("button", {name:/^Écarter ce point/}));
     fireEvent.click(screen.getByRole("button", { name: new RegExp("^"+label) }));
     const dialog = await screen.findByRole("dialog");
     expect(updateStatus).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", {name: /Écarter le point|Confirmer l’attente/}));
     await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
       entryId:"p-2", documents:[{reason}], status, expectedUpdatedAt:POINTS[1].updatedAt,
+    })));
+  });
+
+  it("removes the missing piece answer form when the resolved point stays visible", () => {
+    const gap = entry({id:"gap", text:"Annexe à préciser", kind:"missing_piece"});
+    const props = { projectId:"affaire-fictive", versionId:"version-1", summary:SUMMARY, scopeOptions:{lots:[],lines:[]} };
+    const {rerender} = render(<AffaireRegisterCard {...props} registerPage={registerPage({items:[gap]})} />);
+    fireEvent.click(screen.getByRole("button", {name:"Traiter " + gap.text}));
+    const field = screen.getByRole("textbox", {name:"Votre réponse"});
+    fireEvent.change(field, {target:{value:"Renseigné dans le courrier"}});
+    const done = {...gap, status:"validated" as const, updatedAt:"2026-11-02T09:05:00.000Z"};
+    rerender(<AffaireRegisterCard {...props} registerPage={registerPage({items:[done]})} />);
+    expect(screen.getByRole("button", {name:/Rouvrir le point/})).toBeVisible();
+    expect(screen.queryByRole("textbox", {name:"Votre réponse"})).toBeNull();
+  });
+
+  it.each(["missing_cctp","missing_dpgf","missing_bpu_dqe","missing_plans",null])("records a simple answer for %s without claiming a file", async code => {
+    const point = entry({id:"gap", text:"Pièce attendue", kind:"missing_piece", originKind:"system", code});
+    renderRegister({ registerPage:registerPage({items:[point]}, {focusEntryId:"gap"}) });
+    expect(screen.getByRole("button", {name:"Marquer comme traité"})).toBeDisabled();
+    const answer = "Les prescriptions figurent au courrier.";
+    fireEvent.change(screen.getByRole("textbox", {name:"Votre réponse"}), {target:{value:answer}});
+    fireEvent.click(screen.getByRole("button", {name:"Enregistrer la réponse et traiter"}));
+    const choice = {reason:"answered",answer};
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status:"validated",documents:code === "missing_bpu_dqe" ? [choice,choice] : [choice],expectedUpdatedAt:point.updatedAt,
+    })));
+  });
+
+  it("keeps a BPU decision when directly answering the outstanding DQE", async () => {
+    const point = entry({id:"pair", text:"BPU / DQE", kind:"missing_piece", code:"missing_bpu_dqe",
+      documentDecision:{label:"BPU non fourni",choices:[{reason:"not_supplied"},{reason:"pending"}],
+        comment:"Confirmation écrite.",decidedBy:"a",decidedAt:POINTS[0].updatedAt,files:{}}});
+    renderRegister({registerPage:registerPage({items:[point]}, {focusEntryId:"pair"})});
+    expect(screen.getByText(/Réponse pour le DQE uniquement/)).toBeVisible();
+    fireEvent.change(screen.getByRole("textbox",{name:"Votre réponse"}),{target:{value:"Quantités libres"}});
+    fireEvent.click(screen.getByRole("button",{name:"Enregistrer la réponse et traiter"}));
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status:"rejected", documents:[{reason:"not_supplied"},{reason:"answered",answer:"Quantités libres"}], comment:"Confirmation écrite.",
     })));
   });
 

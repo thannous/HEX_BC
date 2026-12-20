@@ -135,12 +135,16 @@ async function loadAffaireRegisterGateSummary(
     }
     const decision = row.kind === "missing_piece" ? currentDocumentDecision(metadata, status) : null;
     const documentDecision = Boolean(decision);
+    const answered = decision?.choices.some(choice => choice.reason === "answered");
+    const resolution = decision && answered ? documentSummary(decision) : decision?.comment;
     const label = covered ? "Déjà confirmé dans le périmètre"
-      : decision ? documentSummary(decision)
+      : decision && !answered ? documentSummary(decision)
       : isAffaireRegisterEntryRevalidationRequired({ status, revalidationRequest: extractAffaireRegisterRevalidationRequest(metadata) })
       ? "À revalider" : status === "validated" ? "Traité" : status === "rejected" ? "Écarté"
       : status === "clarify_with_client" ? "En attente client" : "À traiter";
-    briefPoints.push({ id: row.id, code, text: row.text, status, label, covered, documentDecision });
+    briefPoints.push({ id: row.id, code, text: row.text, status, label, covered, documentDecision,
+      ...(resolution && { resolution }),
+      ...(status === "validated" && !covered && typeof metadata.resolution === "string" && { resolution: metadata.resolution }) });
   }
   for (const point of briefPoints) {
     const review = reviews.get(point.id);

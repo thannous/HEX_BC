@@ -15,7 +15,13 @@ import type { DossierDocument } from "@/lib/affaires/document-triage";
 export type AffaireRegisterCardProps = {
   onAddDocuments?: () => void;
   onOpenDocuments?: () => void;
-  briefContext?: { documents?: readonly DossierDocument[]; assumptions?: readonly string[] };
+  briefContext?: {
+    documents?: readonly DossierDocument[];
+    assumptions?: readonly string[];
+    clientName?: string;
+    onEditClient?: (suggestion: string) => void;
+    takeoffEnabled?: boolean;
+  };
   projectId: string;
   versionId: string | null;
   registerPage: AffaireRegisterPageResult | null;

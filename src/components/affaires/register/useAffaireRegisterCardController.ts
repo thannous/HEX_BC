@@ -300,6 +300,7 @@ export function useAffaireRegisterCardController({
         try {
           if (transition.kind === "continue_with_hypothesis") {
             await continueAffaireRegisterWithHypothesisAction({
+              expectedUpdatedAt: transition.entry.updatedAt,
               projectId,
               versionId,
               entryId: transition.entry.id,
@@ -307,6 +308,7 @@ export function useAffaireRegisterCardController({
             });
           } else if (transition.kind === "request_revalidation") {
             await requestAffaireRegisterRevalidationAction({
+              expectedUpdatedAt: transition.entry.updatedAt,
               projectId,
               versionId,
               entryId: transition.entry.id,
@@ -325,7 +327,7 @@ export function useAffaireRegisterCardController({
               versionId,
               entryId: transition.entry.id,
               status: transition.nextStatus,
-              ...(transition.entry.code === "brief_vigilance" && { expectedUpdatedAt: transition.entry.updatedAt }),
+              expectedUpdatedAt: transition.entry.updatedAt,
               comment: comment.trim().length > 0 ? comment : null,
             });
           }
@@ -349,9 +351,9 @@ export function useAffaireRegisterCardController({
     });
   }
 
-  function openTransitionDialog(transition: PendingTransition) {
+  function openTransitionDialog(transition: PendingTransition, initialComment = "") {
     setInlineFeedback(null);
-    setTransitionComment("");
+    setTransitionComment(initialComment);
     setRevalidationForm(
       transition.kind === "request_revalidation"
         ? buildDefaultRevalidationFormState(transition.entry)

@@ -204,6 +204,16 @@ it("sépare les hypothèses couvertes des points actifs sans changer le filtre d
   expect(result.briefPoints?.map(point => point.label)).toEqual(["Document inexistant", "À traiter", "Déjà confirmé dans le périmètre"]);
 });
 
+it("affiche la réponse aux pièces manquantes à la place de l’ancienne note d’attente", async () => {
+  const resolved = entry(project(6), { code: "missing_cctp", text: "CCTP", status: "validated", metadata: { documentDecision: {
+    choices: [{ reason: "answered", answer: "Le descriptif suffit." }], decidedBy: project(6),
+    decidedAt: "2026-03-10", comment: "Relancer le client", files: {},
+  } } });
+  const { client } = createInMemoryRestApi({ affaire_register_entries: [resolved] });
+  const result = await fetchAffaireRegisterGateSummary({ supabase: client as never, projectId: project(6) });
+  expect(result.briefPoints?.[0]).toMatchObject({ label: "Traité", resolution: "Le descriptif suffit." });
+});
+
 it("lie la décision d’absence au contrôle du document reçu sans réécrire son statut", async () => {
   const absence = entry(project(6), { code: "missing_cctp", text: "CCTP", status: "rejected", metadata: { documentDecision: {
     choices: [{ reason: "not_supplied" }], decidedBy: project(6), decidedAt: "2026-03-10", comment: null, files: {},

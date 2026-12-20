@@ -12,9 +12,11 @@ import {
   buildAffaireRegisterSectionHref, isEarlierBriefAssumption, registerKindLabel,
   AFFAIRE_REGISTER_SEVERITY_LABELS,
   isAffaireRegisterEntryResolved,
-  type AffaireRegisterEntry,
+  type AffaireRegisterEntry, type RegisterAnswerSource,
 } from "@/lib/affaires/register";
 import { ConsultationRulesCheck } from "../ConsultationRulesCheck";
+import { RegisterAnswer } from "./RegisterAnswer";
+import { registerSourceIds } from "@/lib/affaires/register-answer";
 import { RegisterDocumentActions } from "./RegisterDocumentActions";
 import type { AffaireRegisterCardProps, PendingTransition } from "./registerTypes";
 import {
@@ -28,7 +30,7 @@ type RegisterEntryListProps = Pick<AffaireRegisterCardProps, "projectId" | "vers
   isReadOnly: boolean;
   isMutationPending: boolean;
   focusedEntryId?: string | null;
-  onOpenTransitionDialog: (transition: PendingTransition) => void;
+  onOpenTransitionDialog: (transition: PendingTransition, initialComment?: string) => void;
 };
 
 function intakeHref(projectId: string, documentId: string) {
@@ -36,13 +38,16 @@ function intakeHref(projectId: string, documentId: string) {
 }
 
 type DetailProps = Omit<RegisterEntryListProps, "items" | "hasActiveFilters" | "focusedEntryId"> & {
+  answer: string;
+  synced?: RegisterAnswerSource;
+  onAnswer: (answer: string, source?: RegisterAnswerSource) => void;
   entry: AffaireRegisterEntry;
   index: number;
   count: number;
   onMove: (index: number) => void;
 };
 
-function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPending, onOpenTransitionDialog, ...context }: DetailProps) {
+function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove, isReadOnly, isMutationPending, onOpenTransitionDialog, ...context }: DetailProps) {
   const { projectId, briefContext } = context;
   const impact = getRegisterEntryImpact(entry);
   const panel = getEntryStatusPanel(entry);
@@ -50,7 +55,7 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
   const decideDocument = missing && !isAffaireRegisterEntryResolved(entry.status);
   const actions = getEntryStatusActions(entry);
   const previous = isEarlierBriefAssumption(entry, briefContext?.assumptions);
-  const sourceIds = new Set([entry.sourceDocumentId, ...(entry.briefSourceIds ?? [])]);
+  const sourceIds = registerSourceIds(entry);
   const sources = briefContext?.documents?.filter(doc => sourceIds.has(doc.documentId) && !doc.isBeingDeleted);
   const decision = entry.documentDecision;
   return <>
@@ -77,8 +82,20 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
       </ul> : <p>Aucune hypothèse dans le brief actuel.</p>}
       <p>Indiquez dans la décision quelle formulation fait foi.</p>
     </div>}
+    {entry.resolution && <div className="reg-evidence">
+      <strong>Réponse retenue</strong>
+      <p>{entry.resolution}</p>
+      {entry.answerSource?.kind === "client" && entry.answerSource.name !== briefContext?.clientName?.trim() &&
+        <span className="text-warning">La fiche a changé depuis cette décision. Client actuel · {briefContext?.clientName || "Non renseigné"}</span>}
+      {entry.answerSource?.kind === "takeoff" && briefContext?.takeoffEnabled &&
+        <a target="_blank" rel="noreferrer" className="text-primary underline"
+          href={"/dashboard/affaires/" + projectId + "?view=takeoff&metreOptions=1&metreEtape=plans#metre"}>
+          Vérifier le métré actuel · décision prise sur la révision {entry.answerSource.revision}
+        </a>}
+    </div>}
     {decision && <div className="reg-evidence">
-      <strong>{decision.label}</strong>
+      {decision.choices.some(choice => choice.reason === "answered") && <strong>Réponse retenue</strong>}
+      <span>{decision.label}</span>
       {decision.comment && <p>{decision.comment}</p>}
       {Object.entries(decision.files).map(([id,name]) =>
         briefContext?.documents?.some(doc => doc.documentId === id && !doc.isBeingDeleted) ?
@@ -94,18 +111,18 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
         {panel.note && <p><strong>{panel.note.label} · </strong>{panel.note.value}</p>}
       </div>}
     {!isReadOnly && <div role="group" aria-label="Actions de statut" className="grid gap-2">
-      {decideDocument && <>
-        <strong className="text-sm">Quelle est la situation du document ?</strong>
-        <RegisterDocumentActions key={entry.updatedAt} entry={entry} {...context} />
-      </>}
+      {actions.some(action => action.key === "validate") && <RegisterAnswer
+        key={"answer:" + entry.updatedAt} {...context} entry={entry} sources={sources ?? []}
+        answer={answer} synced={synced} onAnswer={onAnswer} disabled={isMutationPending} />}
+      {decideDocument && <RegisterDocumentActions key={"documents:" + entry.updatedAt} entry={entry} answer={answer} {...context} />}
       {actions.map(action => {
+        if (answer.trim() && action.key === "validate") return null;
         if (action.key === "resume_internal" && decision?.choices.length === 2) return null;
-        if (decideDocument && action.key !== "continue_with_hypothesis" && action.key !== "resume_internal" &&
-          !(entry.originKind === "manual" && action.key === "validate")) return null;
+        if (decideDocument && action.key !== "continue_with_hypothesis" && action.key !== "resume_internal") return null;
         const Icon = action.key === "validate" ? Check : action.key === "reject" ? X :
           action.key === "clarify_with_client" ? MessageSquare : RotateCcw;
         return <Button variant="ghost" key={action.key} type="button" className={decideDocument ? "reg-extra" : "reg-action"}
-          data-action={action.key} disabled={isMutationPending} onClick={() => onOpenTransitionDialog(action.transition)}>
+          data-action={action.key} disabled={isMutationPending} onClick={() => onOpenTransitionDialog(action.transition, answer)}>
           <Icon aria-hidden /><span>{action.label}{" "}<small className={decideDocument ? "sr-only" : undefined}>{action.description}</small></span><ChevronRight aria-hidden />
         </Button>;
       })}
@@ -127,6 +144,7 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
 
 export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...props }: Readonly<RegisterEntryListProps>) {
   const [selected, setSelected] = useState<string | null | undefined>(focusedEntryId ?? undefined);
+  const [answers, setAnswers] = useState<Record<string, { text: string; synced?: RegisterAnswerSource }>>({});
   const [wide, setWide] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -156,6 +174,7 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
       {rows.map((entry,index) => {
         const impact = impacts.get(entry)!;
         const Icon = entry.kind === "assumption" ? CircleHelp : FileText;
+        const answerKey = entry.id + ":" + entry.updatedAt;
         const expanded = chosen?.id === entry.id;
         const verb = props.isReadOnly ? "Consulter" : "Traiter";
         return <div key={entry.id} role="listitem" className="reg-item" data-testid="register-entry" data-blocking={impact.blocking || undefined}>
@@ -180,7 +199,8 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
             <ChevronRight aria-hidden />
           </Button>
           {expanded && <div className="reg-detail" id={id + "-detail"}>
-            <RegisterDetail {...props} entry={entry} index={index} count={rows.length} onMove={move} />
+            <RegisterDetail {...props} answer={answers[answerKey]?.text ?? ""} synced={answers[answerKey]?.synced}
+              onAnswer={(text, synced) => setAnswers(current => ({ ...current, [answerKey]: { text, synced } }))} entry={entry} index={index} count={rows.length} onMove={move} />
           </div>}
         </div>;
       })}

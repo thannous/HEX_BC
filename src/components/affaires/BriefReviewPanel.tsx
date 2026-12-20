@@ -235,6 +235,9 @@ export function BriefReviewPanel({
                   href={buildBriefSourceHref(projectId, { sourceDocumentId: doc.documentId, sourceFileName: doc.fileName,
                     blockKey, entryIndex: index, rationale: null })}>{doc.fileName}</a>)}
               </span>}
+              {point?.resolution && <p className="text-sm wrap-anywhere">
+                <strong>{point.reviewId ? "Réponse précédente" : "Réponse retenue"} · </strong>{point.resolution}
+              </p>}
               {!planGap && point && (point.covered
                 ? <span className="brief-resolved-label">{point.label}</span>
                 : <Link prefetch={false} className="text-sm text-primary underline" href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: point.reviewId ?? point.id })}>

@@ -76,6 +76,7 @@ export function AffaireHubHeader({
   editing,
   onEditingChange,
   editPortalTarget,
+  clientRequest,
   overview,
   interlocutor = null,
   navigation,
@@ -92,6 +93,7 @@ export function AffaireHubHeader({
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
   editPortalTarget: HTMLElement | null;
+  clientRequest?: { suggestion: string };
   overview?: AffaireOverviewHead;
   /** TI-768: « Prénom Nom », the interlocutor of the offers, said in every section when the affaire has one. */
   interlocutor?: string | null;
@@ -137,6 +139,7 @@ export function AffaireHubHeader({
         initialValues={values}
         editing={editing}
         onEditingChange={onEditingChange}
+        clientRequest={clientRequest}
         editPortalTarget={editPortalTarget}
         compact
         heading={heading}
