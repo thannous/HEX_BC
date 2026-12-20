@@ -114,6 +114,7 @@ it("spends the drawing cap on the longest visible groups, keeping path order and
   extraction.points = Float32Array.from(points);
   extraction.counts.strokePaths = extraction.paths.length;
   const result = await readLabVectorPage({ document: DOCUMENT, page: 1, run: null, extract: async () => extraction });
+  expect(result.flow).toEqual({ status: "unsupported", level: null, points: [] });
   expect(result.segments).toEqual({ total: cap + 1, shown: cap, cap, capped: true });
   expect(result.groups[0]).toMatchObject({ segments: 2, geometry_capped: true, geometry: [100, 10, 1100, 10] });
   expect(result.groups[1].geometry).toHaveLength((cap - 1) * 4);

@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { printedSize } from "@/lib/takeoff/vectors/vocabulary";
-import { pairedStrokeHints } from "./parallel-strokes";
+import { labPageHints } from "./page-hints";
 
 import { callOpenAiDecisions, type OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import { createDecisionsTokenBudget } from "@/lib/ai/decisions-budget";
@@ -278,8 +278,7 @@ export async function readLabVectorPage(input: { document: LabDocument; page: nu
   return {
     document: { id: document.summary.id, sha256: document.sha256, pages: document.summary.pages },
     page, mode: reading.mode, size_pt: reading.size_pt,
-    side_hints: reading.scale.status === "zoned" || reading.scale.reason === "dimension_mismatch" || reading.scale.reason === "ambiguous_scale"
-      ? [] : pairedStrokeHints(model, [...reading.legend.boxes, ...(reading.networks?.excluded.diagram_frames ?? [])]),
+    ...labPageHints(model, reading),
     scale: { status: reading.scale.status, reason: reading.scale.reason, denominator, cartouche: reading.scale.cartouche?.text ?? null,
       cotes: reading.scale.cotes.length, consistent_cotes: reading.scale.cotes.filter((cote) => cote.consistent).length },
     detection: reading.detection,

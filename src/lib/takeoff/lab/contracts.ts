@@ -266,11 +266,31 @@ export type LabVectorGroup = {
   geometry_capped: boolean;
 };
 
-export type LabSideHint = { color: string; nearby_size: string; pairs: number; paper_mm: number; x_pct: number; y_pct: number };
+export const FLOW_DIRECTIONS = ["arrivee_haute", "arrivee_basse", "depart_haut", "depart_bas", "traversee_descendante", "traversee_montante"] as const;
+export type FlowDirection = typeof FLOW_DIRECTIONS[number];
+export type FlowPoint = {
+  direction: FlowDirection;
+  color: string;
+  nearby_network: string | null;
+  nearby_size: string | null;
+  x_pct: number;
+  y_pct: number;
+};
+
+export type FlowReading = {
+  /** A drawing with vector arrows and distributed drawing labels over an image background. */
+  vector_overlay?: true;
+  level: { label: string; datum: string; finish: "brut" | "fini"; altitude_m: number } | null;
+  status: "read" | "no_legend" | "unsupported" | "limit";
+  points: FlowPoint[];
+};
+
+export type LabSideHint = { color: string; nearby_size: string; pairs: number; linked_pairs?: number; paper_mm: number; x_pct: number; y_pct: number };
 
 export type LabVectorPage = {
   /** Paper evidence only, never included in the measured totals. Null if the safety budget ran out. */
   side_hints?: LabSideHint[] | null;
+  flow?: FlowReading;
   document: { id: string; sha256: string; pages: number };
   page: number;
   mode: "layers" | "colours" | "raster";

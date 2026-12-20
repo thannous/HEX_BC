@@ -12,7 +12,7 @@ ChatGPT Desktop ou Chrome. Après navigation, attendre les outils. Seul le chiff
 
 ## Lecture à l’aveugle
 
-Labo vectoriel (admin local, WebMCP du navigateur). Sans corrigé, appeler `lire_axes_feuille` par feuille, `suivant` dans `suite`. Séparer axes et indices papier. Vérifier cotes et recouvrements. Figer avant comparaison. Absence d’axe ≠ zéro.
+Labo admin local, WebMCP navigateur. Par feuille, `lire_axes_feuille` et `lire_verticales_feuille` (`suivant` → `suite`). Séparer axes et indices. Vérifier DN, hauteurs et doublons. Vide ≠ zéro. Figer avant comparaison.
 
 ## Contrôle sur plan ou scan
 

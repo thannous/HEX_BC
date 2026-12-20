@@ -12,6 +12,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { Spinner } from "@/components/ui/spinner";
 import { StateSign } from "@/components/ui/state-sign";
 import { useWorkspacePanels, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, workspaceContent } from "@/components/workspace";
+import { LabFlowPoints } from "./LabFlowPoints";
 import { LabSideHints } from "./LabSideHints";
 import { scaleWarning, useLabAxisTool } from "./useLabAxisTool";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
@@ -329,6 +330,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
           {campaignInvalid ? <p id={`${fieldId}-campaign-error`} className="m-0 text-xs text-danger">{LAB_CAMPAIGN_ERROR}</p> : null}
         </LabField>
         <LabSideHints hints={reading?.side_hints} />
+        {(reading?.mode !== "raster" || reading.flow?.vector_overlay) && <LabFlowPoints reading={reading?.flow} />}
       </LabStep>
       <LabStep index={2} title="Groupes affichés" fact={reading ? `${shownGroups.length} / ${groups.length}` : undefined}>
         <div role="toolbar" aria-label="Sélection des groupes" className="-mx-2 flex flex-wrap gap-1">
