@@ -1,3 +1,4 @@
+import { pairedSlashes, splitTick, type SplitTick } from "./split-tick";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
   MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
@@ -52,7 +53,8 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 //   measurements for review. Counts do not depend on the scale.
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
-export const SCALE_RULE_VERSION = 7;
+// 8: an oblique tick may consist of two strokes meeting exactly on the dimension.
+export const SCALE_RULE_VERSION = 8;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -458,7 +460,7 @@ function nearbyStrokes(index: SegmentGrid) {
 /** Readable cotes of the page with the length the drawing gives them at 1/denominator: cotes, then scale bar graduations. */
 export function findCotes(texts: readonly VectorText[], index: SegmentGrid, denominator: number,
   include: DimensionFilter = allDimensions, detailed = false,
-  onDimension?: (line: number, firstTick: number, lastTick: number) => void): Cote[] {
+  onDimension?: (line: number, firstTick: number, lastTick: number, ...halves: number[]) => void): Cote[] {
   const cotes: Cote[] = [];
   const nearby = nearbyStrokes(index);
   // A bar that is not read gives its numbers back to the cotes.
@@ -493,24 +495,29 @@ export function findCotes(texts: readonly VectorText[], index: SegmentGrid, deno
     const reach = 3 * h;
     const ends = [{ x: line.x0, y: line.y0 }, { x: line.x1, y: line.y1 }];
     // The cote spans its two ticks, even when the line runs past them.
-    const tickAt = (end: 0 | 1) => {
+    const tickAt = (end: 0 | 1): { id: number; t: number } | SplitTick | undefined => {
       let closest: { id: number; t: number } | undefined;
       const a = pointAlong(line, end === 0 ? -0.02 : 0.85);
       const b = pointAlong(line, end === 0 ? 0.15 : 1.02);
-      for (const id of nearby(ends[end], reach, a, b, 1)) {
+      const ids = nearby(ends[end], reach, a, b, 1);
+      for (const id of ids) {
         const other = index.at(id);
         if (id === lineId || Math.abs(other.x1 - other.x0) > 2 * reach || Math.abs(other.y1 - other.y0) > 2 * reach) continue;
         const t = crossingAt(line, other, end);
         if (t === null || segmentLength(other) > 2 * reach) continue;
         if (closest === undefined || (end === 0 ? t > closest.t : t < closest.t)) closest = { id, t };
       }
-      return closest;
+      return closest ?? splitTick(line, end, h, index, ids);
     };
     const start = tickAt(0);
     if (start === undefined) continue;
     const end = tickAt(1);
     if (end === undefined) continue;
-    onDimension?.(lineId, start.id, end.id);
+    if ("partner" in start && "partner" in end) {
+      if (!pairedSlashes(start, end)) continue;
+      onDimension?.(lineId, start.id, end.id, start.partner, end.partner);
+    } else if ("partner" in start || "partner" in end) continue;
+    else onDimension?.(lineId, start.id, end.id);
     const span: [Point, Point] = [pointAlong(line, start.t), pointAlong(line, end.t)];
     if (!include(span, parsed.value_m)) continue;
     const measured = pointsToMetres(dimensionSpan(span), denominator);

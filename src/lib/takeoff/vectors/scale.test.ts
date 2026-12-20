@@ -107,6 +107,71 @@ function cotesOf(target: Sheet, denominator = 50) {
   return findCotes(target.texts, new SegmentIndex(target.segments, target.width), denominator);
 }
 
+describe("dimensions drawn as two half ticks", () => {
+  function example(length = 4) {
+    const target = sheet();
+    cartouche(target, { scale: "1/50", format: "A1" });
+    horizontalCote(target, "4,00 m", length, { x: 200, y: 120 });
+    const [line, ...ticks] = target.segments;
+    target.segments = [{ ...line, x0: line.x0 - 4, x1: line.x1 + 4 }];
+    for (const { x0, y0, x1, y1 } of ticks) {
+      const centre = { x0: (x0 + x1) / 2, y0: (y0 + y1) / 2 };
+      target.segments.push({ ...centre, x1, y1 }, { x0, y0, x1: centre.x0 + 0.01, y1: centre.y0 });
+    }
+    return target;
+  }
+
+  it("measures between the junctions, includes all four halves and respects reversed lines", () => {
+    const target = example();
+    const [s] = target.segments;
+    target.segments[0] = { ...s, x0: s.x1, x1: s.x0 };
+    const seen = vi.fn();
+    const results = findCotes(target.texts, new SegmentIndex(target.segments, target.width), 50, undefined, true, seen);
+    expect(results).toHaveLength(1);
+    expect(results[0].measured_m).toBeCloseTo(4, 3);
+    expect(seen).toHaveBeenCalledOnce();
+    expect([...seen.mock.calls[0]].sort()).toEqual([0, 1, 2, 3, 4]);
+    expect(read(target)).toMatchObject({ status: "verified", denominator: 50 });
+  });
+
+  it("rejects a contradicted scale and does not let a calibration confirm its own span", () => {
+    expect(read(example(3))).toMatchObject({ status: "unverified", reason: "dimension_mismatch", denominator: null });
+    expect(read(example(), { page: 1, source: "repère", from: { x: 200, y: 120 },
+      to: { x: 200 + sheetPoints(4, 50), y: 120 }, distance_m: 4 })).toMatchObject({ status: "calibrated", cotes: [] });
+  });
+
+  it("uses both halves when quantization puts one stroke near a tolerance", () => {
+    const target = example();
+    for (const s of target.segments) { s.y0 += 10; s.y1 += 10; }
+    for (const t of target.texts) if (t.str === "4,00 m") t.y += 10;
+    const [, a, b] = target.segments;
+    a.x1 += 0.01; a.y1 -= 0.01; b.x0 -= 0.01; b.y0 += 0.02;
+    expect(read(target).status).toBe("verified");
+    target.segments.splice(1, 2, b, a);
+    expect(read(target).status).toBe("verified");
+  });
+
+  it.each([1, 3])("rejects competing slashes at the same point independently of order (%i)", index => {
+    const target = example();
+    const [, a, b] = target.segments;
+    target.segments.splice(index, 0, { ...a, y1: a.y1 + 6 }, { ...b, y0: b.y0 - 6 });
+    expect(read(target)).toMatchObject({ status: "unverified", denominator: null, cotes: [] });
+  });
+
+  it.each(["single", "same side", "different intersection", "perpendicular", "mirrored", "ambiguous"])(
+    "leaves a %s pair unverified", kind => {
+      const target = example();
+      const [, first, second] = target.segments;
+      if (kind === "single") target.segments.splice(2, 1);
+      if (kind === "same side") target.segments[2] = { ...first };
+      if (kind === "different intersection") { second.x1++; second.x0++; }
+      if (kind === "perpendicular") { first.x1 = first.x0; second.x0 = second.x1; }
+      if (kind === "mirrored") { first.y1 += 6; second.y0 -= 6; }
+      if (kind === "ambiguous") for (const s of [first, second]) target.segments.push({ ...s, x0: s.x0 + 1, x1: s.x1 + 1 });
+      expect(read(target)).toMatchObject({ status: "unverified", denominator: null, cotes: [] });
+    });
+});
+
 describe("parseCote", () => {
   it.each([
     ["5,00", 5, 0.01],
