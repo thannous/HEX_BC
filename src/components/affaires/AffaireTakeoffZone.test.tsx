@@ -174,7 +174,8 @@ describe("AffaireTakeoffZone", () => {
     expect(assume).not.toHaveBeenCalled();
     await user.click(resume);
     expect(assume).toHaveBeenCalledExactlyOnceWith({ projectId, requestId, seenRevision: 4, action: "resume", paymentChoice: {
-      source: "personal_api_key", expectedConnectionId: FIXTURE_KEY_CONNECTION, model: "gpt-6.1-sol", effort: "medium", expectedMaxCostCents: 2500,
+      source: "personal_api_key", useProfile: true, expectedConnectionId: FIXTURE_KEY_CONNECTION,
+      model: "gpt-6.1-sol", effort: "medium", expectedMaxCostCents: 2500,
     } });
     expect(save.mock.invocationCallOrder[1]).toBeLessThan(assume.mock.invocationCallOrder[0]!);
     expect(onChanged).toHaveBeenCalledTimes(1);

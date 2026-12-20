@@ -70,6 +70,8 @@ function file(quoteId: string | null = ids.quoteId) {
 }
 
 describe("material request quote comparison route", () => {
+  const connection = { profileId: "fixture-profile", authorizationId: "fixture-authorization" };
+
   beforeEach(() => {
     vi.resetAllMocks();
     const query = {
@@ -89,7 +91,7 @@ describe("material request quote comparison route", () => {
     mocks.quote.mockResolvedValue({ id: ids.quoteId, message });
     mocks.file.mockResolvedValue({ data: file(), error: null });
     mocks.keyState.mockResolvedValue({ status: "empty", placeLabel: "Sur ce Mac" });
-    mocks.credential.mockResolvedValue({ ...settings.preferences, accessToken: "fixture-token", profileId: "fixture-profile" });
+    mocks.credential.mockResolvedValue({ ...settings.preferences, accessToken: "fixture-token", ...connection });
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({
       models: [{ slug: "demo", display_name: "Démo", visibility: "list", supported_reasoning_levels: ["low"] }],
     })));
@@ -179,7 +181,7 @@ describe("material request quote comparison route", () => {
     expect(mocks.analyze).toHaveBeenCalledWith(expect.objectContaining({
       prompt: expect.stringContaining(JSON.stringify(message)),
       files: [expect.objectContaining({ mimeType: "application/pdf" })],
-    }), undefined, settings.preferences);
+    }), { userId: "fixture-user", tenantId: "fixture-tenant", connection }, settings.preferences);
     const output = await response.json();
     expect(output.data).toMatchObject({
       file_id: ids.fileId,
