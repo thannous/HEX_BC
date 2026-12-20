@@ -18,9 +18,14 @@ function path(scope: string, file: QuoteFile) {
   return scope + "/" + file.hash + "." + file.format;
 }
 
-async function digest(blob: Blob) {
-  const hash = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+async function sha256(bytes: ArrayBuffer) {
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** The SHA-256 of these bytes, in lowercase hexadecimal: the identity of a quote file. */
+export async function digest(blob: Blob) {
+  return sha256(await blob.arrayBuffer());
 }
 
 export async function describeQuote(file: File): Promise<QuoteFile> {
@@ -31,12 +36,15 @@ export async function describeQuote(file: File): Promise<QuoteFile> {
   const expected = format === "pdf" ? [37, 80, 68, 70, 45] : [80, 75, 3, 4];
   if (!expected.every((byte, i) => signature[i] === byte))
     throw new Error("Le contenu du fichier ne correspond pas à son extension.");
+  // A workbook is read whole once, for its directory and its hash.
+  let bytes: ArrayBuffer | undefined;
   if (format === "xlsx") {
     // Inspect the directory without expanding any entries or evaluating formulas.
     const { unzipSync } = await import("fflate");
     const names = new Set<string>();
     try {
-      unzipSync(new Uint8Array(await file.arrayBuffer()), { filter(entry) {
+      bytes = await file.arrayBuffer();
+      unzipSync(new Uint8Array(bytes), { filter(entry) {
         names.add(entry.name);
         return false;
       } });
@@ -45,7 +53,7 @@ export async function describeQuote(file: File): Promise<QuoteFile> {
       throw new Error("Choisissez un classeur Excel .xlsx sans macros.");
   }
   const name = file.name.replace(/[\\/\u202a-\u202e\u2066-\u2069]/gu, "_").slice(-255);
-  return { hash: await digest(file), name, format };
+  return { hash: bytes ? await sha256(bytes) : await digest(file), name, format };
 }
 
 export async function readQuote(scope: string, quote: QuoteFile) {

@@ -1,4 +1,4 @@
-import { readBits, type RasterPage } from "./count-marks-symbol-bits";
+import { inkAt, yieldToOthers, type RasterPage } from "./count-marks-symbol-bits";
 import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
 import type { Box, Point } from "./vectors/geometry";
 
@@ -12,10 +12,7 @@ const JAMB = 4;
  * The same test applies to a vertical opening by exchanging the axes. */
 function openingRows({ width, height, ink }: RasterPage, vertical: boolean) {
   const across = vertical ? height : width, rows = vertical ? width : height;
-  const bit = (x: number, y: number) => {
-    const i = vertical ? x * width + y : y * width + x;
-    return ink instanceof DataView ? readBits(ink, i) & 1 : ink[i];
-  };
+  const bit = (x: number, y: number) => inkAt(ink, vertical ? x * width + y : y * width + x);
   const solid = (x: number, y: number, step: number) => {
     for (let k = 0; k < JAMB; k++) if (!bit(x + step * k, y)) return false;
     return true;
@@ -127,7 +124,7 @@ export async function wallOpenings(page: RasterPage, at: Point, stop: () => bool
   for (const { scan, rows } of axes) {
     for (let row = 0; row < rows; row++) {
       if (row % 64 === 0) {
-        await new Promise<void>(resolve => setImmediate(resolve));
+        await yieldToOthers();
         if (stop()) return "limited";
       }
       if (scan(row, visit)) return { found, limited: true };

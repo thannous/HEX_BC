@@ -6,6 +6,8 @@ import java.util.Objects;
 /** The page a reading was started on. Its labels are display text from that page, never an address to write to. */
 final class Origin {
     static final Origin FREE = new Origin(null, null, "", "", "", false);
+    /** Started before the sign-in page was last shown: what named its affaire is gone. */
+    static final Origin FORGOTTEN = new Origin(null, null, "", "", "", true);
     private static final int LONGEST = 60;
 
     final String affaireId;
@@ -38,10 +40,6 @@ final class Origin {
         boolean poste = posteId.matches(Workspace.ID);
         return new Origin(affaireId, poste ? posteId : null, clean(labels[1]), poste ? clean(labels[3]) : "",
             poste ? clean(labels[4]) : "", false);
-    }
-
-    Origin forgotten() {
-        return new Origin(null, null, "", "", "", true);
     }
 
     /** Another affaire, or another poste of the same one. A page outside any affaire is nowhere else. */

@@ -110,7 +110,7 @@ export function AtelierPostePanel({ line, affaireLine, listOrigin, wholeAffaire,
   const total = affaire ?? line;
   const comparison = itemComparison(total, { listOrigin, wholeAffaire: affaire !== null });
   const state = DECISION_STATE[line.decision];
-  const { gap } = comparison;
+  const { gap, unavailable } = comparison;
   const gapPercent = gap ? describeItemGapPercent(gap) : null;
   const reference = describeItemReference(comparison.reference);
   const onSheet = shown ? itemSheetSummary(line, shown.answerId, shown.page) : null;
@@ -124,8 +124,8 @@ export function AtelierPostePanel({ line, affaireLine, listOrigin, wholeAffaire,
       ? <><span className="whitespace-nowrap">{describeItemGap(gap)}</span> <span className="whitespace-nowrap">· {gapPercent}</span></>
       : describeItemGap(gap),
       tone: gap.quantity !== 0 && itemGapToVerify(total) ? "warning" as const : "default" as const }]
-      : comparison.unavailable && comparison.unavailable !== "no_reference" ? [{ term: ITEM_COMPARISON_LABELS.gap,
-        value: describeItemGapUnavailable(comparison.unavailable), tone: "muted" as const, mono: false }] : []),
+      : unavailable !== "no_reference" ? [{ term: ITEM_COMPARISON_LABELS.gap,
+        value: describeItemGapUnavailable(unavailable), tone: "muted" as const, mono: false }] : []),
     ...(onSheet ? [{ term: "Sur cette feuille", value: describeSheetCounted(onSheet) }] : []),
     ...(alternatives ? [{ term: "Variante non retenue", value: alternatives, tone: "muted" as const }] : []),
     // Keep the sheet suffix and page visible even on a touch screen without hover.

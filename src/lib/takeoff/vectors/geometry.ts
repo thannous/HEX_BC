@@ -85,6 +85,10 @@ export function extendBox(box: Box, x: number, y: number) {
   if (y > box.y1) box.y1 = y;
 }
 
+export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export const boxCentre = (box: Box): Point => ({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
+
 export function boxContains(box: Box, point: Point, margin = 0) {
   return point.x >= box.x0 - margin && point.x <= box.x1 + margin && point.y >= box.y0 - margin && point.y <= box.y1 + margin;
 }

@@ -2,15 +2,9 @@ import Link from "next/link";
 import { DownloadIcon, EyeIcon, PrinterIcon } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
-import { writeEstimatePdfLayoutSearchParams, type EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
+import { nativePdfUrl, type EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 
 type Props = { versionId: string; revision: number; layout?: EstimatePdfLayoutOptions };
-
-function nativePdfUrl({ versionId, revision, layout }: Readonly<Props>) {
-  const query = layout ? writeEstimatePdfLayoutSearchParams(layout) : new URLSearchParams();
-  query.set("revision", String(revision));
-  return `/dashboard/estimates/${versionId}/print/pdf?${query.toString()}`;
-}
 
 export function NativePdfPreview(props: Readonly<Required<Props>>) {
   return <iframe

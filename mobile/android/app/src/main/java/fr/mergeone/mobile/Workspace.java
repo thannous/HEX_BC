@@ -30,21 +30,25 @@ final class Workspace {
     /** The affaire a page of the workspace belongs to, or null. */
     String affaire(String target) {
         if (!contains(target)) return null;
-        String path = URI.create(target).getRawPath();
+        String path = rawPath(target);
         Matcher found = AFFAIRE.matcher(path == null ? "" : path);
         return found.matches() ? found.group(1).toLowerCase(Locale.ROOT) : null;
     }
 
     /** The sign-in page: whoever reads the screen next may be another member. */
     boolean signIn(String target) {
-        return contains(target) && "/login".equals(URI.create(target).getRawPath());
+        return contains(target) && "/login".equals(rawPath(target));
     }
 
     /** A page the server gives to a signed-in member only. */
     boolean member(String target) {
         if (!contains(target)) return false;
-        String path = URI.create(target).getRawPath();
+        String path = rawPath(target);
         return "/dashboard".equals(path) || path != null && path.startsWith("/dashboard/");
+    }
+
+    private static String rawPath(String target) {
+        return URI.create(target).getRawPath();
     }
 
     String home() {

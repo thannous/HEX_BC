@@ -37,7 +37,8 @@ export type ClientMailTemplates = {
   available: boolean;
 };
 
-const PART_OF_KEY: Record<ClientMailTemplateKey | "signature", ClientMailPart> = {
+/** The part of the mail each text of a template writes. */
+export const PART_OF_KEY: Record<ClientMailTemplateKey | "signature", ClientMailPart> = {
   preliminary_subject: "subject", preliminary_body: "body", quote_subject: "subject", quote_body: "body", signature: "signature",
 };
 

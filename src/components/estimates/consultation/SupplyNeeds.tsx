@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { takeoffMayBeEnabled, useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
@@ -19,6 +19,7 @@ import { needReviews, type Need, type Supply } from "@/lib/estimates/consultatio
 import { PRICE_STATES } from "@/lib/estimates/consultation/prices";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
+import { plural } from "@/lib/text/plural";
 
 export const emptyArticle = { title: "", unit: "", amount: "", lot: "*" };
 export function hasArticleInput(article: typeof emptyArticle) {
@@ -134,6 +135,10 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
   const [adding, setAdding] = useState(hasArticleInput(manual));
   const [search, setSearch] = useState("");
   const query = searchable(search);
+  // What the search reads of each need, normalised once per list rather than at each render.
+  const haystacks = useMemo(() => needs.map(need =>
+    [need.title, need.lot, need.details, ...need.lines.flatMap(l => [l.title, l.kit?.title, l.cost.supplier])]
+      .flatMap(value => value ? [searchable(value)] : [])), [needs]);
   const empty = inline && needs.length === 0;
   const manualOnly = inline && groups.length === 0;
   const filtered = state || fromStudy || query;
@@ -149,10 +154,9 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
     const review = needReviews(need, quantity, { currency, today });
     return { need, choice, quantity, ...review };
   });
-  const visible = rows.filter(r => (!fromStudy || r.need.lines.some(line => requested.has(line.id))) && (lot === "*" || r.need.lot === lot) &&
+  const visible = rows.filter((r, i) => (!fromStudy || r.need.lines.some(line => requested.has(line.id))) && (lot === "*" || r.need.lot === lot) &&
     (!state || r.state === state || r.reviews.some(review => review.state === state)) &&
-    (!query || [r.need.title, r.need.lot, r.need.details, ...r.need.lines.flatMap(l => [l.title, l.kit?.title, l.cost.supplier])]
-      .some(value => value && searchable(value).includes(query))));
+    (!query || haystacks[i].some(value => value.includes(query))));
   const kitSources = inline ? visible.map(row => row.need) : groups.filter(g => lot === "*" || g.lot === lot);
   const kits = new Map(kitSources.flatMap(g =>
     g.lines.flatMap(l => l.kit && (!fromStudy || requested.has(l.id)) ? [[l.kit.id, l.kit] as const] : [])));
@@ -208,7 +212,7 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
     </div>}
     {!!hidden.length && <div className="rounded-control border border-warning p-4" role="status">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <strong>Hors filtre · {hidden.length} {hidden.length === 1 ? "sélection" : "sélections"} dans la demande</strong>
+        <strong>Hors filtre · {plural(hidden.length, "sélection")} dans la demande</strong>
         <Button type="button" variant="ghost" onClick={clearFilters}>Revoir tous les besoins</Button>
         {inline && hidden.length > 1 &&
           <Button type="button" variant="outline" onClick={() => selectSupplies("none", hidden)}>Décocher les articles masqués</Button>}

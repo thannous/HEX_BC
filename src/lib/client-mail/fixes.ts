@@ -23,15 +23,16 @@ export function clientMailFixes(
   const admin = preparation.templates.can_edit_company;
   const own = preparation.issuer.isCaller;
   const profile = own ? "/dashboard/profile" : null;
-  const contactMissing = preparation.contact === null;
+  // Without an interlocutor, each of their fields is filled by choosing one.
+  const noContact = preparation.contact === null ? { label: "Interlocuteur", href: affaire } : null;
   const describe = (field: ClientMailField): Omit<ClientMailFix, "field"> | null => {
     switch (field) {
       case "civilité":
-        return contactMissing ? { label: "Interlocuteur", href: affaire } : { label: "Civilité de l’interlocuteur", href: affaire };
+        return noContact ?? { label: "Civilité de l’interlocuteur", href: affaire };
       case "nom du contact":
-        return contactMissing ? { label: "Interlocuteur", href: affaire } : { label: "Nom de l’interlocuteur", href: affaire };
+        return noContact ?? { label: "Nom de l’interlocuteur", href: affaire };
       case "prénom du contact":
-        return contactMissing ? { label: "Interlocuteur", href: affaire } : { label: "Prénom de l’interlocuteur", href: affaire };
+        return noContact ?? { label: "Prénom de l’interlocuteur", href: affaire };
       case "client":
         return { label: "Client", href: affaire };
       case "objet des travaux":

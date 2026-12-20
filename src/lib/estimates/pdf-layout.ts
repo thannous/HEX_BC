@@ -231,6 +231,17 @@ export function writeEstimatePdfLayoutSearchParams(
   return target;
 }
 
+/** The address of the PDF route for a version at this content revision, with the layout's options when one is given. */
+export function nativePdfUrl({ versionId, revision, layout }: Readonly<{
+  versionId: string;
+  revision: number;
+  layout?: EstimatePdfLayoutOptions;
+}>) {
+  const query = layout ? writeEstimatePdfLayoutSearchParams(layout) : new URLSearchParams();
+  query.set("revision", String(revision));
+  return `/dashboard/estimates/${versionId}/print/pdf?${query.toString()}`;
+}
+
 /**
  * Where a layout is used: the issued commercial PDF (cover, quote table, « Conditions, précisions et accord » page,
  * then the CGV) or the printed HTML page of the editor, where `conditionsPlacement` still moves the precisions.

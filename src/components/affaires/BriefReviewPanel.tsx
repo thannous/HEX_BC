@@ -1,7 +1,7 @@
 "use client";
 
 import { briefRegisterPoint, gapCode } from "@/lib/affaires/register-brief";
-import { buildAffaireRegisterHubHref, type BriefRegisterPoint } from "@/lib/affaires/register";
+import { buildAffaireRegisterSectionHref, type BriefRegisterPoint } from "@/lib/affaires/register";
 import Link from "next/link";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { BriefDocuments, buildBriefSourceHref } from "./BriefDocuments";
@@ -237,7 +237,7 @@ export function BriefReviewPanel({
               </span>}
               {!planGap && point && (point.covered
                 ? <span className="brief-resolved-label">{point.label}</span>
-                : <Link prefetch={false} className="text-sm text-primary underline" href={buildAffaireRegisterHubHref({ projectId, focusEntryId: point.reviewId ?? point.id }) + "#register"}>
+                : <Link prefetch={false} className="text-sm text-primary underline" href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: point.reviewId ?? point.id })}>
                     {point.label} · Voir le point
                   </Link>)}
               {resolved && <span className="brief-resolved-label">Traité · plans reçus</span>}

@@ -1,9 +1,10 @@
-import { segmentLength, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { distance, segmentLength, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+
+export { distance };
 
 export type RouteAxis = { id: number; segment: Segment };
 export type RouteStep = { id: number | null; segment: Segment };
 export const ends = (s: Segment): [Point, Point] => [{ x: s.x0, y: s.y0 }, { x: s.x1, y: s.y1 }];
-export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const edge = (a: Point, b: Point): Segment => ({ x0: a.x, y0: a.y, x1: b.x, y1: b.y });
 
 function at(s: Segment, t: number): Point {

@@ -9,7 +9,7 @@ import { DefinitionList } from "@/components/ui/definition-list";
 import { RegisterCardNote } from "@/components/ui/register-card";
 import { StateSign } from "@/components/ui/state-sign";
 import {
-  buildAffaireRegisterHubHref, registerKindLabel,
+  buildAffaireRegisterSectionHref, isEarlierBriefAssumption, registerKindLabel,
   AFFAIRE_REGISTER_SEVERITY_LABELS,
   isAffaireRegisterEntryResolved,
   type AffaireRegisterEntry,
@@ -31,9 +31,8 @@ type RegisterEntryListProps = Pick<AffaireRegisterCardProps, "projectId" | "vers
   onOpenTransitionDialog: (transition: PendingTransition) => void;
 };
 
-function isPrevious(entry: AffaireRegisterEntry, brief?: AffaireRegisterCardProps["briefContext"]) {
-  return !entry.code && entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
-    brief?.assumptions && !brief.assumptions.includes(entry.text);
+function intakeHref(projectId: string, documentId: string) {
+  return `/dashboard/affaires/${projectId}?view=register&intakeDocument=${documentId}#intake`;
 }
 
 type DetailProps = Omit<RegisterEntryListProps, "items" | "hasActiveFilters" | "focusedEntryId"> & {
@@ -50,7 +49,7 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
   const missing = entry.kind === "missing_piece";
   const decideDocument = missing && !isAffaireRegisterEntryResolved(entry.status);
   const actions = getEntryStatusActions(entry);
-  const previous = isPrevious(entry, briefContext);
+  const previous = isEarlierBriefAssumption(entry, briefContext?.assumptions);
   const sourceIds = new Set([entry.sourceDocumentId, ...(entry.briefSourceIds ?? [])]);
   const sources = briefContext?.documents?.filter(doc => sourceIds.has(doc.documentId) && !doc.isBeingDeleted);
   const decision = entry.documentDecision;
@@ -65,10 +64,10 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
     </div>
     <h3 className="reg-title">{entry.text}</h3>
     <p className="text-sm text-foreground-secondary">{getEntryContextSummary(entry)}</p>
-    {sources?.map(source => <a key={source.documentId} className="block text-sm text-primary underline" href={`/dashboard/affaires/${projectId}?view=register&intakeDocument=${source.documentId}#intake`}>
+    {sources?.map(source => <a key={source.documentId} className="block text-sm text-primary underline" href={intakeHref(projectId, source.documentId)}>
       {source.fileName}</a>)}
     {entry.priorEntryId && <a className="text-sm text-primary underline"
-      href={buildAffaireRegisterHubHref({projectId, focusEntryId: entry.priorEntryId}) + "#register"}>
+      href={buildAffaireRegisterSectionHref({projectId, focusEntryId: entry.priorEntryId})}>
       Consulter la décision précédente
     </a>}
     {previous && <div className="reg-evidence">
@@ -83,7 +82,7 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
       {decision.comment && <p>{decision.comment}</p>}
       {Object.entries(decision.files).map(([id,name]) =>
         briefContext?.documents?.some(doc => doc.documentId === id && !doc.isBeingDeleted) ?
-          <a key={id} className="block text-primary underline" href={`/dashboard/affaires/${projectId}?view=register&intakeDocument=${id}#intake`}>Ouvrir {name}</a>
+          <a key={id} className="block text-primary underline" href={intakeHref(projectId, id)}>Ouvrir {name}</a>
         : <p key={id}>Pièce à vérifier dans le dossier</p>)}
     </div>}
     {decideDocument && <Disclosure className="reg-rules" label="Vérifier les pièces exigées au règlement">
@@ -137,7 +136,8 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
-  const rows = [...items].sort((a,b) => getRegisterEntryImpact(a).rank - getRegisterEntryImpact(b).rank);
+  const impacts = new Map(items.map(item => [item, getRegisterEntryImpact(item)]));
+  const rows = [...items].sort((a,b) => impacts.get(a)!.rank - impacts.get(b)!.rank);
   const chosen = selected === null ? null : rows.find(item => item.id === selected) ?? (wide ? rows[0] : null);
   function move(index: number) {
     setSelected(rows[index].id);
@@ -154,7 +154,7 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
     <div role="list" aria-label="Points du registre" className="reg-list" data-split={wide && Boolean(chosen)}
       style={wide && chosen ? {gridTemplateRows: "repeat(" + rows.length + ", max-content) 1fr"} : undefined}>
       {rows.map((entry,index) => {
-        const impact = getRegisterEntryImpact(entry);
+        const impact = impacts.get(entry)!;
         const Icon = entry.kind === "assumption" ? CircleHelp : FileText;
         const expanded = chosen?.id === entry.id;
         const verb = props.isReadOnly ? "Consulter" : "Traiter";
@@ -173,7 +173,7 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
               <span className="reg-sub" id={id + "-summary-" + index}>
                 <span>{registerKindLabel(entry)}</span>
                 <span>{impact.label}</span>
-                {isPrevious(entry,props.briefContext) && <span className="text-warning">Absente du brief actuel · à rapprocher</span>}
+                {isEarlierBriefAssumption(entry,props.briefContext?.assumptions) && <span className="text-warning">Absente du brief actuel · à rapprocher</span>}
               </span>
               {entry.documentDecision && <span className="reg-decision">{entry.documentDecision.label}</span>}
             </span>

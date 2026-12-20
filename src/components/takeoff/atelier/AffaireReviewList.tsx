@@ -57,7 +57,7 @@ function ReviewGap({ row, listOrigin, wholeAffaire }: { row: ItemTableResponseLi
       <span className={styles.gapPart}>{describeItemGap(gap)}</span>
       {percent ? <><span className={styles.gapBetween}> · </span><span className={styles.gapPart}>{percent}</span></> : null}</span>;
   }
-  return <span className={`font-sans text-muted-foreground ${styles.gapReason}`}>{describeItemGapUnavailable(unavailable ?? "unreadable")}</span>;
+  return <span className={`font-sans text-muted-foreground ${styles.gapReason}`}>{describeItemGapUnavailable(unavailable)}</span>;
 }
 
 /**

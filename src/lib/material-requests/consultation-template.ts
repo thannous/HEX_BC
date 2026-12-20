@@ -9,7 +9,8 @@ import {
   type ConsultationLine,
 } from "./consultation-message";
 import { usualPackagingConditionnement } from "./usual-packaging";
-import { createFieldTemplate, foldFieldName, type FieldTemplate } from "@/lib/text/field-template";
+import { createFieldTemplate, type FieldTemplate } from "@/lib/text/field-template";
+import { foldText } from "@/lib/text/fold";
 
 /**
  * A member's own layout of the consultation message (TI-691: « paramétrer le texte pour l’envoi fournisseur,
@@ -195,7 +196,7 @@ export function consultationTemplateRefusals(template: ConsultationTemplate): st
 
 /** Case and accents aside, letters and digits only: « NA–4471 », « na 4471 » and « NA-4471 » read the same. */
 function foldedCode(value: string): string {
-  return foldFieldName(value).replace(/[^\p{L}\p{N}]+/gu, "");
+  return foldText(value).replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
 /** Separators a reference may be retyped with between its letter and digit chunks. */
@@ -209,7 +210,7 @@ const REFERENCE_SEPARATOR = "[\\s\\-–—./_]*";
  * looked for (« 50 » would match « DN 50 »). The screen warns and lets the member go on: retouching stays free.
  */
 export function competitionReferenceLeaks(message: string, references: readonly (string | null | undefined)[]): string[] {
-  const text = foldFieldName(message);
+  const text = foldText(message);
   const found: string[] = [];
   const seen = new Set<string>();
   for (const reference of references) {
@@ -217,7 +218,7 @@ export function competitionReferenceLeaks(message: string, references: readonly 
     if (!known) continue;
     const code = foldedCode(known);
     if (code.length < 4 || !/\p{N}/u.test(code) || seen.has(code)) continue;
-    const chunks = foldFieldName(known).match(/\p{L}+|\p{N}+/gu) ?? [];
+    const chunks = foldText(known).match(/\p{L}+|\p{N}+/gu) ?? [];
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${chunks.join(REFERENCE_SEPARATOR)}(?![\\p{L}\\p{N}])`, "u");
     if (pattern.test(text)) {
       seen.add(code);

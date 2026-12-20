@@ -13,6 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  CLIENT_MAIL_TEMPLATE_KEYS,
+  PART_OF_KEY,
   clientMailTemplateKey,
   type ClientMailPersonalRecord,
   type ClientMailTemplateKey,
@@ -30,7 +32,6 @@ import {
   renderClientMail,
   type ClientMailDocumentType,
   type ClientMailField,
-  type ClientMailPart,
 } from "@/lib/client-mail/template";
 
 /**
@@ -43,10 +44,6 @@ import {
 type EditorKey = ClientMailTemplateKey | "signature";
 export type ClientMailEditorValues = Record<EditorKey, string>;
 export type ClientMailEditorResult = { ok: true } | { ok: false; message: string };
-
-const PART_OF: Record<EditorKey, ClientMailPart> = {
-  preliminary_subject: "subject", preliminary_body: "body", quote_subject: "subject", quote_body: "body", signature: "signature",
-};
 
 export function ClientMailTemplateEditor({
   initial,
@@ -90,14 +87,12 @@ export function ClientMailTemplateEditor({
   const subjectKey = clientMailTemplateKey(type, "subject");
   const bodyKey = clientMailTemplateKey(type, "body");
   const shown: EditorKey[] = withSignature ? [subjectKey, bodyKey, "signature"] : [subjectKey, bodyKey];
-  const keys: EditorKey[] = [...CLIENT_MAIL_DOCUMENT_TYPES.flatMap((documentType) => [
-    clientMailTemplateKey(documentType, "subject"), clientMailTemplateKey(documentType, "body"),
-  ]), ...(withSignature ? ["signature" as const] : [])];
-  const refusals = keys.flatMap((key) => (values[key] === inherited[key] ? [] : clientMailTextRefusals(PART_OF[key], values[key])
-    .map((sentence) => (PART_OF[key] === "signature" ? sentence : `${CLIENT_MAIL_DOCUMENT_LABELS[key.startsWith("quote") ? "quote" : "preliminary"]} · ${sentence}`))));
+  const keys: EditorKey[] = [...CLIENT_MAIL_TEMPLATE_KEYS, ...(withSignature ? ["signature" as const] : [])];
+  const refusals = keys.flatMap((key) => (values[key] === inherited[key] ? [] : clientMailTextRefusals(PART_OF_KEY[key], values[key])
+    .map((sentence) => (PART_OF_KEY[key] === "signature" ? sentence : `${CLIENT_MAIL_DOCUMENT_LABELS[key.startsWith("quote") ? "quote" : "preliminary"]} · ${sentence}`))));
   const dirty = keys.some((key) => values[key] !== saved[key]);
   const activeTarget = shown.includes(target) ? target : bodyKey;
-  const insertable = new Set<ClientMailField>(clientMailFieldsOf(PART_OF[activeTarget]));
+  const insertable = new Set<ClientMailField>(clientMailFieldsOf(PART_OF_KEY[activeTarget]));
 
   // Where the caret goes once an inserted field is rendered: right after it, in the same field.
   useLayoutEffect(() => {
@@ -130,7 +125,7 @@ export function ClientMailTemplateEditor({
     if (refusals.length > 0 || unavailable || !dirty) return;
     setBusy("save");
     setStatus(null);
-    const record = Object.fromEntries((["preliminary_subject", "preliminary_body", "quote_subject", "quote_body", "signature"] as const)
+    const record = Object.fromEntries([...CLIENT_MAIL_TEMPLATE_KEYS, "signature" as const]
       .map((key) => [key, keys.includes(key) && values[key] !== inherited[key] ? values[key] : null])) as ClientMailPersonalRecord;
     const result = await onSave(record);
     setBusy(null);
@@ -174,7 +169,7 @@ export function ClientMailTemplateEditor({
   const bind = (key: EditorKey) => ({
     id: `${ids}-${key}`,
     value: values[key],
-    maxLength: CLIENT_MAIL_MAX[PART_OF[key]],
+    maxLength: CLIENT_MAIL_MAX[PART_OF_KEY[key]],
     onFocus: () => setTarget(key),
     ref: (element: HTMLInputElement | HTMLTextAreaElement | null) => {
       if (element) fields.current.set(key, element);
