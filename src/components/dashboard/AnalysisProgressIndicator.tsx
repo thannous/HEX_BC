@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useToast } from "@/components/feedback/toast-provider";
-import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
+import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
+import { affaireSectionHref } from "@/lib/affaires/sections";
+import { refreshProgress, useDceRefreshes } from "./DceRefreshProvider";
 
 import {
   createProgressReader,
@@ -62,6 +64,20 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
 }) {
   const storageKey = `mergeone:analysis-progress:completions:${tenantId}:${userId}`;
   const toast = useToast();
+  const jobs = useDceRefreshes();
+  const lastJobs = useRef(jobs);
+  useEffect(() => {
+    for (const job of jobs) {
+      if (job.state === "running" || !lastJobs.current.some(old =>
+        old.project === job.project && old.state === "running")) continue;
+      toast.info({
+        title: job.state === "done" ? "Analyse des pièces terminée" : "Actualisation interrompue",
+        description: job.name,
+        action: { label: "Voir le dossier", href: affaireSectionHref(job.project, "dossier") },
+      });
+    }
+    lastJobs.current = jobs;
+  }, [jobs, toast]);
   const read = useMemo(() => createProgressReader({ tenantId, userId }), [tenantId, userId]);
   const [feed, setFeed] = useState<FeedState>({ head: null, shown: null });
   const [open, setOpen] = useState(false);
@@ -179,7 +195,22 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
 
   const affaires = unreadAffaires(progress?.data, seen);
   const hasUnread = affaires.some(({ lines }) => lines.some(({ completionKeys }) => completionKeys.some(key => !seen.has(key))));
-  const isReading = feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false;
+  const isReading = jobs.some(job => job.state === "running") ||
+    (feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false);
+  // Tab-local refreshes are independent of paginated server notifications.
+  for (const job of jobs) {
+    const line: AnalysisProgressLine = {
+      id: "local-refresh", kind: "dossier", href: affaireSectionHref(job.project, "dossier"),
+      state: job.state === "running" ? "reading" : job.state === "failed" ? "waiting" : "finished",
+      status: job.state === "running" ? "Actualisation des pièces" :
+        job.state === "failed" ? "Actualisation interrompue" : "Analyse des pièces terminée",
+      detail: job.state === "failed" ? "Reprendre depuis le dossier" : refreshProgress(job),
+      updatedAt: job.updatedAt, completionKeys: [],
+    };
+    const group = affaires.find(entry => entry.id === job.project);
+    if (group) group.lines.unshift(line);
+    else affaires.unshift({ id: job.project, name: job.name, lines: [line] });
+  }
 
   return <AnalysisProgressPopover
     side={side}

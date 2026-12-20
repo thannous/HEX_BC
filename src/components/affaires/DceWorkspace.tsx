@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useImperativeHandle, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
-import { FolderOpen, FolderUp, FileArchive, Plus } from "lucide-react";
+import { useCallback, useImperativeHandle, type ReactNode, type Ref, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { FolderOpen, FolderUp, FileArchive, LoaderCircle, Plus } from "lucide-react";
+import { refreshProgress, useDceTracker } from "@/components/dashboard/DceRefreshProvider";
 import { Button } from "@/components/ui/button";
 import {
   applyDce,
   sameSelection,
   openDce,
   previewDce,
+  refreshDce,
   transfer,
   type Dossier,
   type Selection,
@@ -29,11 +31,47 @@ type Props = DceNavigation & {
   emptyStep?: ReactNode;
   deferPreview?: boolean;
   projectId: string;
+  projectName?: string;
   onReload: () => Promise<unknown>;
 };
 type Progress = { label: string; value: number; total: number };
 
-export function DceWorkspace({ version, projectId, onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview }: Props) {
+function RefreshStatus({ tracker, project }: { tracker: ReturnType<typeof useDceTracker>; project: string }) {
+  // Subscribe to every increment here, outside the expensive document list.
+  const job = useSyncExternalStore(tracker.subscribe, () => tracker.get(project), () => undefined);
+  if (!job) return null;
+  if (job.state === "running") return (
+    <div className="mb-4 rounded-card border border-border bg-surface px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <LoaderCircle aria-hidden="true" size={16} className="text-primary motion-safe:animate-spin" />
+        <span role="status" className="font-medium">Actualisation des pièces en cours</span>
+        <span className="ml-auto tabular-nums">{refreshProgress(job)}</span>
+      </div>
+      <progress className="my-1 block h-1 w-full accent-primary" aria-label="Actualisation des pièces" max={job.total} value={job.value} />
+      <p className="text-xs text-muted-foreground">Vous pouvez naviguer dans MergeOne. Gardez cet onglet ouvert pour poursuivre l’analyse.</p>
+    </div>
+  );
+  return (
+    <div className="mb-4 flex items-center justify-between gap-2">
+      {job.state === "failed"
+        ? <p role="alert" className="text-danger">Actualisation interrompue. {job.error}</p>
+        : <p role="status" className="text-success">Analyse des pièces terminée.</p>}
+      <Button type="button" size="sm" variant="ghost" onClick={() => tracker.dismiss(project)}>Fermer</Button>
+    </div>
+  );
+}
+
+export function DceWorkspace(props: Props) {
+  const tracker = useDceTracker();
+  return <ScopedWorkspace key={tracker.scope + "/" + props.projectId} {...props} tracker={tracker} />;
+}
+
+function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier de l’affaire", onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview }: Props & { tracker: ReturnType<typeof useDceTracker> }) {
+  const phase = useSyncExternalStore(tracker.subscribe, () => tracker.get(projectId)?.state, () => undefined);
+  const generation = useSyncExternalStore(tracker.subscribe, () => tracker.version(projectId), () => 0);
+  const refreshing = phase === "running";
+  const [loaded, setLoaded] = useState(-1);
+  const checking = loaded !== generation;
   const [expanded, setExpanded] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
   const sources = useAffairePieceSources(projectId);
@@ -49,9 +87,21 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
   const preview = useRef<AbortController | null>(null);
   const report = (label: string, value: number, total: number) => setProgress({ label, value, total });
 
+  function refresh() {
+    if (!current || running.current || saving || checking || refreshing) return;
+    const targets = depositsOf(current).filter(d => d.legacy)
+      .map(d => ({ id: d.id, count: d.files.length, reader: d.marks?.reader }));
+    if (!targets.length) return;
+    setError("");
+    setNotice("");
+    void tracker.start(projectId, projectName, targets.reduce((n, d) => n + d.count, 0),
+      (signal, report) => refreshDce(projectId, targets, signal, report));
+  }
+
   async function run(task: () => Promise<void>) {
-    if (running.current || saving) return;
+    if (running.current || saving || refreshing) return;
     preview.current?.abort();
+    setLoaded(generation);
     running.current = true;
     setError("");
     setNotice("");
@@ -68,12 +118,17 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
     }
   }
 
-  const loadFolder = useCallback(async function loadFolder(keys: string[], signal?: AbortSignal, resume?: Set<string>) {
+  const mountedIds = useEffectEvent(() => current ? new Set(depositsOf(current).map(d => d.id)) : undefined);
+  const loadFolder = useCallback(async function loadFolder(keys: string[], signal?: AbortSignal, resume?: Set<string>, mounted?: Set<string>) {
     const ready: Dossier[] = [];
     const unavailable: string[] = [];
     // Read cached pages sequentially. Only a deliberate resume can extract originals.
     for (const id of keys) {
       signal?.throwIfAborted();
+      if (mounted && !mounted.has(id)) {
+        unavailable.push(id);
+        continue;
+      }
       try {
         const part = resume?.has(id) ? await openDce(projectId, id, report) : await openDce(projectId, id, undefined, signal);
         if (part && part.id === id) ready.push(part);
@@ -84,9 +139,25 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
       }
     }
     signal?.throwIfAborted();
-    setIds(keys);
+    if (mounted) for (const id of mounted) if (!keys.includes(id)) unavailable.push(id);
+    setIds([...new Set([...keys, ...unavailable])]);
     setMissing(unavailable);
-    setCurrent(workingFolder(ready));
+    setCurrent(previous => {
+      if (!previous || !signal) return workingFolder(ready);
+      // Preserve in-flight edits, filters, and reading marks. Refresh only
+      // analysis results for the same immutable originals.
+      const prior = depositsOf(previous);
+      const byId = new Map(ready.map(d => [d.id, d]));
+      if (prior.some(d => {
+        const reader = byId.get(d.id)?.marks?.reader;
+        return reader && d.marks?.reader && reader !== d.marks.reader;
+      }))
+        return workingFolder(ready);
+      return workingFolder(prior.map(d => {
+        const fresh = byId.get(d.id);
+        return fresh ? { ...d, signals: fresh.signals, legacy: fresh.legacy } : d;
+      }));
+    });
   }, [projectId]);
   async function open(id: string) {
     const listing = await previewDce<{ids: string[]}>(projectId, {preview:"list"});
@@ -122,19 +193,21 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
       .then(async (data) => {
         if (signal.aborted) return;
         setIds(data.ids);
-        if (data.ids.length) await loadFolder(data.ids, signal);
+        if (data.ids.length) await loadFolder(data.ids, signal, undefined, mountedIds());
+        else if (generation) setError("Dossier indisponible. Rechargez la page pour afficher les résultats.");
       })
       .catch(() => {
         // An incomplete transfer is still available through the explicit resume action.
         if (!signal.aborted)
           setError("Dépôt indisponible. Ouvrez le panneau pour réessayer ou reprendre le transfert.");
-      });
-    return () => preview.current?.abort();
-  }, [projectId, deferPreview, loadFolder]);
+      })
+      .finally(() => { if (!signal.aborted) setLoaded(generation); });
+    return () => controller.abort();
+  }, [projectId, deferPreview, loadFolder, generation]);
 
   function togglePanel() {
     setExpanded(!expanded);
-    if (expanded || running.current || saving) return;
+    if (expanded || running.current || saving || checking || refreshing) return;
     preview.current?.abort();
     const request = new AbortController();
     preview.current = request;
@@ -142,8 +215,10 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
     void previewDce<{ ids: string[] }>(projectId, { preview: "list" }, request.signal).then(
       (data) => {
         if (!request.signal.aborted) {
-          setIds(data.ids);
-          setMissing(data.ids.filter(id => !current || !depositsOf(current).some(d => d.id === id)));
+          // A directory listing cannot confirm that a failed read recovered.
+          const listed = [...new Set([...data.ids, ...missing])];
+          setIds(listed);
+          setMissing(listed.filter(id => missing.includes(id) || !current || !depositsOf(current).some(d => d.id === id)));
         }
       },
       () => {
@@ -180,7 +255,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
   }
 
   function acceptDrop(data: DataTransfer) {
-    if (running.current || saving) return;
+    if (running.current || saving || refreshing) return;
     const sources = dropped(data);
     const files = Array.from(data.files);
     if (sources) receive(sources);
@@ -199,7 +274,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
   // Originals can already be in triage while the working dossier is still empty.
   const supplement = integrated && view === "dossier" && Boolean(current || ids.length);
   const initial = !supplement && !progress ? emptyStep : null;
-  if (integrated && !current && !supplement && !expanded && !error && !progress && !notice) {
+  if (integrated && !current && !supplement && !expanded && !error && !progress && !notice && !phase && (!checking || initial)) {
     return initial;
   }
   const panel = (
@@ -214,14 +289,20 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
         acceptDrop(e.dataTransfer);
       }}
     >
+      <RefreshStatus tracker={tracker} project={projectId} />
+      {checking && view === "dossier" && !refreshing && !progress && (
+        <p role="status" className="mb-4 flex items-center gap-2 text-muted-foreground">
+          <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
+          {current ? "Mise à jour des résultats…" : "Chargement du dossier de travail…"}
+        </p>
+      )}
       {!!missing.length && <p className="mb-2 text-warning" role="status">
         Dossier partiel · {missing.length} {missing.length === 1 ? "import" : "imports"} à reprendre dans « Gérer les dépôts ». Les références du devis restent inchangées.
       </p>}
-      {current?.legacy && view === "dossier" && (
+      {current?.legacy && view === "dossier" && !refreshing && !checking && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" disabled={!!progress || saving}
-            onClick={() => void run(() => loadFolder(ids, undefined,
-              new Set(depositsOf(current).filter(d => d.legacy).map(d => d.id))))}>
+            onClick={refresh}>
             Actualiser l’analyse des pièces
           </Button>
           <span className="text-xs text-muted-foreground">
@@ -232,7 +313,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
       {current && (
         <DceSelection
           key={depositsOf(current).map(d => [d.id, d.choice?.receipt, d.draft?.revision, d.marks?.reader, d.marks?.revision].join(":")).join("/")}
-          partial={!!missing.length}
+          partial={!!missing.length || refreshing || checking}
           version={!missing.length ? version : undefined}
           onBusy={setSaving}
           project={projectId}
@@ -254,7 +335,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
               Choisir dans Drive
             </Button>
           </>}
-          <Button type="button" variant="outline" aria-expanded={expanded} onClick={togglePanel}>
+          <Button type="button" variant="outline" aria-expanded={expanded} disabled={refreshing} onClick={togglePanel}>
             <FolderOpen aria-hidden="true" />
             {current || supplement ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP · 2 Gio"}
           </Button>
@@ -266,7 +347,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
         </div>
       )}
       {expanded && (!current || view === "dossier") && (
-        <div className="mt-4 space-y-4 rounded-card border border-border bg-surface p-4">
+        <fieldset disabled={refreshing || checking} className="mt-4 min-w-0 space-y-4 rounded-card border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center gap-2">
             <input
               hidden
@@ -309,7 +390,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
               <FileArchive aria-hidden="true" />
               Choisir un ZIP
             </Button>
-            {ids.filter(id => !current || !depositsOf(current).some(d => d.id === id && !d.legacy)).map((id) => (
+            {ids.filter(id => missing.includes(id) || !current || !depositsOf(current).some(d => d.id === id)).map((id) => (
               <Button
                 type="button"
                 variant="outline"
@@ -328,7 +409,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
             Jusqu’à 4 000 fichiers et 2 Gio décompressés. Les originaux restent accessibles dans l’affaire,
             même écartés. En cas de coupure, sélectionnez à nouveau le même dossier.
           </p>
-        </div>
+        </fieldset>
       )}
       {progress && (
         <div className="mt-2 space-y-1">

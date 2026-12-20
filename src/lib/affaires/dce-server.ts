@@ -92,6 +92,7 @@ const commands = z.discriminatedUnion("action", [
     cached: z.boolean(),
     pages: z.number().int().min(1).max(10).optional(),
     namePages: z.number().int().min(1).max(10).optional(),
+    expectedReader: dceHash.optional(),
   }),
   z.object({
     action: z.literal("draft"), id: dceHash, revision: draftRevision,
@@ -611,6 +612,8 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     };
   }
   if (cmd.action === "read") {
+    if (cmd.expectedReader && cmd.expectedReader !== store.reader(id))
+      throw conflict("Le compte ou le dossier a changé. Rechargez la page.");
     at(files, cmd.index);
     if (cmd.cached) {
       // Only group previously stored signals. Extraction is still limited to five originals per request.

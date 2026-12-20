@@ -831,6 +831,13 @@ it("reopens cached signals in order without extracting anything in the backgroun
   }
 });
 
+it("refuses a background refresh after the reader changes, before opening originals", async () => {
+  const { projectId, id } = await storedOriginal("Plan.txt", Buffer.from("abc"));
+  const read = { action: "read", id, index: 0, cached: false, expectedReader: "b".repeat(64) };
+  await expect(dceAction(projectId, read)).rejects.toThrow("Le compte ou le dossier a changé");
+  expect(downloads.filter(name => name.includes("/chunks/"))).toHaveLength(0);
+});
+
 it("groups only pages made of paths after inspecting the first five originals", async () => {
   const projectId = randomUUID();
   const all = Array.from({ length: 28 }, (_, i) =>

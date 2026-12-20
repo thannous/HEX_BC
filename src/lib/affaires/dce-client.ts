@@ -36,13 +36,13 @@ export function endpoint(project: string) {
   return `/api/affaires/${project}/intake/dce`;
 }
 
-function postDce(project: string, cmd: object, part?: Uint8Array<ArrayBuffer> | Blob, background = false) {
+function postDce(project: string, cmd: object, part?: Uint8Array<ArrayBuffer> | Blob, background = false, signal?: AbortSignal) {
   const body = new FormData();
   const command = JSON.stringify(cmd);
   body.append("command", command);
   if (part) body.append("part", part instanceof Blob ? part : new Blob([part]));
   return fetch(endpoint(project), {
-    method: "POST", headers: { "X-MergeOne-DCE": "1" }, body,
+    method: "POST", headers: { "X-MergeOne-DCE": "1" }, body, signal,
     // Leave room for the multipart headers within the browser's keepalive budget.
     ...(background && { keepalive: new Blob([command]).size < 63 * 1024, signal: AbortSignal.timeout(30_000) }),
   });
@@ -289,6 +289,42 @@ export async function openDce(
     signals.push(...batch.signals);
   }
   return { id, files, signals, choice, ...(marks !== undefined && { marks }), ...(draft && { draft }), ...(!report && old.size > 0 && { legacy: true }) };
+}
+
+// A refresh only upgrades legacy analysis pages. Never transfer originals,
+// approve documents, or replay a selection captured before navigation.
+export async function refreshDce(
+  project: string,
+  targets: readonly { id: string; count: number; reader?: string }[],
+  signal: AbortSignal,
+  report: (value: number) => void,
+) {
+  let offset = 0;
+  const deadline = () => AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
+  for (const { id, count, reader } of targets) {
+    signal.throwIfAborted();
+    const meta = await previewDce<{
+      count: number; marks?: ReadingMarks | null; cached: string[]; legacy?: string[];
+    }>(project, { preview: "open", id }, deadline());
+    if (meta.count !== count || !reader || meta.marks?.reader !== reader)
+      throw new Error("Le compte ou le dossier a changé. Rechargez la page.");
+    const cached = new Set(meta.cached);
+    const legacy = new Set(meta.legacy);
+    for (let index = 0; index < count; index += 5) {
+      signal.throwIfAborted();
+      if (!cached.has(String(index))) throw new Error("Dépôt incomplet. Reprenez le transfert.");
+      if (legacy.has(String(index))) {
+        const command = { action: "read", id, index, cached: false, expectedReader: reader };
+        const batch = await readResponse<{ files: DceFile[]; signals: Signal[] }>(
+          await postDce(project, command, undefined, false, deadline()),
+        );
+        if (batch.files.length !== Math.min(5, count - index) || batch.signals.length !== batch.files.length)
+          throw new Error("Préanalyse incomplète. Relancez l’actualisation.");
+      }
+      report(offset + Math.min(count, index + 5));
+    }
+    offset += count;
+  }
 }
 
 export function sameSelection(selection: Selection, previous: Selection) {
