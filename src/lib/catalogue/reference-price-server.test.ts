@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const { contextMock } = vi.hoisted(() => ({ contextMock: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedTenantContext: contextMock }));
+import { referencePriceActionSchema } from "./reference-price-schemas";
 import { actOnReferencePrice } from "./reference-price-server";
 const product = "00000000-0000-4000-8000-000000000006";
 const tenant = "00000000-0000-4000-8000-000000000001";
@@ -11,6 +12,18 @@ describe("reference price server boundaries", () => {
     vi.clearAllMocks();
     contextMock.mockResolvedValue({ supabase: { rpc, from }, tenantId: tenant, isTenantAdmin: true });
   });
+  it.each([undefined, null, "included", "excluded"])("validates the submitted filter %s without editing any offer", async transport => {
+    const input = referencePriceActionSchema.parse({
+      action: "validate", product_id: product, quantity: 10, transport_mode: transport, fingerprint: "a".repeat(32),
+    });
+    rpc.mockResolvedValue({ data: {}, error: null });
+    await actOnReferencePrice(input);
+    expect(rpc).toHaveBeenCalledWith("validate_product_reference_price", expect.objectContaining({
+      p_product_id: product, p_quantity: 10, p_transport_mode: transport === null ? "any" : transport ?? null,
+    }));
+    expect(from).not.toHaveBeenCalled();
+  });
+
   it("scopes transport updates to tenant, product and the observed version", async () => {
     const query = { update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: product }, error: null }) };
     from.mockReturnValue(query);

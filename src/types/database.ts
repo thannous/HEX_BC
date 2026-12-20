@@ -83,6 +83,7 @@ type NullableArguments = NullableArgumentSpec<{
   commit_generated_ouvrages: "p_draft_lock_session_id";
   reject_generated_ouvrage_candidate: "p_reason";
   get_affaires_counters: "p_owner_user_id" | "p_search" | "p_statuses" | "p_favorites_only";
+  validate_product_reference_price: "p_transport_mode";
   withdraw_product_reference_price: "p_expected_validation_id";
   save_tenant_client_mail_templates: "p_preliminary_subject" | "p_preliminary_body" | "p_quote_subject" | "p_quote_body";
   begin_estimate_pdf_generation: "p_dispatch_id";

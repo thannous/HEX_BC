@@ -549,7 +549,8 @@
     "20261219054500_client_mail_templates.sql": "b0f10d2ef4b10dd41b2c051cfc18e73253c19b50a7e86db8b2fb977fd01c4280",
     "20261219180048_supplier_consultation_quotes.sql": "92699eb451fc8bd965a3dd451a3e383f6726a5abf50d17043e9148b456d0adff",
     "20261220114800_confirmed_brief_register.sql": "ee16dcaaa1adc8bcc088a8f100dbd7d42a829167e45a448e188f1753fb1e7eed",
-    "20261220181400_register_answer_guard.sql": "8a3055ceb43a531200c0aa3d5ed858a85f08129d2ff0b94a500407e7e3579edf",
-    "20261220182000_register_linked_writes.sql": "3c627b3f9886b2ab7e88732a4b993e82f4b008899ca24bdcfba7f5b7b1120ca5"
+    "20261220182500_optional_reference_price_transport.sql": "4c21fdf9f91dd294ef84b70e914ce3bc28ed82b5dad30e7bf76072150294c5d7",
+    "20261220183000_register_answer_guard.sql": "8a3055ceb43a531200c0aa3d5ed858a85f08129d2ff0b94a500407e7e3579edf",
+    "20261220183001_register_linked_writes.sql": "3c627b3f9886b2ab7e88732a4b993e82f4b008899ca24bdcfba7f5b7b1120ca5"
   }
 }
