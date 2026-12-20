@@ -48,8 +48,10 @@ async function recognize(raster: ZoneRaster): Promise<ZoneToken[]> {
   env.wasm.numThreads = 1;
   env.wasm.proxy = false;
   const { PaddleOcrService } = await import("ppu-paddle-ocr/web");
+  // Not named `recognizeBoxes`: ppu 6.12 has its own, which reads given boxes
+  // on one image with no confidence floor.
   class ZoneOcr extends PaddleOcrService {
-    async recognizeBoxes(original: OffscreenCanvas, ink: OffscreenCanvas) {
+    async readInkInOriginalBoxes(original: OffscreenCanvas, ink: OffscreenCanvas) {
       if (!this.detector || !this.recognitor) throw new Error("Le lecteur OCR n’est pas initialisé.");
       const boxes = await this.detector.run(original);
       return this.recognitor.run(ink, boxes, this.options.recognition?.charactersDictionary, "per-box", {
@@ -67,7 +69,7 @@ async function recognize(raster: ZoneRaster): Promise<ZoneToken[]> {
     await service.initialize();
     const original = makeCanvas(raster);
     const ink = inkToGray(raster.rgba) ? makeCanvas(raster) : original;
-    const results = await service.recognizeBoxes(original, ink);
+    const results = await service.readInkInOriginalBoxes(original, ink);
     return results.flatMap(({ text, box, confidence }) => {
       if (!text.trim() || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || !(box.width > 0) || !(box.height > 0)) {
         return [];
