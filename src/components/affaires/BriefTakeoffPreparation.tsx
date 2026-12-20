@@ -142,7 +142,8 @@ export function BriefTakeoffPreparation({
       onRegisterSave={registerSave}
       briefConfirmation={{
         reviewedAt: canConfirm ? brief.updatedAt : null,
-        plans: choices?.plans,
+        // When launch itself is unavailable, keep the draft selection instead of filtering it against an empty offer.
+        plans: choices?.unavailable ? undefined : choices?.plans,
         notice: choices?.notice ?? null,
         onReload: () => { void mutate(); },
         onLaunch: (preparationRevision, objective, plans, payerNotice, paymentChoice) => confirm({
