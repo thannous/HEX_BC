@@ -112,7 +112,7 @@ export function apiKeyErrorMessage(code: ApiKeyErrorCode, detail: ApiKeyErrorDet
     case "AI_KEY_CHANGED_DURING_SAVE":
       return "La clé a été remplacée ou retirée pendant la vérification de la nouvelle : rien n’a été enregistré. Rechargez la page et recommencez.";
     case "AI_KEY_PAGE_STALE":
-      return "La clé API ou les plafonds ont changé depuis l’ouverture de cette page. Rechargez la page avant de continuer.";
+      return "La clé API, les plafonds ou les réglages IA ont changé depuis l’ouverture de cette page. Rechargez la page avant de continuer.";
     case "AI_KEY_BUSY":
       return "La clé est en cours de modification. Réessayez dans quelques instants.";
     case "AI_KEY_LOCAL_ONLY":

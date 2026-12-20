@@ -105,6 +105,10 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
     onBusyChange?.(true);
     setError(null);
     try {
+      if (!await settings.checkProfilePlan()) {
+        setError({ message: "Le compte ou les réglages IA ont changé. Rechargez les réglages avant de reprendre.", reloadSettings: true });
+        return;
+      }
       try {
         if (beforeConfirm) await beforeConfirm();
       } catch (cause) {
@@ -112,7 +116,9 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
         return;
       }
       const result = await assumeTakeoffLaunchRequestAction({ projectId, requestId, seenRevision: revision,
-        action, ...(choice && { paymentChoice: choice }) });
+        action, ...(choice && { paymentChoice: choice }),
+        ...(!choice && settings.data?.chatGptConnectionId && settings.pinnedSetting &&
+          { expectedPlan: { ...settings.pinnedSetting, authorizationId: settings.data.chatGptConnectionId } }) });
       if (!result.ok) {
         setError(result.error);
         if (result.error.code === TAKEOFF_PAYMENT_CHOICE_REQUIRED) setExplicitRequired(true);

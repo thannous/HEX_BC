@@ -779,7 +779,16 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await expect.poll(readPage, DEV_SERVER_WORK).toBe("Accueil");
     await screen.getByTestId("assistant-toggle").click();
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(start).toBeEnabled(DEV_SERVER_WORK);
+    const selectVoice = async () => {
+      await expect(start).toHaveCount(0);
+      const settings = assistant.getByRole("button", /Réglages IA$/);
+      await settings.click();
+      const menu = screen.getByRole("dialog", "Réglages IA", { exact: true });
+      await menu.getByLabel("Source d’IA", { exact: true }).selectOption({ value: "personal_api_key" });
+      await settings.click();
+      await expect(start).toBeEnabled(DEV_SERVER_WORK);
+    };
+    await selectVoice();
     // First click reaches the application server. The provider fixture compares the bearer with the registered
     // fictional key's digest and rejects the session before a sideband connection. Then use the simulated peer.
     const verifiedStarts = async () => (await readFile(transportLog, "utf8")).split("\n").filter(Boolean)
@@ -789,7 +798,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await start.click();
     await expect(assistant.getByRole("alert")).toContainText("OpenAI a refusé cette clé.", DEV_SERVER_WORK);
     expect(await verifiedStarts()).toBe(before + 1);
-    await expect(start).toBeEnabled(DEV_SERVER_WORK);
+    await selectVoice();
     verifyProfileKey = false;
     await start.click();
     await expect(assistant.getByRole("region", "Transcription de la réponse vocale", { exact: true }))
@@ -842,6 +851,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     // Folded during a session, the chatbox stops it and comes back whole: no voice bar, the composer and the header.
     const peersClosed = () => browser.evaluate(() => (window as Window & { __voicePeersClosed?: number }).__voicePeersClosed ?? 0);
     const closedBefore = await peersClosed();
+    await selectVoice();
     await start.click();
     await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toBeFocused(DEV_SERVER_WORK);
     await ui.browser.keyboard.press("Escape");
@@ -852,7 +862,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeVisible();
     await expect(assistant.getByRole("button", "Réduire l’assistant", { exact: true })).toBeVisible();
     await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toHaveCount(0);
-    await expect(start).toBeEnabled();
+    await expect(start).toHaveCount(0);
     expect(sources).toEqual(["personal_api_key", "personal_api_key"]);
   } finally {
     await browser.unroute(events);

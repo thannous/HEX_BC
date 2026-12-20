@@ -3,7 +3,7 @@
 import { Mic, MicOff, Square } from "lucide-react";
 import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
-import { AssistantKeyLink, assistantTurnSettings, needsKeyRepair } from "@/components/ai/AssistantAiSettings";
+import { AssistantKeyLink, needsKeyRepair } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { voiceMeter, voiceSubtitle } from "@/lib/assistant/dock-presentation";
@@ -70,7 +70,7 @@ function voiceStatusLabel(view: VoiceView) {
  * session ends, the focus comes back to the microphone (or the composer field)
  * unless the member moved it out of the assistant meanwhile.
  */
-export function useAssistantVoice({ enabled, sessionKey, input, follows, options, blocked, writtenError, onAnswer, root, returnFocus }: {
+export function useAssistantVoice({ enabled, sessionKey, input, follows, options, selection, blocked, writtenError, onAnswer, root, returnFocus }: {
   enabled: boolean;
   sessionKey: string;
   input: Omit<VoiceStart, "aiSettings">;
@@ -80,6 +80,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
    */
   follows: "selection" | "screen" | "nothing";
   options: AssistantAiOptions | null | undefined;
+  selection: VoiceStart["aiSettings"] | null;
   blocked: boolean;
   writtenError?: string;
   onAnswer(answer: VoiceAnswer): void;
@@ -88,9 +89,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
   /** The composer field, when the microphone cannot take the focus back. */
   returnFocus(): HTMLElement | null;
 }): VoiceControls {
-  const aiSettings = assistantTurnSettings({
-    source: "personal_api_key", preferences: options?.sources.personal_api_key?.preferences ?? null,
-  }, options);
+  const aiSettings = selection?.source === "personal_api_key" ? selection : null;
   // A new page, conversation, key connection or a hidden conversation opens a new session number. The view belongs
   // to a number, not to a key that can come back: a stopped session is never shown again.
   const key = JSON.stringify([enabled, sessionKey]);
@@ -172,11 +171,11 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
       const chatbox = root.current?.closest("#mergeone-assistant") ?? root.current;
       if (!focused || focused === document.body || chatbox?.contains(focused)) {
         const mic = root.current?.querySelector<HTMLButtonElement>("[data-assistant-mic]:not([disabled])");
-        (mic && !mic.closest("[hidden]") ? mic : fallback.current())?.focus({ preventScroll: true });
+        (options?.defaultSource === "personal_api_key" && mic && !mic.closest("[hidden]") ? mic : fallback.current())?.focus({ preventScroll: true });
       }
     }
     wasActive.current = active;
-  }, [active, root]);
+  }, [active, root, options?.defaultSource]);
 
   function start() {
     const current = session.current;

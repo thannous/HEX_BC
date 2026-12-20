@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ScanSearch } from "lucide-react";
 
 import { loadPhotoAnalysisModelOptions } from "@/app/dashboard/_actions/chatgpt";
-import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantAiFeatureSettings } from "@/components/ai/AssistantAiSettings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -140,7 +140,6 @@ export function MaterialRequestQuoteComparison({
   visible: boolean;
 }>) {
   const settingsId = useId();
-  const common = useAssistantAiSettings();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [settingsFailed, setSettingsFailed] = useState(false);
   const [selectedId, setSelectedId] = useState(files[0]?.id ?? "");
@@ -170,8 +169,7 @@ export function MaterialRequestQuoteComparison({
     available: true, models: settings.models, preferences: settings.preferences,
     message: settings.billingSource === "chatgpt_plan" ? "Abonnement ChatGPT" : "Clé API OpenAI",
   } } : {};
-  const aiSelection = settings ? effectiveAiChoice(common?.choice,
-    { source: settings.billingSource, preferences: settings.preferences }, sources, true) : undefined;
+  const aiSelection = settings ? { source: settings.billingSource, preferences: settings.preferences } : undefined;
   const preferences = aiSelection?.preferences ?? null;
 
   const run = async () => {
@@ -199,7 +197,7 @@ export function MaterialRequestQuoteComparison({
   };
 
   if (!file || availability.status === "disabled") return null;
-  const showSettings = availability.status === "available" && settings && (preferences || common);
+  const showSettings = availability.status === "available" && settings && (preferences);
   const settingsText = availability.status !== "available"
     ? availability.message
     : settingsFailed
@@ -218,7 +216,7 @@ export function MaterialRequestQuoteComparison({
         <AssistantAiFeatureSettings fixedSource id={settingsId} messageId={settingsId} defaultSource={settings.billingSource}
           sources={sources}
           value={aiSelection}
-          locked={busy} onChange={(value) => {
+          locked={settings.fixedPreferences || busy} onChange={(value) => {
             if (value.preferences) setSettings({ ...settings, preferences: value.preferences });
           }}
           modelLabel="Modèle d’analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"

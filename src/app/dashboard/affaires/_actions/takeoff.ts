@@ -21,6 +21,7 @@ import {
 } from "@/lib/takeoff/launch-request-server";
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
 import { cancelTakeoffLaunchRequest } from "@/lib/takeoff/launch-cancel-server";
+import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
 import { takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPaymentMatches, readTakeoffPaymentOptions } from "@/lib/takeoff/payment-server";
 import { takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
@@ -183,7 +184,8 @@ export async function launchPreparedTakeoffFromSourceVersionPlanSetAction(input:
 const takeoffLaunchStateSchema = z.object({ projectId: uuidSchema });
 /** The request, the revision of its mandate and the action its options showed: a gesture is refused when either moved. */
 const assumeTakeoffLaunchSchema = z.object({ projectId: uuidSchema, requestId: uuidSchema, seenRevision: z.number().int().nonnegative(),
-  action: z.enum(["take_on", "resume"]), paymentChoice: takeoffPaymentChoiceSchema.optional() });
+  action: z.enum(["take_on", "resume"]), paymentChoice: takeoffPaymentChoiceSchema.optional(),
+  expectedPlan: chatGptPreferencesSchema.extend({ authorizationId: z.string().min(1).max(200) }).optional() });
 const relaunchTakeoffSchema = z.object({
   projectId: uuidSchema,
   planSetId: uuidSchema,

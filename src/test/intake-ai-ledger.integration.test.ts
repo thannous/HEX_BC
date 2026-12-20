@@ -131,10 +131,11 @@ it.runIf(process.env.MERGEONE_TEST_INTAKE_AI_LEDGER === "1")(
       const saved = await api.save(owner, { key: `sk-proj-${"fictionalLedger".repeat(4)}` });
       if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Fictional fixture key was not saved");
       const { connectionId, version } = saved.state.connection;
-      await api.saveAnalysisPreferences(owner, { billingSource: "personal_api_key", apiModel: model, apiReasoningEffort: effort }, connectionId);
+      const updatedProfile = await api.saveAnalysisPreferences(owner, { billingSource: "personal_api_key", apiModel: model, apiReasoningEffort: effort }, connectionId);
+      if (updatedProfile.status !== "saved" || !updatedProfile.connection.offerId) throw new Error("Missing updated offer");
       // €1.85 admits exactly $2 after rounding, keeping the tight historical recovery case.
       const limits = await api.saveCeilings(owner, {
-        offerId: saved.state.connection.offerId!, ceilings: { ...DEFAULT_AI_CEILINGS, documentBatch: 185 },
+        offerId: updatedProfile.connection.offerId, ceilings: { ...DEFAULT_AI_CEILINGS, documentBatch: 185 },
       });
       if (limits.status !== "saved" || !limits.connection.offerId) throw new Error("Missing offer");
       const offerId = limits.connection.offerId;

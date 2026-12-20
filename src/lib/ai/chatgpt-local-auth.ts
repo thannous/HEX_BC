@@ -143,9 +143,14 @@ export function hasLocalChatGptPlanAccess(profile: ChatGptProfile) {
 }
 
 export async function getLocalChatGptState(owner: ChatGptOwner) {
+  return (await getLocalChatGptSelection(owner)).state;
+}
+
+/** Read the public state and its server-only connection from the same snapshot. */
+export async function getLocalChatGptSelection(owner: ChatGptOwner) {
   const store = await readChatGptStore(owner);
   const selected = store.profiles.find((profile) => profile.id === store.selectedId);
-  return {
+  const state = {
     enabled: true as const,
     selectedId: store.selectedId,
     model: selected?.model ?? null,
@@ -156,6 +161,7 @@ export async function getLocalChatGptState(owner: ChatGptOwner) {
       connected: Boolean(profile.accessToken), sharing: hasLocalChatGptPlanAccess(profile),
     })),
   };
+  return { state, grant: selected?.authorizationId ? { profileId: selected.id, authorizationId: selected.authorizationId } : null };
 }
 
 export async function beginLocalChatGptSignIn(owner: ChatGptOwner, origin: string, profileId?: string) {

@@ -5,7 +5,6 @@ import { createContext, useContext, useRef, useState } from "react";
 import { SparklesIcon } from "lucide-react";
 
 import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
-import { effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
 import { supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
@@ -46,9 +45,8 @@ const WorkbookAssistantContext = createContext<WorkbookAssistant>(NO_ASSISTANT);
 export const WorkbookAssistantProvider = WorkbookAssistantContext.Provider;
 export const useWorkbookAssistant = () => useContext(WorkbookAssistantContext);
 
-/** The choices last as long as the page. */
+/** Keep each personal choice local to one workbook operation. */
 export function useWorkbookAssistantState(): WorkbookAssistant {
-  const shared = useAssistantAiSettings();
   const [sources, setSources] = useState<WorkbookAssistant["sources"]>(null);
   const [selection, setSelection] = useState<AiRequestSettingsValue>();
   const [settingsLocked, setSettingsLocked] = useState(false);
@@ -56,7 +54,7 @@ export function useWorkbookAssistantState(): WorkbookAssistant {
   const loadingSources = useRef(false);
   const loaded = typeof sources === "object" ? sources : null;
   const current = loaded
-    ? effectiveAiChoice(selection ? undefined : shared?.choice, selection ?? defaultAiRequestSettings(loaded.defaultProvider, loaded.providers), loaded.providers)
+    ? selection ?? defaultAiRequestSettings(loaded.defaultProvider, loaded.providers)
     : { source: null, preferences: null };
   const { source: provider, preferences } = current;
 
@@ -67,6 +65,7 @@ export function useWorkbookAssistantState(): WorkbookAssistant {
     return () => {
       settingsLock.current = false;
       setSettingsLocked(false);
+      setSelection((value) => value?.source === "decisions" || value?.source === null ? value : undefined);
     };
   }
 
@@ -93,14 +92,11 @@ export function useWorkbookAssistantState(): WorkbookAssistant {
 
   function chooseSettings(next: AiRequestSettingsValue) {
     if (settingsLock.current) return;
-    if (shared && next.source && next.source !== "decisions") {
-      shared.choose(next);
-      setSelection(undefined);
-    } else setSelection(next);
+    setSelection(next);
   }
 
   const requestOptions = provider ? { provider,
-    ...(provider === "personal_api_key" && { offerId: loaded?.providers.personal_api_key.offerId }),
+    ...(provider !== "decisions" && loaded?.providers[provider].offerId && { offerId: loaded.providers[provider].offerId }),
     ...(preferences && { model: preferences.model, reasoning_effort: preferences.reasoningEffort }) } : {};
   return { sources, provider, selection: loaded ? current : undefined, requestOptions, settingsLocked, lockSettings, chooseSettings, loadProviders };
 }

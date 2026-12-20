@@ -96,7 +96,7 @@ const CODE_KIND_LABELS = { price_source: "une source de prix, pas un code", none
  */
 function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed; sourceByCell: SourceMap }>) {
   const { busy, applyEdits } = useWorkbookEditor();
-  const { provider, requestOptions } = useWorkbookAssistant();
+  const { provider, requestOptions, lockSettings } = useWorkbookAssistant();
   const [answers, setAnswers] = useState<Array<{ value: string; kind: keyof typeof CODE_KIND_LABELS; confidence: number | null }> | null>(null);
   const [unanswered, setUnanswered] = useState<number | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -115,6 +115,8 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
 
   async function check() {
     if (!provider) return;
+    const release = lockSettings();
+    if (!release) return;
     setLoading(true);
     setCheckedValues(valuesKey);
     setError(null);
@@ -134,6 +136,7 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
       setUnanswered(values.length);
       setError(catalogueErrorMessage(failure, "Les codes n’ont pas pu être vérifiés."));
     } finally {
+      release();
       setLoading(false);
     }
   }
@@ -678,7 +681,7 @@ export function SupplierReferenceReview({
   const draftsWait = usePreviewWait(waiting);
   const aliasWait = usePreviewWait(waiting);
   const suggestWait = usePreviewWait(waiting);
-  const { requestOptions } = useWorkbookAssistant();
+  const { requestOptions, lockSettings } = useWorkbookAssistant();
   const [supplierSuggestions, setSupplierSuggestions] = useState<ReadonlyMap<string, SupplierSuggestion>>(new Map());
   const [suggestionOutcome, setSuggestionOutcome] = useState<Outcome | null>(null);
   const [suggesting, setSuggesting] = useState<"ask" | "retain" | null>(null);
@@ -823,6 +826,8 @@ export function SupplierReferenceReview({
   });
 
   async function suggestSuppliers() {
+    const release = lockSettings();
+    if (!release) return;
     setSuggesting("ask");
     setSuggestionError(null);
     try {
@@ -841,6 +846,7 @@ export function SupplierReferenceReview({
     } catch (failure) {
       setSuggestionError(catalogueErrorMessage(failure, "Les propositions de fournisseurs n’ont pas pu être demandées."));
     } finally {
+      release();
       setSuggesting(null);
     }
   }

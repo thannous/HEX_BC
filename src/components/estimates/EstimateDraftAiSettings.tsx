@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { loadEstimateDraftAiOptions } from "@/app/dashboard/estimates/_actions/draft-ai-settings";
-import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantAiFeatureSettings } from "@/components/ai/AssistantAiSettings";
 import { Alert } from "@/components/ui/alert";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
@@ -12,7 +12,6 @@ import type { EstimateDraftAiRequest } from "@/lib/estimates/schemas";
 type Options = Awaited<ReturnType<typeof loadEstimateDraftAiOptions>>;
 
 export function useEstimateDraftAiSettings(versionId: string, enabled: boolean) {
-  const common = useAssistantAiSettings();
   const [loaded, setLoaded] = useState<{ versionId: string; data: Options | null }>();
   const [choice, setChoice] = useState<{ versionId: string; value: AiRequestSettingsValue }>();
   useEffect(() => {
@@ -31,12 +30,12 @@ export function useEstimateDraftAiSettings(versionId: string, enabled: boolean) 
 
   const options = enabled && loaded?.versionId === versionId ? loaded.data : undefined;
   const value = options
-    ? effectiveAiChoice(common?.choice, choice?.versionId === versionId ? choice.value : defaultAiRequestSettings(options.defaultSource, options.sources), options.sources)
+    ? (choice?.versionId === versionId ? choice.value : defaultAiRequestSettings(options.defaultSource, options.sources))
     : undefined;
   let request: EstimateDraftAiRequest | null = null;
   if (value?.preferences) {
     const { source, preferences: { model, reasoningEffort: effort } } = value;
-    if (source === "chatgpt_plan") request = { source, model, effort };
+    if (source === "chatgpt_plan") request = { source, model, effort, ...(options?.planConnectionId && { expectedConnectionId: options.planConnectionId }) };
     if (source === "personal_api_key" && options?.keyConnectionId) {
       request = { source, model, effort, expectedConnectionId: options.keyConnectionId };
     }

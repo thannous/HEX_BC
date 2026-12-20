@@ -62,7 +62,7 @@ export type ChoiceArbitration = {
   model: string | null;
   answers: ChoiceAnswer[];
 };
-export type ChoiceOwner = { userId: string; tenantId: string };
+export type ChoiceOwner = import("./chatgpt-local-store").ChatGptOwner;
 
 /**
  * What one request holds at most. Decisions accepts 400 questions, 255 choices and 256 KiB of evidence; the same
@@ -147,6 +147,7 @@ export async function readChoiceProviderOptions(owner: ChoiceOwner) {
   const asProvider = (option: NonNullable<typeof options.chatgpt_plan> | undefined, message = option?.message ?? "") => ({
     available: option?.ok === true, message, models: option?.ok ? option.models : [],
     ...(option?.ok && option.connection?.id && { offerId: option.connection.id }),
+    ...(option?.ok && option.planOfferId && { offerId: option.planOfferId }),
     ...(option?.ok && option.connection?.ceilings && { ceilings: option.connection.ceilings }), preferences: option?.ok ? option.preferences : null,
   });
   return {
@@ -388,7 +389,7 @@ async function openSender(provider: ChoiceProvider, owner: ChoiceOwner, task: Ta
   return result.connection
     ? apiKeySender(owner, task, { ...result.preferences, expectedVersion: result.connection.version,
       expectedConnectionId: result.connection.id, ceiling: aiCeiling("shortQuestion", result.connection) })
-    : planSender(owner, task, result.preferences);
+    : planSender(result.planGrant ? { ...owner, connection: result.planGrant } : owner, task, result.preferences);
 }
 
 /**

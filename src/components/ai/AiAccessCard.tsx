@@ -18,8 +18,9 @@ export function AiAccessCard() {
   const assistant = useAssistantAiSettings();
   const previous = useRef({ keyState, chatgpt });
   // The dashboard keeps the assistant mounted across pages. Refresh an existing catalogue after a
-  // profile change. An explicit choice for this tab still takes precedence over the new default.
+  // profile change and drop any unsent override from the old profile.
   const refreshLoadedOptions = useEffectEvent(() => {
+    assistant?.choose();
     if (assistant?.options || assistant?.pending || assistant?.error) assistant.refresh();
   });
   useEffect(() => {

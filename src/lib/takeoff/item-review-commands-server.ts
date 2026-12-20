@@ -17,7 +17,7 @@ import { noteLength } from "@/lib/takeoff/rules/verification";
 import { asRecord } from "@/lib/value-guards";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "./payment-choice";
-import { resolveTakeoffPayment, sealTakeoffPayment } from "./payment-server";
+import { assertImplicitTakeoffPlan, resolveTakeoffPayment, sealTakeoffPayment } from "./payment-server";
 import type { Database } from "@/types/database";
 import { quantityEntryError } from "./quantity-entry";
 import { bimSurveyDocumentId } from "./bim-survey";
@@ -304,6 +304,7 @@ function canonical(value: unknown): string {
 }
 
 async function measureSubscription(access: AffaireAccess) {
+  await assertImplicitTakeoffPlan(access.context);
   const requestHeaders = await headers();
   return readLocalChatGptSubscription({ userId: access.context.userId, tenantId: access.context.tenantId },
     requestHeaders.get("host"), undefined, requestHeaders.get("x-forwarded-proto"));
@@ -415,8 +416,8 @@ async function remeasurePreview(input: RemeasureInput, access: AffaireAccess, pa
       ...(catalogue && "models" in catalogue && { models: catalogue.models }),
       reading,
       running: launch.request?.state === "admitted",
-      previewDigest: createHash("sha256").update(canonical({ contract: 3, scope: input.scope, ...(input.detail && { detail: input.detail, pin: subscription.selection }), payer: payer.memberId,
-        subscription: shown, ...(payment && { payment: payment.selection }), plans: plans.map(({ key }) => key), items: items.map(({ itemId }) => itemId),
+      previewDigest: createHash("sha256").update(canonical({ contract: 4, scope: input.scope, detail: input.detail, pin: subscription.selection, payer: payer.memberId,
+        subscription: shown, plans: plans.map(({ key }) => key), items: items.map(({ itemId }) => itemId),
         list: list?.revisionId ?? null, readings: targets,
         reading: reading.state === "ready" ? { calls: reading.calls, budgetTokens: reading.budgetTokens } : reading,
         // The preparation it was planned on: its revision and each plan as sealed (its copy, identity, bytes and pages).

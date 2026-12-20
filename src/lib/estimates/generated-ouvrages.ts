@@ -358,6 +358,7 @@ const generatedOuvrageGenerateInputSchema = z.object({
   ai: z.discriminatedUnion("source", [
     z.object({
       source: z.literal("chatgpt_plan"),
+      expectedConnectionId: z.uuid().optional(),
       model: z.string().trim().min(1).max(200),
       effort: chatGptReasoningEffortSchema.nullable(),
     }),
@@ -1375,7 +1376,7 @@ async function requestGeneratedOuvrages(
 
     return await callStructuredAi({
       prompt, schema, context: { tenantId: owner.tenantId, promptVersion: GENERATED_OUVRAGE_PROMPT_VERSION },
-    }, owner, preferences);
+    }, { ...owner, connection: selection.planGrant }, preferences);
   } catch (error) {
     if (isApiKeyError(error)) throw conflict(error.message, undefined, error.code);
     if (error instanceof StructuredAiError) throw conflict(error.message, undefined, error.code);
@@ -2517,6 +2518,7 @@ export async function readGeneratedOuvrageAiOptions(versionId: string) {
       chatgpt_plan: toOption(options.chatgpt_plan),
       personal_api_key: toOption(options.personal_api_key),
     },
+    ...(options.chatgpt_plan?.ok && { planConnectionId: options.chatgpt_plan.planOfferId }),
     keyConnectionId: options.personal_api_key?.ok ? options.personal_api_key.connection?.id ?? null : null,
   };
 }

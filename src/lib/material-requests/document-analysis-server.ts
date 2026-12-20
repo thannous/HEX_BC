@@ -36,8 +36,8 @@ const REQUEST_POLICY = {
   usage: "photos", allowedSources: ["chatgpt_plan", "personal_api_key"], sourcePolicy: "profile",
 } as const;
 
-type AnalysisModelOptions = CeilingSource & { preferences: ChatGptPreferences | null } & (
-  | { billingSource: "chatgpt_plan"; models: ChatGptAvailableModel[]; connectionId: null }
+type AnalysisModelOptions = CeilingSource & { fixedPreferences?: boolean; preferences: ChatGptPreferences | null } & (
+  | { billingSource: "chatgpt_plan"; models: ChatGptAvailableModel[]; connectionId: string | null }
   | { billingSource: "personal_api_key"; models: ApiKeyOfferedModel[]; connectionId: string | null }
 );
 
@@ -53,9 +53,9 @@ export async function readPhotoAnalysisModelOptions(
   if (!option?.ok) throw new Error(option?.message);
   if (billingSource === "personal_api_key") {
     if (!option.connection) throw new Error(AI_REQUEST_KEY_MISSING);
-    return { billingSource, models: option.models, ...(option.connection.ceilings && { ceilings: option.connection.ceilings }), connectionId: option.connection.id, preferences: option.preferences };
+    return { billingSource, models: option.models, ...(option.fixedPreferences && { fixedPreferences: true }), ...(option.connection.ceilings && { ceilings: option.connection.ceilings }), connectionId: option.connection.id, preferences: option.preferences };
   }
-  return { billingSource, models: option.models, connectionId: null, preferences: option.preferences };
+  return { billingSource, models: option.models, ...(option.fixedPreferences && { fixedPreferences: true }), connectionId: option.planOfferId ?? null, preferences: option.preferences };
 }
 
 /** A cheap readiness check for the editor, without fetching the plan's catalogue. */
@@ -107,7 +107,7 @@ export async function prepareMaterialRequestDocumentAnalysis(
   const { userId, tenantId } = context;
   const selection = await resolveAiRequest({ userId, tenantId }, REQUEST_POLICY, {
     source, model: preferences?.model, effort: preferences?.reasoningEffort,
-    ...(source === "personal_api_key" && { expectedConnectionId: preferences ? connectionId ?? null : null }),
+    expectedConnectionId: source === "personal_api_key" ? (preferences ? connectionId ?? null : null) : connectionId,
   });
   if (!selection.ok) {
     switch (selection.reason) {
@@ -157,6 +157,6 @@ export async function prepareMaterialRequestDocumentAnalysis(
       timeoutMs: MATERIAL_REQUEST_PHOTO_ANALYSIS_TIMEOUT_MS,
       ...(signal ? { signal } : {}),
       context: { tenantId: context.tenantId, promptVersion },
-    }, undefined, selection.preferences);
+    }, selection.planGrant ? { userId, tenantId, connection: selection.planGrant } : undefined, selection.preferences);
   };
 }

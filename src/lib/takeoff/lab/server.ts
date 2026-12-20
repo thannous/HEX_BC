@@ -4,8 +4,9 @@ import { headers } from "next/headers";
 
 import { DEFAULT_AI_ANALYSIS_PREFERENCES, resolveApiAnalysisPreferences } from "@/lib/ai/access/contracts";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
+import { chatGptPlanOfferId, isAiProfileUnreadable } from "@/lib/ai/request-settings-server";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
-import { assertLocalChatGptHost, getLocalChatGptCredential, getLocalChatGptState } from "@/lib/ai/chatgpt-local-auth";
+import { assertLocalChatGptHost, getLocalChatGptCredential, getLocalChatGptSelection } from "@/lib/ai/chatgpt-local-auth";
 import { listLocalChatGptModels } from "@/lib/ai/chatgpt-local-inference";
 import { getOpenAiDecisionsCapability, OPENAI_DECISIONS_MODEL } from "@/lib/ai/decisions";
 import { getUserContext } from "@/lib/auth/server";
@@ -108,16 +109,22 @@ export async function readLabState(access: LabAccess): Promise<LabState> {
   const listing = await listLabDocuments();
   // A dataset path that is set but unreadable degrades like an absent one: fixtures only, named reason.
   if (listing.error) message = listing.error;
-  const chatgpt = await getLocalChatGptState(access.owner).catch(() => null);
+  const selection = await getLocalChatGptSelection(access.owner).catch(() => null);
+  const chatgpt = selection?.state;
   // Read from MergeOne's own record only: the Keychain is not opened to draw the page.
   const apiKey = await openAiApiKeyAccess().state(access.owner).catch((error: unknown) => ({
     status: "unavailable" as const, message: error instanceof Error ? error.message : null }));
   const analysisSettings = "analysisPreferences" in apiKey ? apiKey.analysisPreferences : undefined;
-  const analysisDefaults = analysisSettings || apiKey.status === "saved" ? {
+  const unreadable = apiKey.status === "unavailable" || isAiProfileUnreadable(apiKey);
+  const planSettings = analysisSettings?.overrides?.takeoff_lab?.chatgpt_plan
+    ?? (chatgpt?.model ? { model: chatgpt.model, reasoningEffort: chatgpt.reasoningEffort } : null);
+  const analysisDefaults = analysisSettings || apiKey.status === "saved" || unreadable ? {
+    ...(unreadable && { unreadable: true }),
     source: analysisSettings?.billingSource ?? null,
-    chatgpt: analysisSettings?.overrides?.takeoff_lab?.chatgpt_plan
-      ?? (chatgpt?.model ? { model: chatgpt.model, reasoningEffort: chatgpt.reasoningEffort } : null),
-    apiKey: apiKey.status === "saved" ? resolveApiAnalysisPreferences(analysisSettings ?? DEFAULT_AI_ANALYSIS_PREFERENCES, apiKey.connection, "takeoff_lab") : null,
+    ...(analysisSettings?.overrides?.takeoff_lab?.chatgpt_plan && { fixedPlan: true }),
+    ...(analysisSettings?.overrides?.takeoff_lab?.personal_api_key && { fixedKey: true }),
+    chatgpt: planSettings,
+    apiKey: apiKey.status === "saved" ? analysisSettings?.overrides?.takeoff_lab?.personal_api_key ?? resolveApiAnalysisPreferences(analysisSettings ?? DEFAULT_AI_ANALYSIS_PREFERENCES, apiKey.connection, "takeoff_lab") : null,
   } : undefined;
   const decisionsMessage = cap === null ? "TAKEOFF_LAB_DECISIONS_MAX_TOKENS doit être un entier positif : Decisions désactivé." : capability.message;
   return {
@@ -128,7 +135,8 @@ export async function readLabState(access: LabAccess): Promise<LabState> {
     decisions: { available: capability.status === "available" && cap !== null, message: decisionsMessage, model: OPENAI_DECISIONS_MODEL,
       budget: decisionsBudget(runs, cap) },
     chatgpt: {
-      connected: Boolean(chatgpt?.sharing), model: chatgpt?.model ?? null, reasoning_effort: chatgpt?.reasoningEffort ?? null,
+      ...(selection?.grant && planSettings && { connection_id: chatGptPlanOfferId(access.owner, selection.grant, analysisSettings?.billingSource, planSettings) }),
+      connected: Boolean(chatgpt?.sharing && selection?.grant), model: chatgpt?.model ?? null, reasoning_effort: chatgpt?.reasoningEffort ?? null,
       message: !chatgpt?.sharing ? "Connectez votre compte ChatGPT dans Mon profil." : !chatgpt.model ? "Choisissez un modèle ChatGPT dans Mon profil : le labo ne modifie jamais le profil." : null,
     },
     analysis_defaults: analysisDefaults,
