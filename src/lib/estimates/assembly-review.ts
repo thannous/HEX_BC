@@ -1,3 +1,4 @@
+import { plural } from "@/lib/text/plural";
 import { isRecord } from "@/lib/value-guards";
 
 export const reviewLabels = {
@@ -51,5 +52,17 @@ export const ASSEMBLIES_AWAITING_REVIEW_HREF =
 export const AWAITING_REVIEW_STATES = ["draft", "review"] as const satisfies readonly AssemblyReviewState[];
 
 export function awaitingReview(review?: AssemblyReview) {
-  return review?.state === "draft" || review?.state === "review";
+  return (AWAITING_REVIEW_STATES as readonly (AssemblyReviewState | undefined)[]).includes(review?.state);
+}
+
+/** What the notice and its e-mail say of the ouvrages awaiting a validation: how many, why it matters, where to go. */
+export function assemblyReviewWords(count: number) {
+  const many = count > 1;
+  return {
+    waiting: `${plural(count, "ouvrage attend", "ouvrages attendent")} une validation`,
+    consequence: many
+      ? "Tant qu’ils ne sont pas validés, ils ne peuvent pas entrer dans un devis."
+      : "Tant qu’il n’est pas validé, il ne peut pas entrer dans un devis.",
+    open: `Ouvrir ${many ? "les ouvrages" : "l’ouvrage"} à valider`,
+  };
 }

@@ -101,7 +101,6 @@ export function useAffaireRegisterCardController({
   const toast = useToast();
   const [isFilterPending, startFilterTransition] = useTransition();
   const [isMutationPending, startMutationTransition] = useTransition();
-  const [pendingEntryId, setPendingEntryId] = useState<string | null>(null);
   const [pendingTransition, setPendingTransition] = useState<PendingTransition | null>(
     null
   );
@@ -296,7 +295,6 @@ export function useAffaireRegisterCardController({
     transition: PendingTransition,
     comment: string
   ) {
-    setPendingEntryId(transition.entry.id);
     startMutationTransition(() => {
       void (async () => {
         try {
@@ -346,8 +344,6 @@ export function useAffaireRegisterCardController({
             title: "Mise à jour impossible",
             description: getErrorMessage(error),
           });
-        } finally {
-          setPendingEntryId(null);
         }
       })();
     });
@@ -450,7 +446,6 @@ export function useAffaireRegisterCardController({
     activeFiltersLabel,
     isFilterPending,
     isMutationPending,
-    pendingEntryId,
     pendingTransition,
     transitionComment,
     revalidationForm,

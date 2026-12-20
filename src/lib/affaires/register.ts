@@ -331,6 +331,15 @@ export function registerKindLabel(entry: { kind: AffaireRegisterEntryKind; code?
   return entry.code === "brief_vigilance" ? "Contrôle technique" : AFFAIRE_REGISTER_KIND_LABELS[entry.kind];
 }
 
+/** An AI assumption from an earlier brief, absent from the current brief's assumptions: to compare before deciding. */
+export function isEarlierBriefAssumption(
+  entry: Pick<AffaireRegisterEntry, "code" | "kind" | "originKind" | "versionId" | "text">,
+  assumptions?: readonly string[]
+) {
+  return !entry.code && entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
+    assumptions && !assumptions.includes(entry.text);
+}
+
 export type BriefRegisterPoint = {
   id: string;
   code: string | null;
@@ -1004,6 +1013,11 @@ export function buildAffaireRegisterHubHref(input: {
     cursor: null,
     focusEntryId: input.focusEntryId ?? null,
   });
+}
+
+/** The register hub of an affaire, scrolled to the register section. */
+export function buildAffaireRegisterSectionHref(input: Parameters<typeof buildAffaireRegisterHubHref>[0]) {
+  return buildAffaireRegisterHubHref(input) + "#register";
 }
 
 function escapeAffaireRegisterCsvCell(value: string) {

@@ -1,4 +1,4 @@
-import { documentStatus, previousSchedules, readDocumentDecision } from "./register-documents";
+import { documentStatus, previousSchedules, readDocumentDecision, type RegisterDocumentDecision } from "./register-documents";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 
 import type { AffaireAccessProject } from "@/lib/affaires/access-server";
@@ -12,6 +12,7 @@ import {
   normalizeAffaireRegisterEntryRow,
   insertAffaireRegisterEvent,
   updateAffaireRegisterEntryWithEvent,
+  selectAvailableIntakeDocuments,
 } from "@/lib/affaires/register-store-server";
 
 import {
@@ -93,8 +94,8 @@ function clearAffaireRegisterWorkflowMetadata(metadata: Record<string, unknown>)
   return nextMetadata;
 }
 
-function toSyncKey(prefix: "missing_piece", value: string) {
-  return `${prefix}:${normalizeAffaireRegisterText(value, 240).toLowerCase()}`;
+function toSyncKey(value: string) {
+  return `missing_piece:${normalizeAffaireRegisterText(value, 240).toLowerCase()}`;
 }
 
 function buildExistingComparableProjection(row: AffaireRegisterEntryRow) {
@@ -146,18 +147,20 @@ async function listExistingRegisterEntriesBySyncKey(input: {
   );
 }
 
+function foundDocumentIds(decision: RegisterDocumentDecision) {
+  return decision.choices.flatMap(choice => choice.reason === "found" ? [choice.documentId] : []);
+}
+
 async function reconcileDecisionSources(
   supabase: Supabase, row: AffaireRegisterEntryRow,
-  decision: NonNullable<ReturnType<typeof readDocumentDecision>>,
+  decision: RegisterDocumentDecision,
+  availableIds: ReadonlySet<string>,
   actorUserId: string | null
 ) {
-  const ids = decision.choices.flatMap(choice => choice.reason === "found" ? [choice.documentId] : []);
+  const ids = foundDocumentIds(decision);
   if (!ids.length) return;
-  const { data, error } = await supabase.from("affaire_intake_documents").select("id")
-    .eq("project_id", row.project_id).eq("upload_status", "uploaded")
-    .is("deleted_at", null).is("deletion_token", null).in("id", ids);
-  if (error) throw mapSupabaseError(error, "Impossible de vérifier les justificatifs du registre.");
-  const available = new Set((data ?? []).map(file => file.id));
+  // Only this decision's sources count, as if they had been read for this entry alone.
+  const available = new Set(ids.filter(id => availableIds.has(id)));
   if (ids.every(id => available.has(id))) return;
 
   // A deleted source invalidates that answer only, never the other schedule.
@@ -215,12 +218,22 @@ async function deactivateMissingSyncEntries(input: {
     .filter((row): row is AffaireRegisterEntryWithProfilesRow => row !== null)
     .filter((row) => row.sync_key?.startsWith("missing_piece:") && row.sync_key !== "missing_piece:missing_plans");
 
+  // Every decided entry's sources in one read, instead of one read per entry.
+  const decisions = new Map(rows.map(row => [row, readDocumentDecision(row.metadata)]));
+  const decidedIds = [...new Set([...decisions.values()].flatMap(decision => decision ? foundDocumentIds(decision) : []))];
+  let availableIds = new Set<string>();
+  if (decidedIds.length) {
+    const { data, error } = await selectAvailableIntakeDocuments(input.supabase, input.projectId, decidedIds);
+    if (error) throw mapSupabaseError(error, "Impossible de vérifier les justificatifs du registre.");
+    availableIds = new Set((data ?? []).map(file => file.id));
+  }
+
   for (const row of rows) {
     // An inventory change is not a human decision, especially when BPU / DQE
     // are grouped or a DPGF alone suppresses their automatic gap.
-    const decision = readDocumentDecision(row.metadata);
+    const decision = decisions.get(row);
     if (decision) {
-      await reconcileDecisionSources(input.supabase, row, decision, input.actorUserId ?? null);
+      await reconcileDecisionSources(input.supabase, row, decision, availableIds, input.actorUserId ?? null);
       continue;
     }
     if (row.status !== "open" || previousSchedules(row.metadata) ||
@@ -493,7 +506,7 @@ export async function syncAffaireRegisterMissingPieces(input: {
       ? "warning" : piece.severity) as AffaireRegisterEntrySeverity,
     scopeType: "project" as const,
     scopeLabel: input.project.name,
-    syncKey: toSyncKey("missing_piece", piece.code),
+    syncKey: toSyncKey(piece.code),
     originKind: "system" as const,
   }));
 

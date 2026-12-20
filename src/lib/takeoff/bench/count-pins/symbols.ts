@@ -14,6 +14,10 @@ const EPS = 0.08; // Sheet points. The extractor rounds vertices to hundredths o
 const CELL = 12;
 /** A closed outline encloses the drawing when it spans this share of its width and of its height. */
 const ENCLOSING = 0.8;
+/** The copies a match of one page answers at most. */
+export const SYMBOL_MAX_MATCHES = 1200;
+/** The failed anchors a first pass gathers at most for its review. */
+export const SYMBOL_MAX_FAILED_ANCHORS = 1200;
 type Pose = { a: number; b: number; parity: number; x: number; y: number };
 /** A copy found: its centre, its transformation from the model, and its doubts (none: the same symbol). */
 export type SymbolCopy = { x: number; y: number; scale: number; angle: number; mirrored: boolean; pathIds?: number[]; box?: Box;
@@ -520,6 +524,9 @@ export function indexSymbolPage(page: VectorPageExtraction, budget?: { stop: () 
     const orientations = 2 * (first.closed ? first.n : 1);
     let cursor: MatchCursor | null = null;
     const resume = options.resume;
+    function collectFailed(id: number) {
+      if (options.collect && options.collect.size <= SYMBOL_MAX_FAILED_ANCHORS) options.collect.add(id);
+    }
     const candidates = options.revisit ?? options.anchors;
     const count = candidates?.length ?? paths.length;
     search: for (let pos = Math.max(0, resume?.id ?? 0); pos < count; pos++) {
@@ -550,7 +557,7 @@ export function indexSymbolPage(page: VectorPageExtraction, budget?: { stop: () 
           if (paused) cursor = { id: pos, orientation };
           if (limited || paused) break search;
           if (!parts) {
-            if (options.collect && options.collect.size <= 1200) options.collect.add(id);
+            collectFailed(id);
             continue;
           }
           const matched = [...parts.assigned.keys()].sort((left, right) => left - right);
@@ -560,7 +567,7 @@ export function indexSymbolPage(page: VectorPageExtraction, budget?: { stop: () 
           if (!verdict) continue;
           const key = matched.join(",");
           if (verdict.setAside) {
-            if (options.collect && options.collect.size <= 1200) options.collect.add(id);
+            collectFailed(id);
             if (!setAside.has(key)) setAside.set(key, { key: paintedWith(matched).join(","), x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
             continue;
           }

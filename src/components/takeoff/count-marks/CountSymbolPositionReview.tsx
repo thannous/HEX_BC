@@ -42,23 +42,20 @@ export function CountSymbolPositionReview() {
     duplicates.length && plural(duplicates.length, "doublon possible", "doublons possibles"),
     missing.length && plural(missing.length, "détection sans repère retenu", "détections sans repère retenu"),
   ].filter(Boolean).join(" · ");
+  const targets = [
+    ...duplicates.map(({ point, nearby }) => ({ point,
+      label: <>Voir les repères {nearby[0]} et {nearby[1]}{nearby.length > 2 ? ` (+${nearby.length - 2})` : ""}</> })),
+    ...missing.map(({ point, number }) => ({ point, label: <>Voir la détection du repère {number}</> })),
+  ];
   return (
     <Disclosure label={summary} open={open} onOpenChange={setOpen} className="shrink-0 border-b border-border bg-warning-light px-4"
       contentClassName="flex flex-wrap gap-1 pt-1">
-      {open && <>
-        {duplicates.map(({ point, nearby }) => (
-          <Button key={point.proposalId} size="xs" variant="outline" className="h-auto min-h-7 max-w-full whitespace-normal pointer-coarse:min-h-11"
-            onClick={() => marks.centreOn(marks.page, point)}>
-            Voir les repères {nearby[0]} et {nearby[1]}{nearby.length > 2 ? ` (+${nearby.length - 2})` : ""}
-          </Button>
-        ))}
-        {missing.map(({ point, number }) => (
-          <Button key={point.proposalId} size="xs" variant="outline" className="h-auto min-h-7 max-w-full whitespace-normal pointer-coarse:min-h-11"
-            onClick={() => marks.centreOn(marks.page, point)}>
-            Voir la détection du repère {number}
-          </Button>
-        ))}
-      </>}
+      {open && targets.map(({ point, label }) => (
+        <Button key={point.proposalId} size="xs" variant="outline" className="h-auto min-h-7 max-w-full whitespace-normal pointer-coarse:min-h-11"
+          onClick={() => marks.centreOn(marks.page, point)}>
+          {label}
+        </Button>
+      ))}
     </Disclosure>
   );
 }

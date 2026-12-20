@@ -164,7 +164,8 @@ struct MeasurementsView: View {
             // A length typed but not added is never added or dropped silently, whichever way the sheet is left.
             .interactiveDismissDisabled(!typed.isEmpty)
             .alert("« \(typed) » n’est pas ajouté", isPresented: $leaving) {
-                if Lengths.parse(typed) != nil {
+                let valid = Lengths.parse(typed) != nil
+                if valid {
                     Button("Ajouter") {
                         add()
                         dismiss()
@@ -174,7 +175,7 @@ struct MeasurementsView: View {
                     draft.pending = ""
                     dismiss()
                 }
-                Button(Lengths.parse(typed) != nil ? "Continuer" : "Corriger", role: .cancel) {}
+                Button(valid ? "Continuer" : "Corriger", role: .cancel) {}
             } message: {
                 if Lengths.parse(typed) == nil { Text("Cette saisie n’est pas une longueur valide.") }
             }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
+import { yieldToOthers } from "./count-marks-symbol-bits";
 import { installationOf } from "./count-marks-symbol-vector";
 import { drawnRenderEdge, rasterPageRead, RENDER_EDGE, type SymbolPageSource } from "./count-marks-symbol-reader-server";
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
@@ -87,7 +88,6 @@ type CachedPage = {
   weight: number;
 };
 
-const yieldToOthers = () => new Promise<void>((resolve) => setImmediate(resolve));
 const empty = (status: IdenticalSymbolsReading["status"]): IdenticalSymbolsReading => ({ status, example: null, occurrences: [] });
 const transient: Failure = { failed: "transient" };
 const busy: Failure = { failed: "busy" };

@@ -24,6 +24,11 @@ export const CUSTOMER_CONTACT_CIVILITIES = ["madame", "monsieur"] as const;
 export type CustomerContactCivility = (typeof CUSTOMER_CONTACT_CIVILITIES)[number];
 export const CUSTOMER_CONTACT_CIVILITY_LABELS: Record<CustomerContactCivility, string> = { madame: "Madame", monsieur: "Monsieur" };
 
+/** La civilité lue en base, ou null pour toute autre valeur. */
+export function parseCustomerContactCivility(value: unknown): CustomerContactCivility | null {
+  return CUSTOMER_CONTACT_CIVILITIES.includes(value as CustomerContactCivility) ? value as CustomerContactCivility : null;
+}
+
 export type CustomerContact = {
   id: string;
   customerId: string;

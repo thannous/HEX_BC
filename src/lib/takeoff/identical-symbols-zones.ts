@@ -1,6 +1,7 @@
 import { indexSymbolPage, SymbolIndexLimit } from "./bench/count-pins/symbols";
+import { yieldToOthers } from "./count-marks-symbol-bits";
 import { vectorSymbolHitsInZones, type SymbolPattern } from "./count-marks-symbol-vector";
-import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
+import { limitedIdenticalSymbols, type IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
   identicalSymbolsAtPoint, identicalSymbolsInBox, outlineReading, SYMBOL_MAX_EDGE_PT, symbolNeighbourhood, tapRadius,
   type FrameHint, type IdenticalSymbolsReading, type VectorReading,
@@ -15,8 +16,6 @@ const MAX_AXIS = 512;
 const BATCH = 48_000;
 const MAX_PATHS = 120_000;
 const MAX_POINTS = 1_800_000;
-const yieldThread = () => new Promise<void>((resolve) => setImmediate(resolve));
-const limited = (): IdenticalSymbolsReading => ({ status: "limited", example: null, occurrences: [] });
 
 function localIndex(page: VectorPageExtraction, stop: () => boolean) {
   try {
@@ -53,7 +52,7 @@ export async function symbolZones(source: CompactVectorPage) {
       starts[id] = start;
       run[id++] = i;
       start += runs[i + 2];
-      if (id % 131072 === 0) await yieldThread();
+      if (id % 131072 === 0) await yieldToOthers();
     }
   }
   const legend = await zoneInstallationOf(source);
@@ -111,7 +110,7 @@ export async function symbolZones(source: CompactVectorPage) {
       if (closed === first.closed && (n === first.n || (closed && n === first.n + 1))) {
         for (; path < end; path++) {
           if (path > 0 && path % 65536 === 0) {
-            await yieldThread();
+            await yieldToOthers();
             if (stop()) return;
           }
           if (retry && !retry.has(starts[path])) continue;
@@ -130,7 +129,7 @@ export async function symbolZones(source: CompactVectorPage) {
       path = end;
       if (i % 131072 === 0) {
         if (stop()) return;
-        await yieldThread();
+        await yieldToOthers();
       }
     }
     const selected = new Set<number>(), owned = new Set<number>();
@@ -144,7 +143,7 @@ export async function symbolZones(source: CompactVectorPage) {
       for (const k of region) if (!selected.has(k)) { more += counts[k]; pointsAdded += pointCounts[k]; }
       if (paths && (paths + more > BATCH || vertices + pointsAdded > MAX_POINTS)) {
         yield read(selected, stop, owned, retry);
-        await yieldThread();
+        await yieldToOthers();
         if (stop()) return;
         selected.clear(); owned.clear(); paths = 0; vertices = 0;
       }
@@ -172,7 +171,7 @@ export async function symbolZones(source: CompactVectorPage) {
 
   async function find(request: IdenticalSymbolsRequest, deadline: number, aborted: () => boolean, suggestFrame?: FrameHint) {
     const stop = () => aborted() || performance.now() >= deadline;
-    if (stop()) return limited();
+    if (stop()) return limitedIdenticalSymbols();
     const { at, box } = request;
     const key = at ? [at.x, at.y, at.tolerance].join(",") : [box!.x0, box!.y0, box!.x1, box!.y1].join(",");
     if (last?.key === key) return structuredClone(last.answer);
@@ -183,10 +182,10 @@ export async function symbolZones(source: CompactVectorPage) {
       x1: (at?.x ?? box!.x1) * width + pad, y1: (at?.y ?? box!.y1) * height + pad });
     const seed = read(window, stop);
     if (!seed) {
-      if (!at || stop()) return limited();
+      if (!at || stop()) return limitedIdenticalSymbols();
       const point = { x: at.x * width, y: at.y * height, radiusOnPage: at.tolerance * width };
       const recovered = await outlineReading(source, outlines, point, stop, legend.onInstallation);
-      return recovered ? { ...recovered, status: "limited" as const } : limited();
+      return recovered ? { ...recovered, status: "limited" as const } : limitedIdenticalSymbols();
     }
     const { page, index } = seed;
     const reading: VectorReading = {
@@ -195,7 +194,7 @@ export async function symbolZones(source: CompactVectorPage) {
       matchZones: (pattern) => vectorSymbolHitsInZones(page, pattern, index.paintedWith(pattern.ids), deadline,
         (retry) => batches(pattern, stop, retry), aborted),
     };
-    if (stop()) return limited();
+    if (stop()) return limitedIdenticalSymbols();
     const answer = await (at ? identicalSymbolsAtPoint(reading, at, deadline, { aborted }, suggestFrame)
       : identicalSymbolsInBox(reading, box!, deadline, { aborted }));
     if (answer?.status === "vector" && legend.limited) return { ...answer, status: "limited" as const };

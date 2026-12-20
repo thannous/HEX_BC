@@ -1,6 +1,6 @@
 import { CircleCheck } from "lucide-react";
 import { getRegisterBlockingCount } from "./registerViewModel";
-import { buildAffaireRegisterHubHref, type AffaireRegisterSummary } from "@/lib/affaires/register";
+import { buildAffaireRegisterSectionHref, type AffaireRegisterSummary } from "@/lib/affaires/register";
 
 /** The section's facts, under its heading: the open points, and those waiting for the client. */
 export function RegisterSummaryCards({ summary, projectId }: Readonly<{ summary: AffaireRegisterSummary; projectId: string }>) {
@@ -16,7 +16,7 @@ export function RegisterSummaryCards({ summary, projectId }: Readonly<{ summary:
     </span>}
     {summary.nonSupplied?.map(item => (
       <a key={item.id} className="text-sm text-primary underline wrap-anywhere"
-        href={buildAffaireRegisterHubHref({ projectId, focusEntryId: item.id }) + "#register"}>
+        href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: item.id })}>
         Sans {item.label} · Voir la décision
       </a>
     ))}

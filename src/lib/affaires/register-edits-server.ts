@@ -21,6 +21,7 @@ import {
   applyVersionScopeFilter,
   insertAffaireRegisterEvent,
   updateAffaireRegisterEntryWithEvent,
+  selectAvailableIntakeDocuments,
 } from "@/lib/affaires/register-store-server";
 import { resolveScopeForEntry } from "@/lib/affaires/register-scope-server";
 
@@ -277,9 +278,7 @@ export async function updateAffaireRegisterEntryStatus(
     const ids = [...new Set(choices.flatMap(choice => choice.reason === "found" ? [choice.documentId] : []))];
     const files: Record<string, string> = {};
     if (ids.length) {
-      const result = await context.supabase.from("affaire_intake_documents")
-        .select("id, file_name").eq("project_id", project.id).eq("upload_status", "uploaded")
-        .is("deleted_at", null).is("deletion_token", null).in("id", ids);
+      const result = await selectAvailableIntakeDocuments(context.supabase, project.id, ids);
       if (result.error) throw mapSupabaseError(result.error, "Impossible de vérifier les pièces.");
       for (const file of result.data ?? []) files[file.id] = file.file_name;
       if (ids.some(id => !files[id])) throw badRequest("Sélectionnez une pièce disponible dans cette affaire.");

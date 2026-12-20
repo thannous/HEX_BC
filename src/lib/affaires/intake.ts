@@ -329,7 +329,7 @@ export type AffaireIntakeReviewableDocument = {
   issues?: string[] | null;
 };
 
-const AFFAIRE_INTAKE_MISSING_PIECE_KIND_BY_CODE: Record<
+export const AFFAIRE_INTAKE_MISSING_PIECE_KIND_BY_CODE: Record<
   string,
   Exclude<AffaireIntakeDocumentKind, "annexes" | "emails" | "a_classer">
 > = {

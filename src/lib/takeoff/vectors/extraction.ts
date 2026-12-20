@@ -897,6 +897,12 @@ export type VectorPageExtraction = {
   memory: { max_rss_kb: number; heap_used_mb: number };
 };
 
+/** Whether each group of the page is drawn on a layer that is shown (or on none). */
+export function shownGroups({ layers, groups }: Pick<VectorPageExtraction, "layers" | "groups">): boolean[] {
+  const hidden = new Set(layers.filter((layer) => !layer.visible).map((layer) => layer.id));
+  return groups.map((group) => group.layer === null || !hidden.has(group.layer));
+}
+
 /** A validated page before allocating one object per path. Each run is
  * [group, repetitions, points per path, flags], in drawing order. */
 type PageWithRuns<T> = Omit<VectorPageExtraction, "paths"> & { pathRuns: T; pathCount: number };

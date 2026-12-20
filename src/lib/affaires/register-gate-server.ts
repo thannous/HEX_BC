@@ -1,5 +1,5 @@
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
-import { documentStatus, documentSummary, nonSuppliedLabels, readDocumentDecision } from "./register-documents";
+import { currentDocumentDecision, documentSummary, nonSuppliedLabels } from "./register-documents";
 import { requestMemo } from "@/lib/supabase/request-memo";
 import { z } from "zod";
 
@@ -133,10 +133,10 @@ async function loadAffaireRegisterGateSummary(
         (status === "open" || status === "clarify_with_client") && !reviews.has(metadata.priorEntryId)) {
       reviews.set(metadata.priorEntryId, row.id);
     }
-    const decision = row.kind === "missing_piece" ? readDocumentDecision(metadata) : null;
-    const documentDecision = Boolean(decision && documentStatus(decision.choices) === status);
+    const decision = row.kind === "missing_piece" ? currentDocumentDecision(metadata, status) : null;
+    const documentDecision = Boolean(decision);
     const label = covered ? "Déjà confirmé dans le périmètre"
-      : documentDecision && decision ? documentSummary(decision)
+      : decision ? documentSummary(decision)
       : isAffaireRegisterEntryRevalidationRequired({ status, revalidationRequest: extractAffaireRegisterRevalidationRequest(metadata) })
       ? "À revalider" : status === "validated" ? "Traité" : status === "rejected" ? "Écarté"
       : status === "clarify_with_client" ? "En attente client" : "À traiter";
@@ -211,8 +211,8 @@ function buildAffaireRegisterGateSummary(
   const nonSupplied: { id: string; label: string }[] = [];
   for (const row of rows) {
     if (row.kind !== "missing_piece" || typeof row.id !== "string" || typeof row.text !== "string" || !isRecord(row.metadata)) continue;
-    const decision = readDocumentDecision(row.metadata);
-    if (!decision || documentStatus(decision.choices) !== row.status) continue;
+    const decision = currentDocumentDecision(row.metadata, row.status);
+    if (!decision) continue;
     const labels = nonSuppliedLabels(typeof row.code === "string" ? row.code : null, row.text, decision);
     if (labels.length) nonSupplied.push({ id: row.id, label: labels.join(" et ") });
   }

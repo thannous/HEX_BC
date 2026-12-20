@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, AFFAIRE_INTAKE_MISSING_PIECE_KIND_BY_CODE } from "./intake";
+
 export const documentReasons = {
   absent: "Document inexistant",
   not_supplied: "Document non fourni",
@@ -17,7 +19,7 @@ export type DocumentChoice = z.infer<typeof documentChoiceSchema>;
 export type DocumentReason = DocumentChoice["reason"];
 
 // One intake gap covers both schedules. Preserve both answers in BPU / DQE order.
-export const PRICE_SCHEDULES = ["BPU", "DQE"];
+const PRICE_SCHEDULES = ["BPU", "DQE"];
 export function documentSlots(code: string | null) {
   return code === "missing_bpu_dqe" ? PRICE_SCHEDULES : ["Document"];
 }
@@ -42,6 +44,12 @@ export function readDocumentDecision(metadata: Record<string, unknown>) {
   return result.success ? result.data : null;
 }
 
+// The decision the entry's status still reflects. A decision the status no longer matches is history only.
+export function currentDocumentDecision(metadata: Record<string, unknown>, status: unknown) {
+  const decision = readDocumentDecision(metadata);
+  return decision && documentStatus(decision.choices) === status ? decision : null;
+}
+
 // A reopened pair is a draft. It must not be used by the submission gate until confirmed.
 export function previousSchedules(metadata: Record<string, unknown>) {
   const prior = decisionSchema.safeParse(metadata.previousSchedules);
@@ -49,8 +57,9 @@ export function previousSchedules(metadata: Record<string, unknown>) {
 }
 
 export function nonSuppliedLabels(code: string | null, text: string, decision: RegisterDocumentDecision) {
-  const labels = code === "missing_bpu_dqe" ? PRICE_SCHEDULES :
-    [code === "missing_dpgf" ? "DPGF" : code === "missing_cctp" ? "CCTP" : code === "missing_plans" ? "Plans" : text];
+  const kind = code && Object.hasOwn(AFFAIRE_INTAKE_MISSING_PIECE_KIND_BY_CODE, code)
+    ? AFFAIRE_INTAKE_MISSING_PIECE_KIND_BY_CODE[code] : null;
+  const labels = code === "missing_bpu_dqe" ? PRICE_SCHEDULES : [kind ? AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[kind] : text];
   return labels.filter((_, index) => decision.choices[index]?.reason === "not_supplied");
 }
 

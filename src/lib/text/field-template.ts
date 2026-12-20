@@ -1,3 +1,5 @@
+import { foldText } from "./fold";
+
 /**
  * Templates with fields, shared by the supplier consultation message (TI-691) and the client mail of a quote
  * (TI-859). Pure: no network, no clock.
@@ -13,11 +15,6 @@
  *  - Values are placed after a line is tidied: nothing a value says is read as syntax, nor folded.
  */
 
-/** Case and accents aside: « {Quantite} » is {quantité}. */
-export function foldFieldName(value: string): string {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
 type Segment =
   | { kind: "text"; text: string }
   | { kind: "field"; field: string }
@@ -31,8 +28,6 @@ const SLOT = (index: number) => `\u0000${index}\u0000`;
 const SLOTS = /\u0000(\d+)\u0000/g;
 
 export type FieldTemplate<Field extends string> = {
-  /** The field a `{…}` names, or null when it is not one of the list. */
-  fieldOf(raw: string): Field | null;
   /** Writes the template with these values; a line whose fields are all empty disappears. */
   render(source: string, values: ReadonlyMap<string, string>): string;
   /** `{…}` that name no field of the list, as typed, each once, in order. */
@@ -49,10 +44,12 @@ export type FieldTemplate<Field extends string> = {
 };
 
 export function createFieldTemplate<Field extends string>(fields: readonly Field[]): FieldTemplate<Field> {
-  const byFoldedName = new Map(fields.map((field) => [foldFieldName(field), field]));
+  // Case and accents aside: « {Quantite} » is {quantité}.
+  const byFoldedName = new Map(fields.map((field) => [foldText(field), field]));
 
+  /** The field a `{…}` names, or null when it is not one of the list. */
   function fieldOf(raw: string): Field | null {
-    return byFoldedName.get(foldFieldName(raw)) ?? null;
+    return byFoldedName.get(foldText(raw)) ?? null;
   }
 
   /** Text and fields; an unknown field is text, as typed. */
@@ -121,7 +118,6 @@ export function createFieldTemplate<Field extends string>(fields: readonly Field
   }
 
   return {
-    fieldOf,
     render(source, values) {
       return source
         .replace(/\r\n?/g, "\n")

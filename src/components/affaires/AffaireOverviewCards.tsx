@@ -17,7 +17,7 @@ import { StateSign } from "@/components/ui/state-sign";
 import { type AffaireIntakeWorkspaceMissingPiece } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import {
-  registerKindLabel, buildAffaireRegisterHubHref, type AffaireRegisterEntry, type AffaireRegisterSummary,
+  registerKindLabel, buildAffaireRegisterHubHref, isEarlierBriefAssumption, type AffaireRegisterEntry, type AffaireRegisterSummary,
 } from "@/lib/affaires/register";
 import type { AffaireOverviewTab, AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import { affaireSectionHref } from "@/lib/affaires/sections";
@@ -136,8 +136,7 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
   const shown = open.slice(0, VISIBLE_POINTS);
   const items: NumberedItem[] = shown.map((entry) => {
     const rank = entryRank(entry);
-    const earlier = !entry.code && entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
-      assumptions && !assumptions.includes(entry.text);
+    const earlier = isEarlierBriefAssumption(entry, assumptions);
     return {
       id: `register-${entry.id}`,
       title: entry.text,

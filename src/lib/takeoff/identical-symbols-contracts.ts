@@ -81,3 +81,7 @@ export const identicalSymbolsResponseSchema = z.strictObject({
   elapsedMs: z.number().int().nonnegative(),
 });
 export type IdenticalSymbolsResponse = z.infer<typeof identicalSymbolsResponseSchema>;
+
+/** A search stopped at a limit before it found the symbol: neither example nor copy. */
+export const limitedIdenticalSymbols = () =>
+  ({ status: "limited" as const, example: null, occurrences: [] as IdenticalSymbolOccurrence[] });

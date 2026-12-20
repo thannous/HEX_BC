@@ -1,4 +1,5 @@
 import type { IdenticalSymbolOccurrence, IdenticalSymbolsResponse } from "./identical-symbols-contracts";
+import { boxCentre } from "./vectors/geometry";
 
 /**
  * What « Symboles identiques » shows of an answer (identical-symbols-contracts.ts): the copies counted and the order they
@@ -44,8 +45,6 @@ export function identicalSymbolRing(box: Box, page: { width: number; height: num
   return { x: cx - w / 2, y: cy - h / 2, width: w, height: h, radius: Math.min(w, h) / 4 };
 }
 
-const centreOf = (box: Box) => ({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
-
 export type IdenticalSymbolsEdge = "top" | "right" | "bottom" | "left";
 
 /**
@@ -56,7 +55,7 @@ export function identicalSymbolsOffscreen(counted: readonly IdenticalSymbolOccur
   const middle = { x: (region.x0 + region.x1) / 2, y: (region.y0 + region.y1) / 2 };
   const edges = new Map<IdenticalSymbolsEdge, { count: number; nearest: number; distance: number }>();
   counted.forEach(({ box }, index) => {
-    const { x, y } = centreOf(box);
+    const { x, y } = boxCentre(box);
     const beyond = { left: region.x0 - x, right: x - region.x1, top: region.y0 - y, bottom: y - region.y1 };
     const [edge, by] = (Object.entries(beyond) as Array<[IdenticalSymbolsEdge, number]>).sort((a, b) => b[1] - a[1])[0];
     if (by <= 0) return;

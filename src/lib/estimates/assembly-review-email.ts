@@ -4,7 +4,7 @@ import { Resend, type CreateEmailOptions, type ErrorResponse } from "resend";
 
 import { emailAppOrigin } from "@/lib/email/app-origin";
 import { isOneMailbox, readOutgoingEmailRouting, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
-import { ASSEMBLIES_AWAITING_REVIEW_HREF } from "@/lib/estimates/assembly-review";
+import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
 
@@ -38,15 +38,14 @@ const CONFIGURATION_UNAVAILABLE = "DELIVERY_CONFIGURATION_UNAVAILABLE";
 
 /** What the e-mail says: how many ouvrages wait, why it matters, and where to validate them. */
 export function assemblyReviewEmailWording(count: number, link: string) {
-  const many = count > 1;
-  const waiting = `${count} ${many ? "ouvrages attendent" : "ouvrage attend"} une validation`;
+  const { waiting, consequence, open } = assemblyReviewWords(count);
   return {
     subject: waiting,
     text: [
       `${waiting} dans la bibliothèque de votre entreprise.`,
-      `Tant qu’${many ? "ils ne sont pas validés, ils ne peuvent" : "il n’est pas validé, il ne peut"} pas entrer dans un devis.`,
+      consequence,
       "",
-      `Ouvrir ${many ? "les ouvrages" : "l’ouvrage"} à valider`,
+      open,
       link,
       "",
       "Vous recevez ce message parce que vous pouvez valider les ouvrages de votre entreprise. "
