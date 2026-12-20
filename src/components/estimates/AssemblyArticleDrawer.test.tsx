@@ -81,8 +81,20 @@ it("applies only the catalogue defaults on request, and restores the former valu
   expect(panel("Écarts")).toHaveTextContent("1 écart");
   await click("Reprendre les réglages du catalogue");
   expect(factor).toHaveValue(1.1);
+  await tab("Coût");
+  await tab("Écarts");
+  expect(buttonInComparison()).toBeVisible();
+  await click("Article suivant");
+  await within(panel("Écarts")).findByRole("row", { name: /Prix HT Sans prix Sans prix/ });
+  expect(buttonInComparison()).toBeNull();
+  await click("Article précédent");
+  await screen.findByRole("button", { name: "Annuler la reprise" });
   await click("Annuler la reprise");
   expect(factor).toHaveValue(1.3);
+
+  function buttonInComparison() {
+    return within(panel("Écarts")).queryByRole("button", { name: "Annuler la reprise" });
+  }
 });
 
 it("keeps the kit label visible when the catalogue uses a shorter designation", async () => {

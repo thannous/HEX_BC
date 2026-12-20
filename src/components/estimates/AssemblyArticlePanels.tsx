@@ -146,15 +146,15 @@ export function ArticleCost(props: Line & { total: number }) {
   </div>;
 }
 
-export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes, update }: Line & {
+export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes, update, undo }: Line & {
   product: ProductRecord;
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes: EstimateAssemblySupplyType[];
   update: (patch: Partial<AssemblyDraftItem>) => void;
+  undo?: () => void;
 }) {
   const defaults = readArticleLayingValues(product);
   const linked = toLinkedArticle(product);
-  const [previous, setPrevious] = useState<AssemblyDraftItem | null>(null);
   const mismatch = item.unit.trim() !== (product.unit ?? "").trim();
   const patch = copyLayingValues(item, mismatch ? { ...defaults, labor_hours_per_unit: null } : defaults, laborRoles);
   // A missing catalogue time must not unlink the quantity from the line's own per-unit time.
@@ -217,9 +217,9 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
         : "Les réglages absents du catalogue sont indiqués par un tiret et ne comptent pas comme des écarts."}
     </p>
     {canApply && <Button variant="outline" className="h-auto min-h-10 whitespace-normal"
-      onClick={() => { setPrevious(item); update(patch); }}>
+      onClick={() => update(patch)}>
       <SlidersHorizontal aria-hidden="true" /> Reprendre les réglages du catalogue
     </Button>}
-    {previous && <Button variant="outline" onClick={() => { update(previous); setPrevious(null); }}>Annuler la reprise</Button>}
+    {undo && <Button variant="outline" onClick={undo}>Annuler la reprise</Button>}
   </div>;
 }

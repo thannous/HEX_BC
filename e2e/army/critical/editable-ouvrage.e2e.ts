@@ -182,6 +182,9 @@ armyTest("KIT01 linked article tabs and inline catalogue edit preserve an unsave
   await expect(drawer.getByRole("tabpanel", "Coût")).toContainText(/18,00\s*€/);
   await drawer.getByRole("tab", "Écarts").click();
   await drawer.getByRole("button", "Reprendre les réglages du catalogue").click();
+  await drawer.getByRole("tab", "Coût").click();
+  await expect(drawer.getByRole("tabpanel", "Coût")).toContainText(/16,50\s*€/);
+  await drawer.getByRole("tab", "Écarts").click();
   await drawer.getByRole("button", "Annuler la reprise").click();
   await drawer.getByRole("button", "Modifier l’article", { exact: true }).click();
   const form = screen.getByRole("dialog", "Modifier l’article", { exact: true });

@@ -38,9 +38,21 @@ export function AssemblyArticleDrawer(props: Props) {
   const { items, index, select, close } = props;
   const [tab, setTab] = useState("Fiche");
   const [editing, setEditing] = useState(false);
+  const [beforeApply, setBeforeApply] = useState<Record<string, Partial<AssemblyDraftItem> | undefined>>({});
   const links = items.flatMap((line, i) => line.productId ? [i] : []);
   const current = links.indexOf(index);
   const item = items[index];
+  const previous = beforeApply[item.key];
+
+  function applyDefaults(patch: Partial<AssemblyDraftItem>) {
+    // Keep only the laying settings. A later catalogue edit may have changed the title or price.
+    const { kFo, kMo, laborRoleId, laborHours, laborHoursPerUnit, articleRoleNotTaken, sourceMetadata } = item;
+    setBeforeApply(byLine => ({
+      ...byLine,
+      [item.key]: { kFo, kMo, laborRoleId, laborHours, laborHoursPerUnit, articleRoleNotTaken, sourceMetadata },
+    }));
+    props.update(patch);
+  }
 
   return (
     <Sheet open closeOnOutsidePress={!editing} onOpenChange={(open, details) => {
@@ -76,6 +88,10 @@ export function AssemblyArticleDrawer(props: Props) {
           </SheetDescription>
         </SheetHeader>
         {item.productId && <ArticleView key={item.key + item.productId} {...props} productId={item.productId}
+          update={applyDefaults} undo={previous && (() => {
+            props.update(previous);
+            setBeforeApply(byLine => ({ ...byLine, [item.key]: undefined }));
+          })}
           tab={tab} setTab={setTab} editing={editing} setEditing={setEditing} />}
       </SheetContent>
     </Sheet>
@@ -83,8 +99,9 @@ export function AssemblyArticleDrawer(props: Props) {
 }
 
 function ArticleView({
-  items, index, costs, total, unit, laborRoles, supplyTypes, update, onSaved, productId, tab, setTab, editing, setEditing,
+  items, index, costs, total, unit, laborRoles, supplyTypes, update, undo, onSaved, productId, tab, setTab, editing, setEditing,
 }: Props & {
+  undo?: () => void;
   productId: string; tab: string; setTab: (tab: string) => void; editing: boolean; setEditing: (value: boolean) => void;
 }) {
   const isAdmin = useOptionalUserContext()?.profile?.tenant_role === "admin";
@@ -211,7 +228,7 @@ function ArticleView({
         <TabsContent value="Coût"><ArticleCost {...data} total={total} /></TabsContent>
         <TabsContent value="Écarts">
           {details && <ArticleComparison {...data} product={details.product} laborRoles={laborRoles}
-            supplyTypes={supplyTypes} update={update} />}
+            supplyTypes={supplyTypes} update={update} undo={undo} />}
         </TabsContent>
       </div>
     </Tabs>
