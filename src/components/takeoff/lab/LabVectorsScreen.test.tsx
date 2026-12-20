@@ -132,6 +132,23 @@ afterEach(() => {
 });
 
 describe("LabVectorsScreen", () => {
+  it("shows candidate connections and linked pairs apart from measured lengths", async () => {
+    vectorsMock.mockResolvedValueOnce({
+      ...PAGE_1,
+      flow: { status: "read", level: { label: "SS1", datum: "NVP", finish: "brut", altitude_m: 40.12 },
+        points: [{ direction: "arrivee_haute", x_pct: 25, y_pct: 50, color: "#0077ce", nearby_network: "EF", nearby_size: "DN 22" }] },
+      side_hints: [{ color: "#0077ce", nearby_size: "DN 22", pairs: 2, linked_pairs: 1, paper_mm: 120, x_pct: 25, y_pct: 50 }],
+    });
+    render(<LabVectorsScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Verticales à vérifier/ }));
+    expect(screen.getByText(/SS1 · niveau brut à 40,12 m NVP/)).toBeVisible();
+    expect(screen.getByText(/Arrivée du haut · EF DN 22 à proximité/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Traits parallèles à vérifier/ }));
+    expect(screen.getByText(/Dont 1 paire reliée/)).toBeVisible();
+    expect(screen.getByRole("list", { name: "Longueurs mesurées" })).toHaveTextContent("EF 5,00 m");
+    expect(launchMock).not.toHaveBeenCalled();
+  });
+
   it("retries a failed vector reading on the same document without launching Decisions", async () => {
     vectorsMock.mockRejectedValueOnce(new LabApiError("Lecture interrompue.", 422)).mockResolvedValueOnce(PAGE_1);
     render(<LabVectorsScreen />);

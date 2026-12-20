@@ -3,7 +3,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 
-import type { LabVectorPage } from "@/lib/takeoff/lab/contracts";
+import type { WebMcpTool } from "@/lib/webmcp/model-context";
+import { FLOW_DIRECTIONS, type LabVectorPage } from "@/lib/takeoff/lab/contracts";
 import { withToolOutputs } from "@/lib/takeoff/review-tool-results";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
@@ -22,7 +23,7 @@ const output = z.strictObject({
     longueurPapierMm: size, longueurEnPlanM: size.nullable(),
   })),
   indicesSepares: z.array(z.strictObject({
-    couleur: z.string(), dimensionProche: z.string(), paires: z.int().positive(), papierMm: size, exempleX: percent, exempleY: percent,
+    couleur: z.string(), dimensionProche: z.string(), paires: z.int().positive(), pairesReliees: z.int().nonnegative(), papierMm: size, exempleX: percent, exempleY: percent,
   })),
   totalAxes: z.int().nonnegative(), totalIndices: z.int().nonnegative().nullable(),
   suivant: z.uuid().nullable(),
@@ -55,44 +56,88 @@ export function axisPage(reading: LabVectorPage, start: number) {
       longueurEnPlanM: singleScale && scale.denominator && reading.mode !== "raster" ? axis.length_m : null,
     })),
     indicesSepares: items.slice(Math.max(0, start - networks.length), Math.max(0, end - networks.length))
-      .map(hint => ({ couleur: hint.color, dimensionProche: hint.nearby_size, paires: hint.pairs,
+      .map(hint => ({ couleur: hint.color, dimensionProche: hint.nearby_size, paires: hint.pairs, pairesReliees: hint.linked_pairs ?? 0,
         papierMm: hint.paper_mm, exempleX: hint.x_pct, exempleY: hint.y_pct })),
     totalAxes: networks.length, totalIndices: hints === null ? null : items.length,
     suivant: end < networks.length + items.length ? crypto.randomUUID() : null,
   };
 }
 
+const flowOutput = z.strictObject({
+  page: z.int().positive(),
+  surImage: z.boolean(), statut: z.enum(["read", "no_legend", "unsupported", "limit"]),
+  niveau: z.strictObject({
+    nom: z.string(), referentiel: z.string(), finition: z.enum(["brut", "fini"]), altitudeM: z.number(),
+  }).nullable(),
+  points: z.array(z.strictObject({
+    sens: z.enum(FLOW_DIRECTIONS), couleur: z.string(), reseauProche: z.string().nullable(),
+    dimensionProche: z.string().nullable(), xPct: percent, yPct: percent,
+  })),
+  totalIndices: z.int().nonnegative().nullable(), suivant: z.uuid().nullable(),
+});
+
+function flowPage(reading: LabVectorPage, start: number) {
+  const flow = reading.mode === "raster" && !reading.flow?.vector_overlay ? undefined : reading.flow;
+  const level = flow?.level;
+  const points = flow?.status === "read" ? flow.points : null;
+  const end = start + 10;
+  return {
+    page: reading.page, surImage: !!flow?.vector_overlay, statut: flow?.status ?? "unsupported",
+    niveau: level ? { nom: level.label, referentiel: level.datum, finition: level.finish, altitudeM: level.altitude_m } : null,
+    points: (points ?? []).slice(start, end).map(p => ({
+      sens: p.direction, couleur: p.color, reseauProche: p.nearby_network, dimensionProche: p.nearby_size,
+      xPct: p.x_pct, yPct: p.y_pct,
+    })),
+    totalIndices: points?.length ?? null, suivant: points && end < points.length ? crypto.randomUUID() : null,
+  };
+}
+
+type Cursor = { next: string | null; start: number };
+type Shown = { reading: LabVectorPage; href: string; axes?: Cursor; flow?: Cursor };
+
 export function useLabAxisTool(enabled: boolean, reading: LabVectorPage | null, failed = false) {
   const unavailable = useRef(false);
-  const shown = useRef<{ reading: LabVectorPage; href: string; cursor?: string; start: number } | null>(null);
+  const shown = useRef<Shown | null>(null);
   useLayoutEffect(() => {
     unavailable.current = enabled && failed;
-    shown.current = enabled && reading ? { reading, href: window.location.href, start: 0 } : null;
+    shown.current = enabled && reading ? { reading, href: window.location.href } : null;
     return () => { shown.current = null; };
   }, [enabled, reading, failed]);
 
-  const [tools] = useState(() => withToolOutputs([{
-    name: "lire_axes_feuille", browserOnly: true,
-    description: "Lit la feuille entière du labo, hors devis. Axes bruts groupés par réseau, sous-réseau (numéro local), matière et dimension, sans déduction des zones communes ni ajout des verticales. " +
-      "Si groupesSansDimension > 0, les totaux par dimension sont incomplets. Les indices de traits parallèles sont séparés, jamais à additionner. Dimension voisine à vérifier, exemple en % depuis le haut gauche. " +
-      "Un totalIndices à null indique un calcul interrompu. Ne pas convertir sans échelle vérifiée. Renvoyer suivant dans suite.",
-    annotations: { readOnlyHint: true, untrustedContentHint: true },
-    inputSchema: z.toJSONSchema(input),
-    async execute(args, { signal }) {
-      const current = shown.current;
-      const parsed = input.safeParse(args);
-      if (!current && unavailable.current) return { erreur: "Lecture indisponible. Utilisez « Réessayer la lecture » sur la feuille." };
-      if (!current || signal.aborted || current.href !== window.location.href) return { erreur: "Relisez la feuille active." };
-      if (!parsed.success || (parsed.data.suite && current.cursor !== parsed.data.suite)) {
-        return { erreur: "Lecture périmée ou inconnue. Recommencez sans curseur." };
-      }
-      const start = parsed.data.suite ? current.start : 0;
-      const result = axisPage(current.reading, start);
-      current.cursor = result.suivant ?? undefined;
-      current.start = start + result.axes.length + result.indicesSepares.length;
-      return result;
-    },
-  }], { lire_axes_feuille: output }));
-  // Keep the native handle alive across document changes. The ref refuses calls during the transition.
+  const [tools] = useState(() => {
+    function reader(kind: "axes" | "flow", name: string, description: string): WebMcpTool {
+      return {
+        name, browserOnly: true, description: description + " Renvoyer suivant dans suite.",
+        annotations: { readOnlyHint: true, untrustedContentHint: true },
+        inputSchema: z.toJSONSchema(input),
+        async execute(args, { signal }) {
+          const current = shown.current;
+          const parsed = input.safeParse(args);
+          if (!current && unavailable.current) return { erreur: "Lecture indisponible. Utilisez « Réessayer la lecture » sur la feuille." };
+          if (!current || signal.aborted || current.href !== window.location.href) return { erreur: "Relisez la feuille active." };
+          const cursor = current[kind];
+          if (!parsed.success || (parsed.data.suite && cursor?.next !== parsed.data.suite)) {
+            return { erreur: "Lecture périmée ou inconnue. Recommencez sans curseur." };
+          }
+          const start = parsed.data.suite && cursor ? cursor.start : 0;
+          const result = kind === "axes" ? axisPage(current.reading, start) : flowPage(current.reading, start);
+          const length = "axes" in result ? result.axes.length + result.indicesSepares.length : result.points.length;
+          current[kind] = { next: result.suivant, start: start + length };
+          return result;
+        },
+      };
+    }
+    return withToolOutputs([
+      reader("axes", "lire_axes_feuille",
+        "Lit la feuille entière du labo, hors devis. Axes bruts par réseau, sous-réseau (numéro local), matière et dimension, sans retrait des zones communes ni ajout des verticales. " +
+        "Si groupesSansDimension > 0, les totaux par dimension sont incomplets. Ne jamais additionner les indices de traits parallèles aux axes. " +
+        "Dimension voisine à vérifier, dont pairesReliees par un joint. Exemple en % depuis le haut gauche. Calcul interrompu si totalIndices vaut null. Vérifier l’échelle avant conversion."),
+      reader("flow", "lire_verticales_feuille",
+        "Lit les indices de verticales du labo selon la légende de la feuille, en % depuis le haut gauche. Une arrivée peut signaler un raccordement. " +
+        "Vérifier réseau, dimension, recouvrements et hauteur. Une traversée compte pour un seul indice. Ne rien ajouter au devis. " +
+        "Une altitude isolée ne donne aucune longueur. Si surImage, seuls les tracés superposés sont lus. Si totalIndices vaut null, lecture indisponible. Une liste vide ne prouve pas une quantité nulle."),
+    ], { lire_axes_feuille: output, lire_verticales_feuille: flowOutput });
+  });
+  // Keep the native handles alive across document changes. The ref refuses calls during the transition.
   useWebMcpTools(enabled, tools);
 }
