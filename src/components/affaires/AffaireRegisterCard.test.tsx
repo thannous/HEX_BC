@@ -248,6 +248,19 @@ describe("AffaireRegisterCard", () => {
     })));
   });
 
+  it("removes the missing piece answer form when the resolved point stays visible", () => {
+    const gap = entry({id:"gap", text:"Annexe à préciser", kind:"missing_piece"});
+    const props = { projectId:"affaire-fictive", versionId:"version-1", summary:SUMMARY, scopeOptions:{lots:[],lines:[]} };
+    const {rerender} = render(<AffaireRegisterCard {...props} registerPage={registerPage({items:[gap]})} />);
+    fireEvent.click(screen.getByRole("button", {name:"Traiter " + gap.text}));
+    const field = screen.getByRole("textbox", {name:"Votre réponse"});
+    fireEvent.change(field, {target:{value:"Renseigné dans le courrier"}});
+    const done = {...gap, status:"validated" as const, updatedAt:"2026-11-02T09:05:00.000Z"};
+    rerender(<AffaireRegisterCard {...props} registerPage={registerPage({items:[done]})} />);
+    expect(screen.getByRole("button", {name:/Rouvrir le point/})).toBeVisible();
+    expect(screen.queryByRole("textbox", {name:"Votre réponse"})).toBeNull();
+  });
+
   it.each(["missing_cctp","missing_dpgf","missing_bpu_dqe","missing_plans",null])("records a simple answer for %s without claiming a file", async code => {
     const point = entry({id:"gap", text:"Pièce attendue", kind:"missing_piece", originKind:"system", code});
     renderRegister({ registerPage:registerPage({items:[point]}, {focusEntryId:"gap"}) });

@@ -112,9 +112,9 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
       </div>}
     {!isReadOnly && <div role="group" aria-label="Actions de statut" className="grid gap-2">
       {actions.some(action => action.key === "validate") && <RegisterAnswer
-        key={entry.updatedAt} {...context} entry={entry} sources={sources ?? []}
+        key={"answer:" + entry.updatedAt} {...context} entry={entry} sources={sources ?? []}
         answer={answer} synced={synced} onAnswer={onAnswer} disabled={isMutationPending} />}
-      {decideDocument && <RegisterDocumentActions key={entry.updatedAt} entry={entry} answer={answer} {...context} />}
+      {decideDocument && <RegisterDocumentActions key={"documents:" + entry.updatedAt} entry={entry} answer={answer} {...context} />}
       {actions.map(action => {
         if (answer.trim() && action.key === "validate") return null;
         if (action.key === "resume_internal" && decision?.choices.length === 2) return null;
