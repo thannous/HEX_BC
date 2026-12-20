@@ -45,8 +45,11 @@ function signKey(lines: VectorText[], arrows: FlowArrow[]): Box[] | null {
       const left = line.x - (joint.x + end.x) / 2;
       return left > 0 && left < 8 * h && Math.abs((joint.y + end.y) / 2 - textCentre(line).y) < 1.15 * h;
     });
-    if (sample.length === 1) {
-      if (direction(sample[0]) !== name) return null;
+    // A duplicated shaft is still one sample. Distinct ends or opposite arrows remain ambiguous.
+    const first = sample[0];
+    if (first && sample.every(a => direction(a) === direction(first)
+      && distance(a.joint, first.joint) <= 0.12 && distance(a.end, first.end) <= 0.12)) {
+      if (direction(first) !== name) return null;
       found.add(name);
     }
     keys.push({ x0: line.x - 12 * h, x1: line.x + line.width, y0: line.y - 5 * h, y1: line.y + 12 * h });

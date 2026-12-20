@@ -60,6 +60,16 @@ describe("flow points", () => {
     expect(read().points).toEqual([]);
   });
 
+  it("accepts an overprinted legend shaft but not a second distinct symbol beside the same caption", () => {
+    const { arrow, terminal, read, path } = drawing();
+    arrow(400, 300);
+    terminal(400, 300);
+    path(0, 80, 47.5, 95, 32.5);
+    expect(read()).toMatchObject({ status: "read", points: [{ direction: "arrivee_haute" }] });
+    arrow(86, 47.5);
+    expect(read()).toMatchObject({ status: "no_legend", points: [] });
+  });
+
   it("counts a through symbol once, even with repeated shafts, and rejects contradictory arrows", () => {
     const { arrow, terminal, read } = drawing();
     arrow(400, 300);
