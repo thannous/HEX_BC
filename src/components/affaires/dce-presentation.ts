@@ -47,11 +47,21 @@ export function searchText(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+export function headingLabel(row: Row) {
+  const h = row.heading;
+  if (!h) return "";
+  return [h.source, h.page && "p. " + h.page, h.sheet, h.number && "N° " + h.number,
+    h.revision && "Indice " + h.revision, h.discipline, h.building && "Bâtiment " + h.building,
+    h.level && "Niveau " + h.level, h.conflict && "Lot à confirmer"].filter(Boolean).join(" · ");
+}
+
 export function presentRow(row: Row, lots: string[]) {
   const [decision, reason, group] = propose(row, lots);
   const file = fileTitle(row.file.path);
   const sheets = row.study?.kind === "excel" ? row.study.tables.map(t => t.name).join(" ") : "";
-  return { ...row, ...file, decision, reason, group, search: searchText(file.title + " " + row.file.path + " " + sheets) };
+  const title = row.heading?.title ?? file.title;
+  return { ...row, ...file, title, decision, reason, group,
+    search: searchText([title, file.title, row.file.path, headingLabel(row), sheets].join(" ")) };
 }
 export type PresentedRow = ReturnType<typeof presentRow> & { advice?: ReadingAdvice; retainedBy?: number };
 

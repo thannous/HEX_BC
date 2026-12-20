@@ -221,7 +221,8 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   const selection = new Map<string, string>();
   for (let i = 1; i <= 11; i++) {
     const name = "CCTP-zone-" + i + ".txt";
-    pieces[root + "Notes techniques/" + name] = Buffer.from("Prescription pour la zone fictive " + i);
+    pieces[root + "Notes techniques/" + name] = Buffer.from(i === 11
+      ? "Titre : CCTP des réseaux intérieurs" : "Prescription pour la zone fictive " + i);
     selection.set(name, "cctp");
   }
   for (const rev of ["A", "B"]) {
@@ -249,18 +250,23 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }).uncheck();
   await button("Valider les lots").click();
   await expect(button("À vérifier (2)")).toBeVisible();
-  await button("Principales (10)").click();
+  await button("Principales (12)").click();
+  await expect(page.getByRole("button", { name: /CCTP des réseaux intérieurs.*En-tête.*Nom d’origine.*CCTP-zone-11/ })).toBeVisible();
   await button("Commencer la lecture").click();
   await button("Marquer comme lue").click();
   await expect(button("Marquer comme non lue")).toBeVisible();
   await button("Fermer l’aperçu").click();
+  await page.getByRole("button", { name: /Ajouter aux favoris.*CCTP-zone-1\.txt/ }).click();
+  await expect(button("Mes favoris (1)")).toBeVisible();
   await page.getByRole("button", { name: /Retirer des principales.*CCTP-zone-1\.txt/ }).click();
-  await expect(button("Principales (9)")).toBeVisible();
+  await expect(button("Principales (11)")).toBeVisible();
   await page.browser.reload();
   await waitForHydration(page.browser);
-  await expect(button("Principales (9)")).toBeVisible();
-  await button("Principales (9)").click();
-  await expect(page.getByText("1 / 9 lues", { exact: true })).toBeVisible();
+  await expect(button("Principales (11)")).toBeVisible();
+  await button("Mes favoris (1)").click();
+  await expect(page.getByRole("button", { name: /Retirer des favoris.*CCTP-zone-1\.txt/ })).toBeVisible();
+  await button("Principales (11)").click();
+  await expect(page.getByText("1 / 11 lues", { exact: true })).toBeVisible();
   await button("Revoir les lots").click();
   await expect(page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ })).not.toBeChecked();
   await button("Valider les lots").click();

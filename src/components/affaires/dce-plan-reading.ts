@@ -38,7 +38,10 @@ const level =
 function readingStep(row: PresentedRow, inScope: boolean): Step | undefined {
   const format = previewKind(row.name);
   if (!row.file.size || (format !== "pdf" && format !== "dwg" && format !== "image")) return;
-  const name = words(row.name.replace(/\.[^.]+$/, ""));
+  const title = words(row.heading?.title ?? "");
+  const specific = [detail, schematic, sheet, overall, written].some(pattern => pattern.test(title))
+    || (level.test(title) && drawing.test(title));
+  const name = specific ? title : words(row.name.replace(/\.[^.]+$/, ""));
   if (written.test(name)) return;
   const folder = words(row.folder);
   const context = name + " " + folder;
@@ -52,6 +55,13 @@ function readingStep(row: PresentedRow, inScope: boolean): Step | undefined {
   if (!inScope && (row.lots.length || /\b(?:ga|archi|architecture|mep equipment)\b/.test(context))) {
     if (general && !detail.test(name) && !sheet.test(name)) return "Repères du projet";
     return;
+  }
+  if (specific) {
+    if (detail.test(name)) return "Détails et coupes";
+    if (schematic.test(name)) return "Schémas de principe";
+    if (sheet.test(name)) return "Plans par niveau ou zone";
+    if (general) return "Plans d’ensemble";
+    if (level.test(name) && drawing.test(name)) return "Plans par niveau ou zone";
   }
   const views = row.study?.kind === "pdf" ? row.study.pages.map(p => p.view).filter(Boolean) : [];
   if (views.length && views.every(v => v === "detail" || v === "coupe")) return "Détails et coupes";

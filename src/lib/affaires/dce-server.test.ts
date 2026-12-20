@@ -59,6 +59,7 @@ const probe = vi.fn(async (path: string) => ({
   data: objects.has(path), error: objects.has(path) ? null : { code: "NoSuchKey" },
 }));
 const downloads: string[] = [];
+const signalFailure = vi.fn<(path: string) => boolean>();
 const listFolder = vi.fn<(signal?: AbortSignal) => void>();
 const readRecord = vi.fn<(signal?: AbortSignal) => void>();
 const readPart = vi.fn<(signal?: AbortSignal) => void>();
@@ -96,6 +97,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
         },
         download: async (path: string, _options?: unknown, request?: { signal?: AbortSignal }) => {
           downloads.push(path);
+          if (path.includes("/signals/") && signalFailure(path)) return { data: null, error: { status: 500 } };
           if (/\/(choices|signals)\//.test(path)) readRecord(request?.signal);
           if (/\/(chunks|parts)\//.test(path)) readPart(request?.signal);
           if (path.includes("/manifests/")) {
@@ -703,6 +705,30 @@ it.each(["xls", "xlsx", "xlsm"] as const)(
   15000,
 );
 
+it("reads the title block of a neutral PDF on demand and preserves the previous analysis", async () => {
+  const { PDFDocument } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([1000, 900]);
+  page.drawText("Titre : Synoptique plomberie", { x: 780, y: 120, size: 10 });
+  page.drawText("N° plan : PLB-123", { x: 780, y: 96, size: 10 });
+  page.drawText("Indice : C", { x: 780, y: 76, size: 10 });
+  const { projectId, id } = await storedOriginal("neutral.pdf", Buffer.from(await pdf.save()));
+  const prefix = [...objects.keys()].find(key => key.endsWith("/manifests/" + id))!.split("manifests/")[0] + id + "/signals/";
+  const old = Buffer.from(JSON.stringify([{ reading: "empty", common: false, found: [] }]));
+  objects.set(prefix + "study-0", old);
+  const read = (cached: boolean) => dceAction(projectId, { action: "read", id, index: 0, cached });
+  await expect(dceAction(projectId, { action: "open", id })).resolves.toMatchObject({ legacy: ["0"] });
+  await expect(read(true)).resolves.toMatchObject({ signals: [{ reading: "empty" }] });
+  expect(objects.has(prefix + "heading-0")).toBe(false);
+  const enriched = await read(false);
+  expect(enriched).toMatchObject({ signals: [{ heading: { source: "Cartouche", page: 1,
+    title: "Synoptique plomberie", number: "PLB-123", revision: "C" } }] });
+  expect(objects.get(prefix + "study-0")).toEqual(old);
+  await expect(read(true)).resolves.toEqual(enriched);
+  signalFailure.mockReturnValueOnce(true);
+  await expect(read(true)).rejects.toThrow(/momentanément indisponible/);
+});
+
 it("upgrades old snapshots only on explicit resume and preserves choices, indexed sources and original bytes", async () => {
   const book = XLSX.utils.book_new();
   for (const name of ["Garde", "Notes", "Lot 21", "Lot 22"]) {
@@ -945,7 +971,7 @@ it("isolates reading preferences across accounts and rejects invalid, stale or c
   await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
   const open = async () => (await dceAction("p", { action: "open", id })) as { marks: { reader: string } };
   const first = await open();
-  const marks = { reader: first.marks.reader, revision: 0, pinned: [0], read: [0], dismissed: [1] };
+  const marks = { reader: first.marks.reader, revision: 0, pinned: [0], read: [0], dismissed: [1], favorites: [0, 1] };
   const command = { action: "reading", id, marks };
   const access = await requireAffaireAccess("p", "write");
   const asOther = () => vi.mocked(requireAffaireAccess).mockResolvedValueOnce({
@@ -953,7 +979,7 @@ it("isolates reading preferences across accounts and rejects invalid, stale or c
   });
   asOther();
   await expect(dceAction("p", command)).rejects.toThrow(/compte/);
-  for (const invalid of [{ read: [2] }, { read: [1, 0] }, { read: [1, 1] }, { dismissed: [0] }])
+  for (const invalid of [{ favorites: [2] }, { favorites: [0, 0] }, { read: [2] }, { read: [1, 0] }, { read: [1, 1] }, { dismissed: [0] }])
     await expect(dceAction("p", { ...command, marks: { ...marks, ...invalid } })).rejects.toThrow(/repères/);
   await expect(dceAction("p", command)).resolves.toEqual({ revision: 1 });
   await expect(dceAction("p", command)).resolves.toEqual({ revision: 1 });

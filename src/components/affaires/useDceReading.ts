@@ -4,7 +4,7 @@ import { sources, type WorkFolder } from "@/lib/affaires/dce-workspace";
 import type { ReadingChoices } from "./dce-principales";
 
 export type ReadingControl = ReturnType<typeof useDceReading>;
-type Change = "pin" | "dismiss" | "read" | "unread";
+type Change = "pin" | "dismiss" | "read" | "unread" | "favorite" | "unfavorite";
 
 function updateGroup(group: number[], index: number, add: boolean) {
   const values = new Set(group);
@@ -26,12 +26,13 @@ export function useDceReading(project: string, dossier: WorkFolder, onBusy?: (bu
   const writing = useRef(false);
   const [failed, setFailed] = useState<string>();
   const [changedAccount, setChangedAccount] = useState(false);
-  const [last, setLast] = useState<{ id: string; index: number; before: ReadingMarks }>();
+  const [last, setLast] = useState<{ id: string; index: number; action: Change; before: ReadingMarks }>();
   const errorId = failed ?? parts.find(p => !p.marks)?.id;
   const choices = useMemo(() => {
-    const result: ReadingChoices = { pinned: new Set(), dismissed: new Set(), read: new Set() };
+    const result: ReadingChoices = { pinned: new Set(), dismissed: new Set(), read: new Set(), favorites: new Set() };
     for (const { start, marks } of parts) {
       if (!marks) continue;
+      for (const i of marks.favorites ?? marks.pinned) result.favorites.add(start + i);
       for (const key of ["pinned", "dismissed", "read"] as const)
         for (const i of marks[key]) result[key].add(start + i);
     }
@@ -74,13 +75,20 @@ export function useDceReading(project: string, dossier: WorkFolder, onBusy?: (bu
     if (!part?.marks || errorId) return;
     const i = index - part.start;
     const marks = part.marks;
-    const next = action === "pin" || action === "dismiss"
-      ? { ...marks, pinned: updateGroup(marks.pinned, i, action === "pin"),
-          dismissed: updateGroup(marks.dismissed, i, action === "dismiss") }
-      : { ...marks, read: updateGroup(marks.read, i, action === "read") };
+    const next = { ...marks };
+    const favorites = marks.favorites ?? marks.pinned;
+    if (action === "favorite" || action === "unfavorite") {
+      next.favorites = updateGroup(favorites, i, action === "favorite");
+    } else if (action === "read" || action === "unread") {
+      next.read = updateGroup(marks.read, i, action === "read");
+    } else {
+      next.favorites = favorites;
+      next.pinned = updateGroup(marks.pinned, i, action === "pin");
+      next.dismissed = updateGroup(marks.dismissed, i, action === "dismiss");
+    }
     return run(part.id, async () => {
       const revision = await saveDceMarks(project, part.id, next);
-      if (action === "pin" || action === "dismiss") setLast({ id: part.id, index, before: marks });
+      if (action !== "read" && action !== "unread") setLast({ id: part.id, index, action, before: marks });
       return { ...next, revision };
     });
   }
@@ -89,5 +97,5 @@ export function useDceReading(project: string, dossier: WorkFolder, onBusy?: (bu
     const previous = { ...last.before, revision: last.before.revision + 1 };
     return run(last.id, async () => ({ ...previous, revision: await saveDceMarks(project, last.id, previous) }));
   }
-  return { choices, busy, change, reload, error: !!errorId, changedAccount, lastIndex: last?.index, undoStar };
+  return { choices, busy, change, reload, error: !!errorId, changedAccount, lastIndex: last?.index, lastAction: last?.action, undoStar };
 }

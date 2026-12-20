@@ -68,18 +68,18 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
     }
   }
 
-  const loadFolder = useCallback(async function loadFolder(keys: string[], signal?: AbortSignal, resume?: string) {
+  const loadFolder = useCallback(async function loadFolder(keys: string[], signal?: AbortSignal, resume?: Set<string>) {
     const ready: Dossier[] = [];
     const unavailable: string[] = [];
     // Read cached pages sequentially. Only a deliberate resume can extract originals.
     for (const id of keys) {
       signal?.throwIfAborted();
       try {
-        const part = id === resume ? await openDce(projectId, id, report) : await openDce(projectId, id, undefined, signal);
+        const part = resume?.has(id) ? await openDce(projectId, id, report) : await openDce(projectId, id, undefined, signal);
         if (part && part.id === id) ready.push(part);
         else unavailable.push(id);
       } catch (e) {
-        if (id === resume || signal?.aborted) throw e;
+        if (resume?.has(id) || signal?.aborted) throw e;
         unavailable.push(id);
       }
     }
@@ -90,7 +90,7 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
   }, [projectId]);
   async function open(id: string) {
     const listing = await previewDce<{ids: string[]}>(projectId, {preview:"list"});
-    await loadFolder([...new Set([...listing.ids, id])].sort(), undefined, id);
+    await loadFolder([...new Set([...listing.ids, id])].sort(), undefined, new Set([id]));
     setExpanded(false);
   }
   async function reloadTriage() {
@@ -218,10 +218,16 @@ export function DceWorkspace({ version, projectId, onReload, view, navigate, inp
         Dossier partiel · {missing.length} {missing.length === 1 ? "import" : "imports"} à reprendre dans « Gérer les dépôts ». Les références du devis restent inchangées.
       </p>}
       {current?.legacy && view === "dossier" && (
-        <Button type="button" size="sm" variant="outline" disabled={!!progress || saving}
-          onClick={() => void run(() => open(depositsOf(current).find(d => d.legacy)!.id))}>
-          Compléter la lecture des classeurs et des plans
-        </Button>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={!!progress || saving}
+            onClick={() => void run(() => loadFolder(ids, undefined,
+              new Set(depositsOf(current).filter(d => d.legacy).map(d => d.id))))}>
+            Actualiser l’analyse des pièces
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            Lire les cartouches et en-têtes des anciens imports. Vos choix manuels sont conservés.
+          </span>
+        </div>
       )}
       {current && (
         <DceSelection

@@ -6,7 +6,15 @@ export type Progress = (label: string, value: number, total: number) => void;
 export type Selection = { lots: string[]; decisions: Decision[] };
 export type Triage = Selection & { confirmed: number[] };
 export type SavedTriage = Triage & { revision: number };
-export type ReadingMarks = { reader: string; revision: number; pinned: number[]; dismissed: number[]; read: number[] };
+export type ReadingMarks = {
+  reader: string;
+  revision: number;
+  pinned: number[];
+  dismissed: number[];
+  read: number[];
+  // Before the two lists were separated, a manually pinned document carried a star.
+  favorites?: number[];
+};
 export type SavedChoice = Selection & {
   operation: string;
   receipt: string;

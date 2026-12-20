@@ -10,11 +10,11 @@ import { usable } from "@/lib/affaires/dce";
 import { AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES } from "@/lib/affaires/intake";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { formatFileSize } from "@/lib/file-validation";
-import { decisions, matchingPdf, type PresentedRow } from "./dce-presentation";
+import { decisions, headingLabel, matchingPdf, type PresentedRow } from "./dce-presentation";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 import { roleName } from "./dce-study-advice";
 import { ImageView, OfficeView } from "./DcePreviewContent";
-import { ReadingError, PriorityStar, ReadingToggle, type ReadingGuide } from "./DceReadingTools";
+import { ReadingError, ReadingButtons, ReadingToggle, type ReadingGuide } from "./DceReadingTools";
 import "./AffaireDocumentDesk.css";
 
 const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
@@ -154,9 +154,9 @@ export default function DcePreview({
               <ChevronRight />
             </Button>
           </div>
-          {!compare && current === "keep" && selected.copy === undefined && (
+          {!compare && (
             <fieldset disabled={saving} className="flex min-w-0 items-center gap-1">
-              <PriorityStar guide={guide} row={selected} />
+              <ReadingButtons guide={guide} row={selected} retained={current === "keep"} />
               {guide.reasons.has(selected.index) && <ReadingToggle reading={guide.reading} row={selected} />}
             </fieldset>
           )}
@@ -197,7 +197,7 @@ export default function DcePreview({
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="min-w-0 wrap-anywhere text-xs text-muted-foreground">
-              {formatFileSize(row.file.size)} · {row.folder || "Racine du dépôt"}
+              {row.heading && headingLabel(row) + " · "}{formatFileSize(row.file.size)} · {row.folder || "Racine du dépôt"}
             </p>
             {pdf && pdf.file.size > 0 && pdf.file.size <= AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES && (
               <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setCompare(!compare)}>

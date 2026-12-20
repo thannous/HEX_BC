@@ -75,10 +75,10 @@ describe("Dossier de consultation", () => {
     await user.click(button("Fermer l’aperçu"));
     await user.click(button(/Retirer des principales.*Synoptique/));
     expect(button("Principales (1)")).toBeVisible();
-    expect(save).toHaveBeenLastCalledWith("demo", b.id, { ...b.marks, revision: 1, read: [0], dismissed: [1] });
+    expect(save).toHaveBeenLastCalledWith("demo", b.id, { ...b.marks, revision: 1, read: [0], dismissed: [1], favorites: [] });
     await user.click(button("Retenues (22)"));
     await user.click(button(/Ajouter aux principales.*Notice-1\.pdf/));
-    expect(save).toHaveBeenLastCalledWith("demo", a.id, { ...a.marks, pinned: [1] });
+    expect(save).toHaveBeenLastCalledWith("demo", a.id, { ...a.marks, pinned: [1], favorites: [] });
     initial.unmount();
     const saved = save.mock.calls.map(([, , marks]) => ({ ...marks, revision: marks.revision + 1 }));
     render(<DceSelection {...props} dossier={workingFolder([{...b, marks: saved[1]}, {...a, marks: saved[2]}])!} />);
@@ -90,7 +90,33 @@ describe("Dossier de consultation", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it("annule une étoile et revient aux pièces à vérifier sur demande explicite", async () => {
+  it("garde les favoris personnels indépendants des principales et du tri après reclassement", async () => {
+    const user = userEvent.setup();
+    const save = vi.spyOn(client, "saveDceMarks").mockImplementation(async (_project, _id, marks) => marks.revision + 1);
+    const props = { project: "demo", view: "dossier" as const, submit: vi.fn(), disabled: false, navigate: vi.fn() };
+    const source: Dossier = { ...dossier, draft: { revision: 1, lots: [lot],
+      decisions: ["keep", "keep", "skip", "review"], confirmed: [] } };
+    const view = render(<DceSelection {...props} dossier={source} />);
+    await user.click(button("Retenues (2)"));
+    await user.type(screen.getByRole("searchbox", { name: "Rechercher une pièce" }), "Planning");
+    await user.click(button(/Ajouter aux favoris.*Planning/));
+    expect(button("Principales (1)")).toBeVisible();
+    expect(save).toHaveBeenLastCalledWith("demo", dossier.id, { ...dossier.marks, favorites: [1] });
+    view.unmount();
+    render(<DceSelection {...props} dossier={{ ...source, marks: { ...save.mock.calls[0][2], revision: 1 },
+      draft: { ...source.draft!, revision: 2, decisions: ["keep", "reference", "skip", "review"] } }} />);
+    await user.click(button("Mes favoris (1)"));
+    expect(button(/Retirer des favoris.*Planning/)).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /Sélectionner/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sélectionner/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ajouter aux principales.*Planning/ })).toBeNull();
+    await user.click(button(/Retirer des favoris.*Planning/));
+    expect(button("Mes favoris (0)")).toBeVisible();
+    expect(client.saveDceDraft).not.toHaveBeenCalled();
+    expect(props.submit).not.toHaveBeenCalled();
+  });
+
+  it("annule un retrait des principales et revient aux pièces à vérifier sur demande explicite", async () => {
     const user = userEvent.setup();
     const save = vi.spyOn(client, "saveDceMarks").mockImplementation(async (_project, _id, marks) => marks.revision + 1);
     const files = Array.from({ length: 22 }, (_, i) => ({
@@ -129,7 +155,7 @@ describe("Dossier de consultation", () => {
       expect(button(/Retirer des principales.*CCTP/)).toBeDisabled();
       await user.click(button("Recharger mes priorités"));
       expect(button("Principales (0)")).toBeVisible();
-      await user.click(button("Voir les retenues pour ajouter une étoile"));
+      await user.click(button("Voir les retenues pour ajouter un signet"));
       expect(button(/Ajouter aux principales.*CCTP/)).toBeEnabled();
       expect(save).toHaveBeenCalledTimes(1);
       reload.mockResolvedValueOnce({ marks: { ...marks, reader: "b".repeat(64) } });
@@ -334,7 +360,8 @@ describe("Dossier de consultation", () => {
     expect(button(/Doublons exacts.*Empreintes SHA-256 identiques/)).toBeVisible();
     await user.click(button("Toutes (4)"));
     await user.type(screen.getByRole("searchbox"), "général");
-    expect(button(/Aperçu de\s*Plan général.*À lire en premier/)).toBeVisible();
+    expect(button(/Aperçu de\s*Plan général/)).toBeVisible();
+    expect(screen.queryByText("À lire en premier")).toBeNull();
     await user.clear(screen.getByRole("searchbox"));
     const plans = button("Plans à étudier (3)");
     plans.focus();

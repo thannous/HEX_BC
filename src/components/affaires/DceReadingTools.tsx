@@ -1,9 +1,9 @@
-import { Check, Star } from "lucide-react";
+import { Bookmark, Check, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ReadingControl } from "./useDceReading";
 import type { PresentedRow } from "./dce-presentation";
 
-export type ReadingGuide = { reading: ReadingControl; reasons: Map<number, string>; main: boolean };
+export type ReadingGuide = { reading: ReadingControl; reasons: Map<number, string>; main: boolean; personal: boolean };
 
 export function ReadingError({ reading }: { reading: ReadingControl }) {
   if (!reading.error) return null;
@@ -20,7 +20,25 @@ export function ReadingError({ reading }: { reading: ReadingControl }) {
   );
 }
 
-export function PriorityStar({ guide, row }: { guide: ReadingGuide; row: PresentedRow }) {
+export function ReadingButtons({ guide, row, retained }: { guide: ReadingGuide; row: PresentedRow; retained: boolean }) {
+  const { reading } = guide;
+  const favorite = reading.choices.favorites.has(row.index);
+  const label = favorite ? "Retirer des favoris" : "Ajouter aux favoris";
+  return (
+    <div className="flex items-center">
+      <Button type="button" variant="ghost" size="icon-sm"
+        className={favorite ? "text-warning" : "text-muted-foreground"}
+        aria-label={label + " · " + row.file.path} title={label} aria-pressed={favorite}
+        disabled={reading.busy || reading.error}
+        onClick={() => void reading.change(row.index, favorite ? "unfavorite" : "favorite")}>
+        <Star aria-hidden className={favorite ? "fill-current" : undefined} />
+      </Button>
+      {retained && row.copy === undefined && <PriorityButton guide={guide} row={row} />}
+    </div>
+  );
+}
+
+function PriorityButton({ guide, row }: { guide: ReadingGuide; row: PresentedRow }) {
   const { reading, reasons } = guide;
   const marked = reasons.has(row.index);
   const title = marked ? "Retirer des principales" : "Ajouter aux principales";
@@ -29,14 +47,14 @@ export function PriorityStar({ guide, row }: { guide: ReadingGuide; row: Present
       type="button"
       variant="ghost"
       size="icon-sm"
-      className={marked ? "text-warning" : "text-muted-foreground"}
+      className={marked ? "text-primary" : "text-muted-foreground"}
       aria-label={title + " · " + row.file.path}
       title={title}
       aria-pressed={marked}
       disabled={reading.error || reading.busy}
       onClick={() => void reading.change(row.index, marked ? "dismiss" : "pin")}
     >
-      <Star aria-hidden className={marked ? "fill-current" : undefined} />
+      <Bookmark aria-hidden className={marked ? "fill-current" : undefined} />
     </Button>
   );
 }
