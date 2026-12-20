@@ -132,6 +132,17 @@ afterEach(() => {
 });
 
 describe("LabVectorsScreen", () => {
+  it("retries a failed vector reading on the same document without launching Decisions", async () => {
+    vectorsMock.mockRejectedValueOnce(new LabApiError("Lecture interrompue.", 422)).mockResolvedValueOnce(PAGE_1);
+    render(<LabVectorsScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: "Réessayer la lecture" }));
+    expect(await screen.findByRole("checkbox", { name: "Afficher FICTIF_EF_PAGE_1" })).toBeChecked();
+    expect(vectorsMock).toHaveBeenCalledTimes(2);
+    expect(vectorsMock.mock.calls[1]).toEqual(vectorsMock.mock.calls[0]);
+    expect(launchMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("isolates the selected group on Alt-click and leaves other groups checked on an ordinary click", async () => {
     vectorsMock.mockResolvedValueOnce({ ...PAGE_1, groups: [
       ...PAGE_1.groups, group("g-eu", "FICTIF_EU_PAGE_1", "EU", "keyword", 3),
