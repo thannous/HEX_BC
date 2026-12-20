@@ -3182,12 +3182,12 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "get",
     path: "/api/catalogue/reference-price",
     summary: "Proposer un prix de référence comparable",
-    description: "Moyenne d’une offre valable de moins de six mois par fournisseur pour une quantité, une unité, EUR et un traitement du transport identiques. Alerte si (max-min)/min > 15 %, sans exclusion liée à cet écart. Lecture seule.",
+    description: "Moyenne des dernières offres valables en euros, une par fournisseur, pour la quantité et l’unité de référence. Le filtre de transport est facultatif. Alerte si (max-min)/min > 15 %, sans exclusion liée à cet écart. Lecture seule.",
     tags: ["Catalogue"],
     parameters: [
       queryParameter({ name: "product_id", description: "Article à examiner.", schemaName: "ReferencePriceProductId", schema: uuidSchema, required: true }),
       queryParameter({ name: "quantity", description: "Quantité de référence, sinon celle du produit.", schemaName: "ReferencePriceQuantity", schema: z.number().positive().max(999999999.999), required: false }),
-      queryParameter({ name: "transport_mode", description: "Traitement du transport, sinon celui de la référence validée.", schemaName: "ReferencePriceTransport", schema: z.enum(["included", "excluded"]), required: false }),
+      queryParameter({ name: "transport_mode", description: "Filtre facultatif. Omettre pour reprendre la référence validée ou choisir any pour inclure aussi les offres sans précision.", schemaName: "ReferencePriceTransport", schema: z.enum(["included", "excluded", "any"]), required: false }),
     ],
     responses: {
       "200": jsonResponse("Proposition, exclusions et dernière validation.", successResponseSchemaDefinition("ApiReferencePriceProposal", referencePriceResponseSchema)),
@@ -3201,7 +3201,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "post",
     path: "/api/catalogue/reference-price",
     summary: "Valider ou retirer une référence, ou préciser le transport d’une offre",
-    description: "Réservé aux administrateurs du tenant actif. La validation vérifie l’empreinte de la proposition et conserve auteur, date et sources. Un prix manuel exige une justification. Le retrait vérifie la version affichée et journalise le passage à un prix manquant. Les coûts des devis existants sont conservés.",
+    description: "Réservé aux administrateurs du tenant actif. La validation vérifie l’empreinte de la proposition et conserve auteur, date et sources. Un transport omis reprend le filtre enregistré. La valeur nulle valide une proposition sans filtre. Un prix manuel exige une justification. Le retrait vérifie la version affichée et journalise le passage à un prix manquant. Les coûts des devis existants sont conservés.",
     tags: ["Catalogue"],
     requestBody: jsonBody({ name: "ReferencePriceAction", description: "Validation, retrait explicite ou condition de transport.", schema: referencePriceActionSchema }),
     responses: {

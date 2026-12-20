@@ -196,6 +196,23 @@ armyTest("local reference price excludes zero while preserving human validation 
   await expect(panel.getByRole("button", "Retirer le prix de référence", { exact: true })).not.toBeVisible();
   expect((await readEstimate(browser, estimate.versionId)).items).toEqual(estimateBefore.items);
   expect((await readEstimate(browser, estimate.versionId)).version).toEqual(estimateBefore.version);
+  // An old explicit filter must remain strict until the estimator removes it.
+  expect((await apiRequest(browser, "POST", "/api/prices", {
+    action: "update-offer", id: priceIds[0], item: { transport_mode: null },
+  })).status).toBe(200);
+  expect((await proposal()).proposal).toMatchObject({ offer_count: 1, proposed_price_cents: 1151 });
+  await openPanel();
+  await screen.getByLabel("Base de comparaison", { exact: true }).selectOption({ value: "" });
+  await screen.getByRole("button", "Calculer la moyenne", { exact: true }).tap();
+  await expect(panel.getByText(/Les conditions de transport diffèrent/)).toBeVisible();
+  await screen.getByRole("button", "Valider la moyenne comme référence", { exact: true }).tap();
+  await expect(panel.getByText("Prix de référence validé. Les devis existants conservent leurs coûts.", { exact: true })).toBeVisible();
+  const [unfiltered, ...past] = await history();
+  expect(unfiltered).toMatchObject({ operation: "average", unit_price_cents: 1076, transport_mode: null });
+  expect(unfiltered.offers.find(row => row.id === priceIds[0])).toMatchObject({ transport_mode: null, exclusion: null });
+  expect(past).toEqual(afterWithdrawal);
+  expect((await readEstimate(browser, estimate.versionId)).items).toEqual(estimateBefore.items);
+  expect((await readEstimate(browser, estimate.versionId)).version).toEqual(estimateBefore.version);
   await recordEvidence(army, "reference-withdrawal", {
     productId, estimateVersionId: estimate.versionId, boundary, overBoundary, withdrawal, previousValidations,
     preservedLineId: line.id, estimateVersionAndItemsUnchanged: true, historyScreenshot,
