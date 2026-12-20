@@ -27,6 +27,10 @@ const analysisProgressSchema = z.object({
   observedAt: timestamp,
   nextCursor: analysisProgressCursorSchema.nullable(),
   affaires: z.array(analysisProgressAffaireSchema),
+  questions: z.array(z.object({
+    projectId: z.uuid(), name: z.string(), key: z.string().regex(/^[a-f0-9]{24}$/),
+    target: z.object({ kind: z.enum(["job", "request"]), id: z.uuid() }),
+  })).optional().describe("Questions du métré en attente, toutes affaires accessibles, sur la première page."),
 });
 
 export const analysisProgressResponseSchema = z.object({ ok: z.literal(true), data: analysisProgressSchema });

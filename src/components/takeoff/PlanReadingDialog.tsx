@@ -44,6 +44,7 @@ export function PlanReadingDialog({
   projectId,
   sheet: liveSheet,
   openedWith,
+  beforeLaunch,
   rows: liveRows,
   all,
   title,
@@ -53,6 +54,7 @@ export function PlanReadingDialog({
   projectId: string;
   sheet: PlanSheet;
   openedWith?: PlanSheet;
+  beforeLaunch?: (intent: string, file: string, revision: number) => Promise<void>;
   rows: PlanSheetRow[];
   all: boolean;
   title: string;
@@ -192,6 +194,16 @@ export function PlanReadingDialog({
         planReading: true, paymentFingerprint: fingerprint, originalReading: payload,
       });
       setUnanswered(command);
+      if (beforeLaunch) {
+        try {
+          if (payload.planFileIds.length !== 1) throw new Error("Un seul plan attendu");
+          await beforeLaunch(command.intentKey, payload.planFileIds[0], payload.preparationRevision);
+        } catch {
+          if (!previous) { settleTakeoffLaunch(scope, command.intentKey); setUnanswered(null); }
+          setError("Rattachement non confirmé. Vérifiez la version du plan, le classement et la liste des postes.");
+          return;
+        }
+      }
       const result = await relaunchTakeoffAction({ ...payload, intentKey: command.intentKey });
       if (!result.ok) {
         if (!previous && result.error.status < 500 && !result.error.retryable) {

@@ -83,6 +83,7 @@ export async function readPlanSheet(
   const held = launch?.request;
   const automatic = snapshot?.preparation?.measurement_method?.kind === "automatic";
   const launchList = automatic ? null : lists;
+  const predecessor = sortedJobs.find((job) => job.execution_provider !== "hand");
   const result: PlanSheet = {
     ...(held && !held.admittedAt && held.actionLabel && { held: { requestId: held.id,
       reason: held.reason && held.message ? { code: held.reason, message: held.message } : null,
@@ -92,7 +93,8 @@ export async function readPlanSheet(
     planSetId,
     revision: record.data?.revision ?? null,
     objective: snapshot?.preparation?.objective ?? null,
-    predecessor: sortedJobs.find((job) => job.execution_provider !== "hand")?.id ?? null,
+    predecessor: predecessor?.id ?? null,
+    ...(predecessor?.launch_request_id && { outlineRequestId: predecessor.launch_request_id }),
     tokenCeiling: config.maxTotalTokens,
     listRevisionId: launchList?.row.id ?? null,
     items: launchList?.entries.map((item) => ({ id: item.item_id, label: item.label })) ?? [],

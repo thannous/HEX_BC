@@ -1,5 +1,8 @@
 import { scaleBook } from "./sheet-zones";
 import "server-only";
+import { outlineFragment } from "./estimate-outline-fragments";
+import { outlinePreview } from "./estimate-outline-preview-server";
+import { currentOutlinePrompt } from "./estimate-outline-context";
 
 import {
   blockTargetsOf, collectLabelText, LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, labelLocateTrace, locateLabelGeneration, withLabelMarks,
@@ -228,7 +231,16 @@ export async function processItemListLevelC(input: {
   const markReading = scopedPages.size || framedPages.size || scopeSource?.plan_scope === "reference" ? null : await prepareCountMarkReading({ jobId: job.id, snapshot: job.preparation_snapshot, items,
     planFileId: planFile.plan_file_id, bytes: original && new Uint8Array(original.bytes), pages: readPages,
     pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
+  const preview = outlinePreview(input.supabase, job);
+  let received: string[] = [];
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
+    outlineContext: async () => {
+      received = [];
+      return await currentOutlinePrompt(input.supabase, job, true, new Set(), received, [planFile.plan_file_id]) +
+        "Si une réponse incertaine exige un arbitrage, précise le doute et pose la question au chiffreur dans reason_text. Poursuis les autres postes.\n";
+    },
+    onFragment: (fragment, views) => preview(fragment.chunkId, () =>
+      outlineFragment(job.id, planFile.plan_file_id, fragment, { items, views, objective: preparation?.objective }), received),
     config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot, scopedAreas, planFileId: planFile.plan_file_id,
     // The scale retained for each sheet (confirmed or read in its title block), the one the vector reading measures it with.
     pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),

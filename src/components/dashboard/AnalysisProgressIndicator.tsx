@@ -182,6 +182,8 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
   const isReading = feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false;
 
   return <AnalysisProgressPopover
+    viewerKey={tenantId + ":" + userId}
+    questions={feed.head?.data.questions}
     side={side}
     affaires={affaires}
     hasUnread={hasUnread}

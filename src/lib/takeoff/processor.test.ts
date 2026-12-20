@@ -3815,6 +3815,42 @@ describe("what the free extraction hands its reader", () => {
     expect(fake.storageCalls.map((entry) => entry.paths[0]).sort()).toEqual([cctp.storage_path, dossier.planFile.file_path].sort());
   });
 
+  it("sépare le classement du chiffreur du contrôle indépendant et de la catégorie technique", async () => {
+    const { read, received, call, mock } = await dossierJob({ level: "C", automatic: "complete" });
+    Object.assign(mock.state.job, { project_id: PROJECT_ID });
+    const key = "a".repeat(24);
+    const rpc = mock.supabase.rpc;
+    const snapshots: unknown[] = [];
+    mock.supabase.rpc = vi.fn((fn: string, args: Record<string, unknown>) => {
+      if (fn === "takeoff_outline_family") return { abortSignal: () => ({ data: null }) };
+      if (fn === "takeoff_outline_draft") return { abortSignal: () => ({ data: {
+        revision: 3, outline: { sections: [{ key, title: "Distribution", parent: null }], moves: [] },
+      } }) };
+      if (fn === "takeoff_outline_preview") {
+        snapshots.push(args.p_snapshot);
+        return { abortSignal: () => ({ data: true }) };
+      }
+      return rpc(fn, args);
+    }) as never;
+    const measure = call.getMockImplementation()!;
+    call.mockImplementationOnce(async options => {
+      const response = await measure(options);
+      if ("items" in response.data) Object.assign(response.data.items[0], { category: "Tuyauterie", outline_section: key,
+        outline_question: "Quelle variante retenir ?", outline_zone: "Trémie" });
+      return response;
+    });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    expect(received).toHaveLength(2);
+    expect(received[0].prompt).toContain('"rubrique":"Distribution"');
+    expect(received[1].prompt).not.toContain("Distribution");
+    expect(received[1].prompt).not.toContain("Quelle variante retenir ?");
+    expect(snapshots[0]).toMatchObject({ dialogue: { questions: [{ question: "Quelle variante retenir ?", zone: "Trémie" }] } });
+    expect(JSON.stringify(mock.state.takeoffItems)).not.toContain("Quelle variante retenir ?");
+    expect(snapshots).toMatchObject([{ rows: [{ suggestion: key, stage: "first" }] },
+      { rows: [{ suggestion: key, stage: "controlled", quantity: 12, note: "Écart au contrôle · 14 ml" }] }]);
+    expect(mock.state.takeoffItems[0].metadata).toMatchObject({ category: "Tuyauterie", outline_section: key });
+  });
+
   it("mesure et contrôle en deux lectures distinctes des mêmes pages sans révéler le relevé initial", async () => {
     const { read, received, mock } = await dossierJob({ level: "C", automatic: "complete" });
     await expect(read()).resolves.toMatchObject({ status: "completed" });

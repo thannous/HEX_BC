@@ -245,6 +245,7 @@ function LaunchMetreDialogContent({
     onRegisterSave?.(save);
   }, [onRegisterSave]);
   useEffect(() => { onBusyChange?.(isSubmitting); }, [isSubmitting, onBusyChange]);
+  const [launchedJob, setLaunchedJob] = useState<string | null>(null);
   const [launchSuccess, setLaunchSuccess] = useState(false);
   const [launchPlanFileCount, setLaunchPlanFileCount] = useState<number | null>(null);
   const [launchQueuedForRecovery, setLaunchQueuedForRecovery] = useState(false);
@@ -429,6 +430,7 @@ function LaunchMetreDialogContent({
       setLaunchExistingAnalysis(result.outcome === "replayed");
       setLaunchAlreadyRunning(result.outcome === "already_running");
       setLaunchSuccess(true);
+      setLaunchedJob(result.jobId ?? null);
       if (result.jobId) onLaunched?.(result.jobId, null);
     } catch (error) {
       // A refusal the server named decides the command: a new click is a new one. After a server error or a lost answer
@@ -552,6 +554,7 @@ function LaunchMetreDialogContent({
       setLaunchRecoveryUnconfirmed(recoveryUnconfirmed);
       setLaunchExistingAnalysis(Boolean(existingStatus));
       setLaunchSuccess(true);
+      setLaunchedJob(createdJobId);
       onLaunched?.(createdJobId, resolvedVersionId);
     } catch (error) {
       setPaymentStale(error instanceof TakeoffActionError && error.reloadSettings);
@@ -603,6 +606,10 @@ function LaunchMetreDialogContent({
                     ? " La demande est conservée et sera reprise automatiquement."
                     : " Le traitement a accepté la demande."}
               </p>
+              {launchedJob && <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+                href={`/dashboard/affaires/${projectId}/takeoff?job=${launchedJob}&structureDevis=1`}>
+                Voir la structure du devis
+              </Link>}
               <div className="flex w-full flex-col gap-2 pt-2 sm:w-auto sm:flex-row sm:items-center sm:justify-center sm:gap-4">
                 <button
                   type="button"

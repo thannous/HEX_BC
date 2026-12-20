@@ -25,6 +25,7 @@ import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { planReviewRows, visiblePlanRows } from "@/lib/takeoff/plan-sheet-review";
 import { useAffaireFinds } from "./item-table/useAffaireFinds";
 import { PlanSheetHeader } from "./PlanSheetHeader";
+import { TakeoffEstimateOutline } from "./TakeoffEstimateOutline";
 import { PlanSheetMenu } from "./PlanSheetMenu";
 import { PlanAttemptHistory } from "./PlanAttemptHistory";
 import { TakeoffZoneShown } from "./takeoff-zone-shown";
@@ -127,6 +128,7 @@ export function TakeoffPlanSheet({
   });
   const canLaunchPrepared = canLaunch && sheet.rows.some((row) => row.confirmed);
   const readingHintId = useId();
+  const outlineRequest = sheet.held?.requestId ?? sheet.outlineRequestId;
   // A launch waiting on its payer is already prepared. The header still links to the settings.
   const waitingForProfile = Boolean(launchProfileAction(sheet.held?.reason?.code));
   const showReadingHint = !waitingForProfile && !canLaunchPrepared && displayed.some(({ row, effective }) =>
@@ -155,6 +157,11 @@ export function TakeoffPlanSheet({
           item: items.find((item) => item.id === last?.itemId)?.label } : undefined}
         onReadAll={canLaunchPrepared
           ? () => setDialog({ openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true }) : undefined} />
+      {(outlineRequest || sheet.predecessor) && <div className="mx-cell-edge">
+        <TakeoffEstimateOutline projectId={projectId} viewerKey={viewerKey} revision={sheet.marker ?? undefined} checksOnSheet
+          initiallyOpen={search.get("structureDevis") === "1"}
+          target={outlineRequest ? { kind: "request", id: outlineRequest } : { kind: "job", id: sheet.predecessor! }} />
+      </div>}
       {!!sheet.automaticChecks?.length && <div className="mx-cell-edge rounded-control border border-warning p-4 text-sm">
         <Disclosure label="Repères à recouper entre les vues" count={sheet.automaticChecks.length}>
           <ul className="divide-y">
