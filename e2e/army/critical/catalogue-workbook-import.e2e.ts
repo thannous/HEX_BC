@@ -182,7 +182,7 @@ armyTest(
 );
 
 armyTest(
-  "CAT06 the costing workbook previews row exclusions with the personal API key and imports only the rows the user keeps",
+  "CAT06 the costing workbook uses the key once, returns to the profile plan and imports only the rows the user keeps",
   { session: "army", tags: ["critical", "catalogue"], timeout: 180_000 },
   async ({ app, screen, browser, army }) => {
     const refs = ["GALVA-A", "GALVA-B", "INOX"].map((suffix) => `${army.runPrefix}-${suffix}`);
@@ -206,18 +206,20 @@ armyTest(
     const criterion = "Supprime les articles en acier galvanisé.";
     const requests: CostingWorkbookSuggestionsRequest[] = [];
     const firstResponse = Promise.withResolvers<void>();
+    const keyOffer = "00000000-0000-4000-8000-000000000001";
+    const planOffer = "00000000-0000-4000-8000-000000000002";
     let keyRegistered = false;
     await browser.route("**/api/catalogue/workbook-import/suggestions", async (route) => {
       if (route.request.method === "GET") {
         await route.fulfill({ json: { ok: true, data: {
           defaultProvider: "chatgpt_plan",
           providers: {
-            chatgpt_plan: { available: true, message: "", models: [
+            chatgpt_plan: { available: true, offerId: planOffer, message: "", models: [
               { id: "plan-a", name: "Forfait A", reasoningEfforts: ["low"], defaultReasoningEffort: "low" },
               { id: "plan-b", name: "Forfait B", reasoningEfforts: ["medium"], defaultReasoningEffort: "medium" },
             ], preferences: { model: "plan-a", reasoningEffort: "low" } },
             personal_api_key: keyRegistered ? {
-              available: true, message: "Clé API OpenAI enregistrée.", models: [
+              available: true, offerId: keyOffer, message: "Clé API OpenAI enregistrée.", models: [
                 { id: "key-a", name: "API A", reasoningEfforts: ["low"], defaultReasoningEffort: "low" },
                 { id: "key-b", name: "API B", reasoningEfforts: ["medium"], defaultReasoningEffort: "medium" },
               ], preferences: { model: "key-a", reasoningEffort: "low" },
@@ -227,11 +229,13 @@ armyTest(
         } } });
         return;
       }
-      const request = JSON.parse(route.request.postData ?? "{}") as CostingWorkbookSuggestionsRequest;
+      const request = JSON.parse(route.request.postData ?? "{}") as CostingWorkbookSuggestionsRequest & {
+        provider: "personal_api_key" | "chatgpt_plan"; model: string;
+      };
       requests.push(request);
       if (requests.length === 1) await firstResponse.promise;
       await route.fulfill({ json: { ok: true, data: {
-        task: "row_exclusions", provider: "personal_api_key", model: "key-b", analysed: 3, status: "available", message: "",
+        task: "row_exclusions", provider: request.provider, model: request.model, analysed: 3, status: "available", message: "",
         items: [{ row: 3 }, { row: 5 }],
       } } });
     });
@@ -281,7 +285,7 @@ armyTest(
     await expect(results).toBeEnabled();
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
-      task: "row_exclusions", criterion, provider: "personal_api_key", model: "key-b", reasoning_effort: "medium",
+      task: "row_exclusions", criterion, provider: "personal_api_key", offerId: keyOffer, model: "key-b", reasoning_effort: "medium",
       lines: refs.map((ref, index) => ({ row: [3, 5, 6][index], description: expect.stringContaining(ref) })),
     });
     await expect(importThree).toBeEnabled();
@@ -301,9 +305,14 @@ armyTest(
     await expect(importThree).toBeEnabled({ timeout: 30_000 });
     await expect(instruction).toHaveValue(criterion);
     await settings.tap();
-    await expect(screen.getByRole("combobox", "Modèle", { exact: true })).toHaveValue("key-b");
+    await expect(screen.getByRole("combobox", "Propositions", { exact: true })).toHaveValue("chatgpt_plan");
+    await expect(screen.getByRole("combobox", "Modèle", { exact: true })).toHaveValue("plan-a");
     await settings.tap();
     await analyse();
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toMatchObject({
+      task: "row_exclusions", criterion, provider: "chatgpt_plan", offerId: planOffer, model: "plan-a", reasoning_effort: "low",
+    });
     await excludeOne();
     const [supplierPreview] = await Promise.all([
       browser.waitForResponse("**/api/catalogue/workbook-import/supplier-references"),
