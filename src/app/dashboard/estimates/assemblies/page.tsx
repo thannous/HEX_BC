@@ -102,6 +102,7 @@ export default function EstimateAssembliesPage() {
   const [refreshedAssemblies, setRefreshedAssemblies] = useState<
     Record<string, EstimateAssemblyDetail>
   >({});
+  const [catalogueRevision, setCatalogueRevision] = useState(0);
   const [renamingAssembly, setRenamingAssembly] = useState<{ id: string; name: string } | null>(null);
   const [duplicatingAssembly, setDuplicatingAssembly] = useState<{ id: string; name: string } | null>(null);
   const [decliningAssembly, setDecliningAssembly] = useState<{ id: string; name: string } | null>(null);
@@ -394,6 +395,7 @@ export default function EstimateAssembliesPage() {
           <LoadingState label="Chargement des ouvrages…" />
         ) : (
           <AssemblyLibraryTable
+            key={catalogueRevision}
             assemblies={assemblies}
             filters={filters}
             hasQuery={!!search.trim() || !!Object.keys(filters).length || offset > 0}
@@ -427,6 +429,11 @@ export default function EstimateAssembliesPage() {
           key={editingAssembly ? editingAssembly.id + editingAssembly.updatedAt : "new-assembly"}
           isSubmitting={isModalSubmitting}
           initialValue={editingAssembly}
+          onProductSaved={() => {
+            setRefreshedAssemblies({});
+            setCatalogueRevision(revision => revision + 1);
+            void mutate().catch(() => setActionError("Article enregistré. Actualisez la bibliothèque pour voir les changements."));
+          }}
           onReviewSaved={async () => {
             if (!editingAssembly) return;
             try {

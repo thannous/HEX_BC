@@ -27,6 +27,7 @@ import { quantityAmountCents } from "@/lib/money";
 import { ComponentKind, KitContents } from "./AssemblyKitContents";
 import { reviewLabels } from "@/lib/estimates/assembly-review";
 import { AssemblyComposition, AssemblyStrip, formatAssemblyAmount } from "./AssemblyComposition";
+import { AssemblyArticleDrawer } from "./AssemblyArticleDrawer";
 import { AssemblyCostRow } from "./AssemblyCostRow";
 import { AssemblySupport } from "./AssemblySupport";
 import { assemblyCostPreview, formatHours } from "./assembly-cost-preview";
@@ -71,6 +72,7 @@ type AssemblyEditorDialogProps = {
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes: EstimateAssemblySupplyType[];
   availableAssemblies?: EstimateAssemblySummary[];
+  onProductSaved?: () => void;
   onReviewSaved?: () => Promise<void>;
   onClose: () => void;
   onSubmit: (input: AssemblyEditorInput) => Promise<void> | void;
@@ -85,6 +87,7 @@ export function AssemblyEditorDialog({
   supplyTypes,
   availableAssemblies = [],
   onClose,
+  onProductSaved,
   onReviewSaved,
   onSubmit,
 }: AssemblyEditorDialogProps) {
@@ -104,6 +107,7 @@ export function AssemblyEditorDialog({
     0,
     items.findIndex((item) => item.key === selectedKey),
   );
+  const [articleOpen, setArticleOpen] = useState(false);
   const [isArticlesPickerOpen, setIsArticlesPickerOpen] = useState(false);
   const [members, setMembers] = useState<AssemblyDraftMember[]>(() => toDraftMembers(initialValue));
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -188,8 +192,11 @@ export function AssemblyEditorDialog({
     Object.fromEntries(members.map(member => [member.key, false])),
   );
   const [filteredKeys, setFilteredKeys] = useState<Set<string> | null>(null);
-  const [original] = useState(() => JSON.stringify([name, referenceCode, assemblyUnit, description, items, members]));
-  const dirty = original !== JSON.stringify([name, referenceCode, assemblyUnit, description, items, members]);
+  // A catalogue reference can change independently of the values saved on the kit.
+  const snapshot = JSON.stringify([name, referenceCode, assemblyUnit, description,
+    items.map(item => ({ ...item, linkedArticle: undefined })), members]);
+  const [original] = useState(snapshot);
+  const dirty = original !== snapshot;
   const times = useAssemblyKitTimes(members.map(member => member.childAssemblyId), initialValue?.updatedAt, laborRoles);
   const assemblyMetricsById = useMemo(() => {
     const metrics = new Map<string, { directCostCents: number; incomplete: boolean }>();
@@ -263,6 +270,13 @@ export function AssemblyEditorDialog({
     setFilteredKeys(null);
     setSelectedKey(items[index].key);
     requestAnimationFrame(() => document.getElementById("assembly-item-" + index)?.scrollIntoView?.({ block: "nearest" }));
+  }
+
+  function showArticle(index: number) {
+    if (isSubmitting || !items[index].productId) return;
+    if (filteredKeys && !filteredKeys.has(items[index].key)) setFilteredKeys(null);
+    setSelectedKey(items[index].key);
+    setArticleOpen(true);
   }
 
   function moveItem(index: number, offset: number) {
@@ -532,6 +546,7 @@ export function AssemblyEditorDialog({
               index={selectedIndex}
               disabled={isSubmitting || isArticlesPickerOpen}
               select={selectItem}
+              showArticle={showArticle}
               selectKit={i => {
                 setFilteredKeys(null);
                 setExpanded(previous => ({ ...previous, [members[i].key]: true }));
@@ -600,6 +615,7 @@ export function AssemblyEditorDialog({
                 disabled={isSubmitting}
                 remove={() => removeItem(index)}
                 select={() => setSelectedKey(item.key)}
+                showArticle={() => showArticle(index)}
                 update={(patch) => updateItem(index, patch)}
               />
             ))}
@@ -754,6 +770,34 @@ export function AssemblyEditorDialog({
             Enregistrer
           </Button>
         </DialogFooter>
+        {articleOpen && items[selectedIndex]?.productId && (
+          <AssemblyArticleDrawer
+            items={items}
+            index={selectedIndex}
+            costs={costs}
+            total={directCostCents}
+            unit={assemblyUnit.trim() || "kit"}
+            laborRoles={laborRoles}
+            supplyTypes={supplyTypes}
+            select={showArticle}
+            close={() => setArticleOpen(false)}
+            update={patch => updateItem(selectedIndex, patch)}
+            onSaved={product => {
+              const article = toLinkedArticle(product);
+              setItems(previous => previous.map(line => {
+                if (line.productId !== article.id) return line;
+                // Keep a custom line label, quantity, unit, family and laying overrides.
+                const inherited = !line.title.trim() || line.title === line.linkedArticle?.designation;
+                return {
+                  ...line, linkedArticle: article,
+                  title: inherited ? article.designation : line.title,
+                  unitCostEuros: String(article.unit_price_cents / 100),
+                };
+              }));
+              onProductSaved?.();
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
