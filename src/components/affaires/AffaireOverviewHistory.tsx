@@ -9,7 +9,7 @@ import { type AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import {
   AFFAIRE_REGISTER_EVENT_LABELS,
-  AFFAIRE_REGISTER_KIND_LABELS,
+  registerKindLabel,
   buildAffaireRegisterHubHref,
   type AffaireRegisterTimelineEvent,
 } from "@/lib/affaires/register";
@@ -88,7 +88,7 @@ export function buildAffaireActivity(input: {
   }
   for (const event of input.registerTimeline) {
     events.push({ id: `register-${event.id}`, at: event.createdAt, source: "Registre", title: AFFAIRE_REGISTER_EVENT_LABELS[event.eventType],
-      detail: `${AFFAIRE_REGISTER_KIND_LABELS[event.entryKind]} · ${event.entryText}${event.actorUserName ? ` · ${event.actorUserName}` : ""}`,
+      detail: `${registerKindLabel({ kind: event.entryKind, code: event.entryCode })} · ${event.entryText}${event.actorUserName ? ` · ${event.actorUserName}` : ""}`,
       href: `${buildAffaireRegisterHubHref({ projectId, focusEntryId: event.entryId })}#register` });
   }
   for (const decision of input.approvalJournal?.events ?? []) {

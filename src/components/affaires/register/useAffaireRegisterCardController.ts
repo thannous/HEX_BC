@@ -327,6 +327,7 @@ export function useAffaireRegisterCardController({
               versionId,
               entryId: transition.entry.id,
               status: transition.nextStatus,
+              ...(transition.entry.code === "brief_vigilance" && { expectedUpdatedAt: transition.entry.updatedAt }),
               comment: comment.trim().length > 0 ? comment : null,
             });
           }

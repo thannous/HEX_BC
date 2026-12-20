@@ -687,7 +687,11 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     // Each open point of the register is its own item, the blocking one first, counted as the affaire's column counts it.
     const points = pilotageSection.getByRole("region", { name: "Points à traiter", exact: true });
-    await expect(points.getByText("2 décisions · 1 suivi · 1 point critique", { exact: true })).toBeVisible();
+    // The pending brief contributes one assumption alongside the two explicitly seeded points.
+    // Technical checks join the register only when the brief is confirmed.
+    await expect(points.getByText("3 décisions · 1 suivi · 1 point critique", { exact: true })).toBeVisible();
+    await expect(points.getByText("Acces chantier standard", { exact: true })).toHaveCount(1);
+    await expect(points.getByText("Verifier les interfaces", { exact: true })).toHaveCount(0);
     const criticalPoint = points.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" });
     await expect(criticalPoint.getByText("Bloquant", { exact: true })).toBeVisible();
     await expect(pilotageSection.getByRole("link", { name: "Consulter le brief" })).toBeVisible();

@@ -17,7 +17,7 @@ import { StateSign } from "@/components/ui/state-sign";
 import { type AffaireIntakeWorkspaceMissingPiece } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import {
-  AFFAIRE_REGISTER_KIND_LABELS, buildAffaireRegisterHubHref, type AffaireRegisterEntry, type AffaireRegisterSummary,
+  registerKindLabel, buildAffaireRegisterHubHref, type AffaireRegisterEntry, type AffaireRegisterSummary,
 } from "@/lib/affaires/register";
 import type { AffaireOverviewTab, AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import { affaireSectionHref } from "@/lib/affaires/sections";
@@ -136,13 +136,13 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
   const shown = open.slice(0, VISIBLE_POINTS);
   const items: NumberedItem[] = shown.map((entry) => {
     const rank = entryRank(entry);
-    const earlier = entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
+    const earlier = !entry.code && entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
       assumptions && !assumptions.includes(entry.text);
     return {
       id: `register-${entry.id}`,
       title: entry.text,
       tag: rank === 0 ? ENTRY_TAGS.critical : rank === 1 ? ENTRY_TAGS.clarify : ENTRY_TAGS.info,
-      sentence: earlier ? "Hypothèse antérieure · à comparer au brief" : `${AFFAIRE_REGISTER_KIND_LABELS[entry.kind]} · ${entry.scopeLabel}`,
+      sentence: earlier ? "Hypothèse antérieure · à comparer au brief" : `${registerKindLabel(entry)} · ${entry.scopeLabel}`,
       action: <div className="affaire-point-actions">
         {entry.sourceDocumentId && entry.sourceFileName ? <a className="journey-text-action affaire-point-source" href={pieceHref(projectId, entry.sourceDocumentId)}>
           <OneLine>{entry.sourceFileName}</OneLine>

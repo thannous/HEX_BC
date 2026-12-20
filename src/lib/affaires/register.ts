@@ -255,6 +255,9 @@ export type AffaireRegisterEntry = {
   clientClarificationRequest?: AffaireRegisterClientClarificationRequest | null;
   continuationDecision?: AffaireRegisterContinuationDecision | null;
   revalidationRequest?: AffaireRegisterRevalidationRequest | null;
+  briefSourceIds?: string[];
+  priorEntryId?: string;
+  briefMemberEdit?: boolean;
   history: AffaireRegisterTimelineEvent[];
 };
 
@@ -285,6 +288,7 @@ export type AffaireRegisterTimelineEvent = {
   entryId: string;
   eventType: AffaireRegisterEventType;
   entryKind: AffaireRegisterEntryKind;
+  entryCode?: string | null;
   entryText: string;
   scopeLabel: string;
   actorUserId: string | null;
@@ -323,7 +327,23 @@ export type AffaireRegisterScopeOptions = {
   lines: AffaireRegisterScopeOption[];
 };
 
+export function registerKindLabel(entry: { kind: AffaireRegisterEntryKind; code?: string | null }) {
+  return entry.code === "brief_vigilance" ? "Contrôle technique" : AFFAIRE_REGISTER_KIND_LABELS[entry.kind];
+}
+
+export type BriefRegisterPoint = {
+  id: string;
+  code: string | null;
+  text: string;
+  status: AffaireRegisterEntryStatus;
+  label: string;
+  covered?: boolean;
+  documentDecision?: boolean;
+  reviewId?: string;
+};
+
 export type AffaireRegisterSummary = {
+  briefPoints?: BriefRegisterPoint[];
   nonSupplied?: { id: string; label: string }[];
   openQuestionsCount: number;
   criticalOpenCount: number;
@@ -1119,7 +1139,7 @@ export function buildAffaireRegisterReviewExport(input: {
         section,
         sectionLabel: AFFAIRE_REGISTER_REVIEW_EXPORT_SECTION_LABELS[section],
         kind: entry.kind,
-        kindLabel: AFFAIRE_REGISTER_KIND_LABELS[entry.kind],
+        kindLabel: registerKindLabel(entry),
         severity: entry.severity,
         severityLabel: AFFAIRE_REGISTER_SEVERITY_LABELS[entry.severity],
         status: entry.status,

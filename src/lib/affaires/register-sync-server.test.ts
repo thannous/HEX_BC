@@ -115,8 +115,9 @@ describe("syncAffaireRegisterMissingPieces", () => {
     }));
   });
 
-  it("deactivates a previously missing piece when the current list is empty", async () => {
-    const stale = { ...createInactiveExistingRow(), code: "missing_cctp", sync_key: "missing_piece:missing_cctp", status: "open", is_active: true };
+  it("retires the automatic gap but preserves a human revalidation after the piece arrives", async () => {
+    const review = { ...createInactiveExistingRow(), id: USER_ID, code: "missing_dpgf", sync_key: "missing_piece:missing_dpgf", status: "open", is_active: true };
+    const stale = { ...review, id: ENTRY_ID, code: "missing_cctp", sync_key: "missing_piece:missing_cctp", metadata: {} };
     const unrelated = { ...stale, id: "55555555-5555-4555-8555-555555555555", sync_key: "manual:keep" };
     const rpc = vi.fn(async (name: string, params: Record<string, unknown>) => ({
       data: name === "reconcile_affaire_plan_gap" ? false : { ...stale, ...(params.p_patch as object) }, error: null,
@@ -124,7 +125,7 @@ describe("syncAffaireRegisterMissingPieces", () => {
     const builder = {
       select: () => builder,
       eq: () => builder,
-      then: (resolve: (value: unknown) => unknown) => Promise.resolve(resolve({ data: [stale, unrelated], error: null })),
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve(resolve({ data: [stale, review, unrelated], error: null })),
     };
     const supabase = { from: () => builder, rpc };
     vi.mocked(createServiceRoleClient).mockReturnValue(supabase as never);

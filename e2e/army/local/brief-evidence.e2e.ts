@@ -112,8 +112,8 @@ test("brief document associations remain distinct from proof after edit and relo
   await reviewBriefSections(screen);
   await brief.getByRole("button", "Préparer le métré", { exact: true }).tap();
   const confirmation = screen.getByRole("region", "Préparer le métré", { exact: true });
-  await confirmation.getByText("Points ouverts du brief", { exact: true }).tap();
-  await expect(confirmation.getByText("Ces points restent à traiter après confirmation.", { exact: true })).toBeVisible();
+  await confirmation.getByText("Contenu du brief", { exact: true }).tap();
+  await expect(confirmation.getByText("À la confirmation, le registre reprend les décisions existantes et les contrôles à effectuer.", { exact: true })).toBeVisible();
   await confirmation.getByRole("button", "Retour au brief", { exact: true }).tap();
   await expect(brief.getByText("À confirmer", { exact: true })).toBeVisible();
   await reviewBriefSections(screen);
