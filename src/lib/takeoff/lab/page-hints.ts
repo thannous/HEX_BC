@@ -13,7 +13,8 @@ export function labPageHints(model: PageModel, reading: VectorPageReading) {
     ? { status: "unsupported" as const, level: null, points: [] }
     : readFlowPoints(model.extraction, excluded);
   return {
-    flow: raster && flow.status === "read" ? { ...flow, vector_overlay: true as const } : flow,
+    // Keep an eligible overlay's elevation and diagnosis even without a confirmed arrow legend.
+    flow: raster && flow.status !== "unsupported" ? { ...flow, vector_overlay: true as const } : flow,
     side_hints: status === "zoned" || reason === "dimension_mismatch" || reason === "ambiguous_scale"
       ? [] : pairedStrokeHints(model, excluded),
   };

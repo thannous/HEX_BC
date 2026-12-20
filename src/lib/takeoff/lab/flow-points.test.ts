@@ -146,6 +146,13 @@ describe("flow points", () => {
       for (const x of [180, 510]) for (const y of [145, 325]) text("Trame", x, y + 15 * i);
     }
     expect(hints()).toMatchObject({ status: "read", vector_overlay: true, points: [{ direction: "arrivee_haute" }] });
+    text("Niveau brut NGF SS 1 : -2,750 m", 300, 525);
+    page.texts[0].str = "Sans indication";
+    expect(hints()).toMatchObject({ status: "no_legend", vector_overlay: true, level: { label: "SS1" }, points: [] });
+    const { model, reading } = prepareVectorPage(page);
+    const boxes = Array(201).fill({ x0: 0, x1: 1, y0: 0, y1: 1 });
+    const limited = labPageHints(model, { ...reading, legend: { ...reading.legend, boxes } });
+    expect(limited.flow).toMatchObject({ status: "limit", vector_overlay: true, points: [] });
   });
 
   it("reads only explicit elevations in a single datum and finish without inferring any height", () => {

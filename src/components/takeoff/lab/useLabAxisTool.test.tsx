@@ -73,6 +73,10 @@ describe("lire_axes_feuille", () => {
     expect(await call({})).toMatchObject({ niveau: null, points: [], totalIndices: null, statut: "unsupported" });
     rerender({ ...data, page: 2, mode: "raster", flow: { ...data.flow!, vector_overlay: true } });
     expect(await call({})).toMatchObject({ statut: "read", surImage: true, totalIndices: 11 });
+    for (const status of ["no_legend", "limit"] as const) {
+      rerender({ ...data, mode: "raster", flow: { ...data.flow!, vector_overlay: true, status, points: [] } });
+      expect(await call({})).toMatchObject({ statut: status, surImage: true, niveau: { altitudeM: 2.45 }, totalIndices: null, points: [] });
+    }
     unmount();
     expect(await call({})).toHaveProperty("erreur");
   });

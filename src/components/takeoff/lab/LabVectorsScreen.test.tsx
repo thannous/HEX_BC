@@ -149,6 +149,19 @@ describe("LabVectorsScreen", () => {
     expect(launchMock).not.toHaveBeenCalled();
   });
 
+  it("retains the level and the legend warning for an eligible drawing over a background image", async () => {
+    vectorsMock.mockResolvedValueOnce({
+      ...PAGE_1, mode: "raster",
+      flow: { status: "no_legend", vector_overlay: true, points: [],
+        level: { label: "SS1", datum: "NVP", finish: "brut", altitude_m: 40.12 } },
+    });
+    render(<LabVectorsScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Verticales à vérifier/ }));
+    expect(screen.getByText(/SS1 · niveau brut à 40,12 m NVP/)).toBeVisible();
+    expect(screen.getByText(/Sens des flèches non confirmé/)).toBeVisible();
+    expect(screen.getByText(/Seuls les tracés superposés/)).toBeVisible();
+  });
+
   it("retries a failed vector reading on the same document without launching Decisions", async () => {
     vectorsMock.mockRejectedValueOnce(new LabApiError("Lecture interrompue.", 422)).mockResolvedValueOnce(PAGE_1);
     render(<LabVectorsScreen />);
