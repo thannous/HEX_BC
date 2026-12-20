@@ -89,8 +89,8 @@ test("LOCAL01 no ChatGPT connection never launches or offers Gemini", {
   await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Connectez ChatGPT dans Mon profil/).first()).toBeVisible();
-  await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
   await expect(dialog.getByText(/Connectez votre forfait ChatGPT/).first()).toBeVisible();
+  await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
   expect(await jobs.list()).toEqual([]);
   const forged = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromPlanSetAction", actionManifest()),
     { projectId: estimate.projectId, planSetId: planSet.id, versionId: estimate.versionId, level: "B", provider: "gemini" });
@@ -288,8 +288,7 @@ for (const [testId, failure] of [["LOCAL04", "disconnected"], ["LOCAL06", "expir
     await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
     await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
     await expect(dialog.getByText(/Reconnectez.*ChatGPT/i).first()).toBeVisible();
-    await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
-    await expect(dialog.getByText(/Reconnectez.*ChatGPT/i).first()).toBeVisible();
+    await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
     expect(await ownedTakeoffJobs(browser, estimate).list()).toEqual([]);
     const transport = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
     expect(transport.filter(entry => entry.provider === "forbidden")).toEqual([]);
