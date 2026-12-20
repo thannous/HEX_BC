@@ -6,15 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
-import { saveAssemblyReviews, type EstimateAssemblySummary } from "@/lib/estimates/assemblies-client";
-import { awaitingReview, reviewLabels, type AssemblyChecks } from "@/lib/estimates/assembly-review";
+import { saveAssemblyReviews, type EstimateAssemblyLaborRole, type EstimateAssemblySummary } from "@/lib/estimates/assemblies-client";
+import { assemblyControls, awaitingReview, commonAssemblyChecks, reviewLabels } from "@/lib/estimates/assembly-review";
 import { readDimensionFamily } from "@/lib/estimates/assembly-dimension-variants";
 import { formatEUR } from "@/lib/money";
 import { plural } from "@/lib/text/plural";
 import { KitContents } from "./AssemblyKitContents";
-
-const controls = { composition: "Composition, quantités et inclusions", prices: "Prix d’achat", time: "Temps de pose et métiers" };
-const emptyChecks = { composition: false, prices: false, time: false };
 
 function dimensionOf(row: EstimateAssemblySummary) {
   return readDimensionFamily(row.sourceMetadata)?.dimension ??
@@ -23,19 +20,18 @@ function dimensionOf(row: EstimateAssemblySummary) {
 
 type Props = {
   rows: EstimateAssemblySummary[];
+  laborRoles?: EstimateAssemblyLaborRole[];
   series: boolean;
   onClose: () => void;
   onSaved: (count: number, validated: boolean) => void;
 };
 
-export function AssemblyReviewDialog({ rows, series, onClose, onSaved }: Props) {
+export function AssemblyReviewDialog({ rows, series, onClose, onSaved, laborRoles = [] }: Props) {
   const single = series ? null : rows[0];
   const original = single?.review;
   const [dimension, setDimension] = useState("");
   const [selected, setSelected] = useState<string[]>(single ? [single.id] : []);
-  const [checks, setChecks] = useState<AssemblyChecks>(original ? {
-    composition: original.composition, prices: original.prices, time: original.time,
-  } : emptyChecks);
+  const [checks, setChecks] = useState(() => commonAssemblyChecks(single ? [single] : []));
   const [note, setNote] = useState(original?.note ?? "");
   const [score, setScore] = useState(original?.score?.toString() ?? "");
   const [busy, setBusy] = useState(false);
@@ -47,7 +43,7 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved }: Props) 
   const canValidate = chosen.length > 0 && chosen.every(row => eligible.includes(row)) && Object.values(checks).every(Boolean);
   function select(ids: string[]) {
     setSelected(ids);
-    setChecks(emptyChecks);
+    setChecks(commonAssemblyChecks(eligible.filter(row => ids.includes(row.id))));
   }
   async function submit(validate: boolean) {
     if (busy || !chosen.length || (validate && !canValidate)) return;
@@ -97,14 +93,15 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved }: Props) 
           {awaitingReview(row.review) && !!row.review?.issues.length &&
             <p className="mt-1 text-xs text-warning"><strong>Alertes automatiques</strong> · {row.review.issues.join(" · ")}</p>}
           {!!row.review?.parents.length && <p className="text-xs">Utilisé dans {row.review.parents.join(", ")}</p>}
-          <KitContents id={row.id} expanded={!series} />
+          <KitContents id={row.id} expanded={!series} laborRoles={laborRoles} />
         </section>)}
         <div className="space-y-2 rounded-control bg-muted p-4">
           <strong>{series ? "Pour chaque kit sélectionné, j’ai vérifié" : "Contrôles manuels"}</strong>
-          {(Object.keys(controls) as (keyof AssemblyChecks)[]).map(key => <label key={key} className="flex items-center gap-2">
+          {series && <p className="text-xs text-muted-foreground">Seuls les contrôles déjà confirmés pour tous les ouvrages sélectionnés sont précochés.</p>}
+          {assemblyControls.map(({ key, summary }) => <label key={key} className="flex items-center gap-2">
             <input type="checkbox" disabled={!chosen.length} checked={checks[key]}
               onChange={e => setChecks({ ...checks, [key]: e.target.checked })} />
-            {controls[key]}
+            {summary}
           </label>)}
         </div>
         {single && <div className="grid gap-2">

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { saveAssemblyReviews, type EstimateAssemblyDetail } from "@/lib/estimates/assemblies-client";
-import { awaitingReview, reviewLabels, type AssemblyChecks } from "@/lib/estimates/assembly-review";
+import { assemblyControls, awaitingReview, commonAssemblyChecks, reviewLabels } from "@/lib/estimates/assembly-review";
 import { cn } from "@/lib/utils";
 
 const panels = {
@@ -13,12 +13,6 @@ const panels = {
   score: "Note interne",
   note: "Commentaire interne",
 };
-const controls = [
-  ["composition", "Composition", "Les articles, les quantités et les inclusions sont corrects."],
-  ["prices", "Prix d’achat", "Les prix retenus sont adaptés à cet ouvrage."],
-  ["time", "Temps de pose", "Les métiers, les heures et les coefficients sont justifiés."],
-] as const;
-
 type Props = {
   assembly?: EstimateAssemblyDetail | null;
   dirty: boolean;
@@ -63,9 +57,7 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
   close: () => void;
 }) {
   const review = assembly?.review;
-  const [checks, setChecks] = useState<AssemblyChecks>({
-    composition: !!review?.composition, prices: !!review?.prices, time: !!review?.time,
-  });
+  const [checks, setChecks] = useState(() => commonAssemblyChecks([{ review }]));
   const [score, setScore] = useState(review?.score ?? null);
   const [note, setNote] = useState(review?.note ?? "");
   const [busy, setBusy] = useState(false);
@@ -111,7 +103,7 @@ function ReviewPanel({ assembly, dirty, panel, close, priceIssue, timeIssue, onS
         <fieldset disabled={busy || !!locked} className="space-y-4 text-sm">
           {panel === "checks" && <>
             <strong>Contrôles manuels · {count}/3</strong>
-            {controls.map(([key, label, hint]) => (
+            {assemblyControls.map(({ key, label, hint }) => (
               <label key={key} className="flex items-start gap-2">
                 <input type="checkbox" className="mt-1" aria-label={label}
                   disabled={!checks[key] && ((key === "prices" && priceIssue) || (key === "time" && timeIssue))}

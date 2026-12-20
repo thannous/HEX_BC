@@ -208,6 +208,27 @@ export function copyLayingValues(
   return patch;
 }
 
+export type LayingField = "labor_role_id" | "labor_hours_per_unit" | "default_k_fo" | "default_k_mo";
+
+/** Reapplying individual suggestions never unlinks an unselected unit time
+ * or changes the origin of a coefficient left on the kit. */
+export function selectedLayingValues(
+  item: AssemblyDraftItem,
+  defaults: ArticleLayingValues,
+  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>,
+  selected: ReadonlySet<LayingField>,
+) {
+  const patch = copyLayingValues(item, {
+    labor_role_id: selected.has("labor_role_id") ? defaults.labor_role_id : null,
+    labor_hours_per_unit: selected.has("labor_hours_per_unit") ? defaults.labor_hours_per_unit : null,
+    default_k_fo: selected.has("default_k_fo") ? defaults.default_k_fo : null,
+    default_k_mo: selected.has("default_k_mo") ? defaults.default_k_mo : null,
+  }, laborRoles);
+  if (!selected.has("labor_hours_per_unit") || defaults.labor_hours_per_unit === null) delete patch.laborHoursPerUnit;
+  if (!selected.has("labor_role_id")) delete patch.articleRoleNotTaken;
+  return patch;
+}
+
 type LinkLists = {
   laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>;
   supplyTypes: ReadonlyArray<Pick<EstimateAssemblySupplyType, "id">>;

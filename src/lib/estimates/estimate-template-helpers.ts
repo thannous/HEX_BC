@@ -32,6 +32,9 @@ export function throwAssemblyNameConflictIfNeeded(error: PostgrestError): never 
 export function throwAssemblyCompositionErrorIfNeeded(
   error: PostgrestError
 ): never | void {
+  if (error.code === "40P01") {
+    throw conflict("Une modification simultanée a interrompu l’enregistrement de la composition. Réessayez.");
+  }
   if (errorMessageContains(error, "would create a cycle")) {
     throw conflict(
       "Cette composition creerait une boucle entre ouvrages.",

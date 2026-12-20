@@ -21,6 +21,21 @@ const rows = ["Vanne Ø 28 mm", "Tube Ø 28 mm", "Manchon Ø 22 mm"].map((name, 
 
 describe("Contrôles des kits", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
+  it("keeps only checks already confirmed on every selected assembly", async () => {
+    const user = userEvent.setup();
+    const pending = rows.slice(0, 2).map((row, i) => ({
+      ...row, review: { ...row.review, state: "review" as const, composition: true, time: i === 0 },
+    }));
+    render(<AssemblyReviewDialog rows={pending} series onSaved={vi.fn()} onClose={vi.fn()} />);
+    await user.click(screen.getByLabelText(rows[0].name));
+    expect(screen.getByLabelText(/Temps de pose/)).toBeChecked();
+    await user.click(screen.getByLabelText(rows[1].name));
+    expect(screen.getByLabelText(/Composition, quantités/)).toBeChecked();
+    expect(screen.getByLabelText(/Temps de pose/)).not.toBeChecked();
+    expect(screen.getByLabelText(/Prix/)).not.toBeChecked();
+    expect(screen.getByRole("button", { name: /Valider .*kits/ })).toBeDisabled();
+  });
+
   it("préserve une note de zéro, exclut les kits incomplets et réarme les contrôles après sélection", async () => {
     const user = userEvent.setup();
     const saved = vi.fn();
@@ -34,7 +49,7 @@ describe("Contrôles des kits", () => {
     expect(composition).not.toBeChecked();
     expect(validate).toBeDisabled();
     await user.click(composition);
-    await user.click(screen.getByLabelText("Prix d’achat"));
+    await user.click(screen.getByLabelText("Prix, taux horaires et K FO"));
     await user.click(screen.getByLabelText(/Temps de pose/));
     await user.click(validate);
     await waitFor(() => expect(saved).toHaveBeenCalledWith(2, true));

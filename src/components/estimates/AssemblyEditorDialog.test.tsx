@@ -1221,6 +1221,25 @@ describe("AssemblyEditorDialog", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("retains sparse, interleaved positions when only the labor factor changes", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn();
+    vi.spyOn(client, "fetchEstimateAssembly").mockResolvedValue({ ...ASSEMBLY, id: "child" });
+    const member = {
+      id: "test", tenant_id: ASSEMBLY.items[0].tenant_id, parent_assembly_id: ASSEMBLY.id, child_assembly_id: "child",
+      created_at: ASSEMBLY.createdAt, updated_at: ASSEMBLY.updatedAt, position: 10, quantity: 1,
+      child_assembly: { id: "child", name: "Point", reference_code: null, unit: "u", ds_cents: 9000, avg_time_hours: 2 },
+    };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, members: [member],
+      items: [{ ...ASSEMBLY.items[0], position: 20 }] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={onSubmit} />);
+    const factor = screen.getByLabelText("Coefficient MO");
+    await user.clear(factor);
+    await user.type(factor, "1.25");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ items: [{ position: 20, kMo: 1.25 }], members: [{ position: 10 }] });
+  });
+
   it("weights two levels of sub-kits once, including their own labor coefficients", async () => {
     const user = userEvent.setup({ delay: null });
     const member = (id: string, quantity: number) => ({

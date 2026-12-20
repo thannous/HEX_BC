@@ -12,7 +12,7 @@ import type { ProductPackagings } from "@/lib/catalogue/packagings";
 import { fetchProductPackagings } from "@/lib/catalogue/packagings-client";
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
 import type { AssemblyCostPreview } from "./assembly-cost-preview";
-import { type AssemblyDraftItem } from "./assembly-editor-draft";
+import type { AssemblyDraftItem, LayingField } from "./assembly-editor-draft";
 import { ArticleComparison, ArticleCost, ArticleFacts } from "./AssemblyArticlePanels";
 
 type FormComponent = typeof import("@/components/products/ProductFormModal").ProductFormModal;
@@ -32,6 +32,7 @@ type Props = {
 };
 
 type Details = { product: ProductRecord; packaging: ProductPackagings | null };
+type Exclusions = Partial<Record<LayingField, boolean>>;
 const tabs = ["Fiche", "Coût", "Écarts"];
 
 export function AssemblyArticleDrawer(props: Props) {
@@ -39,6 +40,7 @@ export function AssemblyArticleDrawer(props: Props) {
   const [tab, setTab] = useState("Fiche");
   const [editing, setEditing] = useState(false);
   const [beforeApply, setBeforeApply] = useState<Record<string, Partial<AssemblyDraftItem> | undefined>>({});
+  const [excluded, setExcluded] = useState<Record<string, Exclusions>>({});
   const links = items.flatMap((line, i) => line.productId ? [i] : []);
   const current = links.indexOf(index);
   const item = items[index];
@@ -88,6 +90,8 @@ export function AssemblyArticleDrawer(props: Props) {
           </SheetDescription>
         </SheetHeader>
         {item.productId && <ArticleView key={item.key + item.productId} {...props} productId={item.productId}
+          excluded={excluded[item.key] ?? {}}
+          setExcluded={fields => setExcluded(previous => ({ ...previous, [item.key]: fields }))}
           update={applyDefaults} undo={previous && (() => {
             props.update(previous);
             setBeforeApply(byLine => ({ ...byLine, [item.key]: undefined }));
@@ -100,7 +104,10 @@ export function AssemblyArticleDrawer(props: Props) {
 
 function ArticleView({
   items, index, costs, total, unit, laborRoles, supplyTypes, update, undo, onSaved, productId, tab, setTab, editing, setEditing,
+  excluded, setExcluded,
 }: Props & {
+  excluded: Exclusions;
+  setExcluded: (fields: Exclusions) => void;
   undo?: () => void;
   productId: string; tab: string; setTab: (tab: string) => void; editing: boolean; setEditing: (value: boolean) => void;
 }) {
@@ -228,6 +235,7 @@ function ArticleView({
         <TabsContent value="Coût"><ArticleCost {...data} total={total} /></TabsContent>
         <TabsContent value="Écarts">
           {details && <ArticleComparison {...data} product={details.product} laborRoles={laborRoles}
+            excluded={excluded} setExcluded={setExcluded}
             supplyTypes={supplyTypes} update={update} undo={undo} />}
         </TabsContent>
       </div>

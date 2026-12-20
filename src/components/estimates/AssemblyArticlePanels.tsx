@@ -13,8 +13,8 @@ import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatAssemblyAmount } from "./AssemblyComposition";
 import { assemblyCostPreview, formatHours, type AssemblyCostPreview } from "./assembly-cost-preview";
 import {
-  copyLayingValues, formatDraftCost, formatHourlyRate, readFiniteNumber, readLineQuantity, toCountedLine,
-  toLinkedArticle, type AssemblyDraftItem,
+  formatDraftCost, formatHourlyRate, readFiniteNumber, readLineQuantity, selectedLayingValues, toCountedLine,
+  toLinkedArticle, type AssemblyDraftItem, type LayingField,
 } from "./assembly-editor-draft";
 import style from "./assembly-composition.module.css";
 
@@ -146,7 +146,9 @@ export function ArticleCost(props: Line & { total: number }) {
   </div>;
 }
 
-export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes, update, undo }: Line & {
+export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes, update, undo, excluded, setExcluded }: Line & {
+  excluded: Partial<Record<LayingField, boolean>>;
+  setExcluded: (fields: Partial<Record<LayingField, boolean>>) => void;
   product: ProductRecord;
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes: EstimateAssemblySupplyType[];
@@ -156,30 +158,30 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
   const defaults = readArticleLayingValues(product);
   const linked = toLinkedArticle(product);
   const mismatch = item.unit.trim() !== (product.unit ?? "").trim();
-  const patch = copyLayingValues(item, mismatch ? { ...defaults, labor_hours_per_unit: null } : defaults, laborRoles);
-  // A missing catalogue time must not unlink the quantity from the line's own per-unit time.
-  if (mismatch || defaults.labor_hours_per_unit === null) delete patch.laborHoursPerUnit;
-  const projected = assemblyCostPreview([{ ...item, ...patch }], laborRoles, supplyTypes).lines[0];
   const role = laborRoles.find(entry => entry.id === defaults.labor_role_id);
   const differentPrice = linked.has_reference_price === cost.missingPrice ||
     linked.unit_price_cents !== toCountedLine(item).unit_cost_ht_cents;
   const rows = [
-    ["Unité", product.unit, item.unit, mismatch],
+    ["Unité", product.unit, item.unit, mismatch, null],
     ["Prix HT", linked.has_reference_price ? formatDraftCost(linked.unit_price_cents) : "Sans prix",
-      cost.missingPrice ? "Sans prix" : formatDraftCost(toCountedLine(item).unit_cost_ht_cents), differentPrice],
+      cost.missingPrice ? "Sans prix" : formatDraftCost(toCountedLine(item).unit_cost_ht_cents), differentPrice, null],
     ["Métier", role?.name ?? (defaults.labor_role_id ? "Indisponible" : null), cost.role?.name,
-      !!defaults.labor_role_id && defaults.labor_role_id !== item.laborRoleId],
+      !!defaults.labor_role_id && defaults.labor_role_id !== item.laborRoleId, role ? "labor_role_id" : null],
     ["Pose", defaults.labor_hours_per_unit === null ? null : decimal.format(defaults.labor_hours_per_unit) + " h / " + (product.unit || "unité"),
       item.laborHoursPerUnit === null ? formatHours(cost.hours) + " au total" :
         decimal.format(item.laborHoursPerUnit) + " h / " + (item.unit || "unité"),
-      defaults.labor_hours_per_unit !== null && defaults.labor_hours_per_unit !== item.laborHoursPerUnit],
+      defaults.labor_hours_per_unit !== null && defaults.labor_hours_per_unit !== item.laborHoursPerUnit, "labor_hours_per_unit"],
     ["K FO", defaults.default_k_fo === null ? null : decimal.format(defaults.default_k_fo),
-      factor(item.kFo), projected.automatic !== cost.automatic || factor(item.kFo) !== factor(patch.kFo ?? item.kFo)],
+      factor(item.kFo), defaults.default_k_fo !== null && (cost.automatic || defaults.default_k_fo !== readFiniteNumber(item.kFo, 1)), "default_k_fo"],
     ["K MO", defaults.default_k_mo === null ? null : decimal.format(defaults.default_k_mo),
-      factor(item.kMo), factor(item.kMo) !== factor(patch.kMo ?? item.kMo)],
+      factor(item.kMo), defaults.default_k_mo !== null && defaults.default_k_mo !== readFiniteNumber(item.kMo, 1), "default_k_mo"],
   ] as const;
   const count = rows.filter(row => row[3]).length;
-  const canApply = !mismatch && (rows[3][3] || rows[4][3] || rows[5][3] || (role && rows[2][3]));
+  const choices = rows.flatMap(([, , , different, field]) => !mismatch && different && field ? [field] : []);
+  const selected = new Set(choices.filter(field => !excluded[field]));
+  const patch = selectedLayingValues(item, defaults, laborRoles, selected);
+  const projected = assemblyCostPreview([{ ...item, ...patch }], laborRoles, supplyTypes).lines[0];
+  const canApply = selected.size > 0;
   const delta = cost.cents - projected.cents;
   return <div className="grid gap-4 tabular-nums">
     <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
@@ -191,9 +193,15 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
           <tr><th className="text-left">Réglage</th><th>Catalogue</th><th>Ce kit</th></tr>
         </thead>
         <tbody>
-          {rows.map(([name, model, line, different]) => (
+          {rows.map(([name, model, line, different, field]) => (
             <tr key={name} className={cn("border-t border-border", different && "bg-info-subtle text-info")}>
-              <th scope="row" className="text-left font-medium">{name}</th>
+              <th scope="row" className="text-left font-medium">
+                {field && choices.includes(field) ? <label className="flex items-center gap-2">
+                  <input type="checkbox" aria-label={`Reprendre ${name}`} checked={selected.has(field)}
+                    onChange={event => setExcluded({ ...excluded, [field]: !event.target.checked })} />
+                  {name}
+                </label> : name}
+              </th>
               <td>{model || "—"}</td>
               <td className="font-semibold">{different && <ArrowRight className="mr-1 inline size-3" aria-label="Écart" />}{line || "—"}</td>
             </tr>
@@ -203,7 +211,7 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
     </div>
     {mismatch && <Alert variant="warning">Les unités diffèrent. Vérifiez la quantité et l’unité de la ligne avant de reprendre les réglages.</Alert>}
     {differentPrice && <Alert variant="warning">Le prix du catalogue a changé. Les montants affichés utilisent le prix de la ligne.</Alert>}
-    {patch.articleRoleNotTaken && <p className="text-warning">Métier indisponible. Le kit garde son métier actuel.</p>}
+    {defaults.labor_role_id && !role && <p className="text-warning">Métier indisponible. Le kit garde son métier actuel.</p>}
     {cost.automatic && <p className="text-xs text-muted-foreground">K FO automatique au devis. Reprendre le K FO de l’article le fixe sur la ligne.</p>}
     <Notice cost={cost} />
     <dl className="flex flex-wrap justify-between gap-2">
@@ -212,11 +220,11 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
       {canApply && !partial(cost) && !partial(projected) && <Fact label="Écart du kit" value={(delta > 0 ? "+" : "") + formatDraftCost(delta)} />}
     </dl>
     <p className="text-xs text-muted-foreground">
-      {canApply
-        ? "La reprise concerne le métier disponible, le temps de pose et les coefficients renseignés. Le prix et la quantité restent inchangés."
+      {choices.length > 0
+        ? "Seuls les réglages cochés seront repris dans ce kit. Le prix et la quantité restent inchangés."
         : "Les réglages absents du catalogue sont indiqués par un tiret et ne comptent pas comme des écarts."}
     </p>
-    {canApply && <Button variant="outline" className="h-auto min-h-10 whitespace-normal"
+    {choices.length > 0 && <Button variant="outline" disabled={!canApply} className="h-auto min-h-10 whitespace-normal"
       onClick={() => update(patch)}>
       <SlidersHorizontal aria-hidden="true" /> Reprendre les réglages du catalogue
     </Button>}

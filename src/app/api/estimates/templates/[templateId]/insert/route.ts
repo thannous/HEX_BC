@@ -1,6 +1,6 @@
 import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
 import { insertTemplateIntoVersionSchema } from "@/lib/estimates/schemas";
-import { insertTemplateIntoVersion } from "@/lib/estimates/assemblies-server";
+import { insertTemplateIntoVersion } from "@/lib/estimates/template-insertion-server";
 import { uuidRouteParam, parseJsonBodyOrEmptyObject } from "@/lib/http/request";
 
 export async function POST(
