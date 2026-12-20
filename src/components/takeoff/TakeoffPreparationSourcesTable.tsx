@@ -1,13 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   changePreparationSource, getUnresolvedPlanRevisionIds, isPreparationSourceOutOfDossier, removePreparationSource, RevisionReadingChoice,
   SourceOutOfDossier, sourceRole, type PreparationSourceOption,
 } from "@/components/takeoff/TakeoffPreparationFields";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
-import { BookOpen, File, Scan, CircleMinus, TriangleAlert } from "lucide-react";
-import { NativeSelect } from "@/components/ui/native-select";
+import { BookOpen, Check, File, Scan, CircleMinus, TriangleAlert } from "lucide-react";
 import { RemovePlanArea } from "./TakeoffPlanAreas";
 import { canDrawPlan, changePlanAreas, changePlanScope, measurablePlan, planScopeChoice, planScopeLabels, type PlanScopeChoice } from "@/lib/takeoff/plan-scope";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
@@ -26,7 +25,12 @@ import { getUnresolvedRevisionReading, type TakeoffPreparation } from "@/lib/tak
 
 type Source = TakeoffPreparation["sources"][number];
 
-const SCOPE_ICONS = { whole: File, zone: Scan, reference: BookOpen, excluded: CircleMinus };
+const SCOPE_CARDS = [
+  { value: "whole", Icon: File, label: planScopeLabels.whole, detail: "Mesurer toute la surface." },
+  { value: "zone", Icon: Scan, label: "Par zone", detail: "Inclure ou exclure des zones." },
+  { value: "reference", Icon: BookOpen, label: "Référence", detail: "Consulter sans compter." },
+  { value: "excluded", Icon: CircleMinus, label: "Ignorer", detail: "Retirer de cette lecture." },
+] as const;
 const KIND_LABELS: Record<Source["kind"], string> = { plan: "Plan", dpgf: "DPGF", cctp: "CCTP", other: "Autre pièce" };
 const BRIEF_READING: Record<BriefPlanOption["state"], { label: string; sign: StateSignKind }> = {
   analysed: { label: "Déjà analysé", sign: "validated" },
@@ -63,6 +67,7 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
   briefPlans?: BriefPlanOption[];
   labelledBy: string;
 }>) {
+  const groupId = useId();
   const availableIds = new Set(availableSources.map((source) => source.document_id));
   const unresolved = getUnresolvedPlanRevisionIds(draft);
   const changeSource = (documentId: string, patch: Partial<Source>) =>
@@ -71,7 +76,7 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
   function reading(source: Source, checked: boolean): { label: string; sign: StateSignKind } {
     if (planChoice?.planIds.includes(source.document_id)) {
       const label = planChoice.describe(source.document_id);
-      if (label) return { label, sign: checked ? "validated" : "manual" };
+      if (label) return { label, sign: label.startsWith("Échec") ? "blocking" : checked ? "validated" : "manual" };
     }
     const brief = briefPlans?.find(({ id }) => id === source.document_id);
     if (brief) return BRIEF_READING[brief.state];
@@ -126,9 +131,8 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
         const original = savedAreas.filter(area => area.document_id === source.document_id);
         const saved = contours.length > 0 && JSON.stringify(contours) === JSON.stringify(original);
         const first = contours.find(area => area.mode === "include") ?? contours[0];
-        const drawPage = checked && retained && canDraw && !source.saved_plan_areas?.length
+        const drawPage = scopeChoice === "zone" && checked && retained && canDraw && !source.saved_plan_areas?.length
           ? first?.page ?? measurementPages(retained)[0] : undefined;
-        const ScopeIcon = SCOPE_ICONS[scopeChoice];
         const view = views.length === 1 ? views[0].label : views.length ? "Vues multiples" : KIND_LABELS[source.kind];
         // The selector already states a simple choice. Keep exceptions (partial pages,
         // exclusions, missing contours and references) visible even with the method folded.
@@ -151,17 +155,6 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
                 }} />
               <span>{source.document_name}</span>
             </div>
-            {editable && <div className="takeoff-source-scope" data-scope={scopeChoice}>
-              <NativeSelect size="sm" className="ps-8" disabled={disabled}
-                aria-label={`Périmètre de ${source.document_name}`} value={scopeChoice}
-                onChange={event => selectScope(event.target.value as PlanScopeChoice)}>
-                <option value="whole" disabled={!canMeasure}>{planScopeLabels.whole}</option>
-                <option value="zone" disabled={!canDraw || maxAreas}>{planScopeLabels.zone}</option>
-                <option value="reference">{planScopeLabels.reference}</option>
-                <option value="excluded">{planScopeLabels.excluded}</option>
-              </NativeSelect>
-              <ScopeIcon aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2" />
-            </div>}
             <div className="takeoff-source-meta">
               {role && views.length ? (
                 <Disclosure className="takeoff-source-method" contentClassName="space-y-1 border-0 pt-1"
@@ -180,6 +173,20 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
                 {state.sign !== "manual" && <StateSign kind={state.sign} />}<span>{state.label}</span>
               </span>
             </div>
+            {editable && <div role="radiogroup" aria-label={`Périmètre de ${source.document_name}`} className="takeoff-source-scope">
+              {SCOPE_CARDS.map(({ value, Icon, label, detail }) => {
+                const unavailable = value === "whole" ? !canMeasure : value === "zone" && (!canDraw || maxAreas);
+                return <label key={value} className="takeoff-scope-card">
+                  <input type="radio" name={`${groupId}-${source.document_id}`} value={value}
+                    className="sr-only" aria-label={label} disabled={disabled || unavailable}
+                    checked={scopeChoice === value} onChange={() => selectScope(value)} />
+                  <Icon aria-hidden="true" className="size-5" />
+                  {scopeChoice === value && <Check aria-hidden="true" className="takeoff-scope-check" />}
+                  <span className="font-semibold">{label}</span>
+                  <span className="text-xs text-muted-foreground">{detail}</span>
+                </label>;
+              })}
+            </div>}
             {first && <div className="takeoff-source-detail">
               {contours.map(area => <div key={area.id} className="flex flex-wrap items-center gap-x-2">
                 <span className={area.mode === "include" ? "font-medium text-primary" : "font-medium text-warning"}>
@@ -201,15 +208,10 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
               <p className="takeoff-source-hint text-warning">Tracé à vérifier dans « Filtres, zones et exclusions ».</p>}
             {retained && !outOfDossier && <div className="takeoff-source-hint flex flex-wrap items-center gap-x-4">
               {pageField(retained)}
-              {drawPage && <>
-                {(["include", "exclude"] as const).map(mode => {
-                  const label = mode === "include" ? "Ajouter une zone" : "Exclure une zone";
-                  return <Button key={mode} type="button" size="sm" variant="link" className="px-0"
-                    aria-label={`${label} sur ${source.document_name}`} disabled={disabled || maxAreas}
-                    onClick={() => onDraw(source.document_id, drawPage, mode)}>{label}</Button>;
-                })}
-                {maxAreas && <span>Limite de tracés atteinte.</span>}
-              </>}
+              {drawPage && (maxAreas ? <span>Limite de tracés atteinte.</span> :
+                <Button type="button" size="sm" variant="link" className="px-0"
+                  aria-label={`Tracer une zone sur ${source.document_name}`} disabled={disabled}
+                  onClick={() => onDraw(source.document_id, drawPage, "include")}>Tracer une zone</Button>)}
             </div>}
             {!outOfDossier && <TakeoffPreparationSourcePreview inList projectId={projectId} documentId={source.document_id}
               key={source.source_version} areas={contours} name={source.document_name} page={first?.page ?? source.pages[0]} kind={source.kind} />}
@@ -217,7 +219,7 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
             <div className="takeoff-source-detail">
               {pageRoles?.uncertain && <p className="text-xs text-warning">Vérifiez les vues ambiguës et leur échelle dans le dossier avant de mesurer.</p>}
               {editable && source.saved_plan_areas?.length ? <p className="text-xs text-muted-foreground">
-                Tracés conservés. Choisissez « Zones et exclusions » pour les réactiver.
+                Tracés conservés. Choisissez « Par zone » pour les réactiver.
               </p> : null}
               {suggestedRevision && <div className="takeoff-source-revision">
                 <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />

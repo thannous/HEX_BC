@@ -30,21 +30,42 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   }
   await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("table")).toHaveCount(0);
+  await dialog.getByRole("button", "Ajouter et continuer", { exact: true }).click();
+  await expect(dialog.getByRole("list", "Zones retenues sur cette page", { exact: true })).toContainText("Exclu · Local AEP fictif");
+  await dialog.getByRole("button", "Inclure", { exact: true }).click();
+  await expect(dialog.getByRole("button", "Inclure", { exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByLabel("Nom de la zone", { exact: true })).toHaveValue("");
+  await expect(plan).toBeEnabled({ timeout: 45_000 });
+  for (const key of ["Shift+ArrowLeft", "Shift+ArrowUp", "Shift+ArrowUp", "Enter", "Shift+ArrowRight", "Shift+ArrowRight", "Shift+ArrowRight", "Enter",
+    "Shift+ArrowDown", "Shift+ArrowDown", "Shift+ArrowDown", "Enter", "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft", "Enter"]) {
+    await plan.press(key);
+  }
+  await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Nom de la zone", { exact: true }).fill("Atelier fictif");
   await dialog.getByRole("button", "Retenir le périmètre", { exact: true }).click();
-  await expect(preparation.getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
+  await expect(preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
   await saveTakeoffPreparation(ui);
   await browser.reload();
   await openTakeoffPreparation(ui);
   preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
+  await openScopeFilters(preparation);
   const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
-  await expect(scope).toContainText(file.file_name);
+  await scope.getByRole("button", /1 zone à mesurer · 1 exclusion/).click();
+  const contours = scope.getByRole("list", "Contours retenus", { exact: true });
+  await expect(contours.getByRole("listitem")).toHaveCount(2);
+  await expect(contours).toContainText(file.file_name);
+  await expect(contours).toContainText("Atelier fictif · À mesurer");
+  await expect(contours).toContainText("Local AEP fictif · À exclure");
   await preparation.getByRole("button", /Vérifier et lancer$/).click();
-  await scope.getByRole("button", "Voir le tracé de Local AEP fictif, page 1", { exact: true }).click();
+  await preparation.getByRole("button", /^Périmètre /).click();
+  const toggle = preparation.getByRole("button", /1 zone à mesurer · 1 exclusion/);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await preparation.getByRole("button", "Voir le tracé de Local AEP fictif, page 1", { exact: true }).click();
   await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
   await browser.keyboard.press("Escape");
   await expect(preparation.getByRole("button", /Vérifier et lancer$/)).toHaveAttribute("aria-current", "step");
   await openScopeFilters(preparation);
-  await expect(preparation.getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
+  await expect(preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
   await preparation.getByRole("button", "Modifier la zone Local AEP fictif", { exact: true }).click();
   await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
 });

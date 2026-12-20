@@ -158,11 +158,11 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await expect(preparation.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
   const contour = screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true });
   await expect(contour).toHaveCount(0);
-  const perimeter = preparation.getByRole("combobox", /^Périmètre de /);
-  await expect(perimeter).toHaveValue("whole");
+  const perimeter = preparation.getByRole("radiogroup", /^Périmètre de /);
+  await expect(perimeter.getByRole("radio", "Plan entier", { exact: true })).toBeChecked();
   const roleProposal = preparation.getByRole("button", "Proposer les rôles avec l’IA", { exact: true });
   await expect(roleProposal).toHaveCount(0);
-  await perimeter.selectOption({ value: "zone" });
+  await perimeter.getByText("Par zone", { exact: true }).click();
   await expect(contour.getByText(instruction, { exact: true })).toBeVisible();
   await contour.getByLabel("Nom de la zone", { exact: true }).fill("Atelier");
   const drawing = contour.getByRole("button", "Pointer sur le plan, page 1", { exact: true });
@@ -203,7 +203,9 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
     await browser.keyboard.press(key);
   }
   await contour.getByRole("button", "Retenir le périmètre", { exact: true }).click();
-  await expect(perimeter).toHaveValue("zone");
+  await expect(perimeter.getByRole("radio", "Par zone", { exact: true })).toBeChecked();
+  const filters = preparation.getByRole("button", /^Filtres, zones et exclusions/);
+  if (await filters.getAttribute("aria-expanded") !== "true") await filters.click();
   const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
   const retainedContour = scope.getByRole("list", "Contours retenus", { exact: true }).getByRole("listitem");
   await expect(retainedContour).toBeVisible();

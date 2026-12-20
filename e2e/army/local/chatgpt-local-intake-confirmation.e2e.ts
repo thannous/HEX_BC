@@ -342,7 +342,7 @@ if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes doc
     await page.getByRole("button", "Appliquer au brouillon", { exact: true }).click();
     await expect(roof).not.toBeChecked();
     await expect(page.getByRole("checkbox", /Utiliser .*plan-rdc\.pdf/)).toBeChecked();
-    await expect(page.getByRole("combobox", /^Périmètre de .*plan-rdc\.pdf/)).toHaveValue("whole");
+    await expect(page.getByRole("radiogroup", /^Périmètre de .*plan-rdc\.pdf/).getByRole("radio", "Plan entier", { exact: true })).toBeChecked();
     expect(await planReads()).toBe(reads);
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
   } finally {

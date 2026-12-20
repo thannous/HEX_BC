@@ -22,7 +22,7 @@ import {
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
 import { cancelTakeoffLaunchRequest } from "@/lib/takeoff/launch-cancel-server";
 import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
-import { takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
+import { takeoffLaunchPaymentChoiceSchema, takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPaymentMatches, readTakeoffPaymentOptions } from "@/lib/takeoff/payment-server";
 import { takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { planReadingChoicesSchema } from "@/lib/takeoff/plan-reading-choices";
@@ -39,7 +39,7 @@ const launchTakeoffFromPlanSetSchema = z.object({
   level: z.enum(["B", "C"]).optional(),
   provider: z.enum(["auto", "chatgpt", "gemini"]).optional(),
   preparationRevision: z.number().int().positive().optional(),
-  paymentChoice: takeoffPaymentChoiceSchema.optional(),
+  paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),
   sourceVersionId: uuidSchema.optional(),
 });
 
@@ -54,7 +54,7 @@ const launchTakeoffFromSourceVersionPlanSetSchema = z.object({
   level: z.enum(["B", "C"]).optional(),
   provider: z.enum(["auto", "chatgpt", "gemini"]).optional(),
   preparationRevision: z.number().int().positive().optional(),
-  paymentChoice: takeoffPaymentChoiceSchema.optional(),
+  paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),
 });
 
 export type LaunchTakeoffFromSourceVersionPlanSetInput = z.input<
@@ -201,8 +201,9 @@ const relaunchTakeoffSchema = z.object({
   planFileIds: z.array(uuidSchema).min(1).max(20).nullish(),
   choices: planReadingChoicesSchema.optional(),
   expectedPlanRequests: z.record(uuidSchema, uuidSchema.nullable()).optional(),
-  paymentChoice: takeoffPaymentChoiceSchema.optional(),
-});
+  paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),
+}).refine(input => !input.choices || !input.paymentChoice?.customCeiling,
+  "Une relecture ciblée utilise le plafond du profil.");
 const readTakeoffPaymentOptionsSchema = z.object({
   projectId: uuidSchema,
   live: z.boolean().optional(),

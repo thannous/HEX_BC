@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, BookOpen, Check, Map as MapIcon, Scan } from "lucide-react";
 
 import { getTakeoffPreparationSourcePreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Button } from "@/components/ui/button";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
@@ -24,24 +23,23 @@ import { mergeReadings, persistReadings, restoreReadings, type Inspection } from
 import type { ScaleReading } from "./TakeoffCalibrationReferencePicker";
 import { TakeoffScaleDialog } from "./TakeoffScaleDialog";
 
-export function SheetScalesRecap({ plans, calibration }: {
+export function describeSheetScales({ plans, calibration }: {
   plans: Source[];
   calibration?: TakeoffPreparation["conventions"]["calibration"];
 }) {
   const reviews = plans.map((plan) => ({ plan, ...sheetScaleOrigins(plan, calibration) }));
-  if (!reviews.length) return "À confirmer";
-  return (
-    <Disclosure label="Échelles des feuilles" count={reviews.some((review) => review.pending) ? "À confirmer" : undefined}>
-      <ul className="mt-1 space-y-1 text-sm">
+  if (!reviews.length) return { value: "À confirmer", detail: "Sélectionnez les feuilles à mesurer pour en vérifier les échelles." };
+  return {
+    value: reviews.some((review) => review.pending) ? "Échelles des feuilles à confirmer" : "Échelles des feuilles",
+    detail: <ul className="space-y-2">
         {reviews.map(({ plan, lines }) => (
           <li key={plan.document_id}>
             <span className="font-medium">{plan.document_name}</span>
             {lines.map((line) => <div key={line}>{line}</div>)}
           </li>
         ))}
-      </ul>
-    </Disclosure>
-  );
+      </ul>,
+  };
 }
 
 const pageKey = (source: Source, page: number) => source.document_id + "/" + page;
