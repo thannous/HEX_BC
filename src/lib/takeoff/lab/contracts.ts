@@ -40,7 +40,7 @@ export type LabProvider = "chatgpt" | "decisions" | "api_key";
 export type LabTaskKind = "extraction" | "choice";
 
 export const LabConfigInputSchema = z.discriminatedUnion("provider", [
-  z.object({ provider: z.literal("chatgpt"), model: z.string().trim().min(1).max(200), reasoningEffort: chatGptReasoningEffortSchema.nullable() }).strict(),
+  z.object({ provider: z.literal("chatgpt"), connectionId: z.uuid().optional(), model: z.string().trim().min(1).max(200), reasoningEffort: chatGptReasoningEffortSchema.nullable() }).strict(),
   z.object({ provider: z.literal("decisions") }).strict(),
   // The API's provider is its own field: Anthropic joins this list without a new lab provider.
   // `connectionId`: the key the page showed, an opaque identity unique across owners and replacements. A key replaced in
@@ -315,9 +315,9 @@ export type LabState = {
   documents: LabDocumentSummary[];
   tasks: LabTaskDescriptor[];
   decisions: { available: boolean; message: string; model: string; budget: LabDecisionsBudget };
-  chatgpt: { connected: boolean; model: string | null; reasoning_effort: ChatGptReasoningEffort | null; message: string | null };
+  chatgpt: { connection_id?: string; connected: boolean; model: string | null; reasoning_effort: ChatGptReasoningEffort | null; message: string | null };
   /** The member's OpenAI key on this Mac: never the key, only whether it is there and its masked suffix. */
-  analysis_defaults?: { source: AiBillingSource | null; chatgpt: ChatGptPreferences | null; apiKey: ChatGptPreferences | null };
+  analysis_defaults?: { unreadable?: boolean; fixedPlan?: boolean; fixedKey?: boolean; source: AiBillingSource | null; chatgpt: ChatGptPreferences | null; apiKey: ChatGptPreferences | null };
   api_key: { status: "saved" | "empty" | "unavailable"; provider: AiApiProvider; suffix: string | null; place_label: string | null;
     message: string | null; ceiling_nano_usd: number;
     /** The saved key's opaque identity, sent back with a launch: a key replaced, or another member's, is refused. */

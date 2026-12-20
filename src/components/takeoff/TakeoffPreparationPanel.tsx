@@ -138,7 +138,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const [handConfirmations, setHandConfirmations] = useState(0);
   const [paymentStale, setPaymentStale] = useState(false);
   const briefNotice = briefConfirmation?.notice;
-  const payment = useTakeoffPaymentSettings(projectId, launchDisabled || (briefConfirmation && !briefNotice) ? null : "preparation", explicitPaymentRequired);
+  const payment = useTakeoffPaymentSettings(projectId, launchDisabled || (briefConfirmation && !briefNotice)
+    ? null : briefConfirmation ? "brief" : "preparation", explicitPaymentRequired);
   const briefPaymentChoice = briefNotice ? payment.choice : undefined;
   const [quotedPayment, setQuotedPayment] = useState<{ choice: TakeoffPaymentChoice; notice?: BriefConfirmation["notice"]; error?: string }>();
   const paymentQuote = quotedPayment?.choice === briefPaymentChoice ? quotedPayment : undefined;

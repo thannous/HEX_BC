@@ -53,6 +53,21 @@ beforeEach(() => {
 });
 
 describe("AI request resolver", () => {
+  it("pins the validated plan grant without exposing it in the options and refuses a replacement account", async () => {
+    const grant = { profileId: "plan-a", authorizationId: "authorization-a" };
+    const catalog = { grant, models: [MODEL], preferences: PLAN_DEFAULT };
+    vi.mocked(readLocalChatGptModelOptions).mockResolvedValue(catalog);
+    vi.mocked(readCachedLocalChatGptModelOptions).mockResolvedValue(catalog);
+    const { options } = await readAiRequestOptions(OWNER, POLICY, "cached");
+    expect(JSON.stringify(options)).not.toContain(grant.authorizationId);
+    if (!options.chatgpt_plan?.ok) throw new Error("Missing plan");
+    const request = { source: "chatgpt_plan" as const, expectedConnectionId: options.chatgpt_plan.planOfferId };
+    expect(request.expectedConnectionId).toBeTruthy();
+    expect(await resolveAiRequest(OWNER, POLICY, request)).toMatchObject({ ok: true, planGrant: grant });
+    vi.mocked(readLocalChatGptModelOptions).mockResolvedValue({ ...catalog, grant: { ...grant, authorizationId: "replacement" } });
+    expect(await resolveAiRequest(OWNER, POLICY, request)).toMatchObject({ ok: false, reason: "connection_changed" });
+  });
+
   it("requires a fresh offer on the personal key even without a source selector, then returns the durable key identity", async () => {
     const key = savedKey();
     if (key.status !== "saved") throw new Error("Missing test key");
@@ -237,6 +252,8 @@ describe("AI request resolver", () => {
     const photos = { ...POLICY, usage: "photos" } as const;
     expect((await readAiRequestOptions(OWNER, photos)).options[source]).toMatchObject({ preferences: photoPreferences });
     expect(await resolveAiRequest(OWNER, photos)).toMatchObject({ ok: true, source, preferences: photoPreferences });
+    expect(await resolveAiRequest(OWNER, photos, { source, model: MODEL.id, effort: "high" })).toMatchObject({ ok: false, reason: "source_changed" });
+    expect(await resolveAiRequest(OWNER, photos, { source, model: OTHER.id, effort: null })).toMatchObject({ ok: false, reason: "source_changed" });
     const preferences = { model: MODEL.id, reasoningEffort: source === "chatgpt_plan" ? "high" : "medium" };
     expect(await resolveAiRequest(OWNER, { ...POLICY, usage: "takeoff_lab" })).toMatchObject({ ok: true, source, preferences });
     expect(await resolveAiRequest(OWNER, POLICY)).toMatchObject({ ok: true, source, preferences });

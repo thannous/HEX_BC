@@ -444,7 +444,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
 
   /** Opens the assistant on what it showed last; on the workbook's controls when the import page asks for them. */
   function openPanel(workbook = false) {
-    if (!visited || !settings?.options) settings?.refresh();
+    if (!open || !settings?.options) settings?.refresh();
     if (workbook) setWorkbookShown(true);
     setVisited(true);
     setOpen(true);

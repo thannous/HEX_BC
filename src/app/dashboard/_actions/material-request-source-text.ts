@@ -82,7 +82,7 @@ export async function suggestMaterialRequestText(input: { projectId: string; tex
         // A few short extracts in one answer: a short question's ceiling.
         ceilingNanoUsd: aiCeiling("shortQuestion", selection.connection), outputCap: 8_192, minOutputTokens: 1_024,
       })
-      : await callStructuredAi(options, undefined, selection.preferences);
+      : await callStructuredAi(options, selection.planGrant ? { ...context, connection: selection.planGrant } : undefined, selection.preferences);
     return {
       ok: true as const,
       drafts: readMaterialRequestTextEvidence(texts, { lines: data.lines.filter(({ index }) => allowed.has(index)) }),

@@ -191,6 +191,15 @@ describe("the amount accepted for a takeoff with a personal key", () => {
     fixture.costCents = 5000;
   };
 
+  it.each([{ model: "ancien-modele" }, { effort: "high" }])("refuses a stale profile default before sealing %o", async (stale) => {
+    const { expectedConnectionId, expectedMaxCostCents, model, effort } = choice;
+    const result = await assumeTakeoffLaunchRequestAction({ projectId, requestId, seenRevision: 7, action: "take_on",
+      paymentChoice: { useProfile: true, expectedConnectionId, expectedMaxCostCents, model, effort, ...stale } });
+    expect(result).toMatchObject({ ok: false, error: { code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, status: 409, reloadSettings: true } });
+    expect(called()).not.toContain("seal_takeoff_api_mandate");
+    expect(called()).not.toContain("take_on_takeoff_launch_request");
+  });
+
   it.each(["tenantId", "userId"] as const)("refuses to load payment options for the previous viewer %s", async (field) => {
     const { userId, tenantId } = fixture.context;
     const result = await readTakeoffPaymentOptionsAction({ projectId, viewer: { tenantId, userId, [field]: fixture.id(94) } });

@@ -4,7 +4,7 @@ import { startTransition, useCallback, useEffect, useRef, useState } from "react
 
 import { XIcon } from "lucide-react";
 
-import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantAiFeatureSettings, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -262,10 +262,9 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
 }) {
   const [settings, setSettings] = useState(price.settings);
   const common = useAssistantAiSettings();
-  const [localSelection, setSelection] = useState(() => defaultAiRequestSettings(settings.defaultSource, settings.sources));
+  const [selection, setSelection] = useState(() => defaultAiRequestSettings(settings.defaultSource, settings.sources));
   const [pending, setPending] = useState<"generate" | "models" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const selection = effectiveAiChoice(common?.choice, localSelection, settings.sources);
   const { source, preferences } = selection;
   const canGenerate = Boolean(preferences && (source === "chatgpt_plan" || (source === "personal_api_key" && settings.connectionId)));
 
@@ -273,13 +272,14 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
     if (!preferences || !canGenerate || pending || disabled) return;
     const input = { ...preferences, revision: price.revision };
     const request: PriceExplanationGeneration | null = source === "chatgpt_plan"
-      ? { ...input, source }
+      ? { ...input, source, ...(settings.planConnectionId && { connectionId: settings.planConnectionId }) }
       : source === "personal_api_key" && settings.connectionId
         ? { ...input, source, connectionId: settings.connectionId }
         : null;
     if (!request) return;
     setError(null);
     setPending("generate");
+    setSelection(defaultAiRequestSettings(settings.defaultSource, settings.sources));
     onBusyChange(true);
     try {
       onGenerated(await generateEstimateLineExplanation(versionId, lineId, request), settings);

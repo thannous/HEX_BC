@@ -292,7 +292,7 @@ async function generateProposal(context: AuthenticatedTenantContext, projectId: 
         ...options, preferences: selection.preferences, connection: selection.connection,
         ceilingNanoUsd: aiCeiling("generationOrDocument", selection.connection), outputCap: 32_000, minOutputTokens: 4_096,
       })
-      : await callStructuredAi(options, undefined, selection.preferences);
+      : await callStructuredAi(options, selection.planGrant ? { ...context, connection: selection.planGrant } : undefined, selection.preferences);
     items = projectDossierPostes(generated.data.items, planPages, referencePages);
   } catch (error) {
     if (!selection.connection) {

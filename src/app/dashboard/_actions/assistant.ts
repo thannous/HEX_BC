@@ -70,7 +70,7 @@ export async function loadAssistantAiOptions(expected?: { userId: string; tenant
         : { available: false, message: option.message };
     }
     const key = options.personal_api_key;
-    return { defaultSource, sources, keyConnectionId: key?.ok ? key.connection?.id ?? null : null };
+    return { defaultSource, sources, ...(options.chatgpt_plan?.ok && { planConnectionId: options.chatgpt_plan.planOfferId }), keyConnectionId: key?.ok ? key.connection?.id ?? null : null };
   });
 }
 

@@ -26,7 +26,7 @@ import { dispatchLaunchRequestJobs, launchJobPayload, planUnitJobs } from "@/lib
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { takeoffPaymentChoiceRequired, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
-import { resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
+import { assertImplicitTakeoffPlan, resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
 import { itemListReadingTooLarge, sealItemListReading } from "@/lib/takeoff/poste-reading-admission-server";
 import { planReadingReceipt } from "./plan-reading-receipt-server";
 import { scopePlanReading } from "./plan-reading-scope";
@@ -187,6 +187,7 @@ async function relaunchSeal(service: Service, input: RelaunchInput) {
   } else if (snapshot.execution_selection?.source === "personal_api_key") {
     throw takeoffPaymentChoiceRequired("Choisissez qui paiera la nouvelle analyse du métré.");
   }
+  if (!explicit) await assertImplicitTakeoffPlan(context);
   const owner = await getConfirmedTakeoffExecutionOwner(context.supabase, context, snapshot,
     snapshot.execution_selection?.source === "personal_api_key" ? input.projectId : undefined, explicit?.apiMandate);
   if (!snapshot.execution_selection?.authorizationId) {

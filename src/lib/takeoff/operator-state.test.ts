@@ -45,6 +45,15 @@ function decide(overrides: Partial<ResolveTakeoffOperatorStateInput> = {}) {
 }
 
 describe("resolveTakeoffOperatorState: one resume policy", () => {
+  it("recognises the explicit-payment queue on this Mac and defers the private mandate check to the command", () => {
+    const executionHostId = THIS_MAC.replace("-4aaa-", "-8aaa-");
+    for (const planStatus of ["ready", "disconnected", "no_model"] as const) {
+      expect(decide({ executionHostId, viewer: { ...launcher, planStatus } }).action).toBe("retry_now");
+    }
+    expect(decide({ executionHostId, viewer: { ...launcher, executionHostId: OTHER_MAC } }).reason).toBe("other_mac");
+    expect(decide({ executionHostId, createdBy: COLLEAGUE }).reason).toBe("launched_by_other");
+    expect(decide({ executionHostId, analysisOutcome: "failure" }).reason).toBe("analysis_closed");
+  });
   // One line per case of the truth table; the first matching rule decides.
   it.each<[string, Partial<ResolveTakeoffOperatorStateInput>, string, string, string | null]>([
     ["a queued analysis is not stopped", { status: "pending", completedAt: null, errorCode: null }, "none", "not_stopped", null],

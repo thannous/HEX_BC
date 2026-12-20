@@ -49,7 +49,7 @@ describe("FindMeasureDialog", () => {
     expect(await screen.findByLabelText("Source IA")).toHaveValue("personal_api_key");
     expect(screen.getByText(/Plafond pour cette demande avec votre clé API OpenAI.*25.*US/)).toBeVisible();
     expect(await screen.findByText("Clé API utilisée : celle de Léa Martin (vous confirmez la demande).")).toBeVisible();
-    expect(client.previewItemRemeasure).toHaveBeenLastCalledWith(FIXTURE_ITEM_PROJECT, scope, [item], seen, undefined, true, key);
+    expect(client.previewItemRemeasure).toHaveBeenLastCalledWith(FIXTURE_ITEM_PROJECT, scope, [item], seen, undefined, true, { ...key, useProfile: true });
 
     // Another model and effort are another request: its own preview, then its own confirmation.
     fireEvent.change(screen.getByLabelText("Modèle"), { target: { value: "gpt-6.2-sol" } });
@@ -88,7 +88,7 @@ describe("FindMeasureDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmer la demande avec ma clé API" }));
     await waitFor(() => expect(onSent).toHaveBeenCalled());
     expect(client.sendItemRemeasure).toHaveBeenLastCalledWith(FIXTURE_ITEM_PROJECT,
-      expect.objectContaining({ payment_choice: { ...key, expectedMaxCostCents: 3000 } }));
+      expect.objectContaining({ payment_choice: { ...key, useProfile: true, expectedMaxCostCents: 3000 } }));
   });
 
   it("sends no payment choice for a member who is offered none", async () => {

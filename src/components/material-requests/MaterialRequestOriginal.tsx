@@ -9,7 +9,7 @@ import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Maximize2, Paperc
 
 import { loadPhotoAnalysisModelOptions } from "@/app/dashboard/_actions/chatgpt";
 import { readMaterialRequestTextAiAvailability, suggestMaterialRequestText } from "@/app/dashboard/_actions/material-request-source-text";
-import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantAiFeatureSettings } from "@/components/ai/AssistantAiSettings";
 import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
 import type { ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -279,7 +279,6 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<{ message: string; profile: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const common = useAssistantAiSettings();
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof loadPhotoAnalysisModelOptions>> | null>(null);
   const [settingsError, setSettingsError] = useState(false);
   const [settingsAttempt, setSettingsAttempt] = useState(0);
@@ -345,8 +344,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
     available: true, models: settings.models, preferences: settings.preferences,
     message: settings.billingSource === "chatgpt_plan" ? "Abonnement ChatGPT" : "Clé API OpenAI",
   } } : {};
-  const aiSelection = settings ? effectiveAiChoice(common?.choice,
-    { source: settings.billingSource, preferences: settings.preferences }, sources, true) : undefined;
+  const aiSelection = settings ? { source: settings.billingSource, preferences: settings.preferences } : undefined;
   const preferences = aiSelection?.preferences ?? null;
 
   const changePreferences = (next: ChatGptPreferences) => {
@@ -538,11 +536,11 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
           </div>
         ) : !settings ? (
           <p role="status" className="text-sm text-muted-foreground">Chargement des modèles d’IA…</p>
-        ) : preferences || common ? (
+        ) : preferences ? (
           <AssistantAiFeatureSettings fixedSource id={hintId} defaultSource={settings.billingSource}
             sources={sources}
             value={aiSelection}
-            locked={run !== null || choosing} onChange={(value) => { if (value.preferences) changePreferences(value.preferences); }}
+            locked={settings.fixedPreferences || run !== null || choosing} onChange={(value) => { if (value.preferences) changePreferences(value.preferences); }}
             modelLabel="Modèle d’analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
             keyCeiling={{
               nanoUsd: aiCeiling("generationOrDocument", settings), multiplier: Math.max(readableCount, 1),

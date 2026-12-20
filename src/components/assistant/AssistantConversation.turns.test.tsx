@@ -63,7 +63,8 @@ function LoadSettings() {
     asked.current = true;
     settings.refresh();
   }, [settings]);
-  return null;
+  if (!settings?.options?.sources.chatgpt_plan?.available) return null;
+  return <button onClick={() => settings.choose({ source: "chatgpt_plan", preferences })}>Utiliser le forfait pour ce message</button>;
 }
 
 let cache = new Map();
@@ -139,6 +140,44 @@ afterEach(() => {
   sessionStorage.clear();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe("one-off assistant settings", () => {
+  const planConnectionId = "4e394786-f391-4cc7-9052-c48f8f104207";
+  beforeEach(() => {
+    vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: { ...options, planConnectionId,
+      sources: { ...options.sources, chatgpt_plan: options.sources.personal_api_key } } });
+  });
+
+  it("ignores an earlier tab preference when both sources are usable", async () => {
+    sessionStorage.setItem(`mergeone:assistant:settings:v1:${userId}:${tenantId}`, JSON.stringify({ source: "chatgpt_plan", preferences }));
+    render(<Conversation />);
+    await screen.findByText("Utiliser le forfait pour ce message");
+    await write(userEvent.setup(), "Quel est le coût ?");
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(body().aiSettings).toMatchObject({ source: "personal_api_key", connectionId: options.keyConnectionId });
+    await log().findByText("Réponse.");
+  });
+
+  it("cannot retry with the profile key after a one-off plan message failed", async () => {
+    const user = userEvent.setup();
+    ask.mockResolvedValueOnce(stream({ type: "started", question: message("q7", "user", "Quel est le coût ?"), thread: thread(opened, "Quel est le coût ?") },
+      { type: "done", message: message("r7", "assistant", "", "failed"), error: { code: "AI_TIMEOUT", message: "Délai dépassé." } }));
+    render(<Conversation />);
+    const plan = await screen.findByText("Utiliser le forfait pour ce message");
+    await user.click(plan);
+    await write(user, "Quel est le coût ?");
+    const retry = await screen.findByTestId("assistant-retry");
+    expect(body().aiSettings).toMatchObject({ source: "chatgpt_plan", connectionId: planConnectionId });
+    expect(retry).toBeDisabled();
+    await user.click(retry);
+    expect(ask).toHaveBeenCalledTimes(1);
+    await user.click(plan);
+    await user.click(retry);
+    await log().findByText("Réponse.");
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(body().aiSettings).toEqual(body(0).aiSettings);
+  });
 });
 
 describe("a question leaves only into its conversation", () => {

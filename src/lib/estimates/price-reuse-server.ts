@@ -86,6 +86,7 @@ async function readArbiters(context: Context): Promise<Pick<PriceReusePreview, "
     message: option?.message ?? "Cette source d’IA est indisponible.",
     models: option?.ok ? option.models : [],
     ...(option?.ok && option.connection?.id && { offerId: option.connection.id }),
+    ...(option?.ok && option.planOfferId && { offerId: option.planOfferId }),
     ...(option?.ok && option.connection?.ceilings && { ceilings: option.connection.ceilings }),
     preferences: option?.ok ? option.preferences : null,
   });

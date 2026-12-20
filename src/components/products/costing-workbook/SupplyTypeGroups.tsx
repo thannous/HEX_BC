@@ -39,7 +39,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
   // Every choice here names the rows of the preview on screen: it waits for the preview of the latest change.
   const busy = editing || waiting;
   const wait = usePreviewWait(waiting);
-  const { requestOptions } = useWorkbookAssistant();
+  const { requestOptions, lockSettings } = useWorkbookAssistant();
   const [suggestions, setSuggestions] = useState<ReadonlyMap<string, Suggestion>>(new Map());
   const [outcome, setOutcome] = useState<{ status: CostingWorkbookSuggestionsResponseOf<"supply_types">["status"]; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -77,6 +77,8 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
   });
 
   async function suggest() {
+    const release = lockSettings();
+    if (!release) return;
     setLoading(true);
     setError(null);
     try {
@@ -104,6 +106,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
     } catch (failure) {
       setError(catalogueErrorMessage(failure, "Les propositions de familles n’ont pas pu être demandées."));
     } finally {
+      release();
       setLoading(false);
     }
   }

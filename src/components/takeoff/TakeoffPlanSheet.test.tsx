@@ -12,6 +12,7 @@ const { readLine, adopt, refresh, resume, finds } = vi.hoisted(() => ({ finds: v
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ adoptPlanProposalAction: adopt, assumeTakeoffLaunchRequestAction: resume }));
 vi.mock("./useTakeoffPaymentSettings", () => ({ useTakeoffPaymentSettings: () => ({
   ready: true, choice: { source: "personal_api_key" }, value: { source: "personal_api_key" },
+  checkProfilePlan: async () => true,
 }) }));
 vi.mock("./TakeoffPaymentFields", () => ({ TakeoffPaymentFields: () => null }));
 vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemLine: readLine, fetchUnlistedFinds: finds }));

@@ -82,25 +82,68 @@ it("does not enqueue a payment read for a dialog discarded in the same turn", as
   expect(readPayment).not.toHaveBeenCalled();
 });
 
-it("reuses explicit source, model and effort in the next dialog and after a remount in a different affaire, using only live billing data", async () => {
+it("discards even a cancelled choice between dialogs and ignores former stored preferences", async () => {
   const first = await choose();
-  expect(localStorage).toHaveLength(1);
-  // The persisted record is exactly the symbolic settings; no key, cap, connection ID or project identifier.
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual(SELECTED);
-
+  expect(localStorage).toHaveLength(0);
   first.rerender({ project: AFFAIRE_A, dialog: null });
   first.rerender({ project: AFFAIRE_A, dialog: "take-on" });
-  await waitFor(() => expect(first.result.current.choice).toEqual(CURRENT_OPTIONS));
+  await waitFor(() => expect(first.result.current.ready).toBe(true));
+  expect(first.result.current.shown.source).toBe("chatgpt_plan");
   first.unmount();
-
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(SELECTED));
   readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan", 3100, NEXT_KEY));
   const reopened = open(AFFAIRE_B, "remeasure");
   expect(reopened.result.current.ready).toBe(false);
-  expect(reopened.result.current.choice).toBeUndefined();
   await waitFor(() => expect(reopened.result.current.ready).toBe(true));
-  expect(reopened.result.current.shown).toEqual(SELECTED);
-  expect(reopened.result.current.choice).toEqual({ ...CURRENT_OPTIONS, expectedConnectionId: NEXT_KEY, expectedMaxCostCents: 3100 });
-  expect(readPayment).toHaveBeenLastCalledWith({ projectId: AFFAIRE_B, viewer: { tenantId: TENANT, userId: MEMBER } });
+  expect(reopened.result.current.shown.source).toBe("chatgpt_plan");
+  expect(reopened.result.current.choice).toBeUndefined();
+});
+
+it("starts the page from Mon profil, ignores stored billing choices and keeps model changes on this page only", async () => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(SELECTED));
+  const view = renderHook(() => useTakeoffPaymentSettings(AFFAIRE_A, "preparation", false, "profile"), { wrapper: PaymentSession });
+  expect(view.result.current.ready).toBe(false);
+  await waitFor(() => expect(view.result.current.ready).toBe(true));
+  expect(view.result.current.shown.source).toBe("chatgpt_plan");
+  act(() => view.result.current.setValue(SELECTED));
+  expect(view.result.current.choice).toBeUndefined();
+  act(() => view.result.current.setValue({ source: "chatgpt_plan", preferences: { model: "modele-forfait", reasoningEffort: "high" } }));
+  expect(view.result.current.choice).toMatchObject({ effort: "high" });
+  expect(view.result.current.choice).not.toHaveProperty("source");
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual(SELECTED);
+  readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
+  act(() => view.result.current.reload());
+  await waitFor(() => expect(view.result.current.choice).toMatchObject({ model: "gpt-6.1-sol", effort: "medium", expectedMaxCostCents: 2500 }));
+  expect(view.result.current.choice).not.toHaveProperty("source");
+  expect(view.result.current.choice).toBe(view.result.current.explicitChoice);
+});
+
+it("does not switch to a working key when the profile plan is disconnected", async () => {
+  const options = fixtureTakeoffPaymentOptions("chatgpt_plan");
+  if (!options.ok) throw new Error("Missing test fixture");
+  options.data.chatGptConnectionId = null;
+  options.data.planSetting = null;
+  readPayment.mockResolvedValue(options);
+  const view = renderHook(() => useTakeoffPaymentSettings(AFFAIRE_A, "preparation", false, "profile"), { wrapper: PaymentSession });
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  expect(view.result.current.ready).toBe(false);
+  expect(view.result.current.choice).toBeUndefined();
+  expect(view.result.current.shown.source).toBeNull();
+});
+
+it("lets only the brief wait for a disconnected plan, without choosing the available key", async () => {
+  const options = fixtureTakeoffPaymentOptions("chatgpt_plan");
+  if (!options.ok) throw new Error("Missing test fixture");
+  options.data.chatGptConnectionId = null;
+  options.data.planSetting = null;
+  readPayment.mockResolvedValue(options);
+  const view = open(AFFAIRE_A, "brief");
+  await waitFor(() => expect(view.result.current.ready).toBe(true));
+  expect(view.result.current.choice).toBeUndefined();
+  expect(view.result.current.shown.source).toBeNull();
+  view.rerender({ project: AFFAIRE_A, dialog: "take-on" });
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  expect(view.result.current.ready).toBe(false);
 });
 
 it("does not share memorised settings across accounts or tenants, or send a former selection for a non-payer", async () => {
@@ -130,10 +173,10 @@ it("does not share memorised settings across accounts or tenants, or send a form
   explicitNonPayer.unmount();
 
   const payer = open(AFFAIRE_B, "take-on");
-  await waitFor(() => expect(payer.result.current.choice).toEqual(CURRENT_OPTIONS));
+  await waitFor(() => expect(payer.result.current.shown.source).toBe("chatgpt_plan"));
 });
 
-it.each(["source", "model", "effort"] as const)("blocks paid fallback when the remembered %s is no longer available and requires a valid explicit choice", async (missing) => {
+it.each(["source", "model", "effort"] as const)("blocks paid fallback when the selected %s is no longer available and requires a valid explicit choice", async (missing) => {
   (await choose()).unmount();
   const response = fixtureTakeoffPaymentOptions("chatgpt_plan");
   if (!response.ok) throw new Error("Missing test fixture");
@@ -148,6 +191,7 @@ it.each(["source", "model", "effort"] as const)("blocks paid fallback when the r
 
   const view = open(AFFAIRE_B, "remeasure");
   await waitFor(() => expect(view.result.current.data).toBeTruthy());
+  act(() => view.result.current.setValue(SELECTED));
   expect(view.result.current.ready).toBe(false);
   expect(view.result.current.choice).toBeUndefined();
   expect(view.result.current.explicitChoice).toBeUndefined();
@@ -159,7 +203,7 @@ it.each(["source", "model", "effort"] as const)("blocks paid fallback when the r
   expect(view.result.current.choice).toMatchObject({ source: "chatgpt_plan", model: "modele-forfait", effort: "high" });
 });
 
-it("keeps a remembered choice blocked when options cannot be read and revalidates it on reload", async () => {
+it("blocks on unavailable options and restores the profile on reload", async () => {
   (await choose()).unmount();
   readPayment.mockRejectedValueOnce(new Error("Fictional options read failure"));
   const view = open(AFFAIRE_B, "relaunch");
@@ -172,7 +216,7 @@ it("keeps a remembered choice blocked when options cannot be read and revalidate
   readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan", 3100, NEXT_KEY));
   act(() => view.result.current.reload({ live: true }));
   await waitFor(() => expect(view.result.current.ready).toBe(true));
-  expect(view.result.current.choice).toEqual({ ...CURRENT_OPTIONS, expectedConnectionId: NEXT_KEY, expectedMaxCostCents: 3100 });
+  expect(view.result.current.choice).toBeUndefined();
   expect(readPayment).toHaveBeenLastCalledWith({ projectId: AFFAIRE_B, live: true, viewer: { tenantId: TENANT, userId: MEMBER } });
 });
 
@@ -211,6 +255,7 @@ it("blocks the actual confirmation until the member explicitly chooses automatic
   if (!response.ok) throw new Error("Missing test fixture");
   const key = response.data.options.personal_api_key;
   if (!key?.ok) throw new Error("Missing key fixture");
+  key.preferences = SELECTED.preferences;
   key.models = key.models.map((model) => model.id === SELECTED.preferences.model
     ? { ...model, reasoningEfforts: [], defaultReasoningEffort: null } : model);
   readPayment.mockResolvedValue(response);
@@ -220,6 +265,7 @@ it("blocks the actual confirmation until the member explicitly chooses automatic
     <TakeoffAssumeControls projectId={AFFAIRE_B} requestId="resume-request" revision={4} action="resume"
       label="Reprendre sur mon forfait" busyLabel="Reprise…" onChanged={vi.fn()} />
   </PaymentSession>);
+  await user.selectOptions(await screen.findByLabelText("Source IA"), "personal_api_key");
   expect(await screen.findByRole("alert")).toHaveTextContent(/niveau de raisonnement sélectionné n’est plus proposé/);
   const effort = screen.getByRole("combobox", { name: "Effort de raisonnement" });
   const submit = screen.getByRole("button", { name: "Reprendre avec ma clé API" });

@@ -4,7 +4,7 @@ import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
-import { getTakeoffPreparationSourcePreviewAction, proposeTakeoffPlanAreaAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
+import { getTakeoffPreparationSourcePreviewAction, proposeTakeoffPlanAreaAction, readPlanAreaOfferAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
 import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { Button } from "@/components/ui/button";
@@ -198,6 +198,10 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   const [sourceHash, setSourceHash] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [proposalMessage, setProposalMessage] = useState("");
+  type Offer = Extract<Awaited<ReturnType<typeof readPlanAreaOfferAction>>, { ok: true }>["data"];
+  const [review, setReview] = useState<{ key: string; data: Offer } | null>(null);
+  const offerKey = JSON.stringify([projectId, documentId, page, sourceHash, label]);
+  const preview = review?.key === offerKey ? review.data : null;
   const [proposing, setProposing] = useState(false);
   const currentLabel = useRef(label);
   currentLabel.current = label;
@@ -282,11 +286,16 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
     setProposing(true);
     setProposalMessage("");
     try {
-      const { outline: suggestion } = unwrapTakeoffActionResult(await proposeTakeoffPlanAreaAction({ projectId, documentId, page, sourceHash, label }));
+      if (!preview) {
+        setReview({ key: offerKey, data: unwrapTakeoffActionResult(await readPlanAreaOfferAction(projectId)) });
+        return;
+      }
+      setReview(null);
+      const { outline: suggestion } = unwrapTakeoffActionResult(await proposeTakeoffPlanAreaAction({ projectId, documentId, page, sourceHash, label, offer: preview.offer }));
       if (currentLabel.current !== label) return;
       if (suggestion) setOutline(suggestion);
-      setProposalMessage(suggestion ? "Proposition de ChatGPT. Vérifiez les limites et ajustez les sommets avant de retenir."
-        : "ChatGPT n’a pas pu délimiter cette zone. Vous pouvez tracer le contour sur le plan.");
+      setProposalMessage(suggestion ? "Proposition de l’IA. Vérifiez les limites et ajustez les sommets avant de retenir."
+        : "L’IA n’a pas pu délimiter cette zone. Vous pouvez tracer le contour sur le plan.");
     } catch (error) {
       setProposalMessage(error instanceof Error ? error.message : "La proposition est indisponible.");
     } finally {
@@ -304,7 +313,8 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
       <Button type="button" size="sm" variant="outline" disabled={!points.length} onClick={() => setOutline(points.slice(0, -1))}>Retirer le dernier sommet</Button>
       <Button type="button" size="sm" variant="ghost" disabled={!points.length} onClick={() => setOutline([])}>Redessiner</Button>
       <Button type="button" size="sm" variant="outline" disabled={!sourceHash || !label.trim() || proposing || points.length > 0}
-        onClick={() => void propose()}>{proposing ? "Recherche du contour…" : "Demander un contour à ChatGPT"}</Button>
+        onClick={() => void propose()}>{proposing ? "Chargement…" : preview ? "Confirmer la demande de contour" : "Proposer un contour avec l’IA"}</Button>
+      {preview && !points.length && <span role="status" className="text-sm">{preview.label}</span>}
     </div>
     <div ref={frame} {...navigation.viewport} aria-label="Vue du périmètre" role="region" aria-describedby={helpId}
       className={planViewportClass + " h-[72dvh] min-h-56 rounded-control border border-border bg-surface-subtle"}

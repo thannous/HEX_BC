@@ -146,6 +146,7 @@ async function arbitrate(
     ...(model !== undefined ? { model } : {}),
     ...(reasoning_effort !== undefined ? { reasoning_effort } : {}),
     ...(provider === "personal_api_key" && { expectedConnectionId: expectedConnectionId ?? offerId }),
+    ...(provider === "chatgpt_plan" && offerId && { expectedConnectionId: offerId }),
   });
   const answers = new Map<string, ChoiceAnswer>(result.answers.map((answer) => [answer.id, answer]));
   const asked = new Map(questions.map((question) => [question.id, new Set(question.choices.map((choice) => choice.value))]));

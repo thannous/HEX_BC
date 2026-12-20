@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmTakeoffPreparationAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
+import { callApiKeyStructured } from "@/lib/ai/api-key-structured-call";
+import { aiCeiling, DEFAULT_AI_CEILINGS } from "@/lib/ai/request-ceilings";
+import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
+import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { getTakeoffExecutionSelection } from "@/lib/ai/chatgpt-takeoff";
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
@@ -12,12 +16,17 @@ import { applyTakeoffPreparationProposal, attachTakeoffPreparationAssistanceProv
 import { confirmedPreparationFixture, fictionalPlanPdf } from "@/lib/takeoff/preparation.test-utils";
 import { isTakeoffHandAnalysisEnabled } from "@/lib/takeoff/feature-flags";
 import { generateTakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance-server";
-import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, assistTakeoffPreparation, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, loadTakeoffExecutionPreview, loadTakeoffPreparation, rankTakeoffSheets, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
+import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, assistTakeoffPreparation, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, loadTakeoffExecutionPreview, loadTakeoffPreparation, proposeTakeoffPlanArea, readPlanAreaOffer, rankTakeoffSheets, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
 import type { PreparationRecordRow } from "@/lib/takeoff/preparation-repository";
 import { toPreparationPlanSource, toPreparationIntakeSource, type PreparationPlanFile, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
 import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
 import { authenticatedContext, createSupabaseFake, filterValue, M3_PLAN_SET_ID, M3_PROJECT_ID, M3_TENANT_ID, M3_USER_ID, M3_VERSION_ID } from "@/lib/takeoff/metre-m3.test-utils";
 
+vi.mock("@/lib/ai/api-key-structured-call", () => ({ callApiKeyStructured: vi.fn() }));
+vi.mock("@/lib/ai/structured-ai", () => ({ callStructuredAi: vi.fn() }));
+vi.mock("@/lib/ai/request-settings-server", () => ({
+  readAiRequestDefaultSource: vi.fn(async () => "chatgpt_plan"), readAiRequestOptions: vi.fn(), resolveAiRequest: vi.fn(),
+}));
 vi.mock("@/lib/ai/chatgpt-takeoff", () => ({ getTakeoffExecutionSelection: vi.fn() }));
 vi.mock("@/lib/takeoff/feature-flags", async (original) => ({
   ...await original<typeof import("@/lib/takeoff/feature-flags")>(), isTakeoffHandAnalysisEnabled: vi.fn() }));
@@ -149,6 +158,54 @@ beforeEach(() => {
   vi.mocked(getTakeoffExecutionSelection).mockResolvedValue(selection);
   vi.mocked(isTakeoffHandAnalysisEnabled).mockResolvedValue(true);
   vi.mocked(renderPdfPages).mockImplementation(pagesPrinting("Canalisations en PVC, pose en apparent."));
+});
+
+describe("plan contour confirmation", () => {
+  const preferences = { model: "gpt-5.4", reasoningEffort: "high" } as const;
+  const offerId = "02100826-65ac-47eb-b44f-56f873c75bf8";
+  const connection = { id: offerId, version: 3, ceilings: { ...DEFAULT_AI_CEILINGS, generationOrDocument: 123 } };
+  const grant = { profileId: "plan-a", authorizationId: "account-a" };
+  function request(f: ReturnType<typeof fixture>, offer: Awaited<ReturnType<typeof readPlanAreaOffer>>["offer"]) {
+    return { projectId: M3_PROJECT_ID, documentId: f.file.id, label: "Bureau fictif", page: 1,
+      sourceHash: createHash("sha256").update(f.content).digest("hex"), offer };
+  }
+  it.each(["personal_api_key", "chatgpt_plan"] as const)("only sends to the confirmed %s with its ceiling or grant", async (source) => {
+    const f = fixture();
+    const key = source === "personal_api_key";
+    const option = { ok: true as const, preferences, message: "", models: [] };
+    vi.mocked(readAiRequestOptions).mockResolvedValue({ defaultSource: source, options: key
+      ? { personal_api_key: { ...option, connection } } : { chatgpt_plan: { ...option, connection: null, planOfferId: offerId } } });
+    vi.mocked(resolveAiRequest).mockResolvedValue({ ok: true, source, preferences, connection: key ? connection : null, planGrant: key ? undefined : grant });
+    vi.mocked(renderPdfPages).mockResolvedValue({ pages: [{ page: 1, image: { data: "fixture", mimeType: "image/png" } }] } as never);
+    vi.mocked(callApiKeyStructured).mockResolvedValue({ data: { outline: null } } as never);
+    vi.mocked(callStructuredAi).mockResolvedValue({ data: { outline: null } } as never);
+    const { offer, label } = await readPlanAreaOffer(M3_PROJECT_ID);
+    expect(renderPdfPages).not.toHaveBeenCalled();
+    await expect(proposeTakeoffPlanArea(request(f, offer))).resolves.toEqual({ outline: null });
+    expect(resolveAiRequest).toHaveBeenCalledWith(f.context, expect.objectContaining({ sourcePolicy: "profile" }), { source, expectedConnectionId: offerId });
+    if (key) {
+      expect(label).toContain("1,23 €");
+      expect(callApiKeyStructured).toHaveBeenCalledWith(f.context, expect.objectContaining({
+        preferences, connection, ceilingNanoUsd: aiCeiling("generationOrDocument", connection) }));
+      expect(callStructuredAi).not.toHaveBeenCalled();
+    } else {
+      expect(callStructuredAi).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ connection: grant }), preferences);
+      expect(callApiKeyStructured).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses a changed model before downloading or sending the page", async () => {
+    const f = fixture();
+    const download = vi.fn();
+    f.onDownload(download);
+    const source = "chatgpt_plan";
+    vi.mocked(resolveAiRequest).mockResolvedValue({ ok: true, source, connection: null, planGrant: grant,
+      preferences: { ...preferences, model: "updated-model" } });
+    await expect(proposeTakeoffPlanArea(request(f, { source, preferences, expectedConnectionId: offerId }))).rejects.toThrow(/ont changé/);
+    expect(download).not.toHaveBeenCalled();
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(callApiKeyStructured).not.toHaveBeenCalled();
+  });
 });
 
 describe("persisted preparation server boundary", () => {

@@ -223,7 +223,7 @@ describe("TakeoffPreparationPanel", () => {
     expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, expectedExecutionFingerprint: "d".repeat(64), combineIdenticalPlans: true });
   });
 
-  // The dashboard renders with the payer of Mon profil: a launch on the plan never depends on reading the options.
+  // The dashboard renders with the payer of Mon profil: local launches require verified options.
   const UNREADABLE = { ok: false, error: { status: 500, code: "INTERNAL_ERROR", message: "Les réglages IA du métré n’ont pas pu être lus.", retryable: false } } as const;
   const PLAN_SUMMARY = { model: "modele-forfait", reasoningEffort: "medium", fingerprint: "d".repeat(64) };
   function renderInDashboard(page: AiBillingSource | null, onLaunch = vi.fn()) {
@@ -238,21 +238,19 @@ describe("TakeoffPreparationPanel", () => {
   it.each([
     ["cannot be read", () => Promise.resolve(UNREADABLE)],
     ["are still being read", () => new Promise<never>(() => {})],
-  ] as const)("launches on the plan exactly as before when the payment options %s", async (label, read) => {
+  ] as const)("blocks launches on the plan when the payment options %s", async (label, read) => {
     readPayment.mockImplementation(read);
     actions.chatGpt.mockResolvedValue(PLAN_SUMMARY);
     const onLaunch = renderInDashboard("chatgpt_plan");
     const launch = await screen.findByRole("button", { name: "Confirmer et lancer le métré" });
-    await waitFor(() => expect(launch).toBeEnabled());
-    expect(screen.getByText(/modele-forfait · Effort moyen\./)).toBeVisible();
+    expect(launch).toBeDisabled();
     if (label === "cannot be read") {
-      expect(await screen.findByText(/n’ont pas pu être lus\. Vous pouvez lancer avec votre forfait ChatGPT/)).toBeVisible();
+      expect(await screen.findByText(/n’ont pas pu être lus.*Rechargez les réglages/)).toBeVisible();
       expect(screen.getByRole("button", { name: "Recharger les réglages" })).toBeEnabled();
     }
     fireEvent.click(launch);
-    // The calls a launch made before the settings existed: no payment choice anywhere.
-    await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(6, 1));
-    expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, expectedExecutionFingerprint: "d".repeat(64), combineIdenticalPlans: true });
+    expect(onLaunch).not.toHaveBeenCalled();
+    expect(actions.confirm).not.toHaveBeenCalled();
     expect(actions.chatGpt).not.toHaveBeenCalledWith(expect.objectContaining({ paymentChoice: expect.anything() }));
   });
 
@@ -312,7 +310,7 @@ describe("TakeoffPreparationPanel", () => {
     expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+1/ })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Relancer 1 plan avec ma clé API" }));
     await waitFor(() => expect(relaunch).toHaveBeenCalledWith(expect.objectContaining({ predecessorJobId: VERSION_ID,
-      planFileIds: [SOURCE.document_id], paymentChoice: { source: "personal_api_key", model: "gpt-6.1-sol", effort: "medium",
+      planFileIds: [SOURCE.document_id], paymentChoice: { source: "personal_api_key", useProfile: true, model: "gpt-6.1-sol", effort: "medium",
         expectedConnectionId: FIXTURE_KEY_CONNECTION, expectedMaxCostCents: 3100 } })));
   });
   it("keeps the member's unticked plan and launch count during and after reconnecting", async () => {

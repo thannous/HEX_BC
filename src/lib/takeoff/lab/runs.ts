@@ -1,4 +1,5 @@
 import "server-only";
+import { chatGptPlanOfferId } from "@/lib/ai/request-settings-server";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
 
 import { randomBytes } from "node:crypto";
@@ -242,18 +243,30 @@ type LabChatGptPreflight = {
    * in another tab during the run then stops it (« … a changé », selection_changed) instead of
    * silently sending the next configurations with another account.
    */
-  selection: { profileId: string; model: string; reasoningEffort: ChatGptReasoningEffort | null } | undefined;
+  selection: { profileId: string; authorizationId: string; model: string; reasoningEffort: ChatGptReasoningEffort | null } | undefined;
 };
 
 async function preflightChatGpt(owner: ChatGptOwner, configs: readonly Extract<LabConfigInput, { provider: "chatgpt" }>[]): Promise<LabChatGptPreflight> {
   const checked = new Map<string, Readonly<LocalChatGptOverride>>();
   if (configs.length === 0) return { overrides: checked, selection: undefined };
   const fail = (error: unknown): never => { throw conflict(describeError(error).message, undefined, "TAKEOFF_LAB_CHATGPT"); };
+  const profile = await openAiApiKeyAccess().state(owner).catch(fail);
+  const fixed = profile.analysisPreferences?.overrides?.takeoff_lab?.chatgpt_plan;
+  if (fixed && configs.some((config) => config.model !== fixed.model || config.reasoningEffort !== fixed.reasoningEffort)) {
+    throw conflict("Le modèle ou l’effort du labo a changé dans Mon profil. Rechargez la page.");
+  }
   const credential = await getLocalChatGptCredential(owner).catch(fail);
   if (!credential) throw conflict("Connectez votre compte ChatGPT dans Mon profil.", undefined, "TAKEOFF_LAB_CHATGPT");
   // Without a profile model, listLocalChatGptModels would write the default one: the lab never writes the profile.
   if (!credential.model) throw conflict("Choisissez un modèle ChatGPT dans Mon profil : le labo ne modifie jamais le profil.", undefined, "TAKEOFF_LAB_CHATGPT");
-  const models = await listLocalChatGptModels(owner).catch(fail);
+  if (!credential.authorizationId) throw conflict("Reconnectez votre compte ChatGPT dans Mon profil.");
+  const grant = { profileId: credential.profileId, authorizationId: credential.authorizationId };
+  const expected = chatGptPlanOfferId(owner, grant, profile.analysisPreferences?.billingSource, fixed ??
+    { model: credential.model, reasoningEffort: credential.reasoningEffort ?? null });
+  if (configs.some((config) => config.connectionId !== undefined && config.connectionId !== expected)) {
+    throw conflict("Le compte ChatGPT ou les réglages du labo ont changé. Rechargez la page.");
+  }
+  const models = await listLocalChatGptModels({ ...owner, connection: grant }).catch(fail);
   const unavailable = configs.filter((config) => {
     const model = models.find((entry) => entry.id === config.model);
     return !model || (config.reasoningEffort !== null && !model.reasoningEfforts.includes(config.reasoningEffort));
@@ -265,7 +278,7 @@ async function preflightChatGpt(owner: ChatGptOwner, configs: readonly Extract<L
     const override = await assertLocalChatGptOverride(owner, credential, { model: config.model, reasoningEffort: config.reasoningEffort }).catch(fail);
     checked.set(overrideKey(config.model, config.reasoningEffort), override);
   }
-  return { overrides: checked, selection: { profileId: credential.profileId, model: credential.model, reasoningEffort: credential.reasoningEffort ?? null } };
+  return { overrides: checked, selection: { ...grant, model: credential.model, reasoningEffort: credential.reasoningEffort ?? null } };
 }
 
 type ApiKeyConfig = Extract<LabConfigInput, { provider: "api_key" }>;
@@ -294,6 +307,10 @@ async function preflightApiKey(access: LabAccess, configs: readonly ApiKeyConfig
   // MergeOne's own record: neither the Keychain nor OpenAI is reached before the version and the models are checked.
   const state = await keyAccess.state(access.owner).catch(apiKeyConflict);
   if (state.status !== "saved") apiKeyConflict(new ApiKeyError(state.status === "unavailable" ? "AI_KEY_KEYCHAIN_UNAVAILABLE" : "AI_KEY_MISSING"));
+  const fixed = state.analysisPreferences?.overrides?.takeoff_lab?.personal_api_key;
+  if (fixed && configs.some((config) => config.model !== fixed.model || config.reasoningEffort !== fixed.reasoningEffort)) {
+    throw conflict("Le modèle ou l’effort du labo a changé dans Mon profil. Rechargez la page.");
+  }
   if (configs.some((config) => config.connectionId !== (state.connection.offerId ?? state.connection.connectionId))) apiKeyConflict(new ApiKeyError("AI_KEY_PAGE_STALE"));
   for (const config of configs) {
     const model = state.connection.offeredModels.find((entry) => entry.id === config.model);

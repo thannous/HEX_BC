@@ -70190,6 +70190,10 @@
                   "personal_api_key"
                 ]
               },
+              "useProfile": {
+                "type": "boolean",
+                "const": true
+              },
               "model": {
                 "type": "string",
                 "minLength": 1,
@@ -70732,6 +70736,10 @@
                   "chatgpt_plan",
                   "personal_api_key"
                 ]
+              },
+              "useProfile": {
+                "type": "boolean",
+                "const": true
               },
               "model": {
                 "type": "string",
@@ -110708,6 +110716,11 @@
                       }
                     ]
                   },
+                  "planConnectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
                   "canRefreshPlanModels": {
                     "type": "boolean"
                   }
@@ -110771,6 +110784,11 @@
               "source": {
                 "type": "string",
                 "const": "chatgpt_plan"
+              },
+              "connectionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "revision": {
                 "type": "string",
@@ -111733,6 +111751,11 @@
                     "type": "null"
                   }
                 ]
+              },
+              "planConnectionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "canRefreshPlanModels": {
                 "type": "boolean"
@@ -113025,6 +113048,11 @@
               "provider": {
                 "type": "string",
                 "const": "chatgpt"
+              },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "line_ids": {
                 "minItems": 1,
@@ -126543,6 +126571,11 @@
                     "type": "string",
                     "const": "chatgpt_plan"
                   },
+                  "expectedConnectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
                   "model": {
                     "type": "string",
                     "minLength": 1,
@@ -130490,6 +130523,11 @@
                   "source": {
                     "type": "string",
                     "const": "chatgpt_plan"
+                  },
+                  "expectedConnectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "model": {
                     "type": "string",

@@ -6,7 +6,7 @@ vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }
 vi.mock("@/lib/ai/chatgpt-takeoff", () => ({ readLocalChatGptSubscription: vi.fn() }));
 vi.mock("./launch-request-server", () => ({ readAffaireTakeoffLaunchState: vi.fn() }));
 vi.mock("./item-measure-catalogue-server", () => ({ readMeasureCatalogue: vi.fn() }));
-vi.mock("./payment-server", () => ({ resolveTakeoffPayment: vi.fn(), sealTakeoffPayment: vi.fn() }));
+vi.mock("./payment-server", () => ({ assertImplicitTakeoffPlan: vi.fn(), resolveTakeoffPayment: vi.fn(), sealTakeoffPayment: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("./item-remeasure-server", () => ({ planTakeoffItemRemeasure: vi.fn(), launchTakeoffItemRemeasure: vi.fn(),
   replayTakeoffItemRemeasure: vi.fn() }));
@@ -472,6 +472,14 @@ describe("remeasure of a selection", () => {
     vi.mocked(readLocalChatGptSubscription).mockResolvedValue({ issue: null, selection: { profileId: "p", model: "modele-b",
       reasoningEffort: "medium", hostId: "h", authorizationId: "a" } });
     expect(await refusal(runItemRemeasure(PROJECT, body))).toMatchObject({ status: 409, code: "TAKEOFF_ITEM_REVIEW_STALE" });
+  });
+
+  it("refuses a replacement authorization with the same model and effort on a group of items", async () => {
+    const body = await confirmation([2, 3]);
+    vi.mocked(readLocalChatGptSubscription).mockResolvedValue({ issue: null, selection: { profileId: "p", model: "modele-a",
+      reasoningEffort: "medium", hostId: "h", authorizationId: "another-connection" } });
+    expect(await refusal(runItemRemeasure(PROJECT, body))).toMatchObject({ status: 409, code: "TAKEOFF_ITEM_REVIEW_STALE" });
+    expect(launchTakeoffItemRemeasure).not.toHaveBeenCalled();
   });
 
   it("shows the paid calls and the budget its admission reserves, as planned on the items asked", async () => {

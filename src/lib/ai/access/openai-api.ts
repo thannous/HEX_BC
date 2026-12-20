@@ -541,7 +541,8 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
   // remains available for authorized work after the displayed ceilings or reference rate change.
   function ceilingOffer(owner: AiAccessOwner, file: AiAccessFile) {
     const hash = createHash("sha256").update(JSON.stringify([owner.tenantId, owner.userId,
-      file.connections.openai?.connection_id ?? null, AI_EXCHANGE_RATE, file.ceiling_euro_cents ?? DEFAULT_AI_CEILINGS])).digest("hex");
+      file.connections.openai?.connection_id ?? null, AI_EXCHANGE_RATE, file.ceiling_euro_cents ?? DEFAULT_AI_CEILINGS,
+      readAnalysisPreferences(file)])).digest("hex");
     return [hash.slice(0, 8), hash.slice(8, 12), "8" + hash.slice(13, 16), "a" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
   }
 

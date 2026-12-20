@@ -130,7 +130,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
   const { rows, originalRows, busy: editing, waiting, applyEdits } = useWorkbookEditor();
   const busy = editing || waiting;
   const { describedBy, note } = usePreviewWait(waiting);
-  const { requestOptions } = useWorkbookAssistant();
+  const { requestOptions, lockSettings } = useWorkbookAssistant();
   const nameOf = (column: CostingWorkbookColumn) => (inspection.layout === "costing" ? column : COSTING_WORKBOOK_COLUMN_LABELS[column]);
   // Every header of the row that says something: those no column reads first, then those read as a column,
   // under the text the file holds (a header read as a column is renamed in the rows of the screen only).
@@ -148,6 +148,8 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
 
   async function suggest() {
     if (headerRow === null) return;
+    const release = lockSettings();
+    if (!release) return;
     setLoading(true);
     setError(null);
     try {
@@ -170,6 +172,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
     } catch (failure) {
       setError(catalogueErrorMessage(failure, "Les propositions de colonnes n’ont pas pu être demandées."));
     } finally {
+      release();
       setLoading(false);
     }
   }
