@@ -10,7 +10,7 @@ export function LabSideHints({ hints }: { hints: LabSideHint[] | null | undefine
       <p className="my-2 text-muted-foreground">Longueurs sur le papier. La dimension voisine reste à confirmer. Ne les ajoutez pas aux axes mesurés.</p>
       <ul className="m-0 grid list-none gap-2 p-0">
         {hints.map(hint => (
-          <li key={hint.color + hint.nearby_size} className="grid gap-0.5">
+          <li key={hint.color + hint.nearby_size} className="grid gap-1">
             <span className="typo-data">
               <span className="mr-1 inline-block size-2 rounded-full border border-border-subtle" style={{ backgroundColor: hint.color }} />
               {hint.nearby_size} à proximité · {hint.pairs} paires · {formatRatio(hint.paper_mm)} mm
