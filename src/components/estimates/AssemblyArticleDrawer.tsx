@@ -54,7 +54,7 @@ export function AssemblyArticleDrawer(props: Props) {
         overlayProps={{ className: "bg-slate-950/15 supports-backdrop-filter:backdrop-blur-none" }}
       >
         <SheetHeader className="shrink-0 border-b border-border px-4 py-2">
-          <div className="flex min-h-9 items-center justify-between gap-2 pr-10">
+          <div className="flex min-h-9 items-center justify-between gap-2 pr-12">
             <SheetTitle className="flex items-center gap-2 font-semibold">
               <Box className="size-4 text-primary" aria-hidden="true" />
               {editing ? "Modifier l’article" : "Article du kit"}
