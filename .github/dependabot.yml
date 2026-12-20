@@ -22,6 +22,16 @@ updates:
     # … »): 3.1.0 and 3.2.0 cost 4 red runs from 16 to 23/11/2026.
     ignore:
       - dependency-name: "supabase"
+      # playwright moves only with the playwright-core that @e2e-dev/web pins
+      # exactly. The Army runners install that package's browser alone (`npx
+      # @e2e-dev/web install chromium`), and ATELIER01 launches Chromium through
+      # playwright itself (e2e/army/takeoff/atelier-revue-affaire.e2e.ts). A
+      # patch update keeps the browser revision. A minor one asks for a revision
+      # no runner has: in #1521, playwright 1.66.0 failed ATELIER01 on both
+      # attempts (« Executable doesn't exist at
+      # …/chromium_headless_shell-1259/… », 18/12/2026).
+      - dependency-name: "playwright"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     # A dependency joins the first group whose patterns match it.
     groups:
       vitest:
