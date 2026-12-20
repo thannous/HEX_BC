@@ -173,6 +173,38 @@ const scopeCard = (name: string, label: string) =>
   within(screen.getByRole("radiogroup", { name: "Périmètre de " + name })).getByRole("radio", { name: label });
 
 describe("TakeoffPreparationPanel as a page", () => {
+  it("keeps the reminder until the selected PDF page has verified frames, without changing the requested measures", async () => {
+    stored.sources = [{ ...SOURCE, document_name: "Atelier.pdf", pages: [1, 2, 3], page_count: 3,
+      drawing_view: { kind: "mixte", pages: [{ page: 3, kind: "coupe" }] } }];
+    availableSources = stored.sources;
+    const user = userEvent.setup();
+    const objective = stored.objective;
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    const review = () => screen.getByRole("button", { name: "Vérifier sur le plan" });
+    await user.selectOptions(screen.getByRole("combobox", { name: /Page à vérifier de Atelier/ }), "2");
+    await user.click(review());
+    const dialog = within(await screen.findByRole("dialog", { name: "Vérifier les vues du plan" }));
+    expect(dialog.getByText(/Atelier.pdf · page 2/)).toBeVisible();
+    await user.click(dialog.getByText("Retour à la préparation"));
+    await user.click(step("Vérifier et lancer"));
+    expect(row("Plans")).toHaveTextContent("2 pages à vérifier");
+    await user.click(row("Plans"));
+    await user.selectOptions(screen.getByRole("combobox", { name: /Page à vérifier de Atelier/ }), "2");
+    await user.click(review());
+    await user.click(await screen.findByText("Lire les deux vues"));
+    await user.click(screen.getByText("Retenir les vues"));
+    expect(await screen.findByText("Page 1 · Type de vue à préciser")).toBeVisible();
+    expect(row("Plans")).toHaveTextContent("1 page à vérifier");
+    await waitFor(() => expect(stored.sources[0].view_scales?.sheets.map(sheet => sheet.page)).toEqual([2]));
+    expect(stored.objective).toEqual(objective);
+    await user.click(review());
+    await user.click(await screen.findByText("Lire les deux vues"));
+    await user.click(screen.getByText("Retenir les vues"));
+    expect(row("Plans")).not.toHaveTextContent("à vérifier");
+    expect(screen.queryByText("Vérifier sur le plan")).toBeNull();
+  });
+
   it("offers full sheets by default and only requires a drawing after an explicit zone choice", async () => {
     stored.sources = [{ ...SOURCE, drawing_view: { kind: "synoptique" } },
       { ...SECOND_PLAN, pages: [2, 4], page_count: 5, drawing_view: { kind: "mixte", pages: [{ page: 2, kind: "coupe" }] } }];
@@ -835,9 +867,9 @@ describe("TakeoffPreparationPanel as a page", () => {
       const shown = openStep();
       expect(shown).toHaveAccessibleName(new RegExp(title));
       if (title === "Plans et périmètre") {
-        const method = within(shown).getByRole("button", { name: /Méthode de lecture de Plan rev B.pdf/ });
-        await user.click(method);
-        expect(method).toHaveAttribute("aria-expanded", "true");
+        const plan = within(shown).getByRole("radiogroup", { name: "Périmètre de Plan rev B.pdf" }).closest("li")!;
+        expect(within(plan).getByRole("button", { name: /Voir le plan Plan rev B.pdf/ })).toBeEnabled();
+        expect(within(shown).getByRole("button", { name: "Vérifier sur le plan" })).toBeDisabled();
       }
       const fields = (["textbox", "radio", "checkbox", "combobox", "spinbutton"] as const).flatMap((role) => within(shown).queryAllByRole(role));
       const actionsOfStep = within(shown).queryAllByRole("button").filter((button) =>

@@ -20,6 +20,7 @@ import { describePreparationPoints, PreparationPoints } from "@/components/takeo
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
 import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, type RecapRows, type RecapTarget } from "@/components/takeoff/TakeoffPreparationRecap";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
+import { drawingPurpose } from "@/lib/takeoff/drawing-view";
 import { scaleBook, zoneBookSchema, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { canOutlinePage, measurementPages } from "@/lib/takeoff/scope-restrictions";
@@ -369,6 +370,23 @@ export function TakeoffPreparationPage({
   const retainedIds = new Set(retained.map((source) => source.document_id));
   const retainedPlans = retained.filter((source) => source.kind === "plan");
   const measurePlans = retainedPlans.filter(plan => measurementPages(plan).length > 0);
+  const reviewPages = new Map<string, number[]>();
+  let reviewCount = 0;
+  for (const plan of measurePlans) {
+    if (plan.document_id.startsWith("upload:") || !availableSources.some(s => s.document_id === plan.document_id)
+      || (plan.mime_type !== "application/pdf" && !/\.pdf$/i.test(plan.document_name))) continue;
+    const pending = measurementPages(plan).filter(page => {
+      const local = plan.view_scales?.sheets.find(sheet => sheet.page === page);
+      const book = local ? plan.view_scales : plan.drawing_view?.scaleSheets;
+      const sheet = local ?? book?.sheets.find(entry => entry.page === page);
+      // A local confirmation is bound to the inspected PDF even before the dossier seals its hash.
+      if (sheet) return !sheet.zones.length || (plan.content_hash ? book?.sha256 !== plan.content_hash : !local);
+      const kind = drawingPurpose(plan, page);
+      return !kind || kind === "autre" || kind === "mixte";
+    });
+    if (pending.length) reviewPages.set(plan.document_id, pending);
+    reviewCount += pending.length;
+  }
   // Only the scale controls see the filtered list. The original selection also keeps the supporting views.
   // A mixed file can start with a schematic. Discover later sheets before ruling it out.
   const scalePlans = retainedPlans.filter(plan => measurePlans.includes(plan) ||
@@ -449,8 +467,8 @@ export function TakeoffPreparationPage({
         measurement_basis: !retaining ? prepared.conventions.measurement_basis : calibrated && !replacesCote ? "calibrated" : "dimensioned" } });
   };
 
-  function retainViews(documentId: string, sha256: string, sheet: ZoneSheet) {
-    const prepared = explicitMeasures();
+  function retainViews(documentId: string, sha256: string, sheet: ZoneSheet, reviewOnly = false) {
+    const prepared = reviewOnly ? draft : explicitMeasures();
     const source = prepared.sources.find(s => s.document_id === documentId);
     if (!source || (source.view_scales && source.view_scales.sha256 !== sha256)) return "La version de ce plan a changé.";
     const sheets = (source.view_scales?.sheets ?? []).filter(s => s.page !== sheet.page);
@@ -466,7 +484,8 @@ export function TakeoffPreparationPage({
     onChange({ ...prepared, sources: prepared.sources.map(s => s === source ? updated : s),
       conventions: { ...prepared.conventions, confirmed: false,
         ...(replacesCote && { calibration: null }),
-        measurement_basis: calibrated && !replacesCote ? "calibrated" : "dimensioned" } });
+        measurement_basis: reviewOnly && !replacesCote ? prepared.conventions.measurement_basis
+          : calibrated && !replacesCote ? "calibrated" : "dimensioned" } });
   }
   function removeViews(documentId: string, page: number) {
     const sources = draft.sources.map(source => {
@@ -592,6 +611,7 @@ export function TakeoffPreparationPage({
         {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
         {edits(<PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />)}
         {draft.sources.length > 0 ? <TakeoffPreparationSourcesTable projectId={projectId} draft={draft} onChange={onChange} availableSources={availableSources}
+          reviewPages={reviewPages} onReview={(id, hash, sheet) => retainViews(id, hash, sheet, true)}
           onDraw={(document_id, page, mode) => setDrawing({ document_id, page, mode, area: null })}
           onEditArea={editArea} pageField={source => unknownPages(source) ? null : pageField(source)}
           areas={selectedAreas} savedAreas={savedAreas} saveState={saveState}
@@ -841,7 +861,8 @@ export function TakeoffPreparationPage({
   );
   const recap: RecapRows = {
     ai: aiSettings,
-    plans: { term: "Plans", icon: Files, value: plural(plansToRead, "plan", "plans"), editor: documentsStep(),
+    plans: { term: "Plans", icon: Files, value: plural(plansToRead, "plan", "plans")
+      + (reviewCount ? " · " + plural(reviewCount, "page à vérifier", "pages à vérifier") : ""), editor: documentsStep(),
       detail: retainedPlans.length > 0 && <ul className="space-y-2">{retainedPlans.map(plan =>
         <li key={plan.document_id}>{describePlanSource(plan, scope)}</li>)}</ul> },
     quantities: { term: "Quantités", icon: ListChecks, value: `${measureSummary}${perItem ? ", dans l’unité de chaque ouvrage"

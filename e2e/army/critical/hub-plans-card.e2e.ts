@@ -18,6 +18,13 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   await app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
   await openTakeoffPreparation(ui);
   let preparation = await fillTakeoffPreparation(ui, { sources: [file.file_name], objective: "measure_length", confirm: false });
+  await openPreparationStep(preparation, "Mes documents");
+  const checkView = preparation.getByRole("button", "Vérifier sur le plan", { exact: true });
+  await checkView.click();
+  const review = screen.getByRole("dialog", "Vérifier les vues du plan", { exact: true });
+  await expect(review.getByRole("button", "Ajouter une zone", { exact: true })).toBeEnabled({ timeout: 45_000 });
+  await review.getByRole("button", "Retour à la préparation", { exact: true }).click();
+  await expect(checkView).toBeVisible();
   await openScopeFilters(preparation);
   await preparation.getByRole("button", "Délimiter une zone", { exact: true }).click();
   const dialog = screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true });
