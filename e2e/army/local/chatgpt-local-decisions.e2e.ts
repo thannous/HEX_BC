@@ -597,6 +597,9 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
     expect(await browser.webmcp.callTool("lire_axes_feuille", {})).toMatchObject({
       page: 1, echelle: "verified", denominateur: 50, axes: [{ reseau: "EF", longueurEnPlanM: 5 }],
     });
+    expect(await browser.webmcp.callTool("lire_verticales_feuille", {})).toMatchObject({
+      page: 1, statut: "no_legend", totalIndices: null, points: [], suivant: null,
+    });
   }
   await expect(shown).toHaveText("3 / 3 éléments affichés");
   await expect(drawn).toHaveCount(3);
