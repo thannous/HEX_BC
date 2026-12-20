@@ -94,9 +94,6 @@
   position: absolute;
   inset: 0;
 }
-.piece a {
-  position: relative;
-}
 .piece:focus-visible,
 .piece:has(> button:focus-visible),
 .thumb:focus-visible {
@@ -465,4 +462,10 @@
 
 .kitRow > button > span:last-child {
   margin-inline-start: auto;
+}
+
+.articleDrawing {
+  height: clamp(7rem, 17dvh, 12rem);
+  background-image: radial-gradient(var(--border) 0.8px, transparent 1px);
+  background-size: var(--space-4) var(--space-4);
 }

@@ -249,6 +249,7 @@ function normalizeSuggestions(values: readonly string[] | undefined) {
 }
 
 export function ProductFormModal({
+  inKit = false,
   open,
   product,
   isSaving,
@@ -262,7 +263,7 @@ export function ProductFormModal({
   onSuppliersChanged,
   onOpenChange,
   onSubmit,
-}: Readonly<ProductFormModalProps>) {
+}: Readonly<ProductFormModalProps & { inKit?: boolean }>) {
   const [form, setForm] = useState<ProductFormState>(() =>
     initialFormState(product),
   );
@@ -386,25 +387,7 @@ export function ProductFormModal({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
-  return (
-    <Dialog closeOnOutsidePress={false} open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" showCloseButton={false} className="gap-0 p-0 sm:p-0">
-        <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4 sm:px-6 sm:py-6">
-          <DialogHeader className="pr-0">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>
-              Une désignation suffit pour créer l’article. Tout le reste peut être complété plus tard.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogClose
-            disabled={isSaving}
-            aria-label="Fermer le formulaire produit"
-            render={<Button variant="ghost" size="icon-sm" className="shrink-0" />}
-          >
-            <XIcon aria-hidden="true" />
-          </DialogClose>
-        </div>
-
+  const fields = (
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-6">
             {isDraft ? (
@@ -449,7 +432,7 @@ export function ProductFormModal({
                       </Button>
                     </div>
                   ) : null}
-                  {product ? (
+                  {product && !inKit ? (
                     <ProductWorkbookCode
                       productId={product.id}
                       code={product.workbook_source_reference}
@@ -580,6 +563,7 @@ export function ProductFormModal({
                   <FieldLabel htmlFor="product-unit">Unité</FieldLabel>
                   <NativeSelect
                     id="product-unit"
+                    disabled={inKit}
                     className={cn(blocksValidation("unit") && MISSING_FOR_VALIDATION_CLASS)}
                     aria-describedby={describedBy(
                       blocksValidation("unit") && VALIDATION_HINT_IDS.unit,
@@ -758,11 +742,11 @@ export function ProductFormModal({
               </div>
             </details>
 
-            {product ? <ProductSuppliers productId={product.id} onChanged={onSuppliersChanged} /> : null}
+            {product && !inKit ? <ProductSuppliers productId={product.id} onChanged={onSuppliersChanged} /> : null}
 
-            {product ? <ProductAliases productId={product.id} /> : null}
+            {product && !inKit ? <ProductAliases productId={product.id} /> : null}
 
-            {isEditing ? (
+            {isEditing && !inKit ? (
               <label className="flex items-center gap-4 rounded-control border border-border bg-surface-subtle px-4 py-4 text-sm text-foreground-secondary">
                 <input
                   type="checkbox"
@@ -774,16 +758,20 @@ export function ProductFormModal({
               </label>
             ) : null}
 
-            {localError || error ? <Alert variant="danger">{localError ?? error}</Alert> : null}
+            {!inKit && (localError || error) ? <Alert variant="danger">{localError ?? error}</Alert> : null}
           </DialogBody>
 
-          <DialogFooter className="mt-0 border-t border-border px-6 py-4 sm:px-6">
-            <DialogClose
-              disabled={isSaving}
-              render={<Button variant="outline" size="lg" />}
-            >
-              Annuler
-            </DialogClose>
+          <DialogFooter className="mt-0 shrink-0 border-t border-border px-6 py-4 sm:px-6">
+            {inKit && (localError || error) && <Alert className="max-h-[20dvh] overflow-auto" variant="danger">{localError ?? error}</Alert>}
+            {inKit ? (
+              <Button type="button" variant="outline" size="lg" disabled={isSaving} onClick={() => onOpenChange(false)}>
+                Annuler
+              </Button>
+            ) : (
+              <DialogClose disabled={isSaving} render={<Button variant="outline" size="lg" />}>
+                Annuler
+              </DialogClose>
+            )}
             {isDraft ? (
               <>
                 {/* First submit button of the form: Enter in a field saves the draft, it never validates. */}
@@ -817,6 +805,30 @@ export function ProductFormModal({
             )}
           </DialogFooter>
         </form>
+  );
+
+  if (inKit) return fields;
+
+  return (
+    <Dialog closeOnOutsidePress={false} open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="lg" showCloseButton={false} className="gap-0 p-0 sm:p-0">
+        <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4 sm:px-6 sm:py-6">
+          <DialogHeader className="pr-0">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>
+              Une désignation suffit pour créer l’article. Tout le reste peut être complété plus tard.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogClose
+            disabled={isSaving}
+            aria-label="Fermer le formulaire produit"
+            render={<Button variant="ghost" size="icon-sm" className="shrink-0" />}
+          >
+            <XIcon aria-hidden="true" />
+          </DialogClose>
+        </div>
+
+        {fields}
       </DialogContent>
     </Dialog>
   );

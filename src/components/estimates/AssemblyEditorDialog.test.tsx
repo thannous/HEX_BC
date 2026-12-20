@@ -594,14 +594,9 @@ describe("AssemblyEditorDialog", () => {
       />
     );
 
-    const articleLinks = screen.getAllByRole("link", { name: /Modifier l’article (COL-020|Collier fictif)/ });
-    expect(articleLinks).toHaveLength(3);
-    expect(screen.getByRole("link", { name: /Modifier l’article Collier fictif/ })).toBeVisible();
-    for (const link of articleLinks) {
-      expect(link).toHaveAttribute("href", `/dashboard/products?product_id=${linkedLine.product_id}`);
-      expect(link).toHaveAttribute("target", "_blank");
-      expect(link.closest("button")).toBeNull();
-    }
+    expect(screen.getAllByRole("button", { name: "COL-020" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Collier fictif" })).toHaveAttribute("aria-haspopup", "dialog");
+    expect(screen.queryByRole("link", { name: /Modifier l’article/ })).toBeNull();
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("Sans prix");
     expect(screen.getByText(/1 prix manquant/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Prix de revient FO (€)")).not.toBeInTheDocument();
@@ -882,7 +877,7 @@ describe("AssemblyEditorDialog", () => {
     );
 
     expect(screen.getAllByTestId("assembly-item-row")).toHaveLength(2);
-    expect(screen.getAllByTestId("assembly-item-row").map(row => within(row).getAllByRole("link")[0].textContent))
+    expect(screen.getAllByTestId("assembly-item-row").map(row => within(row).getByRole("button", { name: /ficti/ }).textContent))
       .toEqual(["Vanne fictive DN15", "Collier fictif DN20"]);
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("21,50");
     // A missing reference price blocks nothing: the line is made and flagged, as in the library.

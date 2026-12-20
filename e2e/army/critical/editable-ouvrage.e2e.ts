@@ -152,3 +152,49 @@ armyTest("TI718 ouvrage insertion from line menu preserves editable quantity and
   await app.screenshot("ti718-expanded-1122");
   await app.open(`/dashboard/estimates/${target.versionId}/edit`);
 });
+
+armyTest("KIT01 linked article tabs and inline catalogue edit preserve an unsaved kit", {
+  session: "army", tags: ["critical", "estimates", "ouvrages", "catalogue"], timeout: 180000,
+}, async ({ app, screen, browser, army }) => {
+  await app.open("/dashboard/estimates/assemblies");
+  const designation = `${army.runPrefix} tube de démonstration`;
+  const name = `${army.runPrefix} kit de démonstration`;
+  const article = await apiRequest<Envelope<{ item: { id: string } }>>(browser, "POST", "/api/products", {
+    action: "create", item: { designation, unit: "ml", dimensions: "DN 15", unit_price_cents: 500, default_k_fo: 1.1 },
+  });
+  expect(article.status).toBe(201);
+  const productId = article.body.data.item.id;
+  const kit = await apiRequest<Envelope<{ assembly: { id: string } }>>(browser, "POST", "/api/estimates/assemblies", {
+    name, unit: "ml", items: [{ title: designation, position: 1, unit: "ml", default_quantity: 2,
+      product_id: productId, unit_cost_ht_cents: 500, h_mo: 0, k_fo: 1.2, k_mo: 1,
+      source_metadata: { k_fo_manual: true, labor_reason: "zero" } }],
+  });
+  expect(kit.status).toBe(201);
+  await browser.reload();
+  await screen.getByRole("button", "Modifier " + name, { exact: true }).click();
+  const editor = screen.getByRole("dialog", "Modifier l'ouvrage", { exact: true });
+  const quantity = editor.getByLabel("Quantité par défaut", { exact: true });
+  await quantity.fill("3");
+  await editor.getByRole("button", designation, { exact: true }).click();
+  const drawer = screen.getByRole("dialog", "Article du kit", { exact: true });
+  await expect(drawer.getByRole("tab", "Fiche")).toBeVisible();
+  await drawer.getByRole("tab", "Coût").click();
+  await expect(drawer.getByRole("tabpanel", "Coût")).toContainText(/18,00\s*€/);
+  await drawer.getByRole("tab", "Écarts").click();
+  await drawer.getByRole("button", "Reprendre les réglages du catalogue").click();
+  await drawer.getByRole("button", "Annuler la reprise").click();
+  await drawer.getByRole("button", "Modifier l’article", { exact: true }).click();
+  const form = screen.getByRole("dialog", "Modifier l’article", { exact: true });
+  await form.getByLabel("Dimensions", { exact: true }).fill("DN 20");
+  await form.getByRole("button", "Enregistrer", { exact: true }).click();
+  await expect(drawer).toContainText("Article enregistré dans le catalogue.");
+  await drawer.getByRole("tab", "Fiche").click();
+  await expect(drawer).toContainText("DN 20");
+  await drawer.getByRole("button", "Fermer", { exact: true }).click();
+  await expect(quantity).toHaveValue("3");
+  await expect(editor.getByLabel("Coefficient FO", { exact: true })).toHaveValue("1.2");
+  const stored = await apiRequest<Envelope<{ assembly: { items: { default_quantity: number }[] } }>>(
+    browser, "GET", "/api/estimates/assemblies/" + kit.body.data.assembly.id,
+  );
+  expect(stored.body.data.assembly.items[0].default_quantity).toBe(2);
+});

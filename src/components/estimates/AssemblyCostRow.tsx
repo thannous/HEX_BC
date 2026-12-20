@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, X } from "lucide-react";
-import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -40,6 +39,7 @@ type Props = {
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes: EstimateAssemblySupplyType[];
   select: () => void;
+  showArticle: () => void;
   update: (patch: Partial<AssemblyDraftItem>) => void;
   remove: () => void;
 };
@@ -59,6 +59,7 @@ export function AssemblyCostRow({
   laborRoles,
   supplyTypes,
   select,
+  showArticle,
   update,
   remove,
 }: Props) {
@@ -98,9 +99,9 @@ export function AssemblyCostRow({
             variant="ghost"
             type="button"
             className={cn("h-auto p-0 text-foreground", style.thumb)}
-            onClick={select}
+            onClick={item.productId ? showArticle : select}
             aria-pressed={selected}
-            aria-label={`Sélectionner la ligne ${number}`}
+            aria-label={item.productId ? `Afficher l’article de la ligne ${number}` : `Sélectionner la ligne ${number}`}
           >
             <span>{number}</span>
             <AssemblyIllustration
@@ -112,7 +113,10 @@ export function AssemblyCostRow({
           <div className="min-w-0 grow">
             {item.productId ? (
               <div className="pl-1 font-semibold wrap-anywhere">
-                <ProductEditLink productId={item.productId}>{item.title || article?.designation || "Article"}</ProductEditLink>
+                <Button variant="link" type="button" className="max-w-full text-left whitespace-normal" disabled={disabled}
+                  aria-haspopup="dialog" onClick={showArticle}>
+                  {item.title || article?.designation || "Article"}
+                </Button>
               </div>
             ) : (
               <>
@@ -133,7 +137,10 @@ export function AssemblyCostRow({
               {item.productId ? (
                 <>
                   <span className="font-mono wrap-anywhere">
-                    <ProductEditLink productId={item.productId}>{article?.reference || "Article lié"}</ProductEditLink>
+                    <Button variant="link" type="button" className="max-w-full text-left text-xs font-normal whitespace-normal"
+                      disabled={disabled} aria-haspopup="dialog" onClick={showArticle}>
+                      {article?.reference || "Article lié"}
+                    </Button>
                   </span>
                   {article && !article.is_active && <span>Article archivé</span>}
                 </>

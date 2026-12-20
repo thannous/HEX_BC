@@ -988,6 +988,7 @@ export default function ProductsPage() {
             setKitEditor(null);
             setFormError(null);
           }}
+          onProductSaved={() => void mutate().catch(() => setFormError("Article enregistré. Actualisez le catalogue pour voir les changements."))}
           onSubmit={createKit}
         />
       ) : null}
