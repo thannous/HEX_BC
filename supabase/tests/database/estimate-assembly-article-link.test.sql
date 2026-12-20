@@ -233,8 +233,9 @@ select is((select ds_cents from public.estimate_assemblies where id='72100000-00
 update public.labor_roles set hourly_rate_cents=3400 where id='72100000-0000-4000-8000-000000000410';
 select is((select ds_cents from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000216'),
   6800,'a positive rate change refreshes the grandparent across two legacy levels');
-select ok((select review_state='review' and not (review_data ? 'time') from public.estimate_assemblies
-  where id='72100000-0000-4000-8000-000000000216'),'the grandparent must be checked again');
+select ok((select review_state='review' and not (review_data ? 'prices')
+  and review_data @> '{"composition":true,"time":true}' from public.estimate_assemblies
+  where id='72100000-0000-4000-8000-000000000216'),'a rate change reopens only prices through two legacy levels');
 -- Small fractions retain unit time even when the stored total rounds to zero.
 insert into public.estimate_assemblies(id,tenant_id,created_by,name,review_state)
 values ('72100000-0000-4000-8000-000000000217',public.current_tenant_id(),auth.uid(),'Consommable fictif','draft');
@@ -267,6 +268,60 @@ update public.estimate_assembly_items set source_metadata='{"supply_reason":"thi
 where assembly_id='72100000-0000-4000-8000-000000000213';
 select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(11,13),true),2,'batch approval');
 select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(12),true),1,'approve parent');
+-- A fictional DN50, independent of the earlier library rows. The editor sends
+-- all lines on every save, even when only a coefficient has been edited.
+insert into public.estimate_assemblies(id,tenant_id,created_by,name,unit,review_state)
+select ('72100000-0000-4000-8000-0000000002' || n)::uuid,public.current_tenant_id(),
+  auth.uid(),'DN50 démo ' || n,'ml','draft' from generate_series(18,19) n;
+create function pg_temp.save_dn50(patch jsonb) returns integer language sql as $$
+  select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000218',
+    jsonb_build_array('{"title":"Tube démo","unit":"ml","default_quantity":1,"position":1,
+      "product_id":"72100000-0000-4000-8000-000000000101","labor_role_id":"72100000-0000-4000-8000-000000000410",
+      "h_mo":0.2,"source_metadata":{"hours_per_unit":0.2,"k_fo_manual":true},"k_fo":1.05}'::jsonb || patch),
+    '[{"position":2,"quantity":1,"child_assembly_id":"72100000-0000-4000-8000-000000000211"}]')
+$$;
+create function pg_temp.dn50_checks() returns jsonb language sql as $$
+  select jsonb_build_array(review_state,review_data @> '{"composition":true}',
+    review_data @> '{"prices":true}',review_data @> '{"time":true}')
+  from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000218'
+$$;
+select is(pg_temp.save_dn50('{}'),2,'DN50, one article and one child');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(18),true),1,'approve DN50');
+update public.estimate_assemblies set unit='ml',name='DN50 démo' where id='72100000-0000-4000-8000-000000000218';
+select is(pg_temp.save_dn50('{}'),2,'full save with unchanged inputs');
+select is(pg_temp.dn50_checks(),'["validated",true,true,true]'::jsonb,'identical inputs keep sign-off');
+select is(pg_temp.save_dn50('{"k_mo":1.2}'),2,'only change the difficulty of installation');
+select is(pg_temp.dn50_checks(),'["review",true,true,false]'::jsonb,'K MO reopens time only');
+select throws_ok($$select public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000302','72100000-0000-4000-8000-000000000218',null)$$,
+  '22023','ASSEMBLY_NOT_VALIDATED','two retained checks never authorize insertion');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(18),true),1,'confirm time');
+select is(pg_temp.save_dn50('{"k_mo":1.2,"default_quantity":2,"h_mo":0.4}'),2,'same unit time, twice the length');
+select is(pg_temp.dn50_checks(),'["review",false,true,true]'::jsonb,'only composition changes when unit assumptions hold');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(18),true),1,'confirm quantity');
+select is(pg_temp.save_dn50('{"k_mo":1.2,"default_quantity":2,"h_mo":0.4,"k_fo":1.06}'),2,'change K FO');
+select is(pg_temp.dn50_checks(),'["review",true,false,true]'::jsonb,'K FO reopens price only');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(18),true),1,'confirm coefficient');
+update public.estimate_assembly_items set unit_cost_ht_cents=195 where assembly_id='72100000-0000-4000-8000-000000000211';
+select is(pg_temp.dn50_checks(),'["review",true,false,true]'::jsonb,'a child price reaches every parent without clearing time');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(11),true),1,'confirm child price');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(12,18),true),2,'confirm parent prices');
+select is(public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000219',
+  '[{"title":"Tube partagé","unit":"ml","default_quantity":1,"position":1,
+    "product_id":"72100000-0000-4000-8000-000000000101","labor_role_id":"72100000-0000-4000-8000-000000000410",
+    "h_mo":0.1,"k_fo":1.05,"source_metadata":{"k_fo_manual":true}}]', '[]'),1,'a second use of the article');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(19),true),1,'sign off second use');
+update public.estimate_assembly_items set default_quantity=2 where assembly_id='72100000-0000-4000-8000-000000000219';
+select ok((select review_data @> '{"prices":true}' and not (review_data ?| array['composition','time'])
+  from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000219'),
+  'same manual hours for twice the length changes the implicit time per unit');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(19),true),1,'confirm manual time');
+update public.estimate_assembly_items set source_metadata='{"k_fo_manual":false}'
+  where assembly_id='72100000-0000-4000-8000-000000000219';
+select ok((select review_data @> '{"composition":true,"time":true}' and not (review_data ? 'prices')
+  from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000219'),
+  'switching to automatic K FO at the same value still needs a price check');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(19),true),1,'confirm automatic mode');
 update public.estimate_assembly_items set title='Collier corrigé' where assembly_id='72100000-0000-4000-8000-000000000211';
 select is((select count(*)::int from public.estimate_assemblies where id in
   ('72100000-0000-4000-8000-000000000211','72100000-0000-4000-8000-000000000212')
@@ -316,6 +371,39 @@ select is((select unit_price_ht_cents from public.estimate_items
 select is((select unit_cost_ht_cents from public.estimate_assembly_items
   where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 1), 2500,
   'the library line follows');
+select ok((select review_state='review' and review_data @> '{"composition":true,"time":true,"score":8,"note":"test"}'
+  and not (review_data ?| array['prices','by','at']) from public.estimate_assemblies
+  where id='72100000-0000-4000-8000-000000000219'),'reference price invalidates price approval only');
+select is(pg_temp.dn50_checks(),'["review",false,false,true]'::jsonb,
+  'the child correction and the article price accumulate on a parent still under review');
+select throws_ok($$update public.estimate_assembly_items set
+  assembly_id='72100000-0000-4000-8000-000000000203',position=4
+  where assembly_id='72100000-0000-4000-8000-000000000211'$$,
+  '23514',null,'an editor with two memberships cannot transfer a component to another company');
+
+-- A swap must honour both unique keys. A late failure must roll back the
+-- earlier deletes and verification state as well as the new costs.
+select is(public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000218',
+  '[{"title":"Collier démo","unit":"u","position":1,"default_quantity":1,
+     "product_id":"72100000-0000-4000-8000-000000000102"}]',
+  '[{"position":2,"child_assembly_id":"72100000-0000-4000-8000-000000000211"},
+    {"position":3,"child_assembly_id":"72100000-0000-4000-8000-000000000219"}]'),3,'replace the article at the same position');
+select is(pg_temp.dn50_checks(),'["review",false,false,false]'::jsonb,'new article needs every check');
+select is(public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000218',
+  '[]','[{"position":3,"child_assembly_id":"72100000-0000-4000-8000-000000000211"},
+         {"position":2,"child_assembly_id":"72100000-0000-4000-8000-000000000219"}]'),2,'swap child positions');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(18),false),1,'record new checks');
+create function pg_temp.dn50_snapshot() returns jsonb language sql as $$
+  select jsonb_build_array(pg_temp.dn50_checks(),a.ds_cents,jsonb_agg(to_jsonb(m) order by m.position))
+  from public.estimate_assemblies a join public.estimate_assembly_members m on m.parent_assembly_id=a.id
+  where a.id='72100000-0000-4000-8000-000000000218' group by a.id
+$$;
+do $$ begin perform set_config('test.dn50_snapshot',pg_temp.dn50_snapshot()::text,true); end $$;
+select throws_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000218',
+  '[{"position":1,"title":"Essai"}]',
+  '[{"position":2,"child_assembly_id":"72100000-0000-4000-8000-000000000218"}]')$$,
+  'P0001',null,'a cycle is refused at the last step');
+select is(pg_temp.dn50_snapshot(),current_setting('test.dn50_snapshot')::jsonb,'a failed save changes nothing');
 
 -- Unlinking keeps the values sent: the line becomes free.
 select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000201',

@@ -116,7 +116,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await screen.getByRole("button", "Valider par série", { exact: true }).click();
     const series = screen.getByRole("dialog", "Valider par série", { exact: true });
     await series.getByRole("checkbox", name, { exact: true }).click();
-    for (const control of ["Composition, quantités et inclusions", "Prix d’achat", "Temps de pose et métiers"]) {
+    for (const control of ["Composition, quantités et inclusions", "Prix, taux horaires et K FO", "Temps de pose, métiers et K MO"]) {
       await series.getByRole("checkbox", control, { exact: true }).click();
     }
     await series.getByRole("button", "Valider 1 kit", { exact: true }).click();

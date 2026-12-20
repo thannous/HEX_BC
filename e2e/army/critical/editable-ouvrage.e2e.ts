@@ -14,10 +14,10 @@ armyTest("TI718 ouvrage insertion from line menu preserves editable quantity and
   const role = await basisLaborRole(browser, target.versionId);
   const engine = (await readEstimate(browser, target.versionId)).version.calc_engine_version;
   const anchor = await createLineViaApi(browser, target.versionId, "Ligne de référence", engine === 3 ? { k_fo_manual: true, unit_code: "u" } : {});
-  const name = `${army.runPrefix} ouvrage`;
+  const name = `${army.runPrefix} ouvrage DN50 fictif`;
   const created = await apiRequest<Envelope<{ assembly: { id: string; review_state: string } }>>(browser, "POST", "/api/estimates/assemblies", {
     name, unit: "ml", items: [{ title: "Composant modifiable", position: 1, unit: "u", default_quantity: 2,
-      unit_cost_ht_cents: 1000, h_mo: 1, k_fo: 1, k_mo: 1, labor_role_id: role.id, source_metadata: { k_fo_manual: true } }],
+      unit_cost_ht_cents: 1000, h_mo: 1, k_fo: 1, k_mo: 1.15, labor_role_id: role.id, source_metadata: { k_fo_manual: true } }],
   });
   expect(created.status).toBe(201);
   expect(created.body.data.assembly.review_state).toBe("draft");
@@ -27,9 +27,26 @@ armyTest("TI718 ouvrage insertion from line menu preserves editable quantity and
   await app.open("/dashboard/estimates/assemblies");
   await screen.getByRole("button", "Fiabilité de " + name, { exact: true }).click();
   const review = screen.getByRole("dialog", "Fiabilité de l’ouvrage", { exact: true });
-  for (const label of ["Composition, quantités et inclusions", "Prix d’achat", "Temps de pose et métiers"]) {
+  await expect(review).toContainText("K MO 1,15");
+  await expect(review).toContainText(/40[,.]00\s*€\s*\/\s*h/);
+  for (const label of ["Composition, quantités et inclusions", "Prix, taux horaires et K FO", "Temps de pose, métiers et K MO"]) {
     await review.getByRole("checkbox", label, { exact: true }).click();
   }
+  await review.getByRole("button", "Valider le kit", { exact: true }).click();
+  await expect(screen.getByText("Kit validé pour les devis.", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Modifier " + name, { exact: true }).click();
+  const editor = screen.getByRole("dialog", "Modifier l'ouvrage", { exact: true });
+  await editor.getByLabel("Coefficient MO", { exact: true }).fill("1");
+  await editor.getByRole("button", "Enregistrer", { exact: true }).click();
+  await expect(editor).toBeHidden();
+  await screen.getByRole("button", "Fiabilité de " + name, { exact: true }).click();
+  await expect(review.getByRole("checkbox", "Composition, quantités et inclusions")).toBeChecked();
+  await expect(review.getByRole("checkbox", "Prix, taux horaires et K FO")).toBeChecked();
+  await expect(review).toContainText("K FO fixe 1");
+  const time = review.getByRole("checkbox", "Temps de pose, métiers et K MO");
+  await expect(time).not.toBeChecked();
+  await expect(review.getByRole("button", "Valider le kit")).toBeDisabled();
+  await time.click();
   await review.getByRole("button", "Valider le kit", { exact: true }).click();
   await expect(screen.getByText("Kit validé pour les devis.", { exact: true })).toBeVisible();
   await app.open(`/dashboard/estimates/${target.versionId}/edit`);

@@ -9,6 +9,24 @@ export const reviewLabels = {
 } as const;
 export type AssemblyReviewState = keyof typeof reviewLabels;
 export type AssemblyChecks = { composition: boolean; prices: boolean; time: boolean };
+export const assemblyControls = [
+  { key: "composition", label: "Composition", summary: "Composition, quantités et inclusions",
+    hint: "Les articles, sous-kits, quantités et inclusions sont corrects." },
+  { key: "prices", label: "Prix", summary: "Prix, taux horaires et K FO",
+    hint: "Les prix d’achat, les taux horaires et les coefficients de fourniture sont justifiés." },
+  { key: "time", label: "Temps de pose", summary: "Temps de pose, métiers et K MO",
+    hint: "Les métiers, les durées et les coefficients de pose sont justifiés." },
+] as const;
+
+/** Rebuild from saved checks on every selection change. Never carry a click over to another kit. */
+export function commonAssemblyChecks(rows: readonly { review?: AssemblyChecks | null }[]): AssemblyChecks {
+  const shared = (key: keyof AssemblyChecks) => rows.length > 0 && rows.every(row => row.review?.[key] === true);
+  return { composition: shared("composition"), prices: shared("prices"), time: shared("time") };
+}
+
+export function pendingAssemblyControls(review: AssemblyChecks) {
+  return assemblyControls.filter(control => !review[control.key]).map(control => control.label).join(" · ");
+}
 export type AssemblyReview = AssemblyChecks & {
   state: AssemblyReviewState;
   note: string;

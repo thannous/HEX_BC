@@ -7,7 +7,7 @@ import { workbookReferenceKey } from "@/lib/catalogue/costing-workbook";
 import { matchWorkbookLaborRole, readWorkbookKits, type WorkbookKit, type WorkbookKitReading } from "@/lib/catalogue/costing-workbook-kits";
 import type { CostingWorkbookKitsInput, CostingWorkbookKitsReport } from "@/lib/catalogue/costing-workbook-kits-contract";
 import { WORKBOOK_NAMED_PRODUCTS, workbookCodesOfProduct } from "@/lib/catalogue/costing-workbook-server";
-import { computeAssemblyMetrics } from "@/lib/estimates/assemblies-server";
+import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 import { hasArticleReferencePrice } from "@/lib/estimates/assembly-article-link";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { conflict, mapSupabaseError } from "@/lib/http/api-response";

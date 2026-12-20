@@ -1,3 +1,4 @@
+import { supportQuantities } from "@/lib/estimates/pipe-support";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -5,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { plural } from "@/lib/text/plural";
 import { type AssemblyDraftItem, type AssemblyDraftMember } from "./assembly-editor-draft";
-import { applySupport, manualTimeInexact, savedSupport, supportQuantities } from "./assembly-support";
+import { applySupport, manualTimeInexact, savedSupport } from "./assembly-support";
 
 type Props = {
   items: AssemblyDraftItem[];

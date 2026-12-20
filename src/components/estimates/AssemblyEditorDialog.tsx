@@ -365,7 +365,7 @@ export function AssemblyEditorDialog({
     if (isSubmitting) return;
 
     setFilteredKeys(null);
-    // A composition update invalidates manual checks, even for an identical payload.
+    // Reviewing a saved assembly does not require another write.
     if (!dirty && initialValue?.review && onReviewSaved) {
       onClose();
       return;
@@ -389,6 +389,10 @@ export function AssemblyEditorDialog({
     }
 
     const payloadItems: AssemblyEditorInput["items"] = [];
+    // Imported kits may interleave articles and sub-kits with gaps. Reuse
+    // their slots for edits, renumber only after a structural change.
+    const sameSlots = initialValue && initialValue.items.length === items.length &&
+      (initialValue.members?.length ?? 0) === members.length;
 
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index];
@@ -407,7 +411,7 @@ export function AssemblyEditorDialog({
         supplyTypeId: item.supplyTypeId.trim() || null,
         defaultQuantity: readLineQuantity(item),
         laborHours: Math.max(readFiniteNumber(item.laborHours, 0), 0),
-        position: index + 1,
+        position: sameSlots ? initialValue.items[index].position : index + 1,
         costType: item.costType,
         unitCostHtCents: Math.round(Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100),
         ...(item.lossCoeffBp ? { lossCoeffBp: item.lossCoeffBp } : {}),
@@ -439,7 +443,7 @@ export function AssemblyEditorDialog({
       payloadMembers.push({
         childAssemblyId: member.childAssemblyId,
         quantity: Math.max(readFiniteNumber(member.quantity, 1), 0),
-        position: items.length + index + 1,
+        position: sameSlots ? initialValue.members![index].position : items.length + index + 1,
       });
     }
 
@@ -488,7 +492,7 @@ export function AssemblyEditorDialog({
               value={name} required placeholder="Nom de l’ouvrage"
               onChange={e => setName(e.target.value.replace(/[\r\n]+/g, " "))} />
             <AssemblyEditorReview assembly={initialValue} dirty={dirty} disabled={isSubmitting}
-              priceIssue={missingPrices > 0 || kits.some(kit => !kit.time || kit.time.missingPrice)}
+              priceIssue={missingPrices > 0 || costs.missingTrades > 0 || kits.some(kit => !kit.time || kit.time.missingPrice || kit.time.missingRate)}
               timeIssue={missingLabor > 0 || kits.some(kit => !kit.time || kit.time.missingHours || kit.time.missingRate)}
               onShowIssues={missingPrices || missingLabor ? filterIssues : undefined}
               onSaved={onReviewSaved} />
@@ -524,8 +528,8 @@ export function AssemblyEditorDialog({
           }}
           onSubmit={handleSubmit}
         >
-          {initialValue?.review?.state === "validated" &&
-            <p className="text-sm text-warning">Après enregistrement, les contrôles seront à reprendre avant réutilisation en devis.</p>}
+          {dirty && initialValue?.review?.state === "validated" &&
+            <p className="text-sm text-warning">Avant réutilisation en devis, vérifiez les contrôles concernés par vos modifications.</p>}
           {!!initialValue?.review?.parents.length &&
             <p className="text-sm text-warning">Sous-kit utilisé dans {initialValue.review.parents.join(", ")}. Les devis existants gardent leurs valeurs.</p>}
           <AssemblyComposition
@@ -734,7 +738,7 @@ export function AssemblyEditorDialog({
                       Retirer
                     </Button>
                     {member.childAssemblyId && <div className="col-span-full">
-                      <KitContents key={member.childAssemblyId} id={member.childAssemblyId} />
+                      <KitContents key={member.childAssemblyId} id={member.childAssemblyId} laborRoles={laborRoles} />
                       <p className="mt-1 text-xs text-muted-foreground">Pour chiffrer ce sous-kit à part, retirez-le ici puis ajoutez-le séparément au devis.</p>
                     </div>}
                   </div>

@@ -70,6 +70,35 @@ it("switches tabs, keeps the tab on the next article and returns to the unsaved 
   expect(onClose).not.toHaveBeenCalled();
 });
 
+it("can take just the catalogue time without replacing the kit's fixed K FO", async () => {
+  const { user, click, tab, panel, writes } = openKit();
+  const factor = screen.getAllByLabelText("Coefficient FO")[0];
+  const hours = screen.getAllByLabelText("Temps MO (h)")[0];
+  await user.clear(factor);
+  await user.type(factor, "1.3");
+  await user.clear(hours);
+  await user.type(hours, "0.5");
+  await click(tube.designation);
+  await tab("Écarts");
+  const comparison = within(panel("Écarts"));
+  await user.click(comparison.getByRole("checkbox", { name: "Reprendre K FO" }));
+  expect(comparison.getByRole("checkbox", { name: "Reprendre Pose" })).toBeChecked();
+  await tab("Coût");
+  await tab("Écarts");
+  await click("Article suivant");
+  await screen.findByRole("heading", { name: elbow.designation });
+  await click("Article précédent");
+  expect(await screen.findByRole("checkbox", { name: "Reprendre K FO" })).not.toBeChecked();
+  await click("Reprendre les réglages du catalogue");
+  expect(hours).toHaveValue(0.1);
+  expect(factor).toHaveValue(1.3);
+  expect(panel("Écarts")).toHaveTextContent("1 écart");
+  expect(writes).toEqual([]);
+  await click("Annuler la reprise");
+  expect(hours).toHaveValue(0.5);
+  expect(factor).toHaveValue(1.3);
+});
+
 it("applies only the catalogue defaults on request, and restores the former values", async () => {
   const { user, click, tab, panel } = openKit();
   const factor = screen.getAllByLabelText("Coefficient FO")[0];
