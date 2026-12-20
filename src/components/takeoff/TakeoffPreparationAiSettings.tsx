@@ -71,7 +71,7 @@ function TakeoffPreparationAiSettings({ settings, disabled, stale, onReload, onC
   const unavailable = data && !option?.available;
   const profileSection = !unavailable ? "reglages-ia-par-defaut"
     : source === "personal_api_key" ? "cle-api" : source === "chatgpt_plan" ? "abonnement-chatgpt" : "acces-ia";
-  return <section aria-label="Réglages IA" className="min-w-0 space-y-3 text-sm">
+  return <section aria-label="Réglages IA" className="min-w-0 space-y-4 text-sm">
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <p className="font-medium">{settings.hasExplicitSelection || ceiling?.custom ? "Réglages personnalisés pour ce métré" : "Réglages par défaut du profil"}</p>
       <Link href={`/dashboard/profile#section-${profileSection}`} target="_blank" rel="noopener noreferrer"

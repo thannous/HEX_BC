@@ -50,7 +50,7 @@ export function TakeoffPreparationCeiling({ field, disabled, onChange }: {
 }) {
   const id = useId();
   const change = (text: string | null) => { field.change(text); onChange?.(); };
-  return <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-1 text-sm">
+  return <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-1 text-sm">
     <label htmlFor={id} className="font-medium">Plafond pour ce métré</label>
     <div className="flex items-center gap-2">
       <Input id={id} size="sm" inputMode="decimal" aria-label="Plafond pour ce métré en euros"

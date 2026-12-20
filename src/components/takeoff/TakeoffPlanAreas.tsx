@@ -144,7 +144,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
         <DialogDescription>{instruction && <strong className="block wrap-anywhere">{instruction.text}</strong>}
           Placez les sommets, ajustez le contour et retenez le périmètre de cette page.</DialogDescription>
       </DialogHeader>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3">
         <label className="min-w-0 space-y-1 text-sm"><span>Plan</span>
           <NativeSelect disabled={!!area} value={documentId} onChange={(event) => {
             const source = plans.find(({ document_id }) => document_id === event.target.value);
@@ -309,13 +309,13 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
         : "Cliquez pour placer un sommet ou faites glisser le plan pour vous déplacer. Au clavier, utilisez les flèches puis Entrée."}
       {" "}Pincez ou utilisez Ctrl/⌘ + molette pour zoomer.
     </p>
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-4">
       <div role="group" aria-label="Règle du tracé" className="inline-flex gap-1 rounded-control border border-border bg-surface-subtle p-1">
         {(["include", "exclude"] as const).map(rule => <Button key={rule} type="button" size="sm"
           variant={mode === rule ? "outline" : "ghost"} aria-pressed={mode === rule}
           disabled={saving || proposing} onClick={() => onMode(rule)}>
-          <span aria-hidden className={rule === "include" ? "size-3 rounded-sm border-2 border-info bg-info/20"
-            : "size-3 rounded-sm border-2 border-dashed border-warning bg-warning/20"} />
+          <span aria-hidden className={rule === "include" ? "size-3 rounded-control border-2 border-info bg-info/20"
+            : "size-3 rounded-control border-2 border-dashed border-warning bg-warning/20"} />
           {rule === "include" ? "Inclure" : "Exclure"}
         </Button>)}
       </div>

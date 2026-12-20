@@ -51,7 +51,7 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, co
   const allOpen = recapOrder.every(key => !rows[key] || expanded.includes(key));
   const ToggleIcon = allOpen ? ChevronsDownUp : ChevronsUpDown;
   return <section aria-labelledby={reviewing ? `${id}-title` : undefined} className={reviewing ? "takeoff-prep-recap" : undefined}>
-    {reviewing && <div className="flex flex-wrap items-center justify-between gap-x-3">
+    {reviewing && <div className="flex flex-wrap items-center justify-between gap-x-4">
       <h4 id={`${id}-title`} className="font-semibold">Ce que vous lancez</h4>
       <Button type="button" variant="link" size="sm" className="min-h-11 px-0"
         onClick={() => onExpand(allOpen ? [] : recapOrder.filter(key => rows[key]))}>
@@ -81,7 +81,7 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, co
         </div>;
       })}
     </div>
-    <Disclosure label={<span className="flex items-center gap-3 font-medium text-primary">
+    <Disclosure label={<span className="flex items-center gap-4 font-medium text-primary">
       <Bot className="size-4" aria-hidden="true" />Ouvrir l’assistant
     </span>} contentClassName="border-t-0 pt-0 pb-4">
       {assistance}

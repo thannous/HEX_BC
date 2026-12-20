@@ -109,7 +109,7 @@
 .takeoff-scope-card:has(:disabled:not(:checked)) { opacity: .55; }
 .takeoff-scope-check {
   position: absolute; inset-block-start: calc(var(--space-2) + var(--space-1)); inset-inline-end: calc(var(--space-2) + var(--space-1));
-  width: 1.125rem; height: 1.125rem; padding: 3px; stroke-width: 3; border-radius: 50%;
+  width: 1.125rem; height: 1.125rem; padding: var(--space-1); stroke-width: 3; border-radius: 50%;
   color: var(--surface); background: var(--primary);
 }
 @container (width < 44rem) {
@@ -266,7 +266,7 @@
   border-inline-start: 3px solid var(--primary); background: var(--surface-subtle);
 }
 .takeoff-prep-recap-label { display: grid; grid-template-columns: 1rem 7rem minmax(0, 1fr); align-items: center;
-  gap: 0.25rem 0.75rem; overflow-wrap: anywhere; }
+  gap: var(--space-1) var(--space-4); overflow-wrap: anywhere; }
 @container (width < 36rem) {
   .takeoff-prep-recap-label { grid-template-columns: auto minmax(0, 1fr); }
   .takeoff-prep-recap-label > :last-child { grid-column: 2; }
