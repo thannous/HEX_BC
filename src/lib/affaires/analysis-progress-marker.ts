@@ -49,6 +49,7 @@ export type AnalysisProgressMarkerScope = {
   /** The takeoff module is on without reading the tenant's flag. */
   takeoffDefault: boolean;
   now: number;
+  onQuestionMarker?: (pending: boolean) => void;
 };
 
 /** Review decisions are read as an existence witness: only their presence is part of the payload. */
@@ -78,6 +79,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   const jobLanes = standaloneJobLanePages(pages);
   const request = supabase.from("tenants").select([
     "id",
+    ...cursor ? [] : ["takeoff_outline_marker"],
     ...documentLanes.map(({ lane }) => `${lane}:affaire_intake_documents!affaire_intake_documents_tenant_id_fkey(${DOCUMENT_COLUMNS})`),
     ...readsRequests ? [`requests:estimate_projects!estimate_projects_tenant_id_fkey(id, name, launches:takeoff_launch_requests!takeoff_launch_requests_project_fkey!inner(${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${JOB_COLUMNS})))`] : [],
     ...standaloneJobLaneSelects(jobLanes),
@@ -107,8 +109,11 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   if (!takeoffDefault) request.eq("flag.flag_key", TAKEOFF_MODULE_ENABLED_FLAG_KEY);
 
   const { data, error } = await request.maybeSingle();
+  // An application deployed ahead of this computed field must still serve the full progress page.
+  if (error?.code === "42703" && error.message.includes("takeoff_outline_marker")) return null;
   if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des analyses.");
   const row = data as Record<string, unknown> | null;
+  scope.onQuestionMarker?.(Boolean(row?.takeoff_outline_marker));
   const affaires = Array.isArray(row?.requests) ? row.requests as Array<{ launches?: unknown[] }> : [];
   if (affaires.length > REQUEST_AFFAIRE_LIMIT
     || affaires.some(({ launches }) => (launches?.length ?? 0) > LAUNCHES_PER_AFFAIRE_LIMIT)) return null;

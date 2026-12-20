@@ -36,6 +36,7 @@ import { afterRouteFocus } from "./return-focus";
 import { WaitingReading } from "./WaitingReading";
 import { shownTakeoffReading, takeoffReadings, type StandaloneJob, type TakeoffReading } from "./TakeoffAnalysisOverviewReadings";
 import { TakeoffLaunchCancelControl } from "./TakeoffLaunchCancelControl";
+import { TakeoffEstimateOutline } from "./TakeoffEstimateOutline";
 import { TakeoffPlanReviewChooser } from "./TakeoffPlanReviewChooser";
 import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
@@ -657,6 +658,11 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
           {pageControls}
         </section>
       </div>
+      {selected && !selected.hand && <div inert={busy}>
+        <TakeoffEstimateOutline projectId={projectId} viewerKey={viewerKey}
+          target={{ kind: selected.kind, id: selected.id }} revision={selected.settingsRevision}
+          initiallyOpen={new URLSearchParams(query).get("structureDevis") === "1"} />
+      </div>}
       {selected ? <SelectedPoints key={selection} projectId={projectId} viewerKey={viewerKey} analysis={selected}
         query={proofQuery.toString()} busy={busy} /> : loading ? (
         <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading" data-pending=""

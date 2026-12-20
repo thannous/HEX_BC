@@ -284,3 +284,21 @@ it("réessaie le contenu initial après rechargement même quand les pages, le p
   await waitFor(() => expect(props.onDone).toHaveBeenCalledOnce());
   expect(launch.mock.calls[1][0]).toEqual(original);
 });
+
+it("ne commande que le complément après rattachement et confirmation explicite, et bloque si la version change", async () => {
+  const reserve = vi.fn().mockRejectedValueOnce(new Error("copie modifiée")).mockResolvedValueOnce(undefined);
+  const added = { ...row, attempts: [], pending: null };
+  launch.mockResolvedValue({ ok: true, data: { outcome: "admitted" } });
+  render(<PlanReadingDialog projectId={plan} rows={[added]} sheet={sheet} all={false}
+    title="Lire le complément" onClose={vi.fn()} onDone={vi.fn()} beforeLaunch={reserve} />);
+  expect(launch).not.toHaveBeenCalled();
+  const confirm = screen.getByRole("button", { name: "Confirmer la lecture" });
+  fireEvent.click(confirm);
+  await screen.findByText(/Rattachement non confirmé/);
+  expect(launch).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(launch).toHaveBeenCalledTimes(1));
+  expect(launch.mock.calls[0][0]).toMatchObject({ planFileIds: [plan], expectedPlanRequests: { [plan]: null },
+    paymentChoice: { source: "chatgpt_plan" } });
+  expect(reserve).toHaveBeenLastCalledWith(launch.mock.calls[0][0].intentKey, plan, sheet.revision);
+});

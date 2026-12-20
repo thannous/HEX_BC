@@ -365,9 +365,21 @@ begin
       ||jsonb_build_object('intent','reread_plans','plan_reading_choices',choices),
     'p_snapshot',pg_temp.snapshot(array[plan])||jsonb_build_object('plan_reading_choices',choices),
     'p_jobs',pg_temp.jobs(30,array[plan]),'p_host',pg_temp.host(),'p_selection',pg_temp.selection(),'p_module_default',true);
+  -- Exercise the same admission transaction as a single-plan addition. Two confirmations race:
+  -- the earlier one still addresses the original outline and its first receipt wins.
+  perform public.takeoff_outline_draft(pg_temp.f(10),pg_temp.f(20),(pg_temp.request_of(pg_temp.job(1,plan))).id,
+    'request',pg_temp.f(1),0,jsonb_build_object('plans',jsonb_build_array(jsonb_build_object(
+      'actor',pg_temp.f(1),'intent',pg_temp.f(9870),'logical',plan,'file',plan,'digest',pg_temp.digest(plan)))));
+  perform public.takeoff_outline_draft(pg_temp.f(10),pg_temp.f(20),(pg_temp.request_of(pg_temp.job(1,plan))).id,
+    'request',pg_temp.f(1),1,jsonb_build_object('plans',jsonb_build_array(jsonb_build_object(
+      'actor',pg_temp.f(1),'intent',pg_temp.f(9879),'logical',plan,'file',plan,'digest',pg_temp.digest(plan)))));
   select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
     pg_temp.f(9870),command,payload);
   if result <> 'admitted' then raise exception 'expected admission: %',result; end if;
+  if public.takeoff_outline_family(pg_temp.f(10),pg_temp.f(20),(pg_temp.request_of(pg_temp.job(30,plan))).id)->>'id'
+      is distinct from (pg_temp.request_of(pg_temp.job(1,plan))).id::text then
+    raise exception 'the first command lost its parent outline';
+  end if;
   if not exists (select from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
       pg_temp.f(9870),null) r where r.job_id=pg_temp.job(30,plan) and r.outcome='replayed')
     or not exists (select from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),

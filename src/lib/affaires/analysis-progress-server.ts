@@ -40,6 +40,7 @@ import {
 } from "@/lib/takeoff/affaire-takeoff-zone";
 import { hasScheduledLocalTakeoffRetry, TAKEOFF_COMPLETION_LABELS, toTakeoffNoticeOutcome } from "@/lib/takeoff/completion-outcome";
 import { TAKEOFF_MODULE_ENABLED_FLAG_KEY } from "@/lib/takeoff/constants";
+import { readOutlineAlerts } from "@/lib/takeoff/estimate-outline-alerts";
 import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
 import { isTakeoffLaunchReason, TAKEOFF_LAUNCH_REQUEST_STATES, type TakeoffLaunchRequestState } from "@/lib/takeoff/launch-request";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
@@ -127,16 +128,18 @@ export async function readAffaireAnalysisProgressConditional(
 ): Promise<{ notModified: true; etag: string } | { notModified: false; etag: string | null; data: AnalysisProgress }> {
   const context = await getAuthenticatedContext();
   const now = Date.now();
+  let pending = false;
   // The marker could not vouch for this page recently: read the payload alone, as before the marker existed.
   const unmarked = ifNoneMatch ? matchingUnmarkedAnalysisProgressEtag(ifNoneMatch, now) : null;
   if (unmarked) return { notModified: false, etag: unmarked, data: (await readAnalysisProgressSnapshot(context, cursor)).progress };
   const marker = await readAnalysisProgressMarker({
+    onQuestionMarker: value => { pending = value; },
     supabase: context.supabase, tenantId: context.tenantId, userId: context.userId,
     owner: affaireOwnerFilter(context, "read"), cursor, takeoffDefault: takeoffModuleDefault(), now,
   });
   const current = marker && ifNoneMatch ? matchingAnalysisProgressEtag(ifNoneMatch, marker, now) : null;
   if (current) return { notModified: true, etag: current };
-  const { progress, changesAt } = await readAnalysisProgressSnapshot(context, cursor);
+  const { progress, changesAt } = await readAnalysisProgressSnapshot(context, cursor, pending);
   const etag = marker ? formatAnalysisProgressEtag(marker, Math.min(now + ANALYSIS_PROGRESS_SAFETY_MS, changesAt))
     : formatUnmarkedAnalysisProgressEtag(now + ANALYSIS_PROGRESS_SAFETY_MS);
   return { notModified: false, etag, data: progress };
@@ -149,6 +152,7 @@ export async function readAffaireAnalysisProgress(cursor: string | undefined): P
 /** The payload, and the first instant at which the clock alone could change it. */
 async function readAnalysisProgressSnapshot(
   { supabase, tenantId, userId, tenantRole }: AuthenticatedContext, cursor: string | undefined,
+  pending = true,
 ): Promise<{ progress: AnalysisProgress; changesAt: number }> {
   const observedAt = new Date();
   const pages = analysisProgressPages(cursor);
@@ -198,6 +202,7 @@ async function readAnalysisProgressSnapshot(
       readStandaloneJobs(),
     ]) : null),
   ]);
+  const questions = !cursor && takeoff && pending ? await readOutlineAlerts(tenantId, userId) : [];
   const [liveRequests, endedRequests, standaloneJobs] = takeoff ?? [[], [], { live: [], ended: [] }];
   const requests = latestRows(liveRequests, endedRequests);
   const singleUnit = requests.filter((row) => row.units_expected === 1);
@@ -348,7 +353,8 @@ async function readAnalysisProgressSnapshot(
     lines: lines.sort(compare).map(({ line }) => line),
   })).sort(compare).map(({ project, lines }) => ({ ...project, lines }));
   return {
-    progress: { viewer: { tenantId, userId }, observedAt: observedAt.toISOString(), nextCursor: pages.nextCursor(), affaires },
+    progress: { viewer: { tenantId, userId }, observedAt: observedAt.toISOString(), nextCursor: pages.nextCursor(), affaires,
+      ...(takeoff && questions.length > 0 && { questions }) },
     changesAt,
   };
 }

@@ -11,6 +11,7 @@ import {
   countLocatedUnmeasuredQuantities,
   getPdfPageCount,
   mergeTakeoffChunkExchanges,
+  ownedChunkPages,
   remapChunkLocalPagesToAbsolute,
   type TakeoffPdfChunk,
 } from "@/lib/takeoff/chunking";
@@ -26,6 +27,10 @@ import {
 } from "@/lib/takeoff/exchange-normalization";
 import { getTakeoffLevelCProcessingConfigForTenant, type TakeoffChunkingConfig } from "@/lib/takeoff/feature-flags";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
+import { outlineChunk } from "./estimate-outline-fragments";
+import { outlinePreview } from "./estimate-outline-preview-server";
+import { currentOutlinePrompt } from "./estimate-outline-context";
+import { classifiedExchange, separateSuggestions, validateSuggestions } from "./estimate-outline-result";
 import {
   cloneLevelCChunkMetrics,
   logLevelCChunkMetric,
@@ -46,7 +51,6 @@ import type { ObservedPage } from "./automatic-marks";
 import { isSupportingView } from "./drawing-view";
 import { automaticChunk } from "./automatic-chunk-server";
 import { applyAutomaticControl, automaticControlSchema, controlPrompt, discoveryRules } from "./automatic-control";
-import { TakeoffExchangeSchema } from "@/lib/takeoff/schemas";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
 import type { TakeoffExchange } from "@/lib/takeoff/types";
 
@@ -194,6 +198,8 @@ export async function processLevelCChunks(input: {
     overlapPages,
   });
 
+  const preview = outlinePreview(input.supabase, input.job);
+  const owned = ownedChunkPages(chunks);
   const chunkExchanges: Array<{
     chunk: TakeoffPdfChunk;
     exchange: TakeoffExchange;
@@ -319,18 +325,29 @@ export async function processLevelCChunks(input: {
         return schema.parse(result.data);
       };
 
-      const raw = await read(chunkPrompt, TakeoffExchangeSchema);
+      const included = new Set<string>();
+      const received: string[] = [];
+      const sources = input.sourceFile.sourceDocumentsByPage?.slice(chunk.startPage - 1, chunk.endPage)
+        ?? [input.sourceFile.sourceDocument];
+      const classification = await currentOutlinePrompt(input.supabase, input.job, false, included, received,
+        sources.map(doc => doc?.kind === "plan_file" ? doc.plan_file_id : null));
+      const ask = "En cas de doute nécessitant le chiffreur, pose une question précise dans outline_question et situe-la dans outline_zone. Sinon, laisse ces champs à null. Poursuis les autres ouvrages.\n";
+      const raw = await read<TakeoffExchange>(classification + ask + chunkPrompt, classifiedExchange);
+      validateSuggestions(raw, included);
       if (automatic && (raw.metadata.level !== "C" || raw.items.some(item => !item.source_page || item.source_page > views.length))) {
         throw new Error("Source du métré automatique non vérifiable. Reprenez la lecture.");
       }
       const guarded = guardDrawingQuantities(raw, views);
       let parsedExchange = applyTakeoffUncertaintyPolicy(guarded, input.sourceFile.preparationSnapshot);
+      const part = String(chunk.index);
+      await preview(part, () => outlineChunk(input.job.id, input.sourceFile, chunk, owned[chunk.index], parsedExchange, automatic), received);
       if (scope && snapshot) {
         metricIndex += 1;
         const context = [scopeInstructions, JSON.stringify(itemReadingPreparation(snapshot)),
           ...estimatorInstruction(snapshot)].join("\n");
         const check = await read(controlPrompt(context, parsedExchange), automaticControlSchema);
         parsedExchange = applyAutomaticControl(parsedExchange, check, views.length);
+        await preview(part, () => outlineChunk(input.job.id, input.sourceFile, chunk, owned[chunk.index], parsedExchange, true, check), received);
         for (const { page, marks } of check.pages) {
           const original = input.sourceFile.sourcePageNumbersByPage![chunk.startPage + page - 2];
           const reference = isSupportingView(views[page - 1]);
@@ -399,12 +416,16 @@ export async function processLevelCChunks(input: {
   }
 
   const merged = mergeTakeoffChunkExchanges(chunkExchanges);
+  const suggestions = separateSuggestions(merged.exchange);
   const normalized = normalizeTakeoffExchange({
     exchange: merged.exchange,
     ...takeoffSourceProvenance(input.job, input.sourceFile),
     parseWarnings: [],
   });
   const tablesCount = normalized.exchange.tables?.length ?? 0;
+  normalized.itemsForInsert.forEach((item, index) => {
+    if (suggestions[index] !== undefined) item.metadata.outline_section = suggestions[index];
+  });
 
   return {
     normalizedExchange: normalized.exchange,

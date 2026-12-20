@@ -22,7 +22,24 @@ vi.mock("@/lib/auth/tenant-context", () => ({
   getAuthenticatedContext: async () => ({ supabase, ...viewer, isTenantAdmin: false, membership: null }),
 }));
 
+const pendingQuestions = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/lib/takeoff/estimate-outline-alerts", () => ({ readOutlineAlerts: pendingQuestions }));
+
 const { GET } = await import("./route");
+
+it("invalide le suivi dès une question puis sa réponse, sans changement du plan", async () => {
+  const first = await poll();
+  expect(state.sent[0].params.get("select")).toContain("takeoff_outline_marker");
+  const alert = { key: "a".repeat(24), projectId: PROJECT, name: "Affaire fictive", target: { kind: "job", id: uuid(11) } };
+  pendingQuestions.mockResolvedValueOnce([alert]);
+  state.markerRow.takeoff_outline_marker = "nouvelle-question";
+  const updated = await poll(first.headers.get("etag"));
+  expect((await updated.json()).data.questions).toEqual([alert]);
+  expect((await poll(updated.headers.get("etag"))).status).toBe(304);
+  state.markerRow.takeoff_outline_marker = null;
+  const cleared = await poll(updated.headers.get("etag"));
+  expect((await cleared.json()).data.questions).toBeUndefined();
+});
 
 function poll(etag?: string | null) {
   return GET(new Request("http://localhost/api/affaires/analysis-progress", { headers: etag ? { "if-none-match": etag } : {} }));

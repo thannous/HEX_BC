@@ -1,7 +1,9 @@
 "use client";
 
-import { ArrowUpRight, BellIcon, LoaderCircle } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { ArrowUpRight, BellIcon, ListTree, LoaderCircle } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useEffect, useId, useRef, useState } from "react";
+import type { TakeoffAnalysisTarget } from "@/lib/takeoff/analysis-settings-contract";
 
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,8 +13,19 @@ import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract
 import styles from "../DashboardShell.module.css";
 
 const LABEL = "Suivi des analyses";
+const OutlineDialog = dynamic(() => import("@/components/takeoff/TakeoffEstimateOutline")
+  .then(module => module.OutlineDialog));
 
-export default function AnalysisProgressPopover({ side = "bottom", affaires, hasUnread, active, isReading, open, unavailable, pageCursor, nextCursor, onPageChange, onOpenChange, onSeen }: {
+// A one-plan success links straight to its review. Its line id still identifies the original request,
+// except for standalone jobs whose own id appears in both the line and the review address.
+function outlineTarget(line: AnalysisProgress["affaires"][number]["lines"][number]): TakeoffAnalysisTarget {
+  const job = line.href.includes("?job=") || line.href.includes("/takeoff/" + line.id + "/review");
+  return { kind: job ? "job" : "request", id: line.id };
+}
+
+export default function AnalysisProgressPopover({ viewerKey, questions = [], side = "bottom", affaires, hasUnread, active, isReading, open, unavailable, pageCursor, nextCursor, onPageChange, onOpenChange, onSeen }: {
+  viewerKey: string;
+  questions?: AnalysisProgress["questions"];
   side?: "top" | "right" | "bottom";
   affaires: AnalysisProgress["affaires"];
   hasUnread: boolean;
@@ -27,6 +40,9 @@ export default function AnalysisProgressPopover({ side = "bottom", affaires, has
   onSeen: (keys: string[]) => void;
 }) {
   const unreadDescription = useId();
+  const pending = questions.length;
+  const questionLabel = pending === 1 ? "1 question de l’IA en attente" : pending + " questions de l’IA en attente";
+  const [outline, setOutline] = useState<{ projectId: string; name: string; target: TakeoffAnalysisTarget; viewerKey: string; questionKey?: string } | null>(null);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const element = list.current;
@@ -67,25 +83,42 @@ export default function AnalysisProgressPopover({ side = "bottom", affaires, has
   }, [affaires, open, onSeen]);
 
   return (
+    <>
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
         render={<Button variant="ghost" size="icon" />}
         className={styles.action}
         aria-label={LABEL}
         data-active={active || undefined}
-        aria-description={isReading ? "Analyse en cours" : undefined}
+        aria-description={pending ? questionLabel : isReading ? "Analyse en cours" : undefined}
         aria-describedby={hasUnread ? unreadDescription : undefined}
       >
         {isReading ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
           : <BellIcon aria-hidden="true" />}
         {/* Shown beside the bell when the shell's rail opens to its full form. */}
         <span className={styles.railLabel}>{LABEL}</span>
-        {hasUnread && <span id={unreadDescription} className={styles.unread}>
+        {pending > 0 && <span role="status" className="absolute top-0 left-6 min-w-4 rounded-full bg-primary px-1 text-center text-xs font-semibold text-primary-foreground">
+          {pending}<span className="sr-only">{pending === 1 ? " question de l’IA en attente" : " questions de l’IA en attente"}</span>
+        </span>}
+        {hasUnread && <span id={unreadDescription} className={pending ? "sr-only" : styles.unread}>
           <span className="sr-only">Résultats d’analyse non consultés</span>
         </span>}
       </PopoverTrigger>
-      <PopoverContent side={side} align="end" sideOffset={8} className="no-print w-[min(24rem,calc(100vw-1rem))] border border-border p-4">
+      <PopoverContent side={side} align="end" sideOffset={8}
+        className="no-print w-[min(27rem,calc(100vw-1rem))] border border-border p-4 max-sm:left-[max(0.5rem,calc(50vw-13.5rem))]!">
         <PopoverTitle className="px-2 text-base font-semibold">{LABEL}</PopoverTitle>
+        {pending > 0 && <div className="max-h-[24dvh] space-y-1 overflow-y-auto rounded-control bg-muted p-2">
+          <h3 className="text-sm font-semibold">{questionLabel}</h3>
+          {questions.map(({ key, projectId, name, target }, i) =>
+            <Button key={[projectId, target.kind, target.id, key].join(":")} variant="link" size="sm" className="w-full justify-start px-0"
+              onClick={() => {
+                setOutline({ projectId, name, viewerKey, target, questionKey: key });
+                onOpenChange(false);
+              }}>
+              <span className="truncate">{name} · Répondre{pending > 1 ? " à la question " + (i + 1) : ""}</span>
+              <ArrowUpRight aria-hidden="true" />
+            </Button>)}
+        </div>}
         {affaires.length > 0 ? (
           <ul ref={list} key={pageCursor} className="max-h-[min(60dvh,30rem)] space-y-4 overflow-y-auto">
             {affaires.map((affaire) => (
@@ -106,13 +139,21 @@ export default function AnalysisProgressPopover({ side = "bottom", affaires, has
                         </span>
                         <ArrowUpRight size={15} className="mt-1 shrink-0 text-muted-foreground" aria-hidden="true" />
                       </NavigationLink>
+                      {line.kind === "takeoff" &&
+                        <Button variant="link" size="sm" className="min-h-11 px-2"
+                          onClick={() => {
+                            setOutline({ projectId: affaire.id, name: affaire.name, viewerKey, target: outlineTarget(line) });
+                            onOpenChange(false);
+                          }}>
+                          <ListTree aria-hidden="true" />Structure du devis
+                        </Button>}
                     </li>
                   ))}
                 </ul>
               </li>
             ))}
           </ul>
-        ) : (
+        ) : pending ? null : (
           <p className="px-2 text-muted-foreground" role="status">
             {unavailable ? "Le suivi est momentanément indisponible." : "Aucune analyse à suivre."}
           </p>
@@ -134,5 +175,7 @@ export default function AnalysisProgressPopover({ side = "bottom", affaires, has
         </NavigationLink>
       </PopoverContent>
     </Popover>
+    {outline && outline.viewerKey === viewerKey && <OutlineDialog {...outline} close={() => setOutline(null)} />}
+    </>
   );
 }

@@ -323,6 +323,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   if (!model) return null;
   const waitingReason = model.gesture && model.message && shown?.request?.reason && model.links.some(link => link.key === "profile")
     ? { code: shown.request.reason, message: model.message } : undefined;
+  const request = shown?.request;
   const coverage = shown?.request?.coverage ?? null;
   const omitted = coverage ? [
     ...coverage.plansOmitted.map((piece) => `${piece.name} (${OMITTED_PLAN[piece.reason]})`),
@@ -362,6 +363,11 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message} /></p>
         ) : null}
         {factLine.length ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
+        {request && !shown?.unrequestedRunning && (request.state === "admitted" || request.state === "evaluating") &&
+          <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+            href={`/dashboard/affaires/${projectId}/takeoff?request=${request.id}&structureDevis=1`}>
+            Voir la structure du devis
+          </Link>}
         {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
         {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
         {withheldPassages.length > 0 ? (

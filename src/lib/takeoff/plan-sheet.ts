@@ -49,6 +49,7 @@ export type PlanSheetRow = {
   proposals: ReadingProposal[];
 };
 export type PlanSheet = {
+  outlineRequestId?: string;
   held?: HeldReading & { requestId: string };
   planSetId: string | null;
   revision: number | null;

@@ -107,6 +107,8 @@ export async function readPlanAgainstItemList(input: {
   pageScale?: (originalPage: number) => number | null;
   /** Before each call: the processor's own checks (the lease renewed, the tenant still active). */
   beforeCall?: () => Promise<void>;
+  onFragment?: (fragment: PosteFragmentReading, views: ReadonlyMap<number, ReadingView | undefined>) => Promise<void>;
+  outlineContext?: () => Promise<string>;
 }): Promise<PosteUnitReading> {
   const pageCount = await getPdfPageCount(input.pdf.bytes);
   const planPages = planPagesOf(pageCount, input.pdf.originalPageNumbers);
@@ -143,7 +145,8 @@ export async function readPlanAgainstItemList(input: {
           ? [{ page: pdfPage - call.fragment.startPage + 1, mode, outline }] : [];
       });
       const result = await input.call({
-        prompt: viewInstructions(planPages.slice(call.fragment.startPage - 1, call.fragment.endPage).map(page => views.get(page))) +
+        prompt: (await input.outlineContext?.() ?? "") +
+          viewInstructions(planPages.slice(call.fragment.startPage - 1, call.fragment.endPage).map(page => views.get(page))) +
           getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: input.preparation, references: input.references,
           regions,
           sourceHint: createChunkPromptSourceHint({ fileName: input.pdf.fileName, chunk: call.fragment, totalChunks: chunks.length }) }),
@@ -197,6 +200,7 @@ export async function readPlanAgainstItemList(input: {
         fragment.unlistedFindings = fragment.unlistedFindings.filter(({ page }) => !scoped.has(page));
       }
       fragments.push(fragment);
+      await input.onFragment?.(fragment, views);
     } catch (error) {
       const raised = error instanceof PosteExchangeRefusal ? refusalError(error, input.job.id) : error;
       const normalized = mapToLevelCNormalizedError({ error: raised, jobId: input.job.id, chunkMetrics: metrics });
