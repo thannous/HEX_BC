@@ -1,6 +1,12 @@
 import type { RegisterDocumentDecision } from "./register-documents";
 import { z } from "zod";
 
+export const registerAnswerSourceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("client"), name: z.string().trim().min(1).max(200) }),
+  z.object({ kind: z.literal("takeoff"), revision: z.number().int().positive() }),
+]);
+export type RegisterAnswerSource = z.infer<typeof registerAnswerSourceSchema>;
+
 export const affaireRegisterEntryKindSchema = z.enum([
   "assumption",
   "missing_piece",
@@ -256,6 +262,8 @@ export type AffaireRegisterEntry = {
   continuationDecision?: AffaireRegisterContinuationDecision | null;
   revalidationRequest?: AffaireRegisterRevalidationRequest | null;
   briefSourceIds?: string[];
+  answerSource?: RegisterAnswerSource;
+  resolution?: string;
   priorEntryId?: string;
   briefMemberEdit?: boolean;
   history: AffaireRegisterTimelineEvent[];
@@ -348,6 +356,7 @@ export type BriefRegisterPoint = {
   label: string;
   covered?: boolean;
   documentDecision?: boolean;
+  resolution?: string;
   reviewId?: string;
 };
 

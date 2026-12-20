@@ -162,6 +162,9 @@ const conventionsSchema = z.object({
 }).strict();
 
 export const takeoffPreparationUnknownSchema = z.object({
+  register_sources: z.array(z.object({
+    document_id: textSchema, source_version: textSchema, revision: optionalTextSchema, measure: z.boolean(),
+  }).strict()).min(1).max(200).optional(),
   id: textSchema,
   question: textSchema,
   impact: z.enum(["blocking", "reservation"]),

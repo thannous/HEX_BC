@@ -107,5 +107,61 @@ select public.reconcile_affaire_plan_gap(pg_temp.f(20),null);
 select ok(is_active and status='open','a different plan cannot replace the removed evidence') from points where code='missing_plans';
 select is(count(*),1::bigint,'the initial answer is in the event trail') from public.affaire_register_events
   where project_id=pg_temp.f(20) and before_payload#>>'{documentDecision,choices,0,documentId}'=pg_temp.f(31)::text;
+select throws_ok($$ select public.update_affaire_register_entry_with_event(
+  (select id from points where text='Ajout manuel'),'{"status":"validated"}','status_changed',null,
+  '{"expectedUpdatedAt":"2000-01-01T00:00:00Z"}') $$, 'P0001','AFFAIRE_REGISTER_ANSWER_STALE','stale register answers are refused');
+select throws_ok($$ select public.update_affaire_register_entry_with_event(
+  (select id from points where text='Ajout manuel'),'{"status":"validated"}','status_changed',null,null,
+  '{"answerSource":{"kind":"takeoff","revision":4}}') $$, 'P0001','AFFAIRE_REGISTER_TAKEOFF_STALE','missing preparation cannot close an answer');
+select throws_ok($$ select public.update_affaire_register_entry_with_event(
+  (select id from points where text='Ajout manuel'),'{"status":"validated"}','status_changed',null,null,
+  '{"answerSource":{"kind":"client","name":"Autre client"}}') $$, 'P0001','AFFAIRE_REGISTER_CLIENT_STALE','client mismatch cannot close an answer');
+select is(status,'open','a refused answer leaves the entry unchanged') from points where text='Ajout manuel';
+set local role authenticated;
+select throws_ok($$ select public.save_register_preparation_draft(null,null,null,null,null,null,null) $$,
+  '42501',null,'members cannot bypass the preparation checks');
+select throws_ok($$ select public.continue_register_with_assumption(null,null,null,null,null,null,null) $$,
+  '42501',null,'members cannot bypass the register checks');
+reset role;
+-- Shared operations must refuse stale work before either side is changed.
+insert into public.takeoff_preparations(tenant_id,project_id,updated_by,draft)
+  select tenant_id,project_id,pg_temp.f(1),'{}' from points where text='Ajout manuel';
+select throws_ok($$ select public.save_register_preparation_draft(
+  tenant_id,project_id,id,'2000-01-01',pg_temp.f(1),1,'{"invalid":true}') from points where text='Ajout manuel' $$,
+  'P0001','AFFAIRE_REGISTER_ANSWER_STALE','a stale answer cannot update the preparation');
+select lives_ok($$ select public.save_register_preparation_draft(
+  tenant_id,project_id,id,updated_at,pg_temp.f(1),1,'{"ok":true}') from points where text='Ajout manuel' $$,
+  'an open point can update a draft once');
+select throws_ok($$ select public.save_register_preparation_draft(
+  tenant_id,project_id,id,updated_at,pg_temp.f(1),1,'{}') from points where text='Ajout manuel' $$,
+  'P0001','AFFAIRE_REGISTER_TAKEOFF_STALE','another preparation revision cannot be overwritten');
+select is(draft,'{"ok":true}'::jsonb,'the latest draft is retained')
+  from public.takeoff_preparations where project_id=pg_temp.f(20);
+
+insert into public.affaire_register_entries(project_id,kind,text,scope_label)
+  values(pg_temp.f(20),'missing_piece','Annexe non transmise','Atelier');
+create function pg_temp.continue_gap(t timestamptz) returns jsonb language sql as $$
+  select public.continue_register_with_assumption(tenant_id,project_id,id,t,pg_temp.f(1),
+    jsonb_build_object('continuationDecision',jsonb_build_object(
+      'status','accepted_with_hypothesis','hypothesisEntryId',pg_temp.f(61),'hypothesisText','Hypothèse annexe')),
+    jsonb_build_object('continuationSource',jsonb_build_object('entryId',id)))
+  from points where text='Annexe non transmise'
+$$;
+select throws_ok($$ select pg_temp.continue_gap('2000-01-01') $$, 'P0001','AFFAIRE_REGISTER_ANSWER_STALE',
+  'a stale gap cannot create a continuation');
+select is(count(*),0::bigint,'no orphan assumption') from points where id=pg_temp.f(61);
+select lives_ok($$ select pg_temp.continue_gap(updated_at) from points where text='Annexe non transmise' $$,
+  'assumption and source link commit together');
+select is(metadata#>>'{continuationDecision,hypothesisEntryId}',pg_temp.f(61)::text,'source links to assumption')
+  from points where text='Annexe non transmise';
+select is(count(*),2::bigint,'both changes are recorded') from public.affaire_register_events
+  where (entry_id=pg_temp.f(61) and event_type='created') or
+    (entry_id=(select id from points where text='Annexe non transmise') and event_type='continued_with_hypothesis');
+update public.estimate_projects set client_name='Client fictif' where id=pg_temp.f(20);
+select lives_ok($$ select public.update_affaire_register_entry_with_event(
+  (select id from points where text='Ajout manuel'),'{"status":"validated"}','status_changed',null,
+  (select jsonb_build_object('expectedUpdatedAt',updated_at) from points where text='Ajout manuel'),
+  '{"answerSource":{"kind":"client","name":"Client fictif"}}',pg_temp.f(1)) $$,'current client and issue may be confirmed');
+select is(status,'validated','a valid answer closes the point') from points where text='Ajout manuel';
 select * from finish();
 rollback;

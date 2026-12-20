@@ -598,7 +598,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
 
 export async function saveTakeoffPreparation(input: {
   projectId: string; draft: TakeoffPreparation; expectedRevision: number | null;
-}) {
+}, register?: { entryId: string; expectedAt: string }) {
   projectIdSchema.parse(input.projectId);
   revisionSchema.nullable().parse(input.expectedRevision);
   const draft = takeoffPreparationSchema.parse(input.draft);
@@ -634,7 +634,7 @@ export async function saveTakeoffPreparation(input: {
   const revision = (input.expectedRevision ?? 0) + 1;
   await persistPreparationRecord({
     context, projectId: input.projectId, expectedRevision: input.expectedRevision,
-    revision, draft: reconciled as unknown as Json,
+    revision, draft: reconciled as unknown as Json, ...(register && { register }),
     snapshot: null, confirmedAt: null,
   });
   return readPreparationRevision(context, input.projectId, revision, false);

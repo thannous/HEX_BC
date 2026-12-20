@@ -88,6 +88,8 @@ function clearAffaireRegisterWorkflowMetadata(metadata: Record<string, unknown>)
   delete nextMetadata.continuationDecision;
   delete nextMetadata.continuationSource;
   delete nextMetadata.documentDecision;
+  delete nextMetadata.resolution;
+  delete nextMetadata.answerSource;
   delete nextMetadata.previousSchedules;
   delete nextMetadata.revalidationRequest;
 
@@ -184,7 +186,7 @@ async function reconcileDecisionSources(
     supabase, entryId: row.id, actorUserId,
     patch: { status, metadata: metadata as Json },
     eventType: "synced", reason: comment,
-    beforePayload: { status: row.status, documentDecision: decision },
+    beforePayload: { status: row.status, documentDecision: decision, expectedUpdatedAt: row.updated_at },
     afterPayload: { status, documentDecision: next, comment },
     fallbackMessage: "Impossible de réexaminer le justificatif du registre.",
   });
@@ -252,6 +254,7 @@ async function deactivateMissingSyncEntries(input: {
       eventType: "deactivated",
       reason: input.reason,
       beforePayload: {
+        expectedUpdatedAt: row.updated_at,
         status: row.status,
         is_active: true,
       } satisfies Json,
@@ -452,11 +455,13 @@ async function upsertSyncedEntries(input: {
         reason: input.reason,
         beforePayload: existing.is_active
           ? ({
+              expectedUpdatedAt: existing.updated_at,
               status: existing.status,
               severity: existing.severity,
               text: existing.text,
             } satisfies Json)
           : ({
+              expectedUpdatedAt: existing.updated_at,
               status: existing.status,
               is_active: false,
             } satisfies Json),
