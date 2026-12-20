@@ -37,7 +37,10 @@ import { sameInstruction, type ScopeInstruction } from "@/lib/affaires/scope-ins
 import { BriefSectionEditor } from "./BriefSectionEditor";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 
+import type { BriefRegisterPoint } from "@/lib/affaires/register";
+
 type BriefDraftCardProps = {
+  briefPoints?: BriefRegisterPoint[];
   projectLot?: string | null;
   documents?: readonly DossierDocument[];
   review: ReturnType<typeof useBriefSectionReview>;
@@ -76,6 +79,7 @@ function BriefStatusBadge({ status }: { status: "a_confirmer" | "confirme" | "ou
 
 export function BriefDraftCard({
   projectLot,
+  briefPoints,
   documents,
   review,
   projectId,
@@ -277,7 +281,7 @@ export function BriefDraftCard({
       )}
 
       {briefDraft && (
-        <BriefReviewPanel projectId={projectId} briefOutdated={briefOutdated} briefDraft={briefDraft} sourceLookup={sourceLookup}
+        <BriefReviewPanel briefPoints={briefPoints} projectId={projectId} briefOutdated={briefOutdated} briefDraft={briefDraft} sourceLookup={sourceLookup}
           documents={documents} onOpenDocuments={onOpenDocuments}
           reviewedSections={reviewedSections} onToggleReview={!isReadOnly && requiresConfirmation && !simple ? (keys, approved) => {
             const ok = setReviewed(keys, approved);

@@ -25,8 +25,9 @@ const brief: AffaireIntakeBriefDraft = {
   updatedAt: UPDATED_AT, sources: [], uploadId: null, lastGeneratedAt: null, confirmedAt: null,
 };
 
-function ReviewedBriefCard({ draft, documents, viewerProfileId, onPrepareTakeoff, briefOutdated, onBackToDossier }: {
+function ReviewedBriefCard({ draft, briefPoints, documents, viewerProfileId, onPrepareTakeoff, briefOutdated, onBackToDossier }: {
   draft: AffaireIntakeBriefDraft;
+  briefPoints?: import("@/lib/affaires/register").BriefRegisterPoint[];
   documents?: DossierDocument[];
   viewerProfileId?: string;
   onPrepareTakeoff?: () => void;
@@ -34,7 +35,7 @@ function ReviewedBriefCard({ draft, documents, viewerProfileId, onPrepareTakeoff
   onBackToDossier?: () => void;
 }) {
   const review = useBriefSectionReview(viewerProfileId, PROJECT, draft, documents);
-  return <BriefDraftCard documents={documents} review={review} projectId={PROJECT} briefDraft={draft} onPrepareTakeoff={onPrepareTakeoff}
+  return <BriefDraftCard briefPoints={briefPoints} documents={documents} review={review} projectId={PROJECT} briefDraft={draft} onPrepareTakeoff={onPrepareTakeoff}
     briefOutdated={briefOutdated} onBackToDossier={onBackToDossier} />;
 }
 
@@ -54,6 +55,21 @@ async function review(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   refresh.mockReset();
   confirmBrief.mockReset().mockResolvedValue({ ok: true, status: "confirme", takeoff: null });
+});
+
+it("montre le périmètre déjà confirmé et renvoie à la décision existante pour une pièce", async () => {
+  const user = userEvent.setup();
+  render(<ToastProvider><ReviewedBriefCard draft={{ ...withChecks, status: "confirme", missingElements: ["CCTP non détecté."] }}
+    briefPoints={[
+      { id: "1", status: "open", covered: true, text: "Accès en journée", code: null, label: "Déjà confirmé dans le périmètre" },
+      { id: "2", status: "rejected", text: "CCTP absent", code: "missing_cctp", label: "Document non fourni" },
+    ]} /></ToastProvider>);
+  await user.click(screen.getByRole("tab", { name: /^Hypothèses/ }));
+  expect(screen.getByText("Déjà confirmé dans le périmètre")).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Voir le point/ })).toBeNull();
+  await user.click(screen.getByRole("tab", { name: /^Points à vérifier/ }));
+  expect(screen.getByRole("link", { name: "Document non fourni · Voir le point" }))
+    .toHaveAttribute("href", "/dashboard/affaires/" + PROJECT + "?registerFocus=2#register");
 });
 
 it("promotes a chosen observation explicitly and links directly to the plan without launching", async () => {

@@ -24,7 +24,7 @@ type EntryRow = {
   project_id: string;
   version_id: string | null;
   source_document_id: string | null;
-  kind: "missing_piece";
+  kind: "missing_piece" | "assumption";
   code: string;
   text: string;
   severity: "critical";
@@ -265,6 +265,14 @@ describe("updateAffaireRegisterEntryStatus", () => {
     const decision = expect.objectContaining({ choices:[{reason}], decidedBy:USER_ID, comment:"Décision fictive" });
     expect(updatePayloads[0]).toMatchObject({ status:"rejected", metadata:{documentDecision:decision} });
     expect(eventPayloads[0]).toMatchObject({ after_payload:{documentDecision:decision} });
+  });
+
+  it("refuses a technical decision from a previous set of sources", async () => {
+    const {supabase, updatePayloads} = createSupabaseMock({ entryRow: createEntryRow({kind:"assumption", code:"brief_vigilance"}) });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await expect(updateAffaireRegisterEntryStatus({projectId:PROJECT_ID, entryId:ENTRY_ID, expectedUpdatedAt:"old",
+      status:"validated"})).rejects.toThrow("Ce contrôle a changé");
+    expect(updatePayloads).toHaveLength(0);
   });
 
   it("does not accept stale decisions or a document outside the active dossier", async () => {

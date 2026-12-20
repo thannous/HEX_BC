@@ -108,9 +108,9 @@ export function BriefTakeoffPreparation({
       {canConfirm && <Button type="button" variant="link" className={linkClass} loading={confirming && !preparing} disabled={busy} onClick={confirmOnly}>Confirmer le brief sans lancer</Button>}
       <Button type="button" variant="link" className={linkClass} disabled={busy} onClick={onReviewBrief}>{canConfirm ? "Retour au brief" : "Revoir le brief"}</Button>
       <details className="basis-full text-sm">
-        <summary className="min-h-11 cursor-pointer py-2 sm:min-h-0 sm:py-0">Points ouverts du brief</summary>
-        <p className="mt-1">Hypothèses ouvertes ({brief.assumptions.length}), éléments manquants ({missingCount}), points de vigilance ({brief.vigilancePoints.length}).</p>
-        <p>Ces points restent à traiter après confirmation.</p>
+        <summary className="min-h-11 cursor-pointer py-2 sm:min-h-0 sm:py-0">Contenu du brief</summary>
+        <p className="mt-1">Hypothèses ({brief.assumptions.length}), éléments manquants ({missingCount}), points de vigilance ({brief.vigilancePoints.length}).</p>
+        <p>À la confirmation, le registre reprend les décisions existantes et les contrôles à effectuer.</p>
       </details>
     </div>
     {waiting && <Alert variant="warning"><AlertDescription>

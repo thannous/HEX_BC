@@ -93,6 +93,7 @@ async function fetchAffaireRegisterSummaryWithContext(input: {
     null;
 
   return {
+    ...(gateSummary.briefPoints && { briefPoints: gateSummary.briefPoints }),
     nonSupplied: gateSummary.nonSupplied,
     openQuestionsCount: gateSummary.openQuestionsCount,
     criticalOpenCount: gateSummary.criticalOpenEntries.length,

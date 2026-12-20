@@ -258,6 +258,9 @@ export async function updateAffaireRegisterEntryStatus(
     throw notFound("Entrée du registre introuvable.");
   }
 
+  if (entry.code === "brief_vigilance" && parsed.expectedUpdatedAt !== entry.updated_at) {
+    throw badRequest("Ce contrôle a changé. Actualisez le registre pour revoir ses sources avant de décider.");
+  }
   let decision: RegisterDocumentDecision | null = null;
   const previous = readDocumentDecision(entry.metadata);
   if (parsed.documents) {

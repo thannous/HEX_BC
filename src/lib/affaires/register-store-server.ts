@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { documentStatus, documentSummary, previousSchedules, readDocumentDecision } from "./register-documents";
-import { badRequest, mapSupabaseError } from "@/lib/http/api-response";
+import { badRequest, conflict, mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database, Json } from "@/types/database";
 
@@ -198,6 +198,10 @@ export function toAffaireRegisterEntry(
   const severityDecision = extractAffaireRegisterSeverityDecision(row.metadata);
   const followUp = extractAffaireRegisterFollowUp(row.metadata);
   const decision = readDocumentDecision(row.metadata);
+  const link = row.metadata.briefLink;
+  const priorEntryId = isRecord(link) ? link.priorEntryId : row.metadata.priorEntryId;
+  const briefSourceIds = isRecord(link) && Array.isArray(link.sources)
+    ? link.sources.flatMap(s => isRecord(s) && typeof s.id === "string" ? [s.id] : []) : [];
 
   return {
     id: row.id,
@@ -231,6 +235,9 @@ export function toAffaireRegisterEntry(
     previousSchedules: row.status === "open" && row.code === "missing_bpu_dqe" ? previousSchedules(row.metadata) : null,
     documentDecision: decision && documentStatus(decision.choices) === row.status
       ? { ...decision, label: documentSummary(decision) } : null,
+    ...(briefSourceIds.length && { briefSourceIds }),
+    ...(isRecord(link) && link.member === true && { briefMemberEdit: true }),
+    ...(row.code === "brief_vigilance" && typeof priorEntryId === "string" && { priorEntryId }),
     history: [],
   };
 }
@@ -303,6 +310,9 @@ export async function updateAffaireRegisterEntryWithEvent(input: {
   );
 
   if (error) {
+    if (error.message === "AFFAIRE_BRIEF_REGISTER_CHANGED") {
+      throw conflict("Le brief a changé. Actualisez le registre avant de décider.");
+    }
     throw mapSupabaseError(error, input.fallbackMessage);
   }
 

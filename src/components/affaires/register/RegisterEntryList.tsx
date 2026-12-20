@@ -9,7 +9,7 @@ import { DefinitionList } from "@/components/ui/definition-list";
 import { RegisterCardNote } from "@/components/ui/register-card";
 import { StateSign } from "@/components/ui/state-sign";
 import {
-  AFFAIRE_REGISTER_KIND_LABELS,
+  buildAffaireRegisterHubHref, registerKindLabel,
   AFFAIRE_REGISTER_SEVERITY_LABELS,
   isAffaireRegisterEntryResolved,
   type AffaireRegisterEntry,
@@ -32,7 +32,7 @@ type RegisterEntryListProps = Pick<AffaireRegisterCardProps, "projectId" | "vers
 };
 
 function isPrevious(entry: AffaireRegisterEntry, brief?: AffaireRegisterCardProps["briefContext"]) {
-  return entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
+  return !entry.code && entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
     brief?.assumptions && !brief.assumptions.includes(entry.text);
 }
 
@@ -51,7 +51,8 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
   const decideDocument = missing && !isAffaireRegisterEntryResolved(entry.status);
   const actions = getEntryStatusActions(entry);
   const previous = isPrevious(entry, briefContext);
-  const source = entry.sourceDocumentId && briefContext?.documents?.find(doc => doc.documentId === entry.sourceDocumentId && !doc.isBeingDeleted);
+  const sourceIds = new Set([entry.sourceDocumentId, ...(entry.briefSourceIds ?? [])]);
+  const sources = briefContext?.documents?.filter(doc => sourceIds.has(doc.documentId) && !doc.isBeingDeleted);
   const decision = entry.documentDecision;
   return <>
     <div className="flex items-center justify-between gap-2">
@@ -64,8 +65,12 @@ function RegisterDetail({ entry, index, count, onMove, isReadOnly, isMutationPen
     </div>
     <h3 className="reg-title">{entry.text}</h3>
     <p className="text-sm text-foreground-secondary">{getEntryContextSummary(entry)}</p>
-    {source && <a className="text-sm text-primary underline" href={`/dashboard/affaires/${projectId}?view=register&intakeDocument=${source.documentId}#intake`}>
-      {source.fileName}</a>}
+    {sources?.map(source => <a key={source.documentId} className="block text-sm text-primary underline" href={`/dashboard/affaires/${projectId}?view=register&intakeDocument=${source.documentId}#intake`}>
+      {source.fileName}</a>)}
+    {entry.priorEntryId && <a className="text-sm text-primary underline"
+      href={buildAffaireRegisterHubHref({projectId, focusEntryId: entry.priorEntryId}) + "#register"}>
+      Consulter la décision précédente
+    </a>}
     {previous && <div className="reg-evidence">
       <strong>Comparer avec les hypothèses du brief actuel</strong>
       {briefContext?.assumptions?.length ? <ul className="list-disc pl-4">
@@ -166,7 +171,7 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
             <span className="min-w-0">
               <strong className="affaire-register-sentence" title={entry.text}>{entry.text}</strong>
               <span className="reg-sub" id={id + "-summary-" + index}>
-                <span>{AFFAIRE_REGISTER_KIND_LABELS[entry.kind]}</span>
+                <span>{registerKindLabel(entry)}</span>
                 <span>{impact.label}</span>
                 {isPrevious(entry,props.briefContext) && <span className="text-warning">Absente du brief actuel · à rapprocher</span>}
               </span>

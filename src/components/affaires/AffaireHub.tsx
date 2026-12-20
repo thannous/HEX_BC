@@ -1478,6 +1478,7 @@ export function AffaireHub({
               {!isFreshStartState && intakeWorkspace !== undefined && (
                 <div id="brief" hidden={activeSection !== "dossier" || !detailsOpen} className="scroll-mt-24">
                   <BriefDraftCard
+                    briefPoints={registerSummary?.briefPoints}
                     documents={intakeWorkspace?.documents}
                     projectLot={summary.project.lotName}
                     briefOutdated={intakeWorkspace?.briefOutdated}

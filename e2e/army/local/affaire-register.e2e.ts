@@ -193,3 +193,27 @@ armyTest("REG02 blocking register includes old client decisions and revalidation
   await expect(register.getByText("4 points bloquent la remise", { exact: true })).toBeVisible();
   await recordEvidence(ui.army, "register-blocking-pages", { projectId: f.projectId, oldBlockers: extra.slice(12, 15).map((entry) => entry.id), expectedBlockers: 4, excludesResolvedCritical: true });
 });
+
+armyTest("REG03 confirmed brief connects controls to the register once after reload", options, async ({ app, screen, browser, army }) => {
+  const f = await fixture({ app, screen, browser, army });
+  const root = "/dashboard/affaires/" + f.projectId;
+  await querySql(`
+    insert into public.affaire_briefs(tenant_id,project_id,status,summary,project_object,assumptions)
+      values('${f.tenantId}','${f.projectId}','a_confirmer','Bâtiment fictif','Équipement','["Ancienne zone"]');
+    update public.affaire_briefs set status='confirme',confirmed_at=now(),confirmed_by='${f.userId}',
+      assumptions='["Vérifier les repères"]',vigilance_points='["Vérifier les repères"]'
+      where project_id='${f.projectId}';
+  `);
+  await app.open(root + "?view=dossier#brief");
+  const brief = screen.getByRole("region", "Brief affaire", { exact: true });
+  await brief.getByRole("tab", /^Points à vérifier/).click();
+  await brief.getByRole("link", "À traiter · Voir le point", { exact: true }).click();
+  const register = screen.getByRole("region", "Points à traiter", { exact: true });
+  await expect(register.getByTestId("register-open-count")).toHaveText("6 points ouverts");
+  await expect(register.getByRole("button", "Traiter Vérifier les repères")).toHaveAttribute("aria-expanded", "true");
+  await browser.reload();
+  await expect(register.getByText("Contrôle technique", { exact: true }).first()).toBeVisible();
+  await expect(register.getByTestId("register-entry").filter({ hasText: "Vérifier les repères" })).toHaveCount(1);
+  await expect(register.getByRole("button", "Traiter Ancienne zone")).toHaveCount(0);
+  await recordEvidence(army, "register-confirmed-brief", { projectId: f.projectId, open: 6, technical: 1 });
+});
