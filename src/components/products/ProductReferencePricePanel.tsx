@@ -27,7 +27,7 @@ const exclusions: Record<string, string> = {
 };
 
 function transportLabel(mode: string | null) {
-  return mode === "included" ? "Transport inclus" : mode === "excluded" ? "Hors transport" : "À préciser";
+  return mode === "included" ? "Transport inclus" : mode === "excluded" ? "Hors transport" : "Transport non renseigné";
 }
 
 function formatOfferPrice(cents: number, currency: string) {
@@ -101,7 +101,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
     return () => { generation.current = currentGeneration + 1; };
   }, [productId]);
   const params = new URLSearchParams({ product_id: productId });
-  if (basis) { params.set("quantity", String(basis.quantity)); params.set("transport_mode", basis.transport); }
+  if (basis) { params.set("quantity", String(basis.quantity)); params.set("transport_mode", basis.transport || "any"); }
   const { data, error: loadError, isLoading, isValidating, mutate } = useSWR<ReferencePriceResponse>(
     `/api/catalogue/reference-price?${params}`, fetchApi, { revalidateOnFocus: true },
   );
@@ -121,13 +121,13 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
   const quantityInput = quantity ?? String(proposal?.quantity ?? "");
   const transportInput = transport ?? proposal?.transport_mode ?? "";
   const basisChanged = Boolean(proposal) && (
-    Number(quantityInput.replace(",", ".")) !== proposal?.quantity || transportInput !== proposal?.transport_mode
+    Number(quantityInput.replace(",", ".")) !== proposal?.quantity || transportInput !== (proposal?.transport_mode ?? "")
   );
 
   function recalculate() {
     const value = Number(quantityInput.replace(",", "."));
-    if (!Number.isFinite(value) || value <= 0 || value > 999999999.999 || !transportInput) {
-      setError("Précisez une quantité positive et le traitement du transport."); return;
+    if (!Number.isFinite(value) || value <= 0 || value > 999999999.999) {
+      setError("Précisez une quantité de référence positive."); return;
     }
     setError(null); setSuccess(null);
     setBasis({ quantity: value, transport: transportInput });
@@ -164,7 +164,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
   }
 
   function validate() {
-    if (!proposal?.quantity || !proposal.transport_mode || basisChanged) return;
+    if (!proposal?.quantity || basisChanged) return;
     const cents = manual ? parseEuroToCents(manualPrice) : null;
     if (manual && (cents === null || cents < 0 || !justification.trim())) {
       setError("Indiquez un prix positif ou nul et justifiez votre choix."); return;
@@ -198,7 +198,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
           </label>
           <label className="flex min-w-40 flex-1 flex-col gap-2 text-sm font-medium text-foreground-secondary">Base de comparaison
             <NativeSelect value={transportInput} disabled={busy} onChange={(event) => setTransport(event.target.value)}>
-              <option value="">Transport à préciser</option><option value="excluded">Hors transport</option><option value="included">Transport inclus</option>
+              <option value="">Sans filtre de transport</option><option value="excluded">Hors transport</option><option value="included">Transport inclus</option>
             </NativeSelect>
           </label>
           <Button variant="outline" size="lg" disabled={busy || isValidating} onClick={recalculate}>Calculer la moyenne</Button>
@@ -222,7 +222,11 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
             <p className="mt-1 text-xs text-foreground-secondary">{proposal.offer_count === 1 ? "Une seule source" : `${proposal.offer_count} fournisseurs retenus`}</p>
           </div>
         </div>
-        {basisChanged ? <p role="status" className="text-sm text-warning">La quantité ou le transport a changé : recalculez avant de valider.</p> : null}
+        {basisChanged ? <p role="status" className="text-sm text-warning">Recalculez la moyenne après avoir modifié la quantité ou le filtre.</p> : null}
+        {!basisChanged && proposal.transport_mode === null &&
+          new Set(proposal.offers.filter(offer => !offer.exclusion).map(offer => offer.transport_mode)).size > 1 ? (
+          <Alert variant="warning" role="alert">Les conditions de transport diffèrent ou sont inconnues. La moyenne reprend les prix tels quels.</Alert>
+        ) : null}
         {proposal.dispersion_alert ? <Alert variant="warning" role="alert">
           Écart supérieur à 15 % : {proposal.dispersion_percent?.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} % entre le minimum et le maximum. Toutes les offres retenues restent dans la moyenne.
         </Alert> : null}
@@ -239,7 +243,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
                   {data.can_validate ? <NativeSelect size="sm" wrapperClassName="mt-1 w-auto" aria-label={`Transport pour ${offer.supplier_name} (${offer.id})`}
                     value={offer.transport_mode ?? ""} disabled={busy || isValidating}
                     onChange={(event) => { void save({ action: "set-transport", offer_id: offer.id, transport_mode: event.target.value || null, expected_updated_at: offer.updated_at }); }}>
-                    <option value="">Transport à préciser</option><option value="excluded">Hors transport</option><option value="included">Transport inclus</option>
+                    <option value="">Transport non renseigné</option><option value="excluded">Hors transport</option><option value="included">Transport inclus</option>
                   </NativeSelect> : <span className="block">{transportLabel(offer.transport_mode)}</span>}
                 </td>
                 <td className={`px-cell-x py-cell-y ${offer.exclusion ? "text-muted-foreground" : "font-medium text-success"}`}>
@@ -259,7 +263,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
             <label className="flex flex-col gap-2 text-sm font-medium text-foreground-secondary">Prix choisi HT (€ / {proposal.unit})<Input value={manualPrice} inputMode="decimal" disabled={busy} onChange={(event) => setManualPrice(event.target.value)} /></label>
             <label className="flex flex-col gap-2 text-sm font-medium text-foreground-secondary">Justification obligatoire<Textarea className="min-h-20" value={justification} maxLength={2000} disabled={busy} onChange={(event) => setJustification(event.target.value)} /></label>
           </div> : null}
-          <Button size="lg" loading={busy} disabled={isValidating || basisChanged || !proposal.quantity || !proposal.transport_mode || (!manual && proposal.proposed_price_cents === null)} onClick={validate}>
+          <Button size="lg" loading={busy} disabled={isValidating || basisChanged || !proposal.quantity || (!manual && proposal.proposed_price_cents === null)} onClick={validate}>
             {manual ? "Valider le prix justifié" : "Valider la moyenne comme référence"}
           </Button>
           <p className="text-xs text-muted-foreground">La validation enregistre votre identité, la date et les offres examinées. Les coûts des devis existants restent inchangés.</p>

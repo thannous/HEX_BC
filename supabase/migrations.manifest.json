@@ -548,6 +548,7 @@
     "20261219041500_assembly_review_emails.sql": "febe58a2c10e90d2427ed9c9c2b3fa080fa90458aaeeb528c222ebde39bfbe72",
     "20261219054500_client_mail_templates.sql": "b0f10d2ef4b10dd41b2c051cfc18e73253c19b50a7e86db8b2fb977fd01c4280",
     "20261219180048_supplier_consultation_quotes.sql": "92699eb451fc8bd965a3dd451a3e383f6726a5abf50d17043e9148b456d0adff",
-    "20261220114800_confirmed_brief_register.sql": "ee16dcaaa1adc8bcc088a8f100dbd7d42a829167e45a448e188f1753fb1e7eed"
+    "20261220114800_confirmed_brief_register.sql": "ee16dcaaa1adc8bcc088a8f100dbd7d42a829167e45a448e188f1753fb1e7eed",
+    "20261220182500_optional_reference_price_transport.sql": "4c21fdf9f91dd294ef84b70e914ce3bc28ed82b5dad30e7bf76072150294c5d7"
   }
 }

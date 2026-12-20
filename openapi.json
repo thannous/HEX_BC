@@ -13544,7 +13544,7 @@
           "Catalogue"
         ],
         "summary": "Proposer un prix de référence comparable",
-        "description": "Moyenne d’une offre valable de moins de six mois par fournisseur pour une quantité, une unité, EUR et un traitement du transport identiques. Alerte si (max-min)/min > 15 %, sans exclusion liée à cet écart. Lecture seule.",
+        "description": "Moyenne des dernières offres valables en euros, une par fournisseur, pour la quantité et l’unité de référence. Le filtre de transport est facultatif. Alerte si (max-min)/min > 15 %, sans exclusion liée à cet écart. Lecture seule.",
         "parameters": [
           {
             "name": "product_id",
@@ -13567,7 +13567,7 @@
           {
             "name": "transport_mode",
             "in": "query",
-            "description": "Traitement du transport, sinon celui de la référence validée.",
+            "description": "Filtre facultatif. Omettre pour reprendre la référence validée ou choisir any pour inclure aussi les offres sans précision.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ReferencePriceTransport"
@@ -13662,7 +13662,7 @@
           "Catalogue"
         ],
         "summary": "Valider ou retirer une référence, ou préciser le transport d’une offre",
-        "description": "Réservé aux administrateurs du tenant actif. La validation vérifie l’empreinte de la proposition et conserve auteur, date et sources. Un prix manuel exige une justification. Le retrait vérifie la version affichée et journalise le passage à un prix manquant. Les coûts des devis existants sont conservés.",
+        "description": "Réservé aux administrateurs du tenant actif. La validation vérifie l’empreinte de la proposition et conserve auteur, date et sources. Un transport omis reprend le filtre enregistré. La valeur nulle valide une proposition sans filtre. Un prix manuel exige une justification. Le retrait vérifie la version affichée et journalise le passage à un prix manquant. Les coûts des devis existants sont conservés.",
         "requestBody": {
           "description": "Validation, retrait explicite ou condition de transport.",
           "required": true,
@@ -83692,7 +83692,8 @@
         "type": "string",
         "enum": [
           "included",
-          "excluded"
+          "excluded",
+          "any"
         ]
       },
       "ApiReferencePriceProposal": {
@@ -84044,10 +84045,17 @@
                 "maximum": 999999999.999
               },
               "transport_mode": {
-                "type": "string",
-                "enum": [
-                  "included",
-                  "excluded"
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "included",
+                      "excluded"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "fingerprint": {
@@ -84068,7 +84076,6 @@
               "action",
               "product_id",
               "quantity",
-              "transport_mode",
               "fingerprint"
             ]
           },

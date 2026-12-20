@@ -120,5 +120,25 @@ select is((select count(*) from public.product_reference_price_withdrawals), 0::
   'withdrawal records remain private at the table boundary');
 
 reset role;
+-- Check the audit trail and write guard on an unfiltered validation too.
+set local role authenticated;
+do $$ begin perform pg_temp.activate('70900000-0000-4000-8000-000000000001'); end $$;
+select lives_ok($$select public.validate_product_reference_price(
+  '70900000-0000-4000-8000-000000000011', 100, 'any',
+  public.product_reference_price_proposal('70900000-0000-4000-8000-000000000011', 100, 'any')->>'fingerprint',
+  812, 'Current manual quote'
+)$$, 'an administrator can clear a stored filter and justify a manual reference');
+select is((select count(*) from public.products p
+  join public.product_reference_price_validations v on v.id=p.reference_price_validation_id
+  where p.id='70900000-0000-4000-8000-000000000011' and p.unit_price_cents=812
+    and v.transport_mode is null and p.reference_transport_mode is null), 1::bigint,
+  'no freight assumption is introduced in either the product or its evidence');
+select throws_ok($$update public.products set reference_transport_mode='included'
+  where id='70900000-0000-4000-8000-000000000011'$$,
+  'P0001', 'REFERENCE_PRICE_VALIDATION_REQUIRED', 'a null basis cannot bypass the validation guard');
+select lives_ok($$select pg_temp.withdraw('70900000-0000-4000-8000-000000000011')$$,
+  'an unfiltered reference can still be withdrawn');
+reset role;
+
 select * from finish();
 rollback;
