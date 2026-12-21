@@ -465,7 +465,7 @@ export async function runLocalDevSupabase(args: string[], dependencies = default
     }
     await ensureHandAnalysisFlags(status);
 
-    const dotenv = `NEXT_PUBLIC_SUPABASE_URL=${status.url}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=${status.anonKey}\nSUPABASE_SERVICE_ROLE_KEY=${status.serviceRoleKey}\n`;
+    const dotenv = `NEXT_PUBLIC_MERGEONE_DEV_PLAN_LIMIT=50\nNEXT_PUBLIC_SUPABASE_URL=${status.url}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=${status.anonKey}\nSUPABASE_SERVICE_ROLE_KEY=${status.serviceRoleKey}\n`;
     for (const file of destinations) writePrivateFile(file, dotenv);
     log(`Local Supabase ready at ${status.url} (${migrations.size} migrations).\nPrivate login file: ${loginFile}\nWrote ${destinations.join(", ")}.`);
   } finally {

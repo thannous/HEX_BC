@@ -2,6 +2,9 @@
 
 import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
+import { createPortal } from "react-dom";
+import { PlanAreaTool, type AreaToolProps } from "./TakeoffPlanAreas";
+import type { DrawingKind } from "@/lib/takeoff/drawing-view";
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { svgPointsOf } from "./plan-overlay-geometry";
 import PlanZoneEditor, { type PlanScaleSource } from "@/components/affaires/PlanZoneEditor";
@@ -28,10 +31,19 @@ const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 16;
 
 export type ScaleReading = {
-  hash: string; pageCount: number; unreadable?: boolean; candidates: number[]; denominator: number | null; multiple: boolean;
+  hash: string; viewKind?: DrawingKind; pageCount: number; unreadable?: boolean; candidates: number[]; denominator: number | null; multiple: boolean;
 };
 
-export function TakeoffCalibrationReferencePicker({ previewOnly, onInspect, zones, initialLine, areas, projectId, documentId, page, requireSinglePagePdf = false, fillHeight = false, onMeasure, onUse, onClose, reading, onReading }: {
+export type PlanWorkspace = {
+  panel: HTMLElement | null;
+  tool: "scope" | "scale" | "views" | "checks" | "notes";
+  drawing?: AreaToolProps & { onCancel: () => void };
+  hidden: boolean;
+  onDirty: (dirty: boolean) => void;
+};
+
+export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onInspect, zones, initialLine, areas, projectId, documentId, page, requireSinglePagePdf = false, fillHeight = false, onMeasure, onUse, onClose, reading, onReading }: {
+  workspace?: PlanWorkspace;
   previewOnly?: boolean;
   initialLine?: ReferenceLine;
   areas?: readonly TakeoffPlanArea[];
@@ -48,6 +60,9 @@ export function TakeoffCalibrationReferencePicker({ previewOnly, onInspect, zone
   onUse: (line: ReferenceLine) => void;
   onClose: () => void;
 }) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const cancel = useRef<(() => void) | null>(null);
+  const embedded = !!workspace;
   const [zoom, setZoom] = useState(1);
   const [fittedScale, setFittedScale] = useState(fillHeight ? 0 : 1);
   const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
@@ -93,7 +108,7 @@ export function TakeoffCalibrationReferencePicker({ previewOnly, onInspect, zone
         if (disposed) return;
         if (!info) setError("Cartouche illisible. Vérifiez les vues et saisissez l’échelle indiquée sur le plan.");
         setHash(hash);
-        report({ hash, ...(!info && { unreadable: true }), pageCount: pdfDocument.numPages, candidates: info?.candidates ?? [],
+        report({ hash, viewKind: info?.viewKind ?? undefined, ...(!info && { unreadable: true }), pageCount: pdfDocument.numPages, candidates: info?.candidates ?? [],
           denominator: info?.denominator ?? null, multiple: info?.multiple ?? false });
       } finally { loan.release(); }
     };
@@ -138,16 +153,18 @@ export function TakeoffCalibrationReferencePicker({ previewOnly, onInspect, zone
     if (!fillHeight || !element || !pageWidth) return;
     const fit = () => {
       const width = element.clientWidth;
-      if (width > 0) setFittedScale(width / pageWidth);
+      if (width > 0) setFittedScale(embedded && size?.height && element.clientHeight
+        ? Math.min(width / pageWidth, element.clientHeight / size.height) : width / pageWidth);
     };
     fit();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(fit);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [fillHeight, pageWidth]);
+  }, [fillHeight, pageWidth, embedded, size?.height]);
   const navigation = usePlanNavigation({ frame: viewport, sheet: canvas, zoom, setZoom, min: MIN_ZOOM, max: MAX_ZOOM,
     cancelTool: () => {
+      cancel.current?.();
       const current = drag.current;
       if (current?.moved) changePoints(points.map((point, index) => index === current.index ? current.point : point));
       drag.current = null;
@@ -244,17 +261,8 @@ export function TakeoffCalibrationReferencePicker({ previewOnly, onInspect, zone
       if (active.current) setSaving(false);
     }
   };
-  return <div className={cn("rounded-control border border-border p-2", fillHeight ? "flex min-h-48 flex-1 flex-col gap-2" : "space-y-2")}>
-    {((!previewOnly && (!reading || !valid)) || plan.currentFailure || multiplePages) && <p role="status" className="text-xs">
-      {multiplePages ? "Ce PDF contient plusieurs pages. Retenez la page à calibrer dans les options du métré." :
-        plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." :
-        second ? (valid ? "La première cote est pointée." : "Pointez deux extrémités distinctes.") :
-        reading && !readingScales && !reading.views.length ? "Aucun cadre identifié. Vérifiez l’échelle sur une cote connue." :
-        first ? "Pointez la fin de la première cote." : "Pointez le début de la première cote."}
-    </p>}
+  const tools = <>
     <div className="flex shrink-0 flex-wrap items-center gap-1 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11">
-      <PlanNavigationControls navigation={navigation} label="le plan de calibration" step={2}
-        adjust={fillHeight ? "Ajuster à la largeur" : "Réinitialiser"} />
       {onReading && (!reading?.views.length || readingScales) && <Button type="button" size="xs" className="min-h-11" variant="outline"
         disabled={!plan.painted || saving || readingScales} onClick={readScales}>
         {readingScales ? "Lecture des échelles…" : "Repérer les échelles par vue"}
@@ -279,23 +287,43 @@ export function TakeoffCalibrationReferencePicker({ previewOnly, onInspect, zone
         </p>
       </Disclosure>}
     </div>
-    {zones && ready && pdfDocument && pdfPage && <PlanZoneEditor source={zones} canvas={canvas} pdf={pdfDocument} page={pdfPage} />}
-    <div ref={viewport} {...navigation.viewport} role="region" aria-label="Vue du plan de calibration"
-      className={cn(planViewportClass, "relative [scrollbar-gutter:stable] rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
+    {zones && ready && pdfDocument && pdfPage && <PlanZoneEditor source={zones} onDirty={workspace?.onDirty} canvas={canvas} pdf={pdfDocument} page={pdfPage} />}
+    {workspace?.drawing && <PlanAreaTool {...workspace.drawing} panel canvas={canvas} plan={plan}
+      scale={scale} navigation={navigation} cancel={cancel} host={host} />}
+  </>;
+  return <div className={embedded ? "plan-review-reader" : cn("rounded-control border border-border p-2", fillHeight ? "flex min-h-48 flex-1 flex-col gap-2" : "space-y-2")}>
+    {((!previewOnly && (!reading || !valid)) || plan.currentFailure || multiplePages) && <p role="status" className="text-xs">
+      {multiplePages ? "Ce PDF contient plusieurs pages. Retenez la page à calibrer dans les options du métré." :
+        plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." :
+        second ? (valid ? "La première cote est pointée." : "Pointez deux extrémités distinctes.") :
+        reading && !readingScales && !reading.views.length ? "Aucun cadre identifié. Vérifiez l’échelle sur une cote connue." :
+        first ? "Pointez la fin de la première cote." : "Pointez le début de la première cote."}
+    </p>}
+    <PlanNavigationControls navigation={navigation} label={embedded ? "le plan" : "le plan de calibration"} step={2}
+      adjust={embedded ? "Ajuster" : fillHeight ? "Ajuster à la largeur" : "Réinitialiser"} />
+    {workspace ? workspace.panel && createPortal(tools, workspace.panel) : tools}
+    <div ref={viewport} {...navigation.viewport} role="region" aria-label={workspace?.drawing ? "Vue du périmètre" : "Vue du plan de calibration"}
+      className={cn(planViewportClass, embedded ? "plan-review-viewport" : "relative [scrollbar-gutter:stable] rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
       {opening && !multiplePages && <p role="status" className="pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto w-fit rounded-control bg-surface px-2 py-1 text-xs">
         Ouverture du plan…
       </p>}
-      <div className="relative w-max">
+      <div ref={setHost} className="relative w-max">
       <canvas aria-hidden ref={canvas} className="block max-w-none" />
       <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
       <canvas aria-hidden ref={spareDetailCanvas} hidden className="pointer-events-none absolute" />
-      {size && !!areas?.length && <svg aria-hidden className="pointer-events-none absolute inset-0 size-full"
+      {size && !workspace?.drawing && !workspace?.hidden && !!areas?.length && <svg aria-hidden className="pointer-events-none absolute inset-0 size-full"
         viewBox="0 0 100 100" preserveAspectRatio="none">
         {areas.filter(a => a.source_sha256 === hash).map(area => <polygon key={area.id}
           points={svgPointsOf(area.outline, 100, 100)} fillOpacity={0.1} strokeWidth={2} vectorEffect="non-scaling-stroke"
-          fill="currentColor" stroke="currentColor" className={area.mode === "include" ? "text-info" : "text-danger"} />)}
+          fill="currentColor" stroke="currentColor" strokeDasharray={area.mode === "exclude" ? "6 3" : undefined}
+          className={area.mode === "include" ? "text-info" : "text-warning"} />)}
       </svg>}
+      {embedded && !workspace.hidden && !workspace.drawing && !zones && previewOnly && areas?.filter(a => a.source_sha256 === hash).map(area =>
+        <span key={area.id} className="plan-area-label" data-mode={area.mode} style={{
+          left: Math.min(80, Math.min(...area.outline.map(p => p.x * 100))) + "%",
+          top: Math.min(90, Math.min(...area.outline.map(p => p.y * 100))) + "%",
+        }}>{area.mode === "include" ? "+ " : "− "}{area.label}</span>)}
       {!previewOnly && <>
       <button ref={pointingButton} type="button" aria-label={`Plan de calibration, page ${page}`}
         className="absolute inset-0 block cursor-crosshair focus-visible:outline-2 focus-visible:outline-primary"

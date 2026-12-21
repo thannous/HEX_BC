@@ -1,5 +1,6 @@
 "use client";
 
+import { PLAN_SELECTION_LIMIT, planSelectionMessage } from "@/lib/takeoff/plan-selection-limit";
 import { preparationMethod } from "@/lib/takeoff/preparation-method";
 
 import { useEffect, useId, useState, type ReactNode } from "react";
@@ -283,6 +284,8 @@ export function TakeoffPreparationPage({
   // Start with the synthesis, except for a deep link or a running order waiting on its list.
   const [openedOn] = useState<TakeoffPageStep>(() => requested ? STEP_OF[requested] : waiting?.itemList ? "quantities" : "plans");
   const [step, setStep] = useState<TakeoffPageStep>(openedOn);
+  // Keep the detailed route once visited, even when a scope save refreshes the automatic method.
+  const [detailsVisited, setDetailsVisited] = useState(openedOn === "quantities");
   const reviewing = step === "launch";
   const [expanded, setExpanded] = useState<RecapTarget[]>(() => advancedNeeded.launch ? ["destination"] : []);
   const [openedForTriage] = useState(pendingTriage && !requested && openedOn === STEP_OF.triage);
@@ -315,6 +318,7 @@ export function TakeoffPreparationPage({
     const row = target === "pages" || target === "triage" ? "plans" : target === "unit" ? "quantities" : target;
     const inline = (inRecap || holder === "launch") && row !== "launch";
     if (inline) setExpanded(current => current.includes(row) ? current : [...current, row]);
+    if (!inline && holder === "quantities") setDetailsVisited(true);
     setStep(inline ? "launch" : holder);
     if (advancedTarget(target) && (!inline || target === "unit")) openAdvanced(holder, true);
     if (target === "scope" && !inline) setScopeOpen(true);
@@ -329,6 +333,7 @@ export function TakeoffPreparationPage({
     moveFocus(ids[target]);
   }
   function goToStep(next: TakeoffPageStep) {
+    if (next === "quantities") setDetailsVisited(true);
     setStep(next);
     moveFocus(next === "quantities" && postesShown ? ids.postes : ids[next]);
   }
@@ -429,7 +434,7 @@ export function TakeoffPreparationPage({
   // choice or a view requiring scale review keeps the detailed route.
   const [scaleWarning, setScaleWarning] = useState<string | null>(null);
   const scaleAlert = (hasGeometry || mode === "measure_all") && scaleWarning;
-  const compact = !scaleAlert && step !== "quantities" && !waiting && method.automatic && !itemList?.current
+  const compact = !detailsVisited && !scaleAlert && !waiting && method.automatic && !itemList?.current
     && draft.objective === "measure_all" && draft.conventions.measurement_basis === "documentary_evidence"
     && !advancedNeeded.quantities && !openPoints && !pendingTriage && measurePlans.length > 0
     && !pending.some(item => STEP_OF[item.target] === "quantities" || item.key === "postes-read")
@@ -556,10 +561,10 @@ export function TakeoffPreparationPage({
   function perimeter() {
     return (
       <Disclosure folds={!reviewing} open={scopeOpen} onOpenChange={setScopeOpen}
-        label={<span className="flex flex-wrap items-baseline gap-x-4">
+        label={<span className="flex min-w-0 flex-1 items-baseline gap-x-4">
           <span>Filtres, zones et exclusions</span>
           {!scopeOpen && scopeSummary !== "Tous les ouvrages des plans retenus" ?
-            <span className="text-xs font-normal text-muted-foreground wrap-anywhere">{scopeSummary}</span> : null}
+            <span className="line-clamp-1 min-w-0 flex-1 text-xs font-normal text-muted-foreground">{scopeSummary}</span> : null}
         </span>} className={reviewing ? undefined : "takeoff-prep-scope-fields"}>
         {!reviewing && <section className="takeoff-prep-scope" aria-labelledby={`${id}-scope-title`}>
           <h3 id={`${id}-scope-title`} className="flex items-center gap-2 text-sm font-semibold text-primary">
@@ -628,10 +633,10 @@ export function TakeoffPreparationPage({
           hints={hints} onPreview={(key, hint) => setHints(prev => new Map(prev).set(key, hint))}
           calibration={pointedScale} replacesCalibration={replacesCalibration} onRemoveViews={removeViews}
           reviewPages={reviewPages} onReview={(id, hash, sheet) => retainViews(id, hash, sheet, true)}
-          onDraw={(document_id, page, mode) => setDrawing({ document_id, page, mode, area: null })}
-          onEditArea={editArea} pageField={source => unknownPages(source) ? null : pageField(source)}
+          onScales={retainSheetScales} target={scaleTarget} onApply={applyCalibration}
+          pageField={source => unknownPages(source) ? null : pageField(source)}
           areas={selectedAreas} savedAreas={savedAreas} saveState={saveState}
-          retainedIds={retainedIds} retainedSources={retained} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
+          effectiveSources={sources} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
           : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
         {edits(<div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>)}
       </>)}
@@ -687,7 +692,7 @@ export function TakeoffPreparationPage({
       replacesCalibration={replacesCalibration} onCalibrate={applyCalibration}
       onApply={retainSheetScales} onRetainZones={retainViews} onRemoveZones={removeViews} />
     <Disclosure className="border-t border-border-subtle" contentClassName="space-y-4" defaultOpen={calibrated && !measuredScale}
-      label={<span className="flex flex-wrap items-baseline gap-x-4"><span>Méthode de mesure</span>
+      label={<span className="flex min-w-0 flex-1 items-baseline gap-x-4"><span>Méthode de mesure</span>
         <span className="text-xs text-muted-foreground">{basisOption?.label ?? (mode === "measure_all" ? "Toutes les mesures" : "À choisir")}</span>
       </span>}>
       <div className="takeoff-prep-field">
@@ -784,7 +789,7 @@ export function TakeoffPreparationPage({
   function postesStep() {
     const issue = takeoffProposalBlocker(blockers);
     const proposalHold = issue?.message ?? (retainedPlans.length === 0 ? "Sélectionnez un plan à mesurer."
-      : retainedPlans.length > 20 ? "Retenez au maximum 20 plans."
+      : retainedPlans.length > PLAN_SELECTION_LIMIT ? planSelectionMessage
       : retainedPlans.some(p => pageEntries[p.document_id]) ? "Vérifiez les pages retenues."
       : saveState === "error" || unsaved ? "Enregistrez la préparation avant de proposer les postes."
       : saveState !== "saved" ? "Enregistrement du périmètre…" : null);
@@ -950,7 +955,7 @@ export function TakeoffPreparationPage({
         {reviewing && launch.byHand}
         {reviewing && estimate && <p className="takeoff-prep-note">Une estimation reste une hypothèse.</p>}
       </section>
-      {reviewing ? newAnalysis && advanced("launch", newAnalysis) : foot(step)}
+      {reviewing ? newAnalysis && advanced("launch", newAnalysis) : step !== "plans" && foot(step)}
     </>;
   }
 
@@ -1022,9 +1027,12 @@ export function TakeoffPreparationPage({
           const plan_areas = drawing.area ? areas.map(previous => previous.id === area.id ? area : previous) : [...areas, area];
           onChange(changePlanAreas(draft, plan_areas));
         }} />}
+      <div className="takeoff-prep-progress">
       <Steps mode="select" navigation className="takeoff-prep-nav" label="Étapes de préparation du métré"
         steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
-      <section aria-label={`${shownSteps.indexOf(step) + 1}. ${STEP_TITLES[step]}`} className="mt-4">
+      {step === "plans" && foot(step)}
+      </div>
+      <section aria-label={`${shownSteps.indexOf(step) + 1}. ${STEP_TITLES[step]}`} className="mt-2">
         <div className="takeoff-prep-step">{currentStep()}</div>
       </section>
     </div>

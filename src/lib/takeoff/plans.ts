@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { randomUUID } from "node:crypto";
@@ -68,13 +69,13 @@ export type PlanSetResourceBudget = {
  */
 export function inspectPlanSetResourceBudget(
   files: PlanSetResourceBudgetFile[],
-  input?: { maxPages?: number | null; pagesPer?: "set" | "file" }
+  input?: { maxPages?: number | null; selection?: boolean; pagesPer?: "set" | "file" }
 ): PlanSetResourceBudget {
   let totalSizeBytes = 0;
   let knownPageCount = 0;
   let unknownPageCount = 0;
   let violation: PlanSetResourceBudget["violation"] =
-    files.length > PLAN_SET_MAX_FILES ? "file_count" : null;
+    files.length > (input?.selection ? PLAN_SELECTION_LIMIT : PLAN_SET_MAX_FILES) ? "file_count" : null;
 
   for (const file of files) {
     if (

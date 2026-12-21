@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { z } from "zod";
 import { takeoffPaymentChoiceSchema } from "./payment-choice";
 import { planReadingChoicesSchema } from "./plan-reading-choices";
@@ -7,7 +8,7 @@ const originalReadingSchema = z.object({
   planSetId: z.string().uuid(),
   preparationRevision: z.number().int().positive(),
   predecessorJobId: z.string().uuid().nullable(),
-  planFileIds: z.array(z.string().uuid()).min(1).max(20),
+  planFileIds: z.array(z.string().uuid()).min(1).max(PLAN_SELECTION_LIMIT),
   expectedPlanRequests: z.record(z.string().uuid(), z.string().uuid().nullable()),
   choices: planReadingChoicesSchema,
   paymentChoice: takeoffPaymentChoiceSchema,

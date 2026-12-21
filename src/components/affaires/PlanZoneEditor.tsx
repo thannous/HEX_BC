@@ -27,10 +27,11 @@ export type ZonePresentation = { active: number; hidden: boolean; pointing: Poin
 const plural = (count: number) => count + (count > 1 ? " zones" : " zone");
 const rounded = (n: number) => Number(n.toFixed(3));
 
-export default function PlanZoneEditor({ source, canvas, pdf, page, initialPresentation, onPresentation, onSaving }: {
+export default function PlanZoneEditor({ source, canvas, pdf, page, initialPresentation, onPresentation, onSaving, onDirty }: {
   source: PlanScaleSource; canvas: RefObject<HTMLCanvasElement | null>; pdf: PDFDocumentProxy; page: PDFPageProxy;
   initialPresentation?: ZonePresentation;
   onPresentation?: (state: ZonePresentation) => void;
+  onDirty?: (dirty: boolean) => void;
   onSaving?: (saving: boolean) => void;
 }) {
   const { projectId, documentId, view, drafts, updatedAt, onSummary } = source;
@@ -101,8 +102,9 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
   useEffect(() => {
     if (badge) onSummary((pdf.numPages > 1 ? "p. " + number + " · " : "") + badge);
   }, [badge, pdf.numPages, number, onSummary]);
-  if (!zones) return <div className="plan-zone-tools" role="status">Repérage des échelles…</div>;
   const dirty = drafts.has(key);
+  useEffect(() => { onDirty?.(dirty || !!pointing || saving); }, [onDirty, dirty, pointing, saving]);
+  if (!zones) return <div className="plan-zone-tools" role="status">Repérage des échelles…</div>;
   // Never reinterpret a previous measurement or an explicit exclusion as a proposal.
   const canCombine = !!source.onRetain && !controlOnly && (!stored || stored.reading === "combined");
   const combined = canCombine && !separate && !zones.some(item => item.reference || item.include);

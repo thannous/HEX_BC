@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -9,7 +10,6 @@ import { readAllRows } from "@/lib/supabase/read-all";
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { ITEM_LINE_DECISIONS, ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
-import { PLAN_SET_MAX_FILES } from "@/lib/takeoff/plans";
 import { asRecord } from "@/lib/value-guards";
 import type { PlanAnchor } from "./plan-reading-provenance";
 import type { Database } from "@/types/database";
@@ -151,8 +151,8 @@ async function currentPlanReviewCounts(client: SupabaseClient<Database>, scope: 
 export async function readAnalysisPlanReviews(client: SupabaseClient<Database>, scope: Omit<Scope, "jobIds">,
   revisionId: string, jobs: readonly PlanReviewJob[]): Promise<TakeoffAnalysisPlanReview[]> {
   // This is an optional overview of one set of plans, not a bulk historical audit across large legacy requests.
-  if (!jobs.length || jobs.length > PLAN_SET_MAX_FILES) return [];
-  const maximumAnswers = PLAN_SET_MAX_FILES * ITEM_REVIEW_LIMITS.items;
+  if (!jobs.length || jobs.length > PLAN_SELECTION_LIMIT) return [];
+  const maximumAnswers = PLAN_SELECTION_LIMIT * ITEM_REVIEW_LIMITS.items;
   const { data, error, count } = await readAllRows(() =>
     client.from("takeoff_item_answers").select("id,item_id,job_id,plan_logical_id,plan_file_id,outcome", { count: "exact" })
       .eq("tenant_id", scope.tenantId).eq("project_id", scope.projectId).eq("list_revision_id", revisionId)

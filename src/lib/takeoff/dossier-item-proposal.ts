@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { scaleBook } from "./sheet-zones";
 import { z } from "zod";
 import { sha256Hex } from "./launch-intent-key";
@@ -18,7 +19,7 @@ export const MAX_DOSSIER_ITEMS = 100;
 export const DOSSIER_PROPOSAL_PROMPT_VERSION = "takeoff_dossier_postes_v3";
 
 const selectionSchema = z.strictObject({
-  planIds: z.array(uuid).min(1).max(20).refine(ids => new Set(ids).size === ids.length),
+  planIds: z.array(uuid).min(1).max(PLAN_SELECTION_LIMIT).refine(ids => new Set(ids).size === ids.length),
   digest: sha256,
 });
 export type ProposalSelection = z.infer<typeof selectionSchema>;
@@ -79,7 +80,7 @@ export const dossierProposalSchema = z.object({
   expectedRevision: z.number().int().nonnegative(),
   sourceFingerprint: sha256,
   selection: selectionSchema.optional(),
-  plans: z.array(plan).min(1).max(20),
+  plans: z.array(plan).min(1).max(PLAN_SELECTION_LIMIT),
   cctp: z.array(z.string().max(512)).max(20),
   omittedCctp: z.array(z.string().max(512)).max(20),
   items: z.array(candidate.omit({ evidence: true }).extend({

@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { getAffaireDossierState, type AffaireDossierState, type AffaireIntakeReviewableDocument } from "@/lib/affaires/intake";
 import type { TakeoffExecutionSelection, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { describePosteReadingBounds, type PosteReadingBoundsFacts } from "@/lib/takeoff/poste-reading-bounds-text";
@@ -221,7 +222,7 @@ export function buildTakeoffLaunchManifest(input: TakeoffLaunchManifestInput): T
 }
 
 /** The most units a request seals: one per plan, within the plan set's file limit (src/lib/takeoff/plans.ts). */
-export const TAKEOFF_LAUNCH_MAX_UNITS = 20;
+export const TAKEOFF_LAUNCH_MAX_UNITS = PLAN_SELECTION_LIMIT;
 
 /** The key of a plan's unit in a manifest of format 2: its entry, the plan copy's identifier. Never a name or a page. */
 export function takeoffPlanUnitKey(entryKey: string) {

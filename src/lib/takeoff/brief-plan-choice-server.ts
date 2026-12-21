@@ -83,7 +83,7 @@ export async function attestBriefPlanChoice(context: Context, projectId: string,
   const options = await planOptions(context, projectId, files);
   const byId = new Map(options.map(option => [option.id, option]));
   if (selected.some(({ id, version }) => byId.get(id)?.version !== version)) return changed;
-  if (inspectPlanSetResourceBudget([...files.values()]).violation) {
+  if (inspectPlanSetResourceBudget([...files.values()], { selection: true }).violation) {
     return { code: "TAKEOFF_BRIEF_PLAN_LIMIT", message: "Les plans choisis dépassent la taille autorisée. Réduisez votre sélection." };
   }
   for (const { id, version } of selected) {

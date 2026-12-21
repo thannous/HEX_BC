@@ -1,5 +1,6 @@
 "use server";
 
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -198,7 +199,7 @@ const relaunchTakeoffSchema = z.object({
    */
   predecessorJobId: uuidSchema.nullable(),
   /** One analysis per plan (lot 3): the plans it reads; by default the plans of the analysis it replaces. */
-  planFileIds: z.array(uuidSchema).min(1).max(20).nullish(),
+  planFileIds: z.array(uuidSchema).min(1).max(PLAN_SELECTION_LIMIT).nullish(),
   choices: planReadingChoicesSchema.optional(),
   expectedPlanRequests: z.record(uuidSchema, uuidSchema.nullable()).optional(),
   paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),

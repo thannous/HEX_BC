@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -189,8 +190,8 @@ async function readAnalysisProgressSnapshot(
       `${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${REQUEST_JOB_COLUMNS}, metrics:takeoff_run_metrics!takeoff_run_metrics_job_id_fkey(chunk_index,created_at,duration_ms,status:metadata->>status)), project:estimate_projects!takeoff_launch_requests_project_fkey!inner(id,name)`,
     ).eq("tenant_id", tenantId).eq("project.tenant_id", tenantId).eq("project.is_archived", false)
       .or(REQUEST_REASON_FILTER)
-      // The dispatcher admits at most 20 jobs per request. Each review needs only an existence witness.
-      .order("id", { referencedTable: "jobs" }).limit(20, { referencedTable: "jobs" }).limit(1, { referencedTable: "jobs.exceptions" })
+      // Each review needs only an existence witness.
+      .order("id", { referencedTable: "jobs" }).limit(PLAN_SELECTION_LIMIT, { referencedTable: "jobs" }).limit(1, { referencedTable: "jobs.exceptions" })
       .or(requestLaneFilter(live ? "live" : "ended", windows));
     boundHeld(query, "jobs");
     return owner ? query.eq("project.user_id", owner) : query;

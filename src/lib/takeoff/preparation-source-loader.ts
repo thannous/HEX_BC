@@ -123,7 +123,7 @@ export async function loadPreparedPlanSource(input: {
     }
     const { pdf, pages } = opened;
     actualSizes.push({ file_size_bytes: bytes.byteLength, page_count: pdf.getPageCount() });
-    const budget = inspectPlanSetResourceBudget(actualSizes, { maxPages: input.maxPages });
+    const budget = inspectPlanSetResourceBudget(actualSizes, { selection: true, maxPages: input.maxPages });
     if (budget.violation) throw new TakeoffError({ status: 413, code: TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE, message: "Les plans confirmés dépassent les limites de traitement.", retryable: false, jobId: input.job.id });
     loaded.push({ pdf, bytes, pages, source });
   }

@@ -139,6 +139,7 @@ export function supabaseDevEnvironment(hostnames, environment) {
   }
   return {
     MERGEONE_DEV_SUPABASE_TARGET: "local",
+    NEXT_PUBLIC_MERGEONE_DEV_PLAN_LIMIT: environment.E2E_ARMY !== "1" && config.NEXT_PUBLIC_MERGEONE_DEV_PLAN_LIMIT === "50" ? "50" : "",
     // Loopback always offers the test accounts to a browser on this machine, with or without a proxy origin.
     MERGEONE_DEV_QUICK_LOGIN: environment.E2E_ARMY !== "1" && hostnames.every(isLoopback) ? "1" : "0",
     // Always set, even empty, so neither the shell nor a .env file opts a proxy origin in unchecked.
