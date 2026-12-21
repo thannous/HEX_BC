@@ -12,7 +12,7 @@ import { takeoffArrivalReview } from "./arrival-selection";
 import { compareAutomaticPlans } from "./automatic-marks";
 import { buildEstimateOutline, type EstimateOutline, type OutlineObservation } from "./estimate-outline";
 import { readOutlinePreview } from "./estimate-outline-preview-server";
-import { editOutlinePlan } from "./estimate-outline-plans-server";
+import type { editOutlinePlan } from "./estimate-outline-plans-server";
 import { annotateDialogue, publishedZone, receivedFor } from "./estimate-outline-dialogue";
 import { readOutlineDraft, outlineFamily } from "./estimate-outline-context";
 import { applyOutlineDraft, editOutline, type OutlineEditCommand } from "./estimate-outline-draft";
@@ -121,7 +121,8 @@ async function freeResults(client: Client, tenantId: string, jobs: string[]): Pr
 
 /** Read the selected analysis only, under the same tenant, affaire and job policies as its review. */
 export async function readEstimateOutline(projectId: string, target: TakeoffAnalysisTarget, viewerKey: string,
-  edit?: { expected: number; command: OutlineEditCommand }): Promise<EstimateOutline> {
+  // Only an edit can attach a plan. The preview and send routes must not load PDF readers or the analysis worker.
+  edit?: { expected: number; command: OutlineEditCommand; editPlan: typeof editOutlinePlan }): Promise<EstimateOutline> {
   const { context: { supabase, tenantId, userId }, project: affaire } = await requireAffaireAccess(projectId, edit ? "write" : "read");
   if (viewerKey !== tenantId + ":" + userId) throw forbidden("Votre session a changé. Rechargez la page.");
   await assertTakeoffEnabledForPolledRead(tenantId, { supabase, failedRead: () => new Error(FAILURE) });
@@ -241,7 +242,7 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     if (edit.expected !== saved.revision) throw changed();
     const command = edit.command;
     outline = command.kind === "attach" || command.kind === "reserve"
-      ? await editOutlinePlan(projectId, viewerKey, target, revision ?? null, outline, command)
+      ? await edit.editPlan(projectId, viewerKey, target, revision ?? null, outline, command)
       : editOutline(structure.sections, outline, command, () => randomBytes(12).toString("hex"));
     structure = project();
     const result = await service.rpc("takeoff_outline_draft", {
