@@ -353,6 +353,22 @@ function startApprovalReviewReads(input: {
   };
 }
 
+export function approvalKeyForRevision(input: {
+  context: Pick<AuthenticatedContext, "tenantId" | "userId">;
+  version: Pick<VersionAccessRow, "id" | "content_revision" | "total_ht_cents" | "total_tax_cents" | "total_ttc_cents">;
+  previousCycleId: string | null;
+  reasons: EstimateApprovalSummaryCore["reasons"];
+}) {
+  return createHash("sha256").update(JSON.stringify([
+    input.context.tenantId, input.context.userId, input.version.id, input.version.content_revision,
+    input.version.total_ht_cents, input.version.total_tax_cents, input.version.total_ttc_cents, input.previousCycleId,
+    input.reasons.map((reason) => [
+      reason.ruleId, reason.action, reason.signalKey, reason.thresholdValue,
+      reason.actualValue, reason.approvalStatus, reason.approvalId,
+    ]).sort(([a], [b]) => String(a).localeCompare(String(b))),
+  ])).digest("hex");
+}
+
 async function enrichEstimateApprovalSummary(input: {
   context: AuthenticatedContext;
   version: VersionAccessRow;
@@ -521,14 +537,10 @@ async function enrichEstimateApprovalSummary(input: {
     input.items.some((item) => item.item_type === "line") &&
     availableReviewers.some((reviewer) => reviewer.userId === input.context.userId) &&
     await roleAllows(input.context, "approve")
-      ? createHash("sha256").update(JSON.stringify([
-          input.context.tenantId, input.context.userId, input.version.id, input.version.content_revision,
-          input.version.total_ht_cents, cycleRows[0]?.id ?? null,
-          input.summary.reasons.map((reason) => [
-            reason.ruleId, reason.action, reason.signalKey, reason.thresholdValue,
-            reason.actualValue, reason.approvalStatus, reason.approvalId,
-          ]).sort(([a], [b]) => String(a).localeCompare(String(b))),
-        ])).digest("hex")
+      ? approvalKeyForRevision({
+          context: input.context, version: input.version, previousCycleId: cycleRows[0]?.id ?? null,
+          reasons: input.summary.reasons,
+        })
       : null;
   const canDecide =
     hasEstimateApprovalRole(input.context.tenantRole, "approve") &&

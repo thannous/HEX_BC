@@ -1,3 +1,4 @@
+import { runInRouteRequestScope } from "@/lib/http/route-request-scope";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/role-policy-server", async () => {
@@ -272,6 +273,7 @@ function setup(input: {
       created_at: NOW,
       updated_at: NOW,
       requested_by: seam.actorUserId,
+      requested_content_revision: Number(seam.directApproval?.expectedRevision ?? 1),
       requested_at: NOW,
       submission_message: seam.submissionMessage?.trim() || null,
       assigned_reviewer_id: seam.assignedReviewerId,
@@ -662,7 +664,9 @@ describe("submitEstimateApproval submit_for_review", () => {
 
   it("re-reads the version when the draft snapshot is frozen before evaluation", async () => {
     const harness = setup({ role: "admin", tables: { estimate_rules: [ruleRow()] } });
-    vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValueOnce(true);
+    vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValueOnce({
+      id: VERSION_ID, updated_at: "2026-03-01T09:00:00.000Z", content_revision: 1,
+    });
 
     await submitEstimateApproval({
       versionId: VERSION_ID,
@@ -816,7 +820,9 @@ describe("Validation directe", () => {
   it("affecte la revue à l’administrateur et journalise uniquement la décision sur le cycle créé", async () => {
     const harness = setup({ role: "admin", tables: tables() });
     const request = await loadRequest();
-    vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValueOnce(true);
+    vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValueOnce({
+      id: VERSION_ID, updated_at: "2026-03-01T09:00:00.000Z", content_revision: 1,
+    });
     await expect(approveEstimateDirectly(request)).resolves.toEqual({ projectId: PROJECT_ID });
     expect(openEstimateReviewCycle).toHaveBeenCalledExactlyOnceWith({
       versionId: VERSION_ID, tenantId: TENANT_ID, actorUserId: USER_ID, assignedReviewerId: USER_ID,
@@ -829,6 +835,41 @@ describe("Validation directe", () => {
         comment: "Validation directe par l’administrateur, sans envoi de mail." }],
     }]);
   });
+
+  it("accepte dès le premier clic les révisions écrites par le gel de plusieurs lignes", async () => {
+    const { tables: db } = setup({ role: "admin", tables: tables() });
+    const request = await loadRequest();
+    const snapshot = { id: VERSION_ID, updated_at: NOW, content_revision: 4 };
+    vi.mocked(freezeApprovalDraftIfRequired).mockImplementationOnce(async () => {
+      Object.assign(db.estimate_versions[0], snapshot);
+      return snapshot;
+    });
+    await expect(approveEstimateDirectly(request)).resolves.toEqual({ projectId: PROJECT_ID });
+    expect(openEstimateReviewCycle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      directApproval: { expectedRevision: "4", previousCycleId: null },
+    }));
+  });
+
+  it.each(["revision", "date", "seuil", "montant", "tva", "ttc", "révision absente"])(
+    "refuse une divergence après le gel (%s)", async change => {
+      const { tables: db } = setup({ role: "admin", tables: tables() });
+      const request = await loadRequest();
+      vi.mocked(freezeApprovalDraftIfRequired).mockImplementationOnce(async () => {
+        const snapshot = { id: VERSION_ID, updated_at: NOW, content_revision: 4 };
+        const version = db.estimate_versions[0];
+        Object.assign(version, snapshot);
+        if (change === "revision") version.content_revision = 5;
+        if (change === "date") version.updated_at = "2026-03-05T10:00:00.000Z";
+        if (change === "seuil") db.estimate_rules[0].threshold_value = 200000;
+        if (change === "montant") version.total_ht_cents = 300000;
+        if (change === "tva") version.total_tax_cents = 30000;
+        if (change === "ttc") version.total_ttc_cents = 280000;
+        return change === "révision absente" ? { id: VERSION_ID, updated_at: NOW } : snapshot;
+      });
+      await expect(runInRouteRequestScope(() => approveEstimateDirectly(request))).rejects.toMatchObject({ status: 409 });
+      expect(openEstimateReviewCycle).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(["engineer", "director"] as const)("refuse un accès direct pour le rôle %s", async (role) => {
     const harness = setup({ role, tables: tables() });
@@ -908,7 +949,7 @@ describe("Validation directe", () => {
     const request = await loadRequest();
     vi.mocked(freezeApprovalDraftIfRequired).mockImplementationOnce(async () => {
       harness.tables.estimate_versions[0].content_revision = 2;
-      return true;
+      return { id: VERSION_ID, updated_at: "2026-03-01T09:00:00.000Z", content_revision: 1 };
     });
     await expect(approveEstimateDirectly(request)).rejects.toMatchObject({ status: 409 });
     expect(openEstimateReviewCycle).not.toHaveBeenCalled();
@@ -1326,7 +1367,7 @@ describe("submitEstimateApproval after a draft snapshot freeze", () => {
           approval_status: "required",
         },
       ];
-      return true;
+      return { id: VERSION_ID, updated_at: "2026-03-01T09:00:00.000Z", content_revision: 2 };
     });
   }
 

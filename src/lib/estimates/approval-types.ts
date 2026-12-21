@@ -238,7 +238,7 @@ export type VersionAccessRow = Pick<
   | "approval_evaluated_at"
   | "gross_ht_cents"
   | "discount_applied_cents"
-> & {
+> & Partial<Pick<EstimateVersionRow, "total_tax_cents" | "total_ttc_cents">> & {
   estimate_projects:
     | EmbeddedApprovalProjectAccess
     | EmbeddedApprovalProjectAccess[]

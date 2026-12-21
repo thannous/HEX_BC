@@ -18,8 +18,8 @@ type ApprovalSnapshotVersion = Pick<
 >;
 
 /**
- * Fige un brouillon qui utilise le moteur 3 avant toute capture d’approbation. La valeur de retour
- * indique au workflow qu'il doit relire la version apres le CAS serveur.
+ * Fige un brouillon qui utilise le moteur 3 avant toute capture d’approbation. Le résultat identifie
+ * précisément la version écrite par le gel sous contrôle de concurrence.
  */
 export async function freezeApprovalDraftIfRequired(
   context: ApprovalSnapshotContext,
@@ -28,7 +28,7 @@ export async function freezeApprovalDraftIfRequired(
   const engine = requireEstimateEngineVersion(version);
   if (version.status !== "draft" || !usesSaleCoefficients(engine)) return false;
 
-  await freezeEstimateV3Snapshot({
+  return freezeEstimateV3Snapshot({
     supabase: context.supabase as SupabaseClient<Database>,
     rpcClient: createServiceRoleClient(),
     tenantId: context.tenantId,
@@ -38,5 +38,4 @@ export async function freezeApprovalDraftIfRequired(
     actorUserId: context.userId,
     purpose: "approval",
   });
-  return true;
 }
