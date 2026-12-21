@@ -10,6 +10,8 @@ import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-num
  * jamais comme total : le serveur recalcule chaque écriture (2.5). Les charges de ligne v3 ne
  * portent que des saisies (D4, D12).
  */
+import { formatEstimateV3TaxRate } from "./v3-tax-policy";
+export { formatEstimateV3TaxRate };
 import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
 import { computeEstimateV3NetMarginBp, type EstimateV3Breakdown, type EstimateV3LineResult } from "@/lib/estimates/engine-v3";
 import {
@@ -470,13 +472,6 @@ export function resolveEstimateV3MobileLineMeta(item: Pick<EstimateItem, "pricin
 }
 
 /* ---------- TVA (D8) ---------- */
-
-const TAX_RATE_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
-
-/** « 20 », « 5,5 », « 2,1 » : taux de TVA en pourcentage fr-FR. */
-export function formatEstimateV3TaxRate(rateBp: number): string {
-  return TAX_RATE_FORMAT.format(rateBp / 100);
-}
 
 /** Taux proposés par la cellule « TVA % » : la politique, plus le taux de la ligne s'il en sort. */
 export function resolveEstimateV3TaxRateOptions(

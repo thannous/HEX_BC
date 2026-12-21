@@ -1,6 +1,5 @@
 import Link from "next/link";
-import type { TaxRateIssue } from "@/lib/estimates/v3-tax-policy";
-import { formatEstimateV3TaxRate } from "@/lib/estimates/v3-editor";
+import { formatEstimateV3TaxRate, type TaxRateIssue } from "@/lib/estimates/v3-tax-policy";
 
 export function EstimateTaxRateIssues({ versionId, issues }: {
   versionId: string;

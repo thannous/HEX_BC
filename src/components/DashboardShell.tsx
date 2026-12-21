@@ -16,7 +16,6 @@ import {
 import { SignOutButton } from "@/components/SignOutButton";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { useUserContext } from "@/lib/auth/user-context";
-import { AnalysisProgressIndicator } from "@/components/dashboard/AnalysisProgressIndicator";
 import { APP_RAIL_ID, AppRail } from "@/components/shell/AppRail";
 import { ColumnsFold } from "@/components/shell/ColumnsFold";
 import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup } from "@/components/shell/AppSidebar";
@@ -76,6 +75,11 @@ function isTextEditingTarget(target: EventTarget | null): boolean {
 }
 
 const WorkbookImportWorkspace = dynamic(() => import("@/components/products/costing-workbook/WorkbookImportWorkspace"), { ssr: false });
+
+const AnalysisProgressIndicator = dynamic(
+  () => import("@/components/dashboard/AnalysisProgressIndicator").then((module) => module.AnalysisProgressIndicator),
+  { ssr: false, loading: () => <span className="block size-9" aria-hidden="true" /> },
+);
 
 const ANALYSIS_PROGRESS_START_DELAY_MS = 500;
 

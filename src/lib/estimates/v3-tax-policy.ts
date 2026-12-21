@@ -1,3 +1,10 @@
+const TAX_RATE_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+
+/** « 20 », « 5,5 », « 2,1 » : taux de TVA en pourcentage fr-FR. */
+export function formatEstimateV3TaxRate(rateBp: number): string {
+  return TAX_RATE_FORMAT.format(rateBp / 100);
+}
+
 /** Same test as freeze_estimate_v3_snapshot, for approval and document freeze.
  * Keep historical line rates. A zero stored in reverse charge is not a new
  * choice in the tenant's ordinary VAT list. */
