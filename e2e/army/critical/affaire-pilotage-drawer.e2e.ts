@@ -168,7 +168,7 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await page.app.screenshot("confidence-dossier-mobile");
   await page.browser.setViewport({ width: 1440, height: 1024 });
   await page.getByRole("button", { name: documents[0].name, exact: true }).click();
-  await expect(page.getByRole("region", { name: "Dossier de consultation", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pièces et aperçu", exact: true })).toBeVisible();
   // The shared list previews in place. The direct link still opens the independent drawer.
   await page.goto("/dashboard/affaires/" + projectId + "?intakeDocument=" + documents[0].id + "#intake");
   const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
