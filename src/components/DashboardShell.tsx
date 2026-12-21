@@ -21,7 +21,7 @@ import { APP_RAIL_ID, AppRail } from "@/components/shell/AppRail";
 import { ColumnsFold } from "@/components/shell/ColumnsFold";
 import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup } from "@/components/shell/AppSidebar";
 import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
-import { PageNavigationProvider, usePageNavigationHost } from "@/components/shell/page-navigation";
+import { PageNavigationProvider, SidebarSlotProvider, usePageNavigationHost } from "@/components/shell/page-navigation";
 import { PageStatusProvider, usePageStatusHost } from "@/components/shell/page-status";
 import { AddressNavigation, hasAddressNavigation } from "@/components/shell/page-navigation-from-address";
 import { AppStatusBar } from "@/components/shell/AppStatusBar";
@@ -262,6 +262,7 @@ export function DashboardShell({
   // from the address until it has. The page hands them over through a setter that never changes, so the page's own
   // tree never re-renders, nor rehydrates, when they change. Elsewhere the page takes the column's width.
   const pageNavigationHost = usePageNavigationHost();
+  const [sidebarSlot, setSidebarSlot] = useState<HTMLLIElement | null>(null);
   const hasPageNavigation = hasAddressNavigation(pathname);
   const takeoffMayBeOn = takeoffMayBeEnabled({ status: takeoffStatus, enabled: isTakeoffEnabled });
   const addressMember = useMemo(() => ({ takeoffEnabled: takeoffMayBeOn, role: tenantRole }), [takeoffMayBeOn, tenantRole]);
@@ -274,16 +275,17 @@ export function DashboardShell({
   const pageStatusHost = usePageStatusHost();
   // A tool screen in « Plan seul » asks for the whole screen: the shell's parts step aside (data-page-alone).
   const pageAloneHost = usePageAloneHost();
-  const page = (
-    <PageStatusProvider value={pageStatusHost.channel}>
-      <PageAloneProvider value={pageAloneHost.channel}>{children}</PageAloneProvider>
-    </PageStatusProvider>
-  );
   // Read from the route and the member's choice alone, never from the window: the server renders what hydrates. Under
   // 64rem the stylesheet ignores the fold (the rail is the bottom bar and stays, the sidebar is in the « Menu »).
   const startsFolded = isToolWorkspace || isProductionWorkspace || isPlanViewerRoute(pathname);
   const columnsFolded = (columnsChoice ?? (startsFolded ? "folded" : "unfolded")) === "folded";
-
+  const page = (
+    <PageStatusProvider value={pageStatusHost.channel}>
+      <SidebarSlotProvider value={isNarrowViewport || columnsFolded || pageAloneHost.alone || showWorkbook ? null : sidebarSlot}>
+        <PageAloneProvider value={pageAloneHost.channel}>{children}</PageAloneProvider>
+      </SidebarSlotProvider>
+    </PageStatusProvider>
+  );
   // The space's pages in the compact menu, less those the page's own navigation already names.
   const spaceMenuGroups = (hiddenLabels: ReadonlySet<string>) => navGroups.map(group => (
     <div key={group.key} className={styles.menuGroup}>
@@ -457,7 +459,7 @@ export function DashboardShell({
           menu={compactMenu}
         />
 
-        {hasSidebar ? addressNavigation(navigation => <AppSidebar navigation={navigation} tenantName={tenantName} />) : null}
+        {hasSidebar ? addressNavigation(navigation => <AppSidebar navigation={navigation} tenantName={tenantName} submenuRef={setSidebarSlot} />) : null}
 
         <div className={styles.column}>
           <main

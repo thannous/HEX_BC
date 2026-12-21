@@ -17,7 +17,9 @@ import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { plural } from "@/lib/text/plural";
 import { emptyArticle, hasArticleInput, SupplyNeeds } from "./SupplyNeeds";
-import { BatchList, batchTitle, sameGroup } from "./BatchList";
+import { BatchPicker, batchTitle, sameGroup } from "./BatchList";
+import { RequestSelection, selectionRows } from "./RequestSelection";
+import { ConsultationSteps, type Step } from "./ConsultationSteps";
 import { ConsultationCosts, type ApplyCosts } from "./ConsultationCosts";
 import { SupplierDrafts, type ProposedCost } from "./SupplierDrafts";
 import { describeQuote, storeQuote } from "./quote-files";
@@ -126,7 +128,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     return work.batches.findIndex(b => b.created === query);
   });
   const preparing = work.preparation && work.preparation.index < work.batches.length ? work.preparation : undefined;
-  const [tab, setTab] = useState<"needs" | "prepare" | "drafts" | "offers" | "costs">(() => {
+  const [tab, showTab] = useState<Step>(() => {
     if (linked >= 0) return new URLSearchParams(window.location.search).has("ecarts") ? "offers" : "costs";
     if (!inline || !work.batches.length || preparing) return "needs";
     return new URLSearchParams(window.location.search).get("suivi") === "1" ? "offers" : "drafts";
@@ -134,7 +136,19 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   const [index, setIndex] = useState(linked < 0 ? preparing?.index ?? work.batches.length - 1 : linked);
   const title = preparing?.index === index ? preparing.title : work.batches[index]?.title ?? "";
   const body = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [tab, index, notice]);
+  // The dialog scrolls its own body. On the affaire page the document scrolls
+  // instead, independently for each step of the selected consultation.
+  const positions = useRef(new Map<string, number>());
+  function setTab(next: Step) {
+    if (inline) positions.current.set(index + "/" + tab, window.scrollY);
+    showTab(next);
+  }
+  useLayoutEffect(() => {
+    if (!inline || !positions.current.size) return;
+    const top = positions.current.get(index + "/" + tab) ?? 0;
+    if (window.scrollY !== top) window.scrollTo({ top, behavior: "instant" });
+  }, [index, inline, tab]);
+  useLayoutEffect(() => { if (!inline && body.current) body.current.scrollTop = 0; }, [inline, tab, index, notice]);
   const batch = work.batches[index];
   const latest = batch && work.batches.findLast(b => sameGroup(batch, b));
   const names = work.names ?? latest?.recipients.map(r => r.supplier).join(" ; ") ?? "";
@@ -176,9 +190,12 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     finally { setPending(false); }
   }
   const browsing = tab === "drafts" || tab === "offers" || tab === "costs";
-  const whole = browsing ? batch?.whole ?? work.whole : work.whole;
+  const viewingSaved = inline && batch && preparing?.index !== index;
+  const historical = inline && batch && batch !== latest;
+  const whole = browsing || viewingSaved ? batch?.whole ?? work.whole : work.whole;
   const needs = useMemo(() => [...consultationNeeds(data.groups, whole, data), ...work.manual.map(manualNeed)],
     [data, whole, work.manual]);
+  const savedSelection = useMemo(() => viewingSaved ? selectionRows(batch, needs) : null, [batch, needs, viewingSaved]);
   const selected = needs.filter(n => decision(n, work.choices).selected);
   const suppliers = [...new Set(selected.flatMap(n => n.lines.flatMap(l => l.cost.supplier ?? [])))];
   const lines = needs.flatMap(need => {
@@ -230,9 +247,11 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     change({ preparation: { index: -1, title: "" }, whole, names: "", deadline: "", early: false, choices: Object.fromEntries(needs.map(need =>
       [need.key, { ...decision(need, work.choices), selected: false }])) });
     selectBatch(-1, "needs");
+    // A new draft must not inherit the previous draft's scroll position.
+    for (const key of positions.current.keys()) if (key.startsWith("-1/")) positions.current.delete(key);
   }
   function revise(next: "needs" | "prepare" = "needs") {
-    if (!browsing || !latest) { setTab(next); return; }
+    if ((!browsing && !savedSelection) || !latest) { setTab(next); return; }
     if (locked) return;
     const currentIndex = work.batches.indexOf(latest);
     if (preparing?.index === currentIndex) { selectBatch(currentIndex, next); return; }
@@ -275,48 +294,38 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     setTab("drafts");
   }
 
-  const board = inline && work.batches.length > 0 && browsing;
   const refresh = <Button className="ml-auto" type="button" variant="ghost" disabled={pending}
     leftIcon={<RefreshCw aria-hidden="true" />} onClick={async () => { if (await ready()) setNotice("Sources à jour."); }}>Relire les sources</Button>;
   const canSelect = selected.length > 0 && !lines.includes(null);
   const prepareLabel = tab === "needs" ? "Revoir la sélection" : latest ? "Confirmer la nouvelle version"
     : inline ? recipients.length > 1 ? "Préparer les brouillons" : "Préparer le brouillon" : "Valider les quantités et préparer";
   const steps = [
-    { id: "needs", label: "Besoins", count: needs.length, disabled: false },
-    { id: "prepare", label: "Préparation", count: selected.length, disabled: inline && tab === "needs" && !canSelect },
-    { id: "drafts", label: batch?.recipients.every(r => r.requested) ? "Demandes envoyées" : "Brouillons", disabled: !latest },
-    { id: "offers", label: "Réponses et comparaison", disabled: !latest },
-    { id: "costs", label: "Kits et prix", disabled: !latest },
+    { id: "needs", label: "Besoins", count: savedSelection?.length ?? needs.length },
+    { id: "prepare", label: "Préparation", count: savedSelection ? batch.lines.length : selected.length },
+    { id: "drafts", label: (inline && !batch) || batch?.recipients.every(r => r.requested) ? "Demandes envoyées" : "Brouillons", disabled: !inline && !latest },
+    { id: "offers", label: "Réponses et comparaison", disabled: !inline && !latest },
+    { id: "costs", label: "Kits et prix", disabled: !inline && !latest },
   ] as const;
   return <DialogBody ref={body} className={inline ? "min-w-0" : "overflow-y-auto overscroll-contain"}>
-    {(!inline || work.batches.length > 0) && <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      {inline && work.batches.length > 0 && <BatchPicker batches={work.batches} index={index}
+        pending={pending} select={n => selectBatch(n, tab)} />}
       {work.batches.length > 0 && <Button type="button" disabled={locked}
         variant="outline" onClick={startNew}>Nouvelle consultation</Button>}
-      {browsing && latest && <Button type="button" disabled={locked}
-        variant="outline" onClick={() => revise()}>Réviser la demande</Button>}
-      {browsing && preparing && <Button type="button" variant="outline" disabled={pending}
+      {historical && latest && <Button type="button" variant="outline" disabled={pending}
+        onClick={() => selectBatch(work.batches.indexOf(latest), tab)}>Voir la dernière version</Button>}
+      {!historical && (browsing || savedSelection) && latest && (!inline || preparing?.index !== index) && <Button type="button" disabled={locked}
+        variant="outline" onClick={() => revise(tab === "prepare" ? "prepare" : "needs")}>Réviser la demande</Button>}
+      {preparing && (browsing || preparing.index !== index) && <Button type="button" variant="outline" disabled={pending}
         onClick={() => selectBatch(preparing.index, "needs")}>Reprendre la préparation</Button>}
-      {!browsing && !latest && !!work.batches.length && <Button type="button" variant="ghost"
+      {!inline && !browsing && !latest && !!work.batches.length && <Button type="button" variant="ghost"
         onClick={() => selectBatch(work.batches.length - 1, "drafts")}>Mes consultations</Button>}
       {refresh}
-    </div>}
-    <div className={board ? "grid overflow-hidden rounded-card border border-border bg-surface lg:grid-cols-[17rem_minmax(0,1fr)]" : ""}>
-    {board && <fieldset disabled={pending} className="min-w-0">
-      <BatchList batches={work.batches} index={index} select={n => selectBatch(n, tab === "offers" ? "offers" : "drafts")} />
-    </fieldset>}
-    <div className={"min-w-0 space-y-4" + (board ? " p-4" : "")}>
-    {browsing && batch && <h2 className="text-xl font-semibold">{batchTitle(batch)}</h2>}
-    <div className={inline ? "flex flex-wrap items-center gap-1 border-b border-border" : "flex flex-wrap gap-2"} role="group" aria-label="Étapes de la consultation">
-      {steps.map(({ id, label, disabled, ...step }) => (
-        <Button key={id} type="button" aria-current={tab === id ? "step" : undefined}
-          variant={inline ? "ghost" : tab === id ? "primary" : "outline"} disabled={disabled || pending}
-          className={inline ? "h-11 rounded-none border-x-0 border-t-0 border-b-2 px-2 aria-[current=step]:border-primary aria-[current=step]:text-foreground" : undefined}
-          onClick={() => { if (id === "needs" || id === "prepare") revise(id); else setTab(id); }}>
-          {label}{"count" in step && (!inline || step.count > 0) ? " (" + step.count + ")" : ""}
-        </Button>
-      ))}
-      {inline && !work.batches.length && refresh}
     </div>
+    <ConsultationSteps projectId={projectId} inline={inline} steps={steps} current={tab} pending={pending}
+      select={id => { if (!inline && (id === "needs" || id === "prepare")) revise(id); else setTab(id); }} />
+    <div className="min-w-0 space-y-4">
+    {!inline && browsing && batch && <h2 className="text-xl font-semibold">{batchTitle(batch)}</h2>}
     <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
       {!inline && status === "empty" && "Les modifications seront enregistrées dans votre compte pour cette affaire."}
       {status === "saved" && "Consultation enregistrée sur votre compte."}
@@ -340,19 +349,26 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     </label>}
     {storageFailed && <p role="alert">Copie locale indisponible ou modifiée dans une autre fenêtre.</p>}
     {notice && <p role="status">{notice}</p>}
-    {!!changes.length && <div role="alert" className="space-y-1 rounded-control border border-warning p-4">
+    {historical && <p className="text-sm text-muted-foreground">Ancienne version du {new Date(batch.created).toLocaleString("fr-FR")} · Lecture seule</p>}
+    {!historical && !!changes.length && <div role="alert" className="space-y-1 rounded-control border border-warning p-4">
       <strong>Consultation à actualiser</strong>
       {changes.map((c, i) => <p key={i}>{c}</p>)}
       <p>Confirmez les nouvelles quantités dans les besoins. La consultation précédente reste consultable.</p>
     </div>}
     <fieldset disabled={locked} className="min-w-0 space-y-4">
-      {tab === "needs" && <>
+      {inline && browsing && !batch && <div className="space-y-2 rounded-card border border-border bg-surface p-4">
+        <h2 className="text-lg font-semibold">{tab === "drafts" ? "Aucune demande envoyée" : tab === "offers" ? "Aucune réponse reçue" : "Aucun prix à vérifier"}</h2>
+        <p className="text-sm text-muted-foreground">Préparez une demande pour cette consultation.</p>
+        <Button type="button" variant="outline" onClick={() => setTab("prepare")}>Voir la préparation</Button>
+      </div>}
+      {savedSelection && !browsing && <RequestSelection key={index} batch={batch} rows={savedSelection} prepare={tab === "prepare"} />}
+      {!savedSelection && tab === "needs" && <>
         {!inline && data.note && <p className="text-xs">{data.note}</p>}
         <SupplyNeeds manual={manual} setManual={setManual} inline={inline} projectId={projectId} note={data.note}
           reviewLines={reviewLines} needs={needs} groups={data.groups} numbers={numbers} today={data.today} currency={data.currency}
           work={work} change={change} focus={onFocus ? async id => { if (await beforeClose.current()) { onClose(); onFocus(id); } } : undefined} />
       </>}
-      {tab === "prepare" && <>
+      {!savedSelection && tab === "prepare" && <>
         {inline ? <div>
           <h2 className="text-lg font-semibold">Préparez la demande de prix</h2>
           <p className="text-sm text-muted-foreground">Vérifiez les articles cochés. Vous pourrez ensuite adapter chaque brouillon à son fournisseur.</p>
@@ -375,14 +391,14 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}
           variant="outline" disabled={recipients.includes(s)} onClick={() => change({ names: [...recipients, s].join(" ; ") })}>{s}</Button>)}</div>}
       </>}
-      {inline && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2 md:sticky">
+      {inline && !savedSelection && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2 md:sticky">
         <p role="status" className="text-sm">{selected.length === 0 ? "Cochez au moins un article pour continuer."
           : plural(selected.length, "article sélectionné", "articles sélectionnés")}</p>
         {lines.includes(null) && <p className="text-sm text-danger">Complétez ou décochez les articles incomplets.</p>}
         <Button type="button" disabled={!canSelect} onClick={() => setTab("prepare")}
           rightIcon={<ArrowRight aria-hidden="true" />}>Choisir les fournisseurs</Button>
       </div>}
-      {(tab === "prepare" || (!inline && tab === "needs")) && <>
+      {!savedSelection && (tab === "prepare" || (!inline && tab === "needs")) && <>
         <label className="block text-xs">Nom de la consultation
           <Input aria-label="Nom de la consultation" maxLength={120} value={title} placeholder="Famille ou besoin à consulter (facultatif)" onChange={e => change({ preparation: { index, title: e.target.value } })} />
         </label>
@@ -404,10 +420,10 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         </div>
       </>}
       {browsing && batch && <>
-        <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => selectBatch(Number(e.target.value), tab)}>
+        {!inline && <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => selectBatch(Number(e.target.value), tab)}>
           {work.batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
-        </NativeSelect>
-        {!editable && <p>Version en lecture seule</p>}
+        </NativeSelect>}
+        {!editable && !historical && <p>Version en lecture seule</p>}
         {tab === "costs" ? <ConsultationCosts key={index} numbers={numbers} maxOperations={data.maxOperations} versionId={versionId} batch={batch} needs={needs}
           today={today} editable={editable} inline={inline} items={items} ready={ready}
           apply={onApplyCosts} onClose={onClose} /> :
@@ -418,7 +434,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         {tab === "offers" && <Button type="button" onClick={() => setTab("costs")}>Vérifier les kits et les prix</Button>}
       </>}
     </fieldset>
-    </div></div>
+    </div>
     {target && proposal && onPatchItem && <V3SiteCostDialog item={target} open isReadOnly={!editable} proposal={proposal}
       onClose={() => setProposal(undefined)} onPatchItem={async (id, patch, options) => {
         if (id !== target.id || !await ready()) return;

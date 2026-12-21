@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown, Folder } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { offerCents, type Batch } from "@/lib/estimates/consultation/drafts";
@@ -14,7 +16,30 @@ function progress(b: Batch) {
   return b.recipients.some(r => r.requested) ? "En attente" : "Brouillon";
 }
 
-export function BatchList({ batches, index, select }: { batches: Batch[]; index: number; select: (n: number) => void }) {
+type ListProps = { batches: Batch[]; index: number; select: (n: number) => void };
+
+export function BatchPicker({ batches, index, select, pending }: ListProps & { pending: boolean }) {
+  const [open, setOpen] = useState(false);
+  const current = batches[index];
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger disabled={pending} render={<Button type="button" variant="outline" />} className="max-w-full">
+      <Folder aria-hidden="true" />
+      <span className="sr-only">Choisir une consultation </span>
+      <span className="min-w-0 truncate">{current ? batchTitle(current) : "Mes consultations"}</span>
+      <ChevronDown aria-hidden="true" />
+    </PopoverTrigger>
+    <PopoverContent align="start" className="max-h-[80dvh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto">
+      <PopoverTitle>Mes consultations</PopoverTitle>
+      <BatchList batches={batches} index={index} select={n => { setOpen(false); select(n); }} />
+      <NativeSelect aria-label="Historique des consultations" value={index} onChange={e => { setOpen(false); select(Number(e.target.value)); }}>
+        {!current && <option value={-1} disabled>Historique des consultations</option>}
+        {batches.map((b, n) => <option key={n} value={n}>{batchTitle(b)} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
+      </NativeSelect>
+    </PopoverContent>
+  </Popover>;
+}
+
+export function BatchList({ batches, index, select }: ListProps) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
   const seen = new Set<string | undefined>();

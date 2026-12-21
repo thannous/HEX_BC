@@ -18,6 +18,8 @@ export type PageNavigationItem = {
   href: string;
   /** This item is the page (or the section) on screen: announced as the current page. */
   current?: boolean;
+  /** The current page can place its own controls immediately beneath this row. */
+  submenu?: boolean;
   /** The item stands for what is on screen, without being exactly it; defaults to `current`. */
   active?: boolean;
   /** A number shown at the end of the row (points to handle, unread…), read out through `countLabel`. */
@@ -94,6 +96,16 @@ export function usePageNavigationHost() {
 }
 
 export const PageNavigationProvider = PageNavigationContext.Provider;
+
+const SidebarSlot = createContext<HTMLLIElement | null>(null);
+export const SidebarSlotProvider = SidebarSlot.Provider;
+
+/** Match the whole address so a page being replaced cannot populate the next
+ * affaire's sidebar. A folded or mobile sidebar leaves the controls in-page. */
+export function useSidebarSlot(href?: string) {
+  const slot = useContext(SidebarSlot);
+  return href && slot?.dataset.submenuFor === href ? slot : null;
+}
 
 /**
  * Hands the page's navigation to the shell while the page is mounted (null withdraws it). Pass a memoised value: the

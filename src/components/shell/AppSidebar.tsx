@@ -1,7 +1,7 @@
 "use client";
 
-import { useId } from "react";
-import { ChevronLeft } from "lucide-react";
+import { Fragment, useId, type Ref } from "react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 
@@ -20,9 +20,10 @@ export const APP_SIDEBAR_ID = "app-sidebar";
  * its list, then its sections as plain rows, each with its icon and, where the page knows it, a figure at its end;
  * their descriptions are read out, not shown. It does not name the subject: the page's head does, once per screen.
  */
-export function AppSidebar({ navigation, tenantName }: {
+export function AppSidebar({ navigation, tenantName, submenuRef }: {
   navigation: PageNavigation;
   tenantName: string | null;
+  submenuRef?: Ref<HTMLLIElement>;
 }) {
   const baseId = useId();
   const subject = navigation.subject === true;
@@ -48,7 +49,10 @@ export function AppSidebar({ navigation, tenantName }: {
 
       <nav aria-label={navigation.label} className={styles.sidebarNav}>
         <ul className={styles.sidebarList}>
-          {navigation.items.map(item => <SidebarItem key={item.id} item={item} baseId={baseId} subject={subject} />)}
+          {navigation.items.map(item => <Fragment key={item.id}>
+            <SidebarItem item={item} baseId={baseId} subject={subject} />
+            {item.current && item.submenu && <li key={item.href} ref={submenuRef} data-submenu-for={item.href} className="min-w-0 empty:hidden" />}
+          </Fragment>)}
         </ul>
       </nav>
     </div>
@@ -95,6 +99,7 @@ function SidebarItem({ item, baseId, subject }: { item: PageNavigationItem; base
           <span id={metaId!} hidden>{item.metaLabel ?? item.meta}</span>
         </>
       ) : null}
+      {item.current && item.submenu && <ChevronDown aria-hidden="true" className="size-4 shrink-0 [li:has(+li:empty)_&]:hidden" />}
     </li>
   );
 }
