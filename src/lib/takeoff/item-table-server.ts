@@ -224,8 +224,9 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
     const seen = new Set<string>();
     const observed = new Set(answer.observations.flatMap(row => row.page ?? []));
     for (const page of new Set([...observed, ...answer.searchedPages])) {
-      // Keep the original page-kind vocabulary for drawingPages-only clients.
-      const kind = context.quantityCheck ? readingView(drawing, page) : drawingPageKind(drawing, page);
+      // The public table describes the primary drawing, not the worker's reading method.
+      const method = context.quantityCheck ? readingView(drawing, page) : drawingPageKind(drawing, page);
+      const kind = method === "combined" ? "implantation" : method;
       if (!kind || kind === "autre" || (!observed.has(page) && seen.has(kind))) continue;
       seen.add(kind);
       drawingPages.push({ page, kind, ...(observed.has(page) && { observed: true as const }) });

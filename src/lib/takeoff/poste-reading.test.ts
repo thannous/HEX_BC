@@ -74,6 +74,44 @@ describe("reading a mixed sheet with reviewed frames", () => {
     return { manifest: readPosteManifest(prompt), answers: finishPlanReading(reading, items, []).answers };
   }
 
+  it.each(["same_object", "distinct", "stale"] as const)("rapproche les vues d’un équipement sans cumuler les projections (%s)", async scenario => {
+    const setup = await mixedPlan();
+    const source = setup.preparation.preparation.sources[0];
+    const sheet = source.drawing_view!.scaleSheets!.sheets[0];
+    delete source.drawing_view!.scaleSheets;
+    source.view_scales = { sha256: source.content_hash!, sheets: [{ ...sheet, reading: "combined",
+      zones: sheet.zones.map(({ bounds }) => ({ bounds, ratio: 25, include: false })) }] };
+    if (scenario === "stale") setup.pdf.bytes = await plan(2);
+    const call = controlledPosteCall(entry => {
+      const answer = posteMeasured(entry, [{ page: 1, quantity: 1 }, { page: 1, quantity: 1 }]);
+      answer.observations[0].evidence = "L01 en plan";
+      answer.observations[1].evidence = "L01 en coupe";
+      answer.observations[1].counts_as = scenario === "distinct" ? "distinct" : "same_object";
+      return answer;
+    });
+    const reading = await readPlanAgainstItemList({ ...input, ...setup, call, items: [LAVABO] });
+    const prompt = call.received[0].prompt;
+    const manifest = readPosteManifest(prompt);
+    expect(manifest.view_scales).toBeUndefined();
+    expect(manifest.page_scales.some(row => row.page === 1)).toBe(false);
+    const [answer] = finishPlanReading(reading, [LAVABO], []).answers;
+    if (scenario === "stale") {
+      expect(prompt).not.toContain('"layout"');
+      expect(answer.quantity).toBeNull();
+      return;
+    }
+    expect(prompt).toContain('"layout"');
+    expect(prompt).toContain("counts_as same_object");
+    expect(prompt).not.toContain(source.content_hash);
+    if (scenario === "same_object") {
+      expect(answer.quantity).toEqual({ value: 1, unit: "u" });
+      expect(answer.observations.map(row => row.role)).toEqual(["contribution", "alternative"]);
+    } else {
+      expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+      expect(answer.reasons.map(row => row.code)).toContain("MIXED_VIEWS");
+    }
+  });
+
   it.each([10, 20])("measures three runs using only their own scales, including a third view at 1/%i", async last => {
     const { manifest, answers } = await run([[localProof(1, 50, 0.1)], [localProof(2, 20, 0.4)], [localProof(3, last, 0.6)]], last);
     expect(manifest.page_scales).toEqual([]);

@@ -122,6 +122,33 @@ describe("human scope instruction", () => {
     expect(blockerCodes(draft)).not.toContain("scope_mixed_only");
   });
 
+  it("distingue le repérage accepté des cadres calibrés et maintient les références sans mesure", () => {
+    const draft = countingPreparation();
+    draft.measurement_method = { kind: "automatic", list_revision: 0 };
+    const source = draft.sources[0];
+    source.drawing_view = { kind: "mixte" };
+    const sheet = { page: 1, width: 200, height: 100, reading: "combined" as const,
+      zones: [25, 0].map((ratio, i) => ({ ratio, include: false, bounds: { x0: 100 * i, x1: 100 * i + 95, y0: 0, y1: 100 } })) };
+    source.view_scales = { sha256: area.source_sha256, sheets: [sheet] };
+    expect(takeoffPreparationSchema.parse(draft).sources[0].view_scales?.sheets).toEqual([sheet]);
+    expect(zoneSheetSchema.safeParse(sheet).success).toBe(false);
+    expect(blockerCodes(draft)).not.toContain("scope_mixed_only");
+    source.content_hash = "b".repeat(64);
+    expect(blockerCodes(draft)).toContain("scope_mixed_only");
+    source.content_hash = area.source_sha256;
+    expect(evaluateTakeoffPreparation(draft, { sealed: true }).blockers).toEqual([]);
+    source.plan_scope = "reference";
+    expect(blockerCodes(draft)).toContain("scope_reference_only");
+    delete source.plan_scope;
+    source.reviewed_views = [{ page: 1, kind: "coupe" }];
+    expect(blockerCodes(draft)).toContain("scope_reference_only");
+    for (const zones of [[], [sheet.zones[0], sheet.zones[0]], [{ ...sheet.zones[0], include: true }],
+      [{ ...sheet.zones[0], ratio: -1 }], [{ ...sheet.zones[0], reference: { from: { x: 1, y: 1 }, to: { x: 73, y: 1 }, metres: .635 } }]]) {
+      source.view_scales.sheets = [{ ...sheet, zones }];
+      expect(takeoffPreparationSchema.safeParse(draft).success).toBe(false);
+    }
+  });
+
   it("refuses a reference-only count or an entirely excluded sheet without a written instruction", () => {
     const draft = countingPreparation();
     const source = draft.sources[0];

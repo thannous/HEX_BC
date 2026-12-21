@@ -58,6 +58,7 @@ type Props = {
   retainedSources?: readonly Source[];
   areas?: readonly TakeoffPlanArea[];
   calibration?: BriefTakeoffCalibration;
+  replacesCalibration?: (documentId: string, page: number) => boolean;
   target?: BriefTakeoffCalibrationTarget | null;
   onCalibrate?: (value: BriefTakeoffCalibration) => void;
   onWarning?: (message: string | null) => void;
@@ -75,7 +76,7 @@ export function BatchSheetScales(props: Props) {
   return <ScaleRegister key={key} owner={owner} {...props} />;
 }
 
-function ScaleRegister({ owner, projectId, sources, retainedSources = sources, areas = [], calibration, target,
+function ScaleRegister({ owner, projectId, sources, retainedSources = sources, areas = [], calibration, replacesCalibration, target,
   onCalibrate, onApply, onRetainZones, onRemoveZones, onWarning, onMultipleScales }: Props & { owner: string | null }) {
   const [checking, setChecking] = useState<{ key: string; initial?: ScaleReading } | null>(null);
   const [readings, setReadings] = useState(() => restoreReadings(owner, sources));
@@ -114,11 +115,12 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
       const kept = calibrationHere ? checkBriefTakeoffScale(calibrationHere)?.denominator : confirmed && confirmed.denominator;
       const value = kept || info?.denominator || info?.candidates[0];
       const accepted = !stale && (multiple ? !!frame : !!kept);
-      const label = stale ? "Version à vérifier" : frame ? included.length
+      const combined = frame?.reading === "combined";
+      const label = stale ? "Version à vérifier" : combined ? "Repérage validé" : frame ? included.length
         ? [...new Set(included)].map(ratio).join(" · ") : "Aucune vue incluse"
         : multiple ? "Plusieurs échelles" : value ? ratio(value) : info ? "À saisir" : "—";
-      return { key: pageKey(source, page), source, page, info, accepted, label, multiple, stale, calibrationHere,
-        views: frame ? plural(included.length, "vue incluse", "vues incluses") : null };
+      return { key: pageKey(source, page), source, page, info, accepted, label, multiple, stale, calibrationHere, combined,
+        views: combined ? "Vues complémentaires" : frame ? plural(included.length, "vue incluse", "vues incluses") : null };
     });
   });
   const open = rows.find(row => row.key === checking?.key);
@@ -149,7 +151,7 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
     retained.length ? plural(retained.length, "document retenu", "documents retenus") : "Aucun document retenu",
     simple ? plural(simple, "échelle à vérifier", "échelles à vérifier") : null,
     byView ? plural(byView, "feuille à cadrer", "feuilles à cadrer") : null,
-    !unknown && !pending.length && rows.length ? "Échelles vérifiées" : null,
+    !unknown && !pending.length && rows.length ? rows.some(row => row.combined) ? "Toutes les feuilles sont prêtes" : "Échelles vérifiées" : null,
   ].filter(Boolean).join(" · ");
 
   function remember(source: Source, next: Inspection) {
@@ -259,6 +261,7 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
       target={{ documentId: open.source.document_id, name: open.source.document_name, page: open.page,
         requireSinglePagePdf: !!canCalibrate && !!target?.requireSinglePagePdf }}
       calibration={open.calibrationHere} onApply={canCalibrate ? onCalibrate : undefined}
+      replacesCalibration={replacesCalibration?.(open.source.document_id, open.page)}
       onInspect={reading => remember(open.source, { hash: reading.hash, count: reading.pageCount,
         pages: new Map([[open.page, reading]]) })}
       onRetain={value => onApply(new Map([[value.documentId, withConfirmedSheetScale(open.source.sheet_scales, value)]]))}

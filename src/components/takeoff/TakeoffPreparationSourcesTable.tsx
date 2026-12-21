@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PlanTypeChoice, PreviewViewTools, viewKey, type ViewIssue, type ReportHint, type PageHint } from "./TakeoffViewReview";
 import { TakeoffScaleDialog } from "./TakeoffScaleDialog";
+import type { BriefTakeoffCalibration } from "@/lib/takeoff/brief-takeoff-framing";
 import type { ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { Disclosure } from "@/components/ui/disclosure";
 import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
@@ -23,7 +24,7 @@ import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import type { RelaunchPlanState } from "@/lib/takeoff/relaunch-plan-choice-server";
 import { describePlanPages } from "@/lib/takeoff/plan-inventory";
-import { describePlanRole, planViews } from "./preparation-scope";
+import { complementaryViewsHelp, describePlanRole, planViews } from "./preparation-scope";
 import { drawingMethod } from "@/lib/takeoff/drawing-view";
 import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import { getUnresolvedRevisionReading, type TakeoffPreparation } from "@/lib/takeoff/preparation";
@@ -56,13 +57,11 @@ export type PreparationPlanChoice = {
 
 type ReviewViews = (id: string, hash: string, sheet: ZoneSheet) => string | void;
 
-function ViewWarning({ projectId, plan, pending, areas, disabled, onReview }: {
-  projectId: string;
+function ViewWarning({ plan, pending, disabled, review }: {
   plan: Source;
   pending: readonly ViewIssue[];
-  areas: readonly TakeoffPlanArea[];
   disabled: boolean;
-  onReview: ReviewViews;
+  review: (page: number, close: () => void) => ReactNode;
 }) {
   const [selected, select] = useState(pending[0].page);
   const [open, setOpen] = useState(false);
@@ -77,15 +76,12 @@ function ViewWarning({ projectId, plan, pending, areas, disabled, onReview }: {
     <Button type="button" size="sm" variant="link" disabled={disabled} onClick={() => setOpen(true)}>
       Vérifier sur le plan
     </Button>
-    {open && !disabled && <TakeoffScaleDialog reviewViews projectId={projectId} source={plan}
-      target={{ documentId: plan.document_id, name: plan.document_name, page, requireSinglePagePdf: false }}
-      areas={areas.filter(area => area.page === page)}
-      onRetainZones={(hash, sheet) => onReview(plan.document_id, hash, sheet)} close={() => setOpen(false)} />}
+    {open && !disabled && review(page, () => setOpen(false))}
   </div>;
 }
 
 /** One entry per source keeps its scope, reading method and evidence together at all widths. */
-export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, availableSources, retainedIds, retainedSources, areas, savedAreas, saveState, locked, planChoice, briefPlans, labelledBy, onDraw, onEditArea, pageField, reviewPages, onReview, hints, onPreview }: Readonly<{
+export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, availableSources, retainedIds, retainedSources, areas, savedAreas, saveState, locked, planChoice, briefPlans, labelledBy, onDraw, onEditArea, pageField, reviewPages, onReview, onRemoveViews, calibration, replacesCalibration, hints, onPreview }: Readonly<{
   projectId: string;
   draft: TakeoffPreparation;
   onChange: (draft: TakeoffPreparation) => void;
@@ -101,6 +97,9 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
   hints: ReadonlyMap<string, PageHint>;
   onPreview: ReportHint;
   onReview: ReviewViews;
+  onRemoveViews: (documentId: string, page: number) => void;
+  calibration?: BriefTakeoffCalibration;
+  replacesCalibration: (documentId: string, page: number) => boolean;
   pageField: (source: Source) => ReactNode;
   locked: boolean;
   planChoice?: PreparationPlanChoice;
@@ -181,6 +180,14 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
         };
         const contours = scopeChoice === "zone" && retained && !outOfDossier
           ? areas.filter(area => area.document_id === source.document_id) : [];
+        const review = (page: number, close: () => void) =>
+          <TakeoffScaleDialog reviewViews projectId={projectId} source={plan}
+            target={{ documentId: plan.document_id, name: plan.document_name, page, requireSinglePagePdf: false }}
+            areas={contours.filter(area => area.page === page)}
+            calibration={calibration?.documentId === plan.document_id && calibration.page === page ? calibration : undefined}
+            replacesCalibration={replacesCalibration(plan.document_id, page)}
+            onRetainZones={(hash, sheet) => onReview(plan.document_id, hash, sheet)}
+            onRemoveZones={() => onRemoveViews(plan.document_id, page)} close={close} />;
         const original = savedAreas.filter(area => area.document_id === source.document_id);
         const saved = contours.length > 0 && JSON.stringify(contours) === JSON.stringify(original);
         const first = contours.find(area => area.mode === "include") ?? contours[0];
@@ -229,16 +236,17 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
                     changeSource(source.document_id, patch);
                   }} />
               </>)}
-              {pending ? <ViewWarning key={source.source_version} projectId={projectId} plan={plan} pending={pending}
-                disabled={disabled} areas={contours} onReview={onReview} />
+              {pending ? <ViewWarning key={source.source_version} plan={plan} pending={pending}
+                disabled={disabled} review={review} />
               : canReview && pageRoles?.uncertain ? null
               : role && views.length ? (
                 <Disclosure className="takeoff-source-method" contentClassName="space-y-1 border-0 pt-1"
                   label={<>{canReview ? "Méthode" : view} <span className="sr-only">· Méthode de lecture de {source.document_name}</span></>}>
                   {pageRoles && (pageRoles.roles.length > 1 || pageRoles.uncertain || plan.drawing_view?.scaleSheets || plan.view_scales) &&
                     pageRoles.roles.map(text => <p key={text}>{text}</p>)}
-                  {views.map(({ kind, label }) => <p key={kind}>
-                    {views.length > 1 && <strong>{label} · </strong>}{plan.plan_scope === "reference" ? drawingMethod.reference : drawingMethod[kind]}
+                  {views.map(({ kind, label, combined }) => <p key={kind}>
+                    {views.length > 1 && <strong>{label} · </strong>}
+                    {plan.plan_scope === "reference" ? drawingMethod.reference : combined ? complementaryViewsHelp : drawingMethod[kind]}
                   </p>)}
                 </Disclosure>
               ) : <span>{view}</span>}
@@ -300,10 +308,7 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
                     showPage={(page, count) => setOpened(previous => ({ ...previous, [version]: { page, count } }))}
                     report={hint => onPreview(key, hint)}
                     onCheck={allowed ? () => setPreviewCheck(key) : undefined} />
-                  {allowed && previewCheck === key && <TakeoffScaleDialog reviewViews projectId={projectId} source={plan}
-                    target={{ documentId: plan.document_id, name: plan.document_name, page: number, requireSinglePagePdf: false }}
-                    areas={contours.filter(area => area.page === number)} onRetainZones={(hash, sheet) => onReview(plan.document_id, hash, sheet)}
-                    close={() => setPreviewCheck(undefined)} />}
+                  {allowed && previewCheck === key && review(number, () => setPreviewCheck(undefined))}
                 </>;
               } : undefined} />}
             {hint && <p className="takeoff-source-hint">{hint}</p>}

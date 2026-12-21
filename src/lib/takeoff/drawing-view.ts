@@ -4,13 +4,19 @@ import { scaleBook, zoneBookSchema, type ZoneBook } from "./sheet-zones.ts";
 export const drawingKindSchema = z.enum(["implantation", "synoptique", "coupe", "detail", "mixte", "autre"]);
 export type DrawingKind = z.infer<typeof drawingKindSchema>;
 // A document can be retained as evidence regardless of its physical drawing type.
-export type ReadingView = DrawingKind | "reference";
+export type ReportedView = DrawingKind | "reference";
+export type ReadingView = ReportedView | "combined";
 export const drawingLabels = {
+  combined: "Vues complémentaires",
   reference: "Référence uniquement",
   implantation: "Plan d’implantation", synoptique: "Synoptique", coupe: "Plan de coupe", detail: "Plan de détail",
   mixte: "Plan à vues multiples", autre: "Plan",
 } satisfies Record<ReadingView, string>;
 export const drawingMethod = {
+  combined: "Identifier le plan d’implantation, les coupes, les détails et la 3D, même dans un même cadre. "
+    + "Rapprocher les repères, positions et raccordements. Compter chaque ouvrage physique une seule fois sur l’implantation. "
+    + "Compléter ses caractéristiques et hauteurs cotées avec les autres vues. Ne jamais mesurer une perspective ni additionner des projections. "
+    + "Les cadres servent au repérage dans le périmètre choisi. Ils ne certifient aucune échelle. Signaler les correspondances ou dimensions incertaines.",
   reference: "Lire toute la page pour recouper les repères et signaler les écarts. Ne produire aucune quantité autonome.",
   implantation: "Mesurer les tracés à l’échelle contrôlée et compter les équipements.",
   synoptique: "Vérifier les repères, DN et liaisons. Ne pas mesurer les traits ni ajouter les quantités au plan.",
@@ -80,8 +86,14 @@ export function drawingPurpose(plan: Plan, page: number): DrawingKind | undefine
   return view?.pages?.find(row => row.page === page)?.kind ?? fallback;
 }
 
-export function readingView(plan: Plan & { plan_scope?: string }, page: number): ReadingView | undefined {
-  return plan.plan_scope === "reference" ? "reference" : drawingPageKind(plan, page);
+export function readingView(plan: Plan & { plan_scope?: string; content_hash?: string | null }, page: number): ReadingView | undefined {
+  if (plan.plan_scope === "reference") return "reference";
+  const book = plan.view_scales;
+  if (book && book.sha256 === plan.content_hash && book.sheets.some(s => s.page === page && s.reading === "combined")) {
+    const purpose = drawingPurpose(plan, page);
+    return isSupportingView(purpose) && purpose !== "mixte" ? purpose : "combined";
+  }
+  return drawingPageKind(plan, page);
 }
 
 export function isSupportingView(view: ReadingView | undefined) {

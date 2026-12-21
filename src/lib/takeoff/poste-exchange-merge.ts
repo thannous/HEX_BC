@@ -1,3 +1,4 @@
+import { citesOnlyRatio, citedRatios, unverifiedLayoutMeasure } from "./scale-evidence";
 import { isSupportingView, type ReadingView } from "./drawing-view";
 import { isTakeoffCountUnit } from "./units";
 import { checksWrittenQuantities, writtenMethod } from "./written-quantity";
@@ -341,16 +342,6 @@ type Draft = {
   incompleteAtUnknownScale?: boolean;
 };
 
-/** A ratio an evidence cites (« 1/50 », « 1 : 100 », « 1/49,87 »): its denominator. A smaller one is no drawing's scale (« 1/2" »). */
-const CITED_RATIO = /(?<![\d.,])1\s*[/:]\s*(\d+(?:[.,]\d+)?)(?!\d)/gu;
-function citesOnlyRatio(evidence: string, scale: string) {
-  // Fitting sizes such as « 1/2 pouce » are not scale citations.
-  const ratios = [...evidence.replace(/\b1\s*\/\s*[2348]\s*(?:["″]|pouces?\b|inch(?:es)?\b)/giu, "").matchAll(CITED_RATIO)];
-  return ratios.length > 0 && ratios.every(match => Number(match[1].replace(",", ".")) === Number(scale.slice(2)));
-}
-const citedRatios = (evidence: string) => [...evidence.matchAll(CITED_RATIO)]
-  .map((match) => Number(match[1].replace(",", "."))).filter((denominator) => denominator >= 5);
-
 /**
  * A model's measure at a scale, held to the scales the preparation retained: on a page with one, it cites that ratio; on a
  * page without, it cites none (a ratio printed on the sheet alone is not a verifiable scale). A measure from cotes on a
@@ -419,10 +410,19 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     .filter(entry => fragment.ownedPages.includes(entry.page)) ?? []);
   const distinct = ownedObservations.filter(row => !written(row) && row.countsAs === "distinct" && row.quantity !== null);
   const located = distinct.filter(row => row.viewId);
+  // A combined page asks for one consolidated figure per item. Multiple proposed
+  // subtotals could be projections of the same assembly. Keep their evidence without a sum.
+  const combined = new Set<number>();
+  const repeatedLayouts = new Set<number>();
+  for (const { page } of distinct) {
+    if (views?.get(page) !== "combined") continue;
+    if (combined.has(page)) repeatedLayouts.add(page);
+    combined.add(page);
+  }
   // Two views may show the same pipe. Neither a sum nor a partial main-plan total is justified.
   const differentViews = located.length > 0 && distinct.some(row => row.viewId !== located[0].viewId);
   const duplicate = new Set(located.map(row => row.extentKey)).size < located.length;
-  draft.conflictingViews = differentViews || duplicate;
+  draft.conflictingViews = differentViews || duplicate || repeatedLayouts.size > 0;
   if (duplicate) flag(draft, "DUPLICATE_READING");
   const primary = (entry: { page: number; viewId?: string; viewRejected?: boolean }) => !entry.viewRejected &&
     views?.get(entry.page) !== "reference" && (Boolean(entry.viewId) || !isSupportingView(views?.get(entry.page)));
@@ -441,7 +441,8 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     const invalidScale = !rejected && answer.observations.some(entry => owned.has(entry.page)
       && !entry.viewId && primary(entry) && entry.countsAs === "distinct" && entry.quantity !== null
       && entry.method === "scaled_measure" && !COUNT_UNITS.has(unitCode(entry.unit) ?? "")
-      && !scaledMeasureCitesItsScale(entry, draft.scales));
+      && (unverifiedLayoutMeasure(views?.get(entry.page), entry.unit ?? "", entry.evidence)
+        || !scaledMeasureCitesItsScale(entry, draft.scales)));
     if (answer.incompletePages) {
       // One reason per fragment. Preserve the actionable gap even when scale safety
       // also rules out showing a provisional value for the comparison.
@@ -454,6 +455,10 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
       uncertain = true;
       addModelReason(draft, { code: "SCALE_UNKNOWN", by: "worker", chunkId: fragment.chunkId,
         text: "La mesure ne correspond pas à une seule vue vérifiée et à son échelle." });
+    } else if (answer.outcome === "measured" && fragment.ownedPages.some(page => repeatedLayouts.has(page))) {
+      uncertain = true;
+      addModelReason(draft, { code: "MIXED_VIEWS", by: "worker", chunkId: fragment.chunkId,
+        text: "Plusieurs quantités pour le même poste sur une feuille à vues complémentaires. Aucun cumul." });
     } else if (answer.outcome === "measured" && differentViews && answer.observations.some(row => row.viewId && owned.has(row.page))) {
       uncertain = true;
       addModelReason(draft, { code: "MIXED_VIEWS", by: "worker", chunkId: fragment.chunkId,

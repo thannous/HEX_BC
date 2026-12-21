@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { expect } from "e2e";
+import { PDFDocument } from "pdf-lib";
 
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
@@ -8,6 +12,50 @@ import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadSam
 import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
+
+armyTest("HUB-VUES accepte le repérage sans pointer de cote et le retrouve à la réouverture", options, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  requireLocalPlansBackend();
+  const estimate = await createEstimateViaWizard(ui, { projectName: army.runPrefix + "-vues", title: "Atelier fictif" }, army);
+  const set = await createPlanSet(ui, army, estimate, "Vues de l’atelier");
+  const dir = await mkdtemp(join(tmpdir(), "army-vues-"));
+  try {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([900, 320]);
+    for (const [index, title] of ["Implantation", "Coupe A", "Perspective 3D"].entries()) {
+      const x = 25 + index * 300;
+      page.drawText(title, { x, y: 272, size: 18 });
+      page.drawRectangle({ x, y: 125, width: 120, height: 50, borderWidth: 2 });
+      page.drawText("Pompe P01", { x, y: 96, size: 14 });
+      if (index < 2) page.drawText("Echelle 1/25", { x, y: 40, size: 14 });
+    }
+    const path = join(dir, "atelier-fictif.pdf");
+    await writeFile(path, await doc.save());
+    await uploadSamplePlan(ui, army, set, path);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+
+  await app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  const preparation = await openTakeoffPreparation(ui);
+  await openPreparationStep(preparation, "Mes documents");
+  await preparation.getByRole("combobox", /^Type de plan/).selectOption({ value: "mixte" });
+  await preparation.getByRole("button", "Valider", { exact: true }).click();
+  const verify = preparation.getByRole("button", "Vérifier sur le plan", { exact: true });
+  await verify.click();
+  const dialog = screen.getByRole("dialog", "Vérifier les vues du plan", { exact: true });
+  await expect(dialog.getByRole("button", /^Zone [12] · 1:25$/)).toHaveCount(2, { timeout: 45_000 });
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await app.screenshot("reperage-vues-complementaires");
+  await dialog.getByRole("button", "Valider le repérage", { exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await saveTakeoffPreparation(ui);
+  await browser.reload();
+  await openTakeoffPreparation(ui);
+  await openPreparationStep(preparation, "Mes documents");
+  await expect(preparation.getByText("Plan entier · Repérage validé · Vues complémentaires", { exact: true })).toBeVisible();
+  await expect(verify).toHaveCount(0);
+  await validateTakeoffPreparation(preparation);
+  await expect(preparation.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
+});
 
 armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage before measuring", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };

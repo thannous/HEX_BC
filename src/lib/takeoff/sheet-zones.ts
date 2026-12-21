@@ -23,11 +23,13 @@ export function zoneCheck({ bounds, reference, ratio }: SheetZone) {
   return { measured, deviation, consistent: deviation <= 0.02 + 1e-9, corrected: reference.metres / pointsToMetres(span, 1) };
 }
 
-export const zoneSheetSchema = z.strictObject({
+const sheet = z.strictObject({
   page: z.int().positive().max(100_000),
   width: coordinate.min(1), height: coordinate.min(1),
   zones: z.array(zone).max(MAX_SHEET_ZONES),
-}).superRefine(({ width, height, zones }, ctx) => {
+});
+
+function checkSheet({ width, height, zones }: z.infer<typeof sheet>, ctx: z.RefinementCtx) {
   for (const [i, item] of zones.entries()) {
     const b = item.bounds;
     if (b.x1 > width || b.y1 > height || b.x1 - b.x0 < 2 || b.y1 - b.y0 < 2)
@@ -39,13 +41,42 @@ export const zoneSheetSchema = z.strictObject({
     if (item.reference && !zoneCheck(item))
       ctx.addIssue({ code: "custom", message: "Pointez deux extrémités distinctes dans le même cadre." });
   }
+}
+
+// A layout guides one reading of the selected page. It grants no frame an independent
+// measurement, even when a ratio was printed nearby. Zero means no scale (e.g. a perspective).
+export const zoneSheetSchema = sheet.superRefine(checkSheet);
+export const preparationSheetSchema = sheet.extend({
+  reading: z.literal("combined").optional(),
+  zones: z.array(zone.extend({ ratio: zone.shape.ratio.or(z.literal(0)) })).max(MAX_SHEET_ZONES),
+}).superRefine((row, ctx) => {
+  checkSheet(row, ctx);
+  if (row.reading === "combined") {
+    if (!row.zones.length || row.zones.some(item => item.include || item.reference))
+      ctx.addIssue({ code: "custom", message: "Le repérage doit contenir des cadres sans mesure indépendante." });
+  } else if (row.zones.some(item => !item.ratio)) {
+    ctx.addIssue({ code: "custom", message: "Indiquez une échelle pour chaque zone." });
+  }
 });
-export type ZoneSheet = z.infer<typeof zoneSheetSchema>;
-export const zoneBookSchema = z.strictObject({
-  sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  sheets: z.array(zoneSheetSchema).max(100).refine(rows => new Set(rows.map(s => s.page)).size === rows.length),
-});
-export type ZoneBook = z.infer<typeof zoneBookSchema>;
+export type ZoneSheet = z.infer<typeof preparationSheetSchema>;
+function bookSchema(schema: z.ZodType<ZoneSheet>) {
+  return z.strictObject({
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    sheets: z.array(schema).max(100).refine(rows => new Set(rows.map(s => s.page)).size === rows.length),
+  });
+}
+export const zoneBookSchema = bookSchema(zoneSheetSchema);
+export const preparationBookSchema = bookSchema(preparationSheetSchema);
+export type ZoneBook = z.infer<typeof preparationBookSchema>;
+
+/** Locators in the displayed page. Ratios, check dimensions and file identities stay out of this guide. */
+export function layoutFrames(sheet: ZoneSheet) {
+  const fraction = (n: number) => Number(n.toFixed(5));
+  return sheet.zones.map(({ bounds: b }) => [
+    fraction(b.x0 / sheet.width), fraction(b.y0 / sheet.height),
+    fraction(b.x1 / sheet.width), fraction(b.y1 / sheet.height),
+  ]);
+}
 
 /** Local decisions override only the reviewed pages. Keep the dossier and its provenance intact. */
 export function scaleBook(source: { drawing_view?: { scaleSheets?: ZoneBook }; view_scales?: ZoneBook }) {

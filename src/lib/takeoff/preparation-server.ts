@@ -1,5 +1,5 @@
 import { countMarkPageFrames } from "./count-mark-geometry-server";
-import { scaleBook, zoneBookSchema } from "./sheet-zones";
+import { scaleBook, preparationBookSchema } from "./sheet-zones";
 import { resolveBriefContext } from "@/lib/affaires/brief-context";
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
@@ -515,8 +515,10 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     }
     if (source.view_scales) {
       const book = source.view_scales;
-      if (!plan || book.sha256 !== source.content_hash || !zoneBookSchema.safeParse(scaleBook(source)).success
-        || book.sheets.some(s => !s.zones.some(zone => zone.include)
+      if (!plan || book.sha256 !== source.content_hash || !preparationBookSchema.safeParse(scaleBook(source)).success
+        || book.sheets.some(s => (s.reading === "combined"
+          ? source.drawing_view?.scaleSheets?.sheets.some(saved => saved.page === s.page)
+          : !s.zones.some(zone => zone.include))
           || source.sheet_scales?.pages.some(r => r.page === s.page))) {
         preparationConflict("Vérifiez les échelles par vue de ce plan avant de confirmer le métré.");
       }

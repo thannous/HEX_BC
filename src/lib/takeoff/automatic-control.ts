@@ -2,7 +2,9 @@ import { z } from "zod";
 import { controlMark } from "./automatic-marks";
 import { buildItemKey } from "./chunking";
 import { controlIssues, incomplete } from "./control-diagnostic";
+import type { ReadingView } from "./drawing-view";
 import { promptLine } from "./prompt-text";
+import { unverifiedLayoutMeasure } from "./scale-evidence";
 import type { TakeoffExchange } from "./types";
 import { checkUnit } from "./written-quantity";
 
@@ -30,7 +32,7 @@ const readingKey = (page: number, id: number) => `p${page}_i${id}`;
 
 /** Require exactly one answer per local page and item. Only MergeOne assigns the page and id.
  * A null measure still requires independent evidence and always leads to human review. */
-export function controlForm(exchange: TakeoffExchange, pageCount: number) {
+export function controlForm(exchange: TakeoffExchange, pageCount: number, views?: readonly (ReadingView | undefined)[]) {
   const pages = Array.from({ length: pageCount }, (_, index) => index + 1);
   const items = exchange.items.map((item, index) => {
     const page = item.source_page;
@@ -66,6 +68,9 @@ export function controlForm(exchange: TakeoffExchange, pageCount: number) {
         pages: pages.map(page => ({ page, ...result.data[`p${page}`] as z.infer<typeof pageCheck> })),
         readings: items.map(({ key, id, page }) => {
           const { measure, evidence } = result.data[key] as z.infer<typeof independentReading>;
+          if (measure && unverifiedLayoutMeasure(views?.[page - 1], measure.unit, evidence)) {
+            return { id, page, evidence: ("Échelle non vérifiée · " + evidence).slice(0, 320), quantity: null, unit: null };
+          }
           return { id, page, evidence, quantity: measure?.quantity ?? null, unit: measure?.unit ?? null };
         }),
       };

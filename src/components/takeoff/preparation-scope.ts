@@ -4,8 +4,16 @@ import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { TakeoffPreparation, TakeoffPreparationSource as Source } from "@/lib/takeoff/preparation";
 import { canOutlinePage, measurementPages } from "@/lib/takeoff/scope-restrictions";
+import { scaleBook } from "@/lib/takeoff/sheet-zones";
 
 export { canOutlinePage };
+
+export const complementaryViewsHelp = "Le métré croise le plan, les coupes, les détails et la 3D pour compter chaque ouvrage une seule fois.";
+
+function currentSheets(plan: Source) {
+  const book = scaleBook(plan);
+  return !plan.content_hash || plan.content_hash === book?.sha256 ? book?.sheets : undefined;
+}
 
 export function retainedContour(plan: Source, area: TakeoffPlanArea) {
   const count = plan.sealed_page_count ?? plan.page_count;
@@ -18,6 +26,7 @@ export function retainedContour(plan: Source, area: TakeoffPlanArea) {
 /** Use the selected pages, including mixed titles and accepted sheet overrides. */
 export function planViews(plan: Source) {
   const count = plan.sealed_page_count ?? plan.page_count;
+  const combined = new Set(currentSheets(plan)?.filter(sheet => sheet.reading === "combined").map(sheet => sheet.page));
   const pages = plan.pages.length ? plan.pages : count && count <= 2000
     ? Array.from({ length: count }, (_, i) => i + 1)
     : [1, ...plan.reviewed_views?.map(row => row.page) ?? [], ...plan.drawing_view?.pages?.map(row => row.page) ?? [], ...plan.page_triage?.pages.map(row => row.page) ?? []];
@@ -28,7 +37,8 @@ export function planViews(plan: Source) {
     groups.get(kind)!.push(page);
   }
   return Array.from(groups, ([kind, entries]) => ({
-    kind, pages: entries, label: drawingLabels[kind] + (groups.size > 1 && (plan.pages.length || (count && count <= 2000))
+    kind, pages: entries, combined: entries.every(page => combined.has(page)),
+    label: drawingLabels[kind] + (groups.size > 1 && (plan.pages.length || (count && count <= 2000))
       ? ` · p. ${formatPageSelection(entries)}` : ""),
   }));
 }
@@ -93,7 +103,11 @@ export function describePlanRole(plan: Source, scope: TakeoffPreparation["scope"
   if (exceptions.length) parts.push("Pages entières sauf exclusions p. " + formatPageSelection(exceptions));
   if (full.length && (included.length || excluded.length)) parts.push("Pages entières " + formatPageSelection(full));
   if (!parts.length) parts.push("Plan entier");
-  if (planViews(plan).some(view => view.kind === "mixte")) parts.push("Vues à distinguer avant comptage");
+  const current = currentSheets(plan);
+  if (current?.some(sheet => sheet.reading === "combined" && pages.includes(sheet.page))) parts.push("Repérage validé · Vues complémentaires");
+  if (pages.some(page => drawingPurpose(plan, page) === "mixte" && !current?.some(sheet => sheet.page === page && sheet.zones.length))) {
+    parts.push("Vues à distinguer avant comptage");
+  }
   return parts.join(" · ");
 }
 

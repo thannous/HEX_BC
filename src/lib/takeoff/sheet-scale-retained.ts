@@ -49,12 +49,12 @@ export function sheetScaleOrigins(plan: TakeoffPreparationSource, calibration?: 
   const retained = new Map((sameFile ? scale.pages : []).map((row) => [row.page, row]));
   const calibratedPage = calibration?.document_id === plan.document_id ? calibration.page : null;
   const total = plan.sealed_page_count ?? plan.page_count;
+  const book = scaleBook(plan);
   // Never expand an unbounded page count just to display the recap.
   const unknown = !plan.pages.length && (total === null || total > MAX_SELECTED_PAGES);
   const pages = plan.pages.length ? plan.pages : unknown
-    ? [...new Set([...retained.keys(), ...(calibratedPage ? [calibratedPage] : [])])]
+    ? [...new Set([...retained.keys(), ...(calibratedPage ? [calibratedPage] : []), ...book?.sheets.map(s => s.page) ?? []])]
     : Array.from({ length: total ?? 0 }, (_, index) => index + 1);
-  const book = scaleBook(plan);
   const groups = new Map<string, number[]>();
   for (const page of pages) {
     const row = retained.get(page);
@@ -64,7 +64,8 @@ export function sheetScaleOrigins(plan: TakeoffPreparationSource, calibration?: 
       label = "Recoupement sans mesure";
     } else if (sheet && (!plan.content_hash || book?.sha256 === plan.content_hash)) {
       const retained = sheet.zones.filter(zone => zone.include);
-      label = retained.length ? "Cadres vérifiés · " + scaleSummary(retained) : "Aucun cadre à mesurer";
+      label = sheet.reading === "combined" ? "Repérage validé · Vues complémentaires"
+        : retained.length ? "Cadres vérifiés · " + scaleSummary(retained) : "Aucun cadre à mesurer";
     } else if (calibration && calibratedPage === page) {
       label = calibrationOrigin(plan, calibration) ?? label;
     } else if (row && !isSupportingView(drawingPageKind(plan, page))) {

@@ -96,7 +96,7 @@ export type ItemReviewedRow = { quantity: number; unit: string; isVerified: bool
 export type ItemAnswerView = {
   compareWritten?: true;
   verifyOutline?: true;
-  drawingPages?: Array<{ page: number; kind: import("./drawing-view").ReadingView; observed?: true }>;
+  drawingPages?: Array<{ page: number; kind: import("./drawing-view").ReportedView; observed?: true }>;
   answerId: string;
   /** The digest of the raw answer, as the database gives it; a command names the answer's id, which is unique. */
   revision: string;
