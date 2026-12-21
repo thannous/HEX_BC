@@ -13,6 +13,7 @@ type Props = {
   projectId?: string;
   activityHref?: string;
   diagnostic?: InterruptedControl;
+  otherPlansRunning?: boolean;
   onNavigate?: () => void;
   onResume?: (reading: ReadingRecovery) => void;
 };
@@ -41,7 +42,7 @@ function failureTitle(line: ReadingLine) {
 }
 
 /** The last stage explains the stop. Only an authorized, contiguous saved prefix determines the next action. */
-export function ReadingInterruption({ line, projectId, diagnostic, activityHref, onNavigate, onResume }: Props) {
+export function ReadingInterruption({ line, projectId, diagnostic, activityHref, onNavigate, onResume, otherPlansRunning }: Props) {
   const { issue = "retry", recovery, rereadJobId } = line;
   const blocked = ["document", "changed", "uncertain", "access", "unavailable"].includes(issue);
   const saved = !blocked && recovery;
@@ -77,10 +78,11 @@ export function ReadingInterruption({ line, projectId, diagnostic, activityHref,
       </div>
     </div>}
     {guidance[issue] && <p>{guidance[issue]}</p>}
-    {retained ? <p>{retained.next}</p> : !blocked && rereadJobId && issue !== "host" && <p className="text-muted-foreground">
+    {otherPlansRunning && <p>Les autres plans continuent.{saved && " Vous pourrez reprendre ce plan à la fin de l’analyse en cours."}</p>}
+    {retained ? !otherPlansRunning && <p>{retained.next}</p> : !blocked && rereadJobId && issue !== "host" && <p className="text-muted-foreground">
       Aucune reprise partielle disponible. Une nouvelle lecture recommencera au début de ce plan.
     </p>}
-    {saved && onResume ? <Button type="button" className={style} onClick={() => onResume(saved)}>
+    {saved && otherPlansRunning ? null : saved && onResume ? <Button type="button" className={style} onClick={() => onResume(saved)}>
       <RotateCw aria-hidden />{label}
     </Button> : href && <Link prefetch={false} onClick={onNavigate}
       className={buttonVariants({ variant: saved ? "primary" : "outline", className: style })} href={href}>{label}</Link>}

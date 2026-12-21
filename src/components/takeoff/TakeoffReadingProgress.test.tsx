@@ -50,6 +50,18 @@ it("lie la cause, la quantité provisoire et la reprise au seul plan concerné, 
   expect(resume).toHaveBeenCalledWith(recovery);
 });
 
+it("laisse les autres plans finir et propose la reprise dès que la demande est terminée", () => {
+  const recovery = { jobId: "lecture", mode: "automatic" as const, calls: 1, total: 2 };
+  const resume = vi.fn();
+  const view = render(<TakeoffReadingProgress compact readings={[{ ...failure, recovery }, { ...running, name: "Plan B" }]} onResume={resume} />);
+  expect(screen.getByText(/Les autres plans continuent/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Reprendre le contrôle" })).toBeNull();
+  view.rerender(<TakeoffReadingProgress compact readings={[{ ...failure, recovery },
+    { name: "Plan B", state: "review", label: "Prêt à revoir" }]} onResume={resume} />);
+  expect(screen.getByRole("button", { name: "Reprendre le contrôle" })).toBeEnabled();
+  expect(resume).not.toHaveBeenCalled();
+});
+
 it.each(["access", "uncertain", "document", "changed", "unavailable"] as const)(
   "ne propose aucun nouvel appel au stade %s", issue => {
     const recovery = { jobId: "lecture", mode: "automatic" as const, calls: 1, total: 2 };

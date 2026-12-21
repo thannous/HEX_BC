@@ -39,6 +39,7 @@ export function TakeoffReadingProgress({ readings, compact = false, projectId, o
   const ready = readings.filter(({ state }) => state === "review" || state === "sent").length;
   const failed = readings.filter(({ state }) => state === "failed").length;
   const running = readings.filter(({ state }) => state === "running");
+  const otherPlansRunning = running.length > 0 || readings.some(r => r.state === "waiting");
   const current = running.length > 1 ? `${running.length} lectures en cours`
     : running.length === 1 && readings.length > 1 ? "1 lecture en cours" : running[0]?.label;
   const toReview = readings.some(({ state }) => state === "review");
@@ -72,6 +73,7 @@ export function TakeoffReadingProgress({ readings, compact = false, projectId, o
               {state !== "failed" && label !== current && <span className="text-muted-foreground">{label}</span>}
             </div>
             {state === "failed" && <ReadingInterruption line={line} projectId={projectId} activityHref={activityHref}
+              otherPlansRunning={otherPlansRunning}
               diagnostic={controls?.find(stop => stop.job === (recovery?.jobId ?? rereadJobId))}
               onNavigate={onNavigate} onResume={onResume} />}
             {state === "review" && reviewHref && <Link href={reviewHref} prefetch={false} onClick={onNavigate}
