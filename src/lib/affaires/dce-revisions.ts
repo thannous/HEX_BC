@@ -1,6 +1,8 @@
-import type { DceFile } from "./dce";
+import { usable, type DceFile } from "./dce";
 import type { DocumentHeading } from "./dce-heading";
 import { drawingReference } from "./dce-plan-stamp";
+import { revisionName } from "./dce-revision-name";
+import { intakeDrawingNumber } from "./intake-plan-revisions";
 
 type Source = {
   index: number;
@@ -18,35 +20,28 @@ export type RevisionMatch = {
 };
 
 const normal = (s: string) => s.normalize("NFC").trim().toUpperCase();
-const indexToken = /(?:^|[-_ .])(?:(?:IND(?:ICE)?|R[EÉ]V(?:ISION)?)[-_ .]*([A-Z]\d{0,3}|\d{1,3})|([PC]\d{2,3}))(?=[-_ .]|$)/;
-const suffix = /(?:[-_ .])(?:\d{4}[-.]\d\d[-.]\d\d|\d\d[-.]\d\d[-.]\d{4})$/;
 const unknown = /^(?:Z+|X+|ALL)$/;
-
-export function filenameIndex(name: string, reference?: string) {
-  const stem = normal(name).replace(/\.(PDF|DWG)$/, "");
-  const ref = reference && normal(reference);
-  // Do not mistake a reference such as P123 for a revision.
-  const token = indexToken.exec(ref && stem.startsWith(ref) ? stem.slice(ref.length) : stem);
-  return token?.[1] ?? token?.[2];
-}
 
 function describe(row: Source) {
   const name = normal(row.file.path.split("/").at(-1)!);
   const pdf = name.endsWith(".PDF");
-  const stem = name.slice(0, -4);
-  const block = row.heading?.source === "Cartouche" ? row.heading : undefined;
+  const block = pdf && row.heading?.source === "Cartouche" ? row.heading : undefined;
   const printed = block?.number && normal(block.number);
-  const code = drawingReference(stem);
+  const code = /\.(PDF|DWG)$/.test(name) ? drawingReference(name) : undefined;
   const ref = printed || code?.number;
   const structured = drawingReference(ref ?? "");
-  const named = filenameIndex(name, ref);
+  const { index: named, bare, number, format, conflict: contradictoryName } = revisionName(name, ref);
   const index = block?.revision?.toUpperCase() ?? named;
-  const bare = stem.replace(suffix, "").replace(indexToken, "").replace(/[-_ .]+/g, " ").trim();
+  const key = ref ? intakeDrawingNumber(ref) : pdf ? number : undefined;
   const scope = [block?.building ?? structured?.building, block?.level ?? structured?.level,
     block?.discipline, block?.phase].map(s => normal(s ?? ""));
-  const conflict = block?.conflict || (printed && code && printed !== code.number)
+  const conflict = contradictoryName || block?.conflict || (printed && code && printed !== code.number)
+    || (printed && number && number !== key)
     || (named && block?.revision && index !== named);
-  return { row, pdf, block, printed, structured, ref, index, bare, scope, conflict };
+  const folder = normal(row.file.path.slice(0, row.file.path.lastIndexOf("/") + 1));
+  const location = folder.match(/(?:^|[ /_.-])(?:ZONE|SECTEUR|AILE|TRANCHE|FEUILLE|SHEET)[ _.-]+[\p{L}\d]+/gu)?.join("/") ?? "";
+  const local = JSON.stringify([folder, format, bare]);
+  return { row, pdf, block, printed, structured, ref, index, bare, scope, conflict, key, format, local, location };
 }
 type Sheet = ReturnType<typeof describe>;
 
@@ -67,8 +62,16 @@ function latestPdf(pdfs: Sheet[]) {
     !p.block.datedIndex || !p.block.issueDate || !seq || seq.prefix !== order[0].seq?.prefix ||
     p.printed !== first.printed || p.scope.some((s, i) => s !== first.scope[i]))) return;
   // A short, unqualified number needs more context than an encoded sheet ID.
-  if (!first.structured && (!first.block?.level || !first.block.building ||
-    !first.block.discipline || pdfs.some(p => p.bare !== first.bare))) return;
+  if (!first.structured) {
+    const titles = pdfs.map(p => {
+      const title = normal(p.block?.title ?? "");
+      // Some title labels are followed immediately by the revision cell.
+      return title === p.index || title === p.printed ? "" : title;
+    });
+    const knownTitles = new Set(titles.filter(Boolean));
+    if (first.scope.slice(0, 3).some(s => !s || unknown.test(s)) || knownTitles.size > 1) return;
+    if (pdfs.some(p => p.bare !== first.bare || p.location !== first.location)) return;
+  }
   order.sort((a,b) => a.seq!.rank - b.seq!.rank);
   for (let i = 1; i < order.length; i++) {
     if (order[i - 1].seq!.rank === order[i].seq!.rank ||
@@ -114,19 +117,31 @@ export function matchRevisions(rows: Source[]) {
   const groups = new Map<string, Sheet[]>();
   const related = new Map<string, Sheet[]>();
   const result = new Map<number, RevisionMatch>();
+  const sheets: Sheet[] = [];
+  const hints = new Map<string, string | null>();
+  const indexedNames = new Set<string>();
   for (const row of rows) {
-    if (row.copy !== undefined || !/\.(pdf|dwg)$/i.test(row.file.path)) continue;
+    if (row.copy !== undefined || !usable(row.file)) continue;
     const sheet = describe(row);
     if (!sheet.ref && !sheet.bare) continue;
-    const folder = normal(row.file.path.slice(0, row.file.path.lastIndexOf("/") + 1));
-    const key = sheet.ref ? ["ref", sheet.ref] : ["name", folder, sheet.bare];
-    append(groups, JSON.stringify(key), sheet);
+    sheets.push(sheet);
+    // A missing cartouche can join one local, explicitly indexed family for
+    // review. A homonym must never bridge two different printed references.
+    if (sheet.index) indexedNames.add(sheet.local);
+    if (sheet.key && sheet.bare) {
+      const prior = hints.get(sheet.local);
+      hints.set(sheet.local, prior === undefined || prior === sheet.key ? sheet.key : null);
+    }
     const code = sheet.structured;
     if (code) {
       // A shared short number is only a comparison hint, never a replacement.
       const project = code.project.replace(/(?<!\d)0+(?=\d)/g, "");
       append(related, [project, code.type === "SD" ? "schema" : "plan", code.sheet].join("/"), sheet);
     }
+  }
+  for (const sheet of sheets) {
+    const key = sheet.key ?? (indexedNames.has(sheet.local) && hints.get(sheet.local));
+    append(groups, key ? "ref:" + key : sheet.local, sheet);
   }
   for (const group of byScope(groups, result)) {
     const members = group.map(s => s.row.index);
@@ -136,7 +151,7 @@ export function matchRevisions(rows: Source[]) {
     const formats = group.length === 2 && pdfs.length === 1;
     if (formats && !conflict && group[0].index === group[1].index) continue;
     if (formats && !group[0].ref) continue;
-    if (!group[0].ref && !group.some(s => s.index)) continue;
+    if (!group.some(s => s.ref || s.index)) continue;
     for (const s of group) {
       if (s.pdf && latest) {
         const current = s === latest;
@@ -146,7 +161,7 @@ export function matchRevisions(rows: Source[]) {
         result.set(s.row.index, { members, kind: "companion", reason: "Indice du DWG à contrôler" });
       } else {
         result.set(s.row.index, { members, kind: "check", reason: conflict
-          ? "Repères contradictoires" : s.pdf ? "Révisions à confirmer" : "Indice du DWG à contrôler" });
+          ? "Repères contradictoires" : s.format === "DWG" ? "Indice du DWG à contrôler" : "Révisions à confirmer" });
       }
     }
   }

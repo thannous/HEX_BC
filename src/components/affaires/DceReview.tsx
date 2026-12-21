@@ -377,7 +377,7 @@ export function DceReview({
   const [checked, select] = useState(new Set<number>());
   const [conflict, setConflict] = useState(false);
   const conflictMessage = conflict && <p role="alert" className="text-sm text-warning">
-    Plusieurs versions de la même feuille seraient retenues. Utilisez « Comparer les indices » dans la liste pour en choisir une.
+    Plusieurs versions de la même pièce seraient retenues. Utilisez « Comparer les indices » pour confirmer votre choix.
   </p>;
   const { decisions: values, lots } = selection;
   const query = searchText(search.trim());
@@ -451,8 +451,8 @@ export function DceReview({
   const actionable = new Set(relevant
     .filter(row => checked.has(row.index) && usable(row.file) && row.retainedBy === undefined)
     .map(row => row.copy ?? row.index)).size;
-  async function choose(index: number) {
-    const next = selectRevision(rows, selection, index);
+  async function choose(index: number, mode?: "only" | "also") {
+    const next = selectRevision(rows, selection, index, mode);
     if (next && await onChange(next)) {
       select(new Set());
       setConflict(false);
