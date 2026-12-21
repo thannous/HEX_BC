@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 
 import { TakeoffCalibrationReferencePicker, type PlanWorkspace, type ScaleReading } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -230,6 +230,7 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
         }}
         onUse={setReference} onClose={close} />
   );
+  const ActionBar = workspace ? "div" : DialogFooter;
   const actions = <>
       {pointing && result && <p role="status" className={conflict ? "shrink-0 text-danger" : "shrink-0 text-foreground"}>
         Échelle calculée à partir du pointage · 1:{formatDenominator(result.denominator)}.
@@ -237,7 +238,7 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
           : result.comparison ? " Elle correspond à l’échelle saisie dans la tolérance de mesure."
             : !reading && !onApply ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
       </p>}
-      <div className="flex shrink-0 flex-wrap justify-end gap-2">
+      <ActionBar className={workspace ? "flex shrink-0 flex-wrap justify-end gap-2" : "shrink-0"}>
         {frames && source.view_scales?.sheets.some(s => s.page === target.page) && (
           remove ? <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Retirer les vues">
             <span>Retirer les vues de cette page et reprendre les réglages du dossier ?</span>
@@ -258,7 +259,7 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
             onRetain({ documentId: target.documentId, page: target.page, denominator: retainable, sha256: inspected.hash });
             close();
           }}>Retenir cette échelle</Button>}
-      </div>
+      </ActionBar>
   </>;
   if (workspace) return <>
     {viewer}
