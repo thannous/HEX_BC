@@ -143,7 +143,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const takeoffReason = useTakeoffReason();
   const optionsOpen = Boolean(props.initialOptionsOpen && canOperate);
   const [launchedJob, setLaunchedJob] = useState<string | null>(null);
-  const [checkingOptions, setCheckingOptions] = useState(false);
+  const [checkingOptions, setCheckingOptions] = useState<"options" | "relaunch" | null>(null);
   const preparationTitle = useRef<HTMLHeadingElement>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const savePreparation = useRef<(() => Promise<number | null>) | null>(null);
@@ -188,7 +188,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   // reads itself when they close them, and a launch on a stale choice is answered by the server (« La sélection a été
   // actualisée »). Everything below renders from this answer alone, validated for this member.
   const { shown, error, mutate, isValidating, refreshForOptions } = useAffaireTakeoffZoneRead({ projectId, initialData: props.initialData,
-    hold: checkingOptions || (optionsOpen && !launchedJob) || props.onView === false });
+    hold: checkingOptions !== null || (optionsOpen && !launchedJob) || props.onView === false });
   const model: AffaireTakeoffZoneModel | null = useMemo(() => zoneOf(shown), [shown, zoneOf]);
   // A launch may be replayed. Never present an earlier request as the one that has just been accepted.
   const request = shown?.request;
@@ -204,19 +204,19 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     props.onChanged();
   }, [mutate, props]);
 
-  // A plan may have stopped since the last marker. Take a fresh snapshot before the
-  // options freeze it, so a failed run opens its retry selection, not a read-only launch.
-  async function openOptions() {
-    if (request?.state !== "admitted" && !shown?.unrequestedRunning) return props.onOpenOptions();
+  // A run can start and finish between two markers, even while the screen
+  // still says it is preparing. Refresh any live state before freezing the choices.
+  async function openOptions(fromButton: "options" | "relaunch") {
+    if (!model?.live) return props.onOpenOptions();
     const from = window.location.href;
-    setCheckingOptions(true);
+    setCheckingOptions(fromButton);
     try {
       const current = await refreshForOptions();
       if (current?.canOperate && window.location.href === from) props.onOpenOptions();
     } catch {
       if (window.location.href === from) toast.error({ title: "État du métré indisponible. Réessayez." });
     } finally {
-      setCheckingOptions(false);
+      setCheckingOptions(null);
     }
   }
 
@@ -435,7 +435,10 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
               {model.dossierChange.removed.length > 0 ? <li>Retirés : {model.dossierChange.removed.map((piece) => piece.name).join(", ")}</li> : null}
             </ul>
             <p className="mt-1 text-xs text-muted-foreground">L’analyse ne change pas d’elle-même : relancez-la depuis les options du métré pour en tenir compte.</p>
-            {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0" onClick={props.onOpenOptions}>Relancer depuis les options</Button> : null}
+            {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0"
+              onClick={() => openOptions("relaunch")} loading={checkingOptions === "relaunch"} disabled={checkingOptions !== null}>
+              Relancer depuis les options
+            </Button> : null}
           </div>
         ) : null}
         {model.notice?.title ? (
@@ -472,7 +475,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           ))}
           {dialogMode ? (
             <Button variant="link" size="md" className="min-h-11 px-2 text-muted-foreground hover:text-foreground sm:min-h-10"
-              onClick={openOptions} loading={checkingOptions}>
+              onClick={() => openOptions("options")} loading={checkingOptions === "options"} disabled={checkingOptions !== null}>
               <SlidersHorizontalIcon aria-hidden="true" />
               Options du métré
             </Button>

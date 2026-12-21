@@ -662,11 +662,13 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the previous run visible when the options cannot be refreshed, then opens on retry", async () => {
-    showAs(OPERATOR, running(), new Map());
+  it.each(["Options du métré", "Relancer depuis les options"])("stays on the run if %s cannot refresh, then opens on retry", async (name) => {
+    showAs(OPERATOR, { ...running(), dossierChangedSinceAnalysis: {
+      added: [{ id: "n02", name: "N02.pdf" }], removed: [], replaced: [],
+    } }, new Map());
     await advance(1_000);
     read.mockRejectedValueOnce(new Error("réseau")).mockResolvedValueOnce({ ok: true, data: ended() });
-    const open = () => screen.getByRole("button", { name: "Options du métré" }).click();
+    const open = () => screen.getByRole("button", { name }).click();
     await act(async () => { open(); });
     expect(toast.error).toHaveBeenCalledWith({ title: "État du métré indisponible. Réessayez." });
     expect(screen.queryByRole("region", { name: "Préparer le métré" })).toBeNull();
@@ -674,8 +676,12 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeVisible();
   });
 
-  it("opens the retry selection when the cached run finished just before the click", async () => {
-    showAs(OPERATOR, running(), new Map());
+  it.each([
+    ["checking the plans", () => blocked({ state: "evaluating", reason: null, action: "none", hasPayer: true })],
+    ["waiting for another run", () => blocked({ reason: "ANOTHER_ANALYSIS_RUNNING", action: "none", hasPayer: true })],
+    ["reading a plan", running],
+  ] as const)("opens the retry selection if the cached run was still %s when it finished", async (_label, cached) => {
+    showAs(OPERATOR, { ...cached(), activityMarker: marker.value }, new Map());
     await advance(1_000);
     const closed = ended();
     const id = "77777777-7777-4777-8777-777777777777";
