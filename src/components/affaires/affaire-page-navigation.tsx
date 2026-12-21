@@ -109,6 +109,7 @@ export function affairePageNavigation({ route, showTakeoff, criticalCount, docum
         label: estimating ? "Consultations" : AFFAIRE_PURCHASING.label,
         icon: estimating ? <MessagesSquare aria-hidden="true" strokeWidth={1.75} /> : <AFFAIRE_PURCHASING.icon aria-hidden="true" strokeWidth={1.75} />,
         href: affairePurchasingHref(projectId, estimating),
+        submenu: estimating,
         description: estimating ? "Demandes de prix et comparaison des offres" : AFFAIRE_PURCHASING.description,
         separated: true,
         current: currentIsPage && current === AFFAIRE_PURCHASING.id,

@@ -245,7 +245,24 @@ it("coche selon le prix d’achat, garde la quantité saisie et limite le menu a
   expect(screen.getByLabelText("Quantité à consulter pour Vanne DN 15")).toHaveValue("12");
 });
 
-it("bloque la préparation d’une ligne sans quantité même après une sélection groupée", async () => {
+it("laisse parcourir les cinq étapes sans envoi et garde la saisie en cours", async () => {
+  const user = userEvent.setup();
+  render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
+  const steps = within(await screen.findByRole("navigation", { name: "Étapes de la consultation" }));
+  expect(steps.getAllByRole("button")).toHaveLength(5);
+  await user.click(screen.getByRole("button", { name: "Ajouter hors catalogue" }));
+  await user.type(screen.getByLabelText("Désignation"), "Vanne");
+  for (const label of ["Demandes envoyées", "Réponses et comparaison", "Kits et prix"]) {
+    const step = steps.getByRole("button", { name: label });
+    await user.click(step);
+    expect(step).toHaveAttribute("aria-current", "step");
+    expect(screen.getByRole("button", { name: "Voir la préparation" })).toBeVisible();
+  }
+  await user.click(steps.getByRole("button", { name: /Besoins/ }));
+  expect(screen.getByLabelText("Désignation")).toHaveValue("Vanne");
+});
+
+it("bloque la validation d’une ligne sans quantité même après une sélection groupée", async () => {
   const user = userEvent.setup();
   vi.mocked(readSupplyConsultation).mockResolvedValue(snapshot({ ...item, quantity: null }));
   render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
@@ -254,9 +271,12 @@ it("bloque la préparation d’une ligne sans quantité même après une sélect
   expect(field).toHaveValue("");
   const next = screen.getByRole("button", { name: "Choisir les fournisseurs" });
   expect(next).toBeDisabled();
-  expect(screen.getByRole("button", { name: /Préparation/ })).toBeDisabled();
-  await user.type(field, "5");
-  await user.click(next);
+  await user.click(screen.getByRole("button", { name: /Préparation/ }));
+  expect(screen.getByRole("button", { name: "Préparer le brouillon" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: /Besoins/ }));
+  const quantity = screen.getByLabelText("Quantité à consulter pour Coude DN 20");
+  await user.type(quantity, "5");
+  await user.click(screen.getByRole("button", { name: "Choisir les fournisseurs" }));
   expect(screen.getByText(/Coude DN 20 · 5 u/)).toBeVisible();
 });
 
@@ -267,7 +287,7 @@ it("propose une première saisie vide, retient l’article ajouté puis prépare
   expect(await screen.findByText("Ajoutez votre premier article")).toBeVisible();
   expect(screen.queryByLabelText("Prix d’achat")).toBeNull();
   expect(screen.queryByLabelText(/Fournisseurs séparés/)).toBeNull();
-  expect(screen.getByRole("button", { name: "Préparation" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Préparation" })).toBeEnabled();
   expect(screen.queryByRole("checkbox", { name: /Conserver les brouillons/ })).toBeNull();
   await user.type(screen.getByLabelText("Désignation"), "Réducteur DN 20");
   await user.type(screen.getByLabelText("Unité"), "u");
@@ -355,6 +375,7 @@ it("sépare les familles et restaure la préparation inachevée à la réouvertu
   await user.type(screen.getByLabelText("Réponse souhaitée"), "2026-12-21");
   await user.click(screen.getByRole("button", { name: "Préparer le brouillon" }));
   expect(await screen.findByLabelText("Objet du mail")).toHaveValue("");
+  await user.click(screen.getByRole("button", { name: /Choisir une consultation.*Eau chaude/ }));
   await user.click(screen.getByRole("button", { name: /Eau froide/ }));
   expect(screen.getByLabelText("Objet du mail")).toHaveValue("Robinetterie");
   await user.click(screen.getByRole("button", { name: "Réviser la demande" }));
@@ -473,10 +494,41 @@ it("ouvre le suivi et garde les sources d’un envoi sans échéance accessibles
     expect(screen.queryByRole("alert")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Sources internes" }));
     expect(screen.getByRole("link", { name: /Ouvrir dans Gmail/ })).toHaveAttribute("href", link);
+    // Visiting the first two steps must not create a revision of the saved request.
+    await user.click(screen.getByRole("button", { name: /Besoins/ }));
+    expect(screen.getByText("Besoins de la consultation")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Choisir les fournisseurs" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Préparation/ }));
+    expect(screen.getByText("Préparation de la demande")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Réviser la demande" })).toBeEnabled();
+    expect(screen.queryByLabelText("Nom de la consultation")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Réponses et comparaison" }));
+    expect(screen.getByRole("table", { name: "Comparaison par article" })).toBeVisible();
     expect(read).toHaveBeenCalledTimes(1);
   } finally {
     window.history.replaceState(null, "", original);
   }
+});
+
+it("identifie l’ancienne demande et ses besoins retirés avant toute révision de la dernière version", async () => {
+  const user = userEvent.setup();
+  const need = manualNeed({ key: "f", title: "Clapet", quantity: 5, unit: "u", lot: "Eau" });
+  const first = createBatch([toDraftLine(need, "5")!], ["Atelier A"], "2026-12-20", "EUR", [need]);
+  const last = createBatch([toDraftLine(need, "7")!], ["Atelier B"], "2026-12-21", "EUR", [need], first);
+  first.created = "2026-12-01T10:00:00Z";
+  const work = { batches: [first, last], manual: [], choices: {}, whole: [] };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { scope: "entreprise/membre/version", revision: crypto.randomUUID(), work } })));
+  vi.mocked(readSupplyConsultation).mockResolvedValue({ ...snapshot(item), groups: [] });
+  render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
+  await user.click(await screen.findByRole("button", { name: /Choisir une consultation/ }));
+  await user.selectOptions(screen.getByLabelText("Historique des consultations"), "0");
+  await user.click(screen.getByRole("button", { name: /Besoins 1/ }));
+  expect(screen.getByText("5 u")).toBeVisible();
+  expect(screen.getByText(/Ancienne version du/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Réviser/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Voir la dernière version" }));
+  expect(screen.getByText("7 u")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Réviser la demande" })).toBeVisible();
 });
 
 it("garde l’historique accepté en lecture seule et le masque dès la bascule de compte", async () => {
