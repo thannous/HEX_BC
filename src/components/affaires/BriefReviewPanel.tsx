@@ -167,6 +167,8 @@ export function BriefReviewPanel({
   const needsReview = (group: typeof reviewGroups[number]) => group.key === "scope" || group.count > 0;
 
   const instruction = briefDraft.scopeInstruction;
+  const proposal = !briefOutdated && briefDraft.pricingScopeProposal !== instruction?.text
+    ? briefDraft.pricingScopeProposal : undefined;
   const activeSection = reviewSection(editingSection) ?? selected ??
     reviewGroups.find(group => needsReview(group) && !isValidated(group.key))?.key ?? "scope";
 
@@ -310,17 +312,22 @@ export function BriefReviewPanel({
                 {group.key === "scope" && <>
                   {renderScopeText("project_object", briefDraft.projectObject)}
                   {briefDraft.summaryEdited && renderScopeText("summary", briefDraft.summary)}
-                  {editingSection === "instruction" ? editor : (onEdit || instruction) && (
+                  {editingSection === "instruction" ? editor : (onEdit || instruction || proposal) && (
                     <div className="grid gap-2 rounded-control border border-border bg-surface-subtle p-4">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <h4 className="font-semibold">Ma consigne de chiffrage</h4>
                         {onEdit && <Button variant="outline" size="sm" disabled={reviewPending} data-edit-section="instruction"
-                          onClick={() => onEdit("instruction")}>{instruction ? "Modifier la consigne" : "Définir ma consigne"}</Button>}
+                          onClick={() => onEdit("instruction")}>{instruction ? "Modifier la consigne" : proposal ? "Relire la proposition" : "Définir ma consigne"}</Button>}
                       </div>
                       {instruction && <p className="whitespace-pre-line wrap-anywhere font-semibold text-primary">{instruction.text}</p>}
-                      <p className="brief-empty-text">{instruction
+                      {proposal && <div className="grid gap-1">
+                        <p className="font-medium">Synthèse IA des notes de chiffrage à valider</p>
+                        <p className="whitespace-pre-line wrap-anywhere">{proposal}</p>
+                        <p className="brief-empty-text">Cette proposition sera utilisée après enregistrement de la consigne.</p>
+                      </div>}
+                      {(instruction || !proposal) && <p className="brief-empty-text">{instruction
                         ? "Consigne prioritaire. " + (instruction.mode === "areas" ? "Sans tracé, la page de mesure est prise en entier." : "Un filtre de métré est requis.")
-                        : "Indiquez ici ce qui doit être chiffré. Votre consigne prime sur les constats du dossier."}</p>
+                        : "Indiquez ici ce qui doit être chiffré. Votre consigne prime sur les constats du dossier."}</p>}
                     </div>
                   )}
                   {scopeObservations()}

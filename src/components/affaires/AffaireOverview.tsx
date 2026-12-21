@@ -46,7 +46,7 @@ import { criticalCountLabel } from "./affaire-page-navigation";
 import "./AffaireOverview.css";
 
 export type AffaireOverviewProps = JourneyStageProps & {
-  notesViewer?: { id: string; canEdit: boolean; registerExit?: (exit: NotesExit | null) => void };
+  notesViewer?: { id: string; onPricingSaved?: () => void; canEdit: boolean; registerExit?: (exit: NotesExit | null) => void };
   submissionDeadlineAt?: string | null;
   onImportDpgfPiece?: (documentId: string) => void;
   registerSummary: AffaireRegisterSummary | null;
@@ -440,6 +440,9 @@ export function AffaireOverview(props: AffaireOverviewProps) {
             ) : null}
             {props.notesViewer && (
               <AffaireNotesCard key={projectId + ":" + props.notesViewer.id} projectId={projectId}
+                onPricingSaved={props.notesViewer.onPricingSaved} briefNotes={intakeWorkspace?.briefNotes}
+                generatedAt={intakeWorkspace?.briefDraft?.lastGeneratedAt}
+                onOpenBrief={onSelectSection ? () => onSelectSection("dossier") : undefined}
                 viewerId={props.notesViewer.id} canEdit={props.notesViewer.canEdit} registerExit={props.notesViewer.registerExit} />
             )}
           </div>

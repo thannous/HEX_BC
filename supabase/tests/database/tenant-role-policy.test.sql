@@ -33,12 +33,17 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.rid(2)::text, true);
 select lives_ok($t$insert into public.affaire_notes (tenant_id, project_id, body)
   values (pg_temp.rid(101),pg_temp.rid(201),'Rappel fictif')$t$, 'owner engineer writes project notes');
+select lives_ok($t$insert into public.affaire_pricing_notes (tenant_id, project_id, body)
+  values (pg_temp.rid(101),pg_temp.rid(201),'Zone fictive')$t$, 'owner engineer writes pricing notes');
 select set_config('test.notes_revision', (select revision::text from public.affaire_notes where project_id = pg_temp.rid(201)), true);
 select set_config('request.jwt.claim.sub', pg_temp.rid(3)::text, true);
 select is((select body from public.affaire_notes where project_id = pg_temp.rid(201)), 'Rappel fictif', 'director can read');
 with changed as (update public.affaire_notes set body='Interdit' where project_id=pg_temp.rid(201) returning body)
 select is((select count(*) from changed), 0::bigint,
   'director cannot write by default');
+select is((select body from public.affaire_pricing_notes where project_id = pg_temp.rid(201)), 'Zone fictive', 'director can read pricing notes');
+with changed as (update public.affaire_pricing_notes set body='Interdit' where project_id=pg_temp.rid(201) returning body)
+select is((select count(*) from changed), 0::bigint, 'director cannot write pricing notes by default');
 select set_config('request.jwt.claim.sub', pg_temp.rid(1)::text, true);
 select is(public.read_role_policy(pg_temp.rid(101)), null::jsonb, 'no overrides initially');
 select throws_ok($t$select public.save_role_policy(pg_temp.rid(102),0,pg_temp.fixture())$t$,
@@ -61,6 +66,8 @@ select is(public.read_affaire_assignment(pg_temp.rid(101),pg_temp.rid(201))->'ca
 with changed as (update public.affaire_notes set body='Interdit' where project_id=pg_temp.rid(201) returning body)
 select is((select count(*) from changed), 0::bigint,
   'owner without edit cannot update notes');
+with changed as (update public.affaire_pricing_notes set body='Interdit' where project_id=pg_temp.rid(201) returning body)
+select is((select count(*) from changed), 0::bigint, 'owner without edit cannot update pricing notes');
 select is(public.update_affaire_fiche(pg_temp.rid(101),pg_temp.rid(201),'{"name":"Refus"}'), false, 'owner has no edit right');
 select throws_ok($t$update public.estimate_projects set name = 'Refus' where id = pg_temp.rid(201)$t$,
   '42501', null, 'direct update cannot bypass edit scope');

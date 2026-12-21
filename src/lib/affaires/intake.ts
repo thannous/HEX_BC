@@ -393,6 +393,8 @@ export const affaireIntakeBriefDraftSchema = z
     summaryEdited: z.boolean().optional(),
     projectObject: z.string().trim().min(1).max(400),
     scopeInstruction: scopeInstructionSchema.optional(),
+    // Draft text for the editor only. It never sets the estimator's instruction.
+    pricingScopeProposal: z.string().trim().min(1).max(900).optional(),
     scope: z.array(z.string().trim().min(1).max(280)).max(12),
     lots: z.array(z.string().trim().min(1).max(160)).max(20),
     receivedPieces: z.array(z.string().trim().min(1).max(255)),

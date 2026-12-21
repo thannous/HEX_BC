@@ -1467,7 +1467,7 @@ export function AffaireHub({
           {!canUseDeposits && emptyStep}
           {journeyRequested ? <div hidden={isFreshStartState && activeSection !== "overview"}>
             <AffaireOverview {...journeyProps} section={!isFreshStartState && activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
-              notesViewer={viewerProfileId ? { id: viewerProfileId, canEdit: summary.project.canEditFiche === true, registerExit: registerNotesExit } : undefined}
+              notesViewer={viewerProfileId ? { id: viewerProfileId, canEdit: summary.project.canEditFiche === true, registerExit: registerNotesExit, onPricingSaved: () => void dossier.reload() } : undefined}
               readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} canAddPieces={intakeWorkspace?.canManageDocuments === true} freshStart={isFreshStartState} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={() => dossier.reload({ itemDecisions: true })}
               registerSummary={registerSummary ?? null} registerEntries={registerPage?.items ?? []} registerTimeline={registerTimeline ?? []}
               approvalJournal={approvalJournal ?? null} takeoffZone={takeoffZone} versionsCount={summary.versionsCount} acceptedVersionId={acceptedVersionId}

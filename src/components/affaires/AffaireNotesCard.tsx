@@ -1,19 +1,68 @@
 "use client";
 
+import { LockKeyhole, NotebookPen } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { readAffaireNotesAction, saveAffaireNotesAction, type AffaireNotes } from "@/app/dashboard/affaires/_actions/notes";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { readAffaireNotesAction, saveAffaireNotesAction, type AffaireNotes, type NoteKind } from "@/app/dashboard/affaires/_actions/notes";
 import { Button } from "@/components/ui/button";
 import { RegisterCard } from "@/components/ui/register-card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { isSaveShortcutKey, useAutoSave, type AutoSaveResult } from "@/hooks/useAutoSave";
 import { useAutoSaveNavigationGuard } from "@/hooks/useAutoSaveNavigationGuard";
 
 export type NotesExit = (navigate: () => void) => Promise<void>;
-type Props = { projectId: string; viewerId: string; canEdit: boolean; registerExit?: (exit: NotesExit | null) => void };
+type Props = {
+  projectId: string;
+  viewerId: string;
+  canEdit: boolean;
+  registerExit?: (exit: NotesExit | null) => void;
+  onPricingSaved?: () => void;
+  onOpenBrief?: () => void;
+  briefNotes?: { revision: string; analyzed: boolean };
+  generatedAt?: string | null;
+};
 
-export function AffaireNotesCard(props: Props) {
-  const { projectId, viewerId, canEdit } = props;
+const labels = { pricing: "Notes de chiffrage", internal: "Notes internes" };
+
+export function AffaireNotesCard({ registerExit, ...props }: Props) {
+  const [tab, setTab] = useState<{ kind: NoteKind; addition?: string }>({ kind: "internal" });
+  const exit = useRef<NotesExit | null>(null);
+  const register = useCallback((guard: NotesExit | null) => {
+    exit.current = guard;
+    registerExit?.(guard);
+  }, [registerExit]);
+
+  function switchTo(kind: NoteKind, addition?: string) {
+    if (kind === tab.kind) return;
+    const change = () => setTab({ kind, addition });
+    if (exit.current) void exit.current(change);
+    else change();
+  }
+
+  return (
+    <RegisterCard title="Notes" fact={!props.canEdit ? "Lecture seule" : undefined}>
+      <Tabs value={tab.kind} onValueChange={value => switchTo(value as NoteKind)}>
+        <TabsList aria-label="Rubriques des notes" className="max-w-full group-data-horizontal/tabs:h-auto">
+          <TabsTrigger value="pricing" className="min-w-0 whitespace-normal"><NotebookPen aria-hidden className="hidden size-4 sm:inline" />{labels.pricing}</TabsTrigger>
+          <TabsTrigger value="internal" className="min-w-0 whitespace-normal"><LockKeyhole aria-hidden className="hidden size-4 sm:inline" />{labels.internal}</TabsTrigger>
+        </TabsList>
+        {(["pricing", "internal"] as const).map(kind => (
+          <TabsContent key={kind} value={kind}>
+            {tab.kind === kind && <NotesPanel {...props} {...tab} registerExit={register}
+              onCopy={selection => switchTo("pricing", selection)} />}
+          </TabsContent>
+        ))}
+      </Tabs>
+    </RegisterCard>
+  );
+}
+
+type PanelProps = Props & { kind: NoteKind; addition?: string; onCopy: (text: string) => void };
+
+function NotesPanel(props: PanelProps) {
+  const { projectId, viewerId, canEdit, kind } = props;
+  const descriptionId = useId();
   const [initial, setInitial] = useState<AffaireNotes | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -22,7 +71,7 @@ export function AffaireNotesCard(props: Props) {
     let current = true;
     async function load() {
       try {
-        const result = await readAffaireNotesAction({ projectId, viewerId });
+        const result = await readAffaireNotesAction({ projectId, viewerId, kind });
         if (!current) return;
         if (result.status === "ok") setInitial(result.notes);
         else setFailed(true);
@@ -32,28 +81,63 @@ export function AffaireNotesCard(props: Props) {
     }
     void load();
     return () => { current = false; };
-  }, [projectId, viewerId, attempt]);
+  }, [projectId, viewerId, kind, attempt]);
 
-  if (!initial) return (
-    <RegisterCard title="Notes" actions={failed && <Button variant="outline" size="sm" onClick={() => {
-      setFailed(false);
-      setAttempt(value => value + 1);
-    }}>Réessayer</Button>}>
-      <p className="text-sm text-muted-foreground" role="status">{failed ? "Impossible de charger les notes." : "Chargement des notes…"}</p>
-    </RegisterCard>
+  return (
+    <div className="grid min-w-0 gap-3 pt-1">
+      <p className="text-sm leading-relaxed text-muted-foreground" id={descriptionId}>
+        {kind === "pricing" ? (
+          <><strong className="font-medium text-foreground">Informations prises en compte dans le brief</strong><br />
+            Quand vous préparez ou actualisez le brief avec l’IA, elle synthétise le périmètre dans « Ma consigne de chiffrage ». Relisez la proposition avant de l’enregistrer. Les règles de prix et les contradictions sont signalées dans les points de vigilance.</>
+        ) : (
+          <><strong className="font-medium text-foreground">Informations non prises en compte dans le parcours</strong><br />
+            Ces notes restent partagées avec l’équipe de l’affaire. Elles sont exclues de l’IA, du brief, des métrés, du devis et des exports.</>
+        )}
+      </p>
+      {!initial ? (
+        <div className="flex items-center gap-2">
+          <p className="text-sm text-muted-foreground" role="status">{failed ? "Impossible de charger les notes." : "Chargement des notes…"}</p>
+          {failed && <Button variant="outline" size="sm" onClick={() => {
+            setFailed(false);
+            setAttempt(value => value + 1);
+          }}>Réessayer</Button>}
+        </div>
+      ) : canEdit ? (
+        <NotesEditor {...props} initial={initial} descriptionId={descriptionId} />
+      ) : (
+        <>
+          <p className="whitespace-pre-wrap wrap-anywhere text-sm">{initial.body || "Aucune note pour cette affaire."}</p>
+          {kind === "pricing" && <BriefStatus {...props} notes={initial} />}
+        </>
+      )}
+    </div>
   );
-  if (!canEdit) return (
-    <RegisterCard title="Notes" fact="Lecture seule">
-      <p className="whitespace-pre-wrap wrap-anywhere text-sm">{initial.body || "Aucune note pour cette affaire."}</p>
-    </RegisterCard>
-  );
-  return <NotesEditor projectId={projectId} viewerId={viewerId} initial={initial} registerExit={props.registerExit} />;
 }
 
-function NotesEditor({ projectId, viewerId, initial, registerExit }: Omit<Props, "canEdit"> & { initial: AffaireNotes }) {
+function BriefStatus({ briefNotes, generatedAt, notes, onOpenBrief }: Props & { notes: AffaireNotes }) {
+  if (!notes.body.trim() && !briefNotes) return null;
+  const date = generatedAt && new Date(generatedAt);
+  const stamp = date && Number.isFinite(date.getTime())
+    ? " le " + date.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" }) : "";
+  const status = briefNotes && briefNotes.revision === notes.revision
+    ? briefNotes.analyzed ? "Notes analysées pour le brief" + stamp : "Brief préparé sans analyse IA des notes. Vérification manuelle nécessaire."
+    : generatedAt ? "Brief à actualiser" : "En attente de préparation du brief";
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+      <span>{status}</span>
+      {onOpenBrief && <Button size="sm" variant="outline" onClick={onOpenBrief}>Ouvrir le dossier</Button>}
+    </div>
+  );
+}
+
+function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId: string }) {
+  const { projectId, viewerId, initial, registerExit, kind, addition, onCopy, onPricingSaved } = props;
+  const combined = addition ? [initial.body, addition].filter(Boolean).join("\n\n") : initial.body;
+  const tooLong = combined.length > 20000;
+  const [selection, setSelection] = useState("");
   const router = useRouter();
   const [saved, setSaved] = useState(initial);
-  const [draft, setDraft] = useState(initial.body);
+  const [draft, setDraft] = useState(tooLong ? initial.body : combined);
   const [conflict, setConflict] = useState<AffaireNotes | null>(null);
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -77,7 +161,7 @@ function NotesEditor({ projectId, viewerId, initial, registerExit }: Omit<Props,
 
   async function save(body = draft, revision = saved.revision): Promise<AutoSaveResult> {
     try {
-      const result = await saveAffaireNotesAction({ projectId, viewerId, body, revision });
+      const result = await saveAffaireNotesAction({ projectId, viewerId, kind, body, revision });
       if (result.status === "error") {
         setError(result.message);
         return "error";
@@ -90,6 +174,7 @@ function NotesEditor({ projectId, viewerId, initial, registerExit }: Omit<Props,
       // A later keystroke can already be on screen. Only advance the saved base.
       confirmed.current = result.notes.body;
       setSaved(result.notes);
+      if (kind === "pricing") onPricingSaved?.();
       const requested = leavingDraft.current;
       if (requested !== null && requested !== body && requested === field.current?.value) {
         return save(requested, result.notes.revision);
@@ -146,21 +231,38 @@ function NotesEditor({ projectId, viewerId, initial, registerExit }: Omit<Props,
       : status === "saved" ? "Enregistré" : "Enregistrement automatique";
 
   return (
-    <RegisterCard title="Notes" fact={<span role="status">{label}</span>}
-      actions={dirty && !conflict && !isSaving && (error || !isOnline) && <>
-        <Button size="sm" variant="ghost" onClick={() => { setDraft(saved.body); setError(null); }}>Annuler ma saisie</Button>
-        {isOnline && <Button size="sm" variant="outline" onClick={() => void flushNow()}>Réessayer</Button>}
-      </>}>
-      <Textarea ref={field} aria-label="Notes de l’affaire" value={draft} maxLength={20000} rows={6}
+    <>
+      {tooLong && <p role="alert" className="text-sm text-danger">Sélection non copiée. Les notes de chiffrage dépasseraient 20 000 caractères.</p>}
+      <Textarea ref={field} aria-label={labels[kind]} aria-describedby={props.descriptionId} value={draft} maxLength={20000} rows={6}
         className="min-h-36 max-h-96 resize-y text-sm leading-relaxed"
-        placeholder="Ajouter un rappel, une décision ou une question pour l’équipe…"
-        onChange={event => { setDraft(event.target.value); setError(null); }}
+        placeholder={kind === "pricing" ? "Coller les précisions du client, le périmètre, les exclusions ou les règles de prix…"
+          : "Ajouter un rappel, une décision ou une question pour l’équipe…"}
+        onSelect={event => {
+          if (kind !== "internal") return;
+          const { value, selectionStart, selectionEnd } = event.currentTarget;
+          setSelection(value.slice(selectionStart, selectionEnd));
+        }}
+        onChange={event => { setDraft(event.target.value); setError(null); setSelection(""); }}
         onBlur={() => { if (dirty && !isSaving && !conflict && !error) void flushNow(); }}
         onKeyDown={event => {
           if (!isSaveShortcutKey(event)) return;
           event.preventDefault();
           if (!conflict) void flushNow();
         }} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="typo-meta" role="status">{label}</span>
+        {dirty && !conflict && !isSaving && (error || !isOnline) && <>
+          <Button size="sm" variant="ghost" onClick={() => { setDraft(saved.body); setError(null); setSelection(""); }}>Annuler ma saisie</Button>
+          {isOnline && <Button size="sm" variant="outline" onClick={() => void flushNow()}>Réessayer</Button>}
+        </>}
+        {kind === "internal" && selection.trim() && !conflict && <Button variant="outline" size="sm" className="h-auto whitespace-normal"
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => {
+            const box = field.current;
+            if (box && box.value.slice(box.selectionStart, box.selectionEnd) === selection) onCopy(selection);
+          }}>Copier la sélection vers les notes de chiffrage</Button>}
+      </div>
+      {kind === "pricing" && !pending && <BriefStatus {...props} notes={saved} />}
       {error && dirty && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       {conflict && <div className="mt-4 grid gap-2 text-sm">
         <p role="alert">Les notes ont changé ailleurs. Votre saisie est conservée ci-dessus. Voici la version enregistrée.</p>
@@ -172,6 +274,8 @@ function NotesEditor({ projectId, viewerId, initial, registerExit }: Omit<Props,
             confirmed.current = conflict.body;
             setSaved(conflict);
             setDraft(conflict.body);
+            setSelection("");
+            if (kind === "pricing") onPricingSaved?.();
             setConflict(null);
           }}>Utiliser la version enregistrée</Button>
           <Button size="sm" variant="secondary" onClick={() => {
@@ -181,6 +285,6 @@ function NotesEditor({ projectId, viewerId, initial, registerExit }: Omit<Props,
           }}>Remplacer par ma saisie</Button>
         </div>
       </div>}
-    </RegisterCard>
+    </>
   );
 }

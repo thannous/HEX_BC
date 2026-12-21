@@ -62,3 +62,23 @@ it("rejects a changed account, a withdrawn edit right and a denied project", asy
   for (let i = 0; i < 3; i++) expect(await saveAffaireNotesAction(patch)).toMatchObject({ status: "error" });
   expect(supabase.from).not.toHaveBeenCalled();
 });
+
+it("isolates pricing reads, writes and conflict resolution from the internal table", async () => {
+  const latest = { body: "Zone B", revision };
+  const pricing = { ...input, kind: "pricing" as const };
+  query.maybeSingle.mockResolvedValueOnce({ data: latest, error: null })
+    .mockResolvedValueOnce({ error: { code: "23505" }, data: null })
+    .mockResolvedValueOnce({ data: latest, error: null });
+  expect(await readAffaireNotesAction(pricing)).toEqual({ status: "ok", notes: latest });
+  expect(await saveAffaireNotesAction({ ...pricing, body: "Zone C", revision: null }))
+    .toEqual({ status: "conflict", notes: latest });
+  expect(supabase.from.mock.calls).toEqual(Array(3).fill(["affaire_pricing_notes"]));
+  expect(query.update).not.toHaveBeenCalled();
+});
+
+it("rejects unknown kinds before reading or writing", async () => {
+  const invalid = { ...input, kind: "other", body: "A", revision: null } as never;
+  expect(await readAffaireNotesAction(invalid)).toMatchObject({ status: "error" });
+  expect(await saveAffaireNotesAction(invalid)).toMatchObject({ status: "error" });
+  expect(supabase.from).not.toHaveBeenCalled();
+});

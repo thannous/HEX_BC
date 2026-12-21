@@ -518,3 +518,65 @@ it("confirms the brief alone when takeoff preparation is unavailable", async () 
     reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], plans: [], payerNotice: null });
   expect(refresh).toHaveBeenCalled();
 });
+
+it("prefills the instruction with a reviewable pricing proposal and saves only the approved edit", async () => {
+  const pricingScopeProposal = "Plomberie de l’atelier uniquement";
+  const user = renderCard({ ...brief, pricingScopeProposal });
+  expect(screen.getByText(pricingScopeProposal)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Relire la proposition" }));
+  const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
+  expect(field).toHaveValue(pricingScopeProposal);
+  expect(updateAffaireBrief).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: "Atelier et sanitaires" } });
+  await user.click(screen.getByRole("button", { name: "Enregistrer la consigne" }));
+  expect(updateAffaireBrief).toHaveBeenCalledExactlyOnceWith({
+    projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, scopeInstruction: { mode: "areas", text: "Atelier et sanitaires" },
+  });
+});
+
+it("keeps the existing instruction until an explicit replacement, with a way back", async () => {
+  const pricingScopeProposal = "Atelier hors annexes";
+  const user = renderCard({ ...brief, pricingScopeProposal, scopeInstruction: { text: "Atelier", mode: "filters" } });
+  await user.click(screen.getByRole("button", { name: "Modifier la consigne" }));
+  const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
+  expect(field).toHaveValue("Atelier");
+  await user.click(screen.getByRole("button", { name: "Remplacer le texte par la synthèse" }));
+  expect(field).toHaveValue(pricingScopeProposal);
+  await user.click(screen.getByRole("button", { name: "Rétablir la consigne enregistrée" }));
+  expect(field).toHaveValue("Atelier");
+  expect(updateAffaireBrief).not.toHaveBeenCalled();
+});
+
+it("does not offer an obsolete synthesis after a note changed", async () => {
+  const pricingScopeProposal = "Ancienne synthèse";
+  render(<ToastProvider><ReviewedBriefCard draft={{ ...brief, pricingScopeProposal }} briefOutdated /></ToastProvider>);
+  expect(screen.queryByText(pricingScopeProposal)).toBeNull();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Définir ma consigne" }));
+  expect(screen.getByRole("textbox", { name: "Ma consigne de chiffrage" })).toHaveValue("");
+});
+
+it("keeps the typed text but blocks a proposal that became stale with the editor open", async () => {
+  const view = (outdated: boolean) => <ToastProvider><ReviewedBriefCard
+    draft={{ ...brief, pricingScopeProposal: "Atelier" }} briefOutdated={outdated} /></ToastProvider>;
+  const card = render(view(false));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Relire la proposition" }));
+  const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
+  fireEvent.change(field, { target: { value: "Atelier et sanitaires" } });
+  card.rerender(view(true));
+  expect(field).toHaveValue("Atelier et sanitaires");
+  expect(screen.getByText(/Votre texte est conservé ici/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Enregistrer la consigne" })).toBeDisabled();
+  expect(updateAffaireBrief).not.toHaveBeenCalled();
+});
+
+it("reopens the perimeter when only the pricing synthesis changes", async () => {
+  const view = (pricingScopeProposal: string, updatedAt: string) => <ToastProvider>
+    <ReviewedBriefCard viewerProfileId="pricing-reviewer" draft={{ ...withChecks, updatedAt, pricingScopeProposal }} />
+  </ToastProvider>;
+  const first = render(view("Atelier", UPDATED_AT));
+  await review(userEvent.setup());
+  first.unmount();
+  render(view("Atelier hors annexes", "2026-11-23T09:00:00.000Z"));
+  expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
+});
