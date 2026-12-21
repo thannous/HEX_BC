@@ -23,10 +23,11 @@ function priority(sheet: LocalSheetSuggestion, trade: string) {
 }
 
 /** Keep results when the last sheet is unchecked. Never reuse them across versions. */
-export function LocalSheetRanking({ projectId, sources, disabled, retain }: {
+export function LocalSheetRanking({ projectId, sources, disabled, canEdit, retain }: {
   projectId: string;
   sources: TakeoffPreparationSource[];
   disabled: boolean;
+  canEdit?: (id: string) => boolean;
   retain: (id: string, page: number, checked: boolean, count: number) => void;
 }) {
   const [results, setResults] = useState<Result[]>([]);
@@ -122,7 +123,7 @@ export function LocalSheetRanking({ projectId, sources, disabled, retain }: {
           {visible.map(({ source, sheet, count, checked }) => <li key={`${source.document_id}:${sheet.page}`}>
             <label className="flex items-center gap-2 py-2">
               <input type="checkbox" className="size-5 shrink-0" aria-label={`Classement local · Retenir la page ${sheet.page} de ${source.document_name}`}
-                checked={checked} disabled={disabled || busy}
+                checked={checked} disabled={disabled || busy || canEdit?.(source.document_id) === false}
                 onChange={(event) => retain(source.document_id, sheet.page, event.target.checked, count)} />
               <span className="min-w-0">
                 <span className="block font-medium">Page {sheet.page} · {source.document_name}</span>

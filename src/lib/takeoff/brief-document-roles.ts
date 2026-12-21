@@ -47,7 +47,7 @@ export function protectedRole(draft: TakeoffPreparation, source: TakeoffPreparat
   return null;
 }
 
-export function currentDocumentRole(draft: TakeoffPreparation, source: TakeoffPreparationSource) {
+export function currentDocumentRole(draft: TakeoffPreparation, source: TakeoffPreparationSource): BriefDocumentRole | null {
   return source.kind === "plan" && planScopeChoice(source, draft.scope) === "zone" ? "zone" : readingRole(source);
 }
 

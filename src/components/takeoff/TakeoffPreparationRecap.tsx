@@ -9,7 +9,7 @@ import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 const recapOrder = ["plans", "quantities", "scale", "conventions", "purchase", "scope", "postes", "questions", "destination", "ai"] as const;
 export type RecapTarget = (typeof recapOrder)[number];
 const stepOrder = {
-  plans: ["scope", "plans"],
+  plans: ["plans", "scope"],
   quantities: ["postes", "quantities", "scale", "questions"],
 } satisfies Record<string, RecapTarget[]>;
 
@@ -36,11 +36,12 @@ export function confirmPreparation(draft: TakeoffPreparation, retainedIds: Reado
 }
 
 /**
- * The same keyed editors are plain fields on the earlier steps and fold into their own rows on the last one.
+ * The launch summarises earlier decisions and takes the reader back to the original fields.
  * Keep them mounted so unfinished input, scale readings and document previews survive navigation.
  */
-export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, confirmed, onConfirm, locked, assistance, action }: {
+export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, onEdit, confirmed, onConfirm, locked, assistance, action }: {
   id: string; rows: RecapRows; step: keyof typeof stepOrder | "launch";
+  onEdit: (key: Exclude<RecapTarget, "ai" | "destination">) => void;
   expanded: RecapTarget[]; onExpand: (next: RecapTarget[]) => void;
   confirmed: boolean; onConfirm: (confirmed: boolean) => void; locked: boolean;
   assistance: React.ReactNode; action?: React.ReactNode;
@@ -64,6 +65,7 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, co
         if (!row) return null;
         const { icon: Icon, term, value, detail, editor } = row;
         const open = expanded.includes(key);
+        const summary = reviewing && key !== "ai" && key !== "destination";
         const toggle = (next: boolean) => onExpand(next ? [...expanded, key] : expanded.filter(k => k !== key));
         return <div key={key} hidden={!visible.includes(key)} className={reviewing ? "takeoff-prep-recap-row" : undefined}>
           <Disclosure folds={reviewing} open={open} onOpenChange={toggle}
@@ -75,7 +77,9 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, co
             contentClassName="border-t-0 pt-0 pb-4">
             <div className="takeoff-prep-step">
               {reviewing && detail && <div className="text-sm text-muted-foreground wrap-anywhere">{detail}</div>}
-              {editor}
+              {summary && <Button type="button" variant="link" size="sm" className="w-fit px-0"
+                aria-label={`Modifier ${term}`} onClick={() => onEdit(key)}>Modifier</Button>}
+              <div hidden={summary} className={summary ? undefined : "contents"}>{editor}</div>
             </div>
           </Disclosure>
         </div>;

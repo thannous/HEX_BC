@@ -1,5 +1,6 @@
 import { SlidersHorizontal } from "lucide-react";
 import { Suspense } from "react";
+import { Disclosure } from "@/components/ui/disclosure";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { JourneySectionHeader } from "@/components/journey/JourneyPage";
@@ -206,8 +207,23 @@ async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded
 }) {
   const sheet = await readPlanSheet(projectId,defaultSet,dossierOrder);
   if (!sheet) return <div className="journey-page">{header}<p>Le métré est désactivé pour votre entreprise.</p></div>;
+  const search = new URLSearchParams(query);
+  // Before any reading, the editable register is in Préparation. Keep the location tools within reach.
+  const beforeFirstReading = embedded && !!emptyAction && !listAsked && !sheet.predecessor && !sheet.outlineRequestId
+    && !sheet.held && !sheet.automaticChecks?.length && sheet.rows.length > 0
+    && sheet.rows.every(row => !row.confirmed && !row.attempts.length && !row.proposals.length && !row.hand && !row.uncertainCoverage && !row.pending)
+    && !["relirePlan", "relire", "reprendre", "structureDevis"].some(key => search.has(key));
+  const history = <TakeoffPlanSheet key={viewerKey + (search.get("relirePlan") ?? "")} projectId={projectId}
+    viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={beforeFirstReading ? false : emptyAction}/>;
   return <div className="journey-page">{header}
-    <TakeoffPlanSheet key={viewerKey + (new URLSearchParams(query).get("relirePlan") ?? "")} projectId={projectId} viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={emptyAction}/>
+    {beforeFirstReading ? <section className="journey-panel space-y-2 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h2 className="font-semibold">Aucun métré lancé sur ces plans</h2>
+          <p className="text-sm text-muted-foreground">Le suivi des lectures et des résultats apparaîtra ici.</p></div>
+        {emptyAction}
+      </div>
+      <Disclosure label="Localisation et historique des plans" count={sheet.rows.length}>{history}</Disclosure>
+    </section> : history}
     {(!embedded || listAsked) && <>
       <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.marker ?? sheet.predecessor ?? ""}/>
       <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey}/>

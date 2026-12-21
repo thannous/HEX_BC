@@ -1,6 +1,7 @@
 "use client";
 
 import { projectReferenceForDisplay } from "@/lib/estimates/reference";
+import { Disclosure } from "@/components/ui/disclosure";
 import { SheetCode } from "@/components/SheetCode";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { ConsultationDeadlineSuggestion } from "./ConsultationDeadlineSuggestion";
@@ -166,6 +167,7 @@ type AffaireProjectDetailsCardProps = {
   editHeading?: string;
   /** Puts the focus in the name on arrival: the creation of an affaire starts there. */
   autoFocusName?: boolean;
+  creationDocuments?: React.ReactNode;
 };
 
 function renderValue(value: string, fallback: string) {
@@ -193,45 +195,15 @@ export function AffaireProjectDetailsCard({
   footer,
   editHeading,
   autoFocusName = false,
+  creationDocuments,
 }: Readonly<AffaireProjectDetailsCardProps>) {
   const automaticReference = projectReferenceForDisplay(null, values.estimateReference);
   const [savingCustomer, setSavingCustomer] = useState(false);
   if (mode === "edit") {
     // A « posée » card of the synthèse register: labelled 40 px fields on an 8 px rhythm, the name first, the
     // fiche's actions in its foot.
-    return (
-      <section className="affaire-fiche-card" aria-label={editHeading ? undefined : "Fiche de l’affaire"}>
-        {editHeading ? <h1 className="sr-only">{editHeading}</h1> : null}
-        <div className="affaire-fiche-sections">
-        <div className="affaire-fiche-fields">
-          <div className="affaire-fiche-field affaire-fiche-wide">
-            <label htmlFor="details-project-name">
-              Nom du projet <span aria-hidden="true" className="text-danger">*</span>
-            </label>
-            <Input
-              id="details-project-name"
-              value={values.projectName}
-              onChange={(e) => onProjectNameChange?.(e.target.value)}
-              placeholder="Ex : Résidence Les Jardins — Lot CVC"
-              aria-required="true"
-              aria-invalid={projectNameError ? true : undefined}
-              aria-describedby={projectNameError ? "details-project-name-error" : undefined}
-              autoFocus={autoFocusName}
-            />
-            {autoFocusName && <CreationCode kind="project" name={values.projectName} reference={values.reference} />}
-            {projectNameError && (
-              <p id="details-project-name-error" className="affaire-fiche-error" role="alert">
-                <StateSign kind="blocking" />{projectNameError}
-              </p>
-            )}
-          </div>
-          {onTenderChange ? (
-            <>
-              <div className="affaire-fiche-field">
-                <label htmlFor="details-lot">Lot à chiffrer</label>
-                <Input id="details-lot" value={values.lotName ?? ""} maxLength={120} placeholder="08 · Plomberie"
-                  onChange={(event) => onTenderChange({ lotName: event.target.value })} />
-              </div>
+    const details = <>
+          {onTenderChange && (
               <div className="affaire-fiche-field">
                 <label htmlFor="details-deadline">Remise de l’offre · heure de Paris</label>
                 <Input id="details-deadline" type="datetime-local" value={values.deadline ?? ""}
@@ -242,8 +214,7 @@ export function AffaireProjectDetailsCard({
                     onChoose={deadline => onTenderChange({ deadline })} />
                 )}
               </div>
-            </>
-          ) : null}
+          )}
           {projectId && <div className="affaire-fiche-field affaire-fiche-wide">
             <SheetCode onDirtyChange={onCodeDirtyChange} entity={{ id: projectId, kind: "project", name: values.projectName, reference: values.reference === automaticReference ? undefined : values.reference }} />
           </div>}
@@ -293,7 +264,46 @@ export function AffaireProjectDetailsCard({
               {iconSlot}
             </div>
           ) : null}
+    </>;
+    return (
+      <section className="affaire-fiche-card" aria-label={editHeading ? undefined : "Fiche de l’affaire"}>
+        {editHeading ? <h1 className="sr-only">{editHeading}</h1> : null}
+        <div className="affaire-fiche-sections">
+        <div className="affaire-fiche-fields">
+          <div className="affaire-fiche-field affaire-fiche-wide">
+            <label htmlFor="details-project-name">
+              Nom du projet <span aria-hidden="true" className="text-danger">*</span>
+            </label>
+            <Input
+              id="details-project-name"
+              value={values.projectName}
+              onChange={(e) => onProjectNameChange?.(e.target.value)}
+              placeholder="Ex : Résidence Les Jardins — Lot CVC"
+              aria-required="true"
+              aria-invalid={projectNameError ? true : undefined}
+              aria-describedby={projectNameError ? "details-project-name-error" : undefined}
+              autoFocus={autoFocusName}
+            />
+            {autoFocusName && <CreationCode kind="project" name={values.projectName} reference={values.reference} />}
+            {projectNameError && (
+              <p id="details-project-name-error" className="affaire-fiche-error" role="alert">
+                <StateSign kind="blocking" />{projectNameError}
+              </p>
+            )}
+          </div>
+          {onTenderChange && (
+              <div className={creationDocuments ? "affaire-fiche-field affaire-fiche-wide" : "affaire-fiche-field"}>
+                <label htmlFor="details-lot">Lot à chiffrer</label>
+                <Input id="details-lot" value={values.lotName ?? ""} maxLength={120} placeholder="08 · Plomberie"
+                  onChange={(event) => onTenderChange({ lotName: event.target.value })} />
+              </div>
+          )}
+          {creationDocuments ? <Disclosure className="affaire-fiche-wide" label="Client, référence et remise de l’offre"
+            contentClassName="grid min-w-0 gap-4 pt-2">
+            {details}
+          </Disclosure> : details}
         </div>
+        {creationDocuments}
         {(onSiteAddressChange || onSiteContactsChange) && <div className="affaire-fiche-fields">
           {onSiteAddressChange ? (
             <div className="affaire-fiche-field affaire-fiche-wide">

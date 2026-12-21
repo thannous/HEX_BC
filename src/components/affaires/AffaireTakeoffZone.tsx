@@ -92,6 +92,7 @@ type AffaireTakeoffZoneProps = {
   onOpenOptions: () => void;
   onOptionsClose?: () => void;
   onFollowLaunch?: () => void;
+  onTrackingChange?: (tracking: boolean) => void;
   onRegisterPreparationExit?: (exit: ((navigate: () => void) => Promise<void>) | null) => void;
   /**
    * The zone is on view (the hub keeps it mounted in sections that hide it): while it is not, it reads nothing and reads
@@ -143,6 +144,12 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const takeoffReason = useTakeoffReason();
   const optionsOpen = Boolean(props.initialOptionsOpen && canOperate);
   const [launchedJob, setLaunchedJob] = useState<string | null>(null);
+  const { onTrackingChange } = props;
+  useEffect(() => {
+    if (!launchedJob || !onTrackingChange) return;
+    onTrackingChange(true);
+    return () => onTrackingChange(false);
+  }, [launchedJob, onTrackingChange]);
   const [checkingOptions, setCheckingOptions] = useState<"options" | "relaunch" | null>(null);
   const preparationTitle = useRef<HTMLHeadingElement>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
@@ -273,11 +280,11 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Button type="button" variant="link" className="h-auto! min-h-11 min-w-11 px-0 text-muted-foreground hover:text-foreground sm:min-h-0 sm:min-w-0" disabled={preparing || resuming} loading={leaving}
           onClick={() => void leavePreparation(props.onOptionsClose)}>
-          <ArrowLeftIcon aria-hidden="true" /><span className="sr-only sm:not-sr-only">Retour aux métrés</span>
+          <ArrowLeftIcon aria-hidden="true" /><span className="sr-only">Retour aux métrés</span>
         </Button>
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <h2 id="affaire-takeoff-preparation-title" ref={preparationTitle} tabIndex={-1}
-            className="scroll-mt-24 font-display text-lg font-semibold tracking-tight outline-none sm:text-2xl">Préparer le métré</h2>
+            className="scroll-mt-24 font-display text-lg font-semibold tracking-tight outline-none">{launchedJob ? "Suivi du métré" : "Préparer le métré"}</h2>
           {/* The preparation below portals its save state here. */}
           <span ref={setHeaderSlot} className="min-w-0" />
         </div>

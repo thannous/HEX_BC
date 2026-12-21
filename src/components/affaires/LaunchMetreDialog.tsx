@@ -656,6 +656,7 @@ function LaunchMetreDialogContent({
                   // A launch request reads the list of items where the order is active: the page offers to choose it.
                   itemListOrder={asPage && launchMode.kind !== "version"}
                   planChoice={launchMode.kind === "request" && launchMode.planDispatch ? "required" : undefined}
+                  choiceOrigin={predecessorJobId ? `${predecessorJobId}:${singlePlan}` : "initial"}
                   relaunchPlans={predecessorJobId ? relaunchPlans : undefined}
                   onRefreshRelaunchPlans={predecessorJobId ? async () => {
                     const latest = await readRelaunchPlans();
@@ -669,9 +670,9 @@ function LaunchMetreDialogContent({
                   onReloadPaymentSettings={() => { setPaymentStale(false); setErrorMessage(null); setPlanChoice(null); }}
                   onBusyChange={setIsSubmitting}
                   onRegisterSave={registerPreparationSave}
-                  documentControls={<div className="space-y-2">
-                    <label className="block text-sm font-medium" htmlFor="launch-metre-plan-set">Jeu de plans à analyser</label>
-                    <NativeSelect id="launch-metre-plan-set" value={selectedPlanSet.id} onChange={(event) => {
+                  documentControls={<div className={asPage ? "min-w-0 flex-1 basis-52" : "space-y-2"}>
+                    <label className={asPage ? "sr-only" : "block text-sm font-medium"} htmlFor="launch-metre-plan-set">Jeu de plans à analyser</label>
+                    <NativeSelect size={asPage ? "sm" : "md"} id="launch-metre-plan-set" value={selectedPlanSet.id} onChange={(event) => {
                       const next = event.target.value;
                       const linkPlanSetId = linkedPlanSetId;
                       setErrorMessage(null);

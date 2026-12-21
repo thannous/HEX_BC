@@ -176,7 +176,10 @@ export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
   if (!(await takeoffPreparationPage(ui).isVisible())) return fillLegacyTakeoffPreparation(dialog, input);
   await openPreparationStep(dialog, "Mes documents");
   for (const source of input.sources) {
-    await dialog.getByLabel(`Utiliser ${source}`, { exact: true }).check();
+    const role = dialog.getByRole("combobox", `Lecture de ${source}`, { exact: true });
+    if (await role.isVisible()) {
+      if (await role.inputValue() === "excluded") await role.selectOption({ value: "whole" });
+    } else await dialog.getByLabel(`Utiliser ${source}`, { exact: true }).check();
   }
   // Only the chosen measure or usage, as the dialog's single objective.
   const objective = input.objective ?? "count";

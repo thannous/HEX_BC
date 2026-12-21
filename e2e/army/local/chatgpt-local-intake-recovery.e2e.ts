@@ -279,8 +279,8 @@ async function startTwoPlanRequest({ app, screen, browser }: Parameters<typeof h
   await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
   const brief = screen.getByRole("region", "Préparer le métré", { exact: true });
   await openPreparationStep(brief, "Mes documents");
-  await brief.getByRole("checkbox", /N01\.pdf/).check();
-  await brief.getByRole("checkbox", /N02\.pdf/).check();
+  await brief.getByRole("combobox", /^Lecture de .*N01\.pdf/).selectOption({ value: "whole" });
+  await brief.getByRole("combobox", /^Lecture de .*N02\.pdf/).selectOption({ value: "whole" });
   const readsBefore = await planReads();
   await setDecisionsControl(control);
   await validateTakeoffPreparation(brief);
@@ -305,8 +305,8 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     // The affaire's zone opens the preparation page; a plan row of the takeoff page still opens the dialog.
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const rowDialog = screen.getByRole("dialog", "Relancer ce plan", { exact: true });
-    const n01 = dialog.getByRole("checkbox", "N01.pdf Échec", { exact: true });
-    const n02 = dialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true });
+    const n01 = dialog.getByRole("listitem", "N01.pdf Échec", { exact: true }).getByRole("combobox", /^Lecture de /);
+    const n02 = dialog.getByRole("listitem", "N02.pdf Non lu", { exact: true }).getByRole("combobox", /^Lecture de /);
     const launchLabel = (count: number) => `Relancer ${count} plan${count > 1 ? "s" : ""} avec mon forfait`;
     const launchButton = (count: number) => dialog.getByRole("button", launchLabel(count), { exact: true });
     // The relaunch button lives in the last step, the plans in the first.
@@ -332,35 +332,35 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     await openPreparationStep(dialog, "Mes documents");
-    await expect(n01).toBeChecked(DEV_SERVER_WORK);
-    await expect(n02).toBeChecked();
-    const unreadSign = browser.locator('li.takeoff-source:has(input[aria-label="N02.pdf Non lu"]) [data-slot="state-sign"]');
+    await expect(n01).toHaveValue("whole", DEV_SERVER_WORK);
+    await expect(n02).toHaveValue("whole");
+    const unreadSign = browser.locator('li.takeoff-source:has(select[aria-label="Lecture de N02.pdf"]) [data-slot="state-sign"]');
     await expect(unreadSign).toHaveAttribute("data-kind", "manual");
     await expect(screen.getByText("Brief confirmé.", { exact: true })).toBeHidden();
     await expectLaunch(2, true);
     const screenshots: string[] = [];
     if (untickSecond) {
-      await n02.uncheck();
+      await n02.selectOption({ value: "excluded" });
       await expect(unreadSign).toHaveAttribute("data-kind", "manual");
-      await n01.uncheck();
-      await expect(dialog.getByText("Cochez au moins un plan à relancer.", { exact: true })).toBeVisible();
+      await n01.selectOption({ value: "excluded" });
+      await expect(dialog.getByText("Retenez au moins un plan à relancer.", { exact: true })).toBeVisible();
       await expectLaunch(0, false);
-      await n01.check();
-      await expect(n01).toBeChecked();
-      await expect(n02).not.toBeChecked();
+      await n01.selectOption({ value: "whole" });
+      await expect(n01).toHaveValue("whole");
+      await expect(n02).toHaveValue("excluded");
       await expectLaunch(1, true);
     } else {
       for (const width of [1440, 390]) {
         await browser.setViewport({ width, height: 844 });
         await expect(unreadSign).toHaveAttribute("data-kind", "manual");
         await expect(n01).toBeEnabled();
-        // Either PDF can be listed first. Check that the first checkbox can be
+        // Either PDF can be listed first. Check that the first reading control can be
         // reached before scrolling and that the frame fits on the screen.
         await expect.poll(() => browser.evaluate(() => {
           const frame = document.getElementById("affaire-takeoff-preparation-title")?.closest("section");
           if (!frame) return false;
           const bounds = frame.getBoundingClientRect();
-          const first = frame.querySelector('li.takeoff-source input[type="checkbox"]');
+          const first = frame.querySelector('li.takeoff-source .plan-reading select');
           const box = first?.getBoundingClientRect();
           return !!box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === first
             && document.documentElement.scrollWidth <= document.documentElement.clientWidth
@@ -450,13 +450,13 @@ if (!existsSync(liveProbePath)) test("RELANCE03 stopping a request offers its in
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Mes documents");
-    const interrupted = dialog.getByRole("checkbox", /N01\.pdf.*Échec/);
-    const unstarted = dialog.getByRole("checkbox", /N02\.pdf.*Non lu/);
-    await expect(unstarted).toBeChecked(DEV_SERVER_WORK);
-    await expect(interrupted).toBeChecked();
+    const interrupted = dialog.getByRole("listitem", /N01\.pdf.*Échec/).getByRole("combobox", /^Lecture de /);
+    const unstarted = dialog.getByRole("listitem", /N02\.pdf.*Non lu/).getByRole("combobox", /^Lecture de /);
+    await expect(unstarted).toHaveValue("whole", DEV_SERVER_WORK);
+    await expect(interrupted).toHaveValue("whole");
     await expect(dialog).toContainText("Arrêté avant le démarrage");
     await expect(dialog).toContainText("Lecture arrêtée");
-    await interrupted.uncheck();
+    await interrupted.selectOption({ value: "excluded" });
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true }).click();
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], DEV_SERVER_WORK)
@@ -513,9 +513,9 @@ if (!existsSync(liveProbePath)) test(throughTwin
       await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
       await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
       await openPreparationStep(screen.getByRole("region", "Préparer le métré", { exact: true }), "Mes documents");
-      await expect(screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("checkbox", "N01.pdf Échec", { exact: true }))
-        .toBeChecked(DEV_SERVER_WORK);
-      await screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("checkbox", "N02.pdf Non lu", { exact: true }).uncheck();
+      await expect(screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("listitem", "N01.pdf Échec", { exact: true }).getByRole("combobox", /^Lecture de /))
+        .toHaveValue("whole", DEV_SERVER_WORK);
+      await screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("listitem", "N02.pdf Non lu", { exact: true }).getByRole("combobox", /^Lecture de /).selectOption({ value: "excluded" });
     };
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true });
@@ -531,7 +531,7 @@ if (!existsSync(liveProbePath)) test(throughTwin
       await openRelaunch();
       if (twin) {
         await dialog.getByLabel("Jeu de plans à analyser", { exact: true }).selectOption({ value: twin.setId });
-        await dialog.getByRole("checkbox", /Copie-N01\.pdf.*Non lu/).check(DEV_SERVER_WORK);
+        await dialog.getByRole("listitem", /Copie-N01\.pdf.*Non lu/).getByRole("combobox", /^Lecture de /).selectOption({ value: "whole" }, DEV_SERVER_WORK);
       }
       await validateTakeoffPreparation(dialog);
       await launch.click();
@@ -539,18 +539,18 @@ if (!existsSync(liveProbePath)) test(throughTwin
         .toMatchObject({ state: "closed", outcome: "success", manifest_plans: [twin?.id ?? first.id] });
       await firstTab.activate();
       await openPreparationStep(dialog, "Mes documents");
-      await expect(dialog.getByRole("checkbox", "N01.pdf Échec", { exact: true })).toBeChecked();
+      await expect(dialog.getByRole("listitem", "N01.pdf Échec", { exact: true }).getByRole("combobox", /^Lecture de /)).toHaveValue("whole");
       await openPreparationStep(dialog, "Vérifier et lancer");
       await launch.click();
       await expect(dialog).toContainText("La sélection a été actualisée", DEV_SERVER_WORK);
       await openPreparationStep(dialog, "Mes documents");
-      const read = dialog.getByRole("checkbox", twin ? /N01\.pdf Lu.*Copie-N01\.pdf/ : "N01.pdf Lu", { exact: true });
+      const read = dialog.getByRole("listitem", twin ? /N01\.pdf Lu.*Copie-N01\.pdf/ : "N01.pdf Lu", { exact: true }).getByRole("combobox", /^Lecture de /);
       await expect(read).toBeVisible(DEV_SERVER_WORK);
-      await expect(read).not.toBeChecked();
+      await expect(read).toHaveValue("excluded");
       expect(await readOwnedLaunchRequests(projectId)).toHaveLength(2);
       expect(await planReads() - readsBefore).toBe(1);
 
-      await read.check();
+      await read.selectOption({ value: "whole" });
       await validateTakeoffPreparation(dialog);
       await launch.click();
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[2], DEV_SERVER_WORK)
@@ -585,8 +585,8 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Mes documents");
-    const oldPlan = dialog.getByRole("checkbox", /N01\.pdf/);
-    await expect(oldPlan).toBeChecked(DEV_SERVER_WORK);
+    const oldPlan = dialog.getByRole("combobox", /^Lecture de .*N01\.pdf/);
+    await expect(oldPlan).toHaveValue("whole", DEV_SERVER_WORK);
 
     // Simulate the interval before synchronization has replaced the old plan file and its bytes.
     const changed = await querySql(`update public.affaire_intake_documents
@@ -601,9 +601,9 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
     await dialog.getByRole("button", "Relancer 2 plans avec mon forfait", { exact: true }).click();
     await expect(dialog.getByText(/La sélection a été actualisée/)).toBeVisible(DEV_SERVER_WORK);
     await openPreparationStep(dialog, "Mes documents");
-    const stalePlan = dialog.getByRole("checkbox", /N01\.pdf.*Copie de travail manquante/);
+    const stalePlan = dialog.getByRole("listitem", /N01\.pdf.*Copie de travail manquante/).getByRole("combobox", /^Lecture de /);
     await expect(stalePlan).toBeDisabled(DEV_SERVER_WORK);
-    await expect(stalePlan).not.toBeChecked();
+    await expect(stalePlan).toHaveValue("excluded");
     expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
     expect(await planReads()).toBe(readsBefore);
 

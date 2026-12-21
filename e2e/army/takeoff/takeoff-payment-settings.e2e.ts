@@ -146,7 +146,8 @@ describe("Paid takeoff request settings", () => {
 
     await launch.click();
 
-    await expect(dialog.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByRole("region", "Suivi du métré", { exact: true })
+      .getByRole("heading", "Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await ownedTakeoffJobs(ui.browser, ids).list()).map((job) => job.status),
       { timeout: 120_000 }).toEqual(["completed"]);
     expect((await providerReads()).slice(before)).toMatchObject([{ model: "gpt-6.2-sol", reasoningEffort: "high" }]);
@@ -166,7 +167,7 @@ describe("Paid takeoff request settings", () => {
       const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       // The page's plans are chosen in its first step, « Mes documents »; who pays is said in its last, beside the launch.
       await openPreparationStep(dialog, "Mes documents");
-      await dialog.getByRole("checkbox", /Plan plomberie fictif/).check();
+      await dialog.getByRole("combobox", /^Lecture de .*Plan plomberie fictif/).selectOption({ value: "whole" });
       await showOverride(dialog);
       await openPreparationStep(dialog, "Vérifier et lancer");
       await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + defaultLimit.label);
@@ -228,7 +229,7 @@ describe("Paid takeoff request settings", () => {
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       // The page's plans are chosen in its first step; the launch is its last.
       await openPreparationStep(brief, "Mes documents");
-      await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
+      await brief.getByRole("combobox", /^Lecture de .*Plan plomberie fictif/).selectOption({ value: "whole" });
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
       await openPreparationStep(brief, "Vérifier et lancer");
       await validateTakeoffPreparation(brief);
@@ -286,7 +287,7 @@ describe("Paid takeoff request settings", () => {
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       // The page's plans are chosen in its first step; the launch is its last.
       await openPreparationStep(brief, "Mes documents");
-      await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
+      await brief.getByRole("combobox", /^Lecture de .*Plan plomberie fictif/).selectOption({ value: "whole" });
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
       await openPreparationStep(brief, "Vérifier et lancer");
       await validateTakeoffPreparation(brief);
@@ -404,7 +405,7 @@ describe("Paid takeoff request settings", () => {
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       // The page's plans are chosen in its first step; the launch is its last.
       await openPreparationStep(brief, "Mes documents");
-      await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
+      await brief.getByRole("combobox", /^Lecture de .*Plan plomberie fictif/).selectOption({ value: "whole" });
       await openPreparationStep(brief, "Vérifier et lancer");
       await validateTakeoffPreparation(brief);
       await brief.getByRole("button", "Lancer le métré", { exact: true }).click();

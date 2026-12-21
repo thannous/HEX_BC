@@ -9,7 +9,7 @@
 .plan-register-toolbar, .plan-review-bar, .plan-review-actions {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
 }
-.plan-register-toolbar { padding: var(--space-4); }
+.plan-register-toolbar { padding: var(--space-2) var(--space-4); }
 .plan-register-toolbar .plan-filter-toggle { display: none; }
 .plan-register-toolbar strong { font-size: var(--font-size-md); letter-spacing: var(--tracking-heading); }
 .plan-register-toolbar small, .plan-review small { font-size: var(--font-size-xs); color: var(--muted-foreground); font-weight: 400; }
@@ -74,7 +74,7 @@
   .plan-register-toolbar, .plan-register-head, .takeoff-source { padding-inline: var(--space-2); }
   .plan-register-toolbar strong { margin-inline-end: auto; font-size: var(--font-size-sm); }
   .plan-register-toolbar .plan-filter-toggle { display: inline-flex; }
-  .plan-register-toolbar[data-filters=false] > :is(button[aria-pressed], label, [data-slot=native-select-wrapper]) { display: none; }
+  .plan-register-toolbar[data-filters=false] > :is(button[aria-pressed]:not(.plan-batch), label, [data-slot=native-select-wrapper]) { display: none; }
   .plan-review-start { flex: 1 1 11rem; }
   .plan-review-start > button:first-child { flex: 1; }
   .plan-register-toolbar { gap: var(--space-1); padding-block: var(--space-2); }

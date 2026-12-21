@@ -154,7 +154,7 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel("Fournisseur IA", { exact: true })).toHaveCount(0);
   await openPreparationStep(dialog, "Mes documents");
-  await expect(dialog.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeChecked();
+  await expect(dialog.getByRole("combobox", `Lecture de ${file.file_name}`, { exact: true })).toHaveValue("whole");
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
   await openScopeFilters(dialog);
@@ -173,7 +173,9 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   const measuresRow = recap.getByRole("button", /^Quantités /);
   await expect(plansRow).toHaveAttribute("aria-expanded", "false");
   await plansRow.click();
-  await expect(recap.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeVisible();
+  // The recap leads to the only editable register. Opening a summary must not mount a second selector.
+  await expect(recap.getByRole("button", `Modifier le plan ${file.file_name}`, { exact: true })).toBeVisible();
+  await expect(recap.getByRole("combobox", `Lecture de ${file.file_name}`, { exact: true })).toHaveCount(0);
   await expect(measuresRow).toHaveAttribute("aria-expanded", "false");
   await recap.getByRole("button", "Tout déplier", { exact: true }).click();
   await expect(measuresRow).toHaveAttribute("aria-expanded", "true");
@@ -181,13 +183,13 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await expect(plansRow).toHaveAttribute("aria-expanded", "false");
   expect(await stored()).toEqual(before);
   await plansRow.click();
-  const editor = recap;
-  await expect(editor.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeChecked();
-  await expect(reopened.getByRole("button", /Vérifier et lancer$/)).toHaveAttribute("aria-current", "step");
+  await recap.getByRole("button", `Modifier le plan ${file.file_name}`, { exact: true }).click();
+  await expect(reopened.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
+  await expect(reopened.getByRole("combobox", `Lecture de ${file.file_name}`, { exact: true })).toHaveValue("whole");
+  await openPreparationStep(reopened, "Vérifier et lancer");
   await plansRow.click();
   await expect(plansRow).toHaveAttribute("aria-expanded", "false");
   await expect(plansRow).toContainText("1 plan");
-  await expect(recap.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeHidden();
   expect(await stored()).toEqual(before);
   await expect(launch).toBeDisabled();
   await confirmPreparationStep(reopened, "Vérifier et lancer");

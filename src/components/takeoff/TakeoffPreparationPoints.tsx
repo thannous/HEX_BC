@@ -23,6 +23,22 @@ const STATES: Record<Status, { label: string; variant: "warning" | "success" | "
   accepted: { label: "En réserve", variant: "neutral" },
   excluded: { label: "Hors périmètre", variant: "neutral" },
 };
+export function PointSummary({ draft, sources }: { draft: TakeoffPreparation; sources: TakeoffPreparation["sources"] }) {
+  if (!draft.unknowns.length) return null;
+  return <ul className="divide-y divide-border-subtle">
+    {draft.unknowns.map(point => {
+      const source = sources.find(item => item.document_id === point.source_document_id);
+      const reach = planReadingReservationReach(sources, point);
+      return <li key={point.id} className="py-2">
+        <p className="font-medium">{point.question}</p>
+        <p>{[source?.document_name, point.page && `p. ${point.page}`, STATES[point.status].label,
+          point.answer, point.responsible].filter(Boolean).join(" · ")}</p>
+        {reach !== "told" && <p className="text-warning">{RESERVATION_NOT_TOLD[reach]}</p>}
+      </li>;
+    })}
+  </ul>;
+}
+
 const DECISIONS: { status: Exclude<Status, "open">; label: string }[] = [
   { status: "answered", label: "Réponse retenue" },
   { status: "accepted", label: "Garder en réserve" },

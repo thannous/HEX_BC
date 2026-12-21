@@ -88,8 +88,8 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     await confirm.click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Mes documents");
-    await dialog.getByRole("checkbox", /Utiliser .*plan-toiture\.pdf/).uncheck();
-    await dialog.getByRole("checkbox", /Utiliser .*plan-rdc\.pdf/).check();
+    await dialog.getByRole("combobox", /^Lecture de .*plan-toiture\.pdf/).selectOption({ value: "excluded" });
+    await dialog.getByRole("combobox", /^Lecture de .*plan-rdc\.pdf/).selectOption({ value: "whole" });
     await openPreparationStep(dialog, "Vérifier et lancer");
     await expect(dialog).toContainText(PAYER_NOTICE);
     const briefBefore = (await readOwnedBrief(ids.projectId))!;
@@ -281,7 +281,7 @@ if (!existsSync(liveProbePath)) test("AUTO03 a lost ChatGPT connection requires 
     await confirm.click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Mes documents");
-    await dialog.getByRole("checkbox", /plan\.pdf/).check();
+    await dialog.getByRole("combobox", /^Lecture de .*plan\.pdf/).selectOption({ value: "whole" });
     await openPreparationStep(dialog, "Vérifier et lancer");
     await expect(dialog).toContainText(PAYER_NOTICE);
     await rm(store, { force: true });
@@ -341,15 +341,14 @@ if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes doc
     await brief.getByRole("button", "Préparer le métré", { exact: true }).click();
     const page = takeoffPreparationPage({ screen });
     await openPreparationStep(page, "Mes documents");
-    const roof = page.getByRole("checkbox", /Utiliser .*plan-toiture\.pdf/);
-    await expect(roof).toBeChecked();
+    const roof = page.getByRole("combobox", /^Lecture de .*plan-toiture\.pdf/);
+    await expect(roof).toHaveValue("whole");
     const reads = await planReads();
     await page.getByRole("button", "Proposer les rôles avec l’IA", { exact: true }).click();
     await expect(page.getByText("Toiture donnée pour information.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(roof).toBeChecked();
+    await expect(roof).toHaveValue("whole");
     await page.getByRole("button", "Appliquer au brouillon", { exact: true }).click();
-    await expect(roof).not.toBeChecked();
-    await expect(page.getByRole("checkbox", /Utiliser .*plan-rdc\.pdf/)).toBeChecked();
+    await expect(roof).toHaveValue("excluded");
     await expect(page.getByRole("combobox", /^Lecture de .*plan-rdc\.pdf/)).toHaveValue("whole");
     expect(await planReads()).toBe(reads);
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
@@ -409,7 +408,7 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     await openPreparationStep(manual, "Vérifier et lancer");
     await expect(launch).toBeDisabled();
     await openPreparationStep(manual, "Mes documents");
-    await expect(manual.getByRole("checkbox", /plan-toiture\.pdf/)).toBeVisible();
+    await expect(manual.getByRole("combobox", /^Lecture de .*plan-toiture\.pdf/)).toBeVisible();
     const firstTab = browser.tabs().find(tab => tab.isActive())!;
     const other = await browser.newTab();
     await other.activate();
@@ -417,7 +416,7 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
       await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
       await showTakeoffPreparation({ screen });
       await openPreparationStep(manual, "Mes documents");
-      await manual.getByRole("checkbox", /plan-toiture\.pdf/).check();
+      await manual.getByRole("combobox", /^Lecture de .*plan-toiture\.pdf/).selectOption({ value: "whole" });
       await validateTakeoffPreparation(manual);
       const action = await serverActionId("relaunchTakeoffAction", actionManifest());
       const url = `**/dashboard/affaires/${ids.projectId}*`;
@@ -433,14 +432,14 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     await browser.reload();
     await showTakeoffPreparation({ screen });
     await openPreparationStep(manual, "Mes documents");
-    await manual.getByRole("checkbox", /plan\.pdf/).check();
+    await manual.getByRole("combobox", /^Lecture de .*plan\.pdf/).selectOption({ value: "whole" });
     await validateTakeoffPreparation(manual);
     await launch.click();
     const discard = manual.getByRole("button", "Le mettre de côté", { exact: true });
     await expect(discard).toBeVisible(DEV_SERVER_WORK);
     await openPreparationStep(manual, "Mes documents");
-    await manual.getByRole("checkbox", /plan\.pdf/).uncheck();
-    await manual.getByRole("checkbox", /plan-toiture\.pdf/).check();
+    await manual.getByRole("combobox", /^Lecture de .*plan\.pdf/).selectOption({ value: "excluded" });
+    await manual.getByRole("combobox", /^Lecture de .*plan-toiture\.pdf/).selectOption({ value: "whole" });
     await discard.click();
     await validateTakeoffPreparation(manual);
     await expect(launch).toBeEnabled();
@@ -508,15 +507,15 @@ if (!existsSync(liveProbePath)) test("AUTO08 unchecked 201-page PDF", {
     await (await openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Mes documents");
-    await expect(dialog.getByRole("checkbox", /^Utiliser .*\.pdf$/)).toHaveCount(2);
+    await expect(dialog.getByRole("combobox", /^Lecture de .*\.pdf$/)).toHaveCount(2);
     const before = await planReads();
     await dialog.getByRole("button", "Confirmer le brief sans lancer", { exact: true }).click();
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.status, DEV_SERVER_WORK).toBe("confirme");
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     const options = await showTakeoffPreparation({ screen });
     await openPreparationStep(options, "Mes documents");
-    await expect(options.getByRole("checkbox", /Plan-long/)).not.toBeChecked();
-    await options.getByRole("checkbox", /-plan\.pdf/).check();
+    await expect(options.getByRole("combobox", /^Lecture de .*Plan-long/)).toHaveValue("excluded");
+    await options.getByRole("combobox", /^Lecture de .*-plan\.pdf/).selectOption({ value: "whole" });
     await openPreparationStep(options, "Vérifier et lancer");
     await validateTakeoffPreparation(options);
     await options.getByRole("button", "Lancer le métré", { exact: true }).click();
@@ -606,15 +605,15 @@ for (const scenario of copyScenarios) {
       await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
       const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
       await openPreparationStep(dialog, "Mes documents");
-      const first = dialog.getByRole("checkbox", /Plan-original\.pdf/);
-      const twin = dialog.getByRole("checkbox", /Plan-copie\.pdf/);
+      const first = dialog.getByRole("combobox", /^Lecture de .*Plan-original\.pdf/);
+      const twin = dialog.getByRole("combobox", /^Lecture de .*Plan-copie\.pdf/);
       await expect(twin).toBeEnabled(DEV_SERVER_WORK);
       const before = await planReads();
       const action = await serverActionId("confirmAffaireBrief", actionManifest());
 
       if (scenario.startsWith("AUTO09")) {
-        await first.check();
-        await twin.check();
+        await first.selectOption({ value: "whole" });
+        await twin.selectOption({ value: "whole" });
         // The working copy lacks a recorded hash. The server verifies both selected files before launch.
         const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
         await validateTakeoffPreparation(dialog);
@@ -624,9 +623,9 @@ for (const scenario of copyScenarios) {
         await expect(refusal).toContainText(name);
         await expect(refusal).toContainText(copy);
         await openPreparationStep(dialog, "Mes documents");
-        await expect(first).toBeChecked();
-        await expect(twin).toBeChecked();
-        await twin.uncheck();
+        await expect(first).toHaveValue("whole");
+        await expect(twin).toHaveValue("whole");
+        await twin.selectOption({ value: "excluded" });
         await validateTakeoffPreparation(dialog);
         await expect(launch).toBeEnabled();
       } else if (scenario.startsWith("AUTO10")) {
@@ -639,8 +638,8 @@ for (const scenario of copyScenarios) {
           await intercepted.fallback();
         });
         try {
-          await first.check();
-          await twin.uncheck();
+          await first.selectOption({ value: "whole" });
+          await twin.selectOption({ value: "excluded" });
           await openPreparationStep(dialog, "Vérifier et lancer");
           await validateTakeoffPreparation(dialog);
           await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
@@ -680,8 +679,8 @@ for (const scenario of copyScenarios) {
         await expect(twin).toBeEnabled();
         return;
       } else if (scenario.startsWith("AUTO11")) {
-        await first.check();
-        await twin.check();
+        await first.selectOption({ value: "whole" });
+        await twin.selectOption({ value: "whole" });
         await validateTakeoffPreparation(dialog);
         await expect(browser.locator("[data-save-state]")).toHaveAttribute("data-save-state", "saved", DEV_SERVER_WORK);
         const plans = await ownedPlanChoices(projectId);
