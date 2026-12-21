@@ -2259,6 +2259,22 @@
         "service_role garde sur les deux tables les droits par défaut du projet, plus larges que ceux du fichier. Le déclencheur refuse toute écriture d’un modèle personnel sans session utilisateur.",
         "Aucune lecture ni écriture n’a été faite sous un compte connecté sur la cible. Aucun déploiement n’a été lancé : l’écran reste à publier."
       ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Contrôles des ouvrages selon les données modifiées (PR #1578)",
+      "migrations": [
+        "20261220203635_assembly_review_dependencies"
+      ],
+      "checks": [
+        "Après revue et fusion de la PR #1578 dans main (3845f3d23), le propriétaire a autorisé l’application de cette seule migration. La cible a été vérifiée avant l’envoi. Les autres migrations en attente sont restées en l’état.",
+        "Le registre passe de 599 à 600 entrées. La version distante 20261221021839 contient un seul bloc SQL de 14 545 octets. Son SHA-256 d11f03a3258f6cbdd2a51fb72b204657ec110228a49244bead2c68bf1c404d70 correspond au fichier fusionné et au manifeste.",
+        "Les six déclencheurs attendus sont actifs sur les cinq tables concernées. L’ancien déclencheur invalidate_component_review est absent. Les deux fonctions de la migration utilisent les droits de l’appelant et un chemin de recherche vide.",
+        "La RLS reste active sur les cinq tables. La liste des avis de sécurité est identique avant et après application, avec 59 INFO, 173 WARN et aucune erreur.",
+        "Les empreintes avant et après application concordent pour les ouvrages, leurs lignes et leurs liens, les prix des produits et les montants des devis. Aucune donnée métier n’a été modifiée.",
+        "Le compte ARMY TesterArmy QA a vérifié la lecture de la bibliothèque et des contrôles dans son espace dédié. L’ouvrage pilote est absent de la base partagée. Aucun import, aucune validation métier et aucun déploiement applicatif n’ont été réalisés sur cette cible.",
+        "Sur une base locale jetable, les 32 fonctions comparées correspondent à la cible après normalisation des espaces et des commentaires de ligne. Les 48 contrôles ciblés passent, dont la réouverture sélective, le blocage avant validation et la conservation des lignes du devis après modification des prix. La transaction a été annulée."
+      ]
     }
   ]
 }
