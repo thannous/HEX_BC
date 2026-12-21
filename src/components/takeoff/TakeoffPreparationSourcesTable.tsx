@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownAZ, ChevronDown, ChevronRight, CircleAlert, CircleCheck, FileText, Search, SlidersHorizontal, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowDownAZ, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, CircleAlert, CircleCheck, FileText, Search, SlidersHorizontal, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -15,7 +15,7 @@ import { changePreparationSource, removePreparationSource, SourceOutOfDossier, s
 import { TakeoffPreparationSourcePreview } from "./TakeoffPreparationSourcePreview";
 import { ControlStatus, PlanReading, RevisionControl } from "./PlanReading";
 import { TakeoffPlanReview, reviewPosition, type ReviewPosition } from "./TakeoffPlanReview";
-import { planRows, type PlanRow, type SourcesProps } from "./preparation-plan-list";
+import { comparePlans, planRows, type PlanOrder, type PlanRow, type SourcesProps } from "./preparation-plan-list";
 import "./takeoff-plan-review.css";
 
 export type { PreparationPlanChoice } from "./preparation-plan-list";
@@ -29,20 +29,21 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
   const [query, search] = useState("");
   const [filtersOpen, showFilters] = useState(false);
   const [filter, setFilter] = useState<Filter>("Tous les plans");
-  const [sort, sortByName] = useState(false);
+  const [sort, setSort] = useState<PlanOrder>("ascending");
+  const LevelIcon = sort === "ascending" ? ArrowUp : sort === "descending" ? ArrowDown : ArrowUpDown;
+  const levelAction = sort === "ascending" ? "Niveau · Trier du toit au sous-sol" : "Niveau · Trier du sous-sol au toit";
   const [session, review] = useState<Session | null>(null);
   const [reviewed, verify] = useState(new Map<string, string>());
   const [undo, remember] = useState<{ before: typeof draft; after: string; restore?: () => void; ids: string[] }>();
   const [menu, showMenu] = useState(false);
   const rows = planRows(props, reviewed);
-  const plans = rows.filter(row => row.isPlan);
+  const plans = rows.filter(row => row.isPlan).sort(comparePlans(sort));
   const retained = plans.filter(row => row.checked);
   const issues = retained.filter(row => row.issue);
   const verified = retained.filter(row => row.verified);
   const candidates = filter === "Vérifiés" ? verified : filter === "Retenus" ? retained
     : filter === "À vérifier" ? issues : filter === "Ignorés" ? plans.filter(row => !row.checked) : plans;
   const visible = candidates.filter(row => normalize([row.source.document_name, row.level, row.number].join(" ")).includes(normalize(query.trim())));
-  if (sort) visible.sort((a, b) => a.title.localeCompare(b.title, "fr", { numeric: true }));
   const selectable = visible.filter(row => row.editable && !row.disabled);
   const checked = selectable.filter(row => row.checked);
   const all = !!checked.length && checked.length === selectable.length;
@@ -52,7 +53,6 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
   function start(issuesOnly: boolean, position?: ReviewPosition) {
     showMenu(false);
     const list = (issuesOnly ? issues : retained).filter(row => row.pdf);
-    if (sort) list.sort((a, b) => a.title.localeCompare(b.title, "fr", { numeric: true }));
     const ids = list.map(row => row.id);
     if (position && !ids.includes(position.id)) ids.unshift(position.id);
     if (!ids.length) return;
@@ -131,8 +131,14 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
         <input type="checkbox" className="size-4" aria-label="Retenir tous les plans affichés" checked={all}
           ref={node => { if (node) node.indeterminate = !!checked.length && !all; }}
           disabled={!selectable.length} onChange={() => apply(all ? checked : selectable.filter(row => !row.checked), all ? "excluded" : "restore", true)} />
-        <span className="plan-level">Niveau</span>
-        <Button variant="ghost" size="sm" type="button" aria-label="Trier par nom de plan" aria-pressed={sort} onClick={() => sortByName(!sort)}>Plan <ArrowDownAZ /></Button>
+        <div className="plan-sort">
+          <Button variant="ghost" size="sm" type="button" title={levelAction} aria-label={levelAction}
+            aria-pressed={sort === "ascending" || sort === "descending"} onClick={() => setSort(sort === "ascending" ? "descending" : "ascending")}>
+            Niveau <LevelIcon aria-hidden />
+          </Button>
+          <Button variant="ghost" size="sm" type="button" aria-label="Trier par nom de plan" aria-pressed={sort === "name"}
+            onClick={() => setSort(sort === "name" ? "original" : "name")}>Plan <ArrowDownAZ aria-hidden /></Button>
+        </div>
         <span className="plan-number">N° de plan</span>
         <NativeSelect size="sm" aria-label="Lecture des plans retenus affichés" value="" disabled={!checked.length}
           onChange={event => apply(checked, event.target.value as PlanScopeChoice, true)}>
