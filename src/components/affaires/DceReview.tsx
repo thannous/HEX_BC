@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import { conflictingRetention, selectRevision } from "@/lib/affaires/dce-selection";
 import { DceRevisionCompare } from "./DceRevisionCompare";
 import dynamic from "next/dynamic";
-import { Bookmark, BookOpen, ChevronRight, Download, Eye, Star, Undo2 } from "lucide-react";
+import { Bookmark, BookOpen, Check, ChevronRight, Download, Eye, Star, Undo2 } from "lucide-react";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -17,6 +17,8 @@ import { counts, decisions, formats, headingLabel, searchText, type PresentedRow
 import { adviseReading, roleName } from "./dce-study-advice";
 import { planHints, planReadingOrder } from "./dce-plan-reading";
 import { principalPieces } from "./dce-principales";
+import { formatLines, formatLinks, type FormatLine } from "./dce-format-links";
+import { DceFormatLine } from "./DceFormatLine";
 import { ReadingError, ReadingButtons, ReadingToggle, type ReadingGuide } from "./DceReadingTools";
 
 const DcePreview = dynamic(() => import("./DcePreview"), { ssr: false });
@@ -224,7 +226,7 @@ type GroupProps = {
   step?: number;
   preview: (row: PresentedRow) => void;
   name: string;
-  rows: PresentedRow[];
+  lines: FormatLine[];
   initial: boolean;
   url: (index: number) => string;
   values: Decision[];
@@ -238,7 +240,7 @@ function Group({
   baseIndices,
   name,
   step,
-  rows,
+  lines,
   initial,
   url,
   values,
@@ -249,8 +251,31 @@ function Group({
 }: GroupProps) {
   const [open, setOpen] = useState(initial);
   const [page, setPage] = useState(0);
-  const current = Math.min(page, Math.ceil(rows.length / 20) - 1);
+  const rows = lines.flatMap(({ primary, other }) => other ? [primary, other] : [primary]);
+  const current = Math.min(page, Math.ceil(lines.length / 20) - 1);
   const start = current * 20;
+  function renderFile(row: PresentedRow) {
+    return (
+      <Fragment key={row.index}>
+        <Piece
+          guide={guide}
+          inBasis={baseIndices.has(row.index)}
+          row={row}
+          preview={() => preview(row)}
+          url={url}
+          value={values[row.index]}
+          checked={checked.has(row.index)}
+          toggle={() => {
+            const next = new Set(checked);
+            if (!next.delete(row.index)) next.add(row.index);
+            select(next);
+          }}
+          decide={(state) => change(new Set([row.index]), state)}
+        />
+        {row.match && compare(row)}
+      </Fragment>
+    );
+  }
   return (
     <Disclosure
       className="rounded-card border border-border [&>button]:px-4 [&>button>span]:flex-1"
@@ -261,7 +286,7 @@ function Group({
             {name}
           </strong>
           <span className="rounded-tag bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-            {rows.length}
+            {lines.length === rows.length ? rows.length : lines.length + (lines.length === 1 ? " ligne" : " lignes") + " · " + rows.length + " fichiers"}
           </span>
           {hints[name] && (
             <span
@@ -292,27 +317,13 @@ function Group({
               Sélectionner ce groupe ({rows.length})
             </Button>
           </div>}
-          {rows.slice(start, start + 20).map((row) => (
-            <Fragment key={row.index}>
-            <Piece
-              guide={guide}
-              inBasis={baseIndices.has(row.index)}
-              row={row}
-              preview={() => preview(row)}
-              url={url}
-              value={values[row.index]}
-              checked={checked.has(row.index)}
-              toggle={() => {
-                const next = new Set(checked);
-                if (!next.delete(row.index)) next.add(row.index);
-                select(next);
-              }}
-              decide={(state) => change(new Set([row.index]), state)}
-            />
-            {row.match && compare(row)}
-            </Fragment>
-          ))}
-          {rows.length > 20 && (
+          {lines.slice(start, start + 20).map(line => line.other ? (
+            <DceFormatLine key={line.primary.index} line={line} guide={guide} preview={preview} checked={checked}>
+              {renderFile(line.primary)}
+              {renderFile(line.other)}
+            </DceFormatLine>
+          ) : renderFile(line.primary))}
+          {lines.length > 20 && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4">
               <Button
                 type="button"
@@ -323,12 +334,12 @@ function Group({
                 Précédent
               </Button>
               <span>
-                {start + 1} à {Math.min(start + 20, rows.length)} sur {rows.length}
+                {start + 1} à {Math.min(start + 20, lines.length)} sur {lines.length}
               </span>
               <Button
                 type="button"
                 variant="outline"
-                disabled={start + 20 >= rows.length}
+                disabled={start + 20 >= lines.length}
                 onClick={() => setPage(current + 1)}
               >
                 Suivant
@@ -426,26 +437,35 @@ export function DceReview({
   const main = filter === "main";
   const personal = filter === "favorites";
   const guide = { reading, main, personal, reasons: principal.reasons };
+  const [groupFormats, setGroupFormats] = useState(true);
+  const links = useMemo(() => formatLinks(rows), [rows]);
   const study = filter === "plans";
   const excel = filter === "books";
   const relevant = (main ? principal.items : personal ? favorites : study ? plans : excel ? books : rows).filter(
     (row) =>
       (main || personal || study || excel || filter === "all" || (filter === "basis" ? baseIndices.has(row.index) : values[row.index] === filter)) && row.search.includes(query),
   );
-  const groups = new Map<string, PresentedRow[]>();
-  for (const row of relevant) {
-    const group = groups.get(row.group);
-    if (group) group.push(row);
-    else groups.set(row.group, [row]);
+  const canGroup = main || filter === "all" || filter === "keep" || filter === "reference";
+  const compact = formatLines(relevant, canGroup ? links : [], values);
+  const hasLinks = compact.length < relevant.length;
+  const lines: FormatLine[] = groupFormats || !hasLinks ? compact : relevant.map(primary => ({ primary }));
+  const groups = new Map<string, FormatLine[]>();
+  for (const line of lines) {
+    const name = line.primary.group;
+    const group = groups.get(name);
+    if (group) group.push(line);
+    else groups.set(name, [line]);
   }
-  const first = groups.has("Lecture impossible") ? "Lecture impossible" : relevant[0]?.group;
-  const readable = () => Array.from(groups.values()).flat().filter(item => previewKind(item.name));
-  const next = main ? readable().find(item => !reading.choices.read.has(item.index)) : undefined;
-  const start = next ?? (main ? readable()[0] : undefined);
-  const done = main ? relevant.filter(item => reading.choices.read.has(item.index)).length : 0;
+  const first = groups.has("Lecture impossible") ? "Lecture impossible" : lines[0]?.primary.group;
+  const route = Array.from(groups.values()).flat().filter(line => previewKind(line.primary.name));
+  const isRead = ({ primary, other }: FormatLine) =>
+    reading.choices.read.has(primary.index) || !!other && reading.choices.read.has(other.index);
+  const next = main ? route.find(line => !isRead(line))?.primary : undefined;
+  const start = next ?? (main ? route[0]?.primary : undefined);
+  const done = main ? lines.filter(isRead).length : 0;
   function preview(row: PresentedRow) {
-    // Keep this order even when a decision removes a piece from the current view.
-    const items = readable();
+    // Visit one format per line, keeping the actual file chosen by the reader.
+    const items = route.map(line => line.other === row ? row : line.primary);
     setReader({ items, position: items.indexOf(row), draft: null });
   }
   const actionable = new Set(relevant
@@ -609,7 +629,9 @@ export function DceReview({
           </div>
         ) : main ? (
           <p className="max-w-prose text-sm text-muted-foreground">
-            Le signet ajuste les principales parmi les pièces retenues. L’étoile ajoute une pièce à vos favoris.
+            {hasLinks && groupFormats
+              ? "Ouvrez un format ou dépliez le titre pour gérer les fichiers séparément. Un format marqué comme lu suffit pour avancer d’une ligne."
+              : "Le signet ajuste les principales parmi les pièces retenues. L’étoile ajoute une pièce à vos favoris."}
           </p>
         ) : personal ? (
           <p className="text-sm text-muted-foreground">Vos étoiles restent visibles ici, même après un changement de classement.</p>
@@ -625,6 +647,13 @@ export function DceReview({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <ReadingError reading={reading} />
+        {hasLinks && <Button type="button" size="sm" variant={groupFormats ? "secondary" : "outline"} aria-pressed={groupFormats}
+          onClick={() => setGroupFormats(!groupFormats)}>
+          {groupFormats && <Check aria-hidden />} Grouper les formats
+        </Button>}
+        {hasLinks && groupFormats && <span className="text-sm text-muted-foreground">
+          {lines.length} {lines.length === 1 ? "ligne" : "lignes"} pour {relevant.length} fichiers
+        </span>}
         {main && relevant.length > 0 && (
           <>
             {start && <Button type="button" size="sm" onClick={() => preview(start)}>
@@ -632,7 +661,7 @@ export function DceReview({
               {!next ? "Relire les principales" : done ? "Reprendre la lecture" : "Commencer la lecture"}
             </Button>}
             <span className="text-sm text-muted-foreground" role="status">
-              {done} / {relevant.length} {relevant.length === 1 ? "lue" : "lues"}
+              {done} / {lines.length} {lines.length === 1 ? "lue" : "lues"}
             </span>
           </>
         )}
@@ -711,10 +740,10 @@ export function DceReview({
           compare={row => <DceRevisionCompare row={row} inventory={rows} selection={selection} url={url} choose={choose} disabled={partial} />}
           guide={guide}
           baseIndices={baseIndices}
-          key={JSON.stringify([filter, query, name])}
+          key={JSON.stringify([filter, query, name, groupFormats])}
           step={study ? index + 1 : undefined}
           name={name}
-          rows={items}
+          lines={items}
           initial={main || personal || !!query || filter === "basis" || first === name}
           url={url}
           preview={preview}
