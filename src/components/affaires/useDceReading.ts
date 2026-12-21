@@ -5,6 +5,7 @@ import type { ReadingChoices } from "./dce-principales";
 
 export type ReadingControl = ReturnType<typeof useDceReading>;
 type Change = "pin" | "dismiss" | "read" | "unread" | "favorite" | "unfavorite";
+type ReadingChange = { id: string; index: number; action: Change; before: ReadingMarks };
 
 function updateGroup(group: number[], index: number, add: boolean) {
   const values = new Set(group);
@@ -26,7 +27,8 @@ export function useDceReading(project: string, dossier: WorkFolder, onBusy?: (bu
   const writing = useRef(false);
   const [failed, setFailed] = useState<string>();
   const [changedAccount, setChangedAccount] = useState(false);
-  const [last, setLast] = useState<{ id: string; index: number; action: Change; before: ReadingMarks }>();
+  const [history, setHistory] = useState<ReadingChange[]>([]);
+  const last = history.at(-1);
   const errorId = failed ?? parts.find(p => !p.marks)?.id;
   const choices = useMemo(() => {
     const result: ReadingChoices = { pinned: new Set(), dismissed: new Set(), read: new Set(), favorites: new Set() };
@@ -42,7 +44,6 @@ export function useDceReading(project: string, dossier: WorkFolder, onBusy?: (bu
   async function run(id: string, action: () => Promise<ReadingMarks>) {
     if (writing.current) return;
     writing.current = true;
-    setLast(undefined);
     setBusy(true);
     onBusy?.(true);
     try {
@@ -67,6 +68,9 @@ export function useDceReading(project: string, dossier: WorkFolder, onBusy?: (bu
         throw new Error();
       }
       if (!marks) throw new Error();
+      // Another tab may have changed this deposit. Never replay a stale snapshot.
+      if (marks.revision !== previous?.revision)
+        setHistory(current => current.filter(entry => entry.id !== errorId));
       return marks;
     });
   }
@@ -88,14 +92,21 @@ export function useDceReading(project: string, dossier: WorkFolder, onBusy?: (bu
     }
     return run(part.id, async () => {
       const revision = await saveDceMarks(project, part.id, next);
-      if (action !== "read" && action !== "unread") setLast({ id: part.id, index, action, before: marks });
+      setHistory(current => [...current.slice(-19), { id: part.id, index, action, before: marks }]);
       return { ...next, revision };
     });
   }
-  function undoStar() {
+  function undo() {
     if (!last || errorId) return;
-    const previous = { ...last.before, revision: last.before.revision + 1 };
-    return run(last.id, async () => ({ ...previous, revision: await saveDceMarks(project, last.id, previous) }));
+    const current = parts.find(part => part.id === last.id)?.marks;
+    if (!current || current.reader !== last.before.reader) return;
+    // Undo is itself a new revision of the original deposit, even after several undos.
+    const previous = { ...last.before, revision: current.revision };
+    return run(last.id, async () => {
+      const revision = await saveDceMarks(project, last.id, previous);
+      setHistory(entries => entries.slice(0, -1));
+      return { ...previous, revision };
+    });
   }
-  return { choices, busy, change, reload, error: !!errorId, changedAccount, lastIndex: last?.index, lastAction: last?.action, undoStar };
+  return { choices, busy, change, reload, error: !!errorId, changedAccount, last, undoCount: history.length, undo };
 }

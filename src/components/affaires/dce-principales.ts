@@ -1,6 +1,7 @@
 import { identify, isPriceSchedule, type Decision } from "@/lib/affaires/dce-triage";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { searchText, type PresentedRow } from "./dce-presentation";
+import { readingStep } from "./dce-plan-reading";
 
 export type ReadingChoices = {
   favorites: Set<number>;
@@ -10,15 +11,15 @@ export type ReadingChoices = {
 };
 
 const categories = [
-  ["Cadrer le chiffrage", "Prescriptions techniques · Délimiter les prestations du lot"],
-  ["Cadrer le chiffrage", "Additif · Vérifier les modifications demandées"],
-  ["Cadrer le chiffrage", "Cadre de prix · Repérer les postes et les options"],
-  ["Cadrer le chiffrage", "Interfaces · Vérifier les limites de prestations"],
-  ["Comprendre les réseaux", "Plan d’ensemble · Situer le projet et les réseaux"],
-  ["Comprendre les réseaux", "Synoptique · Comprendre le fonctionnement"],
-  ["Cadrer le chiffrage", "Quantitatif · Recouper les besoins avec les plans"],
-  ["Comprendre les réseaux", "Plan de réseau par niveau · Repérer les tracés à chiffrer"],
-  ["Ma sélection complémentaire", "Ajout manuel"],
+  ["Cadrer le chiffrage", "Prescriptions techniques · Délimiter les prestations du lot", "CCTP"],
+  ["Cadrer le chiffrage", "Additif · Vérifier les modifications demandées", "Additif"],
+  ["Cadrer le chiffrage", "Cadre de prix · Repérer les postes et les options", "Cadre de prix"],
+  ["Cadrer le chiffrage", "Interfaces · Vérifier les limites de prestations", "Interfaces"],
+  ["Comprendre les réseaux", "Plan d’ensemble · Situer le projet et les réseaux", "Plan d’ensemble"],
+  ["Comprendre les réseaux", "Synoptique · Comprendre le fonctionnement", "Synoptique"],
+  ["Cadrer le chiffrage", "Quantitatif · Recouper les besoins avec les plans", "Quantitatif"],
+  ["Comprendre les réseaux", "Plan de réseau par niveau · Repérer les tracés à chiffrer", "Plan"],
+  ["Ma sélection complémentaire", "Ajout manuel", "Autre"],
 ] as const;
 
 function family(title: string) {
@@ -48,6 +49,28 @@ function category(row: PresentedRow, plan?: string) {
   const network = /\b(reseaux?|distribution|alimentation|evacuation|drainage|plomberie|ventilation|chauffage|plumbing|water services|hvac|pipework|piping|ductwork)\b/;
   if (plan === "Plans par niveau ou zone" && !partial.test(name) && network.test(name)) return 7;
   return 8;
+}
+
+// The same label follows a file in every tab, including dismissed or skipped files.
+// Its nature does not depend on whether the file belongs in the reading itinerary.
+export function documentNature(row: PresentedRow) {
+  const plan = readingStep(row, true);
+  const label = categories[category(row, plan)][2];
+  if (label === "CCTP" || label === "Cadre de prix") {
+    const name = searchText((row.heading?.title ?? "") + " " + row.name).replace(/[^a-z0-9]+/g, " ");
+    if (label === "CCTP")
+      return /\b(c ?c ?t ?p|cahier des clauses techniques|particular specifications?)\b/.test(name) ? "CCTP" : "Prescriptions";
+    const code = name.match(/\b(d ?p ?g ?f|b ?o ?q|d ?q ?e|b ?p ?u)\b/)?.[0];
+    if (code) return code.replaceAll(" ", "").toUpperCase();
+    if (/\bdecomposition du prix\b/.test(name)) return "DPGF";
+    if (/\bbill of quantities\b/.test(name)) return "BOQ";
+    if (/\bbordereau des prix unitaires\b/.test(name)) return "BPU";
+    if (/\bdetail quantitatif estimatif\b/.test(name)) return "DQE";
+  }
+  if (label !== "Autre") return label;
+  if (plan === "Détails et coupes") return "Détail / coupe";
+  if (plan) return "Plan";
+  return previewKind(row.name) === "excel" ? "Classeur" : "Autre";
 }
 
 type Candidate = { row: PresentedRow; kind: number; focus: number };

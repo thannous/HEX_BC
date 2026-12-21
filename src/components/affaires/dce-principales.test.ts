@@ -4,9 +4,27 @@ import { studyWorkbook } from "@/lib/affaires/workbook-analysis";
 import { adviseReading } from "./dce-study-advice";
 import { planReadingOrder } from "./dce-plan-reading";
 import { presentRow } from "./dce-presentation";
-import { principalPieces, type ReadingChoices } from "./dce-principales";
+import { documentNature, principalPieces, type ReadingChoices } from "./dce-principales";
 
 const lots = ["Lot 21 · Plomberie", "Lot 22 · Ventilation"];
+
+it.each([
+  ["C.C.T.P. ventilation.docx", "CCTP"],
+  ["Heating Particular Specification.pdf", "CCTP"],
+  ["Pump Technical Specifications.pdf", "Prescriptions"],
+  ["D.P.G.F. lots.xlsx", "DPGF"],
+  ["Bill of quantities.pdf", "BOQ"],
+  ["BPU.csv", "BPU"],
+  ["Détail quantitatif estimatif.xls", "DQE"],
+  ["Plan général.dwg", "Plan d’ensemble"],
+  ["Plan niveau 1 zone B.pdf", "Plan"],
+  ["Synoptique électrique.pdf", "Synoptique"],
+  ["Coupe de détail.dwg", "Détail / coupe"],
+  ["Annexe.pdf", "Autre"],
+])("affiche la nature de %s indépendamment des principales", (path, nature) => {
+  const [row] = buildTriage([{ path, size: 12, parts: ["a"] }], [identify(path)]).rows;
+  expect(documentNature(presentRow(row, lots))).toBe(nature);
+});
 
 it.each(["Lot 22", "Lot 21 Options"])("signale aussi les quantités ambiguës du deuxième onglet %s", second => {
   const path = "Prix BOQ.xlsx";

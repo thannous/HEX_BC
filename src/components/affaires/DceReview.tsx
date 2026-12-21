@@ -16,10 +16,11 @@ import { labels, type Decision } from "@/lib/affaires/dce-triage";
 import { counts, decisions, formats, headingLabel, searchText, type PresentedRow } from "./dce-presentation";
 import { adviseReading, roleName } from "./dce-study-advice";
 import { planHints, planReadingOrder } from "./dce-plan-reading";
-import { principalPieces } from "./dce-principales";
+import { documentNature, principalPieces } from "./dce-principales";
 import { formatLines, formatLinks, type FormatLine } from "./dce-format-links";
 import { DceFormatLine } from "./DceFormatLine";
-import { ReadingError, ReadingButtons, ReadingToggle, type ReadingGuide } from "./DceReadingTools";
+import { DceColumns, DceColumnHead, formatTone } from "./DceColumns";
+import { ReadingError, ReadingButtons, ReadingToggle, ReadingUndo, type ReadingGuide } from "./DceReadingTools";
 
 const DcePreview = dynamic(() => import("./DcePreview"), { ssr: false });
 const readings = { empty: "Lecture impossible", path: "Chemin seul", excerpt: "Extrait lu" };
@@ -77,15 +78,15 @@ function Piece({
   decide: (state: Decision) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const reason = guide.main ? guide.reasons.get(row.index) : undefined;
-  const explanation = reason && <span className="block text-xs font-normal text-muted-foreground">{reason}</span>;
-  const ext = row.name.match(/\.([a-z0-9]{1,6})$/i)?.[1].toUpperCase();
-  const tone =
-    ext === "PDF"
-      ? "bg-danger-subtle text-danger"
-      : ext?.startsWith("XLS")
-        ? "bg-success-subtle text-success"
-        : "bg-primary/10 text-primary";
+  const selectable = !guide.main && !guide.personal;
+  const nature = documentNature(row);
+  const explanation = guide.main && (
+    <span className="block text-xs font-normal text-muted-foreground">
+      {guide.reading.choices.pinned.has(row.index) && <span className="mr-2">Ajout manuel</span>}
+      {row.selectedSheets.length > 0 && row.reason}
+    </span>
+  );
+  const ext = row.name.match(/\.([a-z0-9]{1,6})$/i)?.[1].toUpperCase() ?? "Fichier";
   return (
     <div
       className={
@@ -93,24 +94,24 @@ function Piece({
         (checked ? "bg-primary/5" : "")
       }
     >
-      {!guide.main && !guide.personal && <input
-        type="checkbox"
-        className="mt-4 size-4 shrink-0 accent-primary"
-        checked={checked}
-        aria-label={"Sélectionner " + row.file.path}
-        onChange={toggle}
-      />}
-      <div className="mt-2"><ReadingButtons guide={guide} row={row} retained={value === "keep"} /></div>
-      <span className={"mt-2 min-w-11 rounded-tag px-1 py-1 text-center text-xs font-semibold " + tone}>
-        {ext ?? "Fichier"}
-      </span>
+      <div className="flex min-h-12 min-w-0 items-center">
+        <DceColumns nature={nature} selectable={selectable}
+          checkbox={<input type="checkbox" className="size-4 shrink-0 accent-primary" checked={checked}
+            aria-label={"Sélectionner " + row.file.path} onChange={toggle} />}
+          actions={<ReadingButtons inList guide={guide} row={row} retained={value === "keep"} />}
+          format={<span className={"min-w-11 rounded-tag px-1 py-1 text-center text-xs font-semibold " + formatTone(ext)}>
+            {ext}
+          </span>}
+        />
+      </div>
       {previewKind(row.name) ? (
         <Button
           variant="ghost"
           type="button"
           onClick={preview}
           aria-haspopup="dialog"
-          className="group h-auto min-h-12 min-w-0 flex-1 shrink basis-36 justify-start px-0 py-0 text-left whitespace-normal @lg:basis-48"
+          aria-description={nature + " · " + ext}
+          className="group h-auto min-h-12 min-w-0 flex-1 shrink basis-full justify-start px-0 py-0 text-left whitespace-normal @2xl:basis-40"
         >
           {!guide.main && <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />}
           <span className="sr-only">Aperçu de </span>
@@ -126,7 +127,7 @@ function Piece({
         </Button>
       ) : (
         <Disclosure
-          className="min-w-0 flex-1 basis-36 @lg:basis-48 [&>button>span]:flex-1"
+          className="min-w-0 flex-1 basis-full @2xl:basis-40 [&>button>span]:flex-1"
           open={open}
           onOpenChange={setOpen}
           contentClassName="space-y-2 py-2 text-sm text-muted-foreground"
@@ -144,7 +145,7 @@ function Piece({
           {inBasis ? "Validée" : "Proposition"}
         </span>
       )}
-      {(!guide.main || !previewKind(row.name)) && <div className="flex w-full pl-6 @lg:w-40 @lg:shrink-0 @lg:pt-1 @lg:pl-0">
+      {(!guide.main || !previewKind(row.name)) && <div className="flex w-full pl-6 @5xl:w-40 @5xl:shrink-0 @5xl:pt-1 @5xl:pl-0">
         <NativeSelect
           wrapperClassName="max-w-40"
           aria-label={"Décision pour " + row.file.path}
@@ -317,6 +318,7 @@ function Group({
               Sélectionner ce groupe ({rows.length})
             </Button>
           </div>}
+          <DceColumnHead selectable={!guide.main && !guide.personal} />
           {lines.slice(start, start + 20).map(line => line.other ? (
             <DceFormatLine key={line.primary.index} line={line} guide={guide} preview={preview} checked={checked}>
               {renderFile(line.primary)}
@@ -620,13 +622,8 @@ export function DceReview({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {reading.lastIndex !== undefined && reading.lastAction ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm" role="status">
-            <span className="max-w-60 truncate font-medium">{rows[reading.lastIndex].title}</span>
-            {reading.lastAction === "favorite" ? " ajoutée aux favoris." : reading.lastAction === "unfavorite"
-              ? " retirée des favoris." : reading.lastAction === "pin" ? " ajoutée aux principales." : " retirée des principales."}
-            <Button type="button" size="sm" variant="link" onClick={reading.undoStar}>Annuler</Button>
-          </div>
+        {reading.last ? (
+          <ReadingUndo reading={reading} row={rows[reading.last.index]} />
         ) : main ? (
           <p className="max-w-prose text-sm text-muted-foreground">
             {hasLinks && groupFormats
