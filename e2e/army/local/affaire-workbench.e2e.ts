@@ -129,6 +129,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await browser.setViewport({ width: 390, height: 844 });
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
+  await screen.getByRole("button", /Brief de l’affaire/).click();
   await expect(screen.getByRole("button", "Consulter le brief", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect.poll(() => browser.evaluate(() => {

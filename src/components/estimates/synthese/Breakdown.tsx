@@ -41,8 +41,8 @@ function Labor({ data, money, selected, select }: Props) {
                 {role.label} <small>{role.rate ? money(role.rate) + "/h" : "Taux à vérifier"}</small>
               </Button>
             </td>
-            <td><Bar value={role.hours} total={data.hours} text={number(role.hours) + " h"} color="#245888" /></td>
-            <td><Bar value={role.cents} total={data.labor} text={money(role.cents)} color="#1a8176" /></td>
+            <td><Bar value={role.hours} total={data.hours} text={number(role.hours) + " h"} color="var(--brand-blue-light)" /></td>
+            <td><Bar value={role.cents} total={data.labor} text={money(role.cents)} color="var(--success)" /></td>
           </tr>)}</tbody>
         <tfoot><tr><th>Total</th><td>{number(data.hours)} h</td><td>{money(data.labor)}</td></tr></tfoot>
       </table>
@@ -59,7 +59,7 @@ function Labor({ data, money, selected, select }: Props) {
   </>;
 }
 
-const palette = ["#1d4873", "#168277", "#d58a39", "#7885b9", "#a39b90"];
+const palette = ["var(--primary)", "var(--success)", "var(--brand-orange)", "var(--brand-accent-light)", "var(--muted-foreground)"];
 const views = ["Achats par lot", "Types de FO", "Main-d’œuvre", "Vente HT"] as const;
 type View = typeof views[number];
 type Group = { name: string; amount: number; rows: SynthesisLine[] };

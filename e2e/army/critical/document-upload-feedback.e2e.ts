@@ -54,18 +54,19 @@ test("Document upload keeps a nonblocking loader through response, integration a
   });
   const addDialog = page.getByRole("dialog", { name: "Ajouter des documents", exact: true });
   await addDialog.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
-  const drawer = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
-  const pendingRow = drawer.getByRole("row", { name: `Ajout de ${fileName}`, exact: true });
+  const desk = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
+  const pendingRow = desk.getByRole("row", { name: `Ajout de ${fileName}`, exact: true });
   await expect(pendingRow.getByText("Chargement en cours…", { exact: true })).toBeVisible();
   await expect(addDialog).not.toBeVisible();
-  await drawer.getByLabel("Rechercher un document", { exact: true }).fill("aucun résultat");
+  await desk.getByLabel("Rechercher un document", { exact: true }).fill("aucun résultat");
   await expect(pendingRow).toBeVisible();
-  await drawer.getByLabel("Rechercher un document", { exact: true }).fill("");
-  await expect(drawer.getByRole("button", { name: fileName, exact: true })).toBeEnabled();
-  await drawer.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true }).selectOption({ value: "cctp" });
-  await drawer.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true }).check();
-  await drawer.getByLabel("Rechercher un document", { exact: true }).fill("sample-plan");
-  await drawer.getByRole("button", { name: /^Validés/ }).click();
+  await desk.getByLabel("Rechercher un document", { exact: true }).fill("");
+  await expect(desk.getByRole("button", { name: fileName, exact: true })).toBeEnabled();
+  await desk.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true }).selectOption({ value: "cctp" });
+  await desk.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true }).check();
+  await desk.getByLabel("Rechercher un document", { exact: true }).fill("sample-plan");
+  const filter = desk.getByRole("combobox", { name: "Filtrer les pièces", exact: true });
+  await filter.selectOption({ value: "valid" });
   await expect(pendingRow).toBeVisible();
   await page.keyboard.press("Escape");
   const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
@@ -77,11 +78,11 @@ test("Document upload keeps a nonblocking loader through response, integration a
   await expect(addDialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(pendingRow).toBeVisible();
-  await expect(drawer.getByLabel("Rechercher un document", { exact: true })).toHaveValue("sample-plan");
-  await expect(drawer.getByRole("button", { name: /^Validés/ })).toHaveAttribute("aria-pressed", "true");
-  await drawer.getByRole("button", { name: /^Tous/ }).click();
-  await expect(drawer.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true })).toHaveValue("cctp");
-  await expect(drawer.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true })).toBeChecked();
+  await expect(desk.getByLabel("Rechercher un document", { exact: true })).toHaveValue("sample-plan");
+  await expect(filter).toHaveValue("valid");
+  await filter.selectOption({ value: "all" });
+  await expect(desk.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true })).toHaveValue("cctp");
+  await expect(desk.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true })).toBeChecked();
   // The dossier is read again two seconds after each answer while a document integrates
   // (TI-722: a read, no longer a refresh of the router). Behind a server that takes longer than
   // that, the row must still leave « Intégration au dossier… »: a refresh asked before the
@@ -111,8 +112,8 @@ test("Document upload keeps a nonblocking loader through response, integration a
   await page.browser.unroute(dossierRead);
   expect((await client.from("affaire_intake_documents").update({ classification_status: "classified", classified_at: new Date().toISOString() }).eq("id", documentId)).error).toBeNull();
   await expect(pendingRow).toHaveCount(0, { timeout: 20_000 });
-  await drawer.getByRole("button", { name: /^Tous/ }).click();
-  await expect(drawer.getByRole("button", { name: fileName, exact: true })).toHaveCount(2);
+  await filter.selectOption({ value: "all" });
+  await expect(desk.getByRole("button", { name: fileName, exact: true })).toHaveCount(2);
   await recordEvidence(page.army, "document-upload-integration", { projectId, uploadId, documentId, duplicateNames: true, nonblocking: true,
     scope: "Owned local RLS/storage; controlled upload response and real server dossier reads. No AI call." });
 });

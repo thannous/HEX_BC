@@ -153,22 +153,22 @@ test("POLL02 a document saved while an upload integrates never waits behind a re
     await page.getByRole("button", { name: "Ajouter des pièces", exact: true }).click();
     await page.getByRole("dialog", { name: "Ajouter des documents", exact: true })
       .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
-    const drawer = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
-    const pendingRow = drawer.getByRole("row", { name: `Ajout de ${added.fileName}`, exact: true });
+    const desk = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
+    const pendingRow = desk.getByRole("row", { name: `Ajout de ${added.fileName}`, exact: true });
     await expect(pendingRow.getByText("Intégration au dossier…", { exact: true })).toBeVisible();
     hold.start();
     await hold.polled();
     const heldBeforeSave = hold.held.length;
-    await drawer.getByRole("button", { name: "Valider la classification de " + saved.fileName, exact: true }).click();
-    await expect(drawer.getByText("1 document enregistré.", { exact: true })).toBeVisible();
-    await expect(drawer.getByRole("button", { name: "Validés 1", exact: true })).toBeVisible();
+    await desk.getByRole("button", { name: "Valider la classification de " + saved.fileName, exact: true }).click();
+    await expect(desk.getByText("1 document enregistré.", { exact: true })).toBeVisible();
+    await expect(desk.getByRole("combobox", { name: "Filtrer les pièces", exact: true })).toContainText("Validés (1)");
     expect(await source(saved.documentId)).toBe("manual");
     // The integration and the analysis of the upload reach the screen while every refresh is still held.
     await integrate({ ...added, kind: "plans", status: "processing" });
     await expect(pendingRow.getByText("Analyse en cours…", { exact: true })).toBeVisible();
     await classified(added.documentId);
     await expect(pendingRow).toHaveCount(0);
-    await expect(drawer.getByRole("button", { name: added.fileName, exact: true })).toBeVisible();
+    await expect(desk.getByRole("button", { name: added.fileName, exact: true })).toBeVisible();
     expect(hold.reads()).toBeGreaterThan(0);
     // Nothing refreshed the router: neither the polling, nor the upload, nor the save.
     expect(hold.held).toEqual([]);

@@ -6,7 +6,7 @@ export function EstimateTaxRateIssues({ versionId, issues }: {
   issues: readonly TaxRateIssue[];
 }) {
   if (!issues.length) return null;
-  return <div role="alert" className="space-y-1 rounded-control border border-warning-border bg-warning-subtle p-3 text-sm">
+  return <div role="alert" className="space-y-1 rounded-control border border-warning-border bg-warning-subtle p-4 text-sm">
     <strong>TVA à corriger avant validation</strong>
     <p>Le taux enregistré sur {issues.length === 1 ? "cette ligne" : "ces lignes"} ne figure pas dans les taux autorisés par l’entreprise.</p>
     <ul className="max-h-48 space-y-1 overflow-auto">

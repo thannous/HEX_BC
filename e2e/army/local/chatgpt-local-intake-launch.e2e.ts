@@ -374,7 +374,7 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
     // The brief reaches the page by the hub's own reads of the dossier; the member reviews it and confirms.
     const briefToggle = screen.getByRole("button", /^Brief de l’affaire.*À confirmer/);
     await expect(briefToggle).toBeVisible(DEV_SERVER_WORK);
-    await expect(screen.getByRole("heading", "Pièces du dossier 1", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toContainText(/^Pièces du dossier\s*1$/);
     await briefToggle.click();
     await screen.getByRole("button", "Vérifier le brief", { exact: true }).click();
     await reviewBriefSections(screen);
