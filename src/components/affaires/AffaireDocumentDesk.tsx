@@ -470,6 +470,7 @@ function DeskContents({
     setProfileError("");
     setProgress("Lecture des réglages IA…");
     let submitted = false;
+    let progressWakes: number[] = [];
     try {
       let choice = confirmedChoice;
       if (!choice) {
@@ -500,6 +501,11 @@ function DeskContents({
       setMessage("");
       setProgress(`Analyse de ${eligible.length} pièce${eligible.length > 1 ? "s" : ""}…`);
       submitted = true;
+      // The action returns after the whole selection. Wake the idle feed once
+      // the first piece is reserved, with a second chance for slow starts.
+      if (eligible.length > 1) {
+        progressWakes = [2_000, 8_000].map(delay => window.setTimeout(wakeAnalysisProgress, delay));
+      }
       const result = await retryAffaireDocumentAnalysis({
         projectId, choice,
         documentIds: eligible.map(item => item.documentId),
@@ -516,7 +522,6 @@ function DeskContents({
       setFailures(result.failures);
       setMessage(result.message);
       if (result.batchId) setBatch({ id: result.batchId });
-      wakeAnalysisProgress();
     } catch {
       if (submitted) setMessage("Analyse interrompue. Actualisez le dossier, puis réessayez.");
       else setProfileError("Impossible de lire les réglages IA. Réessayez ou vérifiez votre profil.");
@@ -526,7 +531,11 @@ function DeskContents({
       running.current = false;
       setProgress("");
       setSaving(false);
-      if (submitted) await refreshAfterAnalysis();
+      for (const timer of progressWakes) window.clearTimeout(timer);
+      if (submitted) {
+        wakeAnalysisProgress();
+        await refreshAfterAnalysis();
+      }
     }
   }
   const selectableRows = rows.filter(canClassifyDossierDocument);

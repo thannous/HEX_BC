@@ -205,6 +205,31 @@ it("keeps held items outside the history window, scopes both reads, and retires 
   expect((await (await poll(next.headers.get("etag"))).json()).data.controls).toBeUndefined();
 });
 
+it("reports the current selection position independently of deferred readings and the 16-row page", async () => {
+  const pending = "Analyse IA en cours.";
+  const row = { classification_status: "classified", updated_at: T0.toISOString(), created_at: T0.toISOString(),
+    created_by: USER, project: { id: PROJECT, name: "Affaire fictive" }, issues: [pending] };
+  const read = async (position: string, etag?: string | null) => {
+    state.markerRow.documentLive = state.documents.live = [
+      { ...row, id: DOCUMENT, classification_status: "processing", issues: [pending, position] },
+      ...Array.from({ length: 16 }, (_, i) => ({ ...row, id: uuid(30 + i) })),
+    ];
+    const response = await poll(etag);
+    const { data } = await response.json();
+    return { line: data.affaires[0].lines[0], tag: response.headers.get("etag") };
+  };
+  const first = await read("[Sélection] Pièce 17 sur 28");
+  expect(first.line).toMatchObject({ kind: "dossier", state: "reading", detail: "Pièce 17 sur 28" });
+  expect(sent[0].params.get("documentLive.order")).toBe("updated_at.desc,id.desc");
+  expect(sent.find(item => item.table === "affaire_intake_documents" && item.params.get("or")?.includes("queued"))?.params.get("order"))
+    .toBe("updated_at.desc,id.desc");
+  expect((await poll(first.tag)).status).toBe(304);
+  const next = await read("[Sélection] Pièce 18 sur 28", first.tag);
+  expect(next.line.detail).toBe("Pièce 18 sur 28");
+  expect((await read("Pièce 18 sur 28", next.tag)).line.detail).toBe("16 pièces en cours");
+  expect((await read("[Sélection] Pièce 29 sur 28", next.tag)).line.detail).toBe("16 pièces en cours");
+});
+
 it("answers an unchanged poll with 304 after a single PostgREST request carrying the lanes' filters", async () => {
   const first = await poll();
   expect(first.status).toBe(200);

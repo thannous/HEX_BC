@@ -657,7 +657,7 @@ describe("Drive accounts kept on the server and pieces linked without copies (Go
     const [document] = [...backend.rows("affaire_intake_documents").values()];
     const lot = backend.rows("affaire_intake_uploads").get(first.uploads[0])!;
     lot.status = "failed";
-    Object.assign(document, { classification_status: "failed", issues: ["Analyse IA en cours.", "Lecture interrompue."],
+    Object.assign(document, { classification_status: "failed", issues: ["Analyse IA en cours.", "[Sélection] Pièce 2 sur 4", "Lecture interrompue."],
       updated_at: new Date(Date.now() - 24 * 60 * 60_000).toISOString() });
     Object.assign(backend.intake, { active, state: "required" });
     expect(await rearmLotsFailedWithConnection(backend.access.context, connectionId)).toEqual(active ? [] : first.uploads);

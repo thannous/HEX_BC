@@ -255,6 +255,13 @@ describe("human classification confirmation", () => {
     expect(state.document.classified_at).toBe(classifiedAt);
   });
 
+  it.each([[], ["[Sélection] Pièce 2 sur 4"]])("releases the reservation and preserves the original warning (%j)", async (...position) => {
+    const issues = [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE, ...position, "Pièce 2 sur 4"];
+    const state = harness({ document: { issues } });
+    await reclassifyAffaireDocument({ projectId, documentId, category: "plans" });
+    expect(state.document.issues).toEqual(["Pièce 2 sur 4"]);
+  });
+
   it.each([
     { classification_status: "ambiguous" },
     { issues: [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE] },

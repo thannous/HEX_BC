@@ -48,7 +48,9 @@ export function analysisProgressPages(cursor: string | undefined) {
    * look-ahead limit to a request, or to the embedded resource `embed` of a request that reads several lanes
    * at once; `settle` keeps the page of the rows read and records where the lane resumes.
    */
-  function page<Row extends PageRow>(lane: Lane, date: DateColumn = "created_at") {
+  // A selection can be larger than one page. Surface the current reservation
+  // before older pending transcriptions in both the marker and the payload.
+  function page<Row extends PageRow>(lane: Lane, date: DateColumn = lane === "documentLive" ? "updated_at" : "created_at") {
     const position = positions[lane];
     if (position === null) return null;
     return {
@@ -74,7 +76,7 @@ export function analysisProgressPages(cursor: string | undefined) {
     };
   }
 
-  async function read<Row extends PageRow>(lane: Lane, query: () => Query<Row>, date: DateColumn = "created_at") {
+  async function read<Row extends PageRow>(lane: Lane, query: () => Query<Row>, date?: DateColumn) {
     const bounded = page<Row>(lane, date);
     if (!bounded) return [];
     const { data, error } = await bounded.bound(query());

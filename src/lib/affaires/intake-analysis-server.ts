@@ -26,6 +26,7 @@ import {
   deriveAffaireIntakeUploadStatusFromDocuments,
   inferAffaireIntakeMimeType,
   intakeDocumentSourceMetadata,
+  withoutIntakeReservation,
   isAffaireIntakeAnalysisStale,
   isAffaireIntakeReanalysisPending,
   AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
@@ -574,6 +575,7 @@ class IntakeDocumentReadError extends Error {}
  */
 export async function retryAffaireDocumentAnalysis(input: {
   projectId: string; documentId: string; firstAnalysis?: boolean;
+  position?: { current: number; total: number };
   ai?: ReturnType<typeof createIntakeAiRunner>;
   readAi?: () => Promise<ReturnType<typeof createIntakeAiRunner>>;
   defer?: (effect: () => Promise<void>) => void;
@@ -613,10 +615,14 @@ export async function retryAffaireDocumentAnalysis(input: {
   // Claim a waiting piece in the same write so the whole-dossier launcher cannot
   // pick it up too. For a retry, keep the previous classification during the lease.
   const reservedStatus = firstAnalysis ? "processing" : document.classification_status;
+  // On recovery, drop both parts of the previous reservation, including its
+  // position. Keep the original issues for release on an error or budget stop.
+  const priorIssues = withoutIntakeReservation(document.issues);
+  const position = input.position && input.position.total > 1
+    ? [`[Sélection] Pièce ${input.position.current} sur ${input.position.total}`] : [];
   const editable = () => table().update({
     ...(firstAnalysis ? { classification_status: reservedStatus } : {}),
-    issues: [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
-    ...document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE)].slice(0, 10) })
+    issues: [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE, ...position, ...priorIssues] })
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", document.id)
     .eq("upload_status", "uploaded").eq("classification_status", document.classification_status)
     .eq("updated_at", document.updated_at).is("deleted_at", null).is("deletion_token", null);
@@ -632,7 +638,7 @@ export async function retryAffaireDocumentAnalysis(input: {
   if (!document.analysis_launch_id) {
     const current = await readLot();
     if (current.error || !current.data || !allowsRetry(current.data.status)) {
-      const released = await fence(table().update({ classification_status: document.classification_status, issues: document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE) }));
+      const released = await fence(table().update({ classification_status: document.classification_status, issues: priorIssues }));
       if (released.error || current.error) throw internalError("Impossible de préparer la relance de l’analyse.", released.error ?? current.error);
       throw conflict("Une analyse de ce lot est déjà en cours. Réessayez après sa fin.");
     }
@@ -723,7 +729,7 @@ export async function retryAffaireDocumentAnalysis(input: {
     const { data: released, error: releaseError } = await fence(table().update({ classification_status: budgetStop || preservePlan
       ? document.classification_status : preserveManualClassification
       ? (document.document_kind === "a_classer" ? "ambiguous" : "classified") : "failed",
-      issues: addIssue(document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE), (budgetStop ? cause.message : documentFailure?.message) ?? "Analyse interrompue. Vous pouvez relancer cette pièce.") })).select("id").maybeSingle();
+      issues: addIssue(priorIssues, (budgetStop ? cause.message : documentFailure?.message) ?? "Analyse interrompue. Vous pouvez relancer cette pièce.") })).select("id").maybeSingle();
     if (releaseError) throw internalError("Impossible d’enregistrer l’échec de l’analyse. Actualisez le dossier.", releaseError);
     if (!released) throw conflict("La pièce a changé pendant l’analyse. Actualisez le dossier.");
     // A retry starts from "failed" and cannot reconstruct which deposit the user selected.
