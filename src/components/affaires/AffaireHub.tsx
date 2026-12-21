@@ -92,7 +92,7 @@ import {
 import { XIcon } from "lucide-react";
 
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
-import { AffaireDossierOverview, isSupplierConsultationMail } from "./AffaireDossierOverview";
+import { AffaireDossierOverview, EmbeddedDocumentDesk, canShowSharedDesk } from "./AffaireDossierOverview";
 import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
 import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFeedback";
@@ -115,11 +115,6 @@ import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRea
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
 
-
-const EmbeddedDocumentDesk = dynamic(
-  () => import("./AffaireDocumentDesk").then(module => module.AffaireDocumentDesk),
-  { ssr: false, loading: () => <p role="status">Chargement des pièces…</p> },
-);
 
 const AffaireDocumentsDrawer = dynamic(
   () => import("./AffaireDocumentsDrawer").then((module) => module.AffaireDocumentsDrawer),
@@ -1208,10 +1203,8 @@ export function AffaireHub({
     writeRouterHistory("replace", url);
     requestAnimationFrame(() => document.getElementById("brief")?.scrollIntoView({ block: "start" }));
   };
-  // Keep the mail register and supplier tracking links for consultation exports,
-  // including mixed folders. The side-by-side viewer handles document folders.
-  const sharedDossier = liveDossier && intakeWorkspace && intakeWorkspace.documents.length > 0 &&
-    !intakeWorkspace.documents.some(isSupplierConsultationMail) ? intakeWorkspace : null;
+  const sharedDossier = liveDossier && intakeWorkspace && canShowSharedDesk(intakeWorkspace.documents)
+    ? intakeWorkspace : null;
   const intakeAnalysis = !showImportFlow && !documents.open && intakeWorkspace && activeSection === "dossier"
     ? <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />
     : null;

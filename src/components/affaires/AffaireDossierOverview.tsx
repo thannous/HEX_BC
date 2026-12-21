@@ -4,6 +4,7 @@ import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowRight, Check, ClipboardList, Plus } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 
 import { saveDocumentClassifications } from "./saveDocumentClassifications";
@@ -27,6 +28,17 @@ import { plural } from "@/lib/text/plural";
 import { DossierDownloadButton } from "./DossierDownloadButton";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 
+export const EmbeddedDocumentDesk = dynamic(
+  () => import("./AffaireDocumentDesk").then(module => module.AffaireDocumentDesk),
+  { ssr: false, loading: () => <p role="status">Chargement des pièces…</p> },
+);
+
+// Keep the mail register and supplier tracking links for consultation exports,
+// including mixed folders. Ordinary mail still belongs in the shared preview.
+export function canShowSharedDesk(documents: readonly DossierDocument[]) {
+  return documents.length > 0 && !documents.some(isSupplierConsultationMail);
+}
+
 /** The dossier shows its first pieces; the drawer holds them all. */
 const VISIBLE_PIECES = 8;
 
@@ -41,7 +53,7 @@ export const PIECE_STATES: Record<ReturnType<typeof dossierDocumentState>, { sig
 
 // Older imported supplier drafts have no dedicated classification. Recognize
 // their export name without treating every email as a price request.
-export function isSupplierConsultationMail(document: DossierDocument) {
+function isSupplierConsultationMail(document: DossierDocument) {
   const name = document.fileName.trim().normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'");
   if (!/\.eml$/i.test(name)) return false;
   if (/\b(?:consultation fournisseurs?|demande de (?:prix|devis))\b/i.test(name)) return true;

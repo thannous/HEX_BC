@@ -8,7 +8,7 @@ vi.mock("@/lib/affaires/download-dossier-selection", () => ({ downloadDossierSel
 
 import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 import { saveDocumentClassifications } from "./saveDocumentClassifications";
-import { AffaireDossierOverview, isSupplierConsultationMail } from "@/components/affaires/AffaireDossierOverview";
+import { AffaireDossierOverview, canShowSharedDesk } from "@/components/affaires/AffaireDossierOverview";
 import { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
 import { affaireOverviewTabFromParam, affaireSectionShowsPanel } from "@/lib/affaires/hub-panels";
 import { affairePageNavigation, AffaireSectionsUnderHead } from "@/components/affaires/affaire-page-navigation";
@@ -68,8 +68,9 @@ it("offers one document list and keeps the register accessible in the expandable
 it("keeps ordinary mail eligible for the shared preview and recognises only supplier requests", () => {
   const ordinary = document("client", { fileName: "Brouillon - Client - Réunion.eml" });
   const supplier = document("request", { fileName: "Demande de prix vannes.EML" });
-  expect([ordinary, document("plan")].some(isSupplierConsultationMail)).toBe(false);
-  expect([ordinary, supplier].some(isSupplierConsultationMail)).toBe(true);
+  expect(canShowSharedDesk([])).toBe(false);
+  expect(canShowSharedDesk([ordinary, document("plan")])).toBe(true);
+  expect(canShowSharedDesk([ordinary, supplier])).toBe(false);
 });
 
 it("names an exported consultation register and keeps mixed documents distinct", () => {
