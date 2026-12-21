@@ -1,6 +1,7 @@
 "use client";
 
-import { Folder, FolderOpen, FolderPlus, ListTree, MoreHorizontal } from "lucide-react";
+import { CircleAlert, Folder, FolderOpen, FolderPlus, ListTree, MoreHorizontal } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 
@@ -86,7 +87,7 @@ function Chapter({ node, folds, live, depth = 0 }: { node: OutlineSection; folds
       label={<span className="flex min-w-0 items-center gap-2 py-2 text-foreground">
         <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
         <span className={depth ? "font-medium wrap-anywhere" : "font-semibold wrap-anywhere"}>{node.title}</span>
-        {!!node.dialogue?.pending && <Badge variant="warning">{plural(node.dialogue.pending, "question", "questions")}</Badge>}
+        {!expanded && !!node.dialogue?.pending && <Badge variant="warning">{plural(node.dialogue.pending, "question", "questions")}</Badge>}
       </span>} count={node.count}
       contentClassName={depth < 3 ? "ml-2 border-t-0 border-l border-border-subtle pt-0 pb-1 pl-2 sm:ml-4 sm:pl-4" : "border-t-0 pt-0 pb-1"}>
       {expanded && <>
@@ -95,7 +96,8 @@ function Chapter({ node, folds, live, depth = 0 }: { node: OutlineSection; folds
         {node.children.map(child => <Chapter key={child.key} node={child} folds={folds} live={live} depth={depth + 1} />)}
         {node.lines.length > 0 && <ul>{node.lines.map(line => <WorkLine key={line.key} line={line} live={live}
           parent={node.key} edit={folds.edit} />)}</ul>}
-        {!node.count && !node.children.length && <p className="text-xs text-muted-foreground">Aucun ouvrage classé ici.</p>}
+        {!node.count && !node.children.length && !node.dialogue?.questions.length &&
+          <p className="text-xs text-muted-foreground">Aucun ouvrage classé ici.</p>}
       </>}
     </Disclosure>
   </div>;
@@ -174,10 +176,16 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
         {keys.length > 0 && <Button variant="link" size="sm" className="min-h-11 px-0"
           onClick={() => changeAll(expanded ? [] : keys)}>{expanded ? "Tout replier" : "Tout déplier"}</Button>}
       </div>
-      <p className="text-xs text-muted-foreground">Les quantités de plusieurs plans restent séparées. Seule votre validation en revue permet l’envoi au devis.</p>
-      {data.revision > 0 && <p className="text-xs text-muted-foreground" role="status">
-        Classement enregistré · v{data.revision}{data.live && " · Disponible pour la prochaine lecture d’ouvrages."}
-      </p>}
+      {data.controls?.map(stop => <div key={stop.job} role="status"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-muted px-4 py-2 text-sm">
+        <div className="min-w-0 flex-1 basis-56 space-y-1 wrap-anywhere">
+          <p className="flex items-center gap-2 font-semibold"><CircleAlert aria-hidden className="size-4 shrink-0 text-warning" />
+            Contrôle interrompu · {stop.name}{stop.page && " · p. " + stop.page}</p>
+          <p className="pl-6">{[stop.work, stop.reason].filter(Boolean).join(" · ") || "Relevé provisoire conservé"}</p>
+        </div>
+        {stop.canResume && !error && <Link prefetch={false} className="inline-flex min-h-10 items-center font-semibold text-primary underline"
+          href={`/dashboard/affaires/${projectId}/takeoff?relirePlan=${stop.job}&reprendre=1`}>Reprendre le contrôle</Link>}
+      </div>)}
       <TakeoffOutlinePlans projectId={projectId} viewerKey={viewerKey} data={data} save={save} refresh={() => void mutate()} />
       {questionKey && !questionPath(data.sections, questionKey) && !isValidating &&
         <p role="status">Cette question n’est plus en attente sur ce relevé.</p>}
@@ -205,7 +213,7 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
             throw reason;
           }
         }} />}
-      {data.interrupted && <p className="text-sm text-warning">Les plans interrompus restent à vérifier à la reprise.</p>}
+      {data.interrupted && !data.controls?.length && <p className="text-sm text-warning">Les plans interrompus restent à vérifier à la reprise.</p>}
       {data.limited && <p className="text-sm text-warning">Aperçu partiel du plan en cours. Les autres ouvrages apparaîtront à la fin de sa lecture.</p>}
       {!checksOnSheet && !!data.checks?.length && <Disclosure label="Repères à recouper entre les vues" count={data.checks.length}>
         <ul className="divide-y divide-border-subtle">
@@ -265,7 +273,7 @@ export function TakeoffEstimateOutline(props: Props) {
 
 export function OutlineDialog({ name, close, ...props }: Props & { name: string; close: () => void }) {
   return <Dialog open onOpenChange={next => { if (!next) close(); }}>
-    <DialogContent size="xl" className="p-4 sm:p-6">
+    <DialogContent size="xl" className="p-4 sm:p-6" initialFocus={props.questionKey ? "[data-outline-reply]" : undefined}>
       <DialogTitle className="pr-6 wrap-anywhere">{name}</DialogTitle>
       <TakeoffEstimateOutline {...props} initiallyOpen />
     </DialogContent>

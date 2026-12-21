@@ -1,6 +1,7 @@
 import type { TakeoffPdfChunk } from "./chunking";
 import type { OutlineObservation } from "./estimate-outline";
-import { suggestionOf, questionOf } from "./estimate-outline-result";
+import { suggestionOf, questionOf, type UnmeasuredQuestion } from "./estimate-outline-result";
+import { outlineQuestions } from "./outline-questions";
 import { mergePosteReadings, type PosteFragmentReading } from "./poste-exchange-merge";
 import type { DownloadedTakeoffFile } from "./source-loader";
 import type { TakeoffExchange } from "./types";
@@ -13,10 +14,11 @@ type Control = {
 
 /** Produce one preview per measured object, never a second object from a control or an overlapping page. */
 export function outlineChunk(jobId: string, source: DownloadedTakeoffFile, chunk: TakeoffPdfChunk,
-  owned: readonly number[], exchange: TakeoffExchange, automatic: boolean, control?: Control): OutlineObservation[] {
+  owned: readonly number[], exchange: TakeoffExchange, automatic: boolean, control?: Control,
+  dialogue?: { explicit: UnmeasuredQuestion[]; raw: TakeoffExchange }): OutlineObservation[] {
   const checks = new Map(control?.readings.map(reading => [reading.id, reading]));
   const flagged = new Set(control?.pages.filter(page => page.issues.length).map(page => page.page));
-  return exchange.items.flatMap((item, index) => {
+  const rows = exchange.items.flatMap<OutlineObservation>((item, index) => {
     if (!item.source_page) return [];
     const offset = chunk.startPage + item.source_page - 2;
     if (!owned.includes(offset + 1)) return [];
@@ -34,6 +36,16 @@ export function outlineChunk(jobId: string, source: DownloadedTakeoffFile, chunk
       quantity: item.quantity, unit: item.unit, note, stage: control ? "controlled" : automatic ? "first" : "fragment",
     }];
   });
+  if (!dialogue) return rows;
+  const questions = outlineQuestions({ jobId, part: chunk.index, pages: chunk.endPage - chunk.startPage + 1,
+    ...dialogue, rows, checked: control ? exchange : undefined, source(page) {
+      const offset = chunk.startPage + page - 2;
+      if (!owned.includes(offset + 1)) return;
+      const file = source.sourceDocumentsByPage?.[offset] ?? source.sourceDocument;
+      return { fileId: file?.kind === "plan_file" ? file.plan_file_id : null,
+        name: source.sourceFileNamesByPage?.[offset] ?? source.fileName, page: source.sourcePageNumbersByPage?.[offset] ?? offset + 1 };
+    } });
+  return [...rows, ...questions];
 }
 
 export function outlineFragment(jobId: string, fileId: string, fragment: PosteFragmentReading,

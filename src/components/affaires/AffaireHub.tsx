@@ -1436,6 +1436,7 @@ export function AffaireHub({
                 reviewedBriefSections={briefReview.reviewedSections}
                 onOpenOptions={openTakeoffPreparation}
                 onOptionsClose={() => selectSection("takeoff")}
+                onFollowLaunch={() => router.replace(affaireTakeoffZoneHref(summary.project.id))}
                 onRegisterPreparationExit={registerPreparationExit}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}

@@ -13,6 +13,7 @@ import {
 import type { StructuredCall } from "@/lib/ai/structured-call";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { readSealedItemListItems } from "@/lib/takeoff/item-list-server";
+import type { ReadingRecovery } from "./reading-recovery";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
 import type { TakeoffChunkingRuntimeConfig } from "@/lib/takeoff/chunking";
 import { TAKEOFF_PAID_CALL_ESTIMATE_TOKENS } from "@/lib/takeoff/launch-call-ledger";
@@ -22,6 +23,7 @@ import { usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { areasForPlan } from "@/lib/takeoff/plan-areas";
 import { planPosteBatches } from "@/lib/takeoff/poste-exchange";
 import { boundPosteReadingRequest, describePosteReadingBounds, posteReadingBoundsOfManifest, postesAskedBy } from "@/lib/takeoff/poste-reading-bounds";
+import { readingPrefix, recoveryRefused, readingFingerprint, readingJournal } from "./reading-recovery-server";
 import { buildLevelCRunMetricRows } from "@/lib/takeoff/level-c-chunk-metrics";
 import { prepareLevelCReading, type ProcessLevelCMetricsSummary } from "@/lib/takeoff/level-c-reading";
 import type { Poste } from "@/lib/takeoff/poste-list";
@@ -100,7 +102,7 @@ export async function readTakeoffItemListOrder(supabase: Supabase,
  * its calls are counted, and neither its manifest's token shares nor a token balance stops it. Its dollar ceiling is
  * reserved call by call in its own ledger (`reserve_takeoff_api_call`), which refuses the call that would pass it.
  */
-function assertReadingWithinBounds(job: TakeoffJobProcessingRow, input: { manifest: AnyTakeoffLaunchManifest; items: readonly Poste[];
+function assertReadingWithinBounds(job: TakeoffJobProcessingRow, input: { resume?: ReadingRecovery; manifest: AnyTakeoffLaunchManifest; items: readonly Poste[];
   pageCount: number; maxPage: number; config: TakeoffChunkingRuntimeConfig & { maxTotalTokens: number }; planFile: { plan_file_id: string }; fileName: string; paidClassifier?: boolean }) {
   const unit = readTakeoffLaunchUnit(job.preparation_snapshot)!;
   const viaKey = usesTakeoffApiKey(job.preparation_snapshot);
@@ -110,9 +112,11 @@ function assertReadingWithinBounds(job: TakeoffJobProcessingRow, input: { manife
     viaKey ? "none" : "sealed");
   const own = request?.units.find((entry) => entry.key === unit.key);
   if (!request || !own) throw failure(job.id, "Le plan de cette analyse n’est pas une unité de sa demande : relancez la lecture de ce plan.");
+  const resume = input.resume;
+  if (resume && (resume.mode !== "list" || resume.total !== own.readingCalls)) throw recoveryRefused();
   const attempt = boundPosteReadingRequest({ batches: planPosteBatches(input.items).map((batch) => batch.length),
     units: [{ key: unit.key, pieces: [{ id: input.planFile.plan_file_id, name: input.fileName }], pages: input.pageCount,
-      maxPage: input.maxPage,
+      maxPage: input.maxPage, restoredPdfCalls: resume?.calls,
       budgetTokens: viaKey ? Number.POSITIVE_INFINITY : unit.budget?.tokens ?? input.config.maxTotalTokens, vectorCalls: own.classifierCalls }],
     requestBudgetTokens: input.config.maxTotalTokens, chunking: input.config, estimateTokensPerCall: TAKEOFF_PAID_CALL_ESTIMATE_TOKENS });
   const bounds = !request.ok ? request : attempt;
@@ -176,6 +180,7 @@ function unitPlanFile(job: TakeoffJobProcessingRow, sourceFile: DownloadedTakeof
  * answers merged with the vector reading; the lease renewed; then the one publication of the answers and the end.
  */
 export async function processItemListLevelC(input: {
+  report?: import("./reading-progress").ReportReadingProgress;
   supabase: Supabase;
   job: TakeoffJobProcessingRow;
   sourceFile: DownloadedTakeoffFile;
@@ -219,7 +224,8 @@ export async function processItemListLevelC(input: {
   const asked = postesAskedBy(items, input.order.askedItemIds);
   if (!asked) throw failure(job.id, "Un poste demandé par cette analyse n’est pas dans sa liste : relancez la lecture.");
   items = asked;
-  const bounds = assertReadingWithinBounds(job, { manifest: input.order.manifest, items, pageCount, maxPage: Math.max(...readPages), config, planFile,
+  const resume = await readingPrefix(input.supabase, job, "list", sourceFile.preparationSnapshot?.plan_reading_choices?.resumeFrom);
+  const bounds = assertReadingWithinBounds(job, { resume, manifest: input.order.manifest, items, pageCount, maxPage: Math.max(...readPages), config, planFile,
     fileName: sourceFile.fileName, paidClassifier });
   const original = sourceFile.originalPdfSources?.find(({ document }) => document.kind === "plan_file" && document.plan_file_id === planFile.plan_file_id);
   const preparation = sourceFile.preparationSnapshot?.preparation;
@@ -228,24 +234,28 @@ export async function processItemListLevelC(input: {
     .filter((area) => readPages.includes(area.page));
   const scopedPages = new Set(scopedAreas.map((area) => area.page));
   const framedPages = new Set(scopeSource && scaleBook(scopeSource)?.sheets.map(s => s.page).filter(p => readPages.includes(p)));
+  if (resume && (resume.mode !== "list" || !scopeSource?.content_hash)) throw recoveryRefused();
   const markReading = scopedPages.size || framedPages.size || scopeSource?.plan_scope === "reference" ? null : await prepareCountMarkReading({ jobId: job.id, snapshot: job.preparation_snapshot, items,
     planFileId: planFile.plan_file_id, bytes: original && new Uint8Array(original.bytes), pages: readPages,
-    pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
+    pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens,
+    restoredPdfCalls: resume?.calls });
   const preview = outlinePreview(input.supabase, job);
-  let received: string[] = [];
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
-    outlineContext: async () => {
-      received = [];
-      return await currentOutlinePrompt(input.supabase, job, true, new Set(), received, [planFile.plan_file_id]) +
-        "Si une réponse incertaine exige un arbitrage, précise le doute et pose la question au chiffreur dans reason_text. Poursuis les autres postes.\n";
-    },
-    onFragment: (fragment, views) => preview(fragment.chunkId, () =>
+    report: input.report,
+    checkpoint: scopeSource?.content_hash ? total => {
+      const journal = readingJournal(input.supabase, job, total, resume);
+      return (index, inputs, answer) => journal(index,
+        readingFingerprint([input.order.revisionId, sourceFile.preparationSnapshot?.preparation_revision, ...inputs]), answer);
+    } : undefined,
+    outlineContext: received => currentOutlinePrompt(input.supabase, job, true, new Set(), received, [planFile.plan_file_id]),
+    onFragment: (fragment, views, received) => preview(fragment.chunkId, () =>
       outlineFragment(job.id, planFile.plan_file_id, fragment, { items, views, objective: preparation?.objective }), received),
     config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot, scopedAreas, planFileId: planFile.plan_file_id,
     // The scale retained for each sheet (confirmed or read in its title block), the one the vector reading measures it with.
     pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage,
       originalBytes: original?.bytes } });
+  await input.report?.({ stage: "consolidating" });
   // The vector reading travels with the answers: what the database could not store of it is left out before the call.
   // Only original pages with observations on counted items could need labels.
   // The merged and published answers below still decide exactly what to locate.

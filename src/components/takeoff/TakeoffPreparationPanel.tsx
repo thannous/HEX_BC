@@ -131,6 +131,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const [showOptions, setShowOptions] = useState(false);
   const [orderedQuestionIds, setOrderedQuestionIds] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const [launchStep, setLaunchStep] = useState<string | null>(null);
   const [renewing, setRenewing] = useState(false);
   const [renewedRevision, setRenewedRevision] = useState<number | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -311,6 +312,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   async function launch() {
     if (!canLaunch) return;
     setConfirming(true);
+    setLaunchStep("Vérification des réglages et des plans…");
     onBusyChange?.(true);
     setLaunchError(null);
     setSelectionNotice(null);
@@ -322,8 +324,10 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
         return;
       }
       if (briefConfirmation && effective?.objective) {
+        setLaunchStep("Enregistrement de la préparation…");
         const revision = await saveOptions();
         if (revision === null) throw new Error("Préparation non enregistrée.");
+        setLaunchStep("Confirmation du brief et de la préparation…");
         await briefConfirmation.onLaunch(revision, effective.objective, briefPlans, payerNotice?.digest ?? null, briefPaymentChoice);
         return;
       }
@@ -350,6 +354,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
         }
       }
       const choice = ceiling.choice ?? (!support?.chatGpt ? payment.explicitChoice : undefined);
+      setLaunchStep("Confirmation de la préparation…");
       const confirmed = await confirm(choosePlans ? chosen : undefined, choice, { combineIdenticalPlans: !asPage });
       if (confirmed === null) {
         if (asPage) setRefusals((count) => count + 1);
@@ -360,6 +365,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
         setLaunchError("Les plans retenus ont changé pendant la confirmation. Vérifiez la sélection avant de relancer.");
         return;
       }
+      setLaunchStep("Vérification des prérequis du métré…");
       if (choice) await onLaunch(confirmed.revision, confirmed.planFileCount, choosePlans ? confirmed.planFileIds : undefined, choice);
       else if (choosePlans) await onLaunch(confirmed.revision, confirmed.planFileCount, confirmed.planFileIds);
       else await onLaunch(confirmed.revision, confirmed.planFileCount);
@@ -367,7 +373,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       if (cause instanceof TakeoffActionError && cause.code === "TAKEOFF_CHATGPT_SELECTION_CHANGED") payment.reload();
       setPaymentStale(cause instanceof TakeoffActionError && cause.reloadSettings);
       setLaunchError(cause instanceof TakeoffActionError ? cause.message : "Impossible de confirmer le lancement. Vos réponses sont conservées.");
-    } finally { setConfirming(false); onBusyChange?.(false); }
+    } finally { setLaunchStep(null); setConfirming(false); onBusyChange?.(false); }
   }
 
   async function confirmForHandMeasure() {
@@ -596,7 +602,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       </div> : renewedRevision !== null && persistedRevision === renewedRevision && !preparationConfirmed
         ? <p role="status" className="text-sm text-muted-foreground">Nouvelle préparation enregistrée. Relisez-la puis lancez le métré.</p> : null}
       launch={{
-        button: recovery ? null : launchButton,
+        button: recovery ? null : <>{launchStep && <p role="status" className="mb-2 text-sm text-muted-foreground">{launchStep}</p>}{launchButton}</>,
         // Read again after each save or confirmation: a save clears the confirmation the plans were offered under.
         byHand: <TakeoffPreparationHandAnalysis projectId={projectId}
           refreshKey={`${handConfirmations}:${record?.revision ?? ""}:${record?.confirmedAt ?? ""}`}

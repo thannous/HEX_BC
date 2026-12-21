@@ -1,3 +1,4 @@
+import { recoverySchema } from "./reading-recovery";
 import { z } from "zod";
 
 import { TAKEOFF_LAUNCH_REQUEST_STATES } from "@/lib/takeoff/launch-request";
@@ -45,6 +46,8 @@ const planSchema = z.object({ planFileId: uuid.nullable(), name: z.string(), pag
 /** What this member may do with the analysis of a unit, by the one resume policy. Only the analyses the member reads. */
 const jobSchema = z.object({
   jobId: uuid,
+  stage: z.string().optional().describe("Étape en cours ou interrompue, si le poste l’a transmise."),
+  recovery: recoverySchema.optional(),
   planSetId: uuid.nullable(),
   estimateVersionId: uuid.nullable().describe("La version sur laquelle s’ouvre sa revue, une fois envoyée."),
   lastTransitionAt: timestamp.nullable().describe("Dernière transition de l’analyse (création, début, fin), jamais un renouvellement de bail."),

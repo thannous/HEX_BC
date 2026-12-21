@@ -184,6 +184,89 @@ set local session_replication_role = origin;
 
 -- 2. Activation; a request of three plans gives one request and three jobs, in one commit.
 insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
+-- Two local servers and an old untagged server share one physical Mac.
+-- Exercise the regular RPCs, including retry and durable reuse, with synthetic answers.
+savepoint local_instances;
+set local role service_role;
+select set_config('request.headers', jsonb_build_object('x-mergeone-instance',repeat('a',64))::text, true);
+select * from pg_temp.launch(20, true);
+select set_config('request.headers', '{}', true);
+do $$
+begin
+  if pg_temp.dispatch() is not null or pg_temp.claim(pg_temp.unit(20,1), 900) <> 0 then
+    raise exception 'An untagged worker took the local request';
+  end if;
+end;
+$$;
+select set_config('request.headers', jsonb_build_object('x-mergeone-instance',repeat('b',64))::text, true);
+select * from pg_temp.launch(21);
+do $$
+begin
+  if pg_temp.dispatch() is distinct from pg_temp.unit(21,1) or pg_temp.claim(pg_temp.unit(20,1),900) <> 0 then
+    raise exception 'A neighbouring worker took the first request or was blocked by it';
+  end if;
+end;
+$$;
+select set_config('request.headers', jsonb_build_object('x-mergeone-instance',repeat('a',64))::text, true);
+do $$
+declare
+  job uuid := pg_temp.unit(20,1);
+begin
+  if pg_temp.dispatch() is distinct from job or pg_temp.claim(job,901) <> 1 then
+    raise exception 'Owner did not get its own plan';
+  end if;
+  update public.takeoff_jobs set reading_progress = '{"stage":"measuring","part":1,"total":1}' where id=job;
+  perform public.takeoff_reading_checkpoint(pg_temp.f(10),job,pg_temp.f(901),0,2,repeat('c',64),'{"measurement":{}}');
+  update public.takeoff_jobs set reading_progress = '{"stage":"checking","part":1,"total":1}' where id=job;
+  perform set_config('request.headers',jsonb_build_object('x-mergeone-instance',repeat('b',64))::text,true);
+  if pg_temp.dispatch() is not null or pg_temp.claim(pg_temp.unit(21,1),902) <> 0 then
+    raise exception 'Instances no longer share one Mac slot';
+  end if;
+  perform set_config('request.headers',jsonb_build_object('x-mergeone-instance',repeat('a',64))::text,true);
+  perform pg_temp.fail_attempt(job,901);
+  perform set_config('request.headers','{}',true);
+  if pg_temp.claim(job,903,'failed') <> 0 then raise exception 'An old worker got a retry'; end if;
+  perform set_config('request.headers',jsonb_build_object('x-mergeone-instance',repeat('a',64))::text,true);
+  if pg_temp.claim(job,904,'failed') <> 1 then raise exception 'Owner lost the retry'; end if;
+  if public.takeoff_reading_checkpoint(pg_temp.f(10),job,pg_temp.f(904),0,2,repeat('c',64))
+      is distinct from '{"measurement":{}}'::jsonb then raise exception 'Measurement was not restored'; end if;
+end;
+$$;
+rollback to local_instances;
+select pass('Only the originating instance reads and resumes its own plans; both instances share the Mac slot');
+
+-- A failed independent check keeps the private draft and its open question, never a published quantity.
+savepoint control_draft;
+set local role service_role;
+select * from public.launch_manual_takeoff_plan_request(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1), pg_temp.f(520),
+  'initial', null, pg_temp.host(), pg_temp.selection(), pg_temp.manifest(20),
+  jsonb_set(pg_temp.snapshot(20), '{preparation,measurement_method}', '{"kind":"automatic","list_revision":0}'),
+  pg_temp.jobs(20), pg_temp.f(40), 1, (select array_agg(id) from public.plan_files where plan_set_id = pg_temp.f(40)));
+do $$
+declare
+  job uuid := pg_temp.unit(20,1);
+  root uuid := pg_temp.request(20);
+  details jsonb;
+begin
+  if pg_temp.dispatch() is distinct from job or pg_temp.claim(job,905) <> 1 then raise exception 'Plan not claimed'; end if;
+  update public.takeoff_jobs set reading_progress = '{"stage":"checking","part":1,"total":1}' where id=job;
+  perform public.takeoff_outline_preview(pg_temp.f(10),pg_temp.f(20),job,pg_temp.f(905),
+    '{"rows":[{"stage":"first","label":"Vanne V1"}],"dialogue":{"questions":[{"key":"abcdef0123456789abcdef01"}]}}');
+  perform pg_temp.fail(job,'TAKEOFF_LEVEL_C_INVALID_SCHEMA');
+  details := public.takeoff_outline_family(pg_temp.f(10),pg_temp.f(20),root,true);
+  if details#>>array['stops',job::text,'rows','0','label'] is distinct from 'Vanne V1'
+    or details#>>array['messages',job::text,'questions','0','key'] is distinct from 'abcdef0123456789abcdef01'
+    or exists(select from public.takeoff_items where job_id=job)
+    or public.takeoff_outline_family(pg_temp.f(10),pg_temp.f(21),root,true)->>'stops' is not null
+    or public.takeoff_outline_family(pg_temp.f(10),pg_temp.f(20),root,false)->>'stops' is not null then
+    raise exception 'Interrupted preview not retained privately';
+  end if;
+end;
+$$;
+rollback to control_draft;
+select ok(not has_table_privilege('authenticated','private.takeoff_outline_stops','select'), 'No browser access to interrupted previews');
+select pass('Keep the rejected control preview private and its question available without a published item');
+
 create temp table admissions_before as
   select count(*) as jobs from public.takeoff_job_admissions where tenant_id = pg_temp.f(10);
 select results_eq($$select outcome, job_id from pg_temp.launch(20, true)$$, $$values ('admitted'::text, pg_temp.unit(20, 1))$$,

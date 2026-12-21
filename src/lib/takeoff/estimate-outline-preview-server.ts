@@ -16,12 +16,13 @@ const MAX_BYTES = 4 * 1024 * 1024;
 export function outlinePreview(client: Supabase, job: Attempt) {
   const parts = new Map<string, OutlineObservation[]>();
   const delivered = new Set<string>();
-  return async (part: string, observations: () => OutlineObservation[], received: string[] = []) => {
+  return async (part: string, observations: () => OutlineObservation[], received: string[] = [], defer = false) => {
     if (!job.processing_lease_token || !job.project_id) return;
     try {
       // The independent check replaces exactly the fragment it checked, including an empty correction.
       received.forEach(token => delivered.add(token));
       parts.set(part, observations().slice(0, MAX_ROWS + 1).map(row => received.length ? { ...row, received } : row));
+      if (defer) return;
       const rows: OutlineObservation[] = [];
       let limited = false;
       for (const batch of parts.values()) {
@@ -35,11 +36,12 @@ export function outlinePreview(client: Supabase, job: Attempt) {
         limited = true;
         dialogue = dialogueSnapshot(job.id, rows, [...delivered]);
       }
-      await client.rpc("takeoff_outline_preview", {
+      const { error, data } = await client.rpc("takeoff_outline_preview", {
         p_tenant_id: job.tenant_id, p_project_id: job.project_id, p_job_id: job.id, p_lease: job.processing_lease_token,
         p_snapshot: { rows, limited, ...(dialogue && { dialogue }) } satisfies Preview as Json,
       }).abortSignal(AbortSignal.timeout(2000));
-    } catch { /* The published result remains independently readable. */ }
+      if (error || data !== true) console.warn("takeoff.outline.preview_unavailable", { jobId: job.id, part });
+    } catch { console.warn("takeoff.outline.preview_unavailable", { jobId: job.id, part }); }
   };
 }
 

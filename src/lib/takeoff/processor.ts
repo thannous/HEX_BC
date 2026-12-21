@@ -1,10 +1,10 @@
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { readingReporter } from "./report-reading-progress";
 import { assertLocalTakeoffExecutionHost, resolveLocalTakeoffProvider, type LocalTakeoffProvider } from "@/lib/ai/chatgpt-takeoff";
 import type { StructuredCall, StructuredCallOptions } from "@/lib/ai/structured-call";
 import {
   TakeoffError,
   TakeoffErrorCode,
-  toTakeoffError,
 } from "@/lib/takeoff/errors";
 import {
   runWithTakeoffLeaseRenewal,
@@ -40,6 +40,7 @@ import {
   getTakeoffJobForProcessing,
   hasAtomicPersistenceRollbackError,
   isCanceledDuringProcessingConflict,
+  mapProcessingError,
   markJobAsProcessing,
   recordLocalTakeoffFailure,
   releaseTakeoffHostSlot,
@@ -303,6 +304,8 @@ async function processTakeoffLevel(
       job,
     });
 
+    const report = readingReporter(context.supabase, job);
+    await report({ stage: "preparing" });
     const sourceFile = await loadTakeoffSource({
       supabase: context.supabase,
       job,
@@ -350,9 +353,10 @@ async function processTakeoffLevel(
       // that its failure is recorded below under the lease).
       if (itemList.order) {
         return await processItemListLevelC({ supabase: context.supabase, job, sourceFile, call, model, order: itemList.order,
-          userId: actorUserId, processingStartedAt, now, renewLease: renewProcessingLease, readVectors });
+          userId: actorUserId, processingStartedAt, now, renewLease: renewProcessingLease, readVectors, report });
       }
       const levelCResult = await processLevelCChunks({
+        report,
         supabase: context.supabase,
         job,
         sourceFile,
@@ -374,6 +378,7 @@ async function processTakeoffLevel(
         providerMeta: levelCResult.providerMeta,
       });
 
+      await report({ stage: "consolidating" });
       const vectorOutcomes = await readVectors();
       await renewProcessingLease();
       const completedAt = now();
@@ -436,6 +441,7 @@ async function processTakeoffLevel(
     }
 
     if (level === TAKEOFF_LEVEL_B) {
+      await report({ stage: "measuring" });
       const levelBResult = await processLevelBChunks({
         supabase: context.supabase,
         job,
@@ -456,6 +462,7 @@ async function processTakeoffLevel(
         providerMeta: levelBResult.providerMeta,
       });
 
+      await report({ stage: "consolidating" });
       await renewProcessingLease();
       const completedAt = now();
       const totalDurationMs = Math.max(
@@ -508,6 +515,7 @@ async function processTakeoffLevel(
       };
     }
 
+    await report({ stage: "measuring" });
     const levelAResult = await executeStructuredTakeoffRun({
       level: TAKEOFF_LEVEL_A,
       job,
@@ -518,6 +526,7 @@ async function processTakeoffLevel(
       promptVersion,
     });
 
+    await report({ stage: "consolidating" });
     await renewProcessingLease();
     return await finalizeCompletedLevelAJob({
       supabase: context.supabase,
@@ -535,17 +544,11 @@ async function processTakeoffLevel(
         ? levelCChunkMetricsFromError
         : cloneLevelCChunkMetrics(levelCChunkMetrics);
 
-    const raised = toTakeoffError(error, {
-      fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
+    const mappedError = mapProcessingError(error, {
       jobId: normalizedJobId,
       level,
+      claimedJob: enteredProcessing ? job : null,
     });
-    // A plan of one analysis per plan whose source changed after its admission fails alone and definitively, recorded while
-    // its worker still holds the lease: the Mac is free at once for the next plan. A grouped analysis keeps lot 2's way.
-    const mappedError = enteredProcessing && job && isPlanUnitSourceChange(job, raised)
-      ? new TakeoffError({ status: 409, code: TakeoffErrorCode.TAKEOFF_PREPARATION_SOURCE_CHANGED, message: raised.message,
-        details: raised.details, retryable: false, jobId: normalizedJobId, level })
-      : raised;
 
     if (enteredProcessing && job && !isCanceledDuringProcessingConflict(mappedError) && mappedError.code !== TakeoffErrorCode.CONFLICT) {
       const completedAt = now();
@@ -593,12 +596,6 @@ async function processTakeoffLevel(
   } finally {
     if (heldSlot) await releaseTakeoffHostSlot(context.supabase, heldSlot);
   }
-}
-
-/** The preparation's source refusal (PREPARATION_SOURCE_CHANGED, preparation-source-loader.ts) of a plan of a request of plans. */
-function isPlanUnitSourceChange(job: TakeoffJobProcessingRow, error: TakeoffError) {
-  return error.code === TakeoffErrorCode.CONFLICT && Boolean(readTakeoffLaunchUnit(job.preparation_snapshot)?.key.startsWith("plan:"))
-    && (error.details as { reason?: unknown } | undefined)?.reason === "PREPARATION_SOURCE_CHANGED";
 }
 
 export async function processLevelA(

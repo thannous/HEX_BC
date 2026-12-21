@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { TakeoffAnalysisTarget } from "./analysis-settings-contract";
 import { draftSchema, type OutlineDraft } from "./estimate-outline-draft";
 import type { OutlineDialogue } from "./estimate-outline-dialogue";
+import type { OutlineObservation } from "./estimate-outline";
 import type { TakeoffJobProcessingRow } from "./job-lifecycle";
 import type { Supabase } from "./processing-context";
 import { promptLine } from "./prompt-text";
@@ -23,7 +24,8 @@ export async function outlineFamily(client: Supabase, tenantId: string, projectI
     p_tenant_id: tenantId, p_project_id: projectId, p_target_id: id, p_details: details,
   }).abortSignal(AbortSignal.timeout(2500));
   if (error) throw new Error("Rattachement au métré indisponible.");
-  return data as { id: string; kind: "job" | "request"; children: string[] | null; messages: Record<string,OutlineDialogue> | null };
+  return data as { id: string; kind: "job" | "request"; children: string[] | null; messages: Record<string,OutlineDialogue> | null;
+    replaced?: string[] | null; stops?: Record<string, { rows: OutlineObservation[]; limited: boolean }> | null };
 }
 
 /** Classification only. Never send plan evidence, amounts, quantities or the control's answers. */
@@ -94,7 +96,10 @@ export async function currentOutlinePrompt(client: Supabase, job: Pick<TakeoffJo
     const draft = await readOutlineDraft(client, job.tenant_id, job.project_id, target);
     // A grouped job can contain page 1 of several PDFs. Never transfer local decisions across sources.
     const sources = files && new Set(files);
-    const answers = draft.outline.answers?.filter(a => a.job === job.id && (!sources || (sources.size === 1 && sources.has(a.file))));
+    const answers = draft.outline.answers?.filter(a => {
+      if (a.job === job.id) return !sources || (sources.size === 1 && sources.has(a.file));
+      return a.file && sources?.size === 1 && sources.has(a.file) && family && family.replaced?.includes(a.job);
+    });
     return outlinePrompt({ ...draft.outline, answers },
       draft.revision, list, included, received);
   } catch {

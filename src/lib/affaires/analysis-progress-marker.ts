@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import {
   boundStandaloneJobLanes,
-  JOB_COLUMNS,
+  REQUEST_JOB_COLUMNS,
   standaloneJobLanePages,
   standaloneJobLaneSelects,
 } from "@/lib/affaires/analysis-progress-jobs";
@@ -81,7 +81,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
     "id",
     ...cursor ? [] : ["takeoff_outline_marker"],
     ...documentLanes.map(({ lane }) => `${lane}:affaire_intake_documents!affaire_intake_documents_tenant_id_fkey(${DOCUMENT_COLUMNS})`),
-    ...readsRequests ? [`requests:estimate_projects!estimate_projects_tenant_id_fkey(id, name, launches:takeoff_launch_requests!takeoff_launch_requests_project_fkey!inner(${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${JOB_COLUMNS})))`] : [],
+    ...readsRequests ? [`requests:estimate_projects!estimate_projects_tenant_id_fkey(id, name, launches:takeoff_launch_requests!takeoff_launch_requests_project_fkey!inner(${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${REQUEST_JOB_COLUMNS})))`] : [],
     ...standaloneJobLaneSelects(jobLanes),
     ...takeoffDefault ? [] : ["flag:feature_flags!feature_flags_tenant_id_fkey(enabled)"],
   ].join(", ")).eq("id", tenantId);
@@ -118,7 +118,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   if (affaires.length > REQUEST_AFFAIRE_LIMIT
     || affaires.some(({ launches }) => (launches?.length ?? 0) > LAUNCHES_PER_AFFAIRE_LIMIT)) return null;
   return createHash("sha256")
-    .update(JSON.stringify([VERSION, tenantId, userId, owner, cursor ?? null, takeoffDefault, canonical(row)]))
+    .update(JSON.stringify([VERSION, "reading-steps-v2", tenantId, userId, owner, cursor ?? null, takeoffDefault, canonical(row)]))
     .digest("base64url");
 }
 

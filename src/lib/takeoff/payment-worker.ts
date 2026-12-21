@@ -18,6 +18,7 @@ import { takeoffExecutionSelectionSchema } from "@/lib/takeoff/preparation";
 import { LocalGroupsRequestError, LocalGroupsStop } from "@/lib/takeoff/vectors/group-local-model";
 import { TAKEOFF_KEY_STOP_MESSAGES } from "@/lib/takeoff/visible-status";
 import { asRecord } from "@/lib/value-guards";
+import { controlIssues } from "./control-diagnostic";
 
 class ReprepareApiCall extends Error {
   constructor(readonly waitForSettlement: boolean) {
@@ -188,7 +189,8 @@ export async function resolveTakeoffApiProvider(job: TakeoffJobProcessingRow, le
       if (answer.schemaError) throw new TakeoffError({
         code: TakeoffErrorCode.AI_SCHEMA, retryable: false, jobId: job.id,
         message: "La réponse OpenAI n’a pas le format attendu pour le métré.",
-        ...(tile && { details: { paidUsage: totalTokens } }),
+        details: tile ? { paidUsage: totalTokens } : options.prompt.startsWith("CONTRÔLE INDÉPENDANT DU MÉTRÉ.")
+          ? { controlIssues: controlIssues(answer.schemaError, answer.refused) } : undefined,
       });
       const tokenUsage = { inputTokens: answer.usage.input, reasoningTokens: answer.usage.reasoning,
         outputTokens: Math.max(0, answer.usage.output - answer.usage.reasoning), totalTokens };
