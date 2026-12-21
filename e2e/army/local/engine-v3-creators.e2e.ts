@@ -342,8 +342,11 @@ armyTest("V3C07 « Créer l'affaire » from the onboarding creates the affaire a
     };
     await recordEvidence(army, "v3c07", { owner, projectName, outcome, versions, observed });
     expect(observed).toEqual({ alert: null, projects: 1, versions: [V3_BLANK], createdAffaireOpened: true, policyUnchanged: true });
-    const overview = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
-      .getByRole("link", "Vue d’ensemble", { exact: true });
+    const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
+    await expect(navigation.getByRole("link", "Dossier", { exact: true })).toHaveAttribute("aria-current", "page");
+    // Direct opens the new dossier. The overview keeps the manual entry for that exact blank V3.
+    const overview = navigation.getByRole("link", "Vue d’ensemble", { exact: true });
+    await overview.click();
     await expect(overview).toHaveAttribute("aria-current", "page");
     await expect(screen.getByRole("link", "Continuer en manuel", { exact: true }))
       .toHaveAttribute("href", `/dashboard/estimates/${versions[0]!.id}/edit?entry=manual`);
