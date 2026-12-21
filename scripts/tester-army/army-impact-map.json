@@ -586,6 +586,17 @@
       ]
     },
     {
+      "id": "estimate-synthesis",
+      "note": "La synthèse avant envoi est ouverte depuis le chiffrage de l’affaire et après correction d’une formule de prix invalide.",
+      "paths": [
+        "src/app/dashboard/estimates/[versionId]/synthese/**"
+      ],
+      "journeys": [
+        "e2e/army/critical/numeric-entry-v3.e2e.ts",
+        "e2e/army/critical/team-a-hub.e2e.ts"
+      ]
+    },
+    {
       "id": "estimate-detail",
       "note": "Fiche de version : les parcours du moteur 3 l’ouvrent (bandeau de lecture de 2.1, brouillon v3 de 2.6), et LR01 y lit le comparatif des variantes.",
       "paths": [

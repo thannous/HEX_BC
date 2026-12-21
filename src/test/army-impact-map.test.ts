@@ -451,6 +451,18 @@ describe("TesterArmy critical impact map", () => {
     }
   });
 
+  it("covers both entries into the estimate synthesis when its page or calculation changes", () => {
+    for (const file of [
+      "src/app/dashboard/estimates/[versionId]/synthese/page.tsx",
+      "src/lib/estimates/estimate-synthesis.ts",
+    ]) {
+      expect(select([file]).files, file).toEqual(expect.arrayContaining([
+        "e2e/army/critical/numeric-entry-v3.e2e.ts",
+        "e2e/army/critical/team-a-hub.e2e.ts",
+      ]));
+    }
+  });
+
   it("selects the authenticated legend reading when only its fictional pipe PDF changes", () => {
     const fixture = "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-81.pdf";
     expect(select([fixture]).fullOnly.files).toContain("e2e/army/takeoff/legend-networks.e2e.ts");
