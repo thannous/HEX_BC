@@ -11,11 +11,15 @@ import { AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES } from "@/lib/affaires/intake";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { formatFileSize } from "@/lib/file-validation";
 import { decisions, headingLabel, matchingPdf, type PresentedRow } from "./dce-presentation";
-import { IntakePdfPreview } from "./IntakePdfPreview";
 import { roleName } from "./dce-study-advice";
 import { ImageView, OfficeView } from "./DcePreviewContent";
 import { ReadingError, ReadingButtons, ReadingToggle, type ReadingGuide } from "./DceReadingTools";
 import "./AffaireDocumentDesk.css";
+
+const ContinuousPdfPreview = dynamic(() => import("@/components/documents/ContinuousPdfPreview"), {
+  ssr: false,
+  loading: () => <p role="status" className="m-auto p-4">Ouverture du PDF…</p>,
+});
 
 const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
   ssr: false,
@@ -214,7 +218,7 @@ export default function DcePreview({
               Cette pièce dépasse 50 Mio. Téléchargez l’original pour la consulter.
             </p>
           ) : kind === "pdf" ? (
-            <IntakePdfPreview url={source} name={row.name} />
+            <ContinuousPdfPreview url={source} name={row.name} />
           ) : kind === "image" ? (
             <ImageView url={source} name={row.name} />
           ) : (
