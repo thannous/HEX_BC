@@ -60886,6 +60886,10 @@
       "AddAffaireTakeoffItemListItemRequest": {
         "type": "object",
         "properties": {
+          "without_template": {
+            "type": "boolean",
+            "const": true
+          },
           "expected_revision": {
             "type": "integer",
             "minimum": 0,
@@ -172276,6 +172280,9 @@
                   "kind": {
                     "type": "string",
                     "const": "new"
+                  },
+                  "outline": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -172758,6 +172765,9 @@
                   "kind": {
                     "type": "string",
                     "const": "new"
+                  },
+                  "outline": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -173085,7 +173095,9 @@
                             "read_only",
                             "rules_unbounded",
                             "draft_locked",
-                            "plan_send_pending"
+                            "plan_send_pending",
+                            "review_pending",
+                            "outline_conflict"
                           ]
                         },
                         {
@@ -173183,6 +173195,9 @@
                           },
                           "title": {
                             "type": "string"
+                          },
+                          "outline": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -173220,6 +173235,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "outline_available": {
+                "type": "boolean"
+              },
+              "outline_conflict": {
+                "type": "boolean"
               },
               "section_options": {
                 "type": "array",
@@ -173263,7 +173284,9 @@
                           "read_only",
                           "rules_unbounded",
                           "draft_locked",
-                          "plan_send_pending"
+                          "plan_send_pending",
+                          "review_pending",
+                          "outline_conflict"
                         ]
                       },
                       "message": {

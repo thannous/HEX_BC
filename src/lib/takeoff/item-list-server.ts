@@ -266,7 +266,7 @@ function appliedTemplate(sources: Json | undefined): AppliedTemplate | null {
 function proposalDrafts(sources: ItemListSourceState, stored: StoredItemList | null) {
   const recorded = stored?.row.sources;
   // A validated plan list or explicit template application stays put unless a usable DPGF offers a revision.
-  if (!hasUsableDpgf(sources) && (asRecord(recorded)?.kind === "dossier" || appliedTemplate(recorded))) return null;
+  if (!hasUsableDpgf(sources) && (asRecord(recorded)?.kind === "dossier" || asRecord(recorded)?.kind === "manual" || appliedTemplate(recorded))) return null;
   return sourceDrafts(sources);
 }
 
@@ -540,7 +540,7 @@ function acceptanceGesture(input: { expectedRevision: number; proposalDigest: st
 }
 
 function additionGesture(input: ItemListAdditionInput) {
-  return itemListGestureDigest({ kind: "add", expectedRevision: input.expectedRevision, label: input.label.trim(),
+  return itemListGestureDigest({ kind: "add", ...(input.withoutTemplate && { withoutTemplate: true }), expectedRevision: input.expectedRevision, label: input.label.trim(),
     expectedUnit: input.expectedUnit, measurementBasis: input.measurementBasis, qualifiers: input.qualifiers,
     sectionOfItemId: input.sectionOfItemId });
 }
@@ -699,6 +699,7 @@ export async function acceptItemListProposal(projectId: string, input: {
 }
 
 export type ItemListAdditionInput = {
+  withoutTemplate?: boolean;
   expectedRevision: number;
   intentKey: string;
   label: string;
@@ -740,10 +741,13 @@ export async function addItemListPoste(projectId: string, input: ItemListAdditio
   }
   if (!stored) {
     const sources = await resolveItemListSources(scope, service);
-    const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sourceDrafts(sources) ?? [] });
+    // The list form extends its visible template. The standalone review adds only the requested item.
+    const manual = sources.kind === "template" && input.withoutTemplate;
+    const first = proposeItemListRevision({ scope, current: null, sourceDrafts: manual ? [] : sourceDrafts(sources) ?? [] });
     const recorded = await readOrReceipt(() => recordFirstList(service, scope, { actor: context.userId,
       intentKey: derivedIntent(input.intentKey, "initial"),
-      sources: sources.kind === "template" ? { ...asRecord(sourcesSummary(sources)), fallback: false } as Json : sourcesSummary(sources),
+      sources: manual ? { kind: "manual" } : sources.kind === "template"
+        ? { ...asRecord(sourcesSummary(sources)), fallback: false } as Json : sourcesSummary(sources),
       revision: first.candidate }),
     replayedAddition);
     if (recorded.receipt) return recorded.receipt;

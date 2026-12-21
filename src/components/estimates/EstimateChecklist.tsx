@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { FreePlanReviews } from "@/components/takeoff/review/FreePlanReviews";
 import type { SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
 import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
 import { Badge } from "@/components/ui/badge";
@@ -133,6 +134,7 @@ export function EstimateChecklist({
   readOnly,
   versionId,
   projectId,
+  viewer,
   sendBlockerLines,
   onCriterionClick,
   onShowAnomalies,
@@ -142,7 +144,7 @@ export function EstimateChecklist({
   onBeforeGeneratePdf,
   onPdfPrepared,
   onRecheckSend,
-}: EstimateChecklistProps & SendBlockerNavigation & { onShowLine?: (itemId: string) => boolean }) {
+}: EstimateChecklistProps & SendBlockerNavigation & { viewer?: string; onShowLine?: (itemId: string) => boolean }) {
   // An empty draft is not asked for its PDF before its first line: the alert's own rule.
   const sendFlags = delivery.kind === "blocked" ? editorSendAlertFlags(delivery.flags, sendBlockerLines.length) : [];
   const blocking = new Set(sendFlags.map((flag) => flag.key));
@@ -167,6 +169,7 @@ export function EstimateChecklist({
         ) : null}
       </div>
 
+      {projectId && versionId && viewer && <FreePlanReviews projectId={projectId} versionId={versionId} viewer={viewer} />}
       {/* Above the grid, on a tablet, the two states stand side by side and leave the lines their height. */}
       <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-1 xl:gap-4">
       <section aria-labelledby="estimate-finalization-calculations" data-testid="estimate-checklist-calculations"

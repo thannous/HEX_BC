@@ -4,7 +4,7 @@ import { z } from "zod";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import type { TakeoffAnalysisTarget } from "@/lib/takeoff/analysis-settings-contract";
 import { readEstimateOutline } from "@/lib/takeoff/estimate-outline-server";
-import { outlinePlanSheet } from "@/lib/takeoff/estimate-outline-plans-server";
+import { editOutlinePlan, outlinePlanSheet } from "@/lib/takeoff/estimate-outline-plans-server";
 import { outlineCommand, planChange, type OutlineEditCommand } from "@/lib/takeoff/estimate-outline-draft";
 
 const address = z.object({ kind: z.enum(["request", "job"]), id: z.uuid() });
@@ -28,6 +28,7 @@ export async function editEstimateOutlineAction(projectId: string, target: Takeo
   expected: number, command: OutlineEditCommand) {
   return runSafeTakeoffAction(() => readEstimateOutline(z.uuid().parse(projectId), address.parse(target),
     z.string().min(1).max(128).parse(viewerKey), {
+      editPlan: editOutlinePlan,
       expected: z.int().nonnegative().parse(expected), command: z.union([outlineCommand, planChange]).parse(command),
     }), "Classement non enregistré. Vérifiez le nom et réessayez.");
 }

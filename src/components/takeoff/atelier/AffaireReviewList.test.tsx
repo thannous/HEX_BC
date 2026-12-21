@@ -6,18 +6,21 @@ import { describe, expect, it, vi } from "vitest";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { fixtureAnswer, fixtureItemTable, fixturePoste, fixtureReading, FIXTURE_ITEM_PROJECT } from "@/lib/takeoff/item-table.test-fixtures";
 
+import { freePlanReviewsAction } from "@/app/dashboard/affaires/_actions/free-plan-reviews";
 import type { AtelierReviewNavigation } from "../atelier-review-navigation";
 import { AffaireReviewList, reviewRowActions } from "./AffaireReviewList";
 
+vi.mock("@/app/dashboard/affaires/_actions/free-plan-reviews", () => ({ freePlanReviewsAction: vi.fn() }));
+
 // Fictional posts of a fictional affaire: a measured pipe, a basin searched but not found, a sink nobody read yet.
-function review(items = [fixturePoste(1, "Conduite cuivre Ø 22 mm"), fixturePoste(2, "Lavabo PMR"), fixturePoste(3, "Évier inox", { expectedUnit: "m" })]) {
+function review(items = [fixturePoste(1, "Conduite cuivre Ø 22 mm"), fixturePoste(2, "Lavabo PMR"), fixturePoste(3, "Évier inox", { expectedUnit: "m" })], viewer?: string) {
   const data = { ...fixtureItemTable({ items, readings: [
     fixtureReading(1, "plan-rdc", fixtureAnswer("measured", 6)),
     fixtureReading(2, "plan-rdc", fixtureAnswer("not_found", null)),
   ].filter(reading => items.some(({ id }) => id === reading.itemId)) }), hasDpgfReference: false };
   const navigation = { open: vi.fn(), openCount: vi.fn(), filter: vi.fn(), paginate: vi.fn() };
   const sheetName = (_answerId: string, page: number) => `Plan RDC · p. ${page}`;
-  render(<AffaireReviewList projectId={FIXTURE_ITEM_PROJECT} name="Résidence des Tilleuls" acceptedAmount={null} data={data} error={null}
+  render(<AffaireReviewList viewer={viewer} projectId={FIXTURE_ITEM_PROJECT} name="Résidence des Tilleuls" acceptedAmount={null} data={data} error={null}
     address={readItemTableAddress(new URLSearchParams(), "poste")} navigation={navigation as unknown as AtelierReviewNavigation}
     opener={{ itemId: null, ref: createRef() }} sheetName={sheetName} pilot={null} />);
   return { data, navigation, sheetName };
@@ -26,6 +29,18 @@ function review(items = [fixturePoste(1, "Conduite cuivre Ø 22 mm"), fixturePos
 const row = (label: string) => screen.getByRole("row", { name: new RegExp(label) });
 
 describe("the affaire's review list", () => {
+  it("opens each free reading at its plan without an empty post register", async () => {
+    vi.mocked(freePlanReviewsAction).mockResolvedValueOnce({ ok: true, data: [
+      { id: "ground", name: "RDC.pdf", total: 8, version: null, pending: 2 },
+      { id: "upstairs", name: "Étage.pdf", total: 6, version: null, pending: 0 },
+    ] });
+    review([], "viewer");
+    const plan = await screen.findByRole("link", { name: /RDC.pdf.*8 ouvrages.*2 à vérifier/ });
+    expect(plan.getAttribute("href")).toBe(`/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff/ground/review`);
+    expect(screen.getByRole("link", { name: /Étage.pdf.*6 ouvrages.*Revu/ })).toBeTruthy();
+    expect(screen.queryByText("Postes de la liste")).toBeNull();
+  });
+
   it("reads each post first and ends its row with the ways onto the plan it has", () => {
     const { data, sheetName } = review();
     expect(screen.getByRole("heading", { level: 1, name: "Revue de l’affaire" })).toBeTruthy();

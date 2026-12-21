@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import useSWR from "swr";
+import { readEstimateOutlineAction } from "@/app/dashboard/affaires/_actions/takeoff-estimate-outline";
 
 import {
   describeTakeoffRequestActivityCoverage,
@@ -22,6 +24,33 @@ export function TakeoffRequestPlansNav({ projectId, jobId, viewerKey }: { projec
   const { data } = useTakeoffRequestActivity({ viewerKey, projectId, view: "job", target: jobId, poll: true, ownRequestOnly: true });
   const request = data?.current ?? null;
   const units = request?.units;
+  const { data: family, isLoading } = useSWR(request?.order === "free" && units?.format === "per_plan" &&
+    (request.intent === "reread_plans" || units.units.some(u => u.state === "failed"))
+    ? ["review-plan-retries", viewerKey, projectId, jobId] : null, async () => {
+    const result = await readEstimateOutlineAction(projectId, { kind: "job", id: jobId }, viewerKey);
+    return result.ok ? result.data.reviewedPlans : [];
+  });
+  if (isLoading) return null;
+  const successful = new Map(family?.map(plan => [plan.file, plan]));
+  if (units?.format === "per_plan" && family && family.some(plan => plan.job === jobId) &&
+      (family.length > units.units.length || units.units.some(unit => unit.state !== "succeeded" &&
+        unit.planFileId && successful.has(unit.planFileId)))) {
+    const missing = units.units.filter(unit => unit.state !== "succeeded" && (!unit.planFileId || !successful.has(unit.planFileId)));
+    return <nav aria-label="Plans de cette analyse" className="review-plans-nav" data-testid="takeoff-request-plans-nav">
+      <div className="review-plans-nav-row">
+        <p className="font-semibold">{family.length} plans lus</p>
+        <ol className="flex flex-wrap gap-4">
+          {family.map(plan => <li key={plan.job}>
+            {plan.job === jobId ? <span aria-current="page">{plan.name}</span> :
+              <Link className="journey-text-action" href={takeoffReviewHref({ projectId, jobId: plan.job, versionId: plan.version })}>
+                Revoir {plan.name}
+              </Link>}
+          </li>)}
+        </ol>
+      </div>
+      {missing.length > 0 && <p className="review-note">En attente · {missing.map(unit => unit.name).join(", ")}</p>}
+    </nav>;
+  }
   if (!request || !units || units.format !== "per_plan" || units.units.length < 2) return null;
 
   const jobs = new Map(request.jobs.map((job) => [job.jobId, job]));

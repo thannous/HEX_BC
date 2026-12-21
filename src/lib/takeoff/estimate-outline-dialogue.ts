@@ -1,3 +1,4 @@
+import { suggestDecision } from "./outline-decision";
 import type { OutlineDraft } from "./estimate-outline-draft";
 import { outlineMatch, type OutlineLine, type OutlineObservation, type OutlineSection } from "./estimate-outline";
 import { promptLine } from "./prompt-text";
@@ -14,7 +15,7 @@ export type BranchDialogue = {
   pending: number;
   instruction?: Note;
   questions: (Query & { match?: string; answer?: Note & {
-    lineKey?: string; decision?: OutlineDecision; conflict?: boolean;
+    reviewed?: "retained" | "dismissed"; lineKey?: string; decision?: OutlineDecision; conflict?: boolean;
   } })[];
 };
 export type OutlineDialogue = {
@@ -91,10 +92,15 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
   for (const answer of draft.answers ?? []) {
     const match = answer.match ?? pending.get(answer.key)?.match;
     pending.delete(answer.key);
-    const { branch, token, text, ...q } = answer;
+    const { branch, token, text, review, ...q } = answer;
     const section = byId.get(branch);
     if (!section || !place) continue;
-    const { node, ...effect } = place(answer, match, section);
+    const origin = review?.item && sha256Hex(review.item).slice(0, 24);
+    const retained = origin && [...byMatch.values()].flat().find(({ line }) => line.origins.some(o => o.key === origin));
+    const { node, ...effect } = review
+      ? { node: retained ? retained.node : section, reviewed: review.item ? "retained" as const : "dismissed" as const,
+        ...(retained && { lineKey: retained.line.key, decision: answer.decision ?? suggestDecision(text) }) }
+      : place(answer, match, section);
     node.dialogue!.questions.push({ ...q, source: q.file ? files.get(q.file) ?? null : q.source,
       answer: { text, delivered: delivered.has(token), ...effect } });
   }

@@ -562,7 +562,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     );
   }
 
-  return <AffaireReviewList projectId={projectId} name={name} acceptedAmount={acceptedAmount} data={data} error={error} address={address}
+  return <AffaireReviewList viewer={viewerKey} projectId={projectId} name={name} acceptedAmount={acceptedAmount} data={data} error={error} address={address}
     navigation={navigation} opener={{ itemId: selectedId ?? null, ref: opener }} sheetName={proofChoice} pilot={pilot}
     canAddPoste={Boolean(data?.canReview)}
     onPosteAdded={() => { void mutate(); }}

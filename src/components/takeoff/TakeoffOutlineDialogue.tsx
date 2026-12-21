@@ -79,7 +79,7 @@ export function WorkDecision({ question: q, measured }: { question: BranchDialog
   if (!answer?.decision) return null;
   const source = [q.source, q.page && "p. " + q.page, q.zone].filter(Boolean).join(" · ");
   return <Disclosure className="text-xs" label={<span className="text-muted-foreground">
-    {measured ? decisionLabels[answer.decision] + " · À vérifier" : source || "Décision du chiffreur"}
+    {measured ? decisionLabels[answer.decision] + (answer.reviewed ? " · Revu" : " · À vérifier") : source || "Décision du chiffreur"}
   </span>} count={<span className="text-primary">Répondu</span>} contentClassName="space-y-1 border-t-0 pt-0">
     <p>{q.question}</p>
     <p className="text-sm font-medium">{answer.text}</p>
@@ -105,7 +105,7 @@ export function TakeoffOutlineDialogue({ node, ...controls }: Controls & { node:
         {q.answer ? <><p className="font-medium">{q.answer.text}</p>
           <p className="text-xs text-muted-foreground">{q.answer.conflict
             ? "Rattachement incertain. Vérifiez l’ouvrage sur le plan."
-            : q.answer.delivered ? "Transmise à l’IA" : "Décision enregistrée"}</p></>
+            : q.answer.reviewed === "dismissed" ? "Écarté en revue" : q.answer.delivered ? "Transmise à l’IA" : "Décision enregistrée"}</p></>
           : <Message {...controls} branch={node.key} question={q.key} initial="" focus={q.key === controls.questionKey} />}
       </div>
     </Disclosure>)}

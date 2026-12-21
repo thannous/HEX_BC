@@ -7,6 +7,7 @@
 export type TakeoffApplyBlocker =
   | "read_only"
   | "already_applied"
+  | "pending_review"
   | "no_included_line"
   | "saving"
   | "save_errors"
@@ -19,6 +20,7 @@ export type TakeoffApplyReadinessInput = {
   jobStatus: string | null;
   hasDestination?: boolean;
   canEdit?: boolean;
+  pendingReview?: boolean;
   includedCount: number;
   hasDirtyOrSaving: boolean;
   hasSaveErrors: boolean;
@@ -61,6 +63,7 @@ export const TAKEOFF_CROSS_JOB_COMPARISON_LABEL = "Doublons et couverture entre 
 const BLOCKER_MESSAGES: Record<TakeoffApplyBlocker, string> = {
   read_only: "Ce métré est accessible en lecture seule.",
   already_applied: "Ce métré a déjà été appliqué au chiffrage.",
+  pending_review: "Confirmez ou écartez les ouvrages en attente.",
   no_included_line: TAKEOFF_NO_INCLUDED_LINE_MESSAGE,
   saving: "Attendez la fin des sauvegardes avant l'envoi au tableau de chiffrage.",
   save_errors: "Corrigez les lignes en erreur avant l'envoi au tableau de chiffrage.",
@@ -87,6 +90,7 @@ export function takeoffApplyReadiness(input: TakeoffApplyReadinessInput): Takeof
   const conditions: Record<TakeoffApplyBlocker, boolean> = {
     read_only: false,
     already_applied: input.jobStatus === "applied",
+    pending_review: input.pendingReview === true,
     no_included_line: input.includedCount === 0,
     saving: input.hasDirtyOrSaving,
     save_errors: input.hasSaveErrors,

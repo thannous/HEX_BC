@@ -8,6 +8,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { isControlPending, ITEM_CHECK_LABEL } from "@/lib/takeoff/control-hold";
 import { currentControlProof, currentItemCheck } from "@/lib/takeoff/item-recheck";
 import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, lineConfidence } from "@/lib/takeoff/quantity-review-policy";
@@ -123,8 +124,10 @@ export function ValidationItemsTable({
             const confidence = confidenceWord(item, issues);
             const signals = issues.filter((issue) => !CONFIDENCE_ISSUES.has(issue)).map((issue) => ISSUE_LABELS[issue] ?? issue);
             const pending = isControlPending(item);
+            const arrival = !pending && takeoffArrivalReview(item);
             const check = pending && currentItemCheck(item);
             if (pending) signals.unshift(check ? ITEM_CHECK_LABEL[check.state] : "Contrôle à reprendre");
+            else if (arrival) signals.unshift(arrival.reason);
             else if (item.is_excluded) signals.unshift(item.exclusion_reason ? `Exclu : ${item.exclusion_reason}` : "Exclu");
             const blocking = issues.some((issue) => PRIORITY_ISSUES.has(issue) && !CONFIDENCE_ISSUES.has(issue));
             return (
@@ -132,7 +135,7 @@ export function ValidationItemsTable({
                 {/* The row is named by its designation alone. */}
                 <th scope="row" className="review-cell-name">
                   <span id={designationId} className="block min-w-0">
-                    <OneLine className={item.is_excluded && !pending ? "text-muted-foreground line-through" : "font-medium"}>
+                    <OneLine className={item.is_excluded && !pending && !arrival ? "text-muted-foreground line-through" : "font-medium"}>
                       {item.designation || "(sans désignation)"}
                     </OneLine>
                   </span>
@@ -164,7 +167,10 @@ export function ValidationItemsTable({
                     {!pending && !item.is_verified && onVerifyItem && !requiresLocalizedProof ? (
                       <IconButton label="Valider cet item" icon={<CheckIcon aria-hidden="true" />} onClick={() => onVerifyItem(item.id)} />
                     ) : null}
-                    {pending ? null : item.is_excluded ? (
+                    {pending ? null : arrival ? <>
+                      <Button variant="outline" size="sm" onClick={() => onIncludeItem?.(item.id)} disabled={!onIncludeItem}>Inclure</Button>
+                      <IconButton label="Écarter" icon={<BanIcon aria-hidden="true" />} onClick={() => onExcludeItem?.(item.id)} disabled={!onExcludeItem} />
+                    </> : item.is_excluded ? (
                       <IconButton label="Réintégrer" icon={<Undo2Icon aria-hidden="true" />}
                         onClick={() => onIncludeItem?.(item.id)} disabled={!onIncludeItem} />
                     ) : (
