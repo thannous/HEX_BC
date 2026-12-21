@@ -225,7 +225,7 @@ export function V3PuCell({
       data-estimate-formula={draft.source && !draft.invalid ? "" : undefined}
       value={draft.value}
       aria-label={copy.cellLabel(label)}
-      aria-invalid={draft.invalid || undefined}
+      aria-invalid={priced && (draft.invalid || draft.refused !== null) || undefined}
       aria-describedby={describedByIds(
         description && describedId,
         draft.refused !== null && refusedId,

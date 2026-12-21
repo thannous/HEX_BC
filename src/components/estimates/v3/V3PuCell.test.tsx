@@ -137,14 +137,20 @@ describe("V3PuCell", () => {
 
   it("returns a refused draft to the stored PU and announces why", () => {
     const { save, input } = renderCell(computedLine);
-    for (const value of ["0", "12,345", "-3"]) {
+    for (const value of ["0", "12,345", "-3", "=1/0"]) {
       type(input, value);
       expect(input).toHaveAttribute("aria-invalid", "true");
       fireEvent.blur(input);
       expect(input).toHaveValue("71,35");
-      expect(input).not.toHaveAttribute("aria-invalid");
+      expect(input).toHaveAttribute("aria-invalid", "true");
       expect(screen.getByRole("alert")).toHaveTextContent(`« ${value} » n'est pas un PU accepté`);
       expect(input).toHaveAccessibleDescription(/Le PU de la ligne est gardé/u);
+      fireEvent.focus(input);
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      fireEvent.keyDown(input, { key: "Escape" });
+      fireEvent.blur(input);
+      expect(input).not.toHaveAttribute("aria-invalid");
+      expect(screen.queryByRole("alert")).toBeNull();
     }
     expect(save).not.toHaveBeenCalled();
   });

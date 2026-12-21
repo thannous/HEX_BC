@@ -52,6 +52,15 @@ armyTest(
     await price.fill("=2*5");
     await price.press("Tab");
     await expect(price).not.toHaveAttribute("aria-invalid", "true");
+    const imposed = screen.getByLabel(`Prix de vente unitaire HT pour ${title}`, { exact: true });
+    const previousSale = await imposed.inputValue();
+    await imposed.fill("=1/0");
+    await finalise.click();
+    await expect(imposed).toHaveAttribute("aria-invalid", "true");
+    await expect(imposed).toHaveValue(previousSale);
+    await expect(screen.getByText("Corrigez ou annulez la saisie en erreur avant d’ouvrir la synthèse.")).toBeVisible();
+    await imposed.press("Escape");
+    await expect(imposed).not.toHaveAttribute("aria-invalid", "true");
     await finalise.click();
     await expect(browser).toHaveURL("/dashboard/estimates/" + ids.versionId + "/synthese");
     await screen.getByRole("link", "Retour au chiffrage").click();
