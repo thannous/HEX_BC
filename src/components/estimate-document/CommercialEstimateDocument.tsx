@@ -2,7 +2,7 @@ import { ESTABLISHMENT_DATE_LABEL, OfferAgreement, OfferConditions, OfferDelay, 
 import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./PreliminaryNotice";
 import { estimateDocumentTitle, PRELIMINARY_LABEL, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_STATUS, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
-import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
+import { BASIS_TITLE, readReference, referenceLabel } from "@/lib/estimates/offer-basis";
 import { fullyIncludedKitIds, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
   Defs, Document, Image as PdfImage, LinearGradient, Page, Rect, renderToBuffer, Stop, StyleSheet, Svg, Text, View,
@@ -667,9 +667,15 @@ function createPdfTemplate(templateA: boolean) {
     </>;
     const list = <>
       {references.length > 0 && <Text style={pdfStyles.strip} minPresenceAhead={1}>{BASIS_TITLE}</Text>}
-      {references.map((name, i) => <Text key={i} hyphenationCallback={hyphenatePdfIdentity}
-        {...(templateA && i === references.length - 2 ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}
-        style={[pdfStyles.reference, { backgroundColor: i % 2 ? colors.white : colors.surface }]}>{pdfText(name)}</Text>)}
+      {references.map((line, i) => {
+        const entry = readReference(line);
+        // Fit an unbroken filename within the column even at 1 em per glyph.
+        // Explicit line breaks avoid inserting hyphens into a real filename.
+        const label = entry ? referenceLabel(entry).replace(/\S{52}(?=\S)/gu, "$&\n") : pdfText(line);
+        return <Text key={i} hyphenationCallback={entry ? keepPdfWords : hyphenatePdfIdentity}
+          {...(templateA && i === references.length - 2 ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}
+          style={[pdfStyles.reference, { backgroundColor: i % 2 ? colors.white : colors.surface }]}>{label}</Text>;
+      })}
     </>;
     const details = (moveAddress || moveSummary || moveReferences) && <>
       {moveAddress && <>

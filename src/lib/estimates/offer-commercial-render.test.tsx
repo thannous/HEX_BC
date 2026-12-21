@@ -1,5 +1,5 @@
 import { togglePreliminary } from "./preliminary";
-import { withBasis } from "./offer-basis";
+import { freezeReference, withBasis } from "./offer-basis";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -270,6 +270,23 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(content).toContain("Plan 71002 P03.pdf");
       expect(content).toContain("Hors travaux annexes");
       expect(content.indexOf("Plan 71002")).toBeLessThan(content.indexOf("Hors travaux annexes"));
+    }
+  }, 20_000);
+
+  it.each([false, true])("garde les noms longs, indices et dates de la copie émise (trame A %s)", async templateA => {
+    const contract = captured();
+    const name = "L’école_–_" + "W".repeat(220) + ".pdf";
+    const line = freezeReference({ name, date: "2026-02-13", revision: "C04", marker: "aabbccddeeff" });
+    contract.exclusions = withBasis([line], "Hors annexe");
+    const input = { contract, templateA, issuedCopy: true, layout: { ...layout(), includeTerms: false }, terms: null };
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
+    const pdf = (await pdfText(await renderer.renderCommercialEstimatePdf(input))).join(" ");
+    for (const content of [html, pdf]) {
+      const printed = content.replace(/\s/gu, "");
+      expect(printed).toContain(name + "·IndiceC04·Date13/02/2026");
+      expect(printed.split(name)).toHaveLength(2);
+      expect(content).not.toContain("aabbccddeeff");
+      expect(content).toContain("Hors annexe");
     }
   }, 20_000);
 

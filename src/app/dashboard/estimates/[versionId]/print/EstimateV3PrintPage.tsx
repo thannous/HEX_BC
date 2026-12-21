@@ -21,7 +21,7 @@ import { loadEstimateV3DocumentSource, type EstimateV3DocumentSource } from "@/l
 import { normalizeEstimateCurrency } from "@/lib/money";
 import type { Database } from "@/types/database";
 
-import { NativePdfPreview } from "./NativePdfActions";
+import { NativePdfPreview, OfferReferencesLink } from "./NativePdfActions";
 import { EstimatePrintLayoutButton } from "./EstimatePrintLayoutButton";
 
 /**
@@ -204,6 +204,8 @@ export async function EstimateV3PrintPage({
           meta={
             <>
               <span className="font-medium text-foreground-secondary">{previewLayout.templateA && preliminaryOffer(identity.exclusions).preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</span>
+              {version.status === "draft" && version.project_id && <OfferReferencesLink projectId={version.project_id}
+                versionId={versionId} number={version.version_number} />}
               <SealIntegrityBadge state={seal.state} hashPrefix={seal.prefix} />
               <span className="text-muted-foreground">Configuration : {describeEstimatePdfLayout(layout)}</span>
             </>

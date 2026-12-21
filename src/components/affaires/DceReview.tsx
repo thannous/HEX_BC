@@ -616,11 +616,11 @@ export function DceReview({
         ) : <p className="max-w-prose text-sm text-muted-foreground">
           Validez les pièces retenues pour constituer la base du chiffrage.
           {version && " Ouvrez « Références du devis » pour vérifier et figer la liste."}
-          {" "}Les pièces pour information restent hors devis.
+          {" "}Seules les pièces cochées et validées dans les références seront citées.
         </p>}
         {version && positions && onBusy && (
-          <DceBasis key={JSON.stringify([version.id,basis])} project={project} positions={positions}
-            version={version} selection={selection} basis={basis} onBusy={onBusy}/>
+          <DceBasis key={version.id + id} project={project} positions={positions}
+            version={version} selection={selection} rows={rows} principal={principal.items} onBusy={onBusy}/>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">

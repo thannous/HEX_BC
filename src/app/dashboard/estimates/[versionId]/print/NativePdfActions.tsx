@@ -32,3 +32,10 @@ export function NativePdfActions({ versionId, revision, layout }: Readonly<Props
     )}
   </>;
 }
+
+export function OfferReferencesLink({ projectId, versionId, number }: { projectId: string; versionId: string; number: number }) {
+  return <Link className="text-primary underline" prefetch={false}
+    href={`/dashboard/affaires/${projectId}?view=dossier&references=${versionId}&v=${number}#references-devis`}>
+    Vérifier les références du devis
+  </Link>;
+}

@@ -1,6 +1,6 @@
 import { commercialBlocks, formatOfferDate, offerSections } from "@/lib/estimates/commercial-document-text";
 import { offerTextFor, estimateAccordInstruction, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_SERVICE_LIMITS_TITLE } from "@/lib/estimates/document-copy";
-import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
+import { BASIS_TITLE, displayReference } from "@/lib/estimates/offer-basis";
 
 const band = "bg-brand-blue py-1 text-center text-xs font-bold text-white print-color-adjust";
 
@@ -24,7 +24,7 @@ export function OfferSummary({ templateA, limits, references, version, date, lot
     </div>
     {references.length > 0 && <>
       <h3 className={band}>{BASIS_TITLE}</h3>
-      <ul>{references.map((name,i) => <li key={i} className="odd:bg-surface-subtle px-2 py-0.5">{offerText(name)}</li>)}</ul>
+      <ul>{references.map((name,i) => <li key={i} className="odd:bg-surface-subtle break-inside-avoid whitespace-pre-wrap px-2 py-0.5">{displayReference(name, offerText)}</li>)}</ul>
     </>}
   </section>;
 }

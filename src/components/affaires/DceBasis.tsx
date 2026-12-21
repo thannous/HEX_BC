@@ -1,33 +1,40 @@
+import Link from "next/link";
 import { useRef, useState } from "react";
-import { Disclosure } from "@/components/ui/disclosure";
+import { readAffaireDossier } from "./useAffaireDossier";
+import { complements, referenceChoices, type ReferenceChoice } from "@/lib/affaires/dce-offer-references";
+import type { PresentedRow } from "./dce-presentation";
+import { DceReferencePicker } from "./DceReferencePicker";
 import { Button } from "@/components/ui/button";
 import type { Triage } from "@/lib/affaires/dce-client";
+import { endpoint } from "@/lib/affaires/dce-client";
+import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { verifyBase, type Position } from "@/lib/affaires/dce-basis";
 import { splitBasis, withBasis } from "@/lib/estimates/offer-basis";
-import { OFFER_LIMITS_MAX_LENGTH } from "@/lib/estimates/provisional-quantity";
 
 type Preview = {
   token: string;
   revision: number;
-  names: string[];
+  choices: ReferenceChoice[];
   previous: string[];
-  text: string;
-  same: boolean;
+  limits: string;
+  supplements: ReturnType<typeof complements>;
 };
 
 export function DceBasis({
   project,
   version,
-  positions,
-  selection,
-  basis,
+  positions = [],
+  selection = { decisions: [], lots: [], confirmed: [] },
+  rows = [],
+  principal = [],
   onBusy,
 }: {
   project: string;
   version: { id: string; number: number };
-  positions: Position[];
-  selection: Triage;
-  basis: { name: string; key: string }[];
+  positions?: Position[];
+  selection?: Triage;
+  rows?: PresentedRow[];
+  principal?: PresentedRow[];
   onBusy: (busy: boolean) => void;
 }) {
   const [preview, setPreview] = useState<Preview>();
@@ -35,44 +42,47 @@ export function DceBasis({
   const [error, setError] = useState("");
   const pending = useRef(false);
 
-  async function run() {
+  const [busy, setBusy] = useState(false);
+
+  async function readSources() {
+    await verifyBase(project, positions, selection);
+    const { workspace } = await readAffaireDossier(project);
+    return complements(workspace.documents, positions);
+  }
+
+  function original({ index, documentId }: ReferenceChoice) {
+    if (documentId) return affaireIntakeFileUrl(project, documentId, "preview") + "?download=1";
+    if (index === undefined) return;
+    const target = positions[index];
+    return endpoint(project) + "?id=" + target.id + "&index=" + target.index;
+  }
+
+  async function run(names?: string[]) {
     if (pending.current) return;
     pending.current = true;
+    setBusy(true);
     onBusy(true);
     setError("");
     setMessage("");
     try {
-      if (!preview) {
-        const names = await Promise.all(
-          basis.map(async ({ name, key }) => {
-            if (!name) throw new Error("Nom de fichier illisible. Vérifiez les exemplaires à citer.");
-            // A compact content marker distinguishes revisions with the same filename.
-            const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-            const marker = Array.from(new Uint8Array(hash, 0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
-            return name + " · réf. " + marker;
-          }),
-        );
-        await verifyBase(project, positions, selection);
+      if (!preview || !names) {
+        const supplements = await readSources();
         const { fetchEstimateEditorData } = await import("@/lib/estimates/editor-read-client");
         const { version: v } = await fetchEstimateEditorData(version.id);
         if (v.project_id !== project || v.version_number !== version.number || v.status !== "draft")
           throw new Error("Cette version n’est plus disponible en brouillon.");
         const { references, limits } = splitBasis(v.exclusions);
-        const text = withBasis(names, limits);
-        if (text.length > OFFER_LIMITS_MAX_LENGTH)
-          throw new Error(
-            "La liste et les précisions dépassent 5 000 caractères. Réduisez la base. Rien n’a été tronqué.",
-          );
         setPreview({
-          names,
+          choices: await referenceChoices(rows, principal, references, supplements),
+          supplements,
           token: v.updated_at,
           revision: v.content_revision,
           previous: references,
-          text,
-          same: JSON.stringify(references) === JSON.stringify(names),
+          limits,
         });
         return;
       }
+      const text = withBasis(names, preview.limits);
       const { ensureTakeoffApplyDraftLock } = await import("@/lib/takeoff/apply-draft-lock");
       const { releaseEstimateDraftLock } = await import("@/lib/estimates/client-locks");
       const { saveEstimateVersion } = await import("@/lib/estimates/version-settings-client");
@@ -85,15 +95,16 @@ export function DceBasis({
       const lock = await ensureTakeoffApplyDraftLock(version.id);
       if (!lock.acquired) throw new Error(lock.errorMessage ?? "Devis en cours de modification.");
       try {
-        await verifyBase(project, positions, selection);
+        if (JSON.stringify(await readSources()) !== JSON.stringify(preview.supplements))
+          throw new Error("Les pièces du dossier ont changé. Rouvrez les références.");
         assertAvailable();
         const { version: saved } = await saveEstimateVersion(
           version.id,
-          { exclusions: preview.text || null },
+          { exclusions: text || null },
           preview.token,
           preview.revision,
         );
-        if ((saved.exclusions ?? "") !== preview.text.trim())
+        if ((saved.exclusions ?? "") !== text.trim())
           throw new Error("Enregistrement à vérifier. Rouvrez les références.");
         setPreview(undefined);
         setMessage("Références enregistrées dans le devis V" + version.number + ". Le PDF devra être régénéré.");
@@ -101,73 +112,45 @@ export function DceBasis({
         if (lock.shouldRelease) await releaseEstimateDraftLock(version.id).catch(() => {});
       }
     } catch (e) {
-      setPreview(undefined);
       setError(e instanceof Error ? e.message : "Références indisponibles. Rouvrez le devis.");
     } finally {
       pending.current = false;
+      setBusy(false);
       onBusy(false);
     }
   }
 
   return (
-    <div className="space-y-2">
-      {!preview && (
-        <Button type="button" variant="outline" size="sm" onClick={run}>
-          Références du devis V{version.number}
-        </Button>
-      )}
+    <div id="references-devis" className="scroll-mt-32 space-y-2">
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run()}>
+        Références du devis V{version.number}
+      </Button>
       {preview && (
-        <section aria-label="Références du devis" className="space-y-4 rounded-card border border-border p-4">
-          <h3 className="font-semibold">Documents de référence du chiffrage · V{version.number}</h3>
-          {preview.previous.length > 0 && !preview.same && (
-            <Disclosure label="Références qui seront remplacées" count={preview.previous.length}>
-              <ul className="max-h-36 overflow-auto">
-                {preview.previous.map((name, i) => (
-                  <li key={i} className="wrap-anywhere">
-                    {name}
-                  </li>
-                ))}
-              </ul>
-            </Disclosure>
-          )}
-          {preview.names.length > 0 ? (
-            <ul className="max-h-64 list-disc overflow-auto pl-4">
-              {preview.names.map((name) => (
-                <li key={name} className="wrap-anywhere">
-                  {name}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>Aucune pièce validée dans la base du chiffrage.</p>
-          )}
-          <p className="text-muted-foreground">
-            {preview.same
-              ? "La liste correspond au devis."
-              : "Le client verra les noms et les repères de version. Vérifiez les indices et les dates. Les précisions existantes seront conservées."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {!preview.same && (
-              <Button type="button" onClick={run}>
-                {preview.names.length
-                  ? "Valider la base dans le devis V" + version.number
-                  : "Retirer les références du devis V" + version.number}
-              </Button>
-            )}
-            <Button type="button" variant="outline" onClick={() => setPreview(undefined)}>
-              {preview.same ? "Fermer" : "Annuler"}
-            </Button>
-          </div>
-        </section>
+        <DceReferencePicker
+          initial={preview.choices}
+          previous={preview.previous}
+          version={version.number}
+          url={original}
+          busy={busy}
+          error={error}
+          save={run}
+          close={() => {
+            setPreview(undefined);
+            setError("");
+          }}
+        />
       )}
-      {error && (
+      {!preview && error && (
         <p role="alert" className="text-danger">
           {error}
         </p>
       )}
       {message && (
         <p role="status" className="text-success">
-          {message}
+          {message}{" "}
+          <Link className="underline" prefetch={false} href={`/dashboard/estimates/${version.id}/print`}>
+            Ouvrir l’aperçu
+          </Link>
         </p>
       )}
     </div>

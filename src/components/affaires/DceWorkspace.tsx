@@ -16,6 +16,7 @@ import {
 } from "@/lib/affaires/dce-client";
 import { dropped, fromFile, zipSources, type Source } from "@/lib/affaires/dce-input";
 import { sources as depositsOf, splitSelection, workingFolder, type WorkFolder } from "@/lib/affaires/dce-workspace";
+import { DceBasis } from "./DceBasis";
 import { DceSelection } from "./DceSelection";
 import { useAffairePieceSources } from "./useAffairePieceSources";
 
@@ -281,8 +282,10 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
   // Originals can already be in triage while the working dossier is still empty.
   const supplement = integrated && view === "dossier" && Boolean(current || ids.length);
   const initial = !supplement && !progress ? emptyStep : null;
+  const standalone = version && view === "dossier" && !current && !ids.length && !checking && !progress && !error &&
+    <DceBasis key={version.id} project={projectId} version={version} onBusy={setSaving} />;
   if (integrated && !current && !supplement && !expanded && !error && !progress && !notice && !phase && (!checking || initial)) {
-    return initial;
+    return standalone ? <>{initial}{standalone}</> : initial;
   }
   const panel = (
     <section
@@ -317,6 +320,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
           </span>
         </div>
       )}
+      {standalone}
       {current && (
         <DceSelection
           key={depositsOf(current).map(d => [d.id, d.choice?.receipt, d.draft?.revision, d.marks?.reader, d.marks?.revision].join(":")).join("/")}

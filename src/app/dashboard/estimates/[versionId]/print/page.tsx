@@ -39,7 +39,7 @@ import { normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
-import { NativePdfPreview } from "./NativePdfActions";
+import { NativePdfPreview, OfferReferencesLink } from "./NativePdfActions";
 import { EstimatePrintLayoutButton } from "./EstimatePrintLayoutButton";
 import { EstimateV3PrintPage } from "./EstimateV3PrintPage";
 import { formatFilenameDate, sanitizeDownloadFilename } from "@/lib/download-filename";
@@ -343,6 +343,8 @@ export default async function PrintEstimatePage({
               <span className="font-medium text-foreground-secondary">
                 {previewLayout.templateA && preliminaryOffer(version.exclusions).preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}
               </span>
+              {version.status === "draft" && version.project_id && <OfferReferencesLink projectId={version.project_id}
+                versionId={versionId} number={version.version_number} />}
               <SealIntegrityBadge state={sealState} hashPrefix={sealHashPrefix} />
               <span className="text-muted-foreground">
                 Configuration : {layoutDescription}

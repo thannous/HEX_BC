@@ -1,4 +1,4 @@
-import { BASIS_TITLE, splitBasis } from "./offer-basis";
+import { BASIS_TITLE, displayReference, splitBasis } from "./offer-basis";
 import { PassThrough, Readable } from "node:stream";
 
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
@@ -188,7 +188,7 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
 
   const { references, limits } = splitBasis((document.version as { exclusions?: string | null }).exclusions);
   for (const [title, lines] of [
-    [BASIS_TITLE, references],
+    [BASIS_TITLE, references.map(line => displayReference(line))],
     [ESTIMATE_SERVICE_LIMITS_TITLE, limits.trim() ? limits.trim().split(/\r?\n/) : []],
   ] as const) {
     if (!lines.length) continue;
