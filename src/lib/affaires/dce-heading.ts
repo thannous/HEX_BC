@@ -2,7 +2,7 @@ import type { PdfRenderedPage } from "@/lib/pdf/page-render-server";
 import { readPlanTitleBlock } from "@/lib/takeoff/plan-revision-identity";
 import { readIntakeCover } from "./intake-cover";
 import { readLabelledTitleBlock } from "./intake-title-block";
-import { drawingReference, readIssue } from "./dce-plan-stamp";
+import { drawingReference, isContactLine, readIssue } from "./dce-plan-stamp";
 import { identify, type Signal } from "./dce-triage";
 import type { SampleSheet } from "./dce-workbook";
 
@@ -33,7 +33,7 @@ const lines = (text: string) => text.split(/[\r\n]+/).map(line => line.replace(/
 // A paragraph mentioning a specification is not a title. Keep abbreviations
 // (e.g. D.P.G.F.) and decimal references, reject runs of prose.
 const readable = (s: string) => s.length >= 3 && s.length <= 160 && /\p{L}/u.test(s)
-  && !/\p{Ll}{2,}[.!?]\s+\p{L}/u.test(s) && !ignore.test(fold(s));
+  && !/\p{Ll}{2,}[.!?]\s+\p{L}/u.test(s) && !ignore.test(fold(s)) && !isContactLine(s);
 const list = /(?:^|\n)(?:sommaire|table des matieres|liste des pieces|liste des plans|fond de plan|plans? de reference|drawing list|index of drawings|reference drawings|table of contents)\b/;
 function titleIn(text: string, block: boolean) {
   const values = lines(text).slice(0, block ? 40 : 10);
@@ -95,7 +95,7 @@ export function pdfHeading(pages: PdfRenderedPage[], total: number | null): Docu
     const cover = readIntakeCover(page, total, !!number);
     if (cover === "commercial_quote") return;
     const candidate = named ?? titleIn(top, !!number) ?? (cover === "plans" ? titleIn(top, true) : undefined);
-    const title = candidate && !/^(?:web|project|projet|tel|phone|www\.|https?:|e-?mail)\s*[:.]/i.test(candidate)
+    const title = candidate && !/^(?:project|projet)\s*[:.]/i.test(candidate)
       ? candidate : undefined;
     if (number || named) {
       return {

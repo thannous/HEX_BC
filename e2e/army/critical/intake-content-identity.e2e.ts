@@ -358,6 +358,68 @@ test("DCE regroupe les formats et ouvre chaque original sans lier les décisions
   await recordEvidence(page.army, "dce-formats", { files: 2, lines: 1, downloads: 2 });
 });
 
+test("DCE distingue les niveaux malgré la même adresse dans les cartouches PDF", {
+  session: "army", tags: ["critical", "local"], timeout: 120_000,
+}, async ({ ui: page }) => {
+  await page.browser.setViewport({ width: 1680, height: 1200 });
+  await loginWithUi(page);
+  const created = await page.request.post("/api/estimates", { data: {
+    project: { name: page.army.runPrefix + "-Cartouches" },
+    version: { title: "Réseaux fictifs", expected_calc_engine_version: 3 },
+  } });
+  expect(created.status()).toBe(201);
+  const { data: { project: { id } } } = await created.json() as { data: { project: { id: string } } };
+  const files: Record<string, Uint8Array> = {};
+  const plans = [
+    { stem: "Niveau 01 Eau froide", title: "Niveau 01 Eau froide sanitaire", drawing: "2018" },
+    { stem: "Niveau 02 Évacuation", title: "", drawing: "2000" },
+  ];
+  for (const { stem, title, drawing } of plans) {
+    const pdf = await PDFDocument.create();
+    const sheet = pdf.addPage([1200, 900]);
+    sheet.drawText("Titre du plan : web: www.example.org", { x: 960, y: 80, size: 10 });
+    if (title) sheet.drawText("Titre : " + title, { x: 60, y: 840, size: 12 });
+    files["Lot 21 Plomberie/PDF/" + stem + " RevB.pdf"] = await pdf.save();
+    files["Lot 21 Plomberie/DWG/" + stem + " RevB.dwg"] = await readFile(
+      "src/test/fixtures/cad/libredwg-example-" + drawing + ".dwg");
+  }
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.app.open("/dashboard/affaires/" + id + "?view=dossier");
+  await waitForHydration(page.browser);
+  await button("Dossier ou ZIP · 2 Gio").click();
+  await page.getByLabel("Archive du dossier").setInputFiles({
+    name: "plans.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(files)),
+  });
+  await button("Valider les lots").click();
+  await button("Retenues (4)").click();
+  await expect(button("Retenues (4)")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("2 lignes pour 4 fichiers", { exact: true })).toBeVisible();
+  for (const { stem, title } of plans) {
+    const line = button("Détailler les deux fichiers · " + stem + " RevB.pdf");
+    await expect(line).toContainText(title || stem);
+    await expect(line).toContainText("Indice B");
+  }
+  await page.app.screenshot("plans-groupes");
+  const checkFiles = async (stem: string, title: string) => {
+    for (const ext of ["pdf", "dwg"]) {
+      const label = ext === "pdf" && title ? title : stem;
+      await expect(page.getByRole("button", {
+        name: new RegExp(label + ".*Nom d’origine.*" + stem + " RevB[.]" + ext),
+      })).toBeVisible();
+    }
+  };
+  for (const { stem, title } of plans) {
+    await button("Détailler les deux fichiers · " + stem + " RevB.pdf").click();
+    await checkFiles(stem, title);
+  }
+  await page.app.screenshot("plans-deplies");
+  await button("Grouper les formats").click();
+  await expect(page.getByRole("button", { name: /les deux fichiers/ })).toHaveCount(0);
+  for (const { stem, title } of plans) await checkFiles(stem, title);
+  await page.app.screenshot("plans-separes");
+  await recordEvidence(page.army, "dce-cartouches", { files: 4, lines: 2, heading: 1, fallback: 1 });
+});
+
 test("TI-830 tri, analyse locale multifeuille et validation explicite de treize pièces", {
   session: "army", tags: ["critical", "local"], timeout: 180_000,
 }, async ({ ui: page }) => {

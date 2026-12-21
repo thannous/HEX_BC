@@ -113,6 +113,35 @@ describe("Dossier de consultation", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it("distingue les plans déjà lus sans réécrire leurs cartouches ni les décisions confirmées", async () => {
+    const user = userEvent.setup();
+    const titles = ["Niveau 01 Eau froide", "Niveau 02 Évacuation"];
+    const docs = titles.flatMap(title => [title + " RevB.pdf", title + " RevB.dwg"])
+      .map((name, i) => ({ path: "Lot 21 Plomberie/" + name, size: 12, parts: [String(i).repeat(64)] }));
+    const contact = "web: www.example.org";
+    const signals = docs.map(({ path }) => ({ ...identify(path), heading: path.endsWith(".pdf")
+      ? { source: "Cartouche" as const, title: contact, page: 1, revision: "B" } : undefined }));
+    const source: Dossier = { ...dossier, files: docs, signals,
+      draft: { revision: 1, lots: [lot], decisions: docs.map(() => "reference"), confirmed: [0, 1, 2, 3] } };
+    render(<DceSelection project="demo" view="dossier" dossier={source} disabled={false}
+      navigate={vi.fn()} submit={vi.fn()} />);
+    await user.click(button("Pour information (4)"));
+    for (const title of titles) {
+      const line = button("Détailler les deux fichiers · " + title + " RevB.pdf");
+      expect(line).toHaveTextContent(title);
+      expect(line).toHaveTextContent("Indice B");
+      await user.click(line);
+      expect(button(new RegExp(title + ".*Cartouche.*Indice B.*Nom d’origine"))).toBeVisible();
+    }
+    await user.click(button("Grouper les formats"));
+    expect(screen.queryByText(contact)).toBeNull();
+    for (const { path } of docs) {
+      expect(screen.getByRole("combobox", { name: "Décision pour " + path })).toHaveValue("reference");
+    }
+    expect(signals[0].heading?.title).toBe(contact);
+    expect(client.saveDceDraft).not.toHaveBeenCalled();
+  });
+
   it("regroupe les formats sans propager les lectures, la recherche ou les décisions à la source", async () => {
     const user = userEvent.setup();
     const files = ["CCTP.docx", "CCTP.pdf", "Synoptique.pdf"].map((name, i) => ({
@@ -835,6 +864,10 @@ describe("Dossier de consultation", () => {
   });
 
   it("keeps the original base name and revision even when a short label is available", () => {
+    expect(fileTitle("Niveau_01_Eau_froide_RevB.pdf").title).toBe("Niveau 01 Eau froide");
+    expect(fileTitle("Plan_Niveau_02_Eau_froide_RevB.pdf").title).toBe("Plan Niveau 02 Eau froide");
+    expect(fileTitle("Plan_R-1_Évacuation_RevB.dwg").title).toBe("Plan R−1 Évacuation");
+    expect(fileTitle("Plan-R-1-Évacuation-RevB.dwg").title).toBe("Plan R−1 Évacuation");
     expect(fileTitle(paths[1])).toMatchObject({
       name: "PLB-DET-019_Planning-general_Rev02.txt",
       title: "Planning general",
