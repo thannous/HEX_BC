@@ -38,7 +38,7 @@ export function DceRevisionCompare({row, inventory, selection, url, choose, disa
         <ChevronRight className={"size-4 shrink-0 " + (open ? "rotate-90" : "")} aria-hidden />
         {match.reason} · {distinct ? "Voir les périmètres" : "Comparer les indices"} ({match.members.length})
       </Button>
-      {open && <div className="mt-1 space-y-3 rounded-card border border-border bg-background p-3">
+      {open && <div className="mt-1 space-y-2 rounded-card border border-border bg-background p-2">
         <p className="font-medium">{distinct ? "Le repère est commun, mais les zones, niveaux ou lots diffèrent."
           : match.latest !== undefined ? "Même feuille · les indices et les dates concordent sur les PDF."
           : "Le nom du fichier, la date ou le numéro court ne suffisent pas à confirmer un remplacement."}</p>
@@ -48,7 +48,7 @@ export function DceRevisionCompare({row, inventory, selection, url, choose, disa
             const heading = item.heading;
             const value = selection.decisions[i];
             const confirmed = selection.confirmed.includes(i);
-            return <div key={i} className="flex min-w-0 flex-col gap-1 rounded-card border border-border bg-surface p-3">
+            return <div key={i} className="flex min-w-0 flex-col gap-1 rounded-card border border-border bg-surface p-4">
               <strong className="wrap-anywhere">{item.suffix.toUpperCase().slice(1)} · {evidence(item) || "Pièce " + (i + 1)}</strong>
               <span className="wrap-anywhere text-muted-foreground">{heading?.revision
                 ? (heading.datedIndex ? "Ligne de révision" : "Cartouche") + " · p. " + heading.page
