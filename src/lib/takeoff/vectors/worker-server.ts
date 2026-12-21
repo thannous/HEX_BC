@@ -474,7 +474,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
         // A drawn connection or riser is evidence, not a horizontal length or a floor area.
         const sheet = book?.sheets.find(row => row.page === page);
         const kind = drawingPurpose(plan ?? { document_name: original.fileName }, page);
-        if (sheet && !matchesPdf) continue;
+        // The layout can contain several projections of one run, even inside one frame.
+        if (sheet && (!matchesPdf || sheet.reading === "combined")) continue;
         if (isSupportingView(kind) && !(kind === "mixte" && sheet)) continue;
         // The lease renewal is the job's own: its failure stops the job, as everywhere else.
         await options.onPage?.();

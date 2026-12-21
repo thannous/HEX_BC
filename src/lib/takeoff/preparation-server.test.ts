@@ -865,6 +865,28 @@ describe("persisted preparation server boundary", () => {
       sourceVersionId: input.sourceVersionId, targetVersionId: M3_VERSION_ID, preparationRevision: 2 });
   });
 
+  it.each(["valid", "stale", "wrong size"])("confirme le repérage sur le PDF et les dimensions d’origine (%s)", async scenario => {
+    const f = fixture();
+    const projectId = M3_PROJECT_ID;
+    const sha256 = createHash("sha256").update(f.content).digest("hex");
+    f.ready.sources[0].reviewed_views = [{ page: 1, kind: "mixte" }];
+    f.ready.sources[0].view_scales = { sha256: scenario === "stale" ? "b".repeat(64) : sha256, sheets: [{
+      reading: "combined", page: 1, width: scenario === "wrong size" ? 22 : 20, height: 20,
+      zones: [0, 10].map(x => ({ bounds: { x0: x, x1: x + 9, y0: 0, y1: 20 }, ratio: 25, include: false })),
+    }] };
+    await saveTakeoffPreparation({ projectId, draft: f.ready, expectedRevision: null });
+    const result = confirmTakeoffPreparation({ projectId, expectedRevision: 1 });
+    if (scenario !== "valid") {
+      await expect(result).rejects.toMatchObject({ status: 409 });
+      expect(f.getRecord()?.confirmed_snapshot).toBeNull();
+      return;
+    }
+    await result;
+    expect(f.getRecord()?.confirmed_snapshot).toMatchObject({
+      preparation: { sources: [{ content_hash: sha256, view_scales: f.ready.sources[0].view_scales }] },
+    });
+  });
+
   it("refuses a second tab's scale change on the first tab's saved revision", async () => {
     const f = fixture();
     const projectId = M3_PROJECT_ID;

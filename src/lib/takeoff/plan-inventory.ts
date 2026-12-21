@@ -79,7 +79,10 @@ export function describePlanPages(source: Source) {
     const kind = drawingPurpose(source, page);
     const sheet = book?.sheets.find(s => s.page === page);
     let role: string;
-    if (sheet?.zones.length && source.content_hash === book?.sha256) {
+    if (sheet?.reading === "combined" && (!source.content_hash || source.content_hash === book?.sha256)
+      && (!isSupportingView(kind) || kind === "mixte")) {
+      role = "Repérage validé · Vues complémentaires";
+    } else if (sheet?.zones.length && source.content_hash === book?.sha256) {
       const supporting = isSupportingView(kind) && kind !== "mixte";
       const included = supporting ? 0 : sheet.zones.filter(z => z.include).length;
       role = `${included ? "Mesure par zone" : "Recoupement"} · ${included}/${sheet.zones.length} cadres retenus · ${scaleSummary(sheet.zones)}`;

@@ -2,7 +2,9 @@ import { z } from "zod";
 import { controlMark } from "./automatic-marks";
 import { buildItemKey } from "./chunking";
 import { controlIssues, incomplete } from "./control-diagnostic";
+import type { ReadingView } from "./drawing-view";
 import { promptLine } from "./prompt-text";
+import { unverifiedLayoutMeasure } from "./scale-evidence";
 import type { TakeoffExchange } from "./types";
 import { checkUnit } from "./written-quantity";
 
@@ -26,11 +28,18 @@ export const independentReading = z.strictObject({
   evidence,
 });
 
+/** A matching number cannot validate a measurement made at an unconfirmed layout scale, including on retry. */
+export function checkedReading(reading: z.infer<typeof independentReading>, view: ReadingView | undefined) {
+  const { measure, evidence } = reading;
+  return measure && unverifiedLayoutMeasure(view, measure.unit, evidence)
+    ? { evidence: ("Échelle non vérifiée · " + evidence).slice(0, 320), measure: null } : reading;
+}
+
 const readingKey = (page: number, id: number) => `p${page}_i${id}`;
 
 /** Require exactly one answer per local page and item. Only MergeOne assigns the page and id.
  * A null measure still requires independent evidence and always leads to human review. */
-export function controlForm(exchange: TakeoffExchange, pageCount: number) {
+export function controlForm(exchange: TakeoffExchange, pageCount: number, views?: readonly (ReadingView | undefined)[]) {
   const pages = Array.from({ length: pageCount }, (_, index) => index + 1);
   const items = exchange.items.map((item, index) => {
     const page = item.source_page;
@@ -65,7 +74,7 @@ export function controlForm(exchange: TakeoffExchange, pageCount: number) {
       return {
         pages: pages.map(page => ({ page, ...result.data[`p${page}`] as z.infer<typeof pageCheck> })),
         readings: items.map(({ key, id, page }) => {
-          const { measure, evidence } = result.data[key] as z.infer<typeof independentReading>;
+          const { measure, evidence } = checkedReading(result.data[key] as z.infer<typeof independentReading>, views?.[page - 1]);
           return { id, page, evidence, quantity: measure?.quantity ?? null, unit: measure?.unit ?? null };
         }),
       };

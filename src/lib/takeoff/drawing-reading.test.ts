@@ -43,6 +43,19 @@ describe("méthodes de lecture", () => {
     expect(guardDrawingQuantities(exchange, [undefined])).toBe(exchange);
   });
 
+  it("garde les repères et les cotes écrites sans mesurer à une échelle simplement repérée", () => {
+    const pipe = { designation: "Tube", unit: "ml", quantity: 2.5, source_page: 1, confidence: 0.9, evidence: "Mesuré au 1/25" };
+    const counted = { ...pipe, designation: "Pompe", quantity: 1, unit: "u", evidence: "P01 sur le plan au 1/25 et en coupe" };
+    const written = { ...pipe, evidence: "Cote verticale 2,50 m, coupe A" };
+    const exchange: TakeoffExchange = { items: [pipe, counted, { ...pipe, unit: "m²", evidence: "Surface au 1 : 25" }, written],
+      warnings: [], confidence: 0.9, metadata: { level: "C", file_type: "application/pdf", prompt_version: "v1", schema_version: "v1" } };
+    const result = guardDrawingQuantities(exchange, ["combined"]);
+    expect(result.items).toEqual([counted, written]);
+    expect(result.warnings).toHaveLength(2);
+    expect(result.warnings[0].message).toContain("échelle non vérifiée");
+    expect(hasLocatedDrawingCheck(result, ["combined"], { index: 0, startPage: 1, endPage: 1 })).toBe(true);
+  });
+
   it("signale deux lectures incompatibles du poste, sans comparer des longueurs à des comptages", () => {
     const plan = { planName: "Plan RDC.pdf", answer: { outcome: "measured" as const, candidate: null, reasonCode: null,
       quantity: { quantity: 2, unit: "u" }, observations: [{ page: 3, quantity: 2, unit: "u", evidence: "DN40", role: "contribution" as const }] } };

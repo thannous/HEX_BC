@@ -384,7 +384,7 @@ export async function processLevelCChunks(input: {
         const context = [scopeInstructions, JSON.stringify(itemReadingPreparation(snapshot)),
           ...estimatorInstruction(snapshot)].join("\n");
         checking = parsedExchange;
-        const form = controlForm(parsedExchange, views.length);
+        const form = controlForm(parsedExchange, views.length, views);
         const answer = await read("checking", controlPrompt(context, parsedExchange), form.partialSchema);
         const check = form.decode(answer);
         parsedExchange = applyAutomaticControl(parsedExchange, check, views.length);

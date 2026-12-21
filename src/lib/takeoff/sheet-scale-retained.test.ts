@@ -17,6 +17,16 @@ describe("sheet scale origins in the launch review", () => {
     ] },
   });
 
+  it("distingue le repérage de la vérification d’échelle même avant de connaître le nombre de pages", () => {
+    const sheet = { page: 4, width: 100, height: 100, reading: "combined" as const, zones: [
+      { bounds: { x0: 0, y0: 0, x1: 100, y1: 100 }, ratio: 25, include: false },
+    ] };
+    const reviewed = { ...plan, view_scales: { sha256: SHA, sheets: [sheet] } };
+    const line = "p. 4 · Repérage validé · Vues complémentaires";
+    expect(sheetScaleOrigins({ ...reviewed, pages: [4] })).toEqual({ pending: false, lines: [line] });
+    expect(sheetScaleOrigins({ ...reviewed, page_count: null }).lines.slice(-2)).toEqual([line, "Autres pages · À confirmer"]);
+  });
+
   it("distinguishes evidence for equal ratios, groups consecutive sheets and marks unknowns", () => {
     expect(sheetScaleOrigins(plan)).toEqual({ pending: true, lines: [
       "p. 1 · 1/50 · Cartouche et format", "p. 2-3 · 1/50 · Confirmation manuelle", "p. 4 · À confirmer",

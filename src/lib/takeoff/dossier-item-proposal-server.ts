@@ -205,14 +205,14 @@ async function readDossier(context: AuthenticatedTenantContext, projectId: strin
     const contours = areas.filter(a => a.document_id === documentId && a.page === page);
     const sheet = scaleBook(plan)?.sheets.find(s => s.page === page);
     const frames = retainedFrames(sheet);
-    const reference = !canOutlinePage(plan, page) || Boolean(sheet?.zones.length && !frames.length);
+    const reference = !canOutlinePage(plan, page) || Boolean(sheet?.zones.length && sheet.reading !== "combined" && !frames.length);
     if (!reference && frames.length) {
       if (!framesByPlan.has(documentId)) framesByPlan.set(documentId, new Map());
       framesByPlan.get(documentId)!.set(page, frames);
     }
     if (reference) referencePages.add(index + 1);
     return {
-      pdfPage: index + 1, view: drawingPurpose(plan, page) ?? "autre",
+      pdfPage: index + 1, view: !reference && sheet?.reading === "combined" ? "vues complémentaires du même plan, sans cumul" : drawingPurpose(plan, page) ?? "autre",
       role: reference ? "recoupement" : contours.length || frames.length ? "mesure délimitée" : "mesure entière",
       zones: contours.map(a => ({ mode: a.mode, label: scopePassage(a.label) })),
     };

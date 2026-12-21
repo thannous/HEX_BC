@@ -22,7 +22,7 @@ import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, ty
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
 import { drawingPurpose } from "@/lib/takeoff/drawing-view";
 import { viewKey, type ViewIssue, type PageHint } from "./TakeoffViewReview";
-import { scaleBook, zoneBookSchema, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
+import { scaleBook, preparationBookSchema, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { canOutlinePage, measurementPages } from "@/lib/takeoff/scope-restrictions";
 import { changePlanAreas } from "@/lib/takeoff/plan-scope";
@@ -442,6 +442,8 @@ export function TakeoffPreparationPage({
     ? { documentId: scaleSource.document_id, name: scaleSource.document_name, page: scaleSource.pages[0] ?? 1, requireSinglePagePdf: scaleSource.pages.length === 0 }
     : null;
   const calibration = draft.conventions.calibration;
+  const replacesCalibration = (documentId: string, page: number) =>
+    calibration?.document_id === documentId && calibration.page === page;
   const basisOption = GEOMETRY_BASES.find(({ value }) => value === draft.conventions.measurement_basis);
   const basisHelp = basisOption?.help;
   const pointedScale: BriefTakeoffCalibration | undefined = calibration?.document_id && calibration.page
@@ -479,23 +481,24 @@ export function TakeoffPreparationPage({
   };
 
   function retainViews(documentId: string, sha256: string, sheet: ZoneSheet, reviewOnly = false) {
-    const prepared = reviewOnly ? draft : explicitMeasures();
+    const layout = reviewOnly || sheet.reading === "combined";
+    const prepared = layout ? draft : explicitMeasures();
     const source = prepared.sources.find(s => s.document_id === documentId);
     if (!source || (source.view_scales && source.view_scales.sha256 !== sha256)) return "La version de ce plan a changé.";
     const sheets = (source.view_scales?.sheets ?? []).filter(s => s.page !== sheet.page);
     const view_scales = { sha256, sheets: [...sheets, sheet].sort((a, b) => a.page - b.page) };
     const updated = { ...source, confirmed: false, view_scales };
-    if (!zoneBookSchema.safeParse(scaleBook(updated)).success) return "Vérifiez les cadres et la limite de 100 feuilles par plan.";
+    if (!preparationBookSchema.safeParse(scaleBook(updated)).success) return "Vérifiez les cadres et la limite de 100 feuilles par plan.";
     if (source.sheet_scales) {
       const pages = source.sheet_scales.pages.filter(p => p.page !== sheet.page);
       if (pages.length) updated.sheet_scales = { ...source.sheet_scales, pages };
       else delete updated.sheet_scales;
     }
-    const replacesCote = calibration?.document_id === documentId && calibration.page === sheet.page;
+    const replacesCote = replacesCalibration(documentId, sheet.page);
     onChange({ ...prepared, sources: prepared.sources.map(s => s === source ? updated : s),
       conventions: { ...prepared.conventions, confirmed: false,
         ...(replacesCote && { calibration: null }),
-        measurement_basis: reviewOnly && !replacesCote ? prepared.conventions.measurement_basis
+        measurement_basis: layout && !replacesCote ? prepared.conventions.measurement_basis
           : calibrated && !replacesCote ? "calibrated" : "dimensioned" } });
   }
   function removeViews(documentId: string, page: number) {
@@ -623,6 +626,7 @@ export function TakeoffPreparationPage({
         {edits(<PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />)}
         {draft.sources.length > 0 ? <TakeoffPreparationSourcesTable projectId={projectId} draft={draft} onChange={onChange} availableSources={availableSources}
           hints={hints} onPreview={(key, hint) => setHints(prev => new Map(prev).set(key, hint))}
+          calibration={pointedScale} replacesCalibration={replacesCalibration} onRemoveViews={removeViews}
           reviewPages={reviewPages} onReview={(id, hash, sheet) => retainViews(id, hash, sheet, true)}
           onDraw={(document_id, page, mode) => setDrawing({ document_id, page, mode, area: null })}
           onEditArea={editArea} pageField={source => unknownPages(source) ? null : pageField(source)}
@@ -679,7 +683,8 @@ export function TakeoffPreparationPage({
     <legend className="sr-only">Échelles des plans</legend>
     <BatchSheetScales
       projectId={projectId} sources={scalePlans} retainedSources={retained} areas={selectedAreas} target={scaleTarget}
-      onWarning={setScaleWarning} onMultipleScales={setMultipleScales} calibration={calibrated ? pointedScale : undefined} onCalibrate={applyCalibration}
+      onWarning={setScaleWarning} onMultipleScales={setMultipleScales} calibration={calibrated ? pointedScale : undefined}
+      replacesCalibration={replacesCalibration} onCalibrate={applyCalibration}
       onApply={retainSheetScales} onRetainZones={retainViews} onRemoveZones={removeViews} />
     <Disclosure className="border-t border-border-subtle" contentClassName="space-y-4" defaultOpen={calibrated && !measuredScale}
       label={<span className="flex flex-wrap items-baseline gap-x-4"><span>Méthode de mesure</span>

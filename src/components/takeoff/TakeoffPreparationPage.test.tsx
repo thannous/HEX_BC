@@ -213,6 +213,25 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(row("Plans")).not.toHaveTextContent("à vérifier");
   });
 
+  it("avertit du remplacement d’une cote manuelle uniquement sur la page concernée", async () => {
+    stored.sources = [{ ...SOURCE, document_name: "Atelier.pdf", pages: [1, 2], page_count: 2,
+      drawing_view: { kind: "mixte", pages: [{ page: 1, kind: "mixte" }, { page: 2, kind: "mixte" }] } }];
+    stored.conventions.calibration = { document_id: SOURCE.document_id, page: 2, reference_length: 1, reference_unit: "m",
+      measured_span: 10, measured_span_unit: "paper_mm" };
+    stored.conventions.measurement_basis = "calibrated";
+    availableSources = stored.sources;
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    await user.click(screen.getByRole("button", { name: "Vérifier sur le plan" }));
+    const warning = /vous remplacez l’échelle de cette page/;
+    expect(within(await screen.findByRole("dialog")).queryByText(warning)).toBeNull();
+    await user.click(screen.getByText("Retour à la préparation"));
+    await user.selectOptions(screen.getByRole("combobox", { name: /Page à vérifier de Atelier/ }), "2");
+    await user.click(screen.getByRole("button", { name: "Vérifier sur le plan" }));
+    expect(await screen.findByText(warning)).toBeVisible();
+  });
+
   it("keeps the reminder until the selected PDF page has verified frames, without changing the requested measures", async () => {
     stored.sources = [{ ...SOURCE, document_name: "Atelier.pdf", pages: [1, 2, 3], page_count: 3,
       drawing_view: { kind: "mixte", pages: [{ page: 1, kind: "mixte" }, { page: 2, kind: "mixte" }, { page: 3, kind: "coupe" }] } }];

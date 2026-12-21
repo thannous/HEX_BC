@@ -12,6 +12,7 @@ import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { scaleBook, type SheetZone, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { drawingPurpose } from "@/lib/takeoff/drawing-view";
+import { complementaryViewsHelp } from "./preparation-scope";
 import {
   briefTakeoffCalibrationSchema, checkBriefTakeoffScale, type BriefTakeoffCalibration, type BriefTakeoffCalibrationTarget,
 } from "@/lib/takeoff/brief-takeoff-framing";
@@ -28,25 +29,25 @@ const modes = ["Cartouche", "Cote connue", "Plusieurs échelles"] as const;
 type Mode = typeof modes[number];
 
 export function TakeoffScaleDialog({ projectId, target, source, calibration, onApply, onRetain, onRetainZones,
-  onInspect, close, initial, onRemoveZones, areas, reviewViews }: {
+  onInspect, close, initial, onRemoveZones, areas, reviewViews, replacesCalibration }: {
   projectId: string;
   areas?: readonly TakeoffPlanArea[];
   source: TakeoffPreparationSource;
   target: BriefTakeoffCalibrationTarget;
   initial?: ScaleReading;
   calibration?: BriefTakeoffCalibration;
+  replacesCalibration?: boolean;
   onApply?: (calibration: BriefTakeoffCalibration) => void;
+  onRemoveZones: () => void;
   onRetainZones: (sha256: string, sheet: ZoneSheet) => string | void;
   close: () => void;
 } & ({
   reviewViews: true;
   onRetain?: never;
-  onRemoveZones?: never;
   onInspect?: never;
 } | {
   reviewViews?: false;
   onRetain: (sheet: CheckedSheetScale) => void;
-  onRemoveZones: () => void;
   onInspect: (reading: ScaleReading) => void;
 })) {
   const [drafts] = useState(() => new Map<string, SheetZone[]>());
@@ -156,8 +157,10 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
       {pointing && reading && <p className="text-sm">Contrôle local uniquement. Pour conserver une échelle par vue, utilisez « Plusieurs échelles ».</p>}
       {mode === "Plusieurs échelles" && <p className="text-sm">
         {candidates.length > 1 && "Échelles repérées · " + candidates.map(formatSheetScaleRatio).join(", ") + ". "}
-        {reviewViews && "Si un détail montre le même ouvrage, laissez-le hors du métré. "}
-        Cadrez chaque vue à mesurer, vérifiez sa cote et cochez son inclusion. Seules les vues cochées seront mesurées.
+        {book?.sheets.some(s => s.page === target.page && !s.reading)
+          ? "Seuls les cadres cochés sont mesurés. Pour en ajouter un, contrôlez son échelle sur une cote."
+          : complementaryViewsHelp}
+        {(stored || calibration || replacesCalibration) && " En validant les vues, vous remplacez l’échelle de cette page dans la préparation."}
       </p>}
       {mode === "Cartouche" && <div className="flex shrink-0 flex-wrap items-center gap-4 text-sm">
         <label className="flex items-center gap-2 font-medium">Échelle du cartouche
@@ -232,7 +235,7 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
             : !reading && !onApply ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
       </p>}
       <DialogFooter className="shrink-0">
-        {onRemoveZones && mode === "Plusieurs échelles" && source.view_scales?.sheets.some(s => s.page === target.page) && (
+        {mode === "Plusieurs échelles" && source.view_scales?.sheets.some(s => s.page === target.page) && (
           remove ? <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Retirer les vues">
             <span>Retirer les vues de cette page et reprendre les réglages du dossier ?</span>
             <Button type="button" variant="outline" onClick={() => confirmRemoval(false)}>Annuler</Button>

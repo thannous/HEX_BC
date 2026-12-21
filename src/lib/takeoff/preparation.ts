@@ -1,4 +1,4 @@
-import { scaleBook, zoneBookSchema } from "./sheet-zones";
+import { scaleBook, preparationBookSchema } from "./sheet-zones";
 import { z } from "zod";
 import { incompatibleCopies } from "./plan-inventory";
 import { drawingKindSchema, drawingViewSchema, readingView, isSupportingView } from "./drawing-view";
@@ -92,7 +92,7 @@ export const takeoffPreparationSourceSchema = z.object({
   sealed_page_count: z.number().int().positive().optional(),
   logical_document_id: optionalTextSchema.default(null),
   content_hash: z.string().regex(/^[a-f0-9]{64}$/i).nullable().default(null),
-  view_scales: zoneBookSchema.optional(),
+  view_scales: preparationBookSchema.optional(),
   sheet_scales: z.strictObject({
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
     pages: z.array(z.strictObject({page:z.int().positive(),denominator:z.number().positive().max(100000),
@@ -374,9 +374,10 @@ export function evaluateTakeoffPreparation(
   if (!dispatchedUnit && preparation.measurement_method?.kind === "automatic" && !conflict
     && plans.some(plan => measurementPages(plan).length) && !plans.some(plan =>
       measurementPages(plan).some(page => !isSupportingView(readingView(plan, page))
-        || scaleBook(plan)?.sheets.some(sheet => sheet.page === page && sheet.zones.some(zone => zone.include))))) {
+        || scaleBook(plan)?.sheets.some(sheet => sheet.page === page && (sheet.zones.some(zone => zone.include)
+          || (!sealed && !plan.content_hash && sheet.reading === "combined")))))) {
     block("scope_mixed_only", "conventions.measurement_basis",
-      "Aucune vue à mesurer. Délimitez une vue avec son échelle ou retenez un plan d’implantation.");
+      "Aucune vue à mesurer. Validez le repérage des vues ou retenez un plan d’implantation.");
   }
   for (const plan of plans) {
     if (plan.plan_scope !== "zone" || dispatchedUnit) continue;

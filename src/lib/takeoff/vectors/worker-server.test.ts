@@ -15,6 +15,7 @@ import { getLocalChatGptCredential } from "@/lib/ai/chatgpt-local-auth";
 import { assertLocalChatGptOverride, callLocalChatGptStructured } from "@/lib/ai/chatgpt-local-inference";
 import type { OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
+import { sha256Hex } from "@/lib/takeoff/sha256";
 import * as pageModel from "@/lib/takeoff/vectors/page-model";
 import * as pageScale from "@/lib/takeoff/vectors/scale";
 import { prepareVectorPage, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
@@ -196,6 +197,24 @@ const read = (files: Array<Array<VectorPageExtraction>>, decisions?: TakeoffVect
 };
 
 describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPages)", () => {
+  it("ne mesure pas les projections du même ouvrage avec le lecteur vectoriel", async () => {
+    const { source, extract } = job([[page(1, 5), page(2, 5)]]);
+    const hash = sha256Hex(new Uint8Array(source.originalPdfSources![0].bytes));
+    const preparation = createEmptyTakeoffPreparation();
+    preparation.sources = [takeoffPreparationSourceSchema.parse({
+      kind: "plan", document_id: "plan-fixture-1", document_name: "Atelier.pdf", revision: null, source_version: "v1",
+      pages: [1, 2], active: true, confirmed: true, content_hash: hash, drawing_view: { kind: "implantation" },
+      view_scales: { sha256: hash, sheets: [{ page: 1, ...A3, reading: "combined", zones: [
+        { bounds: { x0: 0, x1: 500, y0: 0, y1: 400 }, ratio: 25, include: false },
+      ] }] },
+    })];
+    source.preparationSnapshot = { schema_version: 1, preparation_revision: 1, confirmed_at: new Date().toISOString(),
+      confirmed_by: crypto.randomUUID(), preparation, readiness: evaluateTakeoffPreparation(preparation) };
+    const spy = vi.fn(extract);
+    await readTakeoffVectorPages(source, { extract: spy });
+    expect(spy.mock.calls.map(([, number]) => number)).toEqual([2]);
+  });
+
   it("skips network schematics and sections before extracting any geometry", async () => {
     const { source, extract } = job([[page(1, 5)], [page(1, 5)], [page(1, 5)]]);
     source.originalPdfSources![0].fileName = "Schéma de principe.pdf";

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { expect, it, vi } from "vitest";
 import { savePlanZones } from "@/app/dashboard/affaires/_actions/plan-zones";
-import PlanZoneEditor from "./PlanZoneEditor";
+import PlanZoneEditor, { type PlanScaleSource } from "./PlanZoneEditor";
 
 vi.mock("@/lib/takeoff/read-sheet-zones", () => ({
   planFingerprint: async () => "a".repeat(64),
@@ -11,16 +11,53 @@ vi.mock("@/lib/takeoff/read-sheet-zones", () => ({
 }));
 vi.mock("@/app/dashboard/affaires/_actions/plan-zones", () => ({ savePlanZones: vi.fn(async () => ({ ok: true })) }));
 
-function Sheet() {
+function Sheet({ source }: { source?: Partial<PlanScaleSource> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   return <>
     <div><canvas ref={canvas} /></div>
     <PlanZoneEditor canvas={canvas} pdf={{ numPages: 1 } as never}
       page={{ pageNumber: 1, getViewport: () => ({ width: 900, height: 450 }) } as never}
       source={{ projectId: "project", documentId: "plan", name: "RDC.pdf", editable: true,
-        updatedAt: "2026-12-01T10:00:00Z", drafts: new Map(), onSummary: vi.fn() }} />
+        updatedAt: "2026-12-01T10:00:00Z", drafts: new Map(), onSummary: vi.fn(), ...source }} />
   </>;
 }
+
+it("retient le repérage en une action sans certifier de cote ni modifier le dossier", async () => {
+  vi.clearAllMocks();
+  const user = userEvent.setup();
+  const onRetain = vi.fn();
+  render(<Sheet source={{ onRetain, view: { kind: "implantation" } }} />);
+  const accept = await screen.findByRole("button", { name: "Valider le repérage" });
+  expect(screen.queryByText(/0 incluse|vérifiez une cote/i)).toBeNull();
+  await user.click(accept);
+  await waitFor(() => expect(onRetain).toHaveBeenCalledWith("a".repeat(64), {
+    page: 1, width: 900, height: 450, reading: "combined",
+    zones: [{ bounds: { x0: 0, x1: 900, y0: 0, y1: 450 }, ratio: 50, include: false }],
+  }));
+  expect(savePlanZones).not.toHaveBeenCalled();
+});
+
+it("réserve la vérification à la mesure indépendante et permet de revenir au repérage", async () => {
+  const user = userEvent.setup();
+  const onRetain = vi.fn();
+  render(<Sheet source={{ onRetain, view: { kind: "mixte" } }} />);
+  await user.click(await screen.findByRole("button", { name: "Mesurer par cadre" }));
+  expect(screen.getByRole("checkbox")).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Retenir les vues" }));
+  expect(onRetain).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Annuler" }));
+  expect(screen.getByRole("button", { name: "Valider le repérage" })).toBeVisible();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+it("préserve les exclusions du dossier à la réouverture depuis la préparation", async () => {
+  const saved = { page: 1, width: 900, height: 450, zones: [
+    { bounds: { x0: 0, x1: 900, y0: 0, y1: 450 }, ratio: 50, include: false },
+  ] };
+  render(<Sheet source={{ onRetain: vi.fn(), view: { kind: "mixte", scaleSheets: { sha256: "a".repeat(64), sheets: [saved] } } }} />);
+  expect(await screen.findByText("Feuille hors métré automatique.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Valider le repérage" })).toBeNull();
+});
 
 it("requires a second explicit decision before excluding the only frame", async () => {
   vi.clearAllMocks();

@@ -14,6 +14,20 @@ const reading = { page: 1, id: 1, evidence: "Local est", quantity: 36, unit: "u"
 const pages = [{ page: 1, marks: [], issues: [{ kind: "omission" as const, evidence: "Vanne visible V1" }] }];
 
 describe("Métré sans liste", () => {
+  it("écarte une échelle de détail non validée au contrôle sans perdre la cote écrite du premier relevé", () => {
+    const first = { ...exchange, items: [{ ...item, designation: "Tube", unit: "m", evidence: "Cote 37 m" }] };
+    const form = controlForm(first, 1, ["combined"]);
+    const check = (evidence: string) => form.decode({ p1: { marks: [], issues: [] },
+      p1_i1: { measure: { quantity: 37, unit: "m" }, evidence } });
+    const invalid = check("Mesuré sur le détail à l’échelle 1:2");
+    expect(invalid.readings[0]).toMatchObject({ quantity: null, unit: null });
+    const result = applyAutomaticControl(first, invalid, 1);
+    expect(result.items[0].quantity).toBe(37);
+    expect(result.items[0].confidence).toBeLessThan(0.8);
+    expect(result.warnings[0].message).toContain("Échelle non vérifiée");
+    expect(check("Cote 37 m sur tube 1/2 pouce").readings[0].quantity).toBe(37);
+  });
+
   it("préserve une demande antérieure et ne contourne pas une DPGF en attente", () => {
     const empty = { dpgf: { state: "none" as const }, ready: false, revision: 0, canWrite: true, current: null,
       canProposeFromPlans: false, planSets: [] };

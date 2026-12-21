@@ -35,7 +35,8 @@ export function proposalPlanScopeDigest(scope: TakeoffPreparation["scope"], plan
     plan.document_id, plan.document_name, plan.plan_scope, view?.kind, view?.manual,
     view?.pages?.map(row => [row.page, row.kind]),
     book?.sha256, book?.sheets.map(sheet => [sheet.page, sheet.width, sheet.height,
-      sheet.zones.map(({ include, bounds: b }) => [include, b.x0, b.y0, b.x1, b.y1])]),
+      sheet.zones.map(({ include, bounds: b }) => [include, b.x0, b.y0, b.x1, b.y1]),
+      ...(sheet.reading ? [sheet.reading] : [])]),
     plan.page_triage?.accepted ? plan.page_triage.pages.map(row => [row.page, row.type, row.proposal]) : null,
   ]));
 }

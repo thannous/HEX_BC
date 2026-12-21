@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Eye, EyeOff, Plus, Ruler, Trash2 } from "lucide-react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { savePlanZones } from "@/app/dashboard/affaires/_actions/plan-zones";
-import { MAX_SHEET_ZONES, scaleSummary, zoneCheck, zoneSheetSchema, type SheetZone, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
+import { MAX_SHEET_ZONES, preparationSheetSchema, scaleSummary, zoneCheck, zoneSheetSchema, type SheetZone, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { drawingPurpose, type DrawingView } from "@/lib/takeoff/drawing-view";
 import { planFingerprint, readSheetZones } from "@/lib/takeoff/read-sheet-zones";
 import type { Point } from "@/lib/takeoff/vectors/geometry";
@@ -18,7 +18,7 @@ export type PlanScaleControls = {
   drafts: Map<string, SheetZone[]>;
 };
 export type PlanScaleSource = PlanScaleControls & {
-  /** Preparation retains its own verified frames without updating the dossier. */
+  /** Preparation can keep a layout or calibrated frames without updating the dossier. */
   onRetain?: (sha256: string, sheet: ZoneSheet) => string | void;
   projectId: string; documentId: string; name: string; updatedAt?: string | null; view?: DrawingView;
 };
@@ -59,6 +59,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
   const [initial, setInitial] = useState<SheetZone[]>([]);
   const started = useRef(false);
   const [retained, setRetained] = useState(false);
+  const [separate, setSeparate] = useState(false);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const editable = Boolean(source.editable && (updatedAt || source.onRetain) && !saving && key);
   const zone = zones?.[active];
@@ -102,11 +103,17 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
   }, [badge, pdf.numPages, number, onSummary]);
   if (!zones) return <div className="plan-zone-tools" role="status">Repérage des échelles…</div>;
   const dirty = drafts.has(key);
+  // Never reinterpret a previous measurement or an explicit exclusion as a proposal.
+  const canCombine = !!source.onRetain && !controlOnly && (!stored || stored.reading === "combined");
+  const combined = canCombine && !separate && !zones.some(item => item.reference || item.include);
   const included = zones.filter(item => item.include).length;
-  const excludesSheet = !controlOnly && zones.length > 0 && !included;
-  const status = dirty ? "Modifications à enregistrer" : (stored && !stale) || retained ? "Cadres enregistrés" : zones.length ? "Cadres proposés" : "";
-  const result = zoneSheetSchema.safeParse({ width, height, page: number, zones });
-  const issue = !result.success && (zones.some(item => !item.ratio || item.ratio > 10000 || item.ratio < 1)
+  const excludesSheet = !combined && !controlOnly && zones.length > 0 && !included;
+  const status = dirty ? "Modifications à enregistrer" : separate ? "Mesure par cadre" : combined && stored ? "Repérage validé"
+    : (stored && !stale) || retained ? "Cadres enregistrés" : zones.length ? "Cadres proposés" : "";
+  const canSave = combined ? zones.length > 0 && (!stored || dirty) : dirty || (!retained && (stale || (!stored && !!zones.length)));
+  const sheet = { width, height, page: number, zones };
+  const result = combined ? preparationSheetSchema.safeParse({ ...sheet, reading: "combined" }) : zoneSheetSchema.safeParse(sheet);
+  const issue = !result.success && (zones.some(item => !(combined && item.ratio === 0) && (item.ratio > 10000 || item.ratio < 1))
     ? "Indiquez une échelle entre 1:1 et 1:10 000 pour chaque zone."
     : zones.some(item => item.reference && !item.reference.metres) ? "Saisissez la longueur réelle de la cote."
       : result.error.issues[0].code === "custom" ? result.error.issues[0].message : "Vérifiez les dimensions et les cotes des cadres.");
@@ -127,9 +134,16 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
   function patch(changes: Partial<SheetZone>) {
     if (zones) change(zones.map((item, i) => i === active ? { ...item, ...changes } : item));
   }
+  function cancel() {
+    drafts.delete(key);
+    setAttempted(false);
+    setSeparate(false);
+    setZones(initial);
+    select(-1);
+  }
   async function save(exclusionAccepted = false) {
     if (!editable || !zones || pointing) return;
-    if (source.onRetain && !included) {
+    if (source.onRetain && !combined && !included) {
       setError("Vérifiez la cote et cochez au moins une vue à mesurer.");
       return;
     }
@@ -162,11 +176,11 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
     } catch { setError("Impossible d’enregistrer les cadres. Vérifiez la connexion et réessayez."); }
     finally { setSaving(false); onSaving?.(false); }
   }
-  return <section className="plan-zone-tools" aria-label="Échelles par zone">
+  return <section className="plan-zone-tools" aria-label="Échelles par zone" data-preparation={!!source.onRetain}>
     <div>
       <Ruler size={15} aria-hidden="true" />
       <strong>{summary}</strong>
-      {!!zones.length && !controlOnly && <span>{included} incluse{included > 1 ? "s" : ""} au métré</span>}
+      {!!zones.length && !controlOnly && !combined && <span>{included} incluse{included > 1 ? "s" : ""} au métré</span>}
       <span role="status">{status}</span>
       {zones.length > 0 && <Button variant="ghost" size="xs" type="button" className="document-desk-icon" aria-label={hidden ? "Afficher les cadres" : "Masquer les cadres"}
         onClick={() => { select(-1); setHidden(!hidden); }}>{hidden ? <Eye size={16}/> : <EyeOff size={16}/>}</Button>}
@@ -176,12 +190,19 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
           change([...zones, { bounds: { x0: width * .35, y0: height * .35, x1: width * .65, y1: height * .65 }, ratio: 0, include: false }]);
           select(zones.length);
         }}><Plus size={14}/> Ajouter une zone</Button>}
-        {!confirmExclusion && (dirty || (!retained && (stale || (!stored && !!zones.length)))) && <Button variant="ghost" size="xs" className="plan-zone-save" disabled={!!pointing}
-          type="button" onClick={() => void save()}>{source.onRetain ? "Retenir les vues" : "Enregistrer les cadres"}</Button>}
-        {dirty && <Button variant="ghost" size="xs" type="button" onClick={() => { drafts.delete(key); setAttempted(false); setZones(initial); select(-1); }}>Annuler</Button>}
+        {combined && !!zones.length && <Button variant="ghost" size="xs" type="button"
+          onClick={() => { setSeparate(true); select(active < 0 ? 0 : active); }}>Mesurer par cadre</Button>}
+        {!confirmExclusion && canSave &&
+          <Button variant="ghost" size="xs" className="plan-zone-save" disabled={!!pointing}
+            type="button" onClick={() => void save()}>{combined ? "Valider le repérage" : source.onRetain ? "Retenir les vues" : "Enregistrer les cadres"}</Button>}
+        {(dirty || separate) && <Button variant="ghost" size="xs" type="button" onClick={cancel}>Annuler</Button>}
       </>}
       {saving && <span>Enregistrement…</span>}
     </div>
+    {combined && (!stored || dirty) && <p>{zones.length
+      ? "Si les cadres vous conviennent, validez le repérage sans pointer de cote. « Mesurer par cadre » sert aux vues indépendantes."
+      : "Ajoutez un cadre autour des vues à repérer. Vous pouvez laisser l’échelle vide."}</p>}
+    {separate && <p>Seuls les cadres cochés seront mesurés. Vérifiez leur échelle sur une cote ou annulez pour lire les vues ensemble.</p>}
     {!source.onRetain && stale && !retained && <p role="alert">Le PDF a changé. Enregistrer ces cadres remplacera les anciens sur toutes les pages. Vérifiez à nouveau le métré.</p>}
     {editable && excludesSheet && !pointing && (confirmExclusion ?
       <div role="group" aria-label="Confirmer l’exclusion de la feuille">
@@ -199,7 +220,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
         <strong>Zone {active + 1}</strong>
         <label>Échelle 1:<Input size="sm" aria-label="Dénominateur de l’échelle" type="number" step="any" min={1} max={10000}
           value={zone.ratio || ""} disabled={!editable || !!pointing} onChange={event => patch({ ratio: Number(event.target.value), include: false })}/></label>
-        {editable && <Button variant="ghost" size="xs" type="button" onClick={() => { setError(""); setPointing(pointing ? null : []); }}>
+        {editable && !combined && <Button variant="ghost" size="xs" type="button" onClick={() => { setError(""); setPointing(pointing ? null : []); }}>
           {pointing ? "Annuler le pointage" : "Pointer une cote"}</Button>}
         {!pointing && zone.reference && <label>Cote réelle <Input size="sm" aria-label="Cote réelle en mètres" type="number" min={0} step="any"
           value={zone.reference.metres || ""} disabled={!editable} onChange={event => patch({
@@ -210,7 +231,8 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
         }}><Trash2 size={15}/></Button>}
         <Button variant="ghost" size="xs" type="button" onClick={() => select(-1)}>Fermer</Button>
       </div>
-      {pointing ? <p>Dans le cadre {active + 1}, pointez {pointing.length ? "la seconde" : "la première"} extrémité de la cote.</p> :
+      {combined ? <p>Déplacez le cadre ou tirez ses coins. L’échelle est indicative et peut rester vide.</p>
+        : pointing ? <p>Dans le cadre {active + 1}, pointez {pointing.length ? "la seconde" : "la première"} extrémité de la cote.</p> :
         <div>
           {check && zone.reference?.metres ? <>
             <span>Mesure {rounded(check.measured)} m · {check.consistent ? "Échelle contrôlée" : "Écart de " + rounded(check.deviation * 100) + " %"}</span>

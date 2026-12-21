@@ -33,7 +33,7 @@ import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
 import { viewInstructions } from "./drawing-reading";
 import { readingView, isSupportingView, type ReadingView } from "./drawing-view";
-import { posteViewScales } from "./poste-view-scales";
+import { posteViews } from "./poste-view-scales";
 import { restoreMeasurement } from "./reading-recovery-server";
 import { markPosteGaps, posteReadingSchema } from "./poste-reading-gaps";
 import { getTakeoffItemReadingPrompt } from "@/lib/takeoff/prompts";
@@ -118,14 +118,18 @@ export async function readPlanAgainstItemList(input: {
   const planPages = planPagesOf(pageCount, input.pdf.originalPageNumbers);
   const chunks = buildPdfChunks(pageCount, input.config);
   const source = input.preparation?.preparation.sources.find(plan => plan.document_id === input.planFileId);
-  const views = new Map(planPages.map(page => [page, readingView(source ?? { document_name: input.pdf.fileName }, page)]));
+  const { layouts, scales } = await posteViews(source, input.pdf, planPages);
+  const views = new Map(planPages.map(page => {
+    const view = readingView(source ?? { document_name: input.pdf.fileName }, page);
+    return [page, view === "combined" && !layouts.has(page) ? "mixte" : view] as const;
+  }));
   const pageScales = new Map(planPages.flatMap((original, index) => {
-    if (isSupportingView(views.get(original))) return [];
+    if (layouts.has(original) || isSupportingView(views.get(original))) return [];
     const denominator = input.pageScale?.(original) ?? null;
     return denominator === null ? [] : [[index + 1, denominator] as const];
   }));
   const calls = planPosteExchangeCalls({ listRevision: input.listRevision, items: input.items, fragments: chunks,
-    ownedPages: ownedChunkPages(chunks), pageScales, viewScales: await posteViewScales(source, input.pdf, planPages) });
+    ownedPages: ownedChunkPages(chunks), pageScales, viewScales: scales });
   const referenceFiles = planReadingReferenceFiles(input.references);
   const checkpoint = input.checkpoint?.(calls.length);
   let reusedCalls = 0;
@@ -151,9 +155,18 @@ export async function readPlanAgainstItemList(input: {
           ? [{ page: pdfPage - call.fragment.startPage + 1, mode, outline }] : [];
       });
       // Only the live outline may evolve between batches. Keep the fixed instructions in the identity.
+      const fragmentPages = planPages.slice(call.fragment.startPage - 1, call.fragment.endPage);
+      const guides = fragmentPages.flatMap((original, index) => {
+        const layout = layouts.get(original);
+        return layout ? [{ page: index + 1, layout }] : [];
+      });
       const prompt = (input.outlineContext ?
           "Si une réponse incertaine exige un arbitrage, précise le doute et pose la question au chiffreur dans reason_text. Poursuis les autres postes.\n" : "") +
-          viewInstructions(planPages.slice(call.fragment.startPage - 1, call.fragment.endPage).map(page => views.get(page))) +
+          viewInstructions(fragmentPages.map(page => views.get(page))) +
+          (guides.length ? "Repérage des vues complémentaires [gauche, haut, droite, bas] entre 0 et 1 depuis le coin supérieur gauche. "
+            + "Pour ces pages, donne un seul relevé distinct consolidé par poste et par page. Justifie les ouvrages distincts. "
+            + "Marque les autres représentations du même ouvrage avec counts_as same_object. En cas de doute, réponds uncertain.\n"
+            + JSON.stringify(guides) + "\n" : "") +
           getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: input.preparation, references: input.references,
           regions,
           sourceHint: createChunkPromptSourceHint({ fileName: input.pdf.fileName, chunk: call.fragment, totalChunks: chunks.length }) });

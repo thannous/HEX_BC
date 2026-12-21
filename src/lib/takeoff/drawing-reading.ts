@@ -2,6 +2,7 @@ import { locateUnmeasuredQuantity, type TakeoffPdfChunk } from "./chunking";
 import { drawingLabels, drawingMethod, readingView, isSupportingView, type ReadingView } from "./drawing-view";
 import type { DownloadedTakeoffFile } from "./source-loader";
 import type { TakeoffExchange } from "./types";
+import { unverifiedLayoutMeasure } from "./scale-evidence";
 import { isTakeoffCountUnit } from "./units";
 
 /** The model numbers a fragment from one. The preparation and triage always use original PDF pages. */
@@ -34,26 +35,29 @@ export function viewInstructions(views: (ReadingView | undefined)[]) {
 export function hasLocatedDrawingCheck(exchange: TakeoffExchange, views: (ReadingView | undefined)[], chunk: TakeoffPdfChunk) {
   return exchange.warnings.some(warning => {
     const found = locateUnmeasuredQuantity(chunk, warning);
-    return found !== null && isSupportingView(views[found.index - chunk.startPage + 1]);
+    if (!found) return false;
+    const view = views[found.index - chunk.startPage + 1];
+    return isSupportingView(view) || view === "combined";
   });
 }
 
 /** A free reading has no 'alternative' row. Keep evidence as located checks instead of billable quantities. */
 export function guardDrawingQuantities(exchange: TakeoffExchange, views: (ReadingView | undefined)[]): TakeoffExchange {
-  if (!views.some(isSupportingView)) return exchange;
+  if (!views.some(view => isSupportingView(view) || view === "combined")) return exchange;
   const kept: TakeoffExchange["items"] = [];
   const indices = new Map<number, number>();
   const checks: TakeoffExchange["warnings"] = [];
   exchange.items.forEach((item, index) => {
     const page = item.source_page;
     const kind = page && page <= views.length ? views[page - 1] : "mixte";
-    if (!kind || !isSupportingView(kind)) {
+    const unverifiedScale = unverifiedLayoutMeasure(kind, item.unit, [item.evidence, item.hypothesis].join(" "));
+    if (!unverifiedScale && !isSupportingView(kind)) {
       indices.set(index, kept.length);
       kept.push(item);
       return;
     }
-    const label = page && page <= views.length ? "Page " + page + " : " + drawingLabels[kind] : "Page à préciser";
-    const figure = isTakeoffCountUnit(item.unit) ? item.quantity + " " + item.unit + " à recouper" : "cote écrite à contrôler";
+    const label = kind && page && page <= views.length ? "Page " + page + " : " + drawingLabels[kind] : "Page à préciser";
+    const figure = unverifiedScale ? "échelle non vérifiée" : isTakeoffCountUnit(item.unit) ? item.quantity + " " + item.unit + " à recouper" : "cote écrite à contrôler";
     checks.push({ code: "QUANTITE_A_VERIFIER", severity: "warning",
       message: (label + " · " + item.designation.slice(0, 100) + " · " + figure + " · non compté. " + (item.evidence ?? "")).trim().slice(0, 500) });
   });

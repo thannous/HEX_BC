@@ -63,6 +63,27 @@ async function openCheck(onRetain = vi.fn()) {
 }
 
 describe("TakeoffScaleDialog", () => {
+  it("annonce le remplacement de la cote et permet de retirer un repérage depuis l’aperçu", async () => {
+    const user = userEvent.setup(), onRemoveZones = vi.fn(), close = vi.fn();
+    const props = { projectId: "p", reviewViews: true as const, onRetainZones: vi.fn(), onRemoveZones, close,
+      target: { documentId: PLAN_ID, name: PLAN.document_name, page: 2, requireSinglePagePdf: false } };
+    const { rerender } = render(<TakeoffScaleDialog {...props} source={PLAN} calibration={{
+      documentId: PLAN_ID, page: 2, referenceLength: 1, referenceUnit: "m",
+      referenceLine: { source_sha256: SHA, points: [{ x: 0, y: 0 }, { x: SPAN, y: 0 }] },
+    }} />);
+    expect(await screen.findByText(/vous remplacez l’échelle de cette page/)).toBeVisible();
+    rerender(<TakeoffScaleDialog {...props} source={{ ...PLAN, view_scales: { sha256: SHA, sheets: [
+      { page: 2, width: 200, height: 100, reading: "combined", zones: [
+        { bounds: { x0: 0, y0: 0, x1: 200, y1: 100 }, ratio: 25, include: false },
+      ] },
+    ] } }} />);
+    await user.click(screen.getByText("Retirer les vues de cette page"));
+    expect(onRemoveZones).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Retirer les vues" }));
+    expect(onRemoveZones).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it("requires the opened copy and an unambiguous denominator, then keeps the manual ratio", async () => {
     const user = userEvent.setup(), onRetain = vi.fn();
     render(<Preparation onRetain={onRetain} />);
