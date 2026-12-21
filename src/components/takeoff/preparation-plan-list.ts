@@ -113,7 +113,7 @@ export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, stri
     const pages = plan.pages.length ? plan.pages : Array.from({ length: Math.min(count, 2000) }, (_, i) => i + 1);
     const pending = props.reviewPages.get(id) ?? [];
     const typePage = pages.find(page => !pageType(plan, page, props.hints.get(viewKey(plan, page))).saved);
-    const state = choice?.states?.[id] ?? brief?.state;
+    const state = choice?.relaunch ? choice.states?.[id] ?? "not_analysed" : brief?.state;
     const history = choice?.describe(id) || (brief ? briefLabels[brief.state] : briefPlans && isPlan ? "Indisponible pour le brief" : null);
     const stale = plan.content_hash && plan.sheet_scales && plan.sheet_scales.sha256 !== plan.content_hash;
     const issue = !checked || !editable || !pdf ? null

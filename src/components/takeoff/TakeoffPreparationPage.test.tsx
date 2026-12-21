@@ -1400,7 +1400,8 @@ describe("TakeoffPreparationPanel as a page, for a relaunch", () => {
   const relaunchPlans: RelaunchPlanChoice = {
     planSetId: PLAN_SET_ID, checkedPlanSetId: PLAN_SET_ID, eligiblePlanSetIds: [PLAN_SET_ID],
     currentIds: [SOURCE.document_id, SECOND_PLAN.document_id], defaultIds: [SOURCE.document_id, SECOND_PLAN.document_id],
-    states: { [SOURCE.document_id]: "failed", [SECOND_PLAN.document_id]: "not_analysed" },
+    // Unstarted plans are absent from the relaunch history.
+    states: { [SOURCE.document_id]: "failed" },
     readThrough: {}, stops: {}, unavailable: {}, withoutCopy: [],
   };
 
