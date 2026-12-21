@@ -59,6 +59,8 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await editor.getByLabel("Quantité par défaut", { exact: true }).fill("2.5");
     await editor.getByLabel("Prix de revient FO (€)", { exact: true }).fill("12.34");
     await editor.getByLabel("Temps de la ligne 1", { exact: true }).selectOption({ value: "zero" });
+    await editor.getByRole("combobox", "Étanchéité filetée", { exact: true }).selectOption({ value: "included" });
+    const includedTitle = "Étanchéité filetée déjà comptée";
     const creating = browser.waitForResponse("**/api/estimates/assemblies");
     await editor.getByRole("button", "Enregistrer", { exact: true }).click();
     const creation = await creating;
@@ -68,7 +70,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     const assembly = body.data.assembly;
     expect(assembly.id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(assembly).toMatchObject({ name, reference_code: reference, unit: "ml", members: [] });
-    expect(assembly.items).toHaveLength(1);
+    expect(assembly.items).toHaveLength(2);
     expect(assembly.items[0]).toMatchObject({ title: lineTitle, unit: "ml", default_quantity: 2.5,
       unit_cost_ht_cents: 1234, k_fo: 1, k_mo: 1, h_mo: 0, cost_type: "material" });
     expect(creationRequests).toEqual(["POST"]);
@@ -140,14 +142,17 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     expect(insertedResponse.status).toBe(200);
     const receipt = await insertedResponse.json<Envelope<{ items: ArmyItem[] }>>();
     expect(receipt.ok).toBe(true);
-    expect(receipt.data.items).toHaveLength(2);
+    expect(receipt.data.items).toHaveLength(3);
     await expect(picker).toBeHidden();
     const inserted = await readEstimate(browser, ids.versionId);
-    expect(inserted.items).toHaveLength(2);
+    expect(inserted.items).toHaveLength(3);
     const sections = inserted.items.filter(item => item.item_type === "section");
     const lines = inserted.items.filter(item => item.item_type === "line");
     expect(sections).toHaveLength(1);
-    expect(lines).toHaveLength(1);
+    expect(lines).toHaveLength(2);
+    const accessory = lines.find(line => line.title === includedTitle)!;
+    expect(accessory).toMatchObject({ parent_id: sections[0].id, quantity: 1, pricing_status: "included",
+      line_total_ht_cents: 0, line_tax_cents: 0, line_total_ttc_cents: 0 });
     expect(sections[0]).toMatchObject({ title: name, parent_id: null });
     expect(lines[0]).toMatchObject({ title: lineTitle, parent_id: sections[0].id, quantity: 2.5,
       unit_code: "ml", unit_price_ht_cents: 1234, k_fo: 1.02, h_mo: 0, k_mo: 1,
@@ -165,6 +170,12 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     const reloaded = await readEstimate(browser, ids.versionId);
     expect(reloaded.items).toEqual(inserted.items);
+    type Flag = { key: string; item_ids: string[] };
+    const gate = await apiRequest<Envelope<{ gating: { blockingFlags: Flag[]; warningFlags: Flag[] } }>>(
+      browser, "GET", `/api/estimates/${ids.versionId}/gating`);
+    expect(gate.status).toBe(200);
+    const { blockingFlags, warningFlags } = gate.body.data.gating;
+    expect([...blockingFlags, ...warningFlags].filter(flag => flag.item_ids.includes(accessory.id))).toEqual([]);
     expect([reloaded.version.total_ht_cents, reloaded.version.total_tax_cents, reloaded.version.total_ttc_cents])
       .toEqual([3148, 630, 3778]);
     await expect(screen.getByTestId("estimate-section-title-input")).toHaveValue(name);
@@ -177,6 +188,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await recordEvidence(army, "legacy-kit-pdf", downloaded);
     expect(downloaded.text).toContain(name);
     expect(downloaded.text).not.toContain(lineTitle);
+    expect(downloaded.text).not.toContain(includedTitle);
     expect(downloaded.text).toMatch(/Total\s+HT\s+net\s+31,48\s*€\s+TVA\s+20\s*%\s+sur\s+31,48\s*€\s+6,30\s*€\s+Total\s+TTC\s+37,78\s*€/u);
     await recordEvidence(army, "legacy-assembly-created-searched-inserted", {
       ...ids, tenantId: owner.tenantId, assembly, creationRequests, receipt: receipt.data, inserted, reloaded,

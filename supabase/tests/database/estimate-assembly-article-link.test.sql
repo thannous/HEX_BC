@@ -461,6 +461,57 @@ select throws_ok($$select public.insert_estimate_assembly_into_version(
   '72100000-0000-4000-8000-000000000302','72100000-0000-4000-8000-000000000201',null)$$,
   '22023','ASSEMBLY_NOT_VALIDATED','the same kit cannot be added again until approved');
 
+-- The parent covers an accessory in a fractional child. Both approvals are real.
+insert into public.estimate_assemblies(id,tenant_id,created_by,name,review_state)
+select ('72100000-0000-4000-8000-0000000002' || n)::uuid,public.current_tenant_id(),
+  auth.uid(),'Fixation test ' || n,'draft' from generate_series(20,21) n;
+select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000220',
+  '[{"title":"Accessoire compris","position":1,"unit":"u","default_quantity":2,"unit_cost_ht_cents":0,"h_mo":0,
+    "source_metadata":{"supply_reason":"included","labor_reason":"included"}}]', '[]');
+select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000221',
+  '[{"title":"Ensemble","position":1,"unit":"u","default_quantity":1,"unit_cost_ht_cents":1000,
+    "source_metadata":{"labor_reason":"included","k_fo_manual":true}}]',
+  '[{"position":2,"quantity":0.25,"child_assembly_id":"72100000-0000-4000-8000-000000000220"}]');
+select public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(20),true);
+select public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(21),true);
+select results_eq($$select title, quantity, pricing_status::text, line_total_ht_cents
+  from public.insert_estimate_assembly_into_version(
+    '72100000-0000-4000-8000-000000000303','72100000-0000-4000-8000-000000000221')
+  where item_type='line' order by title$$,
+  $$values ('Accessoire compris'::text,0.5::numeric,'included'::text,0), ('Ensemble',1,'priced',1300)$$,
+  'V3 keeps a fully included component visible without charging it again or excluding its parent');
+select is((select pricing_status::text from public.insert_estimate_assembly_into_version(
+    '72100000-0000-4000-8000-000000000302','72100000-0000-4000-8000-000000000220')
+    where item_type='line'),'priced','V1 keeps the historical status even when both reasons are included');
+
+-- Legacy kits can still carry incomplete or stale metadata. Never hide a missing
+-- price, a positive amount or billable time, even if the rounded total is zero.
+insert into public.estimate_assemblies(id,tenant_id,created_by,name,review_state)
+values ('72100000-0000-4000-8000-000000000222',public.current_tenant_id(),auth.uid(),'Cas limites','legacy');
+select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000222',
+  '[{"title":"Manquant","position":1,"default_quantity":1,"source_metadata":{"labor_reason":"included"}},
+    {"title":"Pièce payante","position":2,"default_quantity":1,"unit_cost_ht_cents":500,
+     "source_metadata":{"supply_reason":"included","labor_reason":"included","k_fo_manual":true}},
+    {"title":"Pose payante","position":3,"default_quantity":1,"h_mo":1,
+     "labor_role_id":"72100000-0000-4000-8000-000000000410","source_metadata":{"supply_reason":"included"}},
+    {"title":"Pose arrondie","position":4,"default_quantity":0.01,"h_mo":0,
+     "labor_role_id":"72100000-0000-4000-8000-000000000410",
+     "source_metadata":{"supply_reason":"included","labor_reason":"included","hours_per_unit":0.0125}},
+    {"title":"À sélectionner","position":5,"default_quantity":1,
+     "source_metadata":{"supply_reason":"included","labor_reason":"included","article_to_choose":true}},
+    {"title":"Inclus direct","position":6,"default_quantity":1,
+     "source_metadata":{"supply_reason":"included","labor_reason":"included"}},
+    {"title":"Article à chiffrer","position":7,"default_quantity":1,"unit":"u",
+     "product_id":"72100000-0000-4000-8000-000000000102",
+     "source_metadata":{"supply_reason":"included","labor_reason":"included"}}]', '[]');
+select results_eq($$select position, pricing_status::text, h_mo_per_unit, line_total_ht_cents
+  from public.insert_estimate_assembly_into_version(
+    '72100000-0000-4000-8000-000000000303','72100000-0000-4000-8000-000000000222')
+  where item_type='line' order by position$$,
+  $$values (1,'priced'::text,0::numeric,0),(2,'priced',0,650),(3,'priced',1,4080),
+           (4,'priced',0.0125,1),(5,'priced',0,0),(6,'included',0,0),(7,'priced',0,0)$$,
+  'only full explicit inclusion without any cost or hours is excluded from pricing');
+
 -- An article a kit line still uses is kept.
 reset role;
 select throws_ok($$delete from public.products where id = '72100000-0000-4000-8000-000000000103'$$,

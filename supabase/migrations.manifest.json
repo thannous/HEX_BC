@@ -555,6 +555,7 @@
     "20261220203635_assembly_review_dependencies.sql": "d11f03a3258f6cbdd2a51fb72b204657ec110228a49244bead2c68bf1c404d70",
     "20261220214500_takeoff_estimate_outline.sql": "8d78338114d5702f7383e299388ca18b2d5f6fd691be527cfc651979a9b564dc",
     "20261220215800_takeoff_outline_dialogue.sql": "acaf4b1ffd5e15282da430e20e6cc039e46296a1d1c354d0cce7a9b22e22b594",
-    "20261220220600_takeoff_outline_reservations.sql": "1b1357a2777239408f145c8cb104093e00f9a144a808297a776a15ad40edf5ae"
+    "20261220220600_takeoff_outline_reservations.sql": "1b1357a2777239408f145c8cb104093e00f9a144a808297a776a15ad40edf5ae",
+    "20261221025215_assembly_included_estimate_lines.sql": "05355424a42d065c88acadef2f203f3cd0b8f8aff3d009e91123d35ad91f98d4"
   }
 }

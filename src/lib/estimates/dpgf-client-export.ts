@@ -10,7 +10,7 @@ import {
   type EstimateExportStreamResult,
   type WorkbookWriterFactory,
 } from "@/lib/estimates/export-stream";
-import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
+import { fullyIncludedKitIds, isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { sanitizeFilenameSegment } from "@/lib/estimates/legacy-export-projection";
 import { isPoseOnlyLine, poseOnlyDesignation } from "@/lib/estimates/line-nature";
 import { hasUnreadableOfferChoice, readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
@@ -125,6 +125,7 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
   for (const siblings of children.values()) siblings.sort((left, right) => left.position - right.position);
   // Composants d'un kit métier : comptés (postes à préciser compris), jamais publiés.
   const hidden = kitComponentIds(document.items);
+  const includedKits = fullyIncludedKitIds(document.items);
   // Sous-totaux et kits sont des sommes de bruts de lignes : avec une remise, l'éditeur affiche des nets ; le classeur
   // le dit plutôt que de répartir la remise (qui reste au pied, entre brut et net).
   const beforeDiscount = prepared.v3.totals.discount.appliedCents > 0;
@@ -142,7 +143,10 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
         }
         const inner = visit(item.id, depth + 1);
         const total = euros(prepared.sectionTotalsById[item.id]?.totalHtCents ?? 0);
-        if (kit) {
+        if (kit && includedKits.has(item.id)) {
+          rows.push({ cells: [numero, item.title, null, null, ESTIMATE_V3_STATUS_DOCUMENT_LABELS.included, null],
+            style: "line", amounts: false, depth });
+        } else if (kit) {
           rows.push({ cells: [numero, dpgfAggregateLabel(item.title, beforeDiscount, inner), null, null, null, total], style: "line", amounts: true, depth });
         } else if (shown) {
           rows.push({ cells: [null, dpgfAggregateLabel(`Sous-total HT ${item.title}`, beforeDiscount, inner), null, null, null, total],
