@@ -113,6 +113,40 @@ describe("Dossier de consultation", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it("regroupe les formats sans propager les lectures, la recherche ou les décisions à la source", async () => {
+    const user = userEvent.setup();
+    const files = ["CCTP.docx", "CCTP.pdf", "Synoptique.pdf"].map((name, i) => ({
+      path: "Lot 21 Plomberie/" + name, size: 12, parts: [String(i).repeat(64)],
+    }));
+    const source: Dossier = { ...dossier, files, signals: files.map(f => identify(f.path)),
+      marks: { ...dossier.marks!, read: [0] },
+      draft: { revision: 1, lots: [lot], decisions: ["keep", "keep", "keep"], confirmed: [] } };
+    render(<DceSelection project="demo" view="dossier" dossier={source} disabled={false}
+      navigate={vi.fn()} submit={vi.fn()} />);
+    await user.click(button("Principales (3)"));
+    expect(screen.getByText("2 lignes pour 3 fichiers")).toBeVisible();
+    expect(screen.getByText("1 / 2 lues")).toBeVisible();
+    await user.click(button("Grouper les formats"));
+    expect(screen.getByText("1 / 3 lues")).toBeVisible();
+    await user.click(button("Grouper les formats"));
+    await user.click(button("Reprendre la lecture"));
+    expect(await screen.findByRole("link", { name: "Télécharger l’original" }))
+      .toHaveAttribute("href", client.endpoint("demo") + "?id=" + source.id + "&index=2");
+    await user.click(button("Fermer l’aperçu"));
+    await user.click(button("Retenues (3)"));
+    const search = screen.getByRole("searchbox", { name: "Rechercher une pièce" });
+    await user.type(search, "docx");
+    const decision = (format: string) => screen.getByRole("combobox", { name: "Décision pour Lot 21 Plomberie/CCTP." + format });
+    expect(decision("docx")).toHaveValue("keep");
+    await user.clear(search);
+    await user.click(button(/Détailler les deux fichiers/));
+    expect(client.saveDceDraft).not.toHaveBeenCalled();
+    await user.selectOptions(decision("docx"), "reference");
+    expect(decision("pdf")).toHaveValue("keep");
+    expect(client.saveDceDraft).toHaveBeenLastCalledWith("demo", source.id, null, 1,
+      { lots: [lot], decisions: ["reference", "keep", "keep"], confirmed: [0] });
+  });
+
   it("garde les favoris personnels indépendants des principales et du tri après reclassement", async () => {
     const user = userEvent.setup();
     const save = vi.spyOn(client, "saveDceMarks").mockImplementation(async (_project, _id, marks) => marks.revision + 1);

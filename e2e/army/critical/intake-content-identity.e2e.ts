@@ -252,6 +252,51 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:8,working:1});
 });
 
+test("DCE regroupe les formats et ouvre chaque original sans lier les décisions", {
+  session: "army", tags: ["critical", "local"], timeout: 120_000,
+}, async ({ ui: page }) => {
+  await loginWithUi(page);
+  const created = await page.request.post("/api/estimates", { data: {
+    project: { name: page.army.runPrefix + "-Formats" },
+    version: { title: "Formats fictifs", expected_calc_engine_version: 3 },
+  } });
+  expect(created.status()).toBe(201);
+  const { data: { project: { id } } } = await created.json() as { data: { project: { id: string } } };
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("Plan fictif");
+  const base = "Lot 17 Ventilation/";
+  const files = {
+    [base + "PDF/Plan général_RevB.pdf"]: await pdf.save(),
+    [base + "DWG/Plan général_RevB.dwg"]: await readFile("src/test/fixtures/cad/libredwg-example-2018.dwg"),
+  };
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.app.open("/dashboard/affaires/" + id + "?view=dossier");
+  await waitForHydration(page.browser);
+  await button("Dossier ou ZIP · 2 Gio").click();
+  await page.getByLabel("Archive du dossier").setInputFiles({
+    name: "formats.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(files)),
+  });
+  await button("Valider les lots").click();
+  await button("Principales (2)").click();
+  await expect(page.getByText("1 ligne pour 2 fichiers", { exact: true })).toBeVisible();
+  for (const [file, bytes] of Object.entries(files)) {
+    const name = file.split("/").at(-1)!;
+    await button("Aperçu de " + name).click();
+    const original = await page.browser.waitForDownload(() =>
+      page.getByRole("link", { name: "Télécharger l’original", exact: true }).click());
+    expect(original.suggestedFilename).toBe(name);
+    expect((await readFile(original.absolutePath)).equals(bytes)).toBe(true);
+    await button("Fermer l’aperçu").click();
+  }
+  await button("Retenues (2)").click();
+  await button("Détailler les deux fichiers · Plan général_RevB.pdf").click();
+  await page.getByRole("combobox", { name: /Décision pour .*\.dwg/ }).selectOption({ value: "reference" });
+  await expect(button("Retenues (1)")).toBeVisible();
+  await expect(button("Pour information (1)")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: /Décision pour .*\.pdf/ })).toHaveValue("keep");
+  await recordEvidence(page.army, "dce-formats", { files: 2, lines: 1, downloads: 2 });
+});
+
 test("TI-830 tri, analyse locale multifeuille et validation explicite de treize pièces", {
   session: "army", tags: ["critical", "local"], timeout: 180_000,
 }, async ({ ui: page }) => {
