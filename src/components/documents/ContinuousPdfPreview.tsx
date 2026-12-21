@@ -154,8 +154,15 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
   }, [offsets, pdf]);
   useLayoutEffect(trackPage, [trackPage, viewport.height]);
   function go(n: number) {
-    frame.current!.scrollTop = offsets[n - 1];
+    // A short landscape page aligned at the top might leave the next page
+    // under the centre of the viewport, immediately advancing the counter.
+    const el = frame.current!;
+    const height = offsets[n] - offsets[n - 1] - gap;
+    el.scrollTop = offsets[n - 1] - Math.max(0, (el.clientHeight - 2 * padding - height) / 2);
     setPage(n);
+  }
+  function fitWidth() {
+    nav.change(1 / zoom);
   }
   // Include both neighbours before a boundary crosses the middle of the viewport.
   let first = page, last = page;
@@ -178,13 +185,19 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
         <Button type="button" size="icon-sm" variant="ghost" aria-label="Réduire le PDF" disabled={zoom <= nav.min}
           onClick={() => nav.change(pdfZoomStep(zoom, -1) / zoom)}><Minus /></Button>
         <Button type="button" size="xs" variant="ghost" className="min-w-12 tabular-nums" title="Ajuster à la largeur"
-          onClick={() => nav.change(1 / zoom)}>{Math.round(zoom * 100)} %</Button>
+          onClick={fitWidth}>{Math.round(zoom * 100)} %</Button>
         <Button type="button" size="icon-sm" variant="ghost" aria-label="Agrandir le PDF" disabled={zoom >= nav.max}
           onClick={() => nav.change(pdfZoomStep(zoom, 1) / zoom)}><Plus /></Button>
       </div>
     </div>
     <div ref={frame} {...nav.viewport} role="region" aria-label="Aperçu PDF" onScroll={trackPage}
       className={planViewportClass + " min-h-0 flex-1 bg-[var(--slate-200)] [overflow-anchor:none] [scrollbar-gutter:stable]"}
+      onKeyDownCapture={event => {
+        // The single-sheet shortcut also scrolls to the top of the document.
+        if (event.key !== "0" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+        event.preventDefault();
+        fitWidth();
+      }}
       style={{ padding }}>
       <div className="relative mx-auto" style={{ width, height: offsets[pdf.numPages] - gap }}>
         {viewport.width > 0 && Array.from({ length: last - first + 1 }, (_, i) => {

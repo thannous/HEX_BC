@@ -79,7 +79,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     width: 120, height: 120, color: cmyk(0, 1, 0, 0),
   });
   plan.addPage([842, 595]).drawText("Suite");
-  for (let n = 3; n <= 164; n++) plan.addPage().drawText("Feuille " + n);
+  plan.addPage([1200, 120]).drawText("Bandeau");
+  for (let n = 4; n <= 164; n++) plan.addPage().drawText("Feuille " + n);
   await mkdir(path.join(source, "Plans généraux"));
   await mkdir(path.join(source, "Détails"));
   await writeFile(path.join(source,"Plans généraux","Dessin.pdf"), await plan.save());
@@ -187,6 +188,15 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await expect(counter(2)).toBeVisible();
   await pdf.getByRole("button",{name:"Quitter le plein écran"}).click();
   await expect(counter(2)).toBeVisible();
+  await expect(pdf.getByRole("img", { name: "Dessin.pdf — page 3", exact: true })).toBeVisible();
+  await next.click();
+  await expect(counter(3)).toBeVisible();
+  await pdf.getByRole("button", { name: "Agrandir le PDF" }).click();
+  await expect(pdf.getByRole("button", { name: "125 %", exact: true })).toBeVisible();
+  await pdf.getByRole("region", { name: "Aperçu PDF" }).click();
+  await page.browser.keyboard.press("0");
+  await expect(pdf.getByRole("button", { name: "100 %", exact: true })).toBeVisible();
+  await expect(counter(3)).toBeVisible();
   await page.browser.mouse.move(view.x, view.y);
   await page.browser.mouse.wheel(0, 1_000_000);
   await expect(counter(164)).toBeVisible();
