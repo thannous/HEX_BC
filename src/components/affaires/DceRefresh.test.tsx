@@ -9,6 +9,7 @@ import { DceWorkspace } from "./DceWorkspace";
 
 const toast = vi.hoisted(() => ({ info: vi.fn() }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => toast }));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff-item-control", () => ({ moreItemControlsAction: vi.fn() }));
 vi.mock("./IntakePdfPreview", () => ({ IntakePdfPreview: () => null }));
 
 const id = "a".repeat(64);
@@ -26,14 +27,19 @@ function simulate() {
   let fail = false;
   let newDeposit = false;
   let unavailable = false;
+  let listFailure: "empty" | "503" | undefined;
+  let marksAvailable = true;
   const response = (data: unknown) => Response.json({ ok: true, data });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const query = new URL(url, "http://localhost").searchParams;
-    if (query.get("preview") === "list") return response({ ids: newDeposit ? [id, "d".repeat(64)] : [id] });
+    if (query.get("preview") === "list") {
+      if (listFailure === "503") return Response.json({ ok: false }, { status: 503 });
+      return response({ ids: listFailure === "empty" ? [] : newDeposit ? [id, "d".repeat(64)] : [id] });
+    }
     if (query.get("preview") === "open") return response({
       count: files.length, cached: ["0", "5", "10"], legacy: [...legacy],
       draft: { lots: ["Lot 21 · Plomberie"], decisions: files.map(() => "keep"), confirmed: [1], revision: 1 },
-      marks: newDeposit ? null : { reader, pinned: [], favorites: [0], read: [], dismissed: [], revision: 1 },
+      reader, marks: newDeposit || !marksAvailable ? null : { reader, pinned: [], favorites: [0], read: [], dismissed: [], revision: 1 },
     });
     const batch = (items: typeof files) => response({ files: items, signals: items.map(file => identify(file.path)) });
     if (query.get("preview") === "read") return unavailable ? Response.json({ ok: false }, { status: 503 }) : batch(files);
@@ -50,6 +56,8 @@ function simulate() {
     return batch(files.slice(cmd.index, cmd.index + 5));
   });
   return {
+    failList: (mode?: "empty" | "503") => { listFailure = mode; },
+    setMarks: (enabled: boolean) => { marksAvailable = enabled; },
     reads, finish: () => pause.resolve(), setFailure: (value: boolean) => { fail = value; }, signal: () => request,
     addDeposit: () => { newDeposit = true; }, interruptRead: () => { unavailable = true; },
   };
@@ -125,6 +133,36 @@ it("retains the last good list and blocks approval after a failed reread even wh
   expect(screen.getByText(/Dossier partiel/)).toBeVisible();
   expect(screen.getByRole("searchbox")).toBeEnabled();
   expect(screen.getByRole("button", { name: /Ajouter la sélection/ })).toBeDisabled();
+});
+
+it.each(["empty", "503"] as const)("blocks approval after an unconfirmed directory (%s) until a real reread", async mode => {
+  const mock = simulate();
+  render(app());
+  await userEvent.click(await screen.findByRole("button", { name: refresh }));
+  await screen.findByText("90 % · 10 / 11 pièces");
+  mock.failList(mode);
+  await act(async () => mock.finish());
+  await screen.findByText(/Dossier partiel/);
+  mock.failList();
+  await userEvent.click(screen.getByRole("button", { name: "Gérer les dépôts" }));
+  const reopen = await screen.findByRole("button", { name: "Ouvrir le dépôt aaaaaaaa" });
+  expect(screen.getByRole("button", { name: /Ajouter la sélection/ })).toBeDisabled();
+  await userEvent.click(reopen);
+  await waitFor(() => expect(screen.queryByText(/Dossier partiel/)).toBeNull());
+  expect(mock.reads).toEqual([0, 10]);
+});
+
+it("retains the verified reader when personal marks need reloading", async () => {
+  const mock = simulate();
+  mock.setMarks(false);
+  render(app());
+  const retry = await screen.findByRole("button", { name: "Recharger mes priorités" });
+  mock.setMarks(true);
+  await userEvent.click(retry);
+  mock.finish();
+  await userEvent.click(await screen.findByRole("button", { name: refresh }));
+  expect(await screen.findByText("Analyse des pièces terminée.")).toBeVisible();
+  expect(mock.reads).toEqual([0, 10]);
 });
 
 it("retries a failed refresh without reading the first page twice", async () => {

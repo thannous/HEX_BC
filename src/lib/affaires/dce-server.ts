@@ -598,6 +598,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     }
     return {
       count: files.length,
+      reader: store.reader(id),
       marks,
       ...(draft && { draft }),
       choice: latest

@@ -26,11 +26,13 @@ import { dispatchLaunchRequestJobs, launchJobPayload, planUnitJobs } from "@/lib
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { takeoffPaymentChoiceRequired, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
-import { resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
+import { assertImplicitTakeoffPlan, resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
 import { itemListReadingTooLarge, sealItemListReading } from "@/lib/takeoff/poste-reading-admission-server";
 import { planReadingReceipt } from "./plan-reading-receipt-server";
+import { recoveryRefused, sameRecoveryScope, savedReadings } from "./reading-recovery-server";
+import { parsePreparationSnapshot } from "./preparation-source-loader";
 import { scopePlanReading } from "./plan-reading-scope";
-import type { PlanReadingChoices } from "./plan-reading-choices";
+import { recoveryChoices, type PlanReadingChoices } from "./plan-reading-choices";
 import { postesAskedBy } from "./poste-reading-bounds";
 import { createTakeoffPreparationSnapshot, TakeoffPreparationNotReadyError, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
@@ -187,6 +189,7 @@ async function relaunchSeal(service: Service, input: RelaunchInput) {
   } else if (snapshot.execution_selection?.source === "personal_api_key") {
     throw takeoffPaymentChoiceRequired("Choisissez qui paiera la nouvelle analyse du métré.");
   }
+  if (!explicit) await assertImplicitTakeoffPlan(context);
   const owner = await getConfirmedTakeoffExecutionOwner(context.supabase, context, snapshot,
     snapshot.execution_selection?.source === "personal_api_key" ? input.projectId : undefined, explicit?.apiMandate);
   if (!snapshot.execution_selection?.authorizationId) {
@@ -353,6 +356,28 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   // and its removal is not told again); a revision the member set aside in the confirmed preparation stays set aside.
   // A targeted reread can narrow pages without changing the contours approved on the other pages.
   const order = await relaunchOrder(service, context, input.projectId, true, snapshot, confirmed.preparation.scope);
+  const resume = input.choices?.resumeFrom;
+  if (resume) {
+    const mode = order.order.kind === "item_list" ? "list" : snapshot.preparation.measurement_method?.kind === "automatic" ? "automatic" : "direct";
+    if (scope.length !== 1 || resume.mode !== mode) {
+      throw recoveryRefused();
+    }
+    const previous = await context.supabase.from("takeoff_jobs").select("preparation_snapshot,launch_request_id").eq("tenant_id", context.tenantId)
+      .eq("project_id", input.projectId).eq("id", resume.jobId).eq("status", "failed").maybeSingle();
+    if (!previous.data?.launch_request_id) throw recoveryRefused();
+    let prior;
+    try { prior = parsePreparationSnapshot(previous.data.preparation_snapshot); }
+    catch { throw recoveryRefused(); }
+    // The sealed order is server-only. Follow just the failed job already visible under the viewer's RLS.
+    const request = await service.from("takeoff_launch_requests").select("item_list_revision_id,asked:manifest->order->list->asked_item_ids")
+      .eq("tenant_id", context.tenantId).eq("project_id", input.projectId).eq("id", previous.data.launch_request_id).maybeSingle();
+    if (!prior || !request.data || request.data.item_list_revision_id !== input.choices?.listRevisionId) throw recoveryRefused();
+    const settings = recoveryChoices(prior.plan_reading_choices, request.data.asked, request.data.item_list_revision_id);
+    if (!settings || !sameRecoveryScope({ ...prior, plan_reading_choices: settings }, snapshot, scope[0])) throw recoveryRefused();
+    const saved = (await savedReadings(context.tenantId, context.userId, [resume.jobId])).saved.get(resume.jobId);
+    if (!saved || saved.mode !== resume.mode || saved.planId !== scope[0] || saved.requestId !== input.expectedPlanRequests?.[scope[0]] ||
+      saved.revision !== input.preparationRevision || saved.calls !== resume.calls || saved.total !== resume.total) throw recoveryRefused();
+  }
   if (input.choices) {
     const { itemIds, listRevisionId } = input.choices;
     const revision = order.order.kind === "item_list" ? order.order.list.revision_id : null;

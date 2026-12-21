@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getAuthenticatedTenantContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { customerContactName, parseCustomerContactCivility } from "@/lib/customers/contracts";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 import { offerPdfFilename, offerPdfFilenameFromSnapshot } from "@/lib/estimates/offer-pdf-filename";
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
@@ -8,8 +9,9 @@ import { formatEstimateReference } from "@/lib/estimates/reference";
 import { getVersionAccessOrThrow, type VersionAccessQuery } from "@/lib/estimates/server-context";
 import { badRequest, conflict, forbidden, internalError } from "@/lib/http/api-error";
 import { mapSupabaseError, type SupabaseErrorLike } from "@/lib/http/api-response";
+import { tableNotInstalled } from "@/lib/material-requests/consultation-templates-server";
 import { readBank } from "@/lib/purchase-orders/templates";
-import { isRecord } from "@/lib/value-guards";
+import { isRecord, toNonEmptyString as text } from "@/lib/value-guards";
 
 import {
   CLIENT_MAIL_TEMPLATE_KEYS,
@@ -71,12 +73,7 @@ function mapTemplateError(error: SupabaseErrorLike, fallback: string) {
 
 function companyRecord(row: Row | null | undefined): ClientMailTemplateRecord | null {
   if (!row) return null;
-  return {
-    preliminary_subject: row.preliminary_subject ?? null,
-    preliminary_body: row.preliminary_body ?? null,
-    quote_subject: row.quote_subject ?? null,
-    quote_body: row.quote_body ?? null,
-  };
+  return Object.fromEntries(CLIENT_MAIL_TEMPLATE_KEYS.map((key) => [key, row[key] ?? null])) as ClientMailTemplateRecord;
 }
 
 function personalRecord(row: Row | null | undefined): ClientMailPersonalRecord | null {
@@ -88,8 +85,7 @@ function personalRecord(row: Row | null | undefined): ClientMailPersonalRecord |
 class TemplatesNotInstalled extends Error {}
 
 function readFailure(error: SupabaseErrorLike, table: string): Error {
-  const message = error.message ?? "";
-  if (error.code === "PGRST205" || (error.code === "42P01" && message.includes(table))) return new TemplatesNotInstalled(table);
+  if (tableNotInstalled(error, table)) return new TemplatesNotInstalled(table);
   return internalError("Les modèles de mail n’ont pas pu être lus.", undefined, "CLIENT_MAIL_TEMPLATE_READ_FAILED");
 }
 
@@ -238,15 +234,7 @@ async function readCivility(context: AuthenticatedTenantContext, contactId: stri
   const { data, error } = await context.supabase.from("customer_contacts").select("civility")
     .eq("tenant_id", context.tenantId).eq("id", contactId).maybeSingle();
   const value = error ? null : (data as { civility?: unknown } | null)?.civility;
-  return value === "madame" || value === "monsieur" ? value : null;
-}
-
-function text(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function contactName(contact: Pick<ContactRow, "first_name" | "last_name">): string {
-  return [contact.first_name ?? "", contact.last_name].join(" ").replace(/\s+/g, " ").trim();
+  return parseCustomerContactCivility(value);
 }
 
 type IssuedCopy = {
@@ -359,7 +347,7 @@ export async function readClientMailPreparation(versionId: string): Promise<Clie
     ? { project: document.project, issuer: document.issuer, company: { name: document.company_name } }
     : null;
   const copy = issuedCopyOf(snapshot);
-  const liveName = live ? contactName(live) : "";
+  const liveName = live ? customerContactName({ firstName: live.first_name, lastName: live.last_name }) : "";
   const liveContact: ClientMailPreparation["contact"] = live && liveName
     ? { civility, firstName: text(live.first_name), lastName: text(live.last_name), name: liveName, email: text(live.email) }
     : null;

@@ -12,7 +12,6 @@ import {
   type AffaireIntakeBriefDraft,
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
-import { syncAffaireRegisterFromBrief } from "@/lib/affaires/register-sync-server";
 import { insertAffaireIntakeEvent } from "@/lib/affaires/intake-rows";
 import { getComparableBriefPayload, fetchAffaireBriefForProject } from "@/lib/affaires/intake-brief-store";
 import type { Json } from "@/types/database";
@@ -234,14 +233,6 @@ export async function updateAffaireBrief(input: {
       scope_count: nextDraft.scope.length,
       assumption_count: nextDraft.assumptions.length,
     },
-  });
-
-  await syncAffaireRegisterFromBrief({
-    supabase: context.supabase as never,
-    project,
-    assumptions: nextDraft.assumptions,
-    sources: nextSources,
-    actorUserId: context.userId,
   });
 
   return {

@@ -47,6 +47,24 @@ const confirm = () => fireEvent.click(screen.getByRole("button", { name: "Ajoute
 afterEach(cleanup);
 
 describe("KitPriceSourcesForm", () => {
+  it("explains quote-only preferences and a different delivery basis before inserting", () => {
+    const kit = options.kits[0];
+    const automatic = { assembly_item_id: id("501"), title: "Tube", k_fo: 1.08, supply_type_id: id("20"),
+      transport_mode: null, base: 1.08, included: 1.01, preference: null };
+    const preview = parseKitPriceOptions({ ...options, kits: [{ ...kit,
+      kfo_lines: [automatic, { ...automatic, assembly_item_id: id("510"), supply_type_id: id("21"), title: "Support libre", preference: 1.04 }],
+      lines: [{ ...kit.lines[0], tariffs: [{ ...kit.lines[0].tariffs[0], transport_mode: "included" }] }],
+    }] });
+    render(<KitPriceSourcesForm options={preview} isInserting={false} error={null} onBack={vi.fn()} onConfirm={vi.fn()} />);
+    expect(screen.getByText(/Support libre · K FO 1,08 → 1,04 · préférence/)).toBeVisible();
+    expect(screen.queryByText(/Tube · K FO/)).toBeNull();
+    const row = screen.getByRole("combobox", { name: "Source du prix de Tube" });
+    fireEvent.change(row, { target: { value: id("301") } });
+    expect(screen.getByText(/Tube · K FO 1,08 → 1,01 · transport inclus/)).toBeVisible();
+    fireEvent.change(row, { target: { value: "reference" } });
+    expect(screen.queryByText(/Tube · K FO/)).toBeNull();
+  });
+
   it("inserts every article line at its reference price by default", () => {
     const { onConfirm } = renderForm();
     const tubeRow = screen.getByRole("combobox", { name: "Source du prix de Tube" });

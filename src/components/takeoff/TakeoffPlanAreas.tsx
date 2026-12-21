@@ -4,7 +4,7 @@ import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
-import { getTakeoffPreparationSourcePreviewAction, proposeTakeoffPlanAreaAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
+import { getTakeoffPreparationSourcePreviewAction, proposeTakeoffPlanAreaAction, readPlanAreaOfferAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
 import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { Button } from "@/components/ui/button";
@@ -100,9 +100,9 @@ export function TakeoffPlanAreas({ projectId, plans, sources = plans, areas, dis
         onClick={() => setSelection({ area: null })}>Délimiter une zone</Button>
       {selection && <PlanAreaDialog projectId={projectId} plans={plans} areas={areas} area={selection.area}
         instruction={instruction} include={Boolean(openOnMount || instruction?.mode === "areas")}
-        onClose={() => setSelection(null)} onSave={(area) => {
+        onClose={() => setSelection(null)} onSave={(area, keepOpen) => {
           onChange([...areas.filter((entry) => entry.id !== area.id), area]);
-          setSelection(null);
+          if (!keepOpen) setSelection(null);
         }} />}
     </>}
   </section>;
@@ -113,7 +113,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
   initialTarget?: { document_id: string; page: number };
   area: TakeoffPlanArea | null;
   onClose: () => void;
-  onSave: (area: TakeoffPlanArea) => void;
+  onSave: (area: TakeoffPlanArea, keepOpen?: boolean) => void;
 }) {
   const [target] = useState(() => {
     if (initialTarget) return initialTarget;
@@ -144,7 +144,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
         <DialogDescription>{instruction && <strong className="block wrap-anywhere">{instruction.text}</strong>}
           Placez les sommets, ajustez le contour et retenez le périmètre de cette page.</DialogDescription>
       </DialogHeader>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <label className="min-w-0 space-y-1 text-sm"><span>Plan</span>
           <NativeSelect disabled={!!area} value={documentId} onChange={(event) => {
             const source = plans.find(({ document_id }) => document_id === event.target.value);
@@ -162,25 +162,20 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
           </NativeSelect> : <Input type="number" disabled={!!area} min={1} max={selected?.sealed_page_count ?? selected?.page_count ?? undefined} value={pageText} onChange={(event) => setPageText(event.target.value)} />}
         </label>
         <label className="min-w-0 space-y-1 text-sm"><span>Nom de la zone</span><Input value={label} maxLength={80} onChange={(event) => setLabel(event.target.value)} /></label>
-        <label className="min-w-0 space-y-1 text-sm"><span>Règle</span>
-          <NativeSelect value={mode} onChange={(event) => setMode(event.target.value === "include" ? "include" : "exclude")}>
-            <option value="exclude">Exclure cette zone</option><option value="include">Chiffrer cette zone</option>
-          </NativeSelect>
-        </label>
       </div>
-      {validPage && <p className="text-sm text-muted-foreground" role="status">
-        {mode === "include" || otherInclusions
-          ? "Seules les zones à chiffrer de cette page seront mesurées, déduction faite des exclusions."
-          : "Toute la page sera mesurée, sauf les zones exclues."}
-      </p>}
       {selected && validPage ? <PlanAreaDrawing key={`${documentId}:${page}:${selected.source_version}`}
         projectId={projectId} documentId={documentId} page={page} label={label} mode={mode} existing={area}
-        areas={areas} onSave={onSave} /> : <p className="text-sm">Choisissez une page à mesurer. Les vues de recoupement ne nécessitent aucun tracé.</p>}
+        areas={areas} onSave={(entry, keepOpen) => {
+          onSave(entry, keepOpen);
+          if (keepOpen) setLabel("");
+        }} onMode={setMode} otherInclusions={otherInclusions} /> : <p className="text-sm">Choisissez une page à mesurer. Les vues de recoupement ne nécessitent aucun tracé.</p>}
     </DialogContent>
   </Dialog>;
 }
 
-function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, areas, onSave }: {
+function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, areas, onSave, onMode, otherInclusions }: {
+  onMode: (mode: TakeoffPlanArea["mode"]) => void;
+  otherInclusions: boolean;
   projectId: string;
   documentId: string;
   page: number;
@@ -188,7 +183,7 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   mode: TakeoffPlanArea["mode"];
   existing: TakeoffPlanArea | null;
   areas: readonly TakeoffPlanArea[];
-  onSave: (area: TakeoffPlanArea) => void;
+  onSave: (area: TakeoffPlanArea, keepOpen?: boolean) => void;
 }) {
   const [zoom, setZoom] = useState(1);
   const [fittedScale, setFittedScale] = useState(1);
@@ -198,6 +193,10 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   const [sourceHash, setSourceHash] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [proposalMessage, setProposalMessage] = useState("");
+  type Offer = Extract<Awaited<ReturnType<typeof readPlanAreaOfferAction>>, { ok: true }>["data"];
+  const [review, setReview] = useState<{ key: string; data: Offer } | null>(null);
+  const offerKey = JSON.stringify([projectId, documentId, page, sourceHash, label]);
+  const preview = review?.key === offerKey ? review.data : null;
   const [proposing, setProposing] = useState(false);
   const currentLabel = useRef(label);
   currentLabel.current = label;
@@ -270,23 +269,34 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
     const next = locate(event);
     setOutline(points.map((point, position) => index === position ? next : point));
   }
-  function save() {
-    if (!sourceHash || saving) return;
+  const atLimit = !existing && areas.length >= MAX_TAKEOFF_PLAN_AREAS;
+  function save(keepOpen = false) {
+    if (!sourceHash || saving || proposing || atLimit) return;
     const checked = schemaCandidate(existing?.id ?? crypto.randomUUID());
     if (!checked.success) return;
-    setSaving(true);
-    onSave(checked.data);
+    if (keepOpen) {
+      setOutline([]);
+      setProposalMessage("");
+      setReview(null);
+      canvas.current?.parentElement?.focus({ preventScroll: true });
+    } else setSaving(true);
+    onSave(checked.data, keepOpen);
   }
   async function propose() {
     if (!sourceHash || !label.trim() || proposing || points.length) return;
     setProposing(true);
     setProposalMessage("");
     try {
-      const { outline: suggestion } = unwrapTakeoffActionResult(await proposeTakeoffPlanAreaAction({ projectId, documentId, page, sourceHash, label }));
+      if (!preview) {
+        setReview({ key: offerKey, data: unwrapTakeoffActionResult(await readPlanAreaOfferAction(projectId)) });
+        return;
+      }
+      setReview(null);
+      const { outline: suggestion } = unwrapTakeoffActionResult(await proposeTakeoffPlanAreaAction({ projectId, documentId, page, sourceHash, label, offer: preview.offer }));
       if (currentLabel.current !== label) return;
       if (suggestion) setOutline(suggestion);
-      setProposalMessage(suggestion ? "Proposition de ChatGPT. Vérifiez les limites et ajustez les sommets avant de retenir."
-        : "ChatGPT n’a pas pu délimiter cette zone. Vous pouvez tracer le contour sur le plan.");
+      setProposalMessage(suggestion ? "Proposition de l’IA. Vérifiez les limites et ajustez les sommets avant de retenir."
+        : "L’IA n’a pas pu délimiter cette zone. Vous pouvez tracer le contour sur le plan.");
     } catch (error) {
       setProposalMessage(error instanceof Error ? error.message : "La proposition est indisponible.");
     } finally {
@@ -299,12 +309,29 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
         : "Cliquez pour placer un sommet ou faites glisser le plan pour vous déplacer. Au clavier, utilisez les flèches puis Entrée."}
       {" "}Pincez ou utilisez Ctrl/⌘ + molette pour zoomer.
     </p>
+    <div className="flex flex-wrap items-center gap-4">
+      <div role="group" aria-label="Règle du tracé" className="inline-flex gap-1 rounded-control border border-border bg-surface-subtle p-1">
+        {(["include", "exclude"] as const).map(rule => <Button key={rule} type="button" size="sm"
+          variant={mode === rule ? "outline" : "ghost"} aria-pressed={mode === rule}
+          disabled={saving || proposing} onClick={() => onMode(rule)}>
+          <span aria-hidden className={rule === "include" ? "size-3 rounded-control border-2 border-info bg-info/20"
+            : "size-3 rounded-control border-2 border-dashed border-warning bg-warning/20"} />
+          {rule === "include" ? "Inclure" : "Exclure"}
+        </Button>)}
+      </div>
+      <p className="min-w-48 flex-1 text-sm text-muted-foreground" role="status">
+        {mode === "include" || otherInclusions
+          ? "Seules les zones incluses seront mesurées, déduction faite des exclusions."
+          : "Toute la page sera mesurée, sauf les zones exclues."}
+      </p>
+    </div>
     <div className="flex flex-wrap items-center gap-2">
       <PlanNavigationControls navigation={navigation} step={2} />
       <Button type="button" size="sm" variant="outline" disabled={!points.length} onClick={() => setOutline(points.slice(0, -1))}>Retirer le dernier sommet</Button>
       <Button type="button" size="sm" variant="ghost" disabled={!points.length} onClick={() => setOutline([])}>Redessiner</Button>
       <Button type="button" size="sm" variant="outline" disabled={!sourceHash || !label.trim() || proposing || points.length > 0}
-        onClick={() => void propose()}>{proposing ? "Recherche du contour…" : "Demander un contour à ChatGPT"}</Button>
+        onClick={() => void propose()}>{proposing ? "Chargement…" : preview ? "Confirmer la demande de contour" : "Proposer un contour avec l’IA"}</Button>
+      {preview && !points.length && <span role="status" className="text-sm">{preview.label}</span>}
     </div>
     <div ref={frame} {...navigation.viewport} aria-label="Vue du périmètre" role="region" aria-describedby={helpId}
       className={planViewportClass + " h-[72dvh] min-h-56 rounded-control border border-border bg-surface-subtle"}
@@ -327,8 +354,8 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
             {areasHere.map((area) => <polygon key={area.id} points={attributes(area.outline)} fill={area.mode === "include" ? "var(--color-info)" : "var(--warning)"} fillOpacity={0.12}
               stroke={area.mode === "include" ? "var(--color-info)" : "var(--warning)"} strokeDasharray={area.mode === "exclude" ? "5 3" : undefined} strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
             {points.length > 2 ? <polygon points={attributes(points)} fill={mode === "include" ? "var(--color-info)" : "var(--warning)"} fillOpacity={0.18}
-              stroke={mode === "include" ? "var(--color-info)" : "var(--warning)"} strokeWidth={2} vectorEffect="non-scaling-stroke" />
-              : <polyline points={attributes(points)} fill="none" stroke="var(--color-info)" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
+              stroke={mode === "include" ? "var(--color-info)" : "var(--warning)"} strokeDasharray={mode === "exclude" ? "5 3" : undefined} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              : <polyline points={attributes(points)} fill="none" stroke={mode === "include" ? "var(--color-info)" : "var(--warning)"} strokeWidth={2} vectorEffect="non-scaling-stroke" />}
             <circle cx={cursor.x * size.width} cy={cursor.y * size.height} r={5 / scale} fill="none" stroke="var(--color-info)" vectorEffect="non-scaling-stroke" />
           </svg>}
         </Button>
@@ -349,9 +376,17 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
       : error || (!sourceHash ? "Ouverture du plan…" : samePage && !matchingOriginal && outline === null
         ? "La version du plan a changé. Redessinez le contour." : `${points.length} sommet${points.length > 1 ? "s" : ""}`)}</p>
     {points.length >= 3 && !takeoffPlanAreaSchema.shape.outline.safeParse(points).success && <p role="alert" className="text-sm text-danger">Tracez un contour fermé dont les côtés ne se croisent pas.</p>}
+    {areasHere.length > 0 && <ul aria-label="Zones retenues sur cette page" className="flex flex-wrap gap-2 text-xs">
+      {areasHere.map(entry => <li key={entry.id} className={entry.mode === "include" ? "text-primary" : "text-warning"}>
+        {entry.mode === "include" ? "Inclus" : "Exclu"} · {entry.label}
+      </li>)}
+    </ul>}
+    {atLimit && <p role="status">Limite de tracés atteinte.</p>}
     <DialogFooter>
-      <DialogClose render={<Button type="button" variant="outline" />}>Annuler</DialogClose>
-      <Button type="button" disabled={!canSave || saving || proposing} onClick={save}>Retenir le périmètre</Button>
+      <DialogClose render={<Button type="button" variant="outline" />}>{areasHere.length && !points.length ? "Terminer" : "Annuler"}</DialogClose>
+      {!existing && areas.length + 1 < MAX_TAKEOFF_PLAN_AREAS && <Button type="button" variant="outline"
+        disabled={!canSave || saving || proposing} onClick={() => save(true)}>Ajouter et continuer</Button>}
+      <Button type="button" disabled={!canSave || saving || proposing || atLimit} onClick={() => save()}>Retenir le périmètre</Button>
     </DialogFooter>
   </div>;
 }

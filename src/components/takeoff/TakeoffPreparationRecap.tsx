@@ -1,14 +1,26 @@
 "use client";
 
+import { Bot, ChevronsDownUp, ChevronsUpDown, type LucideIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 
-export type RecapRow = {
+const recapOrder = ["plans", "quantities", "scale", "conventions", "purchase", "scope", "postes", "questions", "destination", "ai"] as const;
+export type RecapTarget = (typeof recapOrder)[number];
+const stepOrder = {
+  plans: ["scope", "plans"],
+  quantities: ["postes", "quantities", "scale", "questions"],
+} satisfies Record<string, RecapTarget[]>;
+
+type RecapRow = {
+  icon: LucideIcon;
   term: string;
-  value: React.ReactNode;
-  /** Leads to where the value is set (the page's goTo); none when nothing on the page sets it. */
-  onEdit?: () => void;
+  value: string;
+  detail?: React.ReactNode;
+  editor?: React.ReactNode;
 };
+export type RecapRows = Record<RecapTarget, RecapRow | null>;
 
 /** Every confirmation the launch asks for, as one: the retained pieces, the objective, the scope, the conventions, the destination. */
 export function isPreparationConfirmed(draft: TakeoffPreparation, retainedIds: ReadonlySet<string>) {
@@ -24,29 +36,63 @@ export function confirmPreparation(draft: TakeoffPreparation, retainedIds: Reado
 }
 
 /**
- * « Ce que vous lancez »: what the launch reads and how, one row each with its « Modifier », then the one confirmation
- * of the page, « Je confirme ce récapitulatif », and what it commits to.
+ * The same keyed editors are plain fields on the earlier steps and fold into their own rows on the last one.
+ * Keep them mounted so unfinished input, scale readings and document previews survive navigation.
  */
-export function TakeoffPreparationRecap({ id, rows, confirmed, onConfirm, locked }: {
-  id: string; rows: RecapRow[]; confirmed: boolean; onConfirm: (confirmed: boolean) => void; locked: boolean;
+export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, confirmed, onConfirm, locked, assistance, action }: {
+  id: string; rows: RecapRows; step: keyof typeof stepOrder | "launch";
+  expanded: RecapTarget[]; onExpand: (next: RecapTarget[]) => void;
+  confirmed: boolean; onConfirm: (confirmed: boolean) => void; locked: boolean;
+  assistance: React.ReactNode; action?: React.ReactNode;
 }) {
-  return <section aria-labelledby={`${id}-title`} className="takeoff-prep-recap">
-    <h4 id={`${id}-title`} className="text-sm font-semibold">Ce que vous lancez</h4>
-    <dl className="takeoff-prep-recap-rows">
-      {rows.map((row) => <div key={row.term} className="takeoff-prep-recap-row">
-        <dt>{row.term}</dt>
-        <dd>{row.value}</dd>
-        {row.onEdit ? <Button type="button" variant="link" size="sm" aria-label={`Modifier ${row.term}`}
-          className="h-auto! min-h-11 px-0 sm:pointer-fine:min-h-0" onClick={row.onEdit}>Modifier</Button> : <span />}
-      </div>)}
-    </dl>
-    <fieldset id={`${id}-confirm`} tabIndex={-1} disabled={locked} className="takeoff-prep-confirm">
-      <label className="takeoff-prep-choice">
-        <input type="checkbox" className="size-4 shrink-0" checked={confirmed} aria-describedby={`${id}-consequence`}
+  const reviewing = step === "launch";
+  const visible: readonly RecapTarget[] = reviewing ? recapOrder : stepOrder[step];
+  const order = reviewing ? recapOrder : [...visible, ...recapOrder.filter(key => !visible.includes(key))];
+  const allOpen = recapOrder.every(key => !rows[key] || expanded.includes(key));
+  const ToggleIcon = allOpen ? ChevronsDownUp : ChevronsUpDown;
+  return <section aria-labelledby={reviewing ? `${id}-title` : undefined} className={reviewing ? "takeoff-prep-recap" : undefined}>
+    {reviewing && <div className="flex flex-wrap items-center justify-between gap-x-4">
+      <h4 id={`${id}-title`} className="font-semibold">Ce que vous lancez</h4>
+      <Button type="button" variant="link" size="sm" className="min-h-11 px-0"
+        onClick={() => onExpand(allOpen ? [] : recapOrder.filter(key => rows[key]))}>
+        <ToggleIcon aria-hidden="true" />{allOpen ? "Tout replier" : "Tout déplier"}
+      </Button>
+    </div>}
+    <div className={reviewing ? "takeoff-prep-recap-rows" : "takeoff-prep-step"}>
+      {order.map(key => {
+        const row = rows[key];
+        if (!row) return null;
+        const { icon: Icon, term, value, detail, editor } = row;
+        const open = expanded.includes(key);
+        const toggle = (next: boolean) => onExpand(next ? [...expanded, key] : expanded.filter(k => k !== key));
+        return <div key={key} hidden={!visible.includes(key)} className={reviewing ? "takeoff-prep-recap-row" : undefined}>
+          <Disclosure folds={reviewing} open={open} onOpenChange={toggle}
+            label={<span className="takeoff-prep-recap-label">
+              <Icon className="size-4 text-primary" aria-hidden="true" />
+              <span className="font-medium text-foreground">{term}</span>{" "}
+              <span>{value}</span>
+            </span>}
+            contentClassName="border-t-0 pt-0 pb-4">
+            <div className="takeoff-prep-step">
+              {reviewing && detail && <div className="text-sm text-muted-foreground wrap-anywhere">{detail}</div>}
+              {editor}
+            </div>
+          </Disclosure>
+        </div>;
+      })}
+    </div>
+    <Disclosure label={<span className="flex items-center gap-4 font-medium text-primary">
+      <Bot className="size-4" aria-hidden="true" />Ouvrir l’assistant
+    </span>} contentClassName="border-t-0 pt-0 pb-4">
+      {assistance}
+    </Disclosure>
+    {reviewing && <div className="takeoff-prep-launch-row">
+      <label className="takeoff-prep-choice px-0!">
+        <input type="checkbox" className="size-4 shrink-0" checked={confirmed} disabled={locked}
           onChange={(event) => onConfirm(event.target.checked)} />
         <span className="font-medium">Je confirme ce récapitulatif</span>
       </label>
-      <p id={`${id}-consequence`} className="takeoff-prep-note">Le métré lit ces plans avec ces réglages. Rien n’entre au devis sans votre validation dans la revue.</p>
-    </fieldset>
+      {action && <div className="takeoff-prep-launch-button">{action}</div>}
+    </div>}
   </section>;
 }

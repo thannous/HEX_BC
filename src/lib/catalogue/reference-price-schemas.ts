@@ -7,14 +7,14 @@ const quantitySchema = z.number().positive().max(999999999.999)
 export const referencePriceQuerySchema = z.object({
   product_id: z.string().uuid(),
   quantity: z.coerce.number().pipe(quantitySchema).optional(),
-  transport_mode: transportModeSchema.optional(),
+  transport_mode: z.union([transportModeSchema, z.literal("any")]).optional(),
 });
 
 export const referencePriceValidationSchema = z.object({
   action: z.literal("validate"),
   product_id: z.string().uuid(),
   quantity: quantitySchema,
-  transport_mode: transportModeSchema,
+  transport_mode: transportModeSchema.nullish(),
   fingerprint: z.string().regex(/^[a-f0-9]{32}$/),
   manual_price_cents: z.number().int().min(0).max(2147483647).optional(),
   justification: z.string().trim().max(2000).optional(),

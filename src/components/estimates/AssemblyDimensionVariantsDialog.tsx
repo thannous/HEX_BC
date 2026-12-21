@@ -8,7 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { EstimateAssemblyLaborRole } from "@/lib/estimates/assemblies-client";
+import { foProvisionsBySupplyType } from "@/lib/estimates/fo-provision";
+import { assemblyKfo } from "@/lib/estimates/assembly-kfo";
+import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
 import {
   articleDimension,
   buildVariantItems,
@@ -29,6 +31,7 @@ import { cn } from "@/lib/utils";
 
 type Props = {
   assembly: { id: string; name: string };
+  supplyTypes?: ReadonlyArray<Pick<EstimateAssemblySupplyType, "id" | "name" | "default_fo_provision" | "transport_fo_coefficient">>;
   laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id" | "hourly_rate_cents">>;
   onClose: () => void;
   onCreated: (outcome: DimensionVariantsCreation) => void;
@@ -85,7 +88,7 @@ function choicesFor(lines: DimensionVariantProposal["lines"], cells: Record<stri
  * model's by default, with the rounded hours it gives. The kits created are independent of the model; its
  * sub-ouvrages are repeated as they are, outside the cost shown.
  */
-export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose, onCreated }: Props) {
+export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTypes, onClose, onCreated }: Props) {
   const [proposal, setProposal] = useState<DimensionVariantProposal | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [included, setIncluded] = useState<Set<string>>(new Set());
@@ -136,6 +139,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
   const kitByDimension = useMemo(() => {
     const kits = new Map<string, { cost: number; roundedHours: Map<string, string> }>();
     if (!proposal) return kits;
+    const company = foProvisionsBySupplyType(supplyTypes ?? []);
     for (const dimension of proposal.dimensions) {
       const { items, roundedHours } = buildVariantItems({
         lines: proposal.model_lines,
@@ -146,12 +150,17 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
         modelAssemblyId: proposal.model.id,
       });
       kits.set(dimension.key, {
-        cost: computeAssemblyMetrics(items, laborRates).directCostCents,
+        cost: computeAssemblyMetrics(items.map(item => {
+          const article = item.product_id ? articlesById.get(item.product_id) : null;
+          const { kFo } = assemblyKfo(item.k_fo, item.source_metadata, item.supply_type_id,
+            article?.reference_transport_mode, company);
+          return { ...item, k_fo: kFo };
+        }), laborRates).directCostCents,
         roundedHours: new Map(roundedHours.map((entry) => [entry.model_item_id, entry.message])),
       });
     }
     return kits;
-  }, [proposal, cells, articlesById, laborRoleIds, laborRates]);
+  }, [proposal, cells, articlesById, laborRoleIds, laborRates, supplyTypes]);
 
   function updateCell(lineId: string, dimension: string, patch: Partial<CellDraft>) {
     const key = cellKey(lineId, dimension);

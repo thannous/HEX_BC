@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,6 +49,7 @@ describe("BriefTakeoffPreparation", () => {
     readChoices.mockResolvedValue({ notice: null, plans: [], unavailable: "plan_launch_inactive" });
     show(BRIEF_REVIEW_SECTIONS);
     await waitFor(() => expect(panel).toHaveBeenLastCalledWith(expect.objectContaining({ launchDisabled: true,
+      briefConfirmation: expect.objectContaining({ plans: undefined }),
       launchNotice: "Le lancement par plan est indisponible pour l’instant. Les plans du dossier ne sont pas en cause." })));
   });
 
@@ -95,6 +96,15 @@ describe("BriefTakeoffPreparation", () => {
     show(BRIEF_REVIEW_SECTIONS);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmer le brief sans lancer" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith({ title: "Brief confirmé, métré non démarré.", description: message }));
+  });
+
+  it("leaves the plan list clear after a successful combined confirmation and launch", async () => {
+    const { onConfirmed } = show(BRIEF_REVIEW_SECTIONS);
+    await waitFor(() => expect(panel.mock.lastCall?.[0].briefConfirmation.plans).toHaveLength(1));
+    const { plans, onLaunch } = panel.mock.lastCall![0].briefConfirmation;
+    await act(async () => onLaunch(1, "measure_all", plans, null));
+    expect(onConfirmed).toHaveBeenCalledWith(true);
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("says the brief confirmed alone when its takeoff is being checked", async () => {

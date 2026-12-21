@@ -96,7 +96,7 @@ export function createEmptyItem(sequence: number): AssemblyDraftItem {
     unitCostEuros: "0",
     yieldValue: "",
     yieldUnit: "",
-    sourceMetadata: {},
+    sourceMetadata: { k_fo_manual: false },
     productId: null,
     linkedArticle: null,
     laborHoursPerUnit: null,
@@ -162,6 +162,7 @@ export function toLinkedArticle(item: AssemblyEditorArticle): AssemblyLinkedArti
     designation: item.designation,
     unit: item.unit?.trim() || null,
     unit_price_cents: unitPriceCents,
+    reference_transport_mode: typeof item.reference_transport_mode === "string" ? item.reference_transport_mode : null,
     has_reference_price: hasArticleReferencePrice({ unit_price_cents: unitPriceCents, reference_price_validation_id: validationId }),
     is_active: item.is_active !== false,
   };
@@ -205,6 +206,27 @@ export function copyLayingValues(
     patch.sourceMetadata = { ...metadataRecord(item.sourceMetadata), k_fo_manual: true };
   }
   if (laying.default_k_mo !== null) patch.kMo = String(laying.default_k_mo);
+  return patch;
+}
+
+export type LayingField = "labor_role_id" | "labor_hours_per_unit" | "default_k_fo" | "default_k_mo";
+
+/** Reapplying individual suggestions never unlinks an unselected unit time
+ * or changes the origin of a coefficient left on the kit. */
+export function selectedLayingValues(
+  item: AssemblyDraftItem,
+  defaults: ArticleLayingValues,
+  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>,
+  selected: ReadonlySet<LayingField>,
+) {
+  const patch = copyLayingValues(item, {
+    labor_role_id: selected.has("labor_role_id") ? defaults.labor_role_id : null,
+    labor_hours_per_unit: selected.has("labor_hours_per_unit") ? defaults.labor_hours_per_unit : null,
+    default_k_fo: selected.has("default_k_fo") ? defaults.default_k_fo : null,
+    default_k_mo: selected.has("default_k_mo") ? defaults.default_k_mo : null,
+  }, laborRoles);
+  if (!selected.has("labor_hours_per_unit") || defaults.labor_hours_per_unit === null) delete patch.laborHoursPerUnit;
+  if (!selected.has("labor_role_id")) delete patch.articleRoleNotTaken;
   return patch;
 }
 

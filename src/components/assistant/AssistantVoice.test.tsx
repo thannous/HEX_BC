@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { assistantTurnSettings } from "@/components/ai/AssistantAiSettings";
+import { defaultAiRequestSettings } from "@/lib/ai/request-settings";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { connectAssistantVoice, createVoiceDisplay, IDLE_VOICE } from "@/lib/assistant/voice-client";
 import type { VoiceStart } from "@/lib/assistant/voice-contract";
@@ -23,7 +25,7 @@ const input: Omit<VoiceStart, "aiSettings"> = {
 const planOnly: AssistantAiOptions = { defaultSource: "chatgpt_plan", keyConnectionId: null,
   sources: { chatgpt_plan: { available: true, message: "", preferences: { model: "plan-model", reasoningEffort: null },
     models: [{ id: "plan-model", name: "Plan", reasoningEfforts: [], defaultReasoningEffort: null }] } } };
-const withKey: AssistantAiOptions = { ...planOnly, keyConnectionId: "9fa6211a-c303-4db4-b6a6-4678dbf80709",
+const withKey: AssistantAiOptions = { ...planOnly, defaultSource: "personal_api_key", keyConnectionId: "9fa6211a-c303-4db4-b6a6-4678dbf80709",
   sources: { ...planOnly.sources, personal_api_key: { available: true, message: "",
     preferences: { model: "key-model", reasoningEffort: null },
     models: [{ id: "key-model", name: "API", reasoningEfforts: [], defaultReasoningEffort: null }] } } };
@@ -50,6 +52,7 @@ function Conversation({ options, sessionKey = "page-1", enabled = true, onAnswer
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const voice = useAssistantVoice({
+    selection: assistantTurnSettings(defaultAiRequestSettings(options.defaultSource, options.sources), options),
     enabled, sessionKey, input, follows: "selection", options, blocked: false, onAnswer, root, returnFocus: () => field.current,
   });
   return (
@@ -256,6 +259,8 @@ it("shows no microphone when the source does not allow the voice: without an API
   const { rerender } = render(<Conversation options={planOnly} />);
   expect(screen.queryByRole("button", { name: "Démarrer la voix" })).not.toBeInTheDocument();
   expect(connectAssistantVoice).not.toHaveBeenCalled();
+  rerender(<Conversation options={{ ...withKey, defaultSource: "chatgpt_plan" }} />);
+  expect(screen.queryByRole("button", { name: "Démarrer la voix" })).not.toBeInTheDocument();
   rerender(<Conversation options={withKey} />);
   expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled();
 });

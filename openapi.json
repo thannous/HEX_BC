@@ -13544,7 +13544,7 @@
           "Catalogue"
         ],
         "summary": "Proposer un prix de référence comparable",
-        "description": "Moyenne d’une offre valable de moins de six mois par fournisseur pour une quantité, une unité, EUR et un traitement du transport identiques. Alerte si (max-min)/min > 15 %, sans exclusion liée à cet écart. Lecture seule.",
+        "description": "Moyenne des dernières offres valables en euros, une par fournisseur, pour la quantité et l’unité de référence. Le filtre de transport est facultatif. Alerte si (max-min)/min > 15 %, sans exclusion liée à cet écart. Lecture seule.",
         "parameters": [
           {
             "name": "product_id",
@@ -13567,7 +13567,7 @@
           {
             "name": "transport_mode",
             "in": "query",
-            "description": "Traitement du transport, sinon celui de la référence validée.",
+            "description": "Filtre facultatif. Omettre pour reprendre la référence validée ou choisir any pour inclure aussi les offres sans précision.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ReferencePriceTransport"
@@ -13662,7 +13662,7 @@
           "Catalogue"
         ],
         "summary": "Valider ou retirer une référence, ou préciser le transport d’une offre",
-        "description": "Réservé aux administrateurs du tenant actif. La validation vérifie l’empreinte de la proposition et conserve auteur, date et sources. Un prix manuel exige une justification. Le retrait vérifie la version affichée et journalise le passage à un prix manquant. Les coûts des devis existants sont conservés.",
+        "description": "Réservé aux administrateurs du tenant actif. La validation vérifie l’empreinte de la proposition et conserve auteur, date et sources. Un transport omis reprend le filtre enregistré. La valeur nulle valide une proposition sans filtre. Un prix manuel exige une justification. Le retrait vérifie la version affichée et journalise le passage à un prix manquant. Les coûts des devis existants sont conservés.",
         "requestBody": {
           "description": "Validation, retrait explicite ou condition de transport.",
           "required": true,
@@ -70190,6 +70190,10 @@
                   "personal_api_key"
                 ]
               },
+              "useProfile": {
+                "type": "boolean",
+                "const": true
+              },
               "model": {
                 "type": "string",
                 "minLength": 1,
@@ -70732,6 +70736,10 @@
                   "chatgpt_plan",
                   "personal_api_key"
                 ]
+              },
+              "useProfile": {
+                "type": "boolean",
+                "const": true
               },
               "model": {
                 "type": "string",
@@ -81968,6 +81976,141 @@
                               "null"
                             ]
                           },
+                          "attention": {
+                            "type": "string",
+                            "enum": [
+                              "documents",
+                              "classification",
+                              "request",
+                              "review"
+                            ]
+                          },
+                          "readings": {
+                            "description": "Étape réelle de chaque lecture visible, ou une seule ligne pour une analyse groupée.",
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "waiting",
+                                    "running",
+                                    "failed",
+                                    "stopped",
+                                    "review",
+                                    "sent"
+                                  ]
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "issue": {
+                                  "type": "string",
+                                  "enum": [
+                                    "control",
+                                    "document",
+                                    "changed",
+                                    "access",
+                                    "budget",
+                                    "uncertain",
+                                    "host",
+                                    "wait",
+                                    "retry",
+                                    "unavailable"
+                                  ]
+                                },
+                                "replaced": {
+                                  "type": "boolean"
+                                },
+                                "reviewHref": {
+                                  "type": "string",
+                                  "pattern": "^\\/dashboard\\/affaires\\/.*"
+                                },
+                                "recovery": {
+                                  "type": "object",
+                                  "properties": {
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "automatic",
+                                        "direct",
+                                        "list"
+                                      ]
+                                    },
+                                    "jobId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "calls": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 4000
+                                    },
+                                    "total": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 4000
+                                    }
+                                  },
+                                  "required": [
+                                    "mode",
+                                    "jobId",
+                                    "calls",
+                                    "total"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "rereadJobId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "done",
+                                          "current",
+                                          "stopped",
+                                          "next",
+                                          "partial"
+                                        ]
+                                      },
+                                      "time": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "title",
+                                      "state"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "state",
+                                "label"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "href": {
                             "type": "string"
                           },
@@ -82001,6 +82144,115 @@
                     "id",
                     "name",
                     "lines"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "controls": {
+                "description": "Ouvrages dont le contrôle reste à traiter, sur la première page, même après consultation du métré.",
+                "maxItems": 40,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "jobId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "designation": {
+                      "type": "string"
+                    },
+                    "answerId": {
+                      "description": "Réponse du poste sur ce plan, en cas de lecture avec liste.",
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "check": {
+                      "description": "État du dernier contrôle IA demandé pour ce seul ouvrage.",
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "matched",
+                        "different",
+                        "uncertain",
+                        "failed"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "jobId",
+                    "projectId",
+                    "name",
+                    "designation"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "moreControls": {
+                "type": "boolean"
+              },
+              "questions": {
+                "description": "Questions du métré en attente, toutes affaires accessibles, sur la première page.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{24}$"
+                    },
+                    "target": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "job",
+                            "request"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "name",
+                    "key",
+                    "target"
                   ],
                   "additionalProperties": false
                 }
@@ -83692,7 +83944,8 @@
         "type": "string",
         "enum": [
           "included",
-          "excluded"
+          "excluded",
+          "any"
         ]
       },
       "ApiReferencePriceProposal": {
@@ -84044,10 +84297,17 @@
                 "maximum": 999999999.999
               },
               "transport_mode": {
-                "type": "string",
-                "enum": [
-                  "included",
-                  "excluded"
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "included",
+                      "excluded"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "fingerprint": {
@@ -84068,7 +84328,6 @@
               "action",
               "product_id",
               "quantity",
-              "transport_mode",
               "fingerprint"
             ]
           },
@@ -110651,6 +110910,11 @@
                       }
                     ]
                   },
+                  "planConnectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
                   "canRefreshPlanModels": {
                     "type": "boolean"
                   }
@@ -110714,6 +110978,11 @@
               "source": {
                 "type": "string",
                 "const": "chatgpt_plan"
+              },
+              "connectionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "revision": {
                 "type": "string",
@@ -111676,6 +111945,11 @@
                     "type": "null"
                   }
                 ]
+              },
+              "planConnectionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "canRefreshPlanModels": {
                 "type": "boolean"
@@ -112968,6 +113242,11 @@
               "provider": {
                 "type": "string",
                 "const": "chatgpt"
+              },
+              "offerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "line_ids": {
                 "minItems": 1,
@@ -126486,6 +126765,11 @@
                     "type": "string",
                     "const": "chatgpt_plan"
                   },
+                  "expectedConnectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
                   "model": {
                     "type": "string",
                     "minLength": 1,
@@ -130434,6 +130718,11 @@
                     "type": "string",
                     "const": "chatgpt_plan"
                   },
+                  "expectedConnectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
                   "model": {
                     "type": "string",
                     "minLength": 1,
@@ -131373,6 +131662,12 @@
                                 "has_reference_price": {
                                   "type": "boolean"
                                 },
+                                "reference_transport_mode": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "is_active": {
                                   "type": "boolean"
                                 }
@@ -132114,6 +132409,12 @@
                       "maximum": 9007199254740991
                     },
                     "reference_price_validation_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reference_transport_mode": {
                       "type": [
                         "string",
                         "null"
@@ -133193,6 +133494,12 @@
                                     "current",
                                     "watch"
                                   ]
+                                },
+                                "transport_mode": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -133221,6 +133528,72 @@
                           "product_designation",
                           "reference_price_cents",
                           "tariffs"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kfo_lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assembly_item_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "k_fo": {
+                            "type": "number"
+                          },
+                          "supply_type_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "transport_mode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "base": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "included": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "preference": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "assembly_item_id",
+                          "title",
+                          "k_fo",
+                          "supply_type_id",
+                          "transport_mode",
+                          "base",
+                          "included",
+                          "preference"
                         ],
                         "additionalProperties": false
                       }
@@ -143135,6 +143508,45 @@
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                             },
+                            "stage": {
+                              "description": "Étape en cours ou interrompue, si le poste l’a transmise.",
+                              "type": "string"
+                            },
+                            "recovery": {
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "automatic",
+                                    "direct",
+                                    "list"
+                                  ]
+                                },
+                                "jobId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "calls": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 4000
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 4000
+                                }
+                              },
+                              "required": [
+                                "mode",
+                                "jobId",
+                                "calls",
+                                "total"
+                              ],
+                              "additionalProperties": false
+                            },
                             "planSetId": {
                               "anyOf": [
                                 {
@@ -143822,6 +144234,45 @@
                             "type": "string",
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "stage": {
+                            "description": "Étape en cours ou interrompue, si le poste l’a transmise.",
+                            "type": "string"
+                          },
+                          "recovery": {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "automatic",
+                                  "direct",
+                                  "list"
+                                ]
+                              },
+                              "jobId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "calls": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 4000
+                              },
+                              "total": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 4000
+                              }
+                            },
+                            "required": [
+                              "mode",
+                              "jobId",
+                              "calls",
+                              "total"
+                            ],
+                            "additionalProperties": false
                           },
                           "planSetId": {
                             "anyOf": [

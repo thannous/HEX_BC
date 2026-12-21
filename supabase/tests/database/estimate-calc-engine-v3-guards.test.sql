@@ -76,6 +76,7 @@ values
   ('public.commit_generated_ouvrages', 'branche historique ; branche v3 sous contrat d''écrivain, h/u et montants du moteur v3 par le pont d''entrée (M6)'),
   ('public.create_estimate_template_from_version', 'TI-534: snapshots the effective unified supply coefficient only for engine 3; historical model inputs unchanged'),
   ('public.insert_estimate_template_into_version', 'branche v3 sous contrat d''écrivain : h/u du modèle ou converti, refus nommé, montants par le pont d''entrée (M6)'),
+  ('public.estimate_assembly_price_options', 'prévisualise les écarts de K FO automatique uniquement avant insertion en V3, sans changer les devis historiques'),
   ('public.materialize_estimate_assembly_tree', 'branche v3 : h/u = h / quantité par défaut exact à 4 décimales, refus nommés (M6)'),
   ('public.insert_estimate_assembly_into_version', 'branche v3 sous contrat d''écrivain, montants par le pont d''entrée (M6)'),
   ('public.estimate_v3_complete_entry_for_writer', 'pont d''entrée (M6) : refuse tout moteur autre que 3'),

@@ -12,7 +12,7 @@ import { affaireIntakeDocumentKindSchema, buildAffaireIntakeMissingPieces, norma
 import { requireAffaireAccess, type AffaireAccessProject } from "@/lib/affaires/access-server";
 import { syncTakeoffPlanSetFromAffaireIntake } from "@/lib/affaires/intake-plan-sync";
 import { readLinkedDriveDocument } from "@/lib/affaires/google-drive/content";
-import { syncAffaireRegisterMissingPieces, syncAffairePlanGap, syncAffaireRegisterFromBrief } from "@/lib/affaires/register-sync-server";
+import { syncAffaireRegisterMissingPieces, syncAffairePlanGap } from "@/lib/affaires/register-sync-server";
 import {
   type AffaireIntakeDocumentRow,
   type AffaireIntakeSupabaseClient,
@@ -167,8 +167,6 @@ export async function refreshAffaireBriefFromDocuments(input: {
     });
   }
   await syncAffaireRegisterMissingPieces({ supabase: input.supabase as never, project, missingPieces, actorUserId: input.actorUserId });
-  if (published) await syncAffaireRegisterFromBrief({ supabase: input.supabase as never, project,
-    assumptions: published.assumptions, sources: published.sources, actorUserId: input.actorUserId });
   await syncAffairePlanGap({ projectId: project.id, actorUserId: input.actorUserId });
   return published;
 }

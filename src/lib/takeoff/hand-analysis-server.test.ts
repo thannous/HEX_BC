@@ -111,6 +111,26 @@ beforeEach(async () => {
 const commands = () => calls.filter(({ name }) => name === "open_takeoff_hand_analysis");
 
 describe("openHandAnalysis", () => {
+  it("keeps a confirmed page correction when projecting a contour into hand analysis", async () => {
+    files[0] = row(FILE, "Synoptique.pdf");
+    const source = { ...toPreparationPlanSource(files[0]!), content_hash: sha256Hex(bytes), confirmed: true,
+      reviewed_views: [{ page: 1, kind: "implantation" as const }], reviewed_page_count: 3, sealed_page_count: 3 };
+    const preparation = buildDeducedTakeoffPreparation({ planSetId: SET, sources: [source] });
+    preparation.scope.plan_areas = [{ id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: FILE, source_sha256: sha256Hex(bytes),
+      mode: "include", page: 1, label: "Atelier", outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.3, y: 0.9 }) }];
+    const saved = serviceRows.takeoff_preparations;
+    try {
+      serviceRows.takeoff_preparations = () => ({ revision: 4, confirmed_snapshot: { preparation } });
+      await openHandAnalysis(PROJECT, request());
+      const read = parsePreparationSnapshot(commands()[0]?.args.p_snapshot)?.preparation;
+      expect(read?.sources[0]?.reviewed_views).toEqual(source.reviewed_views);
+      expect(read?.sources[0]?.reviewed_page_count).toBe(3);
+      expect(read?.scope.plan_areas).toEqual(preparation.scope.plan_areas);
+    } finally {
+      serviceRows.takeoff_preparations = saved;
+    }
+  });
+
   it("keeps an explicit reference out of manual measurement, even when opened directly", async () => {
     const source = { ...toPreparationPlanSource(files[0]!), content_hash: sha256Hex(bytes), confirmed: true, plan_scope: "reference" as const };
     const layout = { ...toPreparationPlanSource(files[1]!), content_hash: "b".repeat(64), confirmed: true };

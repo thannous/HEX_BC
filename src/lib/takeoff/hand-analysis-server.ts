@@ -139,10 +139,11 @@ async function readConfirmedPreparation(access: AffaireAccess) {
   if (!data) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
   const brief = await readScopeBrief({ tenantId: access.context.tenantId, supabase: createServiceRoleClient() }, access.project.id);
   const snapshot = data.confirmed_snapshot as { preparation?: {
-    scope?: { plan_areas?: unknown; instruction?: unknown }; sources?: Array<{ plan_scope?: unknown; view_scales?: unknown; drawing_view?: { scaleSheets?: unknown } }>;
+    scope?: { plan_areas?: unknown; instruction?: unknown }; sources?: Array<{ plan_scope?: unknown; reviewed_views?: unknown; view_scales?: unknown; drawing_view?: { scaleSheets?: unknown } }>;
   } } | null;
   const raw = snapshot?.preparation;
-  const prepared = raw?.scope?.instruction || raw?.sources?.some(plan => plan.plan_scope || plan.view_scales || plan.drawing_view?.scaleSheets)
+  const prepared = raw?.scope?.instruction || raw?.sources?.some(plan =>
+    plan.plan_scope || plan.reviewed_views || plan.view_scales || plan.drawing_view?.scaleSheets)
     ? takeoffPreparationSchema.parse(raw) : undefined;
   const scope = prepared?.scope;
   if (!sameInstruction(brief.instruction, scope?.instruction)) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");

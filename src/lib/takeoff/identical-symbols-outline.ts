@@ -1,8 +1,11 @@
 import { normalizedLettering, penDifference, PEN_DIFFERENCE } from "./bench/count-pins/symbol-doubts";
+import { yieldToOthers } from "./count-marks-symbol-bits";
 import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
 import { isNearWhite, lightnessSaturation, parseHexColor } from "./vectors/colors";
-import type { VectorPageExtraction, VectorPath } from "./vectors/extraction";
-import { emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
+import { shownGroups, type VectorPageExtraction, type VectorPath } from "./vectors/extraction";
+import {
+  boxCentre, boxContains, distance, emptyBox, extendBox, pointInRing, textCentre, type Box, type Point,
+} from "./vectors/geometry";
 
 export type OutlinePage = Pick<VectorPageExtraction, "points" | "layers" | "groups" | "texts" | "width" | "height">;
 export type OutlineTap = Point & { radiusOnPage: number };
@@ -21,10 +24,7 @@ const MAX_EDGE = 64;
 const MAX_OFFSET = 0.36 * MAX_EDGE;
 const JOIN = 0.06;
 const LIMITED = "limited";
-const yieldThread = () => new Promise<void>((resolve) => setImmediate(resolve));
 const span = (box: Box) => Math.max(box.x1 - box.x0, box.y1 - box.y0);
-const centre = (box: Box) => ({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 type Outline = { box: Box; length: number; samples: Point[]; ring: number[]; anchor: number; mask: boolean; paint: Int32Array };
 type Ink = { color: string; paint: Int32Array; samples: Point[]; inset?: Outline };
 
@@ -194,7 +194,7 @@ function insetRim(page: OutlinePage, raw: OutlineSource, outer: Outline, parts: 
       const b = rim.box;
       const w = (b.x1 - b.x0) / (box.x1 - box.x0), h = (b.y1 - b.y0) / (box.y1 - box.y0);
       if (Math.min(w, h) >= 0.4 && Math.max(w, h) <= 0.9 && b.x0 > box.x0 && b.y0 > box.y0 &&
-          b.x1 < box.x1 && b.y1 < box.y1 && pointInRing(centre(box), rim.ring, 0, rim.ring.length / 2)) return rim;
+          b.x1 < box.x1 && b.y1 < box.y1 && pointInRing(boxCentre(box), rim.ring, 0, rim.ring.length / 2)) return rim;
     }
     previous = -2;
   }
@@ -210,6 +210,8 @@ function outlineInk(page: OutlinePage, raw: OutlineSource, outline: Outline, vis
     span(box) > 1.4 * Math.min(box.x1 - box.x0, box.y1 - box.y0);
   const parts: number[] = [];
   const covered = new Map<string, Ink>();
+  // Pens are only appended to `covered`: a pen's first match among them never changes.
+  const resolved = new Map<string, string>();
   const { points } = page;
   let budget = 16384;
   for (const id of raw.nearby({ x0: box.x0 - 1, y0: box.y0 - 1, x1: box.x1 + 1, y1: box.y1 + 1 })) {
@@ -225,7 +227,14 @@ function outlineInk(page: OutlinePage, raw: OutlineSource, outline: Outline, vis
       const x0 = points[2 * k - 2], y0 = points[2 * k - 1], x1 = points[2 * k], y1 = points[2 * k + 1];
       if (Math.min(x0, x1) < box.x0 - 1 || Math.max(x0, x1) > box.x1 + 1 ||
           Math.min(y0, y1) < box.y0 - 1 || Math.max(y0, y1) > box.y1 + 1) continue;
-      const color = [...covered.keys()].find(c => c === group.color || penDifference(c, group.color) <= PEN_DIFFERENCE) ?? group.color;
+      let color = resolved.get(group.color);
+      if (color === undefined) {
+        color = group.color;
+        for (const c of covered.keys()) {
+          if (c === group.color || penDifference(c, group.color) <= PEN_DIFFERENCE) { color = c; break; }
+        }
+        resolved.set(group.color, color);
+      }
       if (covered.size >= 16 && !covered.has(color)) continue;
       const ink = covered.get(color) ?? { color, paint: new Int32Array(SAMPLES).fill(-1), samples: samples.slice() };
       covered.set(color, ink);
@@ -260,8 +269,8 @@ const sampleCount = ({ paint }: Pick<Ink, "paint">) => paint.reduce((n, id) => n
 /** An opaque fill can start far outside the indexed neighbourhood. Check all candidates
  * together in one pass, keeping only samples whose last stroke still shows through. */
 async function printedBoxes(page: OutlinePage, raw: OutlineSource, found: { shape: Outline; ink: Ink }[],
-  hidden: Set<string>, stop: () => boolean) {
-  const fills = page.groups.map(g => !!g.fill && (g.layer === null || !hidden.has(g.layer)));
+  layerShown: boolean[], stop: () => boolean) {
+  const fills = page.groups.map((g, i) => !!g.fill && layerShown[i]);
   if (!fills.some(Boolean)) return found.map(c => c.shape.box);
   let first = raw.length;
   const sorted = found.flatMap(({ ink }) => ink.inset ? [ink, ink.inset] : [ink]).map(ink => {
@@ -283,7 +292,7 @@ async function printedBoxes(page: OutlinePage, raw: OutlineSource, found: { shap
   };
   for (let id = first + 1; id < raw.length; id++) {
     if (id % 32768 === 0 || work >= 65536) {
-      await yieldThread();
+      await yieldToOthers();
       if (stop()) return LIMITED;
       work = 0;
     }
@@ -303,7 +312,7 @@ async function printedBoxes(page: OutlinePage, raw: OutlineSource, found: { shap
         const p = ink.samples[j];
         if (ink.paint[j] < 0 || ink.paint[j] >= id || p.x < box.x0 || p.x > box.x1 || p.y < box.y0 || p.y > box.y1) continue;
         if ((work += path.count) >= 65536) {
-          await yieldThread();
+          await yieldToOthers();
           if (stop()) return LIMITED;
           work = 0;
         }
@@ -328,9 +337,9 @@ async function printedBoxes(page: OutlinePage, raw: OutlineSource, found: { shap
 export async function recoverOutline(page: OutlinePage, raw: OutlineSource, point: OutlineTap, picked: Box | undefined,
   stop: () => boolean): Promise<{ found: Box[]; limited: boolean } | typeof LIMITED | null> {
   if (stop()) return null;
-  const hidden = new Set(page.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
+  const layerShown = shownGroups(page);
   const mask = page.groups.map((g) => !!g.fill && isNearWhite(g.color));
-  const usable = page.groups.map((g, i) => (!g.ambiguousFill || mask[i]) && !g.knockout && (g.layer === null || !hidden.has(g.layer)));
+  const usable = page.groups.map((g, i) => (!g.ambiguousFill || mask[i]) && !g.knockout && layerShown[i]);
   const stroke = page.groups.map((g) => !g.fill && !!parseHexColor(g.color) && (!isNearWhite(g.color) || faintOutline(g.color)));
   const eligible = (p: VectorPath) => p.count >= 4 && p.count <= 128 && !p.clipped && usable[p.group] &&
     (mask[p.group] ? p.closed : !p.closed && !p.filled && stroke[p.group]);
@@ -352,24 +361,23 @@ export async function recoverOutline(page: OutlinePage, raw: OutlineSource, poin
       if (++trials > 2048 || stop()) return LIMITED;
       const shape = trace(page.points, raw, id, mask[path.group], !!page.groups[path.group].ambiguousFill);
       if (!shape || (picked && (span(shape.box) < 2 * span(picked) ||
-        !pointInRing(centre(picked), shape.ring, 0, shape.ring.length / 2)))) continue;
+        !pointInRing(boxCentre(picked), shape.ring, 0, shape.ring.length / 2)))) continue;
       // A tiny symbol at fit-to-page zoom can be just five pixels across. Allow
       // rounding towards the edge inside a mask whose ink is checked separately.
       const edge = span(shape.box);
       const reach = Math.min(MAX_OFFSET, (shape.mask && edge < point.radiusOnPage ? 0.45 : 0.36) * edge);
-      if (distance(point, centre(shape.box)) > reach || !pointInRing(point, shape.ring, 0, shape.ring.length / 2)) continue;
-      if (!seeds.some((s) => distance(centre(s.box), centre(shape.box)) < 0.5 && Math.abs(s.length - shape.length) < 1)) seeds.push(shape);
+      if (distance(point, boxCentre(shape.box)) > reach || !pointInRing(point, shape.ring, 0, shape.ring.length / 2)) continue;
+      if (!seeds.some((s) => distance(boxCentre(s.box), boxCentre(shape.box)) < 0.5 && Math.abs(s.length - shape.length) < 1)) seeds.push(shape);
     }
     if (seeds.length) break;
     previousRange = range;
   }
   if (!seeds.length) return null;
   if (page.texts.length > 20000) return LIMITED;
-  seeds.sort((a, b) => distance(point, centre(a.box)) / span(a.box) - distance(point, centre(b.box)) / span(b.box));
+  seeds.sort((a, b) => distance(point, boxCentre(a.box)) / span(a.box) - distance(point, boxCentre(b.box)) / span(b.box));
   const captions = page.texts.map(t => ({ ...textCentre(t), width: Math.abs(t.width), str: t.str }));
   const label = (o: Outline) => normalizedLettering(captions.filter((t) =>
-    t.x >= o.box.x0 && t.x <= o.box.x1 && t.y >= o.box.y0 && t.y <= o.box.y1 &&
-    t.width <= span(o.box) && pointInRing(t, o.ring, 0, o.ring.length / 2)).map((t) => t.str));
+    boxContains(o.box, t) && t.width <= span(o.box) && pointInRing(t, o.ring, 0, o.ring.length / 2)).map((t) => t.str));
   for (const seed of seeds.slice(0, 3)) {
     if (stop()) break;
     const model = ink(seed);
@@ -383,22 +391,22 @@ export async function recoverOutline(page: OutlinePage, raw: OutlineSource, poin
     let limited = false, tries = 0;
     for (let i = 0; i < raw.length; i++) {
       if (i % 32768 === 0) {
-        await yieldThread();
+        await yieldToOthers();
         if (stop()) { limited = true; break; }
       }
       if (raw.groupAt && !possible[raw.groupAt(i)]) continue;
       const p = raw.path(i);
       if (!possible[p.group] || !eligible(p)) continue;
       if (++tries % 256 === 0) {
-        await yieldThread();
+        await yieldToOthers();
         if (stop() || tries > 100_000) { limited = true; break; }
       }
       const shape = trace(page.points, raw, i, seed.mask, !!page.groups[p.group].ambiguousFill);
       if (!shape || (model.inset
         ? !similarHousing(seed.box, shape.box) || page.groups[p.group].compoundFill === undefined
         : !resembles(seed, shape))) continue;
-      const at = centre(shape.box);
-      if (found.some(({ shape: { box: b } }) => distance(at, centre(b)) < 0.4 * span(b))) continue;
+      const at = boxCentre(shape.box);
+      if (found.some(({ shape: { box: b } }) => distance(at, boxCentre(b)) < 0.4 * span(b))) continue;
       const pen = ink(shape);
       if (pen === LIMITED) { limited = true; break; }
       if (!pen || penDifference(model.color, pen.color) > PEN_DIFFERENCE || text !== label(shape)) continue;
@@ -407,7 +415,7 @@ export async function recoverOutline(page: OutlinePage, raw: OutlineSource, poin
       if (found.length >= IDENTICAL_SYMBOLS_LIMITS.occurrences) { limited = true; break; }
     }
     if (found.length > 1) {
-      const boxes = await printedBoxes(page, raw, found, hidden, stop);
+      const boxes = await printedBoxes(page, raw, found, layerShown, stop);
       if (boxes === LIMITED) return LIMITED;
       if (boxes.length > 1) return { found: boxes, limited };
     }

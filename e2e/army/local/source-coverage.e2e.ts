@@ -114,11 +114,20 @@ armyTest("SC05 register validation and reopening invalidate only linked provisio
     const card = c.screen.getByTestId("register-entry").filter({ hasText: text });
     // The compact register reveals the existing workflow actions on demand.
     await card.getByRole("button", "Traiter " + text, { exact: true }).click();
-    await card.getByRole("button", action === "validate" ? "Marquer comme traité Le point est considéré comme levé ou accepté." : "Rouvrir le point Le point redevient actif dans le registre.", { exact: true }).tap();
-    const dialog = c.screen.getByRole("dialog", action === "validate" ? "Marquer ce point comme traité" : "Rouvrir cette entrée", { exact: true });
-    await dialog.getByRole("textbox").fill("Recette DOS-CAL-01 : transition réelle du registre.");
-    await dialog.getByRole("button", action === "validate" ? "Marquer comme traité" : "Confirmer la réouverture", { exact: true }).tap();
-    await expect(dialog).toBeHidden(); await openCoverage(c);
+    const comment = "Recette DOS-CAL-01 · transition réelle du registre.";
+    if (action === "validate") {
+      const field = card.getByRole("textbox", "Votre réponse", { exact: true });
+      await field.fill(comment);
+      await card.getByRole("button", "Enregistrer la réponse et traiter", { exact: true }).tap();
+      await expect(field).toBeHidden();
+    } else {
+      await card.getByRole("button", "Rouvrir le point Le point redevient actif dans le registre.", { exact: true }).tap();
+      const dialog = c.screen.getByRole("dialog", "Rouvrir cette entrée", { exact: true });
+      await dialog.getByRole("textbox").fill(comment);
+      await dialog.getByRole("button", "Confirmer la réouverture", { exact: true }).tap();
+      await expect(dialog).toBeHidden();
+    }
+    await openCoverage(c);
   };
   await transition(prepared.register.H1.text, "validate");
   exactInvalidations(await workspace(c), prepared.ids, ["E7", "E8"]);

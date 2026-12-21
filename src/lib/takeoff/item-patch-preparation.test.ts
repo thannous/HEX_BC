@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CONTROL_HOLD } from "./control-hold";
 
 import {
   AIR_DUCT_EVIDENCE_PATCH_ERROR,
@@ -42,6 +43,25 @@ function patch(fields: TakeoffItemPatchField, overrides: Partial<TakeoffJobItem>
 }
 
 describe("takeoff item patch preparation", () => {
+  it("réserve la reprise à une décision individuelle justifiée et conserve la validation humaine", () => {
+    const held = { is_excluded: true, is_verified: false, exclusion_reason: CONTROL_HOLD, metadata: { interrupted_control: "Omis" } };
+    expect(patch({ is_excluded: false }, held).success).toBe(false);
+    expect(patch({ is_verified: true }, held).success).toBe(false);
+    expect(patch({ is_excluded: false, quantity_entry: { category: "hypothesis", note: "Quantité à confirmer" } }, held).success).toBe(false);
+    const resumed = { ...held, is_excluded: false, exclusion_reason: null, quantity_entered_by: USER_ID,
+      quantity_entry_category: "documented_calculation", quantity_entry_note: "Mesuré sur la coupe" };
+    expect(patch({ quantity: 13 }, resumed).success).toBe(false);
+    expect(patch({ is_verified: true }, resumed).success).toBe(true);
+    expect(patch({ is_excluded: true, exclusion_reason: "x" }, held).success).toBe(false);
+    expect(patch({ is_excluded: true, exclusion_reason: "Hors lot plomberie" }, held).success).toBe(true);
+    const decision = patch({ is_excluded: false, quantity: 12.5,
+      quantity_entry: { category: "documented_calculation", note: "Deux cotes et retour de 0,50 m" } }, held);
+    expect(decision).toMatchObject({ success: true, updatePayload: {
+      quantity: 12.5, is_excluded: false, exclusion_reason: null, quantity_entered_by: USER_ID,
+    } });
+    expect(decision).not.toHaveProperty("updatePayload.is_verified");
+    expect(patch({ is_excluded: false }, { is_excluded: true }).success).toBe(true);
+  });
   it("keeps an air duct's length excluded and unaccepted, its other fields editable (air ducts, lot 1)", () => {
     const duct = { is_excluded: true, exclusion_reason: AIR_DUCT_EXCLUSION_REASON, is_verified: false, verified_at: null, verified_by: null,
       metadata: { category: AIR_DUCT_CATEGORY, vector: { schema_version: 1, kind: "network", key: ITEM_ID } } };

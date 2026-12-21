@@ -29,6 +29,7 @@ export type Dossier = {
   choice?: SavedChoice;
   draft?: SavedTriage;
   // Personal reading preferences never participate in a draft or an approval.
+  reader?: string;
   marks?: ReadingMarks | null;
 };
 
@@ -252,7 +253,8 @@ export async function openDce(
   await saving.get(project + "/" + id);
   await marking.get(project + "/" + id)?.catch(() => undefined);
   signal?.throwIfAborted();
-  const { count, choice, draft, marks, cached, legacy = [] } = await previewDce<{
+  const { count, choice, draft, marks, reader, cached, legacy = [] } = await previewDce<{
+    reader?: string;
     marks?: ReadingMarks | null;
     count: number; choice?: SavedChoice; draft?: SavedTriage; cached: string[]; legacy?: string[];
   }>(
@@ -288,7 +290,7 @@ export async function openDce(
     files.push(...batch.files);
     signals.push(...batch.signals);
   }
-  return { id, files, signals, choice, ...(marks !== undefined && { marks }), ...(draft && { draft }), ...(!report && old.size > 0 && { legacy: true }) };
+  return { id, files, signals, choice, ...(reader && { reader }), ...(marks !== undefined && { marks }), ...(draft && { draft }), ...(!report && old.size > 0 && { legacy: true }) };
 }
 
 // A refresh only upgrades legacy analysis pages. Never transfer originals,
@@ -304,9 +306,9 @@ export async function refreshDce(
   for (const { id, count, reader } of targets) {
     signal.throwIfAborted();
     const meta = await previewDce<{
-      count: number; marks?: ReadingMarks | null; cached: string[]; legacy?: string[];
+      count: number; reader?: string; marks?: ReadingMarks | null; cached: string[]; legacy?: string[];
     }>(project, { preview: "open", id }, deadline());
-    if (meta.count !== count || !reader || meta.marks?.reader !== reader)
+    if (meta.count !== count || !reader || (meta.reader ?? meta.marks?.reader) !== reader)
       throw new Error("Le compte ou le dossier a changé. Rechargez la page.");
     const cached = new Set(meta.cached);
     const legacy = new Set(meta.legacy);

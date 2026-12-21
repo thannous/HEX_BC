@@ -123,6 +123,8 @@ export function reconcilePreparationSources(
       const next = { ...source, ...current, active: source.active, pages: source.pages, revision: preparation.provenance ? current.revision : source.revision, plan_identity: null, confirmed: false, page_triage: null };
       if (!current.drawing_view) delete next.drawing_view;
       delete next.sheet_scales;
+      delete next.reviewed_page_count;
+      delete next.reviewed_views;
       delete next.revision_reading_settled;
       delete next.sealed_page_count;
       delete next.view_scales;

@@ -14,7 +14,7 @@ import { AssemblyDimensionVariantsDialog } from "@/components/estimates/Assembly
 import { AssemblyReviewDialog } from "@/components/estimates/AssemblyReviewDialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
-  AWAITING_REVIEW_PARAM, AWAITING_REVIEW_STATES, AWAITING_REVIEW_VALUE, awaitingReview,
+  AWAITING_REVIEW_PARAM, AWAITING_REVIEW_STATES, AWAITING_REVIEW_VALUE, awaitingReview, pendingAssemblyControls,
 } from "@/lib/estimates/assembly-review";
 import { ActiveColumnFilters, type ColumnFilters } from "@/components/estimates/AssemblyColumnFilter";
 import type { AssemblyLibraryBrowse } from "@/lib/estimates/schemas";
@@ -102,6 +102,7 @@ export default function EstimateAssembliesPage() {
   const [refreshedAssemblies, setRefreshedAssemblies] = useState<
     Record<string, EstimateAssemblyDetail>
   >({});
+  const [catalogueRevision, setCatalogueRevision] = useState(0);
   const [renamingAssembly, setRenamingAssembly] = useState<{ id: string; name: string } | null>(null);
   const [duplicatingAssembly, setDuplicatingAssembly] = useState<{ id: string; name: string } | null>(null);
   const [decliningAssembly, setDecliningAssembly] = useState<{ id: string; name: string } | null>(null);
@@ -124,7 +125,9 @@ export default function EstimateAssembliesPage() {
   const mutate = useCallback(async () => {
     await Promise.all([refreshRows(), refreshOptions()]);
   }, [refreshRows, refreshOptions]);
-  const laborRoles = assemblyOptions?.laborRoles ?? [];
+  // The list revalidates on focus. Its rates belong to the same refresh as
+  // the checks, whereas the picker options may still be cached.
+  const laborRoles = page?.laborRoles ?? assemblyOptions?.laborRoles ?? [];
   const supplyTypes = assemblyOptions?.supplyTypes ?? [];
   const availableAssemblies = assemblyOptions?.assemblies ?? assemblies;
 
@@ -151,7 +154,10 @@ export default function EstimateAssembliesPage() {
         let savedAssembly: EstimateAssemblyDetail;
         if (editingAssembly) {
           savedAssembly = await updateEstimateAssembly(editingAssembly.id, input);
-          setSuccessMessage(awaitingReview(savedAssembly.review) ? "Ouvrage enregistré. Contrôles à reprendre avant utilisation en devis." : "Ouvrage mis à jour.");
+          const review = savedAssembly.review;
+          const remaining = review && awaitingReview(review) && pendingAssemblyControls(review);
+          setSuccessMessage(remaining ? `Ouvrage enregistré. À vérifier · ${remaining}`
+            : awaitingReview(review) ? "Ouvrage enregistré. Validation requise avant utilisation en devis." : "Ouvrage mis à jour.");
         } else {
           savedAssembly = await createEstimateAssembly(input);
           resetFilters();
@@ -394,6 +400,7 @@ export default function EstimateAssembliesPage() {
           <LoadingState label="Chargement des ouvrages…" />
         ) : (
           <AssemblyLibraryTable
+            key={catalogueRevision}
             assemblies={assemblies}
             filters={filters}
             hasQuery={!!search.trim() || !!Object.keys(filters).length || offset > 0}
@@ -413,7 +420,7 @@ export default function EstimateAssembliesPage() {
         )}
       </Card>
 
-      {reviewing && <AssemblyReviewDialog {...reviewing} onClose={() => setReviewing(null)}
+      {reviewing && <AssemblyReviewDialog {...reviewing} laborRoles={laborRoles} onClose={() => setReviewing(null)}
         onSaved={(count, validated) => {
           setReviewing(null);
           setActionError(null);
@@ -427,6 +434,11 @@ export default function EstimateAssembliesPage() {
           key={editingAssembly ? editingAssembly.id + editingAssembly.updatedAt : "new-assembly"}
           isSubmitting={isModalSubmitting}
           initialValue={editingAssembly}
+          onProductSaved={() => {
+            setRefreshedAssemblies({});
+            setCatalogueRevision(revision => revision + 1);
+            void mutate().catch(() => setActionError("Article enregistré. Actualisez la bibliothèque pour voir les changements."));
+          }}
           onReviewSaved={async () => {
             if (!editingAssembly) return;
             try {
@@ -454,6 +466,7 @@ export default function EstimateAssembliesPage() {
         <AssemblyDimensionVariantsDialog
           key={decliningAssembly.id}
           assembly={decliningAssembly}
+          supplyTypes={supplyTypes}
           laborRoles={laborRoles}
           onClose={() => setDecliningAssembly(null)}
           onCreated={(outcome) => void handleDimensionVariantsCreated(outcome)}

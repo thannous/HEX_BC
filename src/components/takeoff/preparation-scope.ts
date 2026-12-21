@@ -20,7 +20,7 @@ export function planViews(plan: Source) {
   const count = plan.sealed_page_count ?? plan.page_count;
   const pages = plan.pages.length ? plan.pages : count && count <= 2000
     ? Array.from({ length: count }, (_, i) => i + 1)
-    : [1, ...plan.drawing_view?.pages?.map(row => row.page) ?? [], ...plan.page_triage?.pages.map(row => row.page) ?? []];
+    : [1, ...plan.reviewed_views?.map(row => row.page) ?? [], ...plan.drawing_view?.pages?.map(row => row.page) ?? [], ...plan.page_triage?.pages.map(row => row.page) ?? []];
   const groups = new Map<DrawingKind, number[]>();
   for (const page of new Set(pages)) {
     const kind = drawingPurpose(plan, page) ?? "autre";

@@ -1,10 +1,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { TakeoffReadingProgress } from "@/components/takeoff/TakeoffReadingProgress";
 import { ToastProvider } from "@/components/feedback/toast-provider";
 import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
 
 import { AnalysisProgressIndicator } from "./AnalysisProgressIndicator";
+
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 // The older page the member keeps in view while the panel is open: its tab reads it alone, one read at a time.
 // The panel is a stub that shows the statuses it is given; the reads of the older page are settled by the test.
@@ -20,6 +24,8 @@ vi.mock("./AnalysisProgressPopover", () => ({
       <button type="button" onClick={() => onOpenChange(true)}>Ouvrir</button>
       <button type="button" onClick={() => onPageChange("page-2")}>Page suivante</button>
       <output>{affaires.flatMap(({ lines }) => lines.map(({ status }) => status)).join(", ")}</output>
+      {affaires.flatMap(({ lines }) => lines.map(line => line.readings &&
+        <TakeoffReadingProgress key={line.id} readings={line.readings} compact />))}
     </div>;
   },
 }));
@@ -31,6 +37,62 @@ function page(status: string, nextCursor: string | null = null): AnalysisProgres
     affaires: [{ id: "affaire-fictive", name: "Affaire fictive", lines: [line] }] };
 }
 const answer = (data: AnalysisProgress) => new Response(JSON.stringify({ ok: true, data }), { status: 200 });
+
+it("refreshes the open notification list when a hold appears and clears, not on each poll", async () => {
+  const data = page("Métré en cours");
+  data.affaires[0].lines[0].kind = "takeoff";
+  vi.stubGlobal("fetch", async () => answer(data));
+  const view = render(<ToastProvider><AnalysisProgressIndicator tenantId={TENANT} userId={USER} active /></ToastProvider>);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(refresh).not.toHaveBeenCalled();
+  data.controls = [{ name: "R+8", designation: "Siphon", itemId: USER, jobId: USER, projectId: TENANT }];
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  data.controls = [];
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  view.unmount();
+});
+
+it("retains live plan states in the dashboard and refreshes after leaving the affaire", async () => {
+  const prior = window.location.href;
+  const data = page("Métré en cours");
+  const line = data.affaires[0].lines[0];
+  line.kind = "takeoff";
+  line.readings = [
+    { name: "RDC", state: "running", label: "Identification et mesure IA" },
+    { name: "Toiture", state: "waiting", label: "En file d’attente" },
+  ];
+  vi.stubGlobal("fetch", async () => answer(data));
+  const open = async () => {
+    const view = render(<ToastProvider><AnalysisProgressIndicator tenantId={TENANT} userId={USER} /></ToastProvider>);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir" }));
+    return view;
+  };
+  try {
+    window.history.pushState(null, "", "/dashboard/affaires/affaire-fictive");
+    const initial = await open();
+    expect(screen.getByRole("list")).toHaveTextContent("Identification et mesure IA");
+    initial.unmount();
+    window.history.pushState(null, "", "/dashboard/notifications");
+    const elsewhere = await open();
+    expect(screen.getByRole("list")).toHaveTextContent("En file d’attente");
+    line.readings[0].label = "Contrôle indépendant";
+    line.readings[1] = { name: "Toiture", state: "failed", label: "Lecture non démarrée", reason: "Poste indisponible." };
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    const list = screen.getByRole("list", { name: "Avancement par plan" });
+    expect(list).toHaveTextContent("Contrôle indépendant");
+    expect(list).toHaveTextContent("Poste indisponible.");
+    expect(list).not.toHaveTextContent("Identification et mesure IA");
+    line.readings[0] = { name: "RDC", state: "review", label: "Prêt à revoir" };
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByText("1 plan lu sur 2 · 1 en échec")).toBeVisible();
+    expect(screen.getByText(/Vérifiez les quantités avant/)).toBeVisible();
+    expect(screen.queryByText("Envoyé au devis")).toBeNull();
+    elsewhere.unmount();
+  } finally { window.history.replaceState(null, "", prior); }
+});
 
 /** The reads of the older page, in the order they were sent, each settled by the test. */
 let olderReads: Array<{ settle(response: Response): void }> = [];

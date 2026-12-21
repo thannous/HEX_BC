@@ -1,5 +1,6 @@
+import { strictOpenAiSchema } from "@/lib/ai/access/openai-api";
 import { describe, expect, it } from "vitest";
-import { applyAutomaticControl, controlPrompt, automaticControlSchema } from "./automatic-control";
+import { applyAutomaticControl, controlPrompt, controlForm } from "./automatic-control";
 import { compareAutomaticPlans } from "./automatic-marks";
 import { preparationMethod } from "./preparation-method";
 import type { TakeoffExchange } from "./types";
@@ -36,7 +37,7 @@ describe("Métré sans liste", () => {
     expect(prompt).toContain("Pompe P12");
     expect(prompt).not.toContain("37");
     expect(prompt).not.toContain("Local ouest");
-    const result = applyAutomaticControl(exchange, automaticControlSchema.parse({ pages, readings: [reading] }), 1);
+    const result = applyAutomaticControl(exchange, { pages, readings: [reading] }, 1);
     expect(result.items).toHaveLength(1);
     expect(result.items[0].quantity).toBe(37);
     expect(result.items[0].evidence).toContain("Contrôle indépendant 36 u");
@@ -44,6 +45,51 @@ describe("Métré sans liste", () => {
     expect(result.warnings.map(row => row.message)).toEqual([
       expect.stringContaining("Page 1 : Oubli possible"), expect.stringContaining("Relevé 37 u · Contrôle indépendant 36 u"),
     ]);
+  });
+
+  it("impose chaque page et chaque ouvrage sans exposer la quantité du premier relevé", () => {
+    const pair = { ...exchange, items: [item, { ...item, source_page: 2 }] };
+    const form = controlForm(pair, 2);
+    expect(strictOpenAiSchema(form.schema)).toMatchObject({
+      required: ["p1", "p2", "p1_i1", "p2_i2"], additionalProperties: false,
+    });
+    const page = { issues: [], marks: [] };
+    const count = { measure: { quantity: 36, unit: "u" }, evidence: "Local B" };
+    const reply = { p1: page, p2: page, p1_i1: count, p2_i2: { measure: null, evidence: "Masqué" } };
+    expect(form.schema.safeParse({ ...reply, p2: undefined }).success).toBe(false);
+    expect(form.schema.safeParse({ ...reply, p1_i1: undefined }).success).toBe(false);
+    expect(form.schema.safeParse({ ...reply, p1_i2: count }).success).toBe(false);
+    expect(form.schema.safeParse({ ...reply, p1_i1: { ...count, measure: { unit: "u" } } }).success).toBe(false);
+    expect(form.decode(reply).readings[1]).toEqual({ page: 2, id: 2, quantity: null, unit: null, evidence: "Masqué" });
+    const controlled = applyAutomaticControl(pair, form.decode(reply), 2);
+    expect(controlled.items.map(row => row.quantity)).toEqual([37, 37]);
+    expect(controlled.items[1].confidence).toBeLessThan(0.8);
+    expect(controlled.warnings[1].message).toContain("non vérifiable");
+  });
+
+  it("isole un contrôle inexploitable sans changer le schéma fournisseur ni la mesure des autres lignes", () => {
+    const pair = { ...exchange, items: [item, { ...item, source_page: 2 }] };
+    const form = controlForm(pair, 2);
+    expect(strictOpenAiSchema(form.partialSchema)).toEqual(strictOpenAiSchema(form.schema));
+    const page = { issues: [], marks: [] };
+    const valid = { measure: { quantity: 37, unit: "u" }, evidence: "Repère P12" };
+    const partial = { p1: page, p2: page, p2_i2: valid };
+    for (const value of [partial, { ...partial, p1_i1: { measure: { quantity: 0 }, evidence: "" } }]) {
+      const saved = form.partialSchema.parse(value);
+      expect(form.partialSchema.parse(saved)).toEqual(saved);
+      const checked = form.decode(saved);
+      expect(checked.readings[0]).toMatchObject({ id: 1, page: 1, quantity: null, unit: null });
+      expect(checked.readings[1]).toMatchObject({ id: 2, page: 2, quantity: 37, evidence: valid.evidence });
+      const result = applyAutomaticControl(pair, checked, 2);
+      expect(result.items.map(row => row.quantity)).toEqual([37, 37]);
+      expect(result.items.map(row => row.confidence)).toEqual([0.79, 0.99]);
+    }
+    const single = controlForm(exchange, 1);
+    expect(single.decode(single.partialSchema.parse({ p1: page })).readings[0].quantity).toBeNull();
+    for (const bad of [{}, { ...partial, p3_i1: valid }, { ...partial, p1: undefined },
+      { ...partial, p1: { ...page, issues: "illisible" } }]) {
+      expect(form.partialSchema.safeParse(bad).success).toBe(false);
+    }
   });
 
   it("refuse une couverture incomplète ou un contrôle dupliqué", () => {

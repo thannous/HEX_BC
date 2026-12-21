@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, ChartNoAxesColumn, CircleAlert, Clock3, Info, Plus } from "lucide-react";
-import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
@@ -23,11 +22,12 @@ type StripProps = {
   disabled: boolean;
   canAdd: boolean;
   select: (index: number) => void;
+  showArticle: (index: number) => void;
   selectKit: (index: number) => void;
   addArticles: () => void;
 };
 
-export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, selectKit, addArticles }: StripProps) {
+export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, showArticle, selectKit, addArticles }: StripProps) {
   const item = items[index];
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -73,9 +73,12 @@ export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, se
                   />
                 </Button>
                 <span className="block w-full truncate font-mono text-xs">
-                  <ProductEditLink productId={part.productId}>
-                    {part.linkedArticle?.reference || part.title || "À définir"}
-                  </ProductEditLink>
+                  {part.productId ? (
+                    <Button type="button" variant="link" disabled={disabled} aria-haspopup="dialog"
+                      className="relative max-w-full text-[length:inherit] font-normal" onClick={() => showArticle(i)}>
+                      <span className="truncate">{part.linkedArticle?.reference || part.title || "Article lié"}</span>
+                    </Button>
+                  ) : part.title || "À définir"}
                 </span>
               </div>
             ))}
@@ -265,7 +268,7 @@ export function AssemblyComposition({
         <h3 className="font-semibold">Ventilation pour une unité d’ouvrage</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Coût HT avant marge. Les montants de fourniture et de pose concernent les lignes directes. Les sous-kits sont ajoutés séparément.
-          {automatic && " K FO automatique recalculé à l’insertion au devis."} Le budget d’achat de l’affaire reprend les fournitures du devis
+          {automatic && " Le K FO automatique inclut déjà la règle de l’entreprise."} Le budget d’achat de l’affaire reprend les fournitures du devis
           accepté.
         </p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">

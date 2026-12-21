@@ -51,6 +51,9 @@ export function RegisterFiltersBar({
 }: Readonly<RegisterFiltersBarProps>) {
   const [expanded, setExpanded] = useState(false);
   const filtersId = useId();
+  const hasControls = summary?.briefPoints?.some(point => point.code === "brief_vigilance");
+  const kindLabels = hasControls
+    ? { ...AFFAIRE_REGISTER_KIND_LABELS, assumption: "Hypothèses et contrôles" } : AFFAIRE_REGISTER_KIND_LABELS;
   const activeFilters: { key: string; label: string; clear: RegisterFilters }[] = [];
   if (closedOnly) activeFilters.push({key: "closed", label: "Clôturés", clear: {closedOnly:false}});
   if (search) activeFilters.push({key: "search", label: search, clear: {search:""}});
@@ -61,7 +64,7 @@ export function RegisterFiltersBar({
     activeFilters.push({ key: "severity", label: AFFAIRE_REGISTER_SEVERITY_LABELS[filterSeverity as AffaireRegisterEntrySeverity], clear: { severity: null } });
   }
   if (filterKind) {
-    activeFilters.push({ key: "kind", label: AFFAIRE_REGISTER_KIND_LABELS[filterKind as AffaireRegisterEntryKind], clear: { kind: null } });
+    activeFilters.push({ key: "kind", label: kindLabels[filterKind as AffaireRegisterEntryKind], clear: { kind: null } });
   }
   if (filterRevalidationRequired) {
     activeFilters.push({ key: "revalidation", label: "Revalidation requise", clear: { revalidationRequired: false } });
@@ -79,7 +82,7 @@ export function RegisterFiltersBar({
             type="button"
             aria-pressed={quickFilter && filterStatus === "open" && filterKind === "assumption"}
             onClick={() => onApplyFilters({ ...clearDetailedFilters, status: "open", kind: "assumption" })}>
-            Hypothèses {summary && <span className="typo-data">{summary.openAssumptionCount}</span>}
+            {hasControls ? kindLabels.assumption : "Hypothèses"} {summary && <span className="typo-data">{summary.openAssumptionCount}</span>}
           </Button>
           <Button variant="ghost" size="sm" type="button" aria-pressed={quickFilter && filterStatus === "open" && filterKind === "missing_piece"}
             onClick={() => onApplyFilters({ ...clearDetailedFilters, status: "open", kind: "missing_piece" })}>
@@ -152,7 +155,7 @@ export function RegisterFiltersBar({
           <NativeSelect size="sm" aria-label="Filtrer par type" value={filterKind}
             onChange={(event) => onApplyFilters({ kind: (event.target.value as AffaireRegisterEntryKind) || null, cursor: null })}>
             <option value="">Tous les types</option>
-            {Object.entries(AFFAIRE_REGISTER_KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </NativeSelect>
         </label>
         <label className="flex min-h-9 items-center gap-2 text-sm text-foreground-secondary">

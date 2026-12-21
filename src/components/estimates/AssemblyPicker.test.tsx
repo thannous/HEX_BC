@@ -72,6 +72,21 @@ describe("AssemblyPicker, kits lot B", () => {
     expect(onInsert).toHaveBeenCalledWith(id("401"), []);
   });
 
+  it("shows a quote-specific K FO change even when no price selection is necessary", async () => {
+    const { onInsert, loadPriceOptions } = renderPicker({ tariffs: false });
+    const data = options(false);
+    data.kits = [{ ...data.kits[0], kfo_lines: [{ title: "Tube", assembly_item_id: id("501"),
+      k_fo: 1.15, base: 1.15, preference: 1.05, included: null, transport_mode: null, supply_type_id: id("20") }] }];
+    loadPriceOptions.mockResolvedValueOnce(data);
+    fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ajouter « Kit tube »/ }));
+    expect(await screen.findByText(/Tube · K FO 1,15 → 1,05 · préférence/)).toBeVisible();
+    expect(screen.queryByLabelText("Prendre les prix chez")).toBeNull();
+    expect(onInsert).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube »" }));
+    await waitFor(() => expect(onInsert).toHaveBeenCalledWith(id("401"), []));
+  });
+
   it("inserts several kits with one price form, in the order chosen", async () => {
     const { onInsert, onClose, loadPriceOptions } = renderPicker({ tariffs: true });
     await chooseBothKits();
@@ -138,15 +153,18 @@ describe("AssemblyPicker, kits lot B", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("offers the reference prices when the tariffs cannot be read", async () => {
+  it("retries the price preview instead of silently bypassing K FO changes", async () => {
     const onInsert = vi.fn(async () => true);
     const onClose = vi.fn();
+    const request = vi.fn(async () => options(false)).mockRejectedValueOnce(new Error("Prix indisponibles."));
     render(<AssemblyPicker isOpen isReadOnly={false} anchorItemId={null} onClose={onClose} onInsert={onInsert}
-      loadPriceOptions={vi.fn(async () => { throw new Error("Prix indisponibles."); })} />);
+      loadPriceOptions={request} />);
     fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
     fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » — sans prix cible" }));
-    expect(await screen.findByText(/Prix indisponibles\. Vous pouvez ajouter aux prix de référence\./)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » — sans prix cible aux prix de référence" }));
+    expect(await screen.findByText(/Prix indisponibles\./)).toBeInTheDocument();
+    expect(onInsert).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer la vérification des prix et K FO" }));
+    expect(request).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onInsert).toHaveBeenCalledWith(id("401"), []);
   });

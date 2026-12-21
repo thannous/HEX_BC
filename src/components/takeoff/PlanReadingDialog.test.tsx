@@ -1,13 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PlanReadingDialog } from "./PlanReadingDialog";
+import AnalysisResume from "@/components/dashboard/AnalysisResume";
 import type { PlanAttempt, PlanSheet, PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 
-const { launch, receipt, payer } = vi.hoisted(() => ({
+const { launch, receipt, payer, loadSheet } = vi.hoisted(() => ({
+  loadSheet: vi.fn(),
   launch: vi.fn(),
   receipt: vi.fn(),
   payer: { personal: false },
 }));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff-estimate-outline", () => ({ outlinePlansAction: loadSheet }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   relaunchTakeoffAction: launch,
   readPlanReadingReceiptAction: receipt,
@@ -113,6 +116,84 @@ const sheet: PlanSheet = {
   canPrepare: true,
   marker: null,
 };
+
+function openResume() {
+  const reading = { mode: "automatic" as const, jobId: item, calls: 1, total: 2 };
+  const done = vi.fn();
+  const show = () => render(<AnalysisResume onClose={vi.fn()} onDone={done} onNavigate={vi.fn()} onBusyChange={vi.fn()}
+    selection={{ projectId: plan, viewerKey: "entreprise:membre", name: "R+8", href: "/dashboard", reading }} />);
+  const failed: PlanSheetRow = { ...row, attempts: [{ ...row.attempts[0], id: item, state: "failed",
+    recovery: reading, choices: null, pages: [2] }] };
+  const current = { ...sheet, rows: [failed], listRevisionId: null, items: [] };
+  return { reading, failed, current, show, done };
+}
+
+it("vérifie la reprise dans le suivi, garde la mesure et attend une seule confirmation", async () => {
+  const { current, reading, show, done } = openResume();
+  loadSheet.mockResolvedValueOnce({ ok: true, data: { sheet: current, dispatch: true } });
+  launch.mockResolvedValueOnce({ ok: true, data: { outcome: "admitted" } });
+  show();
+  const confirm = await screen.findByRole("button", { name: "Confirmer la reprise" });
+  expect(loadSheet).toHaveBeenCalledWith(plan, "entreprise:membre");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByLabelText(/Consigne du chiffreur/)).toBeNull();
+  expect(launch).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(done).toHaveBeenCalledOnce());
+  expect(launch).toHaveBeenCalledOnce();
+  expect(launch.mock.calls[0][0]).toMatchObject({ planFileIds: [plan], choices: { resumeFrom: reading, pages: { [plan]: [2] } } });
+});
+
+it("ne transforme jamais une notification ancienne en relecture complète", async () => {
+  const { current, failed, show } = openResume();
+  const newer = { ...row.attempts[0], id: "nouveau" };
+  loadSheet.mockResolvedValueOnce({ ok: true, data: { dispatch: true, sheet: {
+    ...current, rows: [{ ...failed, attempts: [newer, ...failed.attempts] }],
+  } } });
+  show();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Aucune lecture lancée");
+  expect(screen.queryByRole("button", { name: /Confirmer/ })).toBeNull();
+  expect(launch).not.toHaveBeenCalled();
+});
+
+it("distingue le reçu d’un autre plan de la reprise choisie", async () => {
+  launch.mockRejectedValueOnce(new Error("réponse perdue"));
+  const first = render(<PlanReadingDialog projectId={plan} rows={[row]} sheet={sheet} all={false}
+    title="Relancer ce plan" onClose={vi.fn()} onDone={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Confirmer la lecture" }));
+  await screen.findByText(/Le reçu de la lecture est indisponible/);
+  first.unmount();
+  const { current, show, done } = openResume();
+  loadSheet.mockResolvedValueOnce({ ok: true, data: { sheet: current, dispatch: true } });
+  receipt.mockResolvedValueOnce({ ok: true, data: { outcome: "admitted" } });
+  show();
+  expect(await screen.findByRole("button", { name: "Confirmer la reprise" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Retrouver le reçu" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Ce plan n’a pas été relancé");
+  expect(done).not.toHaveBeenCalled();
+  expect(launch).toHaveBeenCalledOnce();
+});
+
+it("ne réutilise que la clé de la reprise si un ancien contenu du navigateur est incohérent", async () => {
+  const { current, show } = openResume();
+  loadSheet.mockResolvedValueOnce({ ok: true, data: { sheet: current, dispatch: true } });
+  launch.mockRejectedValueOnce(new Error("réponse perdue"));
+  receipt.mockResolvedValueOnce({ ok: true, data: null });
+  show();
+  const confirm = await screen.findByRole("button", { name: "Confirmer la reprise" });
+  fireEvent.click(confirm);
+  await screen.findByText(/Le reçu de la lecture est indisponible/);
+  const storageKey = Object.keys(localStorage).find(key => key.startsWith("mergeone:takeoff-launch-command"))!;
+  const stale = JSON.parse(localStorage.getItem(storageKey)!);
+  stale.outstanding.originalReading.choices.pages[plan] = [3];
+  stale.outstanding.originalReading.paymentChoice.expectedConnectionId = "autre";
+  localStorage.setItem(storageKey, JSON.stringify(stale));
+  launch.mockResolvedValueOnce({ ok: true, data: { outcome: "admitted" } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+  expect(launch.mock.calls[1][0]).toEqual(launch.mock.calls[0][0]);
+});
 
 it("reprend les choix du plan, revient aux réglages de l’affaire et envoie uniquement le choix confirmé", async () => {
   launch.mockResolvedValue({ ok: true, data: { outcome: "admitted" } });
@@ -283,4 +364,38 @@ it("réessaie le contenu initial après rechargement même quand les pages, le p
   fireEvent.click(screen.getByRole("button", { name: "Réessayer la demande initiale" }));
   await waitFor(() => expect(props.onDone).toHaveBeenCalledOnce());
   expect(launch.mock.calls[1][0]).toEqual(original);
+});
+
+it("ne commande que le complément après rattachement et confirmation explicite, et bloque si la version change", async () => {
+  const reserve = vi.fn().mockRejectedValueOnce(new Error("copie modifiée")).mockResolvedValueOnce(undefined);
+  const added = { ...row, attempts: [], pending: null };
+  launch.mockResolvedValue({ ok: true, data: { outcome: "admitted" } });
+  render(<PlanReadingDialog projectId={plan} rows={[added]} sheet={sheet} all={false}
+    title="Lire le complément" onClose={vi.fn()} onDone={vi.fn()} beforeLaunch={reserve} />);
+  expect(launch).not.toHaveBeenCalled();
+  const confirm = screen.getByRole("button", { name: "Confirmer la lecture" });
+  fireEvent.click(confirm);
+  await screen.findByText(/Rattachement non confirmé/);
+  expect(launch).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(launch).toHaveBeenCalledTimes(1));
+  expect(launch.mock.calls[0][0]).toMatchObject({ planFileIds: [plan], expectedPlanRequests: { [plan]: null },
+    paymentChoice: { source: "chatgpt_plan" } });
+  expect(reserve).toHaveBeenLastCalledWith(launch.mock.calls[0][0].intentKey, plan, sheet.revision);
+});
+
+it("demande confirmation avant de reprendre au contrôle et verrouille les pages de la mesure", async () => {
+  const recovery = { mode: "automatic" as const, jobId: item, calls: 1, total: 2 };
+  const failed: PlanSheetRow = { ...row, attempts: [{ ...row.attempts[0], id: item, state: "failed",
+    recovery, pages: [2], choices: null }] };
+  launch.mockResolvedValue({ ok: true, data: { outcome: "admitted" } });
+  render(<PlanReadingDialog projectId={plan} rows={[failed]} sheet={{ ...sheet, rows: [failed], listRevisionId: null, items: [] }}
+    all={false} title="Relancer ce plan" onClose={vi.fn()} onDone={vi.fn()} />);
+  expect(screen.getByLabelText(/Feuille A/)).toHaveValue("2");
+  expect(screen.getByLabelText(/Feuille A/)).toBeDisabled();
+  expect(launch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmer la reprise" }));
+  await waitFor(() => expect(launch).toHaveBeenCalledWith(expect.objectContaining({
+    planFileIds: [plan], choices: expect.objectContaining({ resumeFrom: recovery, pages: { [plan]: [2] } }),
+  })));
 });

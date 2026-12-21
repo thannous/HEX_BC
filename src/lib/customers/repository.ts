@@ -7,6 +7,7 @@ import {
   CUSTOMER_CONTACT_EMAIL_PATTERN,
   CUSTOMER_SEARCH_LIMIT,
   normalizedCustomerName,
+  parseCustomerContactCivility,
   type AffaireCustomerContact,
   type Customer,
   type CustomerContact,
@@ -106,7 +107,7 @@ export function customerErrorMessage(error: DatabaseErrorLike, fallback: string)
 
 function toContact(row: ContactRow): CustomerContact {
   return {
-    id: row.id, customerId: row.customer_id, civility: row.civility === "madame" || row.civility === "monsieur" ? row.civility : null,
+    id: row.id, customerId: row.customer_id, civility: parseCustomerContactCivility(row.civility),
     lastName: row.last_name, firstName: row.first_name,
     jobTitle: row.job_title, phone: row.phone, email: row.email, position: row.position,
   };

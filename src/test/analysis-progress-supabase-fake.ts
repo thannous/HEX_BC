@@ -23,9 +23,13 @@ export function createAnalysisProgressSupabaseFake({ projectId, viewer }: {
     sent: [] as Array<{ table: string; params: URLSearchParams }>,
     violations: [] as string[],
     markerRow: {} as Record<string, unknown>,
+    requests: [] as Record<string, unknown>[],
+    files: [] as Record<string, unknown>[],
     documents: { live: [] as Record<string, unknown>[], ended: [] as Record<string, unknown>[] },
     reset() {
       this.sent.length = 0;
+      this.requests = [];
+      this.files = [];
       this.violations.length = 0;
       this.markerRow = { id: viewer().tenantId, documentLive: [], documentEnd: [], requests: [], jobLive: [], flag: [{ enabled: true }] };
       this.documents = { live: [], ended: [] };
@@ -97,6 +101,10 @@ export function createAnalysisProgressSupabaseFake({ projectId, viewer }: {
       expect("is_archived", "is.false");
     } else if (table === "affaire_intake_documents") {
       documents("", params.get("or")?.includes("classification_status.in.") ?? false);
+    } else if (table === "plan_files") {
+      expect("tenant_id", `eq.${tenantId}`);
+      contains("id", "in.(");
+      expect("limit", "32");
     } else if (table === "takeoff_launch_requests") {
       expect("tenant_id", `eq.${tenantId}`);
       expect("project.tenant_id", `eq.${tenantId}`);
@@ -111,8 +119,13 @@ export function createAnalysisProgressSupabaseFake({ projectId, viewer }: {
   }
 
   function answer(table: string, params: URLSearchParams): unknown[] {
-    if (table === "tenants") return [params.get("select")?.includes("documentLive:") ? state.markerRow : { id: viewer().tenantId }];
+    if (table === "tenants") return [params.get("select")?.includes("documentLive:") ? state.markerRow : {
+      id: viewer().tenantId, controls: params.get("select")?.includes("controls:") ? state.markerRow.controls : undefined,
+      gaps: params.get("select")?.includes("gaps:") ? state.markerRow.gaps : undefined,
+    }];
     if (table === "feature_flags") return [{ enabled: true }];
+    if (table === "plan_files") return state.files;
+    if (table === "takeoff_launch_requests" && params.getAll("or").some(value => value.includes("state.in."))) return state.requests;
     if (table === "estimate_projects") return [{ id: projectId }];
     if (table === "affaire_intake_documents") {
       return params.get("or")?.includes("classification_status.in.") ? state.documents.ended : state.documents.live;

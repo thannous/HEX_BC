@@ -106,6 +106,8 @@ export async function saveFoCoefficientSettings(input: FoCoefficientChange[], ex
         : { default_fo_provision: change.coefficient as number })
       .eq("id", change.supplyTypeId)
       .eq("tenant_id", tenantId);
+    if (result.error?.code === "40001" || result.error?.code === "40P01")
+      throw new Error("Une modification de prix ou d’ouvrage est en cours. Réessayez.");
     if (result.error)
       throw new Error("Impossible d'enregistrer la base entreprise.");
   }

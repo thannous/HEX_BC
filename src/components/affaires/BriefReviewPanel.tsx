@@ -1,5 +1,7 @@
 "use client";
 
+import { briefRegisterPoint, gapCode } from "@/lib/affaires/register-brief";
+import { buildAffaireRegisterSectionHref, type BriefRegisterPoint } from "@/lib/affaires/register";
 import Link from "next/link";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { BriefDocuments, buildBriefSourceHref } from "./BriefDocuments";
@@ -130,12 +132,13 @@ function BriefReceivedPieces({ projectId, pieces, onOpenDocuments }: {
 }
 
 export function BriefReviewPanel({
-  documents, onOpenDocuments,
+  documents, onOpenDocuments, briefPoints,
   projectId, briefDraft, briefOutdated = false, sourceLookup, hasPlans, onResolvePlanGap, canPrepare,
   reviewedSections, onToggleReview, reviewPending, onEdit, editingSection, editor,
 }: {
   projectId: string;
   briefDraft: AffaireIntakeBriefDraft;
+  briefPoints?: BriefRegisterPoint[];
   briefOutdated?: boolean;
   documents?: readonly DossierDocument[];
   onOpenDocuments?: () => void;
@@ -196,7 +199,18 @@ export function BriefReviewPanel({
 
   function renderEntries(blockKey: AffaireIntakeBriefBlockKey, items: string[], indexes?: number[]) {
     const entries = indexes ?? items.map((_, index) => index);
-    const unsourced = entries.filter(index => !sourceLookup.has(`${blockKey}:${index}`)).length;
+    const pointAt = (index: number) => {
+      const point = briefRegisterPoint(briefPoints, blockKey, items[index]);
+      if (point?.covered && (!confirmed || briefOutdated)) return;
+      return point;
+    };
+    const received = (index: number) => {
+      const code = blockKey === "missing_elements" && gapCode(items[index]);
+      if (!code || code === "missing_plans" || pointAt(index)) return [];
+      return documents?.filter(doc => !doc.isBeingDeleted && doc.uploadStatus === "uploaded" &&
+        doc.classificationStatus === "classified" && "missing_" + doc.detectedCategory === code) ?? [];
+    };
+    const unsourced = entries.filter(index => !pointAt(index) && !received(index).length && !sourceLookup.has(`${blockKey}:${index}`)).length;
     return (
       <ul className="brief-entry-list">
         {unsourced > 0 && items.length > 1 && <li className="brief-empty-text">
@@ -204,8 +218,10 @@ export function BriefReviewPanel({
         </li>}
         {entries.map(index => {
           const text = items[index];
+          const point = pointAt(index);
+          const current = received(index);
           const sources = sourceLookup.get(`${blockKey}:${index}`) ?? [];
-          const planGap = blockKey === "missing_elements" && text === "Plans manquants" && hasPlans;
+          const planGap = !point?.documentDecision && blockKey === "missing_elements" && text === "Plans manquants" && hasPlans;
           const resolved = planGap && briefDraft.resolvedPlanGapIndexes?.includes(index);
           return (
             <li key={index}>
@@ -213,6 +229,20 @@ export function BriefReviewPanel({
               {sources.length > 0
                 ? <BriefSourceAnnotation projectId={projectId} sources={sources} />
                 : <span className="sr-only">Aucune pièce associée</span>}
+              {current.length > 0 && <span className="text-sm text-foreground-secondary">
+                {gapCode(text) === "missing_bpu_dqe" ? "Bordereau reçu · contenu à vérifier" : "Pièce désormais classée dans le dossier"}
+                {current.map(doc => <a key={doc.documentId} className="block text-primary underline wrap-anywhere"
+                  href={buildBriefSourceHref(projectId, { sourceDocumentId: doc.documentId, sourceFileName: doc.fileName,
+                    blockKey, entryIndex: index, rationale: null })}>{doc.fileName}</a>)}
+              </span>}
+              {point?.resolution && <p className="text-sm wrap-anywhere">
+                <strong>{point.reviewId ? "Réponse précédente" : "Réponse retenue"} · </strong>{point.resolution}
+              </p>}
+              {!planGap && point && (point.covered
+                ? <span className="brief-resolved-label">{point.label}</span>
+                : <Link prefetch={false} className="text-sm text-primary underline" href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: point.reviewId ?? point.id })}>
+                    {point.label} · Voir le point
+                  </Link>)}
               {resolved && <span className="brief-resolved-label">Traité · plans reçus</span>}
               {planGap && !resolved && onResolvePlanGap && (
                 <Button variant="link" size="sm" onClick={() => onResolvePlanGap(index)}>Marquer les plans comme reçus</Button>
@@ -317,7 +347,7 @@ export function BriefReviewPanel({
                         : <p className="brief-empty-text">{key === "vigilance_points" ? "Aucun point de vigilance." : "Aucune réserve signalée."}</p>}
                     </section>;
                   })}
-                  {group.count > 0 && <p className="brief-section-explanation">Valider la lecture laisse ces points ouverts pour le suivi.</p>}
+                  {group.count > 0 && <p className="brief-section-explanation">La validation du brief conserve les décisions du registre. Les contrôles techniques restent à vérifier jusqu’à leur traitement.</p>}
                 </>}
                 {!editingSection && ((group.key !== "vigilance_points" && onEdit) || (onToggleReview && needsReview(group)) || (group.key === "scope" && canPrepare)) && (
                   <footer>

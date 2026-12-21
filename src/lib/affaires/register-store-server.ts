@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { documentStatus, documentSummary, previousSchedules, readDocumentDecision } from "./register-documents";
-import { badRequest, mapSupabaseError } from "@/lib/http/api-response";
+import { currentDocumentDecision, documentSummary, previousSchedules } from "./register-documents";
+import { badRequest, conflict, mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database, Json } from "@/types/database";
 
 import {
+  registerAnswerSourceSchema,
   deriveAffaireRegisterBusinessImpact,
   extractAffaireRegisterClientClarificationRequest,
   extractAffaireRegisterBusinessImpact,
@@ -197,7 +198,12 @@ export function toAffaireRegisterEntry(
   });
   const severityDecision = extractAffaireRegisterSeverityDecision(row.metadata);
   const followUp = extractAffaireRegisterFollowUp(row.metadata);
-  const decision = readDocumentDecision(row.metadata);
+  const decision = currentDocumentDecision(row.metadata, row.status);
+  const source = registerAnswerSourceSchema.safeParse(row.metadata.answerSource);
+  const link = row.metadata.briefLink;
+  const priorEntryId = isRecord(link) ? link.priorEntryId : row.metadata.priorEntryId;
+  const briefSourceIds = isRecord(link) && Array.isArray(link.sources)
+    ? link.sources.flatMap(s => isRecord(s) && typeof s.id === "string" ? [s.id] : []) : [];
 
   return {
     id: row.id,
@@ -229,10 +235,20 @@ export function toAffaireRegisterEntry(
     continuationDecision,
     revalidationRequest,
     previousSchedules: row.status === "open" && row.code === "missing_bpu_dqe" ? previousSchedules(row.metadata) : null,
-    documentDecision: decision && documentStatus(decision.choices) === row.status
-      ? { ...decision, label: documentSummary(decision) } : null,
+    documentDecision: decision ? { ...decision, label: documentSummary(decision) } : null,
+    ...(briefSourceIds.length && { briefSourceIds }),
+    ...(row.status === "validated" && source.success && { answerSource: source.data }),
+    ...(row.status === "validated" && typeof row.metadata.resolution === "string" && { resolution: row.metadata.resolution }),
+    ...(isRecord(link) && link.member === true && { briefMemberEdit: true }),
+    ...(row.code === "brief_vigilance" && typeof priorEntryId === "string" && { priorEntryId }),
     history: [],
   };
+}
+
+/** The affaire's intake documents among `ids` still available: uploaded, neither deleted nor being deleted. */
+export function selectAvailableIntakeDocuments(supabase: Supabase, projectId: string, ids: string[]) {
+  return supabase.from("affaire_intake_documents").select("id, file_name").eq("project_id", projectId)
+    .eq("upload_status", "uploaded").is("deleted_at", null).is("deletion_token", null).in("id", ids);
 }
 
 export function applyVersionScopeFilter<T extends {
@@ -303,6 +319,12 @@ export async function updateAffaireRegisterEntryWithEvent(input: {
   );
 
   if (error) {
+    if (error.message === "AFFAIRE_REGISTER_ANSWER_STALE") throw conflict("Ce point a changé. Relisez la décision avant de répondre.");
+    if (error.message === "AFFAIRE_REGISTER_CLIENT_STALE") throw conflict("Le client a changé. Vérifiez la fiche avant de confirmer.");
+    if (error.message === "AFFAIRE_REGISTER_TAKEOFF_STALE") throw conflict("Le métré a changé. Rouvrez le contrôle avant de confirmer.");
+    if (error.message === "AFFAIRE_BRIEF_REGISTER_CHANGED") {
+      throw conflict("Le brief a changé. Actualisez le registre avant de décider.");
+    }
     throw mapSupabaseError(error, input.fallbackMessage);
   }
 

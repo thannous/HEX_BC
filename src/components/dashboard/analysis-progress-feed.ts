@@ -1,4 +1,5 @@
-import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
+import { isLocalRuntimeBuild } from "@/lib/local-runtime";
+import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
 import { AFFAIRE_ANALYSIS_PROGRESS_PATH } from "@/lib/affaires/analysis-progress-path";
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 
@@ -28,16 +29,30 @@ export type ReadProgressPage = ((cursor: string | null, signal: AbortSignal) => 
   adopt?: (page: ProgressPage, etag: string) => void;
 };
 
-export function unreadAffaires(data: AnalysisProgress | undefined, seen: Seen) {
+/** Seeing a recoverable failure clears the badge, but does not resolve it. */
+export function pastTakeoff(line: AnalysisProgressLine, seen: Seen) {
+  return line.kind === "takeoff" && line.state === "finished" && !!line.readings?.length &&
+    (line.readings.every(r => r.replaced) || (!line.readings.some(r => r.recovery && r.state === "failed") &&
+      line.completionKeys.every(key => seen.has(key))));
+}
+
+export function unreadAffaires(data: AnalysisProgress | undefined, seen: Seen, showRecent = false) {
   return data?.affaires.map(({ lines, ...affaire }) => ({
-    ...affaire, lines: lines.filter((line) => line.state !== "finished" ||
-      line.completionKeys.some((key) => !seen.has(key))),
+    ...affaire, lines: lines.filter(line => line.state !== "finished" ||
+      (line.kind === "takeoff" && line.readings?.length ? showRecent || !pastTakeoff(line, seen)
+        : line.completionKeys.some(key => !seen.has(key)))),
   })).filter(({ lines }) => lines.length > 0) ?? [];
 }
 
-function cadence(data: AnalysisProgress) {
+export function progressCadence(data: AnalysisProgress) {
+  if (data.controls?.some(item => item.check === "running")) return 2_000;
   const lines = data.affaires.flatMap(({ lines }) => lines);
+  // An admitted plan can move from queued to checking before a normal waiting
+  // poll. Keep the shared tab leader, conditional reads and hosted cadence.
+  if (isLocalRuntimeBuild() && lines.some(line => line.kind === "takeoff" && line.state !== "finished" &&
+    line.readings?.some(plan => plan.state === "running" || (plan.state === "waiting" && !plan.reason)))) return 1_000;
   if (lines.some(({ state }) => state === "reading")) return READING_INTERVAL_MS;
+  if (lines.some(line => line.readings?.some(r => r.issue === "unavailable"))) return WAITING_INTERVAL_MS;
   if (lines.some(({ state }) => state === "waiting")) return WAITING_INTERVAL_MS;
   return IDLE_INTERVAL_MS;
 }
@@ -170,7 +185,7 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
       }
       const shown = historyCursor && history ? history : head;
       failures = 0;
-      interval = cadence(head.data);
+      interval = progressCadence(head.data);
       publish({ head, shown });
       if (shown !== head && unreadAffaires(shown.data, seen()).length === 0) historyCursor = shown.data.nextCursor;
     } catch {

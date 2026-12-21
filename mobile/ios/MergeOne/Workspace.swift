@@ -15,7 +15,7 @@ struct Workspace {
 
     /// The affaire a page of the workspace belongs to.
     func affaire(_ url: URL?) -> String? {
-        guard contains(url), let path = url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: true) })?.percentEncodedPath,
+        guard contains(url), let path = Self.encodedPath(url),
               let found = path.wholeMatch(of: #/\/dashboard\/affaires\/([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})(?:\/.*)?/#)
         else { return nil }
         return found.1.lowercased()
@@ -23,13 +23,17 @@ struct Workspace {
 
     /// A page the server gives to a signed-in member only.
     func member(_ url: URL?) -> Bool {
-        guard contains(url), let path = url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: true) })?.percentEncodedPath else { return false }
+        guard contains(url), let path = Self.encodedPath(url) else { return false }
         return path == "/dashboard" || path.hasPrefix("/dashboard/")
     }
 
     /// The sign-in page: whoever reads the screen next may be another member.
     func signIn(_ url: URL?) -> Bool {
-        contains(url) && url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: true) }?.percentEncodedPath == "/login"
+        contains(url) && Self.encodedPath(url) == "/login"
+    }
+
+    private static func encodedPath(_ url: URL?) -> String? {
+        url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: true) }?.percentEncodedPath
     }
 
     func contains(_ url: URL?) -> Bool {

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantAiFeatureSettings } from "@/components/ai/AssistantAiSettings";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
 import { UiText } from "@/components/i18n/ui-copy";
@@ -101,7 +101,6 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [reuseSoldPu, setReuseSoldPu] = useState(true);
   const [filter, setFilter] = useState<Filter>("all");
-  const common = useAssistantAiSettings();
   const [aiSelection, setAiSelection] = useState<AiRequestSettingsValue>();
   const [keyProgress, setKeyProgress] = useState<{ settings: string; answered: ReadonlySet<string> }>();
   const [arbitrating, setArbitrating] = useState(false);
@@ -156,8 +155,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
   const aiSources = preview ? {
     chatgpt_plan: preview.arbiters.chatgpt, personal_api_key: preview.arbiters.personal_api_key, decisions: preview.arbiters.decisions,
   } : {};
-  const aiSettings = effectiveAiChoice(aiSelection?.source === "decisions" ? undefined : common?.choice,
-    aiSelection ?? defaultAiRequestSettings(preview?.default_billing_source ?? null, aiSources), aiSources);
+  const aiSettings = aiSelection ?? defaultAiRequestSettings(preview?.default_billing_source ?? null, aiSources);
   const settingsKey = JSON.stringify(aiSettings);
   const keyAnswered = keyProgress?.settings === settingsKey ? keyProgress.answered : undefined;
   const isBusy = isComparing || isSubmitting || arbitrating;
@@ -225,6 +223,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
         const result = await arbitrateEstimatePriceReuse(targetVersionId, {
           reference_version_id: preview.reference.version_id, reference_updated_at: preview.reference.updated_at,
           ...(onKey && { offerId: preview.arbiters.personal_api_key.offerId }),
+          ...(provider === "chatgpt" && preview.arbiters.chatgpt.offerId && { offerId: preview.arbiters.chatgpt.offerId }),
           provider, line_ids: chunk.map((line) => line.line_id),
           ...(preferences && { model: preferences.model, reasoning_effort: preferences.reasoningEffort }),
         });

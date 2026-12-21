@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchEstimateAssemblies, fetchEstimateAssembly, fetchEstimateAssemblyOptions, updateEstimateAssembly } from "@/lib/estimates/assemblies-client";
+import { fetchAssemblyLibraryPage, fetchEstimateAssemblies, fetchEstimateAssembly, fetchEstimateAssemblyOptions, updateEstimateAssembly } from "@/lib/estimates/assemblies-client";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { generateEstimateLineExplanation } from "@/lib/estimates/explanations-client";
 import { reorderEstimateItems } from "@/lib/estimates/items-client";
@@ -172,6 +172,16 @@ describe("estimates browser clients JSON requests", () => {
     const detail = await fetchEstimateAssembly("a");
     expect(detail.items).toEqual([{ id: "i1" }]);
     expect(detail.members).toEqual([{ id: "m1" }, { id: "m2" }]);
+  });
+
+  it("refreshes the hourly rates together with the library checks", async () => {
+    const role = { id: "pose", hourly_rate_cents: 4700 };
+    fetchMock.mockResolvedValue(respond(200, { ok: true, data: {
+      assemblies: [summary("a")], labor_roles: [role, null],
+    } }));
+    expect(await fetchAssemblyLibraryPage("", { mode: "name" })).toMatchObject({
+      rows: [{ id: "a" }], laborRoles: [role],
+    });
   });
 
   it("reads the options of the ouvrages", async () => {

@@ -274,9 +274,11 @@ describe("AssemblyEditorDialog", () => {
     const methods = screen.getByRole("combobox", { name: /Étanchéité filetée/ });
     await user.selectOptions(methods, "pack");
     expect(screen.getAllByLabelText("Désignation *")[1]).toHaveValue("Pâte et filasse");
+    expect(screen.getByLabelText("Coefficient FO")).toHaveAttribute("placeholder", "1.02");
     await user.selectOptions(methods, "cord");
     expect(screen.queryByDisplayValue("Pâte et filasse")).not.toBeInTheDocument();
     expect(screen.getAllByLabelText("Désignation *")[1]).toHaveValue("Fil d’étanchéité");
+    expect(screen.getByLabelText("Coefficient FO")).toHaveAttribute("placeholder", "1.02");
     expect(screen.getByLabelText("Fourniture de la ligne 2")).toHaveValue("");
     await user.selectOptions(methods, "included");
     expect(screen.getByLabelText("Fourniture de la ligne 2")).toHaveValue("included");
@@ -594,14 +596,9 @@ describe("AssemblyEditorDialog", () => {
       />
     );
 
-    const articleLinks = screen.getAllByRole("link", { name: /Modifier l’article (COL-020|Collier fictif)/ });
-    expect(articleLinks).toHaveLength(3);
-    expect(screen.getByRole("link", { name: /Modifier l’article Collier fictif/ })).toBeVisible();
-    for (const link of articleLinks) {
-      expect(link).toHaveAttribute("href", `/dashboard/products?product_id=${linkedLine.product_id}`);
-      expect(link).toHaveAttribute("target", "_blank");
-      expect(link.closest("button")).toBeNull();
-    }
+    expect(screen.getAllByRole("button", { name: "COL-020" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Collier fictif" })).toHaveAttribute("aria-haspopup", "dialog");
+    expect(screen.queryByRole("link", { name: /Modifier l’article/ })).toBeNull();
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("Sans prix");
     expect(screen.getByText(/1 prix manquant/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Prix de revient FO (€)")).not.toBeInTheDocument();
@@ -882,7 +879,7 @@ describe("AssemblyEditorDialog", () => {
     );
 
     expect(screen.getAllByTestId("assembly-item-row")).toHaveLength(2);
-    expect(screen.getAllByTestId("assembly-item-row").map(row => within(row).getAllByRole("link")[0].textContent))
+    expect(screen.getAllByTestId("assembly-item-row").map(row => within(row).getByRole("button", { name: /ficti/ }).textContent))
       .toEqual(["Vanne fictive DN15", "Collier fictif DN20"]);
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("21,50");
     // A missing reference price blocks nothing: the line is made and flagged, as in the library.
@@ -901,7 +898,7 @@ describe("AssemblyEditorDialog", () => {
       expect.objectContaining({
         productId: UNPRICED_ARTICLE.id, title: "Collier fictif DN20", unit: "u", defaultQuantity: 1, unitCostHtCents: 0,
         laborHours: 0, laborRoleId: null, kFo: 1, kMo: 1, position: 2, supplyTypeId: null,
-        sourceMetadata: {},
+        sourceMetadata: { k_fo_manual: false },
       }),
     ]);
   });
@@ -1075,6 +1072,33 @@ describe("AssemblyEditorDialog", () => {
     );
   });
 
+  it("applies the quote fallback to a new unclassified component", async () => {
+    render(<AssemblyEditorDialog isSubmitting={false} onSubmit={vi.fn()} onClose={vi.fn()} laborRoles={[]}
+      supplyTypes={[]} initialArticles={[{ ...VALVE_ARTICLE, unit_price_cents: 1000 }]} />);
+    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("10,20");
+  });
+
+  it("uses the automatic supply K FO before insertion and respects a manual one, including 1", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
+    render(<AssemblyEditorDialog isSubmitting={false} onSubmit={onSubmit} onClose={vi.fn()}
+      initialValue={{ ...ASSEMBLY, items: [{ ...ASSEMBLY.items[0], title: "Ancrage", cost_type: "material",
+        k_fo: 1, h_mo: 0, labor_role_id: null, supply_type_id: SUPPLY_TYPE_ID, unit_cost_ht_cents: 1000,
+        source_metadata: { labor_reason: "included" } }] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} />);
+    const total = screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling;
+    expect(total).toHaveTextContent("10,30");
+    const factor = screen.getByLabelText("Coefficient FO");
+    expect(factor).toHaveAttribute("title", expect.stringContaining("Automatique · Tube"));
+    await user.clear(factor);
+    await user.type(factor, "1");
+    expect(total).toHaveTextContent("10,00");
+    await user.clear(factor);
+    expect(total).toHaveTextContent("10,30");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({ sourceMetadata: { k_fo_manual: false } });
+  });
+
   it("keeps family, labour profile, unit hours and overrides with the illustrated component when moving it", async () => {
     const user = userEvent.setup({ delay: null });
     const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
@@ -1097,12 +1121,12 @@ describe("AssemblyEditorDialog", () => {
       ]}/>);
     await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Poste test");
     const total = screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling;
-    expect(total).toHaveTextContent("64,00");
+    expect(total).toHaveTextContent("64,30");
     await user.click(screen.getByRole("button", { name: "Ventilation" }));
     const group = (name: string) => within(screen.getByText(name, { selector: "dt" }).parentElement!);
     expect(group("Robinetterie").getByRole("definition")).toHaveTextContent("33,00");
-    expect(group("Tuyauterie").getByRole("definition")).toHaveTextContent("8,00");
-    expect(group("Supportage").getByRole("definition")).toHaveTextContent("2,00");
+    expect(group("Tuyauterie").getByRole("definition")).toHaveTextContent("8,24");
+    expect(group("Supportage").getByRole("definition")).toHaveTextContent("2,06");
     expect(group("Plombier").getByRole("definition")).toHaveTextContent("0,3 h12,00");
     const fo = screen.getAllByLabelText("Coefficient FO")[0];
     await user.clear(fo);
@@ -1111,7 +1135,7 @@ describe("AssemblyEditorDialog", () => {
     expect(group("Plombier").getByRole("definition")).toHaveTextContent("0,3 h12,00");
     await user.selectOptions(screen.getAllByLabelText("Rôle de main-d’œuvre")[0], roles[3].id);
     expect(group("Calorifugeur").getByRole("definition")).toHaveTextContent("0,3 h12,90");
-    expect(total).toHaveTextContent("67,90");
+    expect(total).toHaveTextContent("68,20");
     await user.click(screen.getByRole("button", { name: "Repère 2 · Tube fictif" }));
     await user.click(screen.getByRole("button", { name: "Détail de la ligne 2" }));
     await user.click(screen.getByRole("button", { name: "Monter la ligne" }));
@@ -1157,9 +1181,9 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByLabelText("Famille FO")).toHaveValue(SUPPLY_TYPE_ID);
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("21,50");
     await user.clear(screen.getByLabelText("Quantité par défaut"));
-    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("32,75");
+    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("33,40");
     await user.click(screen.getByRole("button", { name: "Ventilation" }));
-    expect(screen.getByText("Tube", { selector: "dt" }).nextElementSibling).toHaveTextContent("21,50");
+    expect(screen.getByText("Tube", { selector: "dt" }).nextElementSibling).toHaveTextContent("22,15");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({
       defaultQuantity: 1, productId: VALVE_ARTICLE.id, supplyTypeId: SUPPLY_TYPE_ID,
@@ -1224,6 +1248,25 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByText(/Enregistrez d’abord/)).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Commentaire interne" })).toBeDisabled();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("retains sparse, interleaved positions when only the labor factor changes", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn();
+    vi.spyOn(client, "fetchEstimateAssembly").mockResolvedValue({ ...ASSEMBLY, id: "child" });
+    const member = {
+      id: "test", tenant_id: ASSEMBLY.items[0].tenant_id, parent_assembly_id: ASSEMBLY.id, child_assembly_id: "child",
+      created_at: ASSEMBLY.createdAt, updated_at: ASSEMBLY.updatedAt, position: 10, quantity: 1,
+      child_assembly: { id: "child", name: "Point", reference_code: null, unit: "u", ds_cents: 9000, avg_time_hours: 2 },
+    };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, members: [member],
+      items: [{ ...ASSEMBLY.items[0], position: 20 }] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={onSubmit} />);
+    const factor = screen.getByLabelText("Coefficient MO");
+    await user.clear(factor);
+    await user.type(factor, "1.25");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ items: [{ position: 20, kMo: 1.25 }], members: [{ position: 10 }] });
   });
 
   it("weights two levels of sub-kits once, including their own labor coefficients", async () => {

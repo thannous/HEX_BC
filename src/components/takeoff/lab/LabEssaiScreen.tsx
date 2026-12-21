@@ -36,7 +36,7 @@ import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 
 const RESULTS_MIN = 320;
 
-type DraftConfig = { provider: LabProvider; model: string; reasoningEffort: ChatGptReasoningEffort | null };
+type DraftConfig = { provider: LabProvider | ""; model: string; reasoningEffort: ChatGptReasoningEffort | null };
 
 const PROVIDER_LABELS: Record<LabProvider, string> = { chatgpt: "ChatGPT local", decisions: "Decisions", api_key: "Clé API OpenAI" };
 
@@ -101,14 +101,18 @@ export function LabEssaiScreen() {
   const defaultConfig = useCallback((descriptor: LabTaskDescriptor | null): DraftConfig => {
     const providers = descriptor?.providers ?? ["chatgpt"];
     const preferred = analysisDefaults?.source ? (analysisDefaults.source === "personal_api_key" ? "api_key" : "chatgpt") : null;
-    const provider = preferred && providers.includes(preferred) ? preferred
-      : providers.find((entry) => entry !== "decisions" || state.decisions.available) ?? providers[0];
+    const decisionsOnly = providers.length === 1 && providers[0] === "decisions";
+    const provider = decisionsOnly ? "decisions" : analysisDefaults?.unreadable ? null : preferred
+      ?? providers.find((entry) => entry !== "decisions" || state.decisions.available);
+    if (!provider || !providers.includes(provider) || (provider === "chatgpt" && !chatgptReady) || (provider === "api_key" && !apiKeyReady)) {
+      return { provider: "", model: "", reasoningEffort: null };
+    }
     if (provider === "api_key") return { provider, model: defaultKeyModel,
       reasoningEffort: analysisDefaults?.apiKey?.reasoningEffort ?? null };
     if (provider === "decisions") return { provider, model: state.decisions.model, reasoningEffort: null };
     return { provider, model: analysisDefaults?.chatgpt?.model ?? state.chatgpt.model ?? models?.[0]?.id ?? "",
       reasoningEffort: analysisDefaults?.chatgpt ? analysisDefaults.chatgpt.reasoningEffort : state.chatgpt.reasoning_effort };
-  }, [analysisDefaults, defaultKeyModel, models, state.chatgpt.model, state.chatgpt.reasoning_effort, state.decisions.available, state.decisions.model]);
+  }, [analysisDefaults, apiKeyReady, chatgptReady, defaultKeyModel, models, state.chatgpt.model, state.chatgpt.reasoning_effort, state.decisions.available, state.decisions.model]);
 
   useEffect(() => {
     setConfigs((current) => (current.length > 0 ? current : [defaultConfig(task)]));
@@ -152,7 +156,8 @@ export function LabEssaiScreen() {
         next.model = defaultKeyModel;
         next.reasoningEffort = analysisDefaults?.apiKey?.reasoningEffort ?? null;
       }
-      if (patch.model !== undefined || patch.provider !== undefined) {
+      const fixed = next.provider === "chatgpt" ? analysisDefaults?.fixedPlan : next.provider === "api_key" && analysisDefaults?.fixedKey;
+      if (!fixed && (patch.model !== undefined || patch.provider !== undefined)) {
         const listed = next.provider === "api_key" ? apiModels : models;
         const efforts = listed?.find((model) => model.id === next.model)?.reasoningEfforts ?? [];
         if (next.reasoningEffort !== null && !efforts.includes(next.reasoningEffort)) next.reasoningEffort = null;
@@ -180,6 +185,9 @@ export function LabEssaiScreen() {
   const blocked = !state.configured ? state.message ?? "Dataset non configuré."
     : !document ? "Choisissez un document."
     : !task ? "Choisissez une tâche."
+    : !configs.length || configs.some((config) => !config.provider) ? "La source de Mon profil est indisponible pour cette tâche. Choisissez un fournisseur disponible."
+    : configs.some((config) => config.provider === "api_key" && config.model && !apiModels.some((entry) => entry.id === config.model &&
+        (config.reasoningEffort === null || entry.reasoningEfforts.includes(config.reasoningEffort)))) ? "Vérifiez le modèle et l’effort de votre clé dans Mon profil."
     : campaignInvalid ? LAB_CAMPAIGN_ERROR
     : prompt.trim().length === 0 ? "Le prompt est vide."
     : prompt.length > task.promptMax ? `Le prompt dépasse ${formatInteger(task.promptMax)} caractères.`
@@ -206,7 +214,8 @@ export function LabEssaiScreen() {
         configs: configs.map((config): LabConfigInput => config.provider === "decisions" ? { provider: "decisions" }
           : config.provider === "api_key" ? { provider: "api_key", apiProvider: state.api_key.provider, model: config.model,
             reasoningEffort: config.reasoningEffort, connectionId: state.api_key.connection_id ?? "" }
-          : { provider: "chatgpt", model: config.model, reasoningEffort: config.reasoningEffort }),
+          : { provider: "chatgpt", model: config.model, reasoningEffort: config.reasoningEffort,
+            ...(state.chatgpt.connection_id && { connectionId: state.chatgpt.connection_id }) }),
       };
       const result = await labApi.launch(body);
       setRun(result);
@@ -332,7 +341,7 @@ export function LabEssaiScreen() {
           const efforts = model?.reasoningEfforts ?? [];
           const missingModel = !model && config.model;
           const missingEffort = config.reasoningEffort !== null && !efforts.includes(config.reasoningEffort) ? config.reasoningEffort : null;
-          const ready = config.provider === "api_key" ? apiKeyReady : chatgptReady;
+          const ready = config.provider === "api_key" ? apiKeyReady && !analysisDefaults?.fixedKey : chatgptReady && !analysisDefaults?.fixedPlan;
           const id = LAB_CONFIG_IDS[index];
           return (
             <fieldset key={id} className="relative m-0 flex min-w-0 flex-col gap-2 border-0 border-t border-border-subtle p-0 pt-2 pb-2 first-of-type:border-t-0 first-of-type:pt-0">
@@ -345,9 +354,10 @@ export function LabEssaiScreen() {
               {task && task.providers.length > 1 ? (
                 <LabField label="Fournisseur" htmlFor={`${fieldId}-${id}-provider`} className="clear-both">
                   <NativeSelect id={`${fieldId}-${id}-provider`} size="sm" className="text-xs" value={config.provider} onChange={(event) => updateConfig(index, { provider: event.target.value as LabProvider })}>
+                    {!config.provider && <option value="" disabled>Choisir une source disponible</option>}
                     {task.providers.map((provider) => (
                       <option key={provider} value={provider}
-                        disabled={(provider === "decisions" && !state.decisions.available) || (provider === "api_key" && !apiKeyReady)}>
+                        disabled={(provider === "decisions" && !state.decisions.available) || (provider === "api_key" && !apiKeyReady) || (provider === "chatgpt" && !chatgptReady)}>
                         {provider === "decisions" ? `Decisions (${state.decisions.model})`
                           : provider === "api_key" && state.api_key.suffix ? `${PROVIDER_LABELS.api_key} (•••• ${state.api_key.suffix})` : PROVIDER_LABELS[provider]}
                       </option>
@@ -355,7 +365,7 @@ export function LabEssaiScreen() {
                   </NativeSelect>
                 </LabField>
               ) : null}
-              {config.provider !== "decisions" ? (
+              {!config.provider ? null : config.provider !== "decisions" ? (
                 <div className="clear-both grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
                   <LabField label="Modèle" htmlFor={`${fieldId}-${id}-model`}>
                     <NativeSelect id={`${fieldId}-${id}-model`} size="sm" className="text-xs" value={config.model} onChange={(event) => updateConfig(index, { model: event.target.value })} disabled={!ready}>

@@ -1,4 +1,9 @@
-import { createFieldTemplate, foldFieldName } from "@/lib/text/field-template";
+import {
+  CUSTOMER_CONTACT_CIVILITY_LABELS,
+  type CustomerContactCivility,
+} from "@/lib/customers/contracts";
+import { createFieldTemplate } from "@/lib/text/field-template";
+import { foldText } from "@/lib/text/fold";
 
 /**
  * The mail that goes with a quote sent to the client who asked for it (TI-859): a subject and a body prepared from
@@ -66,8 +71,7 @@ export const CLIENT_MAIL_FIELD_LABELS: Record<ClientMailField, string> = {
   signature: "Signature",
 };
 
-export const CLIENT_MAIL_PARTS = ["subject", "body", "signature"] as const;
-export type ClientMailPart = (typeof CLIENT_MAIL_PARTS)[number];
+export type ClientMailPart = "subject" | "body" | "signature";
 
 /** Bounds of the templates (the database holds the same), counted in characters. */
 export const CLIENT_MAIL_MAX: Record<ClientMailPart, number> = { subject: 200, body: 4000, signature: 600 };
@@ -140,7 +144,7 @@ export function clientMailTextRefusals(part: ClientMailPart, text: string): stri
 }
 
 export type ClientMailContact = {
-  civility: "madame" | "monsieur" | null;
+  civility: CustomerContactCivility | null;
   firstName: string | null;
   lastName: string | null;
 };
@@ -162,15 +166,13 @@ export type ClientMailFacts = {
   companyName: string | null;
 };
 
-const CIVILITY_WORDS = { madame: "Madame", monsieur: "Monsieur" } as const;
-
 function oneLine(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();
 }
 
 /** The value of every field but {signature}, on one line each; empty when unknown. */
-export function clientMailValues(facts: ClientMailFacts): Map<ClientMailField, string> {
-  const civility = facts.contact?.civility ? CIVILITY_WORDS[facts.contact.civility] : "";
+function clientMailValues(facts: ClientMailFacts): Map<ClientMailField, string> {
+  const civility = facts.contact?.civility ? CUSTOMER_CONTACT_CIVILITY_LABELS[facts.contact.civility] : "";
   const lastName = oneLine(facts.contact?.lastName);
   return new Map<ClientMailField, string>([
     ["salutation", civility && lastName ? `Bonjour ${civility} ${lastName}` : "Bonjour"],
@@ -215,7 +217,7 @@ function writeSignature(marked: string, signature: string): string {
   const lines = signature.split("\n").map((line) => line.trimEnd());
   while (lines.length > 0 && !lines[0].trim()) lines.shift();
   const above = marked.slice(0, Math.max(0, marked.indexOf(SIGNATURE_MARK))).split("\n").findLast((line) => line.trim()) ?? "";
-  if (lines.length > 0 && foldFieldName(above.trim()) === foldFieldName(lines[0].trim())) {
+  if (lines.length > 0 && foldText(above.trim()) === foldText(lines[0].trim())) {
     lines.shift();
     while (lines.length > 0 && !lines[0].trim()) lines.shift();
   }
@@ -237,7 +239,8 @@ function writeSignature(marked: string, signature: string): string {
 export function renderClientMail(texts: ClientMailTexts, facts: ClientMailFacts): RenderedClientMail {
   const values = clientMailValues(facts);
   const subject = ENGINE.render(texts.subject, values).replace(/\s+/g, " ").trim();
-  const asksSignature = ENGINE.fieldCounts(texts.body).has("signature");
+  const bodyFields = ENGINE.fieldCounts(texts.body);
+  const asksSignature = bodyFields.has("signature");
   const marked = ENGINE.render(
     texts.body.replaceAll(SIGNATURE_MARK, ""),
     new Map<string, string>([...values, ["signature", SIGNATURE_MARK]]),
@@ -246,7 +249,7 @@ export function renderClientMail(texts: ClientMailTexts, facts: ClientMailFacts)
 
   const asked = new Set<ClientMailField>([
     ...ENGINE.fieldCounts(texts.subject).keys(),
-    ...ENGINE.fieldCounts(texts.body).keys(),
+    ...bodyFields.keys(),
     ...(asksSignature ? ENGINE.fieldCounts(texts.signature).keys() : []),
   ]);
   // {salutation} is never empty, but it greets by name only with these two.

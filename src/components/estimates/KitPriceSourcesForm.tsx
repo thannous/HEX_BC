@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   formatKitTariffDay,
   kitLineKey,
+  kitKfoChanges,
   kitPriceChoices,
   kitPriceSuppliers,
   resolveKitLineSource,
@@ -28,6 +29,8 @@ type KitPriceSourcesFormProps = {
   /** The choices of each kit, in the order of options.kits. */
   onConfirm: (choicesByKit: Array<{ assemblyId: string; choices: KitPriceChoice[] }>) => void;
 };
+
+const kfo = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 
 function formatPrice(cents: number, currency: string) {
   return formatCurrency(cents, normalizeEstimateCurrency(currency) ?? "EUR");
@@ -61,13 +64,16 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="kit-price-sources-form">
       <div className="flex-1 overflow-auto p-4">
-        <h3 className="text-base font-semibold text-foreground">Prix des articles</h3>
+        <h3 className="text-base font-semibold text-foreground">
+          {suppliers.length ? "Prix des articles" : "Coefficients du devis"}
+        </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Chaque article prend son prix de référence. Seuls les tarifs fournisseurs valables aujourd’hui sont proposés ;
-          les lignes libres et la main-d’œuvre gardent les valeurs de l’ouvrage.
+          {suppliers.length
+            ? "Chaque article reprend son prix de référence. Vous pouvez choisir un tarif fournisseur valable aujourd’hui."
+            : "Les coefficients suivants diffèrent de l’ouvrage. Les prix de référence sont conservés."}
         </p>
 
-        <div className="mt-4 grid max-w-xl gap-2">
+        {suppliers.length > 0 && <div className="mt-4 grid max-w-xl gap-2">
           <FieldLabel htmlFor={`${idPrefix}-supplier`}>Prendre les prix chez</FieldLabel>
           <NativeSelect
             id={`${idPrefix}-supplier`}
@@ -89,12 +95,17 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
             Les lignes sans tarif valable chez ce fournisseur gardent le prix de référence. Chaque ligne peut ensuite
             prendre un autre tarif.
           </p>
-        </div>
+        </div>}
 
         {options.kits.map((kit) => (
           <section key={kit.assembly_id} className="mt-6" aria-label={`Prix des articles de ${kit.name}`}>
             <h4 className="text-sm font-semibold text-foreground">{kit.name}</h4>
-            {kit.lines.length === 0 ? (
+            {kitKfoChanges(kit, globalSupplierId, overrides).map(change => (
+              <p key={change.id} className="mt-2 text-sm text-warning">
+                {change.title} · K FO {kfo.format(change.model)} → {kfo.format(change.value)} · {change.reason}
+              </p>
+            ))}
+            {!suppliers.length ? null : kit.lines.length === 0 ? (
               <p className="mt-1 text-sm text-muted-foreground">Aucune ligne liée à un article.</p>
             ) : (
               <div className="mt-2 table-scroll rounded-control border border-border" role="region"

@@ -1,6 +1,7 @@
+import { supportQuantities } from "@/lib/estimates/pipe-support";
 import { describe, expect, it } from "vitest";
 import { createEmptyItem } from "./assembly-editor-draft";
-import { applySupport, manualTimeInexact, savedSupport, supportQuantities } from "./assembly-support";
+import { applySupport, manualTimeInexact, savedSupport } from "./assembly-support";
 
 const lined = { ...createEmptyItem(1), productId: "lined", laborHours: "0.42", sourceMetadata: { custom: true } };
 const insulated = { ...createEmptyItem(2), productId: "cold", laborHoursPerUnit: 0.05 };

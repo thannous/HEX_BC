@@ -65,7 +65,7 @@ describe("métré en attente des réglages du profil", () => {
     expect(assume).not.toHaveBeenCalled();
   });
 
-  it("laisse corriger un forfait mémorisé devenu indisponible sans engager la clé", async () => {
+  it("ignore un forfait mémorisé devenu indisponible sans engager la clé", async () => {
     const options = fixtureTakeoffPaymentOptions("chatgpt_plan");
     if (!options.ok) throw new Error("fixture");
     options.data.chatGptConnectionId = null;
@@ -77,7 +77,7 @@ describe("métré en attente des réglages du profil", () => {
         label="Reprendre avec mon forfait" busyLabel="Reprise…" onChanged={vi.fn()}
         waitingReason={{ code: "CHATGPT_NOT_CONNECTED", message: describeTakeoffLaunchReason("CHATGPT_NOT_CONNECTED") }} />
     </UserProvider>);
-    expect(await screen.findByLabelText("Source IA")).toHaveValue("chatgpt_plan");
+    expect(await screen.findByLabelText("Source IA")).toHaveValue("");
     expect(screen.getByRole("link", { name: /Choisir ma source par défaut/ })).toBeVisible();
     expect(screen.getByRole("button", { name: "Reprendre le métré" })).toBeDisabled();
     expect(assume).not.toHaveBeenCalled();
@@ -145,14 +145,16 @@ describe("métré en attente des réglages du profil", () => {
 });
 
 describe("a member whose profile pays with the ChatGPT plan", () => {
-  it("takes the request on before the options are read, with the call made before the settings existed", async () => {
-    readPayment.mockImplementation(pending);
+  it("waits for payment options and wakes progress after a verified launch", async () => {
+    readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan"));
     const wakes = vi.fn();
     window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     renderControls("chatgpt_plan");
-    expect(withPlan()).toBeEnabled();
+    expect(withPlan()).toBeDisabled();
+    await waitFor(() => expect(withPlan()).toBeEnabled());
     fireEvent.click(withPlan());
-    await waitFor(() => expect(assume).toHaveBeenCalledWith(AS_ON_MAIN));
+    await waitFor(() => expect(assume).toHaveBeenCalledWith({ ...AS_ON_MAIN,
+      expectedPlan: { authorizationId: FIXTURE_PLAN_CONNECTION, model: "modele-forfait", reasoningEffort: "medium" } }));
     // The dashboard's analysis progress shows the request taken on at once.
     await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));
     window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
@@ -161,15 +163,13 @@ describe("a member whose profile pays with the ChatGPT plan", () => {
   it.each([
     ["the server could not read the options", () => Promise.resolve(UNREADABLE)],
     ["the read never reached the server", () => Promise.reject(new Error("fictional network failure"))],
-  ] as const)("still takes it on when %s, and can reload them", async (_label, read) => {
+  ] as const)("blocks the launch when %s, and can reload the options", async (_label, read) => {
     readPayment.mockImplementation(read);
     renderControls("chatgpt_plan");
-    const notice = await screen.findByText(/Les réglages IA du métré n’ont pas pu être lus\. Vous pouvez lancer avec votre forfait ChatGPT/);
-    expect(notice).toHaveAttribute("role", "status");
-    expect(screen.queryByLabelText("Source IA")).toBeNull();
-    expect(withPlan()).toBeEnabled();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Rechargez les réglages/);
+    expect(withPlan()).toBeDisabled();
     fireEvent.click(withPlan());
-    await waitFor(() => expect(assume).toHaveBeenCalledWith(AS_ON_MAIN));
+    expect(assume).not.toHaveBeenCalled();
 
     readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan"));
     fireEvent.click(reloadButton());
@@ -183,13 +183,13 @@ describe("a member whose profile pays with the ChatGPT plan", () => {
   it("sends the key once the options say the profile now pays with it, and says the default source changed", async () => {
     readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
     renderControls("chatgpt_plan");
-    expect(withPlan()).toBeEnabled();
+    expect(withPlan()).toBeDisabled();
     expect(screen.queryByText(/Votre source par défaut a changé/)).toBeNull();
     const withKey = await screen.findByRole("button", { name: "Prendre en charge avec ma clé API" });
     // The gesture's label just changed under the member: one line says why.
     expect(screen.getByText("Votre source par défaut a changé : c’est maintenant votre clé API OpenAI.")).toHaveAttribute("role", "status");
     fireEvent.click(withKey);
-    await waitFor(() => expect(assume).toHaveBeenCalledWith({ ...AS_ON_MAIN, paymentChoice: { source: "personal_api_key",
+    await waitFor(() => expect(assume).toHaveBeenCalledWith({ ...AS_ON_MAIN, paymentChoice: { source: "personal_api_key", useProfile: true,
       model: "gpt-6.1-sol", effort: "medium", expectedConnectionId: FIXTURE_KEY_CONNECTION, expectedMaxCostCents: 2500 } }));
   });
 });
@@ -257,7 +257,8 @@ describe("the setting shown for an untouched plan", () => {
     expect(effort).toHaveValue("medium");
     expect(screen.getByRole("option", { name: "Moyen · sélection actuelle" })).toBeDisabled();
     fireEvent.click(withPlan());
-    await waitFor(() => expect(assume).toHaveBeenCalledWith(AS_ON_MAIN));
+    await waitFor(() => expect(assume).toHaveBeenCalledWith({ ...AS_ON_MAIN,
+      expectedPlan: { authorizationId: FIXTURE_PLAN_CONNECTION, model: "modele-forfait", reasoningEffort: "medium" } }));
 
     fireEvent.change(effort, { target: { value: "high" } });
     expect(effort).toHaveValue("high");
@@ -282,7 +283,8 @@ describe("the setting shown for an untouched plan", () => {
       + "La demande l’utilise tel quel tant que vous n’en choisissez pas un autre.")).toHaveAttribute("role", "status");
     expect(reloadButton()).toBeEnabled();
     fireEvent.click(withPlan());
-    await waitFor(() => expect(assume).toHaveBeenCalledWith(AS_ON_MAIN));
+    await waitFor(() => expect(assume).toHaveBeenCalledWith({ ...AS_ON_MAIN,
+      expectedPlan: { authorizationId: FIXTURE_PLAN_CONNECTION, model: "modele-retire", reasoningEffort: "medium" } }));
 
     // A model of the catalogue chosen instead is an explicit choice: the absent model is offered no more.
     fireEvent.change(model, { target: { value: "modele-forfait" } });
@@ -302,7 +304,7 @@ describe("the setting shown for an untouched plan", () => {
     fireEvent.click(withPlan());
     await waitFor(() => expect(effort).toHaveValue("auto"));
     fireEvent.click(withPlan());
-    await waitFor(() => expect(assume).toHaveBeenLastCalledWith({ ...AS_ON_MAIN, paymentChoice: { source: "chatgpt_plan",
+    await waitFor(() => expect(assume).toHaveBeenLastCalledWith({ ...AS_ON_MAIN, paymentChoice: { source: "chatgpt_plan", useProfile: true,
       model: "modele-forfait", effort: null, expectedConnectionId: FIXTURE_PLAN_CONNECTION } }));
   });
 });

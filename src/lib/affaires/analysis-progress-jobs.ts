@@ -4,15 +4,26 @@ import type { analysisProgressPages, PageRequest } from "@/lib/affaires/analysis
 import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import type { Database } from "@/types/database";
+import { CONTROL_HOLD } from "@/lib/takeoff/control-hold";
+import { checkDurationMs, currentItemCheck } from "@/lib/takeoff/item-recheck";
+import type { ControlAddress } from "./analysis-progress-contract";
 
 const PROJECT_PREFILTER_LIMIT = 32;
 const RETRY_FILTER = "status.eq.failed,execution_provider.eq.chatgpt_local,next_retry_at.not.is.null";
 const ENDED_FILTER = "status.neq.failed,execution_provider.neq.chatgpt_local,next_retry_at.is.null";
-export const JOB_COLUMNS = "id, status, estimate_version_id, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, analysis_completion_event_id, execution_provider, next_retry_at, plan_set_id, launch_unit_key, exceptions:takeoff_dpgf_review_decisions!takeoff_dpgf_review_decisions_takeoff_job_id_fkey(id)";
+export const JOB_COLUMNS = "id, status, estimate_version_id, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, analysis_completion_event_id, execution_provider, next_retry_at, plan_set_id, launch_unit_key, started_at, analysis_outcome, reading_progress, exceptions:takeoff_dpgf_review_decisions!takeoff_dpgf_review_decisions_takeoff_job_id_fkey(id)";
+export const REQUEST_JOB_COLUMNS = `${JOB_COLUMNS}, error_message, method:preparation_snapshot->preparation->measurement_method->>kind, unit_ordinal:preparation_snapshot->launch_unit->ordinal, held:takeoff_items!takeoff_items_job_id_fkey(id)`;
+export function boundHeld(request: EmbedRequest, jobs: string) {
+  const held = jobs + ".held";
+  request.eq(held + ".is_excluded", "true");
+  request.eq(held + ".exclusion_reason", CONTROL_HOLD);
+  request.not(held + ".metadata->>interrupted_control", "is", null);
+  request.limit(1, { referencedTable: held });
+}
 export type Job = Pick<Database["public"]["Tables"]["takeoff_jobs"]["Row"],
   "id" | "status" | "estimate_version_id" | "processing_strategy" | "provider_batch_state" | "error_code" |
   "created_at" | "completed_at" | "analysis_finished_at" | "execution_provider" | "next_retry_at" |
-  "plan_set_id" | "launch_unit_key"> & { exceptions: Array<{ id: string }> };
+  "plan_set_id" | "launch_unit_key" | "started_at" | "analysis_outcome" | "reading_progress"> & { held?: Array<{ id: string }>; error_message?: string | null; exceptions: Array<{ id: string }> };
 export type StandaloneJob = Job & Pick<Database["public"]["Tables"]["takeoff_jobs"]["Row"],
   "analysis_completion_event_id" | "created_by" | "analysis_requested_by" | "updated_at"> & {
   project: { id: string; name: string };
@@ -30,6 +41,7 @@ export type StandaloneJobScope = {
   /** Live work updated after this instant is discoverable. */
   activityCutoff: string;
   pages: ReturnType<typeof analysisProgressPages>;
+  onControls?: (controls: ControlAddress[], changesAt: number) => void;
 };
 
 function emptyLanes(): Record<StandaloneJobLane, StandaloneJob[]> {
@@ -71,7 +83,7 @@ const JOB_LANES: ReadonlyArray<{ lane: StandaloneJobLane; date: DateColumn; filt
   { lane: "jobLegacyEnd", date: "updated_at", filter: (filter, { cutoff }) => ended(filter)
     .is("analysis_finished_at", null).is("completed_at", null).gt("updated_at", cutoff) },
 ];
-const JOB_LANE_COLUMNS = `${JOB_COLUMNS}, created_by, analysis_requested_by, updated_at, project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)`;
+const JOB_LANE_COLUMNS = `${JOB_COLUMNS}, error_message, created_by, analysis_requested_by, updated_at, project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)`;
 
 /** The filters of the lane embedded as `alias` in a request on the member's tenant. */
 function embeddedLane(request: EmbedRequest, alias: string): LaneFilter {
@@ -92,7 +104,7 @@ function embeddedLane(request: EmbedRequest, alias: string): LaneFilter {
  * each embedding with the lane's own filters, keyset, order and limit. Every embedded row stays under the
  * RLS of its own table, so the tenant row adds no visibility; it only groups the lanes in one round trip.
  */
-export async function readStandaloneJobLanes(scope: StandaloneJobScope): Promise<Record<StandaloneJobLane, StandaloneJob[]>> {
+export async function readStandaloneJobLanes(scope: StandaloneJobScope, withList = true): Promise<Record<StandaloneJobLane, StandaloneJob[]>> {
   const { supabase, tenantId, owner, pages } = scope;
 
   async function readJobProjectPrefilter() {
@@ -108,14 +120,85 @@ export async function readStandaloneJobLanes(scope: StandaloneJobScope): Promise
   if (projectIds?.length === 0) return result;
   const lanes = standaloneJobLanePages(pages);
   if (!lanes.length) return result;
-  const request = supabase.from("tenants").select(["id", ...standaloneJobLaneSelects(lanes)].join(", ")).eq("id", tenantId);
+  const request = supabase.from("tenants").select(["id", ...standaloneJobLaneSelects(lanes),
+    ...(scope.onControls ? [controlColumns(withList)] : [])].join(", ")).eq("id", tenantId);
   boundStandaloneJobLanes(request, lanes, scope, projectIds);
+  if (scope.onControls) boundControls(request, tenantId, owner, withList);
   const { data, error } = await request.maybeSingle();
+  if (withList && missingHoldView(error)) return readStandaloneJobLanes(scope, false);
   if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des analyses.");
   // Without a readable tenant row, no job of the tenant is readable either.
-  const row = data as Partial<Record<StandaloneJobLane, StandaloneJob[]>> | null;
+  const row = data as (Partial<Record<StandaloneJobLane, StandaloneJob[]>> & ControlRows) | null;
+  if (scope.onControls) {
+    const { controls, changesAt } = controlAddresses(row);
+    scope.onControls(controls, changesAt);
+  }
   for (const { lane, page } of lanes) result[lane] = page.settle(row?.[lane] ?? null);
   return result;
+}
+
+// Unlike the 24-hour history, a held line stays actionable until a decision.
+// Read the same bounded window under RLS for both the marker and the payload.
+type ControlRecord = { id: string; designation: string; unit: string; quantity: number; source_page: number | null;
+  check_data: unknown; file_id: string | null;
+  job: { id: string; project: { id: string; name: string } } };
+export const CONTROL_COLUMNS = "controls:takeoff_items!takeoff_items_tenant_id_fkey(id,updated_at,designation,quantity,unit,source_page,file_id:metadata->source_document->>plan_file_id,check_data:metadata->item_check,job:takeoff_jobs!takeoff_items_job_id_fkey!inner(id,project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)))";
+export const CONTROL_LIMIT = 40;
+type ControlRows = { controls?: ControlRecord[]; gaps?: { id: string; item_id: string; job_id: string; project_id: string;
+  designation: string; name: string }[] };
+export function missingHoldView(error: { message: string; code: string } | null) {
+  return error && ["PGRST200", "42P01"].includes(error.code) && error.message.includes("takeoff_poste_holds");
+}
+export function controlColumns(withList: boolean) {
+  return CONTROL_COLUMNS + (withList ? ",gaps:takeoff_poste_holds(id,item_id,job_id,project_id,designation,name)" : "");
+}
+function controlAddresses(row: ControlRows | null) {
+  let changesAt = Number.POSITIVE_INFINITY;
+  const now = Date.now();
+  const items = (row?.controls ?? []).map(item => {
+    const { id, designation, job } = item;
+    const check = currentItemCheck({ ...item, metadata: { item_check: item.check_data,
+      source_document: { plan_file_id: item.file_id } } }, now);
+    // An abandoned check expires on the clock, with no change to the database marker.
+    if (check?.state === "running") changesAt = Math.min(changesAt, check.started + checkDurationMs);
+    return { itemId: id, jobId: job.id, designation, projectId: job.project.id, name: job.project.name,
+      ...(check && { check: check.state }) };
+  });
+  const gaps = (row?.gaps ?? []).map(gap => ({ answerId: gap.id, itemId: gap.item_id, jobId: gap.job_id,
+    projectId: gap.project_id, name: gap.name, designation: gap.designation }));
+  const controls = [...items, ...gaps].sort((a: ControlAddress, b: ControlAddress) =>
+    (a.answerId ?? a.itemId).localeCompare(b.answerId ?? b.itemId));
+  return { controls, changesAt };
+}
+export async function readMoreControls({ supabase, tenantId, owner }: Pick<StandaloneJobScope, "supabase" | "tenantId" | "owner">,
+  after: string, withList = true): Promise<ControlAddress[]> {
+  const request = supabase.from("tenants").select(controlColumns(withList)).eq("id", tenantId);
+  boundControls(request, tenantId, owner, withList);
+  request.gt("controls.id", after);
+  if (withList) request.gt("gaps.id", after);
+  const { data, error } = await request.maybeSingle();
+  if (withList && missingHoldView(error)) return readMoreControls({ supabase, tenantId, owner }, after, false);
+  if (error) throw mapSupabaseError(error, "Impossible de charger les autres ouvrages.");
+  return controlAddresses(data as ControlRows | null).controls;
+}
+export function boundControls(request: EmbedRequest & PageRequest, tenantId: string, owner: string | null, withList = true) {
+  if (withList) {
+    request.eq("gaps.tenant_id", tenantId);
+    if (owner) request.eq("gaps.user_id", owner);
+    request.order("id", { referencedTable: "gaps", ascending: true });
+    request.limit(CONTROL_LIMIT + 1, { referencedTable: "gaps" });
+  }
+  request.eq("controls.tenant_id", tenantId);
+  request.eq("controls.is_excluded", "true");
+  request.eq("controls.exclusion_reason", CONTROL_HOLD);
+  request.not("controls.metadata->>interrupted_control", "is", null);
+  request.eq("controls.job.tenant_id", tenantId);
+  request.eq("controls.job.status", "completed");
+  request.eq("controls.job.project.tenant_id", tenantId);
+  request.is("controls.job.project.is_archived", false);
+  if (owner) request.eq("controls.job.project.user_id", owner);
+  request.order("id", { referencedTable: "controls", ascending: true });
+  request.limit(CONTROL_LIMIT + 1, { referencedTable: "controls" });
 }
 
 /** The lanes the cursor has not depleted, each with its page. */

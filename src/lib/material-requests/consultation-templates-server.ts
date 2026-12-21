@@ -55,12 +55,16 @@ function record(row: { message_template: string; line_template: string } | null)
   return row ? { message_template: row.message_template, line_template: row.line_template } : null;
 }
 
+/** Whether a read failed because this table does not exist: the migration is not applied where this server reads. */
+export function tableNotInstalled(error: SupabaseErrorLike, table: string): boolean {
+  return error.code === "PGRST205" || (error.code === "42P01" && (error.message ?? "").includes(table));
+}
+
 /** The read found no such table: the migration is not applied where this server reads. */
 class TemplatesNotInstalled extends Error {}
 
 function readFailure(error: SupabaseErrorLike, table: string): Error {
-  const message = error.message ?? "";
-  if (error.code === "PGRST205" || (error.code === "42P01" && message.includes(table))) return new TemplatesNotInstalled(table);
+  if (tableNotInstalled(error, table)) return new TemplatesNotInstalled(table);
   return internalError("Le modèle de message n’a pas pu être lu.", undefined, "CONSULTATION_TEMPLATE_READ_FAILED");
 }
 

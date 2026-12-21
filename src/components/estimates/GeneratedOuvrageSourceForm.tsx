@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { readGeneratedOuvrageAiOptions } from "@/app/dashboard/affaires/_actions/generated-ouvrages";
-import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantAiFeatureSettings } from "@/components/ai/AssistantAiSettings";
 import { Alert } from "@/components/ui/alert";
 
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,6 @@ export function GeneratedOuvrageSourceForm({
   onGenerate,
 }: GeneratedOuvrageSourceFormProps) {
   type Options = Extract<Awaited<ReturnType<typeof readGeneratedOuvrageAiOptions>>, { ok: true }>["data"];
-  const common = useAssistantAiSettings();
   const [settings, setSettings] = useState<Options | string | null>(null);
   const [choice, setChoice] = useState<AiRequestSettingsValue>();
   useEffect(() => {
@@ -56,11 +55,11 @@ export function GeneratedOuvrageSourceForm({
   }, [versionId]);
 
   const options = typeof settings === "string" ? null : settings;
-  const value = options ? effectiveAiChoice(common?.choice, choice ?? defaultAiRequestSettings(options.defaultSource, options.sources), options.sources) : undefined;
+  const value = options ? choice ?? defaultAiRequestSettings(options.defaultSource, options.sources) : undefined;
   let ai: GenerationInput["ai"] | null = null;
   if (value?.preferences) {
     const { source, preferences: { model, reasoningEffort: effort } } = value;
-    if (source === "chatgpt_plan") ai = { source, model, effort };
+    if (source === "chatgpt_plan") ai = { source, model, effort, ...(options?.planConnectionId && { expectedConnectionId: options.planConnectionId }) };
     if (source === "personal_api_key" && options?.keyConnectionId) {
       ai = { source, model, effort, expectedConnectionId: options.keyConnectionId };
     }
@@ -75,6 +74,7 @@ export function GeneratedOuvrageSourceForm({
         const fd = new FormData(e.currentTarget, e.nativeEvent.submitter);
         const requestedAi = fd.get("generationMode") === "fallback" ? { source: "fallback" as const } : ai;
         if (!requestedAi) return;
+        setChoice(undefined);
         onGenerate({
           sourceKind: (fd.get("sourceKind") as SourceKind) ?? "free_text",
           sourceText: (fd.get("sourceText") as string) ?? "",

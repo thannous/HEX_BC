@@ -23,6 +23,7 @@ export function buildHandAnalysisSnapshot(input: {
 }): TakeoffPreparationSnapshot {
   const source = { ...toPreparationPlanSource(input.file), active: true, confirmed: true,
     ...(input.source && { plan_scope: input.source.plan_scope, drawing_view: input.source.drawing_view, view_scales: input.source.view_scales, page_triage: input.source.page_triage,
+      reviewed_views: input.source.reviewed_views, reviewed_page_count: input.source.reviewed_page_count,
       sealed_page_count: input.source.sealed_page_count }),
     content_hash: input.contentSha256, pages: [...input.pages] };
   const deduced = buildDeducedTakeoffPreparation({ sources: [source], planSetId: input.file.plan_set_id });

@@ -152,27 +152,26 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
-    // The conflict may only be known when the server reads the confirmed files.
+    // The choice is available on opening, without a tentative launch or a race with autosave.
     const revisionChoice = dialog.getByText("Quelle version retenir ?", { exact: true });
-    await validateTakeoffPreparation(dialog);
-    if (await launch.isEnabled()) await launch.click();
-    else await openPreparationStep(dialog, "Mes documents");
+    await openPreparationStep(dialog, "Mes documents");
     await expect(revisionChoice).toBeVisible(DEV_SERVER_WORK);
+    await dialog.getByRole("button", "Ce sont deux plans distincts", { exact: true }).scrollIntoView();
     const screenshot = await app.screenshot("localrev01-plan-choice");
     // Until a version is kept, nothing can be launched.
-    await openPreparationStep(dialog, "Vérifier et lancer");
+    await validateTakeoffPreparation(dialog);
     await expect(launch).toBeDisabled();
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);
     await openPreparationStep(dialog, "Mes documents");
     await dialog.getByRole("button", `Retenir ${b}`, { exact: true }).click();
     await validateTakeoffPreparation(dialog);
-    await openAdvancedSettings(dialog);
-    await expect(dialog.getByText(/army-plan-model · Effort moyen[.]/)).toBeVisible();
+    const settings = dialog.getByRole("button", /^Réglages IA /);
+    await expect(settings).toContainText("Forfait ChatGPT · army-plan-model · Effort moyen");
     await setEffort("high");
     await launch.click();
-    await expect(dialog.getByText(/Le compte, le modèle ou l’effort ChatGPT a changé[.]/)).toBeVisible();
-    await expect(dialog.getByText(/army-plan-model · Effort élevé[.]/)).toBeVisible();
+    await expect(dialog.getByText("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n’a été lancé.", { exact: true })).toBeVisible();
+    await expect(settings).toContainText("Forfait ChatGPT · army-plan-model · Effort élevé");
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);
     await launch.click();
@@ -244,9 +243,11 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   await expect(classifications).toBeVisible();
   await expect(classifications.getByText(file.file_name, { exact: true })).toBeVisible();
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
-  // The assistance sits at the foot of the steps: closing the advanced settings or moving to another step keeps its
-  // proposal, and sends nothing.
-  await openStepContent(dialog, "Vérifier et lancer").getByText("Réglages avancés", { exact: true }).click();
+  // Folding the destination and switching steps preserve the proposal without sending it.
+  const destination = openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Devis /);
+  await expect(destination).toHaveAttribute("aria-expanded", "true");
+  await destination.click();
+  await expect(destination).toHaveAttribute("aria-expanded", "false");
   await openPreparationStep(dialog, "Mes documents");
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   await openAdvancedSettings(dialog);
@@ -596,6 +597,9 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
     await expect.poll(async () => (await browser.webmcp.tools()).some(t => t.name === "lire_axes_feuille")).toBe(true);
     expect(await browser.webmcp.callTool("lire_axes_feuille", {})).toMatchObject({
       page: 1, echelle: "verified", denominateur: 50, axes: [{ reseau: "EF", longueurEnPlanM: 5 }],
+    });
+    expect(await browser.webmcp.callTool("lire_verticales_feuille", {})).toMatchObject({
+      page: 1, statut: "no_legend", totalIndices: null, points: [], suivant: null,
     });
   }
   await expect(shown).toHaveText("3 / 3 éléments affichés");

@@ -2259,6 +2259,51 @@
         "service_role garde sur les deux tables les droits par défaut du projet, plus larges que ceux du fichier. Le déclencheur refuse toute écriture d’un modèle personnel sans session utilisateur.",
         "Aucune lecture ni écriture n’a été faite sous un compte connecté sur la cible. Aucun déploiement n’a été lancé : l’écran reste à publier."
       ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Contrôles des ouvrages selon les données modifiées (PR #1578)",
+      "migrations": [
+        "20261220203635_assembly_review_dependencies"
+      ],
+      "checks": [
+        "Après revue et fusion de la PR #1578 dans main (3845f3d23), le propriétaire a autorisé l’application de cette seule migration. La cible a été vérifiée avant l’envoi. Les autres migrations en attente sont restées en l’état.",
+        "Le registre passe de 599 à 600 entrées. La version distante 20261221021839 contient un seul bloc SQL de 14 545 octets. Son SHA-256 d11f03a3258f6cbdd2a51fb72b204657ec110228a49244bead2c68bf1c404d70 correspond au fichier fusionné et au manifeste.",
+        "Les six déclencheurs attendus sont actifs sur les cinq tables concernées. L’ancien déclencheur invalidate_component_review est absent. Les deux fonctions de la migration utilisent les droits de l’appelant et un chemin de recherche vide.",
+        "La RLS reste active sur les cinq tables. La liste des avis de sécurité est identique avant et après application, avec 59 INFO, 173 WARN et aucune erreur.",
+        "Les empreintes avant et après application concordent pour les ouvrages, leurs lignes et leurs liens, les prix des produits et les montants des devis. Aucune donnée métier n’a été modifiée.",
+        "Le compte ARMY TesterArmy QA a vérifié la lecture de la bibliothèque et des contrôles dans son espace dédié. L’ouvrage pilote est absent de la base partagée. Aucun import, aucune validation métier et aucun déploiement applicatif n’ont été réalisés sur cette cible.",
+        "Sur une base locale jetable, les 32 fonctions comparées correspondent à la cible après normalisation des espaces et des commentaires de ligne. Les 48 contrôles ciblés passent, dont la réouverture sélective, le blocage avant validation et la conservation des lignes du devis après modification des prix. La transaction a été annulée."
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Ouvrages et devis V3 · reprise des accessoires déjà inclus (PR #1593)",
+      "migrations": [
+        "20261221025215_assembly_included_estimate_lines"
+      ],
+      "checks": [
+        "Après revue et fusion de la PR #1593 dans main (d939ee632), application du seul bloc autorisé par le propriétaire. Projet, registre, définition de la fonction et prérequis vérifiés avant application. Aucune autre migration appliquée.",
+        "Le registre passe de 600 à 601 entrées. La version distante 20261221042113 contient un bloc de 1 968 octets. Son SHA-256 05355424a42d065c88acadef2f203f3cd0b8f8aff3d009e91123d35ad91f98d4 correspond au fichier fusionné et au manifeste.",
+        "La définition de public.materialize_estimate_assembly_tree correspond exactement à la transformation attendue. Identité, propriétaire, permissions, exécution avec les droits de l’appelant et chemin de recherche vide inchangés.",
+        "La RLS reste active sur les six tables suivies. Les avis de sécurité sont identiques avant et après application, avec 59 INFO, 173 WARN et 0 erreur.",
+        "Les empreintes des ouvrages, de leurs lignes et relations, des prix des produits, des statuts et des montants des devis concordent. Aucune réécriture de devis, aucun import ni envoi.",
+        "Vérifications fonctionnelles sur base locale isolée avec le moteur 3. Insertion et relecture des accessoires inclus, génération du PDF, contrôle avant envoi et annulation. Aucun test métier en écriture sur la base partagée."
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Ouvrages et devis V3 · harmonisation du K FO automatique (PR #1602)",
+      "migrations": [
+        "20261221050148_assembly_company_kfo"
+      ],
+      "checks": [
+        "Après revue indépendante et fusion de la PR #1602 dans main (359e8a700), contrôle du projet, de l’historique et des dépendances. Les douze instructions autorisées ont été appliquées dans leur transaction. Aucune autre migration appliquée.",
+        "Recalcul limité aux lignes éligibles. Aucune ligne éligible lors du contrôle préalable ni après application. Empreintes identiques pour les ouvrages, leurs lignes et liens, les prix des articles, les lignes de devis et les montants des versions.",
+        "Le registre passe de 601 à 602 entrées. Le SQL de la version distante 20261221071114 contient 10355 octets. Son SHA-256 f804c866800510e93e9a7ac5cca920ce5f21652e71a5166e583079e765a78faf correspond au fichier fusionné et au manifeste.",
+        "Définitions des fonctions contrôlées et déclencheurs article et famille actifs. Propriétaires, droits, modes d’exécution et chemins de recherche existants inchangés. Nouvelle fonction de déclenchement privée inaccessible aux rôles anon et authenticated. RLS active sur les dix tables vérifiées. Avis de sécurité inchangés hors date de collecte.",
+        "Tests fonctionnels sur pile isolée avec vérification des coefficients, du PDF et du contrôle avant envoi en V3. Aucun devis envoyé et aucun test métier en écriture sur la base partagée."
+      ]
     }
   ]
 }

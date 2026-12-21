@@ -11,6 +11,7 @@ import { NumberedItems } from "@/components/ui/numbered-items";
 import { Textarea } from "@/components/ui/textarea";
 import { orderTakeoffPreparationQuestions } from "@/lib/takeoff/preparation-assistance";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { buildAffaireRegisterSectionHref } from "@/lib/affaires/register";
 import { planReadingReservationReach } from "@/lib/takeoff/plan-reading-inputs";
 
 type Unknown = TakeoffPreparation["unknowns"][number];
@@ -30,6 +31,7 @@ const DECISIONS: { status: Exclude<Status, "open">; label: string }[] = [
 
 /** Who raised the point: the member (`manual:`), the dossier's plan reading (a plan's index, `source_revision:`), or the assistance. */
 function origin(unknown: Unknown) {
+  if (unknown.id.startsWith("manual:register:")) return "Repris des points à traiter";
   if (unknown.id.startsWith("manual:")) return "Ajouté par vous";
   if (unknown.id.startsWith("source_revision:")) return "Repris du dossier";
   return "Proposé par l’assistance";
@@ -116,6 +118,8 @@ export function PreparationPoints({ draft, onChange, projectId, availableSources
       sentence: <>{origin(unknown)}{sourceName ? ` · ${sourceName}${unknown.page ? `, page ${unknown.page}` : ""}` : ""}
         {reach === "told" ? null : <span className="mt-1 block text-warning">{RESERVATION_NOT_TOLD[reach]}</span>}</>,
       action: <>
+        {unknown.id.startsWith("manual:register:") && <a className="text-sm text-primary underline" target="_blank" rel="noreferrer"
+          href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: unknown.id.slice("manual:register:".length) })}>Voir le point dans le registre</a>}
         {unknown.source_document_id && availableSources.some((source) => source.document_id === unknown.source_document_id)
           ? <TakeoffPreparationSourcePreview projectId={projectId} documentId={unknown.source_document_id} name={sourceName ?? "la pièce concernée"} page={unknown.page} />
           : null}

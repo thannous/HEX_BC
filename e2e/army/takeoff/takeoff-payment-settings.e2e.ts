@@ -9,7 +9,7 @@ import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
-import { openAdvancedSettings, openPreparationStep, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { isPreparationPage, openPreparationStep, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
 import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
 import { type WorkerOwner } from "./worker-support";
@@ -83,20 +83,23 @@ const companyLimit = { label: "23,11 € (25,00 $ US)", nanoUsd: "25000000000", 
 
 async function showOverride(surface: PaymentSurface, scope = "cette demande", limit = defaultLimit) {
   const source = surface.getByRole("combobox", "Source IA", { exact: true });
-  // On the page, the AI settings sit among its closed advanced settings: opened until they show, while the page settles.
-  if (await surface.getByText("Réglages avancés", { exact: true }).count() > 0) {
-    await expect.poll(async () => {
-      if (await source.isVisible()) return true;
-      if (!(await surface.getByRole("heading", "Réglages IA", { exact: true }).isVisible())) await openAdvancedSettings(surface);
-      return source.isVisible();
-    }, DEV_SERVER_WORK).toBe(true);
+  const page = await isPreparationPage(surface);
+  if (page) {
+    await openPreparationStep(surface, "Vérifier et lancer");
+    const recap = surface.getByRole("region", "Ce que vous lancez", { exact: true });
+    await expect(recap.getByRole("button", /^Réglages IA /)).toBeVisible(DEV_SERVER_WORK);
+    await expect(recap).toContainText("Clé API OpenAI · " + defaultSettings.apiModel);
+    await expect(source).toHaveCount(0);
+    await expect(recap.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + limit.label, DEV_SERVER_WORK);
+    await recap.getByRole("button", /^Réglages IA /).click();
+  } else {
+    await expect(source).toHaveValue("personal_api_key", DEV_SERVER_WORK);
+    await expect(surface.getByText("Plafond pour " + scope + " avec votre clé API OpenAI : " + limit.label + ".", { exact: true })).toBeVisible();
   }
   const model = surface.getByRole("combobox", "Modèle", { exact: true });
   const effort = surface.getByRole("combobox", "Effort de raisonnement", { exact: true });
-  await expect(source).toHaveValue("personal_api_key", DEV_SERVER_WORK);
   await expect(model).toHaveValue(defaultSettings.apiModel);
   await expect(effort).toHaveValue(defaultSettings.apiReasoningEffort);
-  await expect(surface.getByText("Plafond pour " + scope + " avec votre clé API OpenAI : " + limit.label + ".", { exact: true })).toBeVisible();
   await model.selectOption({ value: "gpt-6.2-sol" });
   await effort.selectOption({ value: "high" });
 }
@@ -131,12 +134,13 @@ describe("Paid takeoff request settings", () => {
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
-    await validateTakeoffPreparation(dialog);
+    await openPreparationStep(dialog, "Vérifier et lancer");
     await showOverride(dialog);
+    await validateTakeoffPreparation(dialog);
     expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
     await launch.scrollIntoView();
-    await expect(dialog.getByText("Plafond de " + defaultLimit.label, { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + defaultLimit.label);
     const screenshot = await app.screenshot("paidmetre01-lancement-375");
     const before = (await providerReads()).length;
 
@@ -165,7 +169,7 @@ describe("Paid takeoff request settings", () => {
       await dialog.getByRole("checkbox", /Plan plomberie fictif/).check();
       await showOverride(dialog);
       await openPreparationStep(dialog, "Vérifier et lancer");
-      await expect(dialog.getByText("Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de " + defaultLimit.label + ".")).toBeVisible();
+      await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + defaultLimit.label);
       const screenshot = await app.screenshot("paidmetre02-brief");
 
       await validateTakeoffPreparation(dialog);
@@ -264,7 +268,7 @@ describe("Paid takeoff request settings", () => {
   // A new measure needs the member's own confirmed preparation and a list of items. The brief's reading on the plan
   // fails (its provider times out); the member relaunches that plan with their key from the options of the takeoff, which
   // confirms their preparation: the plan is read against the affaire's list of two items, both « not found ». The member
-  // then asks a new measure of one of them from the table: the dialog recalls the key, model and effort after reload.
+  // then asks a new measure of one of them from the table: the dialog starts again from the profile after reload.
   // Its request is sealed for that item alone. The table shows its new measure once the member retains the proposal.
   // The plan is a page of text: nothing of it goes to the vector classifier, whose calls the fixture does not answer.
   test("PAIDMETRE05 a new measure of one item is previewed, sealed and read with the member's key", options, async ({ app, screen, browser }) => {
@@ -291,6 +295,12 @@ describe("Paid takeoff request settings", () => {
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
       await writeDecisionsControl(local.decisionsControl, {});
       await saveProfileKey(ui);
+      // saveProfileKey changed Mon profil by HTTP, outside the rendered card. A stale page cannot raise the ceiling.
+      const limits = ui.screen.getByRole("region", "Plafonds de ma clé API", { exact: true });
+      await ui.screen.getByLabel("Métré", { exact: true }).fill("25,00");
+      await ui.screen.getByRole("button", "Enregistrer les plafonds", { exact: true }).click();
+      await expect(limits.getByRole("alert")).toContainText("Rechargez la page");
+      await ui.browser.reload();
       // A member's €25 is $27.05. The company still caps both the launch and the new measure at $25.
       const ceiling = ui.screen.getByLabel("Métré", { exact: true });
       await expect(ceiling).toHaveValue("5,00");
@@ -328,9 +338,8 @@ describe("Paid takeoff request settings", () => {
         await ui.screen.getByRole("checkbox", `Sélectionner le poste « ${WC} »`, { exact: true }).check();
         await ui.screen.getByRole("button", "Demander une nouvelle mesure (1)", { exact: true }).click();
         const dialog = ui.screen.getByRole("dialog", /mesurer de nouveau la sélection/);
-        await expect(dialog.getByRole("combobox", "Source IA", { exact: true })).toHaveValue("personal_api_key", DEV_SERVER_WORK);
-        await expect(dialog.getByRole("combobox", "Modèle", { exact: true })).toHaveValue("gpt-6.2-sol");
-        await expect(dialog.getByRole("combobox", "Effort de raisonnement", { exact: true })).toHaveValue("high");
+        // A relaunch, a cancelled read and a browser reload all leave the profile intact.
+        await showOverride(dialog, "cette demande", companyLimit);
         return dialog;
       }
       const beforeReload = await openRemeasure();

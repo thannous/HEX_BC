@@ -44,7 +44,7 @@ final class Reading {
     void signedOut() {
         if (empty()) restart(Origin.FREE);
         else {
-            origin = origin.forgotten();
+            origin = Origin.FORGOTTEN;
             kept = null;
         }
     }

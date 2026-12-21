@@ -1,30 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { z } from "zod";
 
 import { readTakeoffPaymentOptionsAction } from "@/app/dashboard/affaires/_actions/takeoff";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { isLocalRuntimeBuild } from "@/lib/local-runtime";
 import { defaultAiRequestSettings, type AiRequestSettingsValue, type AiRequestSourceOptions } from "@/lib/ai/request-settings";
-import { chatGptPreferencesSchema, supportsReasoningEffort, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
+import { supportsReasoningEffort, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { TAKEOFF_PAYMENT_SETTINGS_CHANGED, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 
 type Result = Awaited<ReturnType<typeof readTakeoffPaymentOptionsAction>>;
 type Options = Extract<Result, { ok: true }>["data"];
 
 const READ_FAILED = "Les réglages IA du métré n’ont pas pu être lus.";
-const PLAN_STILL_LAUNCHES = "Vous pouvez lancer avec votre forfait ChatGPT et le réglage de Mon profil, ou recharger les réglages pour en changer.";
 const KEY_NEEDS_SETTINGS = "Votre source IA par défaut est votre clé API OpenAI : rechargez les réglages avant de lancer. Rien n’est lancé avec votre forfait à sa place.";
 const CHOICE_NEEDS_SETTINGS = "Rechargez les réglages avant de lancer.";
 const DEFAULT_SOURCE_NAMES = { chatgpt_plan: "votre forfait ChatGPT", personal_api_key: "votre clé API OpenAI" } as const;
 
-const rememberedSchema = z.object({
-  source: z.enum(["chatgpt_plan", "personal_api_key"]),
-  preferences: chatGptPreferencesSchema,
-}).strict();
-type RememberedSettings = z.infer<typeof rememberedSchema>;
-// If the browser disallows storing preferences, an explicit choice still lasts across dialogs in this document.
-const memoryOnly = new Map<string, RememberedSettings>();
 const viewerMismatches = new Map<string, string>();
 const viewerMismatchListeners = new Set<() => void>();
 
@@ -39,29 +31,7 @@ function recordViewerMismatch(key: string, message: string) {
   viewerMismatchListeners.forEach((listener) => listener());
 }
 
-function readRemembered(key: string) {
-  const unsaved = memoryOnly.get(key);
-  if (unsaved) return unsaved;
-  try {
-    const saved = rememberedSchema.safeParse(JSON.parse(window.localStorage.getItem(key) ?? "null"));
-    return saved.success ? saved.data : null;
-  } catch {
-    return null;
-  }
-}
-
-function remember(key: string, value: AiRequestSettingsValue) {
-  const parsed = rememberedSchema.safeParse(value);
-  if (!parsed.success) return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(parsed.data));
-    memoryOnly.delete(key);
-  } catch {
-    memoryOnly.set(key, parsed.data);
-  }
-}
-
-function paymentFor(data: Options | null, { source, preferences }: AiRequestSettingsValue):
+function paymentFor(data: Options | null, { source, preferences }: AiRequestSettingsValue, fromProfile = false, useDefault = false):
   { choice?: TakeoffPaymentChoice; error?: string } {
   if (!data || (source !== "chatgpt_plan" && source !== "personal_api_key")) return {};
   const option = data.options[source];
@@ -80,7 +50,8 @@ function paymentFor(data: Options | null, { source, preferences }: AiRequestSett
   if (source === "personal_api_key" && (!Number.isSafeInteger(data.maxCostCents) || data.maxCostCents <= 0)) return {
     error: "Le plafond de la clé API OpenAI n’a pas pu être vérifié. Rechargez les réglages avant de lancer.",
   };
-  return { choice: { source, model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId,
+  // Omitting the source makes the server resolve Mon profil again and check the connection and cap at launch.
+  return { choice: { ...(!fromProfile && { source }), ...(useDefault && { useProfile: true as const }), model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId,
     ...(source === "personal_api_key" && { expectedMaxCostCents: data.maxCostCents }) } };
 }
 
@@ -98,28 +69,20 @@ export function shownTakeoffPaymentSources(sources: AiRequestSourceOptions, pinn
       reasoningEfforts: pinned.reasoningEffort ? [pinned.reasoningEffort] : [] }] } } };
 }
 
-/**
- * Keep each gesture's overrides with the options and connection the member saw. A new gesture reads the member's
- * last explicit choice once. Reloading options validates that choice against the new read without replacing it.
- *
- * A member whose profile pays with the ChatGPT plan launches without waiting for these options, and still launches when
- * they cannot be read: the request then carries no choice, as before the settings existed. The profile's payer comes
- * with the page; the options, once read, are the current value. A profile on the key waits for its options and stays
- * blocked without them: nothing falls back to the plan. `explicitRequired`: the server asked for a choice on this
- * gesture, so even an untouched plan is sent as one.
- */
-export function useTakeoffPaymentSettings(projectId: string, request: string | null, explicitRequired = false) {
+/** An override belongs to one opening and its verified connection, never to the next request. */
+export function useTakeoffPaymentSettings(projectId: string, request: string | null, explicitRequired = false,
+  sourcePolicy: "profile" | "select" = "select") {
   const user = useOptionalUserContext();
+  const fromProfile = sourcePolicy === "profile";
   const tenantId = user?.tenantId;
   const userId = user?.profile?.id;
-  const scope = request === null ? null : JSON.stringify([tenantId, userId, projectId, request]);
-  const preferenceKey = tenantId && userId ? `mergeone:takeoff:ai-request-settings:v1:${JSON.stringify([tenantId, userId])}` : null;
+  const scope = request === null ? null : JSON.stringify([tenantId, userId, projectId, request, sourcePolicy]);
+  const preferenceKey = tenantId && userId ? JSON.stringify([tenantId, userId]) : null;
   const viewerMismatch = useSyncExternalStore(subscribeToViewerMismatch,
     () => scope !== null && preferenceKey !== null ? viewerMismatches.get(preferenceKey) ?? null : null, () => null);
   const [opened, setOpened] = useState({ scope, sequence: 0 });
   if (opened.scope !== scope) setOpened({ scope, sequence: opened.sequence + 1 });
   const gestureKey = scope === null ? null : `${scope}:${opened.sequence}`;
-  const [preference, setPreference] = useState<{ key: string; value: RememberedSettings | null }>();
   const [attempt, setAttempt] = useState<{ key: string; count: number; live: boolean }>();
   const currentAttempt = attempt?.key === gestureKey ? attempt : undefined;
   const readKey = gestureKey === null ? null : `${gestureKey}:${currentAttempt?.count ?? 0}`;
@@ -132,10 +95,6 @@ export function useTakeoffPaymentSettings(projectId: string, request: string | n
       live: options?.live === true }));
   }, [gestureKey]);
   const live = currentAttempt?.live === true;
-
-  useEffect(() => {
-    if (gestureKey !== null && preferenceKey !== null) setPreference({ key: gestureKey, value: readRemembered(preferenceKey) });
-  }, [gestureKey, preferenceKey]);
 
   useEffect(() => {
     if (readKey === null || gestureKey === null) return;
@@ -165,14 +124,12 @@ export function useTakeoffPaymentSettings(projectId: string, request: string | n
   }, [projectId, gestureKey, readKey, live, tenantId, userId, preferenceKey]);
 
   const current = readKey !== null && read?.key === readKey ? read : null;
-  const readingPreference = gestureKey !== null && preferenceKey !== null && preference?.key !== gestureKey;
-  const loading = readKey !== null && (!current || readingPreference);
+  const loading = readKey !== null && !current;
   const data: Options | null = current?.result?.ok ? current.result.data : null;
   // Only a payer is offered a choice. Other roles keep the existing no-choice path.
   const notPayer = current?.result?.ok === false && current.result.error.status === 403;
   const failed = Boolean(current) && !data && !notPayer;
   const profileSource = data ? data.defaultSource : user?.aiDefaultSource;
-  const planByDefault = profileSource === "chatgpt_plan";
   const sources: AiRequestSourceOptions = {};
   for (const source of ["chatgpt_plan", "personal_api_key"] as const) {
     const option = data?.options[source];
@@ -182,9 +139,8 @@ export function useTakeoffPaymentSettings(projectId: string, request: string | n
       : { available: false, message: option.ok ? "Vérifiez la connexion dans Mon profil." : option.message };
   }
   const planSetting = data?.planSetting ?? null;
-  const changed = gestureKey !== null && override?.key === gestureKey;
-  const remembered = gestureKey !== null && preference?.key === gestureKey ? preference.value : null;
-  const selection = notPayer ? null : changed ? override.value : remembered;
+  const overrideKey = readKey;
+  const selection = !notPayer && overrideKey !== null && override?.key === overrideKey ? override.value : null;
   if ((selection?.source === "chatgpt_plan" || selection?.source === "personal_api_key") && data && !sources[selection.source]) {
     sources[selection.source] = { available: false, message: "La source IA sélectionnée est indisponible." };
   }
@@ -195,12 +151,17 @@ export function useTakeoffPaymentSettings(projectId: string, request: string | n
   const preferences = selection ? selection.preferences : defaults?.preferences ?? null;
   const value = useMemo<AiRequestSettingsValue>(() => ({ source, preferences }), [source, preferences]);
   const legacyPlan = data?.defaultSource === "chatgpt_plan" && !selection;
-  const { choice: explicitChoice, error: validationError } = useMemo(() => viewerMismatch ? {} : paymentFor(data, value), [data, value, viewerMismatch]);
+  const { choice: explicitChoice, error: validationError } = useMemo(() => viewerMismatch ? {} : paymentFor(data, value, fromProfile, !selection),
+    [data, value, viewerMismatch, fromProfile, selection]);
   const choiceNeeded = Boolean(selection) || source === "personal_api_key" || explicitRequired;
   const choice = choiceNeeded ? explicitChoice : undefined;
-  const ready = !viewerMismatch && !readingPreference && (selection || explicitRequired ? Boolean(explicitChoice)
-    : data ? Boolean(explicitChoice) || legacyPlan
-      : readKey === null || notPayer || planByDefault);
+  // Hosted requests can still be handed off to a local Mac without selecting a provider in this browser.
+  const hosted = process.env.NODE_ENV === "production" && !isLocalRuntimeBuild();
+  // A brief can still be confirmed while disconnected. Its signed notice records a blocked
+  // request, never a fallback to an available key. Other launches need a working connection.
+  const pendingBrief = request === "brief" && legacyPlan && !data.chatGptConnectionId;
+  const ready = !viewerMismatch && (selection || explicitRequired ? Boolean(explicitChoice)
+    : readKey === null || notPayer || Boolean(explicitChoice) || pendingBrief || (hosted && legacyPlan));
   // An untouched plan is sent without a choice and pins the profile's setting as it is: the selector shows that one, even
   // when the catalogue the server holds no longer lists its model (never that catalogue's default in its place).
   const pinned = !choice && !selection && source === "chatgpt_plan" ? planSetting : null;
@@ -210,21 +171,27 @@ export function useTakeoffPaymentSettings(projectId: string, request: string | n
   const defaultChanged = data?.defaultSource && pageSource && data.defaultSource !== pageSource && !selection ? data.defaultSource : null;
   const refusal = current?.result && !current.result.ok ? current.result.error.message : null;
   const message = failed ? refusal ?? READ_FAILED : null;
-  const consequence = ready ? PLAN_STILL_LAUNCHES : !selection && profileSource === "personal_api_key" ? KEY_NEEDS_SETTINGS : CHOICE_NEEDS_SETTINGS;
+  const consequence = !selection && profileSource === "personal_api_key" ? KEY_NEEDS_SETTINGS : CHOICE_NEEDS_SETTINGS;
+  // The legacy, unmodified plan carries no choice for the server to resolve against Mon profil.
+  // Check that it is still the default before saving a launch, even if a different tab edited it.
+  async function checkProfilePlan() {
+    if (choice || data?.defaultSource !== "chatgpt_plan" || hosted) return true;
+    const latest = await readTakeoffPaymentOptionsAction({ projectId, ...(tenantId && userId && { viewer: { tenantId, userId } }) }).catch(() => null);
+    return latest?.ok === true && latest.data.defaultSource === "chatgpt_plan" && latest.data.chatGptConnectionId === data.chatGptConnectionId
+      && latest.data.planSetting?.model === planSetting?.model && latest.data.planSetting?.reasoningEffort === planSetting?.reasoningEffort;
+  }
   return {
-    data, sources, value, shown, pinned: Boolean(pinned), hasExplicitSelection: Boolean(selection), choice, explicitChoice, ready, loading, reload,
+    data, sources, value, shown, pinned: Boolean(pinned), hasExplicitSelection: Boolean(selection), choice, explicitChoice, ready, loading, reload, checkProfilePlan,
     /** The profile's setting an untouched plan pins, as the request will use it (`shownTakeoffPaymentSources`). */
     pinnedSetting: pinned,
     /** The options name another payer than the page rendered with: the gesture's label changed under the member. */
     defaultSourceChanged: defaultChanged ? `Votre source par défaut a changé : c’est maintenant ${DEFAULT_SOURCE_NAMES[defaultChanged]}.` : null,
     /** The options could not be read and this gesture needs them: it stays blocked. */
     error: viewerMismatch ?? (message && !ready ? `${message} ${consequence}` : choiceNeeded ? validationError ?? null : null),
-    /** The options could not be read; the gesture goes on with the plan, as it does without a choice. */
-    notice: message && ready ? `${message} ${consequence}` : null,
+    notice: null,
     setValue: (next: AiRequestSettingsValue) => {
-      if (gestureKey === null || viewerMismatch) return;
-      setOverride({ key: gestureKey, value: next });
-      if (preferenceKey !== null && paymentFor(data, next).choice) remember(preferenceKey, next);
+      if (overrideKey === null || viewerMismatch || (fromProfile && (!defaults?.source || next.source !== defaults.source))) return;
+      setOverride({ key: overrideKey, value: next });
     },
   };
 }

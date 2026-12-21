@@ -1,7 +1,10 @@
 import { legendSymbolPaths } from "./bench/count-pins/legend";
 import { installationRegions } from "./bench/count-pins/propose";
 import { copyLikelihood, referenceScale, sizeRatio, withSizeDoubt, type SymbolDoubt } from "./bench/count-pins/symbol-doubts";
-import { indexSymbolPage, type SetAsideCopy } from "./bench/count-pins/symbols";
+import {
+  indexSymbolPage, SYMBOL_MAX_FAILED_ANCHORS, SYMBOL_MAX_MATCHES, type SetAsideCopy,
+} from "./bench/count-pins/symbols";
+import { yieldToOthers } from "./count-marks-symbol-bits";
 import { collapseSymbolOccurrences } from "./count-marks-symbol-occurrences";
 import type { VectorPageExtraction } from "./vectors/extraction";
 import type { Box, Point } from "./vectors/geometry";
@@ -80,7 +83,7 @@ function judgedHits(found: readonly Found[], setAside: readonly SetAsideCopy[],
 export function vectorSymbolHits(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number,
   options: { index?: SymbolIndex; keep?: (centre: Point) => boolean; maxAttempts?: number; aborted?: () => boolean } = {}) {
   const { index = indexSymbolPage(vector), keep = () => true, maxAttempts = VECTOR_MATCH_ATTEMPTS, aborted } = options;
-  const search = matchSlices(vector, pattern, deadline, index, aborted, 1200, maxAttempts, false);
+  const search = matchSlices(vector, pattern, deadline, index, aborted, SYMBOL_MAX_MATCHES, maxAttempts, false);
   let result = search.next();
   while (!result.done) result = search.next();
   return { ...judgedHits(result.value.found, result.value.setAside, keep), limited: result.value.limited };
@@ -88,7 +91,16 @@ export function vectorSymbolHits(vector: VectorPageExtraction, pattern: SymbolPa
 
 /** The longest stretch a cooperative match works before it lets the server's other requests run. */
 const SLICE_MS = 8;
-const yieldToOthers = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** The generator's result, letting the process serve other requests before each of its slices after the first. */
+async function drain<T>(slices: Generator<void, T>) {
+  let result = slices.next();
+  while (!result.done) {
+    await yieldToOthers();
+    result = slices.next();
+  }
+  return result.value;
+}
 
 /**
  * As `vectorSymbolHits`, in slices of a few milliseconds, letting the process serve other requests between them: each
@@ -100,14 +112,9 @@ const yieldToOthers = () => new Promise<void>((resolve) => setImmediate(resolve)
  */
 export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number,
   options: { index: SymbolIndex; keep?: (centre: Point) => boolean; aborted: () => boolean; maxMatches?: number }) {
-  const { index, keep = () => true, aborted, maxMatches = 1200 } = options;
-  const search = matchSlices(vector, pattern, deadline, index, aborted, maxMatches, Infinity, true);
-  let result = search.next();
-  while (!result.done) {
-    await yieldToOthers();
-    result = search.next();
-  }
-  return { ...judgedHits(result.value.found, result.value.setAside, keep), limited: result.value.limited };
+  const { index, keep = () => true, aborted, maxMatches = SYMBOL_MAX_MATCHES } = options;
+  const result = await drain(matchSlices(vector, pattern, deadline, index, aborted, maxMatches, Infinity, true));
+  return { ...judgedHits(result.found, result.setAside, keep), limited: result.limited };
 }
 
 /** Finish the exact search first. Only revisit failed outlines, with the time, attempts and slots left.
@@ -150,7 +157,7 @@ function* matchSlices(vector: VectorPageExtraction, pattern: SymbolPattern, dead
       const kept = new Set([...found.values()].flatMap(({ pathIds }) => pathIds));
       revisit = [...failed].filter((id) => !kept.has(id));
       if (!revisit.length) break;
-      limited = failed.size > 1200;
+      limited = failed.size > SYMBOL_MAX_FAILED_ANCHORS;
     }
     if (sliced) yield;
   }
@@ -178,17 +185,11 @@ export async function vectorSymbolHitsInZones(seed: VectorPageExtraction, patter
   async function visit(retry?: Set<number>) {
     for await (const zone of zones(retry)) {
       if (!zone) { limited = true; continue; }
-      if (aborted() || performance.now() >= deadline || found.size >= 1200) { limited = true; break; }
+      if (aborted() || performance.now() >= deadline || found.size >= SYMBOL_MAX_MATCHES) { limited = true; break; }
       const { page, anchors } = zone;
       const collect = !retry && failed ? new Set<number>() : undefined;
-      const search = matchSlices(page, pattern, deadline, zone.index, aborted, 1200 - found.size, Infinity, true,
-        { anchors, collect, review: !!retry });
-      let slice = search.next();
-      while (!slice.done) {
-        await yieldToOthers();
-        slice = search.next();
-      }
-      const batch = slice.value;
+      const batch = await drain(matchSlices(page, pattern, deadline, zone.index, aborted, SYMBOL_MAX_MATCHES - found.size, Infinity,
+        true, { anchors, collect, review: !!retry }));
       for (const hit of batch.found) {
         const pathIds = starts(page, hit.pathIds);
         const key = pathIds.join(",");
@@ -203,7 +204,7 @@ export async function vectorSymbolHitsInZones(seed: VectorPageExtraction, patter
         rejected.set(key, { ...copy, key });
       }
       if (collect && failed) for (const id of collect) {
-        if (failed.size >= 1200) { limited = true; break; }
+        if (failed.size >= SYMBOL_MAX_FAILED_ANCHORS) { limited = true; break; }
         failed.add(page.paths[id].start);
       }
       limited ||= batch.limited;
@@ -212,7 +213,7 @@ export async function vectorSymbolHitsInZones(seed: VectorPageExtraction, patter
 
   // A review can consume only the slots left after *all* zones have had their exact pass.
   await visit();
-  if (failed?.size && found.size < 1200 && !aborted() && performance.now() < deadline) {
+  if (failed?.size && found.size < SYMBOL_MAX_MATCHES && !aborted() && performance.now() < deadline) {
     for (const { pathIds } of found.values()) for (const start of pathIds) failed.delete(start);
     if (failed.size) await visit(failed);
   }

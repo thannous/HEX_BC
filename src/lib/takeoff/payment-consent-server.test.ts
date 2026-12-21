@@ -184,12 +184,37 @@ beforeEach(() => {
 });
 
 describe("the amount accepted for a takeoff with a personal key", () => {
+  it.each([[1000, 1082], [250, 270]])("seals only the explicitly adjusted ceiling of %i euro cents", async (euroCents, expectedMaxCostCents) => {
+    fixture.costCents = 2500;
+    const paymentChoice = { ...choice, expectedMaxCostCents, customCeiling: { euroCents, expectedDefaultCostCents: 541 } };
+    expect(await confirmAffaireBrief({ ...brief, paymentChoice })).toMatchObject({ ok: true, status: "confirme" });
+    expect(fixture.rpc).toHaveBeenCalledWith("seal_takeoff_api_mandate",
+      expect.objectContaining({ p_settings: expect.objectContaining({ maxNanoUsd: expectedMaxCostCents * 10_000_000 }) }));
+  });
+
+  it.each([[1000, 1082, 541], [600, 650, 541], [600, 649, 500]])(
+    "refuses an excessive, mismatched or stale custom cap (%i, %i, %i)", async (euroCents, expectedMaxCostCents, expectedDefaultCostCents) => {
+      fixture.costCents = 1000;
+      const paymentChoice = { ...choice, expectedMaxCostCents, customCeiling: { euroCents, expectedDefaultCostCents } };
+      expect(await confirmAffaireBrief({ ...brief, paymentChoice })).toMatchObject({ ok: false, code: TAKEOFF_PAYMENT_SETTINGS_CHANGED });
+      expect(called()).not.toContain("seal_takeoff_api_mandate");
+    });
+
   const submission = async () => {
     const { userId, tenantId } = fixture.context;
     const shown = await readTakeoffPaymentOptionsAction({ projectId, viewer: { userId, tenantId } });
     expect(shown).toMatchObject({ ok: true, data: { maxCostCents: choice.expectedMaxCostCents } });
     fixture.costCents = 5000;
   };
+
+  it.each([{ model: "ancien-modele" }, { effort: "high" }])("refuses a stale profile default before sealing %o", async (stale) => {
+    const { expectedConnectionId, expectedMaxCostCents, model, effort } = choice;
+    const result = await assumeTakeoffLaunchRequestAction({ projectId, requestId, seenRevision: 7, action: "take_on",
+      paymentChoice: { useProfile: true, expectedConnectionId, expectedMaxCostCents, model, effort, ...stale } });
+    expect(result).toMatchObject({ ok: false, error: { code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, status: 409, reloadSettings: true } });
+    expect(called()).not.toContain("seal_takeoff_api_mandate");
+    expect(called()).not.toContain("take_on_takeoff_launch_request");
+  });
 
   it.each(["tenantId", "userId"] as const)("refuses to load payment options for the previous viewer %s", async (field) => {
     const { userId, tenantId } = fixture.context;

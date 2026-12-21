@@ -21,7 +21,8 @@ import {
 } from "@/lib/takeoff/launch-request-server";
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
 import { cancelTakeoffLaunchRequest } from "@/lib/takeoff/launch-cancel-server";
-import { takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
+import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
+import { takeoffLaunchPaymentChoiceSchema, takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPaymentMatches, readTakeoffPaymentOptions } from "@/lib/takeoff/payment-server";
 import { takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { planReadingChoicesSchema } from "@/lib/takeoff/plan-reading-choices";
@@ -38,7 +39,7 @@ const launchTakeoffFromPlanSetSchema = z.object({
   level: z.enum(["B", "C"]).optional(),
   provider: z.enum(["auto", "chatgpt", "gemini"]).optional(),
   preparationRevision: z.number().int().positive().optional(),
-  paymentChoice: takeoffPaymentChoiceSchema.optional(),
+  paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),
   sourceVersionId: uuidSchema.optional(),
 });
 
@@ -53,7 +54,7 @@ const launchTakeoffFromSourceVersionPlanSetSchema = z.object({
   level: z.enum(["B", "C"]).optional(),
   provider: z.enum(["auto", "chatgpt", "gemini"]).optional(),
   preparationRevision: z.number().int().positive().optional(),
-  paymentChoice: takeoffPaymentChoiceSchema.optional(),
+  paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),
 });
 
 export type LaunchTakeoffFromSourceVersionPlanSetInput = z.input<
@@ -183,7 +184,8 @@ export async function launchPreparedTakeoffFromSourceVersionPlanSetAction(input:
 const takeoffLaunchStateSchema = z.object({ projectId: uuidSchema });
 /** The request, the revision of its mandate and the action its options showed: a gesture is refused when either moved. */
 const assumeTakeoffLaunchSchema = z.object({ projectId: uuidSchema, requestId: uuidSchema, seenRevision: z.number().int().nonnegative(),
-  action: z.enum(["take_on", "resume"]), paymentChoice: takeoffPaymentChoiceSchema.optional() });
+  action: z.enum(["take_on", "resume"]), paymentChoice: takeoffPaymentChoiceSchema.optional(),
+  expectedPlan: chatGptPreferencesSchema.extend({ authorizationId: z.string().min(1).max(200) }).optional() });
 const relaunchTakeoffSchema = z.object({
   projectId: uuidSchema,
   planSetId: uuidSchema,
@@ -199,8 +201,9 @@ const relaunchTakeoffSchema = z.object({
   planFileIds: z.array(uuidSchema).min(1).max(20).nullish(),
   choices: planReadingChoicesSchema.optional(),
   expectedPlanRequests: z.record(uuidSchema, uuidSchema.nullable()).optional(),
-  paymentChoice: takeoffPaymentChoiceSchema.optional(),
-});
+  paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),
+}).refine(input => !input.choices || !input.paymentChoice?.customCeiling,
+  "Une relecture ciblée utilise le plafond du profil.");
 const readTakeoffPaymentOptionsSchema = z.object({
   projectId: uuidSchema,
   live: z.boolean().optional(),

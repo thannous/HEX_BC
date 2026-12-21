@@ -1,6 +1,7 @@
 import { installationRegions } from "./bench/count-pins/propose";
+import { yieldToOthers } from "./count-marks-symbol-bits";
 import { isGrey, isNearWhite } from "./vectors/colors";
-import type { CompactVectorPage, VectorPath, VectorText } from "./vectors/extraction";
+import { shownGroups, type CompactVectorPage, type VectorPath, type VectorText } from "./vectors/extraction";
 import type { Point } from "./vectors/geometry";
 import { readLegend } from "./vectors/legend";
 import { buildPageModel } from "./vectors/page-model";
@@ -25,9 +26,8 @@ export async function zoneInstallationOf(page: CompactVectorPage): Promise<ZoneL
     const heading = sampleHeading(texts);
     return { onInstallation: (point: Point) => !heading(point), limited };
   };
-  const hidden = new Set(page.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
-  const colored = Uint8Array.from(groups, ({ layer, color }) =>
-    Number((layer === null || !hidden.has(layer)) && !isGrey(color) && !isNearWhite(color)));
+  const shown = shownGroups(page);
+  const colored = Uint8Array.from(groups, ({ color }, i) => Number(shown[i] && !isGrey(color) && !isNearWhite(color)));
   if (!colored.some(Boolean)) return titlesOnly();
 
   // A conservative mask of possible sample rows. legendRowsAlong reads a sample up to
@@ -69,7 +69,7 @@ export async function zoneInstallationOf(page: CompactVectorPage): Promise<ZoneL
       for (let first = start; first < end; first += count) {
         for (let k = first; k < first + count - 1; k++) {
           if (k >= nextYield) {
-            await new Promise<void>((resolve) => setImmediate(resolve));
+            await yieldToOthers();
             nextYield = k + YIELD_POINTS;
           }
           const index = cell(points[2 * k + 1], page.height) * GRID + cell(points[2 * k], page.width);
@@ -81,7 +81,7 @@ export async function zoneInstallationOf(page: CompactVectorPage): Promise<ZoneL
       }
     }
     start = end;
-    if (i > 0 && i % (4 * YIELD_POINTS) === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    if (i > 0 && i % (4 * YIELD_POINTS) === 0) await yieldToOthers();
   }
   if (!paths.length) return titlesOnly();
 

@@ -3,7 +3,7 @@ import { offerSections } from "@/lib/estimates/commercial-document-text";
 import { PreliminaryNotice } from "./PreliminaryNotice";
 import { COMMERCIAL_TITLE, estimateDocumentTitle, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_LABEL, PRELIMINARY_STATUS, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
 import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
-import { kitComponentIds } from "@/lib/estimates/kit-presentation";
+import { fullyIncludedKitIds, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
   Defs, Document, Image as PdfImage, LinearGradient, Page, Rect, renderToBuffer, Stop, StyleSheet, Svg, Text, View,
 } from "@react-pdf/renderer";
@@ -42,7 +42,8 @@ import {
 } from "@/lib/estimates/v3-document-presentation";
 import { formatCurrency } from "@/lib/money";
 
-type CommercialRow = CommercialRow1 | CommercialRow2;
+type PresentedRow2 = CommercialRow2 & { includedKit?: true };
+type CommercialRow = CommercialRow1 | PresentedRow2;
 
 export type CommercialEstimateDocumentProps = {
   /** Contrat client 1 (moteur 1) ou contrat client 2 (moteur 3, sous-lot 2.7). */
@@ -72,21 +73,30 @@ function formatDate(value: string): string {
 function visibleRows({ contract, layout }: OfferPresentation): CommercialRow[] {
   const depth = layout.detailLevel;
   const rows: CommercialRow[] = contract.rows;
-  const hidden = kitComponentIds(rows.map(row => ({ id: row.id, parent_id: row.parentId,
-    source_metadata: "kitMetier" in row && row.kitMetier ? { kit_metier: true } : undefined })));
-  return rows.filter((row) => !hidden.has(row.id) && (depth === "lines" || (row.kind === "section" && row.depth + 1 <= depth)));
+  const items = rows.map(row => ({ id: row.id, parent_id: row.parentId, item_type: row.kind,
+    pricing_status: "pricingStatus" in row ? row.pricingStatus : undefined,
+    source_metadata: "kitMetier" in row && row.kitMetier ? { kit_metier: true } : undefined }));
+  const hidden = kitComponentIds(items);
+  const visible = rows.filter((row) => !hidden.has(row.id) && (depth === "lines" || (row.kind === "section" && row.depth + 1 <= depth)));
+  if (contract.schemaVersion !== 2 || !hidden.size) return visible;
+  const included = fullyIncludedKitIds(items);
+  return visible.map(row => included.has(row.id) ? { ...row, includedKit: true } : row);
 }
 
 /**
  * Contrat 2 (moteur 3) : unité du référentiel et valeurs brutes publiées ; une ligne non chiffrée
  * imprime son statut au lieu d'un montant (D9).
  */
-function rowValuesV3(row: CommercialRow2, model: OfferPresentation & DraftPdfCells): string[] {
+function rowValuesV3(row: PresentedRow2, model: OfferPresentation & DraftPdfCells): string[] {
   const { layout, contract } = model;
   const money = (cents: number) => formatCurrency(cents, contract.version.currency);
   const amounts = row.kind === "line" || layout.showSectionSubtotals || ("kitMetier" in row && row.kitMetier === true);
   if (row.kind === "section") {
     const title = layout.showNumbering ? `${row.number}  ${row.title}` : row.title;
+    if (row.includedKit) {
+      return [title, "", "", ...(layout.priceMode === "unit_and_total" ? [""] : []),
+        ...(layout.priceMode === "fo_mo_and_total" ? ["-", "-"] : []), ESTIMATE_V3_STATUS_DOCUMENT_LABELS.included];
+    }
     const split = row as CommercialRow2 & { foSaleHtCents: number; moSaleHtCents: number };
     return [title, "", "", ...(layout.priceMode === "unit_and_total" ? [""] : []),
       ...(layout.priceMode === "fo_mo_and_total" ? [amounts ? money(split.foSaleHtCents) : "", amounts ? money(split.moSaleHtCents) : ""] : []),
@@ -105,7 +115,7 @@ function rowValuesV3(row: CommercialRow2, model: OfferPresentation & DraftPdfCel
 }
 
 function rowValues(row: CommercialRow, model: OfferPresentation & DraftPdfCells): string[] {
-  if (model.contract.schemaVersion === 2) return rowValuesV3(row as CommercialRow2, model);
+  if (model.contract.schemaVersion === 2) return rowValuesV3(row as PresentedRow2, model);
   const { layout, contract } = model;
   const historical = row as CommercialRow1;
   const amounts = historical.kind === "line" || layout.showSectionSubtotals || (historical.kind === "section" && historical.kitMetier === true);

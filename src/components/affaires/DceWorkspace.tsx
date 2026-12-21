@@ -90,7 +90,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
   function refresh() {
     if (!current || running.current || saving || checking || refreshing) return;
     const targets = depositsOf(current).filter(d => d.legacy)
-      .map(d => ({ id: d.id, count: d.files.length, reader: d.marks?.reader }));
+      .map(d => ({ id: d.id, count: d.files.length, reader: d.reader ?? d.marks?.reader }));
     if (!targets.length) return;
     setError("");
     setNotice("");
@@ -149,8 +149,10 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
       const prior = depositsOf(previous);
       const byId = new Map(ready.map(d => [d.id, d]));
       if (prior.some(d => {
-        const reader = byId.get(d.id)?.marks?.reader;
-        return reader && d.marks?.reader && reader !== d.marks.reader;
+        const fresh = byId.get(d.id);
+        const reader = fresh?.reader ?? fresh?.marks?.reader;
+        const previousReader = d.reader ?? d.marks?.reader;
+        return reader && previousReader && reader !== previousReader;
       }))
         return workingFolder(ready);
       return workingFolder(prior.map(d => {
@@ -194,12 +196,17 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
         if (signal.aborted) return;
         setIds(data.ids);
         if (data.ids.length) await loadFolder(data.ids, signal, undefined, mountedIds());
-        else if (generation) setError("Dossier indisponible. Rechargez la page pour afficher les résultats.");
+        else if (generation) {
+          setMissing([...(mountedIds() ?? [])]);
+          setError("Dossier indisponible. Rechargez la page pour afficher les résultats.");
+        }
       })
       .catch(() => {
         // An incomplete transfer is still available through the explicit resume action.
-        if (!signal.aborted)
+        if (!signal.aborted) {
+          if (generation) setMissing([...(mountedIds() ?? [])]);
           setError("Dépôt indisponible. Ouvrez le panneau pour réessayer ou reprendre le transfert.");
+        }
       })
       .finally(() => { if (!signal.aborted) setLoaded(generation); });
     return () => controller.abort();
@@ -229,7 +236,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
   }
 
   function submit(selection: Selection, lotsByDeposit?: string[][]) {
-    if (!current || missing.length) return;
+    if (!current || missing.length || checking || refreshing) return;
     void run(async () => {
       try {
         let n = 0;

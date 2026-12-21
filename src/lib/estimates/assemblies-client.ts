@@ -214,6 +214,9 @@ export async function fetchAssemblyLibraryPage(search: string, filters: import("
   const root = getRootPayload(payload);
   return {
     rows: parseLibraryList(payload, "assemblies", parseEstimateAssemblySummaryEntity),
+    laborRoles: isRecord(root) && Array.isArray(root.labor_roles)
+      ? pickRecordArray<EstimateAssemblyLaborRole>(root.labor_roles)
+      : undefined,
     hasMore: isRecord(root) && root.has_more === true,
   };
 }

@@ -3,7 +3,7 @@
 import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
 import { ChevronLeft, ChevronRight, Scan } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { PdfDetailLayer } from "@/components/plan-traces/PdfDetailLayer";
@@ -14,7 +14,8 @@ import { areasForPlan, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { svgPointsOf } from "./plan-overlay-geometry";
 
 export type PreviewScope = { documentId: string; areas: readonly TakeoffPlanArea[] };
-type Props = { href: string | null; name: string; firstPage: number; scope?: PreviewScope };
+export type PageTools = (page: number, reader: ReturnType<typeof usePdfPage>, pdfKey: string) => ReactNode;
+type Props = { href: string | null; name: string; firstPage: number; scope?: PreviewScope; pageTools?: PageTools; fixedPage?: boolean };
 
 /** Fit the actual polygon on a fitted sheet. The viewport can have generous margins around a landscape PDF. */
 function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: HTMLElement) {
@@ -25,12 +26,12 @@ function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: H
   return { zoom, x: (left + right) / 2, y: (top + bottom) / 2 };
 }
 
-export function TakeoffPlanChooserPreview({ href, name, firstPage, scope }: Props) {
+export function TakeoffPlanChooserPreview({ href, name, firstPage, scope, pageTools, fixedPage }: Props) {
   if (!href) return <p className="text-sm text-muted-foreground" role="status">Aperçu du plan indisponible.</p>;
-  return <PdfPreview key={JSON.stringify([href, firstPage])} href={href} name={name} firstPage={firstPage} scope={scope} />;
+  return <PdfPreview key={JSON.stringify([href, firstPage, fixedPage])} href={href} name={name} firstPage={firstPage} scope={scope} pageTools={pageTools} fixedPage={fixedPage} />;
 }
 
-function PdfPreview({ href, name, firstPage, scope }: Omit<Props, "href"> & { href: string }) {
+function PdfPreview({ href, name, firstPage, scope, pageTools, fixedPage }: Omit<Props, "href"> & { href: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [page, setPage] = useState(Number.isSafeInteger(firstPage) && firstPage > 0 ? firstPage : 1);
@@ -72,8 +73,8 @@ function PdfPreview({ href, name, firstPage, scope }: Omit<Props, "href"> & { hr
   const failure = reader.currentFailure && !missingFirstPage;
 
   useEffect(() => {
-    if (missingFirstPage) setPage(1);
-  }, [missingFirstPage]);
+    if (missingFirstPage && !fixedPage) setPage(1);
+  }, [missingFirstPage, fixedPage]);
 
   useLayoutEffect(() => {
     const element = frame.current;
@@ -89,6 +90,9 @@ function PdfPreview({ href, name, firstPage, scope }: Omit<Props, "href"> & { hr
     return () => resize?.disconnect();
   }, [page, reader.size]);
 
+  if (fixedPage && (missingFirstPage || failure)) {
+    return <p role="status" className="text-sm text-warning">Page {firstPage} indisponible. Vérifiez la source avant de confirmer la quantité.</p>;
+  }
   return (
     <figure className="min-w-0 space-y-2">
       {scope && <div className="flex flex-wrap items-center gap-1 text-xs">
@@ -107,9 +111,11 @@ function PdfPreview({ href, name, firstPage, scope }: Omit<Props, "href"> & { hr
         </Button>)}
         {verified.length > 0 && !contours.length && <span role="status">Aucun tracé sur cette page.</span>}
       </div>}
+      {pageTools?.(page, reader, href)}
       <PlanNavigationControls navigation={navigation} adjust={hasScope ? "Plan complet" : "Ajuster"} />
       <div ref={frame} {...navigation.viewport} role="region" aria-label="Vue du plan"
-        className={planViewportClass + " relative h-[clamp(12rem,50dvh,34rem)] min-w-0 rounded-control border border-border-subtle bg-surface-subtle md:h-[clamp(18rem,61dvh,44rem)]"}>
+        className={planViewportClass + " relative min-w-0 rounded-control border border-border-subtle bg-surface-subtle " +
+          (fixedPage ? "h-[clamp(12rem,28dvh,17rem)] lg:h-[clamp(18rem,45dvh,32rem)]" : "h-[clamp(12rem,50dvh,34rem)] md:h-[clamp(18rem,61dvh,44rem)]")}>
         <div className="grid min-h-full w-max min-w-full place-items-center">
           <div className="relative w-max">
             <canvas ref={canvas} role="img" aria-label={`Aperçu de ${name}`} className={reader.size && !failure ? "block max-w-none" : "hidden"} />
@@ -131,7 +137,7 @@ function PdfPreview({ href, name, firstPage, scope }: Omit<Props, "href"> & { hr
           {failure ? "Impossible d’afficher cet aperçu PDF." : "Chargement de l’aperçu…"}
         </p> : null}
       </div>
-      {pageCount !== null && pageCount > 1 ? (
+      {!fixedPage && pageCount !== null && pageCount > 1 ? (
         <figcaption className="flex items-center justify-center gap-2">
           <Button type="button" size="icon-sm" variant="outline" aria-label="Page précédente du PDF" disabled={page <= 1}
             onClick={() => setPage((current) => Math.max(1, current - 1))}>

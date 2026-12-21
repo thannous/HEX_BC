@@ -1,5 +1,7 @@
 import "server-only";
 
+import { localInstanceHeaders } from "@/lib/supabase/local-instance";
+
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { assertLocalTakeoffResumeReady } from "@/lib/ai/chatgpt-takeoff";
 import { logTakeoffAuditEvent, takeoffAuditMetadataBuilders } from "@/lib/takeoff/audit";
@@ -183,6 +185,7 @@ export async function resubmitTakeoffJob(
   reset = existingJob.retry_count === null
     ? reset.is("retry_count" as never, null)
     : reset.eq("retry_count" as never, existingJob.retry_count as never);
+  for (const [name, value] of Object.entries(localInstanceHeaders())) reset.setHeader(name, value);
   const { data, error } = await reset
     .select(TAKEOFF_JOB_DETAIL_SELECT as never)
     .maybeSingle();

@@ -21,6 +21,8 @@ import {
   ANOMALY_LABELS,
 } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
+import { isControlPending } from "@/lib/takeoff/control-hold";
+import { currentControlProof } from "@/lib/takeoff/item-recheck";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
 import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { takeoffItemLocation } from "@/lib/takeoff/scope-location";
@@ -160,7 +162,8 @@ export function EvidencePanel({
 }: EvidencePanelProps) {
   // NOTE: Parent must render with key={item.id} to reset state on item change
   const [isEditing, setIsEditing] = useState(false);
-  const [editValue, setEditValue] = useState(item.evidence ?? "");
+  const { source, decision } = currentControlProof(item);
+  const [editValue, setEditValue] = useState(source ?? "");
   const [editPageValue, setEditPageValue] = useState(
     item.source_page?.toString() ?? ""
   );
@@ -209,7 +212,7 @@ export function EvidencePanel({
 
   const handleStartEdit = useCallback(() => {
     const focusOrigin = document.activeElement;
-    setEditValue(item.evidence ?? "");
+    setEditValue(source ?? "");
     setEditPageValue(item.source_page?.toString() ?? "");
     setPageError(null);
     setIsEditing(true);
@@ -223,7 +226,7 @@ export function EvidencePanel({
         textareaRef.current?.focus();
       }
     });
-  }, [item.evidence, item.source_page]);
+  }, [source, item.source_page]);
 
   const handleSaveEvidence = useCallback(() => {
     const trimmed = editValue.trim();
@@ -244,7 +247,7 @@ export function EvidencePanel({
       }
     }
 
-    if (nextEvidence !== item.evidence) {
+    if (nextEvidence !== source) {
       onUpdateEvidence(item.id, nextEvidence);
     }
     if (requiresLocalizedProof && nextSourcePage !== item.source_page) {
@@ -255,7 +258,7 @@ export function EvidencePanel({
   }, [
     editPageValue,
     editValue,
-    item.evidence,
+    source,
     item.id,
     item.source_page,
     onUpdateEvidence,
@@ -264,11 +267,11 @@ export function EvidencePanel({
   ]);
 
   const handleCancelEdit = useCallback(() => {
-    setEditValue(item.evidence ?? "");
+    setEditValue(source ?? "");
     setEditPageValue(item.source_page?.toString() ?? "");
     setPageError(null);
     setIsEditing(false);
-  }, [item.evidence, item.source_page]);
+  }, [source, item.source_page]);
 
   const anomalies = detectAnomalies(item);
   const locationFacts = planLocationFacts(item);
@@ -405,6 +408,10 @@ export function EvidencePanel({
               )}
             </div>
 
+            {decision && <div className="space-y-1">
+              <p className="text-sm font-medium">{!item.is_excluded && item.quantity_entry_note ? "Calcul retenu" : "Dernier contrôle IA"}</p>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed">{decision}</p>
+            </div>}
             {isEditing ? (
               <div className="mt-2 space-y-2">
                 <Textarea
@@ -487,11 +494,11 @@ export function EvidencePanel({
                   </div>
                 </div>
               </div>
-            ) : item.evidence ? (
+            ) : source && source !== decision ? (
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                {item.evidence}
+                {decision && <span className="text-muted-foreground">Relevé initial · </span>}{source}
               </p>
-            ) : (
+            ) : decision ? null : (
               <p className="text-sm italic text-muted-foreground">
                 Aucune preuve disponible.
               </p>
@@ -527,6 +534,8 @@ export function EvidencePanel({
               <StateSign kind={hasInvalidRecordedVerification ? "proposed" : "validated"} />
               {hasInvalidRecordedVerification ? "Validation incomplète" : "Validé"}
             </span>
+          ) : isControlPending(item) ? (
+            <span className="text-sm">Contrôle en attente dans « Suivi des analyses ».</span>
           ) : readOnly ? null : (
             <Button
               variant="primary"

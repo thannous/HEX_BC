@@ -6,7 +6,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardCollection, CardTitle } from "@/components/ui/card";
-import { ASSEMBLIES_AWAITING_REVIEW_HREF } from "@/lib/estimates/assembly-review";
+import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
 import { countAssembliesAwaitingReview } from "@/lib/estimates/assembly-review-server";
 import { listTakeoffCompletionNotifications } from "@/lib/takeoff/completion-notifications";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
@@ -44,7 +44,7 @@ export default async function NotificationsPage({
     listTakeoffCompletionNotifications(page), countAssembliesAwaitingReview(),
   ]);
   const linkClassName = cn(buttonVariants({ variant: "link" }), styles.link);
-  const manyAwaiting = awaitingReview > 1;
+  const awaitingWords = assemblyReviewWords(awaitingReview);
 
   return (
     <section aria-labelledby="notifications-title" className={styles.page}>
@@ -55,18 +55,13 @@ export default async function NotificationsPage({
           <div className={styles.content}>
             <ClipboardCheckIcon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, "text-warning")} />
             <div>
-              <CardTitle className={styles.outcome}>
-                {awaitingReview} {manyAwaiting ? "ouvrages attendent" : "ouvrage attend"} une validation
-              </CardTitle>
-              <p className={styles.detail}>
-                {manyAwaiting ? "Tant qu’ils ne sont pas validés, ils ne peuvent pas entrer dans un devis."
-                  : "Tant qu’il n’est pas validé, il ne peut pas entrer dans un devis."}
-              </p>
+              <CardTitle className={styles.outcome}>{awaitingWords.waiting}</CardTitle>
+              <p className={styles.detail}>{awaitingWords.consequence}</p>
             </div>
           </div>
           <CardAction className={styles.actions}>
             <Link href={ASSEMBLIES_AWAITING_REVIEW_HREF} className={linkClassName}>
-              {manyAwaiting ? "Ouvrir les ouvrages à valider" : "Ouvrir l’ouvrage à valider"}
+              {awaitingWords.open}
             </Link>
           </CardAction>
         </Card>
@@ -95,7 +90,8 @@ export default async function NotificationsPage({
             // A cached activity page may still show the job as pending.
             const NoticeLink = !reviewHref && activityHref ? "a" : Link;
             const deliveryLabel = deliveryLabels[notice.delivery_state];
-            const { Icon, color } = noticeIcons[notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
+            const pending = notice.pendingControls ?? 0;
+            const { Icon, color } = noticeIcons[pending > 0 ? "partial" : notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
             return (
               <li key={notice.id} id={notice.id}>
                 <Card className={styles.row}>
@@ -103,7 +99,9 @@ export default async function NotificationsPage({
                     <Icon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, color)} />
                     <div>
                       <CardTitle className={styles.outcome}>
-                        {TAKEOFF_COMPLETION_LABELS[notice.outcome]}
+                        {pending > 0 && notice.outcome === "success" ? "Contrôle partiel"
+                          : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée · contrôles à consulter"
+                          : TAKEOFF_COMPLETION_LABELS[notice.outcome]}
                         {" · "}{notice.project?.name ?? "Affaire"}
                       </CardTitle>
                       <p className={styles.metadata}>
@@ -112,6 +110,9 @@ export default async function NotificationsPage({
                           {notice.read_at ? "Lue" : "Non lue"}
                         </Badge>
                       </p>
+                      {pending > 0 && <p className={styles.detail}>
+                        {pending === 1 ? "1 ouvrage à vérifier" : pending + " ouvrages à vérifier"} dans « Suivi des analyses ».
+                      </p>}
                       {notice.outcome === "failure" && (
                         <p className={styles.detail}>
                           {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}

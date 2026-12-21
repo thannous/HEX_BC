@@ -691,6 +691,7 @@ export function AffaireHub({
 
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
 
+  const [clientRequest, setClientRequest] = useState<{ suggestion: string }>();
   const [editingProject, setEditingProject] = useState(false);
   const [projectEditorTarget, setProjectEditorTarget] = useState<HTMLDivElement | null>(null);
 
@@ -1272,8 +1273,15 @@ export function AffaireHub({
         currentVersion={summary.currentVersion ?? null}
         readOnlyReview={isReadOnlyReview}
         canEditFiche={summary.project.canEditFiche}
+        clientRequest={clientRequest}
         editing={editingProject}
-        onEditingChange={setEditingProject}
+        onEditingChange={editing => {
+          setEditingProject(editing);
+          if (!editing && clientRequest) {
+            setClientRequest(undefined);
+            requestAnimationFrame(() => document.getElementById("register")?.scrollIntoView?.({ block: "start" }));
+          }
+        }}
         editPortalTarget={projectEditorTarget}
         interlocutor={summary.project.customerContact ? customerContactName(summary.project.customerContact) : null}
         overview={activeSection === "overview" ? {
@@ -1433,6 +1441,7 @@ export function AffaireHub({
                 reviewedBriefSections={briefReview.reviewedSections}
                 onOpenOptions={openTakeoffPreparation}
                 onOptionsClose={() => selectSection("takeoff")}
+                onFollowLaunch={() => router.replace(affaireTakeoffZoneHref(summary.project.id))}
                 onRegisterPreparationExit={registerPreparationExit}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}
@@ -1483,6 +1492,7 @@ export function AffaireHub({
               {!isFreshStartState && intakeWorkspace !== undefined && (
                 <div id="brief" hidden={activeSection !== "dossier" || !detailsOpen} className="scroll-mt-24">
                   <BriefDraftCard
+                    briefPoints={registerSummary?.briefPoints}
                     documents={intakeWorkspace?.documents}
                     projectLot={summary.project.lotName}
                     briefOutdated={intakeWorkspace?.briefOutdated}
@@ -1561,7 +1571,11 @@ export function AffaireHub({
                 <AffaireRegisterCard
                   onAddDocuments={canUseDeposits ? addDocuments : undefined}
                   onOpenDocuments={openDocuments}
-                  briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions }}
+                  briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions,
+                    clientName: projectDetailsValues.clientName, takeoffEnabled,
+                    onEditClient: (summary.project.canEditFiche ?? !isReadOnlyReview)
+                      ? suggestion => setClientRequest({ suggestion }) : undefined,
+                  }}
                   projectId={summary.project.id}
                   versionId={summary.currentVersion?.id ?? null}
                   registerPage={registerPage ?? null}

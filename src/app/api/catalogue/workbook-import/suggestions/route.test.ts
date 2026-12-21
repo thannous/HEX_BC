@@ -200,8 +200,9 @@ describe("POST /api/catalogue/workbook-import/suggestions", () => {
     vi.stubEnv("PORT", "3000");
     vi.stubEnv("MERGEONE_DEV_HOSTS", "");
     vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "");
+    const connection = { profileId: "fictional-plan", authorizationId: "fictional-authorization" };
     vi.mocked(getLocalChatGptCredential).mockResolvedValue({
-      model: savedModel, reasoningEffort: "low", accessToken: "fictional-token", profileId: "fictional-plan", authorizationId: null,
+      model: savedModel, reasoningEffort: "low", accessToken: "fictional-token", ...connection,
     });
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ models: [{
       slug: "gpt-6.2-sol", display_name: "Modèle proposé", visibility: "list", supported_reasoning_levels: ["high"],
@@ -228,7 +229,7 @@ describe("POST /api/catalogue/workbook-import/suggestions", () => {
     const suggestion = await send({ ...BODIES.suppliers, provider: "chatgpt_plan" });
     const expected = sources.data?.providers.chatgpt_plan.preferences;
     expect(suggestion).toMatchObject({ status: 200, data: { status: "available", provider: "chatgpt_plan", model: expected?.model } });
-    expect(callStructuredAi).toHaveBeenCalledWith(expect.anything(), { userId: ADMIN, tenantId: TENANT }, expected);
+    expect(callStructuredAi).toHaveBeenCalledWith(expect.anything(), { userId: ADMIN, tenantId: TENANT, connection }, expected);
   });
 
   it("returns the French 422 even when deterministic matching finds an answer", async () => {

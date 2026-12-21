@@ -12,13 +12,11 @@ vi.mock("@/lib/takeoff/launch-request-server", () => ({
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "127.0.0.1:3000" }) }));
 vi.mock("@/lib/affaires/register-sync-server", () => ({
-  syncAffaireRegisterFromBrief: vi.fn(),
   syncAffaireRegisterMissingPieces: vi.fn(),
 }));
 
 import { normalizeAffaireBriefDraftFromRows, persistAffaireBriefDraft } from "./intake-brief-store";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
-import { syncAffaireRegisterFromBrief } from "@/lib/affaires/register-sync-server";
 import {
   updateAffaireBrief,
   confirmAffaireBrief,
@@ -433,7 +431,6 @@ describe("affaire intake server brief regressions", () => {
       expect.objectContaining({ blockKey: "scope", entryIndex: 1, sourceDocumentId: DOC_ALPHA }),
     ]);
     expect(rpc).toHaveBeenCalledExactlyOnceWith("save_affaire_brief_edit", expect.objectContaining({ p_sources: sources }));
-    expect(syncAffaireRegisterFromBrief).toHaveBeenCalledWith(expect.objectContaining({ sources }));
   });
 
   it.each([{ lots: undefined }, { lots: ["Peinture", "Lot Ventilation (VMC)."] }])(
@@ -517,34 +514,6 @@ describe("affaire intake server brief regressions", () => {
         expect.objectContaining({ blockKey: "lots", entryIndex: 0, sourceDocumentId: DOC_LOT }),
       ],
     });
-    expect(syncAffaireRegisterFromBrief).toHaveBeenCalledWith({
-      supabase: context.supabase,
-      project: createProjectRow(),
-      assumptions: ["Hypothese B", "Hypothese C"],
-      sources: [
-        expect.objectContaining({
-          blockKey: "scope",
-          entryIndex: 0,
-          sourceDocumentId: DOC_BETA,
-        }),
-        expect.objectContaining({
-          blockKey: "assumptions",
-          entryIndex: 0,
-          sourceDocumentId: DOC_ASSUMPTION,
-        }),
-        expect.objectContaining({
-          blockKey: "vigilance_points",
-          entryIndex: 0,
-          sourceDocumentId: DOC_VIGILANCE,
-        }),
-        expect.objectContaining({
-          blockKey: "lots",
-          entryIndex: 0,
-          sourceDocumentId: DOC_LOT,
-        }),
-      ],
-      actorUserId: USER_ID,
-    });
     expect(insertedEventPayloads).toEqual([
       expect.objectContaining({
         upload_id: UPLOAD_ID,
@@ -580,6 +549,5 @@ describe("affaire intake server brief regressions", () => {
     });
     expect(rpc).not.toHaveBeenCalled();
     expect(insertedEventPayloads).toEqual([]);
-    expect(syncAffaireRegisterFromBrief).not.toHaveBeenCalled();
   });
 });

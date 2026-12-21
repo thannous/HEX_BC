@@ -15,6 +15,7 @@ import {
 import { consultationNeeds, sourceIdentity, type Item } from "@/lib/estimates/consultation/needs";
 import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
 import { localDay } from "@/lib/estimates/kit-price-sources";
+import { plural } from "@/lib/text/plural";
 import { emptyArticle, hasArticleInput, SupplyNeeds } from "./SupplyNeeds";
 import { BatchList, batchTitle, sameGroup } from "./BatchList";
 import { ConsultationCosts, type ApplyCosts } from "./ConsultationCosts";
@@ -275,14 +276,6 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
   }
 
   const board = inline && work.batches.length > 0 && browsing;
-  const localCopy = (<label className="flex items-center gap-2 text-xs">
-      <input type="checkbox" checked={keep} disabled={locked} onChange={e => {
-        const ok = sync.preference(e.target.checked);
-        setStorageFailed(!ok);
-        if (ok) setKeep(e.target.checked);
-      }} />
-      Conserver les brouillons et les offres en copie locale sur cet appareil après fermeture de l’onglet. À réserver à un profil personnel.
-    </label>);
   const refresh = <Button className="ml-auto" type="button" variant="ghost" disabled={pending}
     leftIcon={<RefreshCw aria-hidden="true" />} onClick={async () => { if (await ready()) setNotice("Sources à jour."); }}>Relire les sources</Button>;
   const canSelect = selected.length > 0 && !lines.includes(null);
@@ -337,7 +330,14 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(false)}>Charger la version du compte</Button>
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Garder cette copie</Button></>}
     </div>
-    {!inline && localCopy}
+    {!inline && <label className="flex items-center gap-2 text-xs">
+      <input type="checkbox" checked={keep} disabled={locked} onChange={e => {
+        const ok = sync.preference(e.target.checked);
+        setStorageFailed(!ok);
+        if (ok) setKeep(e.target.checked);
+      }} />
+      Conserver les brouillons et les offres en copie locale sur cet appareil après fermeture de l’onglet. À réserver à un profil personnel.
+    </label>}
     {storageFailed && <p role="alert">Copie locale indisponible ou modifiée dans une autre fenêtre.</p>}
     {notice && <p role="status">{notice}</p>}
     {!!changes.length && <div role="alert" className="space-y-1 rounded-control border border-warning p-4">
@@ -377,7 +377,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       </>}
       {inline && tab === "needs" && needs.length > 0 && <div className="bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface p-2 md:sticky">
         <p role="status" className="text-sm">{selected.length === 0 ? "Cochez au moins un article pour continuer."
-          : selected.length === 1 ? "1 article sélectionné" : selected.length + " articles sélectionnés"}</p>
+          : plural(selected.length, "article sélectionné", "articles sélectionnés")}</p>
         {lines.includes(null) && <p className="text-sm text-danger">Complétez ou décochez les articles incomplets.</p>}
         <Button type="button" disabled={!canSelect} onClick={() => setTab("prepare")}
           rightIcon={<ArrowRight aria-hidden="true" />}>Choisir les fournisseurs</Button>

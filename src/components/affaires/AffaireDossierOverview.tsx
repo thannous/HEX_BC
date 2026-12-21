@@ -19,7 +19,7 @@ import { formatFileSize } from "@/lib/file-validation";
 import { canClassifyDossierDocument, classificationChoice, depositHint, dossierDocumentAiConfidence, dossierDocumentState,
   dossierLabels, savedCategory, suggestedCategory, type DossierCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
-import { AFFAIRE_REGISTER_KIND_LABELS, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
+import { buildAffaireRegisterSectionHref, registerKindLabel, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
 import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
 import { plural } from "@/lib/text/plural";
 
@@ -285,11 +285,17 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
               tone: customerContact ? "default" as const : "muted" as const,
             }] : []),
           ]} />
+          {workspace && registerSummary?.briefPoints?.filter(point => point.documentDecision).map(point => (
+            <a key={point.id} className="block text-sm text-primary underline wrap-anywhere"
+              href={buildAffaireRegisterSectionHref({ projectId: workspace.projectId, focusEntryId: point.reviewId ?? point.id })}>
+              {point.text} · {point.label}
+            </a>
+          ))}
           {criticalCount > 0 ? <div className="affaire-dossier-blockers">
             <h3>À arbitrer avant remise</h3>
             <NumberedItems label="À arbitrer avant remise" items={critical.slice(0, 3).map((entry) => ({
               id: entry.id,
-              title: AFFAIRE_REGISTER_KIND_LABELS[entry.kind],
+              title: registerKindLabel(entry),
               tag: <Badge variant="danger">Bloquant</Badge>,
               sentence: entry.text,
             }))} />

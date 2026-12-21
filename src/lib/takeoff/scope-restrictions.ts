@@ -16,13 +16,17 @@ export function canOutlinePage(plan: TakeoffPreparationSource, page: number) {
 }
 
 /** Contours narrow individual measurement pages. They never decide the role of another page. */
+export function planReviewCount(plan: TakeoffPreparationSource) {
+  return plan.sealed_page_count ?? plan.page_count ?? plan.drawing_view?.inspectedPages ?? plan.reviewed_page_count;
+}
+
 export function measurementPages(plan: TakeoffPreparationSource) {
-  const count = plan.sealed_page_count ?? plan.page_count;
+  const count = planReviewCount(plan);
   // Opening a later measurement page must not lose it when an unsealed PDF is reopened.
   const pages = plan.pages.length ? plan.pages : count
     ? Array.from({ length: Math.min(count, MAX_SELECTED_PAGES) }, (_, index) => index + 1)
     : [...new Set([1, ...[...plan.drawing_view?.pages ?? [], ...plan.drawing_view?.scaleSheets?.sheets ?? [],
-      ...plan.sheet_scales?.pages ?? [], ...plan.view_scales?.sheets ?? [], ...plan.page_triage?.pages ?? []].map(row => row.page)])]
+      ...plan.drawing_view?.suggestions ?? [], ...plan.reviewed_views ?? [], ...plan.sheet_scales?.pages ?? [], ...plan.view_scales?.sheets ?? [], ...plan.page_triage?.pages ?? []].map(row => row.page)])]
       .sort((a, b) => a - b).slice(0, MAX_SELECTED_PAGES);
   return pages.filter(page => canOutlinePage(plan, page));
 }

@@ -9,6 +9,8 @@ import type { TakeoffRequestActivity } from "./request-activity-contracts";
 export type HeldReading = { reason: TakeoffRequestActivity["reason"]; action: NonNullable<TakeoffRequestActivity["action"]> };
 
 export type PlanAttempt = {
+  stage?: string;
+  recovery?: import("./reading-recovery").ReadingRecovery;
   id: string;
   anchor?: PlanAnchor | null;
   versionId: string | null;
@@ -49,6 +51,7 @@ export type PlanSheetRow = {
   proposals: ReadingProposal[];
 };
 export type PlanSheet = {
+  outlineRequestId?: string;
   held?: HeldReading & { requestId: string };
   planSetId: string | null;
   revision: number | null;

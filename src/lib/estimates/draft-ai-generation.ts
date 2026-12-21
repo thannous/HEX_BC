@@ -48,6 +48,7 @@ export async function readEstimateDraftAiOptions(owner: Owner) {
       chatgpt_plan: toOption(options.chatgpt_plan),
       personal_api_key: toOption(options.personal_api_key),
     },
+    ...(options.chatgpt_plan?.ok && { planConnectionId: options.chatgpt_plan.planOfferId }),
     keyConnectionId: options.personal_api_key?.ok ? options.personal_api_key.connection?.id ?? null : null,
   };
 }
@@ -61,7 +62,7 @@ export async function resolveEstimateDraftAi(owner: Owner, request: EstimateDraf
     throw conflict(selection.message, undefined, `ESTIMATE_DRAFT_AI_${selection.reason.toUpperCase()}`);
   }
 
-  const { source, preferences, connection } = selection;
+  const { source, preferences, connection, planGrant } = selection;
   const ceiling = aiCeiling("generationOrDocument", connection);
   let spentNanoUsd = 0;
   async function generate<T>(
@@ -71,7 +72,7 @@ export async function resolveEstimateDraftAi(owner: Owner, request: EstimateDraf
   ) {
     await requireExecution();
     if (source === "chatgpt_plan") {
-      return callStructuredAi({ ...options, context: { ...options.context, tenantId: owner.tenantId } }, owner, preferences);
+      return callStructuredAi({ ...options, context: { ...options.context, tenantId: owner.tenantId } }, planGrant ? { ...owner, connection: planGrant } : owner, preferences);
     }
     if (!connection) throw conflict("La clé API sélectionnée est indisponible.", undefined, "AI_KEY_MISSING");
 

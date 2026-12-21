@@ -89,7 +89,8 @@ function client(scope: "member" | "service") {
       db.statements.push(`${scope}:rpc:${name}`);
       db.rpcCalls.push([`${scope}:rpc:${name}`, args]);
       const failure = db.failures[`${scope}:rpc:${name}`];
-      return Promise.resolve(failure ? { data: null, error: failure } : { data: db.rpc[name] ?? null, error: null });
+      const response = Promise.resolve(failure ? { data: null, error: failure } : { data: db.rpc[name] ?? null, error: null });
+      return Object.assign(response, { abortSignal: () => response });
     },
     auth: { getSession: async () => ({ data: { session: null }, error: null }), getUser: async () => db.authError
       ? { data: { user: null }, error: db.authError }
@@ -227,16 +228,28 @@ describe("readTakeoffRequestActivity: one light projection", () => {
   });
 
   // Fix round 1, point 6: the whole endpoint (membership, access, module, visibility, dossier), not its mocks.
-  it("makes as many statements for 20 plans and several failures as for one plan, the endpoint's own checks included", async () => {
+  it("adds one grouped recovery read for a failure, with the same statement count for one or many failures", async () => {
     // A plan read and another being read: the dossier's difference waits for the end of the reading.
     seed({ count: 2, states: ["completed", "processing"] });
     await read();
-    const one = [...db.statements].sort();
+    const healthy = [...db.statements].sort();
     db.statements = [];
+    seed({ count: 3, states: ["failed", "completed", "processing"] });
+    await read();
+    const one = [...db.statements].sort();
+    expect(one).toEqual([...healthy, "service:rpc:takeoff_reading_recovery"].sort());
+    db.statements = [];
+    db.rpcCalls = [];
     seed({ count: 20, states: ["failed", "failed", "failed", "completed", "processing"] });
+    db.rpc.takeoff_reading_recovery = [{ job_id: id("60000000", 1), stopped: { stage: "preparing" }, recovery: null }];
     const many = await read();
     expect([...db.statements].sort()).toEqual(one);
-    expect(one).toEqual([
+    expect(db.rpcCalls.filter(([name]) => name === "service:rpc:takeoff_reading_recovery")).toEqual([
+      ["service:rpc:takeoff_reading_recovery", { p_tenant_id: TENANT, p_actor: OWNER,
+        p_jobs: [1, 2, 3].map(n => id("60000000", n)) }],
+    ]);
+    expect(many.current?.jobs.find(job => job.jobId === id("60000000", 1))?.stage).toBe("Préparation du plan");
+    expect(healthy).toEqual([
       "member:estimate_projects", "member:feature_flags", "member:rpc:can_access_takeoff_project", "member:rpc:read_role_policy", "member:takeoff_jobs",
       "member:takeoff_jobs", "member:takeoff_launch_requests", "member:tenant_memberships", "service:marker",
       "service:rpc:read_takeoff_launch_unknown_calls", "service:takeoff_jobs", "service:takeoff_jobs",

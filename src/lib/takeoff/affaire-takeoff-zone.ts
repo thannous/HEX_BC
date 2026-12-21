@@ -26,6 +26,7 @@ import { plural } from "@/lib/text/plural";
 
 /** An analysis (a job): one grouped job per request in lot 2, one per plan in lot 3. */
 export type AffaireTakeoffZoneJob = {
+  reading?: import("./reading-progress").ReadingLine;
   id: string;
   /** The file it reads, as the activity names it. */
   name: string | null;

@@ -89,8 +89,9 @@ test("LOCAL01 no ChatGPT connection never launches or offers Gemini", {
   await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Connectez ChatGPT dans Mon profil/).first()).toBeVisible();
-  await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
-  await expect(dialog.getByText(/Connectez votre forfait ChatGPT/).first()).toBeVisible();
+  await dialog.getByRole("button", /^Réglages IA /).click();
+  await expect(dialog.getByRole("region", "Réglages IA", { exact: true })).toContainText(/ChatGPT/);
+  await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
   expect(await jobs.list()).toEqual([]);
   const forged = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromPlanSetAction", actionManifest()),
     { projectId: estimate.projectId, planSetId: planSet.id, versionId: estimate.versionId, level: "B", provider: "gemini" });
@@ -138,7 +139,7 @@ if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts 
     await openPreparationStep(dialog, "Ce que je veux mesurer");
     await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
     await openPreparationStep(dialog, "Vérifier et lancer");
-    await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Tout mesurer");
     await expect(dialog.getByLabel("Fournisseur IA", { exact: true })).toHaveCount(0);
     await validateTakeoffPreparation(dialog);
     const transportStart = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).length;
@@ -287,9 +288,10 @@ for (const [testId, failure] of [["LOCAL04", "disconnected"], ["LOCAL06", "expir
     const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
     await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
     await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
-    await expect(dialog.getByText(/Reconnectez.*ChatGPT/i).first()).toBeVisible();
-    await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
-    await expect(dialog.getByText(/Reconnectez.*ChatGPT/i).first()).toBeVisible();
+    await dialog.getByRole("button", /^Réglages IA /).click();
+    await expect(dialog.getByRole("region", "Assistance au cadrage", { exact: true })).toContainText(/Reconnectez.*ChatGPT/i);
+    await expect(dialog.getByRole("region", "Réglages IA", { exact: true })).toContainText(/ChatGPT/);
+    await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
     expect(await ownedTakeoffJobs(browser, estimate).list()).toEqual([]);
     const transport = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
     expect(transport.filter(entry => entry.provider === "forbidden")).toEqual([]);

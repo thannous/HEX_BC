@@ -10,6 +10,7 @@ import { describeTakeoffLaunchReason, type TakeoffLaunchManifest, type TakeoffLa
 import { buildBriefTakeoffFraming, type BriefTakeoffFraming } from "@/lib/takeoff/brief-takeoff-framing";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 
+import * as aiSettings from "@/lib/ai/request-settings-server";
 import { readChatGptStore } from "@/lib/ai/chatgpt-local-store";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
@@ -933,6 +934,20 @@ const confirm = (tenantRole: string, notice: string | null = NOTICE) =>
 describe("confirmAffaireBriefWithTakeoff", () => {
   beforeEach(() => getClaims.mockResolvedValue({ data: { claims: CLAIMS }, error: null }));
 
+  it("opens the brief to quote a key but refuses to confirm the previous plan after a profile change", async () => {
+    const { calls } = gesture();
+    const source = vi.spyOn(aiSettings, "readAiRequestDefaultSource").mockResolvedValue("personal_api_key");
+    try {
+      expect(await readAutomaticTakeoffPayerNotice(member("engineer"), { id: PROJECT }, "localhost:3187")).toMatchObject({ digest: NOTICE });
+      await expect(confirm("engineer")).rejects.toThrow(/source IA a changé/);
+      expect(calls("confirm")).toEqual([]);
+      await confirm("engineer", null);
+      expect(calls("confirm")).toEqual([expect.objectContaining({ p_notice: null })]);
+    } finally {
+      source.mockRestore();
+    }
+  });
+
   it("only replays an older brief confirmation submitted without a confirmed preparation", async () => {
     const { calls } = gesture({ outcome: "replayed" });
     const framing = { choice: { objective: "measure_all" as const }, preparationRevision: 4 };
@@ -1084,6 +1099,14 @@ const takeOn = () => assumeTakeoffLaunchRequest({ context: member("engineer"), p
   action: "take_on", host: "127.0.0.1:3000" });
 
 describe("assumeTakeoffLaunchRequest", () => {
+  it("refuses a switch of account after the dialog checked the plan, before taking on the request", async () => {
+    const { calls } = gesture();
+    await expect(assumeTakeoffLaunchRequest({ context: member("engineer"), projectId: PROJECT, requestId: REQUEST, seenRevision: 1,
+      action: "take_on", host: "localhost:3187", expectedPlan: { model: SELECTION.model, reasoningEffort: null, authorizationId: "old" } }))
+      .rejects.toThrow(/forfait ont changé/);
+    expect(calls("take_on")).toEqual([]);
+  });
+
   it("takes the request on with the member's own subscription on this Mac, naming the revision and action it saw", async () => {
     const { calls } = gesture();
     await takeOn();

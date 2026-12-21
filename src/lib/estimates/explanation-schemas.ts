@@ -99,6 +99,7 @@ const priceExplanationRevisionSchema = z.string().min(1).max(110);
 export const priceExplanationGenerationSchema = z.discriminatedUnion("source", [
   chatGptPreferencesSchema.extend({
     source: z.literal("chatgpt_plan"),
+    connectionId: z.uuid().optional(),
     revision: priceExplanationRevisionSchema,
   }),
   chatGptPreferencesSchema.extend({
@@ -132,6 +133,7 @@ export const priceExplanationSettingsSchema = z.object({
     personal_api_key: priceExplanationSourceOptionSchema,
   }),
   connectionId: z.uuid().nullable(),
+  planConnectionId: z.uuid().optional(),
   canRefreshPlanModels: z.boolean(),
 });
 export type PriceExplanationSettings = z.infer<typeof priceExplanationSettingsSchema>;

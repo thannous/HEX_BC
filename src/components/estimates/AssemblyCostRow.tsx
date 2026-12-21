@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, X } from "lucide-react";
-import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -40,6 +39,7 @@ type Props = {
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes: EstimateAssemblySupplyType[];
   select: () => void;
+  showArticle: () => void;
   update: (patch: Partial<AssemblyDraftItem>) => void;
   remove: () => void;
 };
@@ -59,6 +59,7 @@ export function AssemblyCostRow({
   laborRoles,
   supplyTypes,
   select,
+  showArticle,
   update,
   remove,
 }: Props) {
@@ -70,7 +71,9 @@ export function AssemblyCostRow({
   const laborOnly = item.costType === "labor";
   const article = item.linkedArticle;
   const metadata = metadataRecord(item.sourceMetadata);
-  const manual = metadata.k_fo_manual === true;
+  const manual = !cost.automatic;
+  const kFoOrigin = manual ? "Manuel" : "Automatique · " + (cost.family?.name ?? "Par défaut") +
+    (cost.transport === "included" ? " · transport inclus" : "");
   const reason = (key: string) => typeof metadata[key] === "string" ? metadata[key] : "";
   const family = cost.family;
   const role = cost.role;
@@ -98,9 +101,9 @@ export function AssemblyCostRow({
             variant="ghost"
             type="button"
             className={cn("h-auto p-0 text-foreground", style.thumb)}
-            onClick={select}
+            onClick={item.productId ? showArticle : select}
             aria-pressed={selected}
-            aria-label={`Sélectionner la ligne ${number}`}
+            aria-label={item.productId ? `Afficher l’article de la ligne ${number}` : `Sélectionner la ligne ${number}`}
           >
             <span>{number}</span>
             <AssemblyIllustration
@@ -112,7 +115,10 @@ export function AssemblyCostRow({
           <div className="min-w-0 grow">
             {item.productId ? (
               <div className="pl-1 font-semibold wrap-anywhere">
-                <ProductEditLink productId={item.productId}>{item.title || article?.designation || "Article"}</ProductEditLink>
+                <Button variant="link" type="button" className="max-w-full text-left whitespace-normal" disabled={disabled}
+                  aria-haspopup="dialog" onClick={showArticle}>
+                  {item.title || article?.designation || "Article"}
+                </Button>
               </div>
             ) : (
               <>
@@ -133,7 +139,10 @@ export function AssemblyCostRow({
               {item.productId ? (
                 <>
                   <span className="font-mono wrap-anywhere">
-                    <ProductEditLink productId={item.productId}>{article?.reference || "Article lié"}</ProductEditLink>
+                    <Button variant="link" type="button" className="max-w-full text-left text-xs font-normal whitespace-normal"
+                      disabled={disabled} aria-haspopup="dialog" onClick={showArticle}>
+                      {article?.reference || "Article lié"}
+                    </Button>
                   </span>
                   {article && !article.is_active && <span>Article archivé</span>}
                 </>
@@ -246,7 +255,7 @@ export function AssemblyCostRow({
             {laborOnly || cost.missingPrice ? "—" : formatDraftCost(cost.fo)}
           </span>
           {!laborOnly && (
-            <div className={foClass} data-neutral={!manual && Number(item.kFo || 1) === 1}>
+            <div className={foClass} data-neutral={!manual && cost.kFo === 1}>
               <FieldLabel className="sr-only" htmlFor={id + "-k-fo"}>
                 Coefficient FO
               </FieldLabel>
@@ -254,9 +263,9 @@ export function AssemblyCostRow({
               <Input
                 {...numeric}
                 id={id + "-k-fo"}
-                value={item.kFo}
-                placeholder="1"
-                title={manual ? "K FO manuel" : "K FO du modèle, automatique au devis"}
+                value={manual ? item.kFo : ""}
+                placeholder={String(cost.kFo)}
+                title={"K FO " + decimal.format(cost.kFo) + " · " + kFoOrigin}
                 onChange={(event) =>
                   update({
                     kFo: event.target.value,
@@ -486,11 +495,11 @@ export function AssemblyCostRow({
         {!laborOnly && (
           <div>
             <strong className="text-info">Fourniture · {family?.name ?? "Non classé"}</strong>
-            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO du modèle.</p>
+            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO {decimal.format(cost.kFo)} · {kFoOrigin}.</p>
             <p>
               {manual
                 ? "K FO manuel conservé au devis. Effacez le coefficient pour revenir au mode automatique."
-                : "Au devis, le K FO automatique dépend du tarif et des préférences."}
+                : "Le devis utilise cette base sauf si le transport ou une préférence du chiffreur change le coefficient."}
             </p>
             {family ? (
               <p>

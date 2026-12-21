@@ -447,13 +447,13 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     else await incomplete.getByRole("checkbox", /Utiliser .*plan-CVC-indice-B\.pdf/).uncheck();
     await openPreparationStep(incomplete, "Ce que je veux mesurer");
     await expect(incomplete.getByRole("heading", "Quantités à relever", { exact: true })).toBeVisible();
-    await incomplete.getByRole("button", "Modifier le périmètre", { exact: true }).click();
+    await openScopeFilters(incomplete);
     await incomplete.getByLabel("Zones", { exact: true }).fill("R+1, local technique");
     expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
 
     const previousViewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
     await browser.setViewport({ width: 1440, height: 900 });
-    await incomplete.getByRole("button", "Échelle", { exact: true }).click();
+    await openPreparationStep(incomplete, "Ce que je veux mesurer");
     await incomplete.getByRole("button", /^Vérifier · .* · page 1$/).click();
     const calibration = screen.getByRole("dialog", "Vérifier l’échelle du plan", { exact: true });
     await calibration.getByRole("button", "Cote connue", { exact: true }).click();

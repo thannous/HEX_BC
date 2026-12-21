@@ -183,7 +183,8 @@ export function buildLevelCRunMetricRows(input: LevelCChunkMetricWriteInput) {
       source_file_name: input.hint.sourceFileName,
       error_code: metric.error_code ?? null,
       error_message: metric.error_message ?? null,
-      error_details: answerRejected && metric.status === "success" ? null : input.hint.errorDetails ?? null,
+      error_details: metric.status === "success" && (answerRejected || (input.hint.errorDetails as { control?: unknown })?.control)
+        ? null : input.hint.errorDetails ?? null,
     },
   }));
 

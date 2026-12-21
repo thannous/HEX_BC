@@ -34,7 +34,7 @@ const arbitrationSelection = {
 
 export const priceReuseArbitrationInputSchema = z.discriminatedUnion("provider", [
   z.object({ ...arbitrationReference, provider: z.literal("decisions"), line_ids: arbitrationLines(PRICE_REUSE_ARBITRATION_MAX_LINES) }).strict(),
-  z.object({ ...arbitrationReference, provider: z.literal("chatgpt"), line_ids: arbitrationLines(PRICE_REUSE_ARBITRATION_MAX_LINES), ...arbitrationSelection }).strict(),
+  z.object({ ...arbitrationReference, provider: z.literal("chatgpt"), offerId: z.uuid().optional(), line_ids: arbitrationLines(PRICE_REUSE_ARBITRATION_MAX_LINES), ...arbitrationSelection }).strict(),
   z.object({ ...arbitrationReference, provider: z.literal("personal_api_key"), offerId: z.uuid().optional(), line_ids: arbitrationLines(PRICE_REUSE_KEY_MAX_LINES), ...arbitrationSelection }).strict(),
 ]);
 

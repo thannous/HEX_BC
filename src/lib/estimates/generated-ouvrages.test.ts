@@ -596,9 +596,12 @@ describe("generateOuvragesFromText", () => {
         offerId: saved.state.connection.offerId!, ceilings: { ...DEFAULT_AI_CEILINGS, generationOrDocument: 93 },
       });
       if (limits.status !== "saved" || !limits.connection.offerId) throw new Error("Missing offer");
-      const offerId = limits.connection.offerId;
       const profile = { billingSource: "personal_api_key", apiModel: model, apiReasoningEffort: "medium" } as const;
       await api.saveAnalysisPreferences(owner, profile, connectionId);
+      const refreshed = await api.state(owner);
+      if (refreshed.status !== "saved" || !refreshed.connection.offerId) throw new Error("Missing refreshed offer");
+      const offerId = refreshed.connection.offerId;
+      expect(offerId).not.toBe(limits.connection.offerId);
       const saveProfile = vi.spyOn(api, "saveAnalysisPreferences");
       vi.mocked(openAiApiKeyAccess).mockReturnValue(api);
       const prepare = vi.spyOn(api, "prepare");

@@ -5,7 +5,7 @@ import { useId } from "react";
 import { Disclosure } from "@/components/ui/disclosure";
 import {
   AFFAIRE_REGISTER_EVENT_LABELS,
-  AFFAIRE_REGISTER_KIND_LABELS,
+  registerKindLabel,
   AFFAIRE_REGISTER_STATUS_LABELS,
   type AffaireRegisterTimelineEvent,
 } from "@/lib/affaires/register";
@@ -61,7 +61,7 @@ export function RegisterTimeline({
                       <div data-unfold-below="36" className="typo-data text-muted-foreground">{date}</div>
                       <span className="font-medium text-foreground">{AFFAIRE_REGISTER_EVENT_LABELS[event.eventType]}</span>
                       <span className="text-muted-foreground">
-                        {" · "}{AFFAIRE_REGISTER_KIND_LABELS[event.entryKind]}{statusChange ? " · " + statusChange : null}
+                        {" · "}{registerKindLabel({ kind: event.entryKind, code: event.entryCode })}{statusChange ? " · " + statusChange : null}
                       </span>
                       {/* Whole: on a tablet there is no tooltip to read a cut sentence from. */}
                       <span className="affaire-register-event-entry">{event.scopeLabel}: {event.entryText}</span>

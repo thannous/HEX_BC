@@ -142,8 +142,9 @@ it.runIf(process.env.MERGEONE_TEST_TAKEOFF_API_LEDGER === "1").each(["before com
       const saved = await api.save(owner, { key: `sk-proj-${"fictionalTakeoff".repeat(4)}` });
       if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Fictional key was not saved");
       const { connectionId } = saved.state.connection;
-      await api.saveAnalysisPreferences(owner, { billingSource: "personal_api_key", apiModel: model, apiReasoningEffort: "medium" }, connectionId);
-      const paymentChoice = { model, effort, expectedConnectionId: saved.state.connection.offerId!, expectedMaxCostCents: 100 };
+      const updatedProfile = await api.saveAnalysisPreferences(owner, { billingSource: "personal_api_key", apiModel: model, apiReasoningEffort: "medium" }, connectionId);
+      if (updatedProfile.status !== "saved" || !updatedProfile.connection.offerId) throw new Error("Missing updated offer");
+      const paymentChoice = { model, effort, expectedConnectionId: updatedProfile.connection.offerId, expectedMaxCostCents: 100 };
       const preview = await loadTakeoffExecutionPreviewAction({ projectId, paymentChoice });
       expect(preview).toMatchObject({ ok: true, data: { model, reasoningEffort: effort } });
       await expect(loadTakeoffExecutionPreviewAction({ projectId, paymentChoice: { ...paymentChoice, expectedConnectionId: randomUUID() } }))

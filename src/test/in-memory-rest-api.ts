@@ -8,7 +8,9 @@ export type InMemoryRestHandler = (url: URL, rows: Row[]) => Row[] | Response;
 const RESERVED = new Set(["select", "order", "limit", "offset", "or"]);
 
 function matches(row: Row, column: string, filter: string): boolean {
-  const value = row[column];
+  const value = column.split(/->>?/).reduce<unknown>((current, key) =>
+    current && typeof current === "object" ? (current as Row)[key] : undefined, row);
+  if (filter === "not.is.null") return value !== null && value !== undefined;
   if (filter.startsWith("eq.")) return String(value) === filter.slice(3);
   if (filter.startsWith("in.(")) {
     return filter.slice(4, -1).split(",").map((item) => item.replace(/^"|"$/g, "")).includes(String(value));
@@ -53,12 +55,11 @@ export function createInMemoryRestApi(
           if (RESERVED.has(column)) continue;
           if (!matches(row, column, filter)) return false;
         }
-        const or = url.searchParams.get("or");
-        if (!or) return true;
-        return or.slice(1, -1).split(",").some((clause) => {
-          const [column, ...rest] = clause.split(".");
-          return matches(row, column, rest.join("."));
-        });
+        return url.searchParams.getAll("or").every(or =>
+          or.slice(1, -1).split(",").some((clause) => {
+            const [column, ...rest] = clause.split(".");
+            return matches(row, column, rest.join("."));
+          }));
       });
       const order = (url.searchParams.get("order") ?? "").split(",").filter(Boolean).map((part) => part.split("."));
       rows = [...rows].sort((left, right) => {

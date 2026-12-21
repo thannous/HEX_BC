@@ -996,7 +996,7 @@ it("isolates reading preferences across accounts and rejects invalid, stale or c
   await expect(open()).resolves.toMatchObject({ marks: { revision: 0, read: [], pinned: [], dismissed: [] } });
   const path = [...objects.keys()].find(key => key.includes("/reading/"))!;
   objects.set(path, Buffer.from(JSON.stringify({ ...marks, revision: 1, read: [2] })));
-  await expect(open()).resolves.toMatchObject({ marks: null, count: 2 });
+  await expect(open()).resolves.toMatchObject({ marks: null, reader: marks.reader, count: 2 });
   expect(write).not.toHaveBeenCalled();
 });
 

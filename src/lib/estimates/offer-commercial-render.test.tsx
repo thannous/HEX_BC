@@ -416,6 +416,35 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(pages[1]).toContain("CAPTURED LINE A 2 u");
   }, 20_000);
 
+  it("labels a wholly included V3 kit on the client page and PDF without exposing its components", async () => {
+    const base = captured();
+    const kit = { kind: "section", id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: null, depth: 0,
+      number: "1", position: 0, title: "Fixation complète", saleHtCents: 0, kitMetier: true };
+    const child = { ...kit, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", parentId: kit.id, depth: 1,
+      number: "1.1", title: "Sous-ensemble interne" };
+    const line = { kind: "line", id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", parentId: child.id, position: 0, depth: 2,
+      title: "Accessoire interne", saleHtCents: 0, quantity: 1, unitCode: null, unitLabel: null, pricingStatus: "included",
+      taxRateBp: 2000, unitSaleHtCents: null };
+    const contract = parseClientContract2Snapshot({
+      schemaVersion: 2, version: { ...base.version, calcEngineVersion: 3 }, project: base.project, issuer: base.issuer,
+      company: base.company, exclusions: null, rows: [kit, child, line],
+      totals: { grossHtCents: 0, commercialDiscountCents: 0, discountIntent: { kind: "none" }, commercialRoundingCents: 0,
+        netHtCents: 0, taxByRate: [], taxCents: 0, payableTtcCents: 0, reverseCharge: false },
+    });
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
+    const pdf = (await pdfText(await renderer.renderCommercialEstimatePdf(input))).join(" ");
+    for (const text of [html, pdf]) {
+      expect(text).toContain("Fixation complète Inclus");
+      expect(text).not.toContain(child.title);
+      expect(text).not.toContain(line.title);
+    }
+    const mixed = parseClientContract2Snapshot({ ...contract, rows: [kit, child, line,
+      { ...line, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", position: 1, pricingStatus: "for_memory" }] });
+    const other = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { ...input, contract: mixed })));
+    expect(other).toContain("Fixation complète 0,00 €");
+  }, 20_000);
+
   // Review of 2283fff9f, finding 1 (V3M02): a contract 2 whose only line is included has an empty VAT summary; the
   // cover still prints the version's rate under the validity, as the critical journey reads it.
   it("prints the version's VAT rate on the cover of a contract 2 without a priced line", async () => {

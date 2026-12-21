@@ -93,23 +93,25 @@ export function WorkspaceToolFlyout({ anchor, on = true, avoid, className, child
       // A workspace that keeps its rails on a phone held sideways has no room to spare: there the flyout keeps clear of
       // what else stands on the canvas. Anywhere else it has the whole frame, as it always had.
       const tight = root.hasAttribute(WORKSPACE_SIDEWAYS_ATTRIBUTE);
+      // Whether the flyout, where it stands now, comes within EDGE of a rectangle across the canvas (and, below, down it).
+      const overlapsX = (rect: DOMRect) => left < rect.right + EDGE && left + box.offsetWidth > rect.left - EDGE;
       // What stays at the bottom of the canvas (a bar no tool opens) keeps its place: the flyout stands above it.
       const floor = tight ? inFlow(box).reduce((least, bar) => (
-        left < bar.right + EDGE && left + box.offsetWidth > bar.left - EDGE ? Math.min(least, bar.top) : least), area.bottom) : area.bottom;
+        overlapsX(bar) ? Math.min(least, bar.top) : least), area.bottom) : area.bottom;
       // And under the top row: a rail scrolled there brings a tool's button level with the tabs.
       const ceiling = tight ? [...root.querySelectorAll("[data-workspace-slot^=top]")].reduce((most, slot) => {
         const row = slot.getBoundingClientRect();
-        return row.width > 0 && row.height > 0 && left < row.right + EDGE && left + box.offsetWidth > row.left - EDGE
-          ? Math.max(most, row.bottom) : most;
+        return row.width > 0 && row.height > 0 && overlapsX(row) ? Math.max(most, row.bottom) : most;
       }, area.top) : area.top;
       let top = Math.max(ceiling + EDGE, Math.min(centre - height / 2, floor - EDGE - height));
+      const overlapsY = (rect: DOMRect) => top < rect.bottom + EDGE && top + height > rect.top - EDGE;
       // Clear of the selection the screen names and, where room is tight, of the bars of other tools placed before this
       // one: above or under what it would cover, whichever is nearer and fits, else after it.
       const others = tight ? [...box.parentElement?.children ?? []].filter((part) => part !== box && part.hasAttribute("data-placed")
         && Boolean(part.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING)).map((part) => part.getBoundingClientRect()) : [];
       const selected = avoid ? root.querySelector(avoid)?.getBoundingClientRect() : null;
       for (const kept of selected ? [selected, ...others] : others) {
-        if (!(left < kept.right + EDGE && left + box.offsetWidth > kept.left - EDGE && top < kept.bottom + EDGE && top + height > kept.top - EDGE)) continue;
+        if (!(overlapsX(kept) && overlapsY(kept))) continue;
         const above = kept.top - height - GAP, below = kept.bottom + GAP;
         if (above >= ceiling + EDGE && (below + height > floor - EDGE || top - above < below - top)) top = above;
         else if (below + height <= floor - EDGE) top = below;
@@ -119,8 +121,7 @@ export function WorkspaceToolFlyout({ anchor, on = true, avoid, className, child
       // too: level with it, the flyout starts after it.
       for (const control of tight ? root.querySelectorAll("[data-workspace-canvas-control]") : []) {
         const held = control.getBoundingClientRect();
-        if (held.width > 0 && top < held.bottom + EDGE && top + height > held.top - EDGE && left < held.right + EDGE
-          && left + box.offsetWidth > held.left - EDGE) left = held.right + GAP;
+        if (held.width > 0 && overlapsY(held) && overlapsX(held)) left = held.right + GAP;
       }
       // Its width: what is left beside the rail and, where room is tight, before the column of windows. Its height
       // there: what the top row and the bars at the bottom leave, and it scrolls past that.

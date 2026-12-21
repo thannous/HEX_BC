@@ -65,7 +65,7 @@ export type PreparationDocumentRow = { size_bytes: number; upload_id: string | n
  * The dossier's pieces as a preparation names them, with what each document's row records of its stored file: what
  * the sealing of a preparation checks before any download.
  */
-export type PreparationSourceRows = { sources: TakeoffPreparationSource[]; documents: ReadonlyMap<string, PreparationDocumentRow> };
+export type PreparationSourceRows = { sources: TakeoffPreparationSource[]; documents: ReadonlyMap<string, PreparationDocumentRow>; intakeByPlan?: ReadonlyMap<string, string> };
 
 export async function readPreparationSources(context: ReadContext, projectId: string): Promise<TakeoffPreparationSource[]> {
   return (await readPreparationSourceRows(context, projectId)).sources;
@@ -110,6 +110,10 @@ export async function readPreparationSourceRows(context: ReadContext, projectId:
   const documents = rows.filter(doc => doc.document_kind !== "plans")
     .filter((document) => document.document_kind === "dpgf" || document.document_kind === "cctp" || (Boolean(document.storage_path) && document.document_kind !== "plan"));
   return {
+    intakeByPlan: new Map(plans.flatMap(file => {
+      const id = file.metadata?.intake_document_id;
+      return typeof id === "string" && drawings.has(id) ? [[file.id, id] as const] : [];
+    })),
     sources: [...plans.map(file => {
       const id = file.metadata?.intake_document_id;
       const piece = typeof id === "string" ? drawings.get(id) : undefined;
@@ -121,10 +125,23 @@ export async function readPreparationSourceRows(context: ReadContext, projectId:
 
 /** The authenticated client only reads: confirmations are server-owned records. */
 export async function persistPreparationRecord(input: {
+  register?: { entryId: string; expectedAt: string };
   context: Context; projectId: string; expectedRevision: number | null;
   revision: number; draft: Json; snapshot: Json | null; confirmedAt: string | null;
 }) {
   const server = createServiceRoleClient();
+  if (input.register) {
+    if (!input.expectedRevision || input.snapshot || input.confirmedAt) preparationConflict("Vérifiez la préparation du métré.");
+    const { error } = await server.rpc("save_register_preparation_draft", {
+      p_tenant_id: input.context.tenantId, p_project_id: input.projectId, p_actor: input.context.userId,
+      p_entry_id: input.register.entryId, p_expected_at: input.register.expectedAt,
+      p_revision: input.expectedRevision, p_draft: input.draft,
+    });
+    if (error?.message === "AFFAIRE_REGISTER_ANSWER_STALE") preparationConflict("Ce point a changé. Relisez-le avant de transmettre la réponse.");
+    if (error?.message === "AFFAIRE_REGISTER_TAKEOFF_STALE") preparationConflict("Le métré a changé. Rouvrez ce contrôle pour le relire.");
+    if (error) throwPreparationDatabaseError(error);
+    return;
+  }
   const row = {
     tenant_id: input.context.tenantId, project_id: input.projectId,
     revision: input.revision, draft: input.draft, confirmed_snapshot: input.snapshot,

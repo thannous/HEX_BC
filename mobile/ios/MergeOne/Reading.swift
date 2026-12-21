@@ -30,11 +30,11 @@ struct Origin: Equatable {
         zone = Self.clean(labels[4])
     }
 
-    var forgotten: Origin {
+    static let forgotten: Origin = {
         var origin = Origin()
         origin.earlier = true
         return origin
-    }
+    }()
 
     /// Another affaire, or another poste of the same one. A page outside any affaire is nowhere else.
     func differs(from shown: Origin) -> Bool {
@@ -95,7 +95,7 @@ struct Reading {
         if isEmpty {
             restart(.free)
         } else {
-            origin = origin.forgotten
+            origin = .forgotten
             kept = nil
         }
     }

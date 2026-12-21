@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import type { CeilingSource } from "@/lib/ai/request-ceilings";
 import { headers } from "next/headers";
 
@@ -11,7 +12,7 @@ import {
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { assertLocalChatGptHost, isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { readCachedLocalChatGptModelOptions, readLocalChatGptModelOptions } from "@/lib/ai/chatgpt-local-inference";
-import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
+import type { ChatGptConnection, ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import { supportsReasoningEffort, type ChatGptAvailableModel, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { AI_REQUEST_PROFILE_UNREADABLE } from "@/lib/ai/request-settings";
 import { getStructuredAiAvailability } from "@/lib/ai/structured-ai";
@@ -41,6 +42,8 @@ type ModelOptions = { models: readonly ChatGptAvailableModel[]; preferences: Cha
 type SourceOptions = {
   ok: true;
   message: string;
+  fixedPreferences?: boolean;
+  planOfferId?: string;
   preferences: ChatGptPreferences;
 } & (
   | { models: ChatGptAvailableModel[]; connection: null }
@@ -121,23 +124,43 @@ export function aiRequestApiKeyOptions(state: ApiKeyAccessState, usage?: AiAnaly
   };
 }
 
+/** An opaque reference to the displayed plan, account and starting preferences. */
+export function chatGptPlanOfferId(owner: Owner, grant: ChatGptConnection, source: AiBillingSource | null | undefined, selected: ChatGptPreferences) {
+  const hash = createHash("sha256").update(JSON.stringify([owner.tenantId, owner.userId,
+    grant.profileId, grant.authorizationId, source, selected.model, selected.reasoningEffort])).digest("hex");
+  return [hash.slice(0, 8), hash.slice(8, 12), "8" + hash.slice(13, 16), "a" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
+}
+
 async function sourceOptions(
   owner: Owner, access: LocalAccess, source: AiBillingSource, usage: AiAnalysisUsage | undefined, profile?: Profile,
-  planCatalogue: "live" | "cached" = "live",
+  planCatalogue: "live" | "cached" = "live", pin?: (grant: ChatGptConnection) => void,
 ): Promise<SourceOptions> {
-  if (source === "personal_api_key") return aiRequestApiKeyOptions((profile ?? await readProfile(owner, access)).key, usage);
+  const photo = usage === "photos" && profile?.key.analysisPreferences?.overrides?.photos?.[source];
+  const unavailable = () => refusal("no_model", "Le réglage photo de Mon profil est indisponible. Vérifiez le modèle et l’effort.");
+  if (source === "personal_api_key") {
+    const option = aiRequestApiKeyOptions((profile ?? await readProfile(owner, access)).key, usage);
+    if (!photo || !option.ok) return option;
+    return option.preferences.model === photo.model && option.preferences.reasoningEffort === photo.reasoningEffort
+      ? { ...option, fixedPreferences: true } : unavailable();
+  }
   if (access === "disabled") return refusal("source_unavailable", "Le forfait ChatGPT est utilisable dans MergeOne local, sur le Mac connecté.");
   if (access === "other_host") return refusal("source_unavailable", "Le forfait ChatGPT n’est utilisable que depuis MergeOne local, sur ce Mac.");
   const availability = await getStructuredAiAvailability(owner, { allowUnselectedModel: true });
   if (!availability.available) return refusal("source_unavailable", availability.message);
   try {
-    const { models, preferences } = await (planCatalogue === "cached"
-      ? readCachedLocalChatGptModelOptions(owner) : readLocalChatGptModelOptions(owner));
+    const catalogue: { models: ChatGptAvailableModel[]; preferences: ChatGptPreferences | null; grant?: ChatGptConnection } =
+      planCatalogue === "cached" ? await readCachedLocalChatGptModelOptions(owner) : await readLocalChatGptModelOptions(owner);
+    const { models, preferences, grant } = catalogue;
     const override = usage && profile?.key.analysisPreferences?.overrides?.[usage]?.chatgpt_plan;
     const model = override && models.find((entry) => entry.id === override.model);
     const selected = model && override && supportsReasoningEffort(model, override.reasoningEffort) ? override : preferences;
     if (!selected) return refusal("no_model", "Votre forfait ChatGPT ne propose aucun modèle ici.");
-    return { ok: true, models, preferences: selected, message: availability.message, connection: null };
+    if (photo && selected !== photo) return unavailable();
+    // Only the server keeps the grant. The browser receives a per-member comparison token.
+    if (grant) pin?.(grant);
+    return { ok: true, models, preferences: selected, message: availability.message, connection: null,
+      ...(photo && { fixedPreferences: true }),
+      ...(grant && { planOfferId: chatGptPlanOfferId(owner, grant, profile?.defaultSource, selected) }) };
   } catch {
     return refusal("source_unavailable", "Les modèles de votre forfait ChatGPT sont indisponibles. Vérifiez la connexion dans Mon profil.");
   }
@@ -192,21 +215,29 @@ function resolveAiRequestModel(options: ModelOptions, requested: Pick<RequestedS
 export async function resolveAiRequest(owner: Owner, policy: RequestPolicy, requested: RequestedSettings = {}) {
   const access = await localAccess();
   // A manual plan selection with no usage override can be resolved independently of key metadata.
-  const profile = requested.source === "chatgpt_plan" && !policy.usage && !policy.sourcePolicy
+  const profile = requested.source === "chatgpt_plan" && !policy.usage && !policy.sourcePolicy && requested.expectedConnectionId === undefined
     ? undefined : await readProfile(owner, access);
   const source = resolveAiRequestSource(profile?.defaultSource ?? null, policy, requested.source);
   if (typeof source !== "string") return source;
   if (source === "personal_api_key" && profile?.key.status === "saved" && !profile.key.analysisPreferences && !requested.model) {
     return refusal("no_model", AI_REQUEST_KEY_MISSING);
   }
-  const options = await sourceOptions(owner, access, source, policy.usage, profile);
+  let planGrant: ChatGptConnection | undefined;
+  const options = await sourceOptions(owner, access, source, policy.usage, profile, "live", (grant) => { planGrant = grant; });
   if (!options.ok) return options;
+  if (source === "chatgpt_plan" && requested.expectedConnectionId !== undefined && requested.expectedConnectionId !== options.planOfferId) {
+    return refusal("connection_changed", "Le compte ChatGPT ou les réglages de Mon profil ont changé. Rechargez la demande.");
+  }
+  if (options.fixedPreferences && ((requested.model !== undefined && requested.model !== options.preferences.model)
+    || (requested.effort !== undefined && requested.effort !== options.preferences.reasoningEffort))) {
+    return refusal("source_changed", "Les réglages photo de Mon profil ont changé. Rechargez la demande.");
+  }
   const needsOffer = options.connection && profile?.key.status === "saved" && profile.key.connection.offerId;
-  if ((needsOffer || requested.expectedConnectionId !== undefined) && options.connection?.id !== requested.expectedConnectionId) {
+  if (source === "personal_api_key" && (needsOffer || requested.expectedConnectionId !== undefined) && options.connection?.id !== requested.expectedConnectionId) {
     return refusal("connection_changed", "La clé, les plafonds ou les modèles disponibles ont changé. Rechargez la demande pour reprendre.");
   }
   const selection = resolveAiRequestModel(options, requested);
   const connection = options.connection && profile?.key.status === "saved"
     ? { ...options.connection, id: profile.key.connection.connectionId, ...(profile.key.connection.offerId && { offerId: profile.key.connection.offerId }) } : options.connection;
-  return selection.ok ? { ...selection, source, connection } : selection;
+  return selection.ok ? { ...selection, source, connection, ...(planGrant && { planGrant }) } : selection;
 }

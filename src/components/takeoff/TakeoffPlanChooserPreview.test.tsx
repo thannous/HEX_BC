@@ -20,6 +20,13 @@ function preview() {
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it("ne substitue pas la première page à la page d’origine manquante d’un ouvrage", () => {
+  render(<TakeoffPlanChooserPreview name="Atelier.pdf" href="/atelier.pdf" firstPage={4} fixedPage />);
+  expect(screen.getByRole("status")).toHaveTextContent("Page 4 indisponible");
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Page précédente/ })).toBeNull();
+});
+
 it("garde le tracé sur le plan complet et affiche uniquement les contours de la page choisie", async () => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);

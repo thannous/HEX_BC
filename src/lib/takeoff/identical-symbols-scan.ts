@@ -1,4 +1,4 @@
-import { readBits, type RasterPage } from "./count-marks-symbol-bits";
+import { inkAt, type RasterPage } from "./count-marks-symbol-bits";
 import type { Box, Point } from "./vectors/geometry";
 
 /** A tap can stand in for the frame only on a compact mark or a bounded opening.
@@ -7,7 +7,7 @@ export function scanFrame({ width, height, ink }: RasterPage, at: Point): Box | 
   const x = Math.floor(at.x * width), y = Math.floor(at.y * height);
   if (x < 5 || y < 5 || x >= width - 5 || y >= height - 5) return null;
   const start = y * width + x;
-  const bit = (i: number) => ink instanceof DataView ? readBits(ink, i) & 1 : ink[i];
+  const bit = (i: number) => inkAt(ink, i);
   let left = x, right = x, top = y, bottom = y;
   if (bit(start)) {
     // Follow the isolated ink, leaving a little room for its outer rim on a faded scan.

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CheckIcon, CopyIcon, DownloadIcon, FileTextIcon, RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { readClientMailPreparationAction } from "@/app/dashboard/_actions/client-mail";
@@ -27,6 +27,7 @@ import {
   renderClientMail,
   type ClientMailDocumentType,
 } from "@/lib/client-mail/template";
+import { nativePdfUrl } from "@/lib/estimates/pdf-layout";
 
 /**
  * The panel of « Préparer le mail » (TI-859): the version, the contact and the template retained, a subject and a
@@ -144,19 +145,22 @@ function Preparation({
   useEffect(() => {
     if (asking) keep.current?.focus();
   }, [asking]);
-  const { version, affaire, contact, issuer, pdf } = preparation;
-  const texts = clientMailTextsOf(resolveClientMailTexts(type, preparation.templates, { personalSignature: issuer.isCaller }));
-  const proposal = renderClientMail(texts, {
-    documentType: type,
-    contact,
-    clientName: affaire.clientName,
-    affaireName: affaire.name,
-    workSubject: affaire.workSubject,
-    estimateReference: affaire.estimateReference,
-    versionNumber: version.number,
-    issuer,
-    companyName: preparation.companyName,
-  });
+  const { version, affaire, contact, pdf } = preparation;
+  // Written from the preparation and the template only: retouching a text does not write it again.
+  const proposal = useMemo(() => renderClientMail(
+    clientMailTextsOf(resolveClientMailTexts(type, preparation.templates, { personalSignature: preparation.issuer.isCaller })),
+    {
+      documentType: type,
+      contact: preparation.contact,
+      clientName: preparation.affaire.clientName,
+      affaireName: preparation.affaire.name,
+      workSubject: preparation.affaire.workSubject,
+      estimateReference: preparation.affaire.estimateReference,
+      versionNumber: preparation.version.number,
+      issuer: preparation.issuer,
+      companyName: preparation.companyName,
+    },
+  ), [type, preparation]);
   const subject = draft.subject ?? proposal.subject;
   const body = draft.body ?? proposal.body;
   const edited = subject !== proposal.subject || body !== proposal.body;
@@ -308,7 +312,7 @@ function Preparation({
           ) : null}
           {pdfAvailable ? (
             <a className={buttonVariants({ variant: "outline", size: "sm", className: "ml-auto" })}
-              href={`/dashboard/estimates/${version.id}/print/pdf?revision=${version.contentRevision}&download=1`}>
+              href={`${nativePdfUrl({ versionId: version.id, revision: version.contentRevision })}&download=1`}>
               <DownloadIcon aria-hidden="true" />Télécharger
             </a>
           ) : null}

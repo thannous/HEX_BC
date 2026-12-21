@@ -34,7 +34,7 @@ function response(url: string, offers: Offer[]): ReferencePriceResponse {
   return {
     proposal: {
       product_id: PRODUCT_ID, designation: "Boulon M8", quantity: quantity ? Number(quantity) : null,
-      unit: "u", currency: "EUR", transport_mode: (query.get("transport_mode") as "excluded" | "included" | null),
+      unit: "u", currency: "EUR", transport_mode: query.get("transport_mode") === "any" ? null : query.get("transport_mode") as "excluded" | "included" | null,
       as_of: "2026-12-09", current_price_cents: null, validation_id: null, product_updated_at: "2026-12-01T08:00:00Z",
       offer_count: offers.filter((entry) => !entry.exclusion).length, proposed_price_cents: 450,
       minimum_cents: 450, maximum_cents: 450, dispersion_percent: 0, dispersion_alert: false,
@@ -91,7 +91,33 @@ describe("ProductReferencePricePanel, offers changed elsewhere", () => {
     );
     expect(screen.getByLabelText(/Quantité de référence/)).toHaveValue("50");
     expect(screen.getByLabelText(/^Base de comparaison/)).toHaveValue("excluded");
-    expect(screen.queryByText(/recalculez avant de valider/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Recalculez la moyenne/)).not.toBeInTheDocument();
+  });
+
+  it("calculates and validates on quantity alone, leaving the offer transport unknown", async () => {
+    const user = userEvent.setup();
+    const post = vi.fn();
+    offers[0].transport_mode = null;
+    fetchApiMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") { post(JSON.parse(String(init.body))); return {}; }
+      return { ...response(url, offers), can_validate: true };
+    });
+    render(renderPanel(0));
+    const input = await screen.findByLabelText(/Quantité de référence/);
+    const validate = () => screen.getByRole("button", { name: /Valider la moyenne/ });
+    expect(validate()).toBeDisabled();
+    await user.type(input, "15");
+    await user.click(screen.getByRole("button", { name: "Calculer la moyenne" }));
+    await waitFor(() => expect(validate()).toBeEnabled());
+    expect(fetchApiMock).toHaveBeenLastCalledWith(
+      `/api/catalogue/reference-price?product_id=${PRODUCT_ID}&quantity=15&transport_mode=any`,
+    );
+    await user.click(validate());
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith({
+      action: "validate", product_id: PRODUCT_ID, quantity: 15, transport_mode: null, fingerprint: "fp",
+    });
+    await screen.findByText(/Prix de référence validé/);
   });
 
   it("does not refetch when the revision is unchanged", async () => {

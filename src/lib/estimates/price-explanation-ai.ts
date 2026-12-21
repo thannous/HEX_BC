@@ -26,6 +26,7 @@ export async function readPriceExplanationSettings(owner: Owner, catalogue: "liv
   return {
     defaultSource,
     sources: { chatgpt_plan: view(options.chatgpt_plan), personal_api_key: view(options.personal_api_key) },
+    ...(options.chatgpt_plan?.ok && { planConnectionId: options.chatgpt_plan.planOfferId }),
     connectionId: options.personal_api_key?.ok ? options.personal_api_key.connection?.id ?? null : null,
     canRefreshPlanModels: options.chatgpt_plan?.ok === true || options.chatgpt_plan?.reason === "no_model",
   };
@@ -44,7 +45,7 @@ export async function generatePriceExplanationNarrative<T>(input: {
     source: settings.source,
     model: settings.model,
     effort: settings.reasoningEffort,
-    ...(settings.source === "personal_api_key" && { expectedConnectionId: settings.connectionId }),
+    ...(settings.connectionId && { expectedConnectionId: settings.connectionId }),
   });
   if (!selection.ok) {
     throw conflict(selection.message, undefined, "PRICE_EXPLANATION_SETTINGS_UNAVAILABLE");
@@ -76,7 +77,7 @@ export async function generatePriceExplanationNarrative<T>(input: {
 
     const result = await callStructuredAi({
       prompt, schema, timeoutMs: TIMEOUT_MS, signal, context: { tenantId: owner.tenantId, promptVersion },
-    }, owner, selection.preferences);
+    }, { ...owner, connection: selection.planGrant }, selection.preferences);
     return {
       narrative: result.data, provider: result.provider, model: result.model,
       aiRequest: { source: selection.source, model: result.model, reasoningEffort },

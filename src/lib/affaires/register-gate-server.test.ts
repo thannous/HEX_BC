@@ -187,3 +187,42 @@ describe("the gate summary of two clients in one server request", () => {
     expect([member.requests.length, service.requests.length]).toEqual([1, 1]);
   });
 });
+
+it("sépare les hypothèses couvertes des points actifs sans changer le filtre de version", async () => {
+  const { client } = createInMemoryRestApi({ affaire_register_entries: [
+    entry(project(5), { kind: "assumption", text: "Atelier", is_active: false, metadata: { briefLink: { scopeDocumentId: version(3) } } }),
+    entry(project(5), { kind: "assumption", text: "Ancien", is_active: false }),
+    entry(project(5), { kind: "assumption", text: "Autre version", version_id: version(2) }),
+    entry(project(5), { kind: "assumption", text: "Vérifier", code: "brief_vigilance" }),
+    entry(project(5), { code: "missing_cctp", text: "CCTP", status: "rejected", metadata: { documentDecision: {
+      choices: [{ reason: "absent" }], decidedBy: project(5), decidedAt: "2026-03-10", comment: null, files: {},
+    } } }),
+  ] });
+  const result = await fetchAffaireRegisterGateSummary({ supabase: client as never, projectId: project(5), versionId: version(1) });
+  expect(result.openQuestionsCount).toBe(1);
+  expect(result.openAssumptionEntries[0].text).toBe("Vérifier");
+  expect(result.briefPoints?.map(point => point.label)).toEqual(["Document inexistant", "À traiter", "Déjà confirmé dans le périmètre"]);
+});
+
+it("affiche la réponse aux pièces manquantes à la place de l’ancienne note d’attente", async () => {
+  const resolved = entry(project(6), { code: "missing_cctp", text: "CCTP", status: "validated", metadata: { documentDecision: {
+    choices: [{ reason: "answered", answer: "Le descriptif suffit." }], decidedBy: project(6),
+    decidedAt: "2026-03-10", comment: "Relancer le client", files: {},
+  } } });
+  const { client } = createInMemoryRestApi({ affaire_register_entries: [resolved] });
+  const result = await fetchAffaireRegisterGateSummary({ supabase: client as never, projectId: project(6) });
+  expect(result.briefPoints?.[0]).toMatchObject({ label: "Traité", resolution: "Le descriptif suffit." });
+});
+
+it("lie la décision d’absence au contrôle du document reçu sans réécrire son statut", async () => {
+  const absence = entry(project(6), { code: "missing_cctp", text: "CCTP", status: "rejected", metadata: { documentDecision: {
+    choices: [{ reason: "not_supplied" }], decidedBy: project(6), decidedAt: "2026-03-10", comment: null, files: {},
+  } } });
+  const control = entry(project(6), { kind: "assumption", text: "Contrôle", code: "brief_vigilance", metadata: { priorEntryId: absence.id } });
+  const { client } = createInMemoryRestApi({ affaire_register_entries: [control, absence] });
+  const result = await fetchAffaireRegisterGateSummary({ supabase: client as never, projectId: project(6) });
+  expect(result.openQuestionsCount).toBe(1);
+  expect(result.briefPoints?.find(p => p.id === absence.id)).toMatchObject({
+    status: "rejected", reviewId: control.id, label: "Document non fourni · Pièce reçue à vérifier",
+  });
+});

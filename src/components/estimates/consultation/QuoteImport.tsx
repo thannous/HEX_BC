@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { offerCents, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { quoteLines, suggestQuoteLine, type QuoteLine } from "@/lib/estimates/consultation/quote";
 import { SaveQuote, type AttachQuote } from "./QuoteFiles";
+import { digest } from "./quote-files";
 
 type Source = { label: string; hash: string; limited: boolean; lines: QuoteLine[] };
 
@@ -44,9 +45,8 @@ export function QuoteImport({ batch, recipient, accept, source, attach }: {
     setOriginal(pdf); setRow(undefined); setFilter(""); setStatus("");
     const timer = setTimeout(() => abort.abort(), 30000);
     try {
-      const input = pdf ? await pdf.arrayBuffer() : new TextEncoder().encode(text);
-      const digest = await crypto.subtle.digest("SHA-256", input);
-      const hash = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+      // A pasted text is hashed as its UTF-8 bytes.
+      const hash = await digest(pdf ?? new Blob([text]));
       const data = pdf ? await (await import("../review/extract-offer")).extractOffer(pdf, abort.signal) :
         { pages: [text], limited: false };
       abort.signal.throwIfAborted();

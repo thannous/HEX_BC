@@ -101,7 +101,6 @@ export function useAffaireRegisterCardController({
   const toast = useToast();
   const [isFilterPending, startFilterTransition] = useTransition();
   const [isMutationPending, startMutationTransition] = useTransition();
-  const [pendingEntryId, setPendingEntryId] = useState<string | null>(null);
   const [pendingTransition, setPendingTransition] = useState<PendingTransition | null>(
     null
   );
@@ -296,12 +295,12 @@ export function useAffaireRegisterCardController({
     transition: PendingTransition,
     comment: string
   ) {
-    setPendingEntryId(transition.entry.id);
     startMutationTransition(() => {
       void (async () => {
         try {
           if (transition.kind === "continue_with_hypothesis") {
             await continueAffaireRegisterWithHypothesisAction({
+              expectedUpdatedAt: transition.entry.updatedAt,
               projectId,
               versionId,
               entryId: transition.entry.id,
@@ -309,6 +308,7 @@ export function useAffaireRegisterCardController({
             });
           } else if (transition.kind === "request_revalidation") {
             await requestAffaireRegisterRevalidationAction({
+              expectedUpdatedAt: transition.entry.updatedAt,
               projectId,
               versionId,
               entryId: transition.entry.id,
@@ -327,6 +327,7 @@ export function useAffaireRegisterCardController({
               versionId,
               entryId: transition.entry.id,
               status: transition.nextStatus,
+              expectedUpdatedAt: transition.entry.updatedAt,
               comment: comment.trim().length > 0 ? comment : null,
             });
           }
@@ -345,16 +346,14 @@ export function useAffaireRegisterCardController({
             title: "Mise à jour impossible",
             description: getErrorMessage(error),
           });
-        } finally {
-          setPendingEntryId(null);
         }
       })();
     });
   }
 
-  function openTransitionDialog(transition: PendingTransition) {
+  function openTransitionDialog(transition: PendingTransition, initialComment = "") {
     setInlineFeedback(null);
-    setTransitionComment("");
+    setTransitionComment(initialComment);
     setRevalidationForm(
       transition.kind === "request_revalidation"
         ? buildDefaultRevalidationFormState(transition.entry)
@@ -449,7 +448,6 @@ export function useAffaireRegisterCardController({
     activeFiltersLabel,
     isFilterPending,
     isMutationPending,
-    pendingEntryId,
     pendingTransition,
     transitionComment,
     revalidationForm,
