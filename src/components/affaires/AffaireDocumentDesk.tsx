@@ -474,7 +474,9 @@ function DeskContents({
       let choice = confirmedChoice;
       if (!choice) {
         const profile = await readAffaireIntakeAiOptions(projectId);
-        const preset = intakePersonalChoice(profile);
+        // Decisions is selected by the server, independently of personal credentials.
+        const preset = intakePersonalChoice(profile) ??
+          (profile.decisionsSelected ? { source: "rules_only" as const } : null);
         if (!preset) {
           const option = profile.defaultSource && profile.sources[profile.defaultSource];
           setProfileError(option && !option.available && option.message

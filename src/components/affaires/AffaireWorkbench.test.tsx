@@ -1,5 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { Activity, type ReactNode } from "react";
+import { DossierDownloadButton } from "./DossierDownloadButton";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,6 +53,33 @@ function show(documents: DossierDocument[], isReadOnly = false, briefDraft: Affa
     registerEntries={[]} isReadOnly={isReadOnly} briefPreparation={briefPreparation} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
     onOpenDocument={onOpenDocument} onReviewBrief={onReviewBrief} onOpenRegister={vi.fn()} />);
 }
+
+it("can retry a download after hiding the desk, even when the previous abort resolves late", async () => {
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const download = vi.mocked(downloadDossierSelection).mockReset()
+    .mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const user = userEvent.setup();
+  const view = (mode: "visible" | "hidden") => <Activity mode={mode}>
+    <DossierDownloadButton projectId="project" pieces={[document("plan")]} disabled={false} />
+  </Activity>;
+  const page = render(view("visible"));
+  const button = screen.getByRole("button", { name: "Télécharger la sélection" });
+  await user.click(button);
+  expect(button).toBeDisabled();
+  page.rerender(view("hidden"));
+  expect(download.mock.calls[0][2].aborted).toBe(true);
+  page.rerender(view("visible"));
+  const retry = await screen.findByRole("button", { name: "Télécharger la sélection" });
+  expect(retry).toBeEnabled();
+  await user.click(retry);
+  expect(download).toHaveBeenCalledTimes(2);
+  await act(async () => { first.resolve(); });
+  expect(retry).toBeDisabled();
+  await act(async () => { second.resolve(); });
+  expect(retry).toBeEnabled();
+  download.mockReset();
+});
 
 it("offers one document list and keeps the register accessible in the expandable brief", async () => {
   const files = Array.from({ length: 11 }, (_, i) => document(String(i)));

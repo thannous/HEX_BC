@@ -325,6 +325,21 @@ it.each([null, { offerId: "stale", notice: "Plafond précédent." }])("requires 
   expect(retryAffaireDocumentAnalysis).toHaveBeenCalledOnce();
 });
 
+it("retries through configured Decisions without a personal grant", async () => {
+  vi.mocked(readAffaireIntakeAiOptions).mockResolvedValueOnce({
+    ...preset, defaultSource: null, decisionsSelected: true, planConnectionId: null, keyConnectionId: null,
+    sources: {
+      chatgpt_plan: { available: false, message: "Forfait déconnecté." },
+      personal_api_key: { available: false, message: "Clé absente." },
+    },
+  });
+  showSharedList([retryFile("a")]);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Relancer l’analyse de a.pdf" })); });
+  expect(retryAffaireDocumentAnalysis).toHaveBeenCalledExactlyOnceWith({
+    projectId, choice: { source: "rules_only" }, documentIds: ["a"], firstAnalysisIds: [],
+  });
+});
+
 it("never switches to a paid key on a disconnected plan, and reads the profile again on retry", async () => {
   vi.mocked(readAffaireIntakeAiOptions).mockResolvedValueOnce({ ...preset, sources: {
     ...preset.sources, chatgpt_plan: { available: false, message: "Forfait déconnecté." },
