@@ -368,6 +368,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
         })).toBe(true);
         if (width === 390) await browser.evaluate(() => {
           document.querySelector("li.takeoff-source")?.scrollIntoView({ block: "center", behavior: "instant" });
+          return null;
         });
         screenshots.push(await app.screenshot(`relance-plans-${width}`));
       }
