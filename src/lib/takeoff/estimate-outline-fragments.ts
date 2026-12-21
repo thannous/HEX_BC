@@ -67,7 +67,8 @@ export function outlineFragment(jobId: string, fileId: string, fragment: PosteFr
     return [{
       id: [jobId, fragment.chunkId, answer.itemId].join(":"), itemId: answer.itemId,
       label: context.items.find(item => item.id === answer.itemId)?.label ?? "", question, category: null, fileId,
-      page: pages.size === 1 ? [...pages][0] : raw?.searchedPages.length === 1 ? raw.searchedPages[0] : null, name: null,
+      page: raw?.incompletePages?.length === 1 ? raw.incompletePages[0] :
+        pages.size === 1 ? [...pages][0] : raw?.searchedPages.length === 1 ? raw.searchedPages[0] : null, name: null,
       quantity: value?.value ?? null, unit: value?.unit ?? null,
       note: answer.outcome === "uncertain" || context.objective === "estimate" ? "Indication à confirmer" : null,
       stage: "fragment" as const,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
 import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
 import { validNote } from "@/lib/takeoff/rules/acceptance-note";
+import { CONTROL_HOLD, CONTROL_REQUIRED, interruptedControl } from "./control-hold";
 import {
   TAKEOFF_ITEM_BATCH_MAX,
   TAKEOFF_ITEM_UNIT_MAX_LENGTH,
@@ -122,6 +123,24 @@ export function prepareTakeoffItemPatch(input: {
 
   if (currentItem.updated_at !== entry.updated_at) {
     return { success: false, error: TAKEOFF_ITEM_CONCURRENCY_ERROR };
+  }
+  if (fields.exclusion_reason === CONTROL_HOLD) return { success: false, error: "Indiquez votre propre motif de mise à l’écart." };
+  if (interruptedControl(currentItem.metadata)) {
+    const fresh = fields.quantity_entry && fields.quantity_entry.category !== "hypothesis"
+      && validNote(fields.quantity_entry.note?.trim() ?? "");
+    const attested = currentItem.quantity_entered_by && currentItem.quantity_entry_category
+      && currentItem.quantity_entry_category !== "hypothesis" && validNote(currentItem.quantity_entry_note?.trim() ?? "");
+    const changed = (["quantity", "unit", "designation", "source_page"] as const)
+      .some(key => fields[key] !== undefined && fields[key] !== currentItem[key]);
+    if ((fields.is_verified && (currentItem.is_excluded || changed || !attested)) ||
+        (!(fields.is_excluded ?? currentItem.is_excluded) && !fresh &&
+          (currentItem.is_excluded || changed || fields.quantity_entry || !attested))) {
+      return { success: false, error: CONTROL_REQUIRED };
+    }
+    if (currentItem.exclusion_reason === CONTROL_HOLD && fields.is_excluded !== false &&
+        fields.exclusion_reason !== undefined && !validNote(fields.exclusion_reason ?? "")) {
+      return { success: false, error: "Indiquez le motif de mise à l’écart de cet ouvrage en 10 à 500 caractères." };
+    }
   }
   // An air duct's length is evidence only (lot 1 of the air ducts): it stays excluded and unaccepted.
   if (isAirDuctEvidence(currentItem) && (fields.is_excluded === false || fields.is_verified === true)) {

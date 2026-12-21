@@ -137,6 +137,50 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it("keeps a separate task per plan for the same item, and paginates all pending controls together", async () => {
+  state.markerRow.gaps = [71, 72].map(n => ({ id: uuid(n), item_id: uuid(16), job_id: uuid(n + 10),
+    project_id: PROJECT, designation: "WC", name: "Affaire fictive" }));
+  state.markerRow.controls = Array.from({ length: 40 }, (_, i) => ({ id: uuid(100 + i), designation: "Tube " + i,
+    job: { id: uuid(44), project: { id: PROJECT, name: "Affaire fictive" } } }));
+  const first = await poll();
+  const { data } = await first.json();
+  expect(data.controls).toHaveLength(40);
+  expect(data.moreControls).toBe(true);
+  expect(data.controls.slice(0, 2).map((control: { answerId: string }) => control.answerId)).toEqual([uuid(71), uuid(72)]);
+  for (const { params } of sent.filter(row => row.table === "tenants")) {
+    expect(params.get("gaps.user_id")).toBe("eq." + USER);
+    expect(params.get("gaps.limit")).toBe("41");
+  }
+  state.markerRow.gaps = [];
+  expect((await (await poll(first.headers.get("etag"))).json()).data.moreControls).toBe(false);
+});
+
+it("keeps held items outside the history window, scopes both reads, and retires only the decision made", async () => {
+  const held = (n: number) => ({ id: uuid(n), designation: "Tube " + n, updated_at: T0.toISOString(),
+    job: { id: uuid(44), project: { id: PROJECT, name: "Affaire fictive" } } });
+  state.markerRow.controls = [held(71), held(72)];
+  const first = await poll();
+  const data = (await first.json()).data;
+  expect(data.controls).toHaveLength(2);
+  expect(data.controls[0]).toEqual({ itemId: uuid(71), designation: "Tube 71", jobId: uuid(44), projectId: PROJECT, name: "Affaire fictive" });
+  const reads = sent.filter(row => row.table === "tenants");
+  expect(reads).toHaveLength(2);
+  for (const { params } of reads) {
+    expect(params.get("controls.tenant_id")).toBe("eq." + TENANT);
+    expect(params.get("controls.job.project.user_id")).toBe("eq." + USER);
+    expect(params.get("controls.job.project.is_archived")).toBe("is.false");
+    expect(params.get("controls.job.status")).toBe("eq.completed");
+    expect(params.get("controls.limit")).toBe("41");
+  }
+  const etag = first.headers.get("etag");
+  expect((await poll(etag)).status).toBe(304);
+  state.markerRow.controls = [held(72)];
+  const next = await poll(etag);
+  expect((await next.json()).data.controls).toEqual([data.controls[1]]);
+  viewer.tenantRole = "director";
+  expect((await (await poll(next.headers.get("etag"))).json()).data.controls).toBeUndefined();
+});
+
 it("answers an unchanged poll with 304 after a single PostgREST request carrying the lanes' filters", async () => {
   const first = await poll();
   expect(first.status).toBe(200);

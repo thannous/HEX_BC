@@ -722,11 +722,14 @@ describe("processItemListLevelC", () => {
     expect(publishTakeoffItemAnswers).not.toHaveBeenCalled();
   });
 
-  it("publishes nothing when an answer is refused", async () => {
+  it("publishes the siblings and keeps the omitted item uncertain with no invented measurement", async () => {
     const omitting = controlledPosteCall((entry) => entry.label === "Baignoire" ? "omit" : posteNotFound(entry));
-    await expect(run({ call: omitting })).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA,
-      details: expect.objectContaining({ reason: "MISSING_ANSWER" }) });
-    expect(publishTakeoffItemAnswers).not.toHaveBeenCalled();
+    await expect(run({ call: omitting, readVectors: async () => [] })).resolves.toMatchObject({ status: "completed" });
+    const [, published] = vi.mocked(publishTakeoffItemAnswers).mock.calls[0];
+    expect(published.p_answers.find(row => row.item_id === BAIGNOIRE.id)).toMatchObject({
+      outcome: "uncertain", quantity: null, candidate: null, searched_pages: [], unreadable_pages: [3, 4, 5, 6],
+    });
+    expect(published.p_answers.filter(row => row.item_id !== BAIGNOIRE.id).every(row => row.outcome === "not_found")).toBe(true);
   });
 
   // PR 3c closing round, point 5: once every call is paid, a renewal that could not be made (one transport error, which the

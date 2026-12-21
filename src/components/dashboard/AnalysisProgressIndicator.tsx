@@ -189,6 +189,8 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
   return <AnalysisProgressPopover
     viewerKey={tenantId + ":" + userId}
     questions={feed.head?.data.questions}
+    controls={feed.head?.data.controls}
+    moreControls={feed.head?.data.moreControls}
     side={side}
     affaires={affaires}
     recent={recent ? { shown: showRecent, toggle: () => setShowRecent(value => !value) } : undefined}

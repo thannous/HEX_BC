@@ -4,6 +4,7 @@ import { describeV3EntryRefusal } from "@/lib/estimates/library-insertion";
 import { estimateAnalysisOutOfScope } from "@/lib/http/api-response";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import { listOf } from "@/lib/text/list";
+import { CONTROL_PENDING } from "./control-hold";
 
 export type ApplyTakeoffRpcError = {
   code?: string;
@@ -352,6 +353,9 @@ export function mapApplyTakeoffRpcError(
   input: { jobId: string }
 ): TakeoffError {
   if (error.code === "M0A01") return toTakeoffError(estimateAnalysisOutOfScope(), { jobId: input.jobId, retryable: false });
+  if (error.code === "22023" && error.message === "TAKEOFF_CONTROL_PENDING") {
+    return new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, message: CONTROL_PENDING, retryable: false, jobId: input.jobId });
+  }
   const normalized = [
     error.code ?? "",
     error.message ?? "",

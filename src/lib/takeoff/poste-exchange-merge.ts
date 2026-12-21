@@ -135,6 +135,8 @@ export type PosteFragmentReading = {
     reasonCode: PosteModelReason | null;
     reasonText: string | null;
     unusableFigure?: true;
+    /** The worker never counts an omitted item as searched, even when its neighbours were measured. */
+    incompletePages?: number[];
     searchedPages: number[];
     observations: Array<{
       page: number; evidence: string; method: PosteObservationMethod; confidence: number;
@@ -336,6 +338,7 @@ type Draft = {
   scales: Map<number, string>;
   corroborated: Set<number>;
   conflictingViews?: boolean;
+  incompleteAtUnknownScale?: boolean;
 };
 
 /** A ratio an evidence cites (« 1/50 », « 1 : 100 », « 1/49,87 »): its denominator. A smaller one is no drawing's scale (« 1/2" »). */
@@ -430,6 +433,7 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     const owned = new Set(fragment.ownedPages);
     answer.searchedPages.filter((value) => owned.has(value)).forEach((value) => draft.searched.add(value));
     fragment.unreadablePages.filter((value) => owned.has(value)).forEach((value) => draft.unreadable.add(value));
+    answer.incompletePages?.filter(value => owned.has(value)).forEach(value => draft.unreadable.add(value));
     if (answer.outcome === "uncertain") uncertain = true;
     if (answer.unusableFigure) flag(draft, "FIGURE_UNUSABLE", fragment.chunkId);
     const reference = answer.observations.find(row => owned.has(row.page) && !primary(row));
@@ -438,7 +442,12 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
       && !entry.viewId && primary(entry) && entry.countsAs === "distinct" && entry.quantity !== null
       && entry.method === "scaled_measure" && !COUNT_UNITS.has(unitCode(entry.unit) ?? "")
       && !scaledMeasureCitesItsScale(entry, draft.scales));
-    if (compare && invalidScale && answer.outcome === "uncertain") {
+    if (answer.incompletePages) {
+      // One reason per fragment. Preserve the actionable gap even when scale safety
+      // also rules out showing a provisional value for the comparison.
+      if (compare && invalidScale) draft.incompleteAtUnknownScale = true;
+      addModelReason(draft, { code: "AMBIGUOUS_INDICATION", by: "worker", text: answer.reasonText, chunkId: fragment.chunkId });
+    } else if (compare && invalidScale && answer.outcome === "uncertain") {
       // A conflicting printed total is not a licence to use an unverified drawing scale.
       addModelReason(draft, { code: "SCALE_UNKNOWN", by: "worker", text: SCALE_NOT_RETAINED_TEXT, chunkId: fragment.chunkId });
     } else if (answer.outcome === "measured" && rejected) {
@@ -745,7 +754,8 @@ function candidateTotal(observations: readonly PosteReadingObservation[]) {
 }
 
 function findCandidate(draft: Draft, sharedVectorReadings: ReadonlySet<string>) {
-  if (draft.conflictingViews || (draft.compareWritten && draft.modelReasons.some(reason => reason.code === "SCALE_UNKNOWN"))) return null;
+  if (draft.conflictingViews || draft.incompleteAtUnknownScale ||
+      (draft.compareWritten && draft.modelReasons.some(reason => reason.code === "SCALE_UNKNOWN"))) return null;
   const model = draft.observations.filter((entry) => entry.source === "model" && entry.quantity !== null
     && !(draft.compareWritten && writtenMethod(entry.method)));
   const owned = model.filter((entry) => entry.role !== "alternative");

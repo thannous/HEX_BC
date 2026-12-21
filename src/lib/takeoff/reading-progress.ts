@@ -34,7 +34,7 @@ export function describeStage({ stage, part, total }: ReadingProgress) {
   return stages[stage] + (part && total && part <= total && total > 1 ? ` · partie ${part} sur ${total}` : "");
 }
 
-export type ReadingStep = { title: string; state: "done" | "current" | "stopped" | "next"; time?: string };
+export type ReadingStep = { title: string; state: "done" | "current" | "stopped" | "next" | "partial"; time?: string };
 export type ReadingLine = {
   issue?: import("./reading-interruption").ReadingIssue;
   reviewHref?: string;

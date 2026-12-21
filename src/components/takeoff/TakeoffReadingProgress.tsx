@@ -9,8 +9,8 @@ import type { ReadingLine, ReadingStep } from "@/lib/takeoff/reading-progress";
 
 const icons = { waiting: Clock3, running: LoaderCircle, review: CircleCheck, sent: Send, failed: CircleAlert, stopped: Square };
 
-const stepIcons = { done: CircleCheck, current: LoaderCircle, stopped: CircleAlert, next: CircleDashed };
-const stepStates = { done: "Terminé", current: "En cours", stopped: "Interrompu", next: "À venir" };
+const stepIcons = { done: CircleCheck, current: LoaderCircle, stopped: CircleAlert, next: CircleDashed, partial: CircleAlert };
+const stepStates = { done: "Terminé", current: "En cours", stopped: "Interrompu", next: "À venir", partial: "À reprendre par ouvrage" };
 
 function Steps({ steps, expanded }: { steps: ReadingStep[]; expanded: boolean }) {
   return <Disclosure label="Détail des étapes" defaultOpen={expanded} className="mt-1">
@@ -19,7 +19,7 @@ function Steps({ steps, expanded }: { steps: ReadingStep[]; expanded: boolean })
         const Icon = stepIcons[state];
         return <li key={index} aria-current={state === "current" ? "step" : undefined}
           className={`flex items-start gap-2 leading-normal ${state === "current" ? "font-semibold text-primary"
-            : state === "stopped" ? "font-semibold text-danger" : state === "next" ? "text-muted-foreground" : ""}`}>
+            : state === "partial" ? "font-semibold text-warning" : state === "stopped" ? "font-semibold text-danger" : state === "next" ? "text-muted-foreground" : ""}`}>
           <Icon aria-hidden="true" className={`size-4 shrink-0 ${state === "done" ? "text-success"
             : state === "current" ? "motion-safe:animate-spin" : ""}`} />
           <span className="min-w-0 flex-1"><span className="sr-only">{stepStates[state]} · </span>{title}</span>
@@ -63,9 +63,10 @@ export function TakeoffReadingProgress({ readings, compact = false, projectId, o
     <ul className="mt-2 divide-y divide-border-subtle" aria-label="Avancement par plan">
       {readings.map((line, index) => {
         const { state, name, label, reason, steps, recovery, rereadJobId, reviewHref } = line;
-        const Icon = icons[state] ?? CircleDashed;
+        const partial = steps?.some(step => step.state === "partial");
+        const Icon = partial ? CircleAlert : icons[state] ?? CircleDashed;
         return <li key={index} className="flex min-w-0 items-start gap-2 py-2">
-          {state !== "failed" && <Icon aria-hidden="true" className={`size-4 shrink-0 ${state === "running" ? "text-primary motion-safe:animate-spin"
+          {state !== "failed" && <Icon aria-hidden="true" className={`size-4 shrink-0 ${partial ? "text-warning" : state === "running" ? "text-primary motion-safe:animate-spin"
             : state === "review" || state === "sent" ? "text-success" : "text-muted-foreground"}`} />}
           <div className="min-w-0 flex-1 wrap-anywhere">
             <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">

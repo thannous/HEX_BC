@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { affaireOwnerFilter } from "@/lib/affaires/access-server";
-import { REQUEST_JOB_COLUMNS, readStandaloneJobLanes, type Job } from "@/lib/affaires/analysis-progress-jobs";
+import { boundHeld, CONTROL_LIMIT, REQUEST_JOB_COLUMNS, readStandaloneJobLanes, type Job } from "@/lib/affaires/analysis-progress-jobs";
 import {
   ANALYSIS_PROGRESS_HISTORY_WINDOW_MS,
   analysisProgressWindows,
@@ -22,7 +22,7 @@ import {
   readAnalysisProgressMarker,
 } from "@/lib/affaires/analysis-progress-marker";
 import { analysisProgressPages } from "@/lib/affaires/analysis-progress-pages";
-import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
+import type { AnalysisProgress, AnalysisProgressLine, ControlAddress } from "@/lib/affaires/analysis-progress-contract";
 import {
   AFFAIRE_INTAKE_ANALYSIS_STALE_MS,
   AFFAIRE_INTAKE_PROCESSING_LABEL,
@@ -145,6 +145,7 @@ export async function readAffaireAnalysisProgressConditional(
   if (unmarked) return { notModified: false, etag: unmarked, data: (await readAnalysisProgressSnapshot(context, cursor)).progress };
   const marker = await readAnalysisProgressMarker({
     onQuestionMarker: value => { pending = value; },
+    includeControls: !cursor && (context.tenantRole === "admin" || context.tenantRole === "engineer"),
     supabase: context.supabase, tenantId: context.tenantId, userId: context.userId,
     owner: affaireOwnerFilter(context, "read"), cursor, takeoffDefault: takeoffModuleDefault(), now,
   });
@@ -190,11 +191,14 @@ async function readAnalysisProgressSnapshot(
       // The dispatcher admits at most 20 jobs per request. Each review needs only an existence witness.
       .order("id", { referencedTable: "jobs" }).limit(20, { referencedTable: "jobs" }).limit(1, { referencedTable: "jobs.exceptions" })
       .or(requestLaneFilter(live ? "live" : "ended", windows));
+    boundHeld(query, "jobs");
     return owner ? query.eq("project.user_id", owner) : query;
   };
 
+  let controls: ControlAddress[] = [];
   async function readStandaloneJobs() {
-    const lanes = await readStandaloneJobLanes({ supabase, tenantId, owner, cutoff, activityCutoff, pages });
+    const lanes = await readStandaloneJobLanes({ supabase, tenantId, owner, cutoff, activityCutoff, pages,
+      onControls: !cursor && (tenantRole === "admin" || tenantRole === "engineer") ? items => { controls = items; } : undefined });
     return {
       live: latestRows(lanes.jobLive, lanes.jobRetry),
       ended: [...lanes.jobAnalysisEnd, ...lanes.jobCompletedEnd, ...lanes.jobLegacyEnd],
@@ -367,20 +371,24 @@ async function readAnalysisProgressSnapshot(
       // Checkpoint availability is not in the database marker. Re-check it at the very next poll.
       if (unavailable) changesAt = now;
       const reviewHref = line.state === "review" && reviewLinks.get(job.id);
-      return { ...line, steps: readingSteps(job, line, row, saved, recoveries.stops.get(job.id)),
+      const held = Boolean(job.held?.length) || controls.some(control => !control.answerId && control.jobId === job.id);
+      return { ...line, ...(held && { label: "Revue ouverte · contrôle partiel" }),
+        steps: readingSteps(job, line, row, saved, recoveries.stops.get(job.id), held),
         ...(reviewHref && { reviewHref }),
         ...(issue && { issue: unavailable ? "unavailable" as const : issue }),
         ...(canReadAgain && !unavailable && (saved ? { recovery: { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total } }
           : { rereadJobId: job.id })) };
     });
     const historical = readings.length > 0 && readings.every(line => "replaced" in line);
+    const partial = state === "finished" && row.outcome === "success" && row.jobs.some(job =>
+      job.held?.length || controls.some(control => !control.answerId && control.jobId === job.id));
     const updatedAt = new Date(row.closed_at ?? row.updated_at).toISOString();
     add(project, {
       id: row.id, kind: "takeoff", state,
       ...(readings.length && { readings }),
       attention: !readings.length && (row.state === "blocked" || row.state === "not_eligible" || presentation.tone === "danger")
         ? "request" : undefined,
-      status: historical ? "Tentative précédente" : reviewRequired ? describeAffaireTakeoffJob(reviewRequired).status : presentation.status,
+      status: historical ? "Tentative précédente" : partial ? "Contrôle partiel" : reviewRequired ? describeAffaireTakeoffJob(reviewRequired).status : presentation.status,
       detail: historical ? null : [scope, planProgress, presentation.message].filter(Boolean).join(" · ") || null,
       updatedAt,
       completionKeys: state === "finished" ? [completionKey("request", row.completion_event_id ?? row.id, updatedAt)] : [],
@@ -419,6 +427,7 @@ async function readAnalysisProgressSnapshot(
   })).sort(compare).map(({ project, lines }) => ({ ...project, lines }));
   return {
     progress: { viewer: { tenantId, userId }, observedAt: observedAt.toISOString(), nextCursor: pages.nextCursor(), affaires,
+      ...(controls.length > 0 && { controls: controls.slice(0, CONTROL_LIMIT), moreControls: controls.length > CONTROL_LIMIT }),
       ...(takeoff && questions.length > 0 && { questions }) },
     changesAt,
   };

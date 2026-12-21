@@ -209,6 +209,51 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
   });
 });
 
+armyTest("Analysis progress resolves only the held item, even after the plan left recent history", {
+  session: "army", tags: ["critical", "affaires"], timeout: 90_000,
+}, async ({ app, browser, screen, army }) => {
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "HOLDPLAN" });
+  const project = randomUUID(), version = randomUUID(), job = randomUUID(), result = randomUUID();
+  await querySql(`BEGIN;
+    UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${owner.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
+    INSERT INTO public.estimate_projects (id,tenant_id,user_id,name)
+      VALUES ('${project}','${owner.tenantId}','${owner.userId}','Atelier fictif');
+    INSERT INTO public.estimate_versions (id,project_id,version_number,calc_engine_version) VALUES ('${version}','${project}',1,1);
+    INSERT INTO public.takeoff_jobs (id,tenant_id,project_id,estimate_version_id,created_by,level,status,created_at,completed_at)
+      VALUES ('${job}','${owner.tenantId}','${project}','${version}','${owner.userId}','C','completed',now()-interval '3 days',now()-interval '2 days');
+    INSERT INTO public.takeoff_results (id,tenant_id,job_id) VALUES ('${result}','${owner.tenantId}','${job}');
+    INSERT INTO public.takeoff_items (tenant_id,job_id,result_id,designation,quantity,unit,evidence,source_page,metadata)
+      SELECT '${owner.tenantId}','${job}','${result}',label,12,'ml','Deux cotes visibles',1,meta::jsonb
+      FROM (VALUES ('Tube EU','{"interrupted_control":"Ouvrage omis"}'), ('Tube EP','{"interrupted_control":"Repère masqué"}'),
+        ('Tube EF','{}')) AS lines(label,meta);
+    COMMIT;`);
+  const bell = screen.getByRole("button", "Suivi des analyses", { exact: true });
+  await app.open("/dashboard/notifications");
+  await expect(bell).toHaveAttribute("aria-description", "2 ouvrages à reprendre", { timeout: 25_000 });
+  await bell.tap();
+  const panel = screen.getByRole("dialog", "Suivi des analyses", { exact: true });
+  await panel.getByRole("button", /Tube EU.*Reprendre/).tap();
+  await expect(panel.getByText("Ouvrage omis", { exact: true })).toBeVisible();
+  await panel.getByLabel(/Quantité retenue/).fill("12,5");
+  await panel.getByLabel("Source de la vérification").selectOption({ value: "documented_calculation" });
+  await panel.getByLabel(/Preuve ou calcul/).fill("Deux cotes et retour de 0,50 m.");
+  await panel.getByRole("button", "Enregistrer cette quantité").tap();
+  await expect(panel.getByText("1 ouvrage à reprendre", { exact: true })).toBeVisible();
+  await app.open("/dashboard");
+  await bell.tap();
+  await panel.getByRole("button", /Tube EP.*Reprendre/).tap();
+  await panel.getByRole("button", "Écarter cet ouvrage").tap();
+  await panel.getByLabel(/Motif de mise à l’écart/).fill("Évacuation hors lot");
+  await panel.getByRole("button", "Confirmer la mise à l’écart").tap();
+  await expect(panel.getByText("Tube EP · Ouvrage écarté.", { exact: true })).toBeVisible();
+  await expect(panel.getByText("1 ouvrage à reprendre", { exact: true })).toBeHidden();
+  expect((await querySql(`SELECT count(*) FROM public.takeoff_items WHERE job_id='${job}' AND NOT is_verified AND (
+    (designation='Tube EF' AND quantity=12 AND NOT is_excluded AND quantity_entered_by IS NULL) OR
+    (designation='Tube EU' AND quantity=12.5 AND NOT is_excluded AND quantity_entered_by='${owner.userId}') OR
+    (designation='Tube EP' AND is_excluded AND exclusion_reason='Évacuation hors lot'))`))[0]?.trim()).toBe("3");
+  expect((await querySql(`SELECT count(*) FROM public.estimate_items WHERE version_id='${version}'`))[0]?.trim()).toBe("0");
+});
+
 armyTest("Analysis progress opens a question without a quantity from another page and clears its badge", {
   session: "army", tags: ["critical", "affaires"], timeout: 90_000,
 }, async ({ app, browser, screen, army }) => {

@@ -25,7 +25,7 @@ const analysisProgressLineSchema = z.object({
     recovery: recoverySchema.optional(),
     rereadJobId: z.uuid().optional(),
     steps: z.array(z.object({
-      title: z.string(), state: z.enum(["done", "current", "stopped", "next"]), time: z.string().optional(),
+      title: z.string(), state: z.enum(["done", "current", "stopped", "next", "partial"]), time: z.string().optional(),
     })).optional(),
   })).optional().describe("Étape réelle de chaque lecture visible, ou une seule ligne pour une analyse groupée."),
   href: z.string(),
@@ -44,6 +44,11 @@ const analysisProgressSchema = z.object({
   observedAt: timestamp,
   nextCursor: analysisProgressCursorSchema.nullable(),
   affaires: z.array(analysisProgressAffaireSchema),
+  controls: z.array(z.object({
+    itemId: z.uuid(), jobId: z.uuid(), projectId: z.uuid(), name: z.string(), designation: z.string(),
+    answerId: z.uuid().optional().describe("Réponse du poste sur ce plan, en cas de lecture avec liste."),
+  })).max(40).optional().describe("Ouvrages dont le contrôle reste à traiter, sur la première page, même après consultation du métré."),
+  moreControls: z.boolean().optional(),
   questions: z.array(z.object({
     projectId: z.uuid(), name: z.string(), key: z.string().regex(/^[a-f0-9]{24}$/),
     target: z.object({ kind: z.enum(["job", "request"]), id: z.uuid() }),
@@ -53,4 +58,5 @@ const analysisProgressSchema = z.object({
 export const analysisProgressResponseSchema = z.object({ ok: z.literal(true), data: analysisProgressSchema });
 
 export type AnalysisProgress = z.infer<typeof analysisProgressSchema>;
+export type ControlAddress = NonNullable<AnalysisProgress["controls"]>[number];
 export type AnalysisProgressLine = z.infer<typeof analysisProgressLineSchema>;
