@@ -41,8 +41,24 @@ export function controlForm(exchange: TakeoffExchange, pageCount: number) {
     ...Object.fromEntries(pages.map(page => [`p${page}`, pageCheck] as const)),
     ...Object.fromEntries(items.map(({ key }) => [key, independentReading] as const)),
   });
+  // Keep the provider's strict schema. Only salvage failures at a known item address.
+  // Missing pages, foreign ids and a wholly unreadable response still stop the fragment.
+  const partialSchema = z.preprocess(value => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    const response = value as Record<string, unknown>;
+    const invalid = items.filter(({ key }) => !independentReading.safeParse(response[key]).success);
+    if (!invalid.length) return value;
+    const repaired = { ...response };
+    for (const { key } of invalid) {
+      repaired[key] = { measure: null, evidence: Object.hasOwn(response, key)
+        ? "Le contrôle a renvoyé une réponse inutilisable pour cet ouvrage."
+        : "Le contrôle a omis cet ouvrage." };
+    }
+    return repaired;
+  }, schema);
   return {
     schema,
+    partialSchema,
     decode(answer: unknown) {
       const result = schema.safeParse(answer);
       if (!result.success) throw incomplete(...controlIssues(result.error));

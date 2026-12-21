@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 
 import {
   boundStandaloneJobLanes,
+  boundControls,
+  boundHeld, controlColumns, missingHoldView,
   REQUEST_JOB_COLUMNS,
   standaloneJobLanePages,
   standaloneJobLaneSelects,
@@ -50,6 +52,7 @@ export type AnalysisProgressMarkerScope = {
   takeoffDefault: boolean;
   now: number;
   onQuestionMarker?: (pending: boolean) => void;
+  includeControls?: boolean;
 };
 
 /** Review decisions are read as an existence witness: only their presence is part of the payload. */
@@ -80,6 +83,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   const request = supabase.from("tenants").select([
     "id",
     ...cursor ? [] : ["takeoff_outline_marker"],
+    ...scope.includeControls ? [controlColumns(true)] : [],
     ...documentLanes.map(({ lane }) => `${lane}:affaire_intake_documents!affaire_intake_documents_tenant_id_fkey(${DOCUMENT_COLUMNS})`),
     ...readsRequests ? [`requests:estimate_projects!estimate_projects_tenant_id_fkey(id, name, launches:takeoff_launch_requests!takeoff_launch_requests_project_fkey!inner(${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${REQUEST_JOB_COLUMNS})))`] : [],
     ...standaloneJobLaneSelects(jobLanes),
@@ -103,14 +107,16 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
       // The dispatcher admits at most 20 jobs per request. Each review needs only an existence witness.
       .order("id", { referencedTable: "requests.launches.jobs" }).limit(20, { referencedTable: "requests.launches.jobs" })
       .limit(1, { referencedTable: "requests.launches.jobs.exceptions" });
+    boundHeld(request, "requests.launches.jobs");
     if (owner) request.eq("requests.user_id", owner);
   }
   boundStandaloneJobLanes(request, jobLanes, { tenantId, owner, ...windows }, null);
+  if (scope.includeControls) boundControls(request, tenantId, owner);
   if (!takeoffDefault) request.eq("flag.flag_key", TAKEOFF_MODULE_ENABLED_FLAG_KEY);
 
   const { data, error } = await request.maybeSingle();
   // An application deployed ahead of this computed field must still serve the full progress page.
-  if (error?.code === "42703" && error.message.includes("takeoff_outline_marker")) return null;
+  if (missingHoldView(error) || (error?.code === "42703" && error.message.includes("takeoff_outline_marker"))) return null;
   if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des analyses.");
   const row = data as Record<string, unknown> | null;
   scope.onQuestionMarker?.(Boolean(row?.takeoff_outline_marker));
@@ -118,7 +124,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   if (affaires.length > REQUEST_AFFAIRE_LIMIT
     || affaires.some(({ launches }) => (launches?.length ?? 0) > LAUNCHES_PER_AFFAIRE_LIMIT)) return null;
   return createHash("sha256")
-    .update(JSON.stringify([VERSION, "reading-steps-v2", tenantId, userId, owner, cursor ?? null, takeoffDefault, canonical(row)]))
+    .update(JSON.stringify([VERSION, "reading-recovery-v4", tenantId, userId, owner, cursor ?? null, takeoffDefault, scope.includeControls, canonical(row)]))
     .digest("base64url");
 }
 

@@ -20,21 +20,31 @@ type Saved = ReadingRecovery & z.infer<typeof stored>;
 export async function savedReadings(tenantId: string, userId: string, jobs: string[]) {
   const saved = new Map<string, Saved>();
   const stops = new Map<string, ReadingProgress>();
-  if (!jobs.length) return { saved, stops };
+  const missing = new Set(jobs);
+  if (!jobs.length) return { saved, stops, missing, unavailable: false };
   try {
     const { data, error } = await createServiceRoleClient().rpc("takeoff_reading_recovery", {
       p_tenant_id: tenantId, p_actor: userId, p_jobs: jobs,
     }).abortSignal(AbortSignal.timeout(3000));
-    if (!error) for (const row of data ?? []) {
+    if (error || !data) return { saved, stops, missing, unavailable: true };
+    for (const row of data) {
+      if (!missing.has(row.job_id)) continue;
       const signal = readingSignal.safeParse(row.stopped);
       if (signal.success) stops.set(row.job_id, signal.data);
+      if (row.recovery === null) {
+        missing.delete(row.job_id);
+        continue;
+      }
       const info = stored.safeParse(row.recovery);
       if (!info.success) continue;
       const parsed = recoverySchema.safeParse({ jobId: row.job_id, mode: info.data.mode, calls: info.data.calls, total: info.data.total });
-      if (parsed.success) saved.set(row.job_id, { ...info.data, ...parsed.data });
+      if (parsed.success) {
+        saved.set(row.job_id, { ...info.data, ...parsed.data });
+        missing.delete(row.job_id);
+      }
     }
-  } catch { /* Older databases cannot offer a partial restart. */ }
-  return { saved, stops };
+  } catch { return { saved, stops, missing, unavailable: true }; }
+  return { saved, stops, missing, unavailable: false };
 }
 
 export function recoveryRefused() {

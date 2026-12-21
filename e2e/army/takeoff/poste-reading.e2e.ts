@@ -23,8 +23,8 @@ import { signUpWorkerOwner, type WorkerOwner, type WorkerUi } from "./worker-sup
 // worker stack only), its answers published with its end (public.publish_takeoff_item_answers, migration
 // 20261122080845_takeoff_item_answers.sql) and read back as a member reads them. Two plans, A and B, and three items of the
 // tenant's template; a controlled local provider answers each call item by item. A read and B still read: A's measure is
-// a partial quantity and no item is « not found »; B answering « not found » everywhere is a valid reading. B failed, an
-// answer omitted or a reading cut short: B publishes nothing, and no item is « not found ». Written before the reading's
+// a partial quantity and no item is « not found »; B answering « not found » everywhere is a valid reading. An omitted
+// answer holds its own item only. A truncated envelope still publishes nothing. Written before the reading's
 // call to the command: red on bb115b83f (the job of the second order stopped once claimed, before any call).
 
 const LAVABO = "Lavabo sur colonne";
@@ -137,7 +137,7 @@ armyTest("TKPR01 two plans read against three items: A read while B is read give
     }
   });
 
-armyTest("TKPR02 B failed, an answer omitted, a reading cut short: B publishes nothing and no item is « not found »", options, async ({ app, screen, browser, army }) => {
+armyTest("TKPR02 An omitted or malformed item stays uncertain while an unreadable plan publishes nothing", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   await ui.app.open("/dashboard/affaires");
   const owner = await signUpWorkerOwner(ui, "TKPR2");
@@ -157,13 +157,44 @@ armyTest("TKPR02 B failed, an answer omitted, a reading cut short: B publishes n
       });
       const [doneA, doneB] = await readOwnedPlanJobs(dossier.projectId);
       expect([doneA.status, doneA.analysis_outcome]).toEqual(["completed", "success"]);
+      if (failure === "omitted" || failure === "nested") {
+        expect([doneB.status, doneB.analysis_outcome, await publications(jobB.id)]).toEqual(["completed", "success", 1]);
+        const held = failure === "omitted" ? WC : LAVABO;
+        const rows = summary(await readOwnedItemReadings(owner, dossier.projectId), plans);
+        expect(rows.find(row => row.label === held)?.plans[1]).toEqual(["B", "answered", "uncertain", null]);
+        expect(rows.find(row => row.label === ROBINET)?.state).toBe("not_found");
+        if (held !== LAVABO) expect(rows.find(row => row.label === LAVABO)?.state).toBe("measured");
+        expect(await readOwnedPlanItems(jobB.id)).toEqual([]);
+        expect(dispatch.calls.map(call => call.jobId)).toEqual([jobA.id, jobB.id]);
+        await app.open("/dashboard/notifications");
+        const bell = screen.getByRole("button", "Suivi des analyses", { exact: true });
+        await expect(bell).toHaveAttribute("aria-description", "1 ouvrage à reprendre", { timeout: 25_000 });
+        await bell.tap();
+        await screen.getByRole("button", new RegExp(held + ".*Reprendre")).first().tap();
+        await expect(screen.getByText(/Aucune réponse exploitable pour cet ouvrage/).first()).toBeVisible();
+        if (failure === "omitted") {
+          await screen.getByLabel(/Quantité retenue/).fill("4");
+          await screen.getByLabel("Source de la vérification").selectOption({ value: "other_drawing" });
+          await screen.getByLabel(/Preuve ou calcul/).fill("Quatre appareils sur la coupe B.");
+          await screen.getByRole("button", "Enregistrer cette quantité").tap();
+          await expect(screen.getByText(/Quantité enregistrée sur ce plan/)).toBeVisible();
+        } else {
+          await screen.getByRole("button", "Écarter cet ouvrage").tap();
+          await screen.getByLabel(/Motif de mise à l’écart/).fill("Ce poste ne figure pas sur ce plan.");
+          await screen.getByRole("button", "Confirmer la mise à l’écart").tap();
+          await expect(screen.getByText(/Poste écarté sur ce plan/)).toBeVisible();
+        }
+        await expect(screen.getByRole("button", new RegExp(held + ".*Reprendre"))).toHaveCount(0, { timeout: 20_000 });
+        expect(await readOwnedPlanJobs(dossier.projectId)).toHaveLength(2);
+        await browser.keyboard.press("Escape");
+        continue;
+      }
       // B published nothing: no answer, no row; A's answers stand.
       expect({ failure, status: doneB.status, code: doneB.error_code, publishedB: await publications(jobB.id),
         publishedA: await publications(jobA.id), rowsB: await readOwnedPlanItems(jobB.id) }).toEqual({ failure, status: "failed",
         code: failure === "terminal" ? "AI_PROVIDER" : "TAKEOFF_LEVEL_C_INVALID_SCHEMA", publishedB: 0, publishedA: 1, rowsB: [] });
-      if (failure === "truncated" || failure === "nested") {
-        const diagnosis = failure === "truncated" ? { stage: "answer_json", exception: "SyntaxError" }
-          : { stage: "answer_schema", exception: "ZodError", issues: [{ path: "$.responses[0].observations[0].quantity", code: "invalid_type" }], issue_count: 1 };
+      if (failure === "truncated") {
+        const diagnosis = { stage: "answer_json", exception: "SyntaxError" };
         const details = { provider: "chatgpt", retryable: false, diagnosis, usage: { input: 900, reasoning: 25, output: 75, total: 1000 } };
         const message = "La réponse de l’analyse n’est pas exploitable pour ce plan et le métré peut être relancé.";
         const detail = await apiRequest<{ data: TakeoffJobDetailResponse }>(browser, "GET", `/api/takeoff/jobs/${jobB.id}`);

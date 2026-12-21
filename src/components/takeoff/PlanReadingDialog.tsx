@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   Dialog,
   DialogBody,
@@ -17,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import {
   beginTakeoffLaunch,
@@ -27,6 +29,8 @@ import {
   sha256Hex,
 } from "@/lib/takeoff/launch-intent-key";
 import { recoveryLabel } from "@/lib/takeoff/reading-recovery";
+import { retainedReading } from "@/lib/takeoff/reading-interruption";
+import { TAKEOFF_NANO_USD_PER_CENT } from "@/lib/takeoff/payment-choice";
 import { readingObjectives, type PlanReadingChoices } from "@/lib/takeoff/plan-reading-choices";
 import type { PlanSheet, PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 import { formatTakeoffObjectives, TAKEOFF_PREPARATION_OBJECTIVES } from "@/lib/takeoff/preparation";
@@ -50,6 +54,7 @@ export function PlanReadingDialog({
   rows: liveRows,
   all,
   title,
+  inlineResume,
   onClose,
   onDone,
 }: {
@@ -60,6 +65,7 @@ export function PlanReadingDialog({
   rows: PlanSheetRow[];
   all: boolean;
   title: string;
+  inlineResume?: { onBusyChange: (sending: boolean) => void };
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
@@ -81,7 +87,11 @@ export function PlanReadingDialog({
   const [instruction, setInstruction] = useState(prior?.instruction ?? "");
   const [error, setError] = useState("");
   const [planChanged, setPlanChanged] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setPending] = useState(false);
+  function setBusy(value: boolean) {
+    setPending(value);
+    inlineResume?.onBusyChange(value);
+  }
   const sending = useRef(false);
   const user = useOptionalUserContext();
   const scope = {
@@ -99,6 +109,7 @@ export function PlanReadingDialog({
     selected.some((p) => !Number.isInteger(p) || p < 1 || p > (row.pageCount ?? 2000)),
   );
   const canLaunch =
+    (!inlineResume || (resume && !!saved && !all && rows.length === 1)) &&
     !stale &&
     (!resume || !!saved && liveRows[0]?.attempts.some(attempt => attempt.recovery?.jobId === saved.jobId)) &&
     !planChanged &&
@@ -121,7 +132,8 @@ export function PlanReadingDialog({
     setUnanswered(null);
     if (outcome === "admitted" || outcome === "replayed") {
       wakeAnalysisProgress();
-      onDone(recovered ? "Reçu retrouvé. Votre demande de lecture a déjà été enregistrée." : "Demande de lecture enregistrée.");
+      onDone(recovered ? "Reçu retrouvé. Votre demande de lecture a déjà été enregistrée."
+        : inlineResume ? "Reprise enregistrée." : "Demande de lecture enregistrée.");
     } else if (outcome === "stale") {
       setPlanChanged(true);
       setError("Un des plans a été relancé entre-temps. Rouvrez la lecture pour vérifier la dernière demande.");
@@ -131,10 +143,18 @@ export function PlanReadingDialog({
         : "La demande de lecture a été refusée. Vous pouvez la confirmer à nouveau.");
     }
   }
-  async function recover(key: string) {
+  async function recover(key: string, unrelated = false) {
     const result = await readPlanReadingReceiptAction(projectId, key);
     if (!result.ok) throw new Error(result.error.message);
     if (!result.data) return false;
+    if (unrelated) {
+      settleTakeoffLaunch(scope, key);
+      setUnanswered(null);
+      setPlanChanged(true);
+      setError("Reçu retrouvé pour une autre demande. Ce plan n’a pas été relancé. Rouvrez sa reprise depuis le suivi.");
+      wakeAnalysisProgress();
+      return true;
+    }
     showOutcome(result.data.outcome, key, true);
     return true;
   }
@@ -143,7 +163,10 @@ export function PlanReadingDialog({
     sending.current = true;
     setBusy(true);
     try {
-      if (!(await recover(unanswered.intentKey))) setError("Aucun reçu pour le moment. Une nouvelle confirmation reprendra la même demande.");
+      const unrelated = Boolean(inlineResume && differs);
+      if (!(await recover(unanswered.intentKey, unrelated))) setError(unrelated
+        ? "Le reçu de l’autre demande n’est pas encore disponible."
+        : "Aucun reçu pour le moment. Une nouvelle confirmation reprendra la même demande.");
     } catch {
       setError("Le reçu de la lecture est indisponible. Réessayez pour le retrouver.");
     } finally {
@@ -168,14 +191,20 @@ export function PlanReadingDialog({
   } : null;
   const fingerprint = sha256Hex(JSON.stringify([payment.choice, choices]));
   function matchesChoices(command: TakeoffLaunchCommand) {
+    if (inlineResume && (!command.originalReading || command.originalReading.projectId !== projectId ||
+      command.originalReading.choices.resumeFrom?.jobId !== saved?.jobId)) return false;
     return draft !== null && isSameTakeoffLaunch(command, {
-      ...draft, predecessorJobId: command.predecessorJobId, paymentFingerprint: fingerprint,
+      ...draft, predecessorJobId: inlineResume ? draft.predecessorJobId : command.predecessorJobId, paymentFingerprint: fingerprint,
     });
   }
   const differs = unanswered !== null && !matchesChoices(unanswered);
   async function submit(retryOriginal = false) {
-    if (sending.current) return;
+    if (sending.current || (inlineResume && (!canLaunch || retryOriginal))) return;
     const previous = readOutstandingTakeoffLaunch(scope);
+    if (inlineResume && previous && !matchesChoices(previous)) {
+      setUnanswered(previous);
+      return;
+    }
     if (!previous && (!canLaunch || !draft || retryOriginal)) {
       setUnanswered(null);
       return;
@@ -194,7 +223,8 @@ export function PlanReadingDialog({
         // A retry explicitly confirms the displayed outstanding key, even if another tab acts meanwhile.
         if (!matchesChoices(previous) && !(retryOriginal && previous.intentKey === unanswered?.intentKey)) return;
       }
-      const payload = previous ? previous.originalReading : draft;
+      // The panel retries only the displayed, freshly checked scope. Storage can supply the key, never the payload.
+      const payload = previous && !inlineResume ? previous.originalReading : draft;
       if (!payload) return;
       const command = previous ?? beginTakeoffLaunch(scope, {
         planSetId: payload.planSetId, preparationRevision: payload.preparationRevision,
@@ -229,23 +259,17 @@ export function PlanReadingDialog({
       setBusy(false);
     }
   }
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
-      <DialogContent size="lg">
-        <DialogHeader>
-          <DialogTitle>{resume && saved ? recoveryLabel(saved) : title}</DialogTitle>
-          <DialogDescription>
-            {all ? `Les ${rows.length} plans du dossier seront relus.` : rows[0].name}
-          </DialogDescription>
-        </DialogHeader>
+  const heading = resume && saved ? recoveryLabel(saved) : title;
+  const ceiling = payment.choice?.expectedMaxCostCents;
+  const paymentFields = <TakeoffPaymentFields settings={payment} disabled={busy} />;
+  const body = <>
         <DialogBody>
           <fieldset disabled={busy} className="space-y-4">
-            {saved && <div className="space-y-2 rounded-control border border-border p-4">
+            {saved && inlineResume && <div className="space-y-2">
+              <p className="font-medium text-success">{retainedReading(saved).next}</p>
+              <p>Si le plan ou ses réglages ont changé, la reprise s’arrête.</p>
+            </div>}
+            {saved && !inlineResume && <div className="space-y-2 rounded-control border border-border p-4">
               <label className="flex items-center gap-2 font-semibold">
                 <input type="checkbox" checked={resume} onChange={event => {
                   setResume(event.target.checked);
@@ -265,7 +289,7 @@ export function PlanReadingDialog({
                 Les contrôles et repérages restants peuvent être facturés dans la limite confirmée.
               </p>}
             </div>}
-            <fieldset disabled={resume} hidden={resume} className="space-y-4">
+            {!inlineResume && <fieldset disabled={resume} hidden={resume} className="space-y-4">
             <label className="grid gap-1">
               Que mesurer ?
               <NativeSelect
@@ -346,8 +370,15 @@ export function PlanReadingDialog({
             <Button type="button" variant="link" onClick={reset}>
               Repartir des réglages de l’affaire
             </Button>
-            </fieldset>
-            <TakeoffPaymentFields settings={payment} disabled={busy} />
+            </fieldset>}
+            {inlineResume && payment.ready && payment.choice && !payment.error && !payment.notice &&
+              !payment.defaultSourceChanged && (payment.value.source === "chatgpt_plan" || ceiling) ? <>
+              {payment.value.source === "personal_api_key" && ceiling && <p>
+                Les opérations restantes utiliseront votre clé API OpenAI, avec un plafond de{" "}
+                <strong>{formatAiCeiling(ceiling * TAKEOFF_NANO_USD_PER_CENT)}</strong> pour cette reprise.
+              </p>}
+              <Disclosure label="Réglages IA">{paymentFields}</Disclosure>
+            </> : paymentFields}
             {payment.value.source === "chatgpt_plan" && (
               <p>
                 Cette demande utilise votre forfait ChatGPT. Coût facturé par clé API : 0 €.
@@ -365,9 +396,11 @@ export function PlanReadingDialog({
               .
             </p>
           )}
-          {differs && <p role="status">Les choix affichés diffèrent de la demande en attente. Réessayez la demande initiale ou attendez son reçu avant de confirmer ces changements.</p>}
+          {differs && <p role="status">{inlineResume
+            ? "Une autre demande attend son reçu. Retrouvez-le avant de confirmer la reprise."
+            : "Les choix affichés diffèrent de la demande en attente. Réessayez la demande initiale ou attendez son reçu avant de confirmer ces changements."}</p>}
           {error && <p role="alert">{error}</p>}
-          {planChanged && (
+          {planChanged && !inlineResume && (
             <Button variant="link" onClick={() => {
               const url = new URL(window.location.href);
               url.searchParams.delete("relirePlan");
@@ -387,10 +420,26 @@ export function PlanReadingDialog({
           <Button variant="outline" disabled={busy} onClick={onClose}>
             Annuler
           </Button>
-          <Button disabled={busy || (unanswered ? !unanswered.originalReading : !canLaunch)} onClick={() => void submit(differs)}>
-            {differs ? "Réessayer la demande initiale" : resume ? "Confirmer la reprise" : "Confirmer la lecture"}
+          <Button disabled={busy || (inlineResume && (differs || !canLaunch)) || (unanswered ? !unanswered.originalReading : !canLaunch)} onClick={() => void submit(differs)}>
+            {differs && !inlineResume ? "Réessayer la demande initiale" : resume ? "Confirmer la reprise" : "Confirmer la lecture"}
           </Button>
         </DialogFooter>
+  </>;
+  if (inlineResume) return <>
+    <h4 className="text-base font-semibold">{heading}</h4>
+    <p>{rows[0].name}</p>
+    {body}
+  </>;
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle>{heading}</DialogTitle>
+          <DialogDescription>
+            {all ? `Les ${rows.length} plans du dossier seront relus.` : rows[0].name}
+          </DialogDescription>
+        </DialogHeader>
+        {body}
       </DialogContent>
     </Dialog>
   );

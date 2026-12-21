@@ -18,7 +18,9 @@ import { TakeoffRuleResultsSchema } from "@/lib/takeoff/rules/contracts";
 import type { DpgfApplyComposition, DpgfApplyQuantityLine } from "@/lib/takeoff/dpgf-apply-quantities";
 
 /** A line the apply guard reads, with the state an admin override records when it lifts it (TI-677 PR D). */
-export type TakeoffApplyGuardRow = ApplyGuardItem & { override_state: TakeoffApplyOverrideItemState };
+export type TakeoffApplyGuardRow = ApplyGuardItem & {
+  override_state: TakeoffApplyOverrideItemState; exclusion_reason?: string | null; interrupted_control?: string | null;
+};
 
 /**
  * The guarded application, through public.apply_takeoff_job_with_page_decisions: the page decisions are recorded and
@@ -198,7 +200,7 @@ export async function listTakeoffApplyGuardItems(input: {
   jobId: string;
 }): Promise<TakeoffApplyGuardRow[]> {
   const { data, error } = await readAllRows(() => readTakeoffApplyItems(input).select(
-    "id, designation, confidence, evidence, source_page, is_verified, is_excluded, rule_results, rules_stale, quantity, unit, updated_at, quantity_entered_by"
+    "id, designation, confidence, evidence, source_page, is_verified, is_excluded, rule_results, rules_stale, quantity, unit, updated_at, quantity_entered_by, exclusion_reason, interrupted_control:metadata->>interrupted_control"
   ));
 
   if (error) {

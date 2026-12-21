@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { affaireOwnerFilter } from "@/lib/affaires/access-server";
-import { REQUEST_JOB_COLUMNS, readStandaloneJobLanes, type Job } from "@/lib/affaires/analysis-progress-jobs";
+import { boundHeld, CONTROL_LIMIT, REQUEST_JOB_COLUMNS, readStandaloneJobLanes, type Job } from "@/lib/affaires/analysis-progress-jobs";
 import {
   ANALYSIS_PROGRESS_HISTORY_WINDOW_MS,
   analysisProgressWindows,
@@ -22,7 +22,7 @@ import {
   readAnalysisProgressMarker,
 } from "@/lib/affaires/analysis-progress-marker";
 import { analysisProgressPages } from "@/lib/affaires/analysis-progress-pages";
-import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
+import type { AnalysisProgress, AnalysisProgressLine, ControlAddress } from "@/lib/affaires/analysis-progress-contract";
 import {
   AFFAIRE_INTAKE_ANALYSIS_STALE_MS,
   AFFAIRE_INTAKE_PROCESSING_LABEL,
@@ -46,15 +46,23 @@ import { isTakeoffLaunchReason, TAKEOFF_LAUNCH_REQUEST_STATES, type TakeoffLaunc
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { describeTakeoffRequestOrigin } from "@/lib/takeoff/request-activity";
 import { readingLine, readingOrder } from "@/lib/takeoff/reading-progress";
+import { readingIssue } from "@/lib/takeoff/reading-interruption";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { savedReadings } from "@/lib/takeoff/reading-recovery-server";
 import { readingSteps } from "@/lib/takeoff/reading-steps";
-import { progressFailureMessage, resolveTakeoffVisibleJobStatus } from "@/lib/takeoff/visible-status";
+import { controlFailure, progressFailureMessage, resolveTakeoffVisibleJobStatus,
+  TAKEOFF_API_RESPONSE_LOST_MESSAGE, TAKEOFF_API_KEY_LOST_MESSAGE } from "@/lib/takeoff/visible-status";
 
 const HISTORY_WINDOW_MS = ANALYSIS_PROGRESS_HISTORY_WINDOW_MS;
 type AuthenticatedContext = Awaited<ReturnType<typeof getAuthenticatedContext>>;
 type Project = { id: string; name: string };
 type ProgressGroup = { project: Project; lines: Array<{ line: AnalysisProgressLine; own: boolean; updatedAt: string }> };
+
+function failureKind(job: Job, reason?: string) {
+  if (reason === TAKEOFF_API_RESPONSE_LOST_MESSAGE) return "uncertain";
+  if (reason === TAKEOFF_API_KEY_LOST_MESSAGE) return "access";
+  return readingIssue(job.error_code, !!controlFailure(job.error_code, job.error_message));
+}
 
 function zoneJob(projectId: string, job: Job): AffaireTakeoffZoneJob {
   const retries = job.status === "failed" && readingLine(job, "", null).state === "waiting";
@@ -137,6 +145,7 @@ export async function readAffaireAnalysisProgressConditional(
   if (unmarked) return { notModified: false, etag: unmarked, data: (await readAnalysisProgressSnapshot(context, cursor)).progress };
   const marker = await readAnalysisProgressMarker({
     onQuestionMarker: value => { pending = value; },
+    includeControls: !cursor && (context.tenantRole === "admin" || context.tenantRole === "engineer"),
     supabase: context.supabase, tenantId: context.tenantId, userId: context.userId,
     owner: affaireOwnerFilter(context, "read"), cursor, takeoffDefault: takeoffModuleDefault(), now,
   });
@@ -182,11 +191,14 @@ async function readAnalysisProgressSnapshot(
       // The dispatcher admits at most 20 jobs per request. Each review needs only an existence witness.
       .order("id", { referencedTable: "jobs" }).limit(20, { referencedTable: "jobs" }).limit(1, { referencedTable: "jobs.exceptions" })
       .or(requestLaneFilter(live ? "live" : "ended", windows));
+    boundHeld(query, "jobs");
     return owner ? query.eq("project.user_id", owner) : query;
   };
 
+  let controls: ControlAddress[] = [];
   async function readStandaloneJobs() {
-    const lanes = await readStandaloneJobLanes({ supabase, tenantId, owner, cutoff, activityCutoff, pages });
+    const lanes = await readStandaloneJobLanes({ supabase, tenantId, owner, cutoff, activityCutoff, pages,
+      onControls: !cursor && (tenantRole === "admin" || tenantRole === "engineer") ? items => { controls = items; } : undefined });
     return {
       live: latestRows(lanes.jobLive, lanes.jobRetry),
       ended: [...lanes.jobAnalysisEnd, ...lanes.jobCompletedEnd, ...lanes.jobLegacyEnd],
@@ -209,8 +221,20 @@ async function readAnalysisProgressSnapshot(
   const questions = !cursor && takeoff && pending ? await readOutlineAlerts(tenantId, userId) : [];
   const [liveRequests, endedRequests, standaloneJobs] = takeoff ?? [[], [], { live: [], ended: [] }];
   const requests = latestRows(liveRequests, endedRequests);
-  const recoveries = await savedReadings(tenantId, userId, requests.flatMap(row =>
-    row.jobs.filter(job => job.status === "failed" && job.analysis_outcome === "failure").map(job => job.id)));
+  const jobsByState = latestRows(standaloneJobs.live, standaloneJobs.ended);
+  const requestJobs = requests.flatMap(row => row.jobs);
+  const recoveries = await savedReadings(tenantId, userId, [...requestJobs, ...jobsByState]
+    .filter(job => job.status === "failed" && job.analysis_outcome === "failure").map(job => job.id));
+  // An old failure remains in history, but is no longer an instruction to re-read the plan.
+  const latest = new Map<string, Job>();
+  for (const job of requestJobs) {
+    const file = unitPlanId(job);
+    if (!file) continue;
+    const prior = latest.get(file);
+    if (!prior || job.created_at > prior.created_at || (job.created_at === prior.created_at && job.id > prior.id)) {
+      latest.set(file, job);
+    }
+  }
   const singleUnit = requests.filter((row) => row.units_expected === 1);
   const groupedJobs = singleUnit.flatMap(({ jobs }) => jobs[0]?.launch_unit_key === "grouped" ? [jobs[0].id] : []);
   const groupedPlans = new Map<string, string | null>();
@@ -300,6 +324,7 @@ async function readAnalysisProgressSnapshot(
       id, kind: "dossier", state: reading ? "reading" : waiting ? "waiting" : "finished",
       status: reading || waiting ? AFFAIRE_INTAKE_PROCESSING_LABEL : counts.join(" · "),
       detail: reading || waiting ? counts.join(" · ") : null,
+      attention: failed ? "documents" : review ? "classification" : undefined,
       updatedAt, href: `/dashboard/affaires/${project.id}?view=dossier`, completionKeys,
     }, own);
   }
@@ -318,6 +343,7 @@ async function readAnalysisProgressSnapshot(
     const state = row.state === "closed" || row.state === "superseded" ? "finished" :
       row.state === "evaluating" || jobs.some((job) => jobState(job) === "reading") ? "reading" : "waiting";
     const reviews = jobs.filter((job) => job.reviewHref);
+    const reviewLinks = new Map(reviews.map(job => [job.id, job.reviewHref]));
     const reviewRequired = row.state === "closed" && row.outcome === "success" &&
       jobs.find((job) => job.status === "review_required");
     const plan = planIdByRequest.get(row.id);
@@ -333,19 +359,37 @@ async function readAnalysisProgressSnapshot(
       const label = file && file.setId === job.plan_set_id ? file.name
         : job.launch_unit_key === "grouped" && !fileId ? "Analyse groupée" : `Plan ${index + 1}`;
       const line = readingLine(job, label, job.status === "failed" ? progressFailureMessage(job.error_code, job.error_message) : null);
+      if (line.state === "failed" && fileId && unitPlanId(job) && latest.get(fileId)?.id !== job.id) {
+        return { name: label, state: "stopped" as const, label: "Plan déjà relancé", replaced: true };
+      }
       const saved = recoveries.saved.get(job.id);
       const canReadAgain = line.state === "failed" && file && file.setId === job.plan_set_id &&
         job.launch_unit_key?.startsWith("plan:") && (tenantRole === "admin" || (tenantRole === "engineer" && row.payer_id === userId));
-      return { ...line, steps: readingSteps(job, line, row, saved, recoveries.stops.get(job.id)),
-        ...(canReadAgain && (saved ? { recovery: { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total } }
+      const issue = line.state === "failed" ? failureKind(job, line.reason) : undefined;
+      const unavailable = issue && canReadAgain && (recoveries.unavailable || recoveries.missing.has(job.id) ||
+        (saved && (saved.planId !== fileId || saved.requestId !== row.id)));
+      // Checkpoint availability is not in the database marker. Re-check it at the very next poll.
+      if (unavailable) changesAt = now;
+      const reviewHref = line.state === "review" && reviewLinks.get(job.id);
+      const held = Boolean(job.held?.length) || controls.some(control => !control.answerId && control.jobId === job.id);
+      return { ...line, ...(held && { label: "Revue ouverte · contrôle partiel" }),
+        steps: readingSteps(job, line, row, saved, recoveries.stops.get(job.id), held),
+        ...(reviewHref && { reviewHref }),
+        ...(issue && { issue: unavailable ? "unavailable" as const : issue }),
+        ...(canReadAgain && !unavailable && (saved ? { recovery: { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total } }
           : { rereadJobId: job.id })) };
     });
+    const historical = readings.length > 0 && readings.every(line => "replaced" in line);
+    const partial = state === "finished" && row.outcome === "success" && row.jobs.some(job =>
+      job.held?.length || controls.some(control => !control.answerId && control.jobId === job.id));
     const updatedAt = new Date(row.closed_at ?? row.updated_at).toISOString();
     add(project, {
       id: row.id, kind: "takeoff", state,
       ...(readings.length && { readings }),
-      status: reviewRequired ? describeAffaireTakeoffJob(reviewRequired).status : presentation.status,
-      detail: [scope, planProgress, presentation.message].filter(Boolean).join(" · ") || null,
+      attention: !readings.length && (row.state === "blocked" || row.state === "not_eligible" || presentation.tone === "danger")
+        ? "request" : undefined,
+      status: historical ? "Tentative précédente" : partial ? "Contrôle partiel" : reviewRequired ? describeAffaireTakeoffJob(reviewRequired).status : presentation.status,
+      detail: historical ? null : [scope, planProgress, presentation.message].filter(Boolean).join(" · ") || null,
       updatedAt,
       completionKeys: state === "finished" ? [completionKey("request", row.completion_event_id ?? row.id, updatedAt)] : [],
       href: (row.outcome === "success" && reviews.length === 1 && reviews[0].reviewHref)
@@ -353,7 +397,6 @@ async function readAnalysisProgressSnapshot(
     }, row.confirmed_by === userId || row.payer_id === userId);
   }
 
-  const jobsByState = latestRows(standaloneJobs.live, standaloneJobs.ended);
   for (const row of jobsByState) {
     const project = row.project;
     const job = zoneJob(project.id, row);
@@ -362,7 +405,10 @@ async function readAnalysisProgressSnapshot(
     const updatedAt = new Date(job.finishedAt ?? row.updated_at).toISOString();
     add(project, {
       id: job.id, kind: "takeoff", state,
-      ...(state !== "finished" && { readings: [{ ...reading, steps: readingSteps(row, reading) }] }),
+      ...(state !== "finished" || reading.state === "failed" ? { readings: [{ ...reading,
+        ...(reading.state === "failed" && { issue: failureKind(row, reading.reason) }),
+        steps: readingSteps(row, reading, undefined, undefined, recoveries.stops.get(row.id)) }] } : {}),
+      attention: reading.state === "review" && job.reviewHref ? "review" : undefined,
       status: row.status === "canceled" ? TAKEOFF_COMPLETION_LABELS.canceled :
         job.status === "provider_pending" ? job.statusLabel : describeAffaireTakeoffJob(job).status,
       detail: job.failure,
@@ -381,6 +427,7 @@ async function readAnalysisProgressSnapshot(
   })).sort(compare).map(({ project, lines }) => ({ ...project, lines }));
   return {
     progress: { viewer: { tenantId, userId }, observedAt: observedAt.toISOString(), nextCursor: pages.nextCursor(), affaires,
+      ...(controls.length > 0 && { controls: controls.slice(0, CONTROL_LIMIT), moreControls: controls.length > CONTROL_LIMIT }),
       ...(takeoff && questions.length > 0 && { questions }) },
     changesAt,
   };

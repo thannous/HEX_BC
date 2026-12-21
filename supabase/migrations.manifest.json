@@ -560,6 +560,7 @@
     "20261220224500_takeoff_reading_checkpoints.sql": "f88cca9ce290cabc7fd4e90ca02ee62244994453edd8a80a4ef3630c62d8ebc0",
     "20261220233500_takeoff_local_instance.sql": "a74ba7c5141d7b399c22de64b9585af04d11da2d58a17ac6033bb31b68cca91c",
     "20261221004000_takeoff_control_outline.sql": "defd8e380ef9183dd72450886cf6e6d5f3a354b92d18b14bbb6e5b3d73c1e223",
+    "20261221025000_takeoff_hold_interrupted_control.sql": "fcb8beba0adf4566c0018f0cdbfcf3735f6ec9e2da941efe0f13a4a2771937a1",
     "20261221025215_assembly_included_estimate_lines.sql": "05355424a42d065c88acadef2f203f3cd0b8f8aff3d009e91123d35ad91f98d4"
   }
 }

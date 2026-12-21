@@ -19,6 +19,7 @@ import { buildTakeoffVectorPersistence, vectorRenderWarnings } from "@/lib/takeo
 import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { ruleInputsFromDesignation } from "@/lib/takeoff/rules/inputs";
 import { hypothesisPreselection } from "@/lib/takeoff/hypothesis";
+import { CONTROL_HOLD, interruptedControl } from "./control-hold";
 import { isTakeoffRulesEnabled, recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
 import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 
@@ -45,11 +46,12 @@ export async function finalizeTakeoffResult(input: {
       designation: item.designation, unit: item.unit, quantity: item.quantity, evidence: item.evidence,
       category: typeof item.metadata.category === "string" ? item.metadata.category : null,
     })) : null;
+    const held = interruptedControl(item.metadata);
     const metadata = { ...item.metadata,
       ...(ruleInputs ? { rule_inputs: ruleInputs } : {}),
-      ...(input.level === TAKEOFF_LEVEL_A ? {} : { arrival_policy_version: 1 }),
+      ...(input.level === TAKEOFF_LEVEL_A || held ? {} : { arrival_policy_version: 1 }),
     };
-    const preselection = hypothesisPreselection({ metadata });
+    const preselection = held ? { is_excluded: true, exclusion_reason: CONTROL_HOLD } : hypothesisPreselection({ metadata });
     return {
       ...item,
       id: crypto.randomUUID(),

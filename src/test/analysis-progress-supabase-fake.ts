@@ -119,7 +119,10 @@ export function createAnalysisProgressSupabaseFake({ projectId, viewer }: {
   }
 
   function answer(table: string, params: URLSearchParams): unknown[] {
-    if (table === "tenants") return [params.get("select")?.includes("documentLive:") ? state.markerRow : { id: viewer().tenantId }];
+    if (table === "tenants") return [params.get("select")?.includes("documentLive:") ? state.markerRow : {
+      id: viewer().tenantId, controls: params.get("select")?.includes("controls:") ? state.markerRow.controls : undefined,
+      gaps: params.get("select")?.includes("gaps:") ? state.markerRow.gaps : undefined,
+    }];
     if (table === "feature_flags") return [{ enabled: true }];
     if (table === "plan_files") return state.files;
     if (table === "takeoff_launch_requests" && params.getAll("or").some(value => value.includes("state.in."))) return state.requests;

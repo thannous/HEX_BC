@@ -230,6 +230,19 @@ describe("takeoff apply with per-line override reasons", () => {
     vi.mocked(getTakeoffLowConfidenceThresholdForTenant).mockResolvedValue(0.5);
   });
 
+  it.each([
+    { is_excluded: true, exclusion_reason: "Contrôle indépendant à reprendre sur cet ouvrage." },
+    { is_excluded: false, is_verified: false },
+  ])("conserve l’accès à une décision individuelle jusqu’à sa validation, même pour un administrateur", async held => {
+    vi.mocked(repository.listTakeoffApplyGuardItems).mockResolvedValue([
+      guardLine(A, { ...held, interrupted_control: "Repère masqué" }), guardLine(C),
+    ] as never);
+    await expect(applyTakeoffJob(JOB_ID, { ...request, override: true, forced_justifications: [NOTE],
+      forced_items: [{ item_id: A, reason_code: "additional_evidence", justification_index: 0 }] }))
+      .rejects.toMatchObject({ status: 409, message: expect.stringContaining("Suivi des analyses") });
+    expect(repository.invokeApplyTakeoffRpc).not.toHaveBeenCalled();
+  });
+
   it("refuses an override that leaves a blocked line without its reason, before any audit or write", async () => {
     vi.mocked(repository.listTakeoffApplyGuardItems).mockResolvedValue(lines() as never);
     await expect(applyTakeoffJob(JOB_ID, { ...request, override: true, forced_justifications: [NOTE],
