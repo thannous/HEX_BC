@@ -5,7 +5,7 @@ import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import type { Database } from "@/types/database";
 import { CONTROL_HOLD } from "@/lib/takeoff/control-hold";
-import { currentItemCheck } from "@/lib/takeoff/item-recheck";
+import { checkDurationMs, currentItemCheck } from "@/lib/takeoff/item-recheck";
 import type { ControlAddress } from "./analysis-progress-contract";
 
 const PROJECT_PREFILTER_LIMIT = 32;
@@ -41,7 +41,7 @@ export type StandaloneJobScope = {
   /** Live work updated after this instant is discoverable. */
   activityCutoff: string;
   pages: ReturnType<typeof analysisProgressPages>;
-  onControls?: (controls: ControlAddress[]) => void;
+  onControls?: (controls: ControlAddress[], changesAt: number) => void;
 };
 
 function emptyLanes(): Record<StandaloneJobLane, StandaloneJob[]> {
@@ -129,7 +129,10 @@ export async function readStandaloneJobLanes(scope: StandaloneJobScope, withList
   if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des analyses.");
   // Without a readable tenant row, no job of the tenant is readable either.
   const row = data as (Partial<Record<StandaloneJobLane, StandaloneJob[]>> & ControlRows) | null;
-  scope.onControls?.(controlAddresses(row));
+  if (scope.onControls) {
+    const { controls, changesAt } = controlAddresses(row);
+    scope.onControls(controls, changesAt);
+  }
   for (const { lane, page } of lanes) result[lane] = page.settle(row?.[lane] ?? null);
   return result;
 }
@@ -149,18 +152,23 @@ export function missingHoldView(error: { message: string; code: string } | null)
 export function controlColumns(withList: boolean) {
   return CONTROL_COLUMNS + (withList ? ",gaps:takeoff_poste_holds(id,item_id,job_id,project_id,designation,name)" : "");
 }
-function controlAddresses(row: ControlRows | null): ControlAddress[] {
+function controlAddresses(row: ControlRows | null) {
+  let changesAt = Number.POSITIVE_INFINITY;
+  const now = Date.now();
   const items = (row?.controls ?? []).map(item => {
     const { id, designation, job } = item;
-    const state = currentItemCheck({ ...item, metadata: { item_check: item.check_data,
-      source_document: { plan_file_id: item.file_id } } })?.state;
+    const check = currentItemCheck({ ...item, metadata: { item_check: item.check_data,
+      source_document: { plan_file_id: item.file_id } } }, now);
+    // An abandoned check expires on the clock, with no change to the database marker.
+    if (check?.state === "running") changesAt = Math.min(changesAt, check.started + checkDurationMs);
     return { itemId: id, jobId: job.id, designation, projectId: job.project.id, name: job.project.name,
-      ...(state && { check: state }) };
+      ...(check && { check: check.state }) };
   });
   const gaps = (row?.gaps ?? []).map(gap => ({ answerId: gap.id, itemId: gap.item_id, jobId: gap.job_id,
     projectId: gap.project_id, name: gap.name, designation: gap.designation }));
-  return [...items, ...gaps].sort((a: ControlAddress, b: ControlAddress) =>
+  const controls = [...items, ...gaps].sort((a: ControlAddress, b: ControlAddress) =>
     (a.answerId ?? a.itemId).localeCompare(b.answerId ?? b.itemId));
+  return { controls, changesAt };
 }
 export async function readMoreControls({ supabase, tenantId, owner }: Pick<StandaloneJobScope, "supabase" | "tenantId" | "owner">,
   after: string, withList = true): Promise<ControlAddress[]> {
@@ -171,7 +179,7 @@ export async function readMoreControls({ supabase, tenantId, owner }: Pick<Stand
   const { data, error } = await request.maybeSingle();
   if (withList && missingHoldView(error)) return readMoreControls({ supabase, tenantId, owner }, after, false);
   if (error) throw mapSupabaseError(error, "Impossible de charger les autres ouvrages.");
-  return controlAddresses(data as ControlRows | null);
+  return controlAddresses(data as ControlRows | null).controls;
 }
 export function boundControls(request: EmbedRequest & PageRequest, tenantId: string, owner: string | null, withList = true) {
   if (withList) {

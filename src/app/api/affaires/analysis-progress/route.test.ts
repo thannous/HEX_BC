@@ -155,6 +155,30 @@ it("keeps a separate task per plan for the same item, and paginates all pending 
   expect((await (await poll(first.headers.get("etag"))).json()).data.moreControls).toBe(false);
 });
 
+it("expires the conditional response at each running item deadline with no database write", async () => {
+  const held = (n: number, age: number) => ({
+    id: uuid(n), designation: "Siphon de sol", quantity: 1, unit: "u", file_id: uuid(30), source_page: 1,
+    updated_at: T0.toISOString(), check_data: { attempt: uuid(n), actor: USER, source: "plan", model: "fixture",
+      started: T0.getTime() - age, state: "running", subject: JSON.stringify([uuid(30), 1, "Siphon de sol", 1, "u"]) },
+    job: { id: uuid(44), project: { id: PROJECT, name: "Affaire fictive" } },
+  });
+  state.markerRow.controls = [held(71, 0), held(72, MINUTE)];
+  const first = await poll();
+  const statuses = async (response: Response) => (await response.json()).data.controls.map((row: { check: string }) => row.check);
+  expect(await statuses(first)).toEqual(["running", "running"]);
+  const tag = first.headers.get("etag");
+  vi.setSystemTime(T0.getTime() + 2 * MINUTE - 1);
+  expect((await poll(tag)).status).toBe(304);
+  vi.setSystemTime(T0.getTime() + 2 * MINUTE);
+  const partial = await poll(tag);
+  expect(partial.status).toBe(200);
+  expect(await statuses(partial)).toEqual(["running", "failed"]);
+  vi.setSystemTime(T0.getTime() + 3 * MINUTE);
+  const expired = await poll(partial.headers.get("etag"));
+  expect(await statuses(expired)).toEqual(["failed", "failed"]);
+  expect((await poll(expired.headers.get("etag"))).status).toBe(304);
+});
+
 it("keeps held items outside the history window, scopes both reads, and retires only the decision made", async () => {
   const held = (n: number) => ({ id: uuid(n), designation: "Tube " + n, updated_at: T0.toISOString(),
     job: { id: uuid(44), project: { id: PROJECT, name: "Affaire fictive" } } });

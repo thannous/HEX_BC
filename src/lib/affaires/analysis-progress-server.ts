@@ -198,7 +198,10 @@ async function readAnalysisProgressSnapshot(
   let controls: ControlAddress[] = [];
   async function readStandaloneJobs() {
     const lanes = await readStandaloneJobLanes({ supabase, tenantId, owner, cutoff, activityCutoff, pages,
-      onControls: !cursor && (tenantRole === "admin" || tenantRole === "engineer") ? items => { controls = items; } : undefined });
+      onControls: !cursor && (tenantRole === "admin" || tenantRole === "engineer") ? (items, nextExpiry) => {
+        controls = items;
+        changesAt = Math.min(changesAt, nextExpiry);
+      } : undefined });
     return {
       live: latestRows(lanes.jobLive, lanes.jobRetry),
       ended: [...lanes.jobAnalysisEnd, ...lanes.jobCompletedEnd, ...lanes.jobLegacyEnd],
