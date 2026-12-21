@@ -130,7 +130,8 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
 
   const variantPath = `/dashboard/estimates/${variant.id}`;
   await app.open(`${variantPath}/edit`);
-  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await page.getByTestId("estimate-page-toolbar-more-actions-button").click();
+  await page.getByRole("menuitem", { name: "Options avancées d’envoi…", exact: true }).click();
   const gate = page.getByRole("dialog", { name: "Vérification avant envoi", exact: true });
   await expect(gate.getByText("PDF absent", { exact: true })).toBeVisible();
   await expect(gate.getByRole("button", { name: "Envoyer", exact: true })).toBeDisabled();

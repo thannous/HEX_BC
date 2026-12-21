@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { isV3TaxRateAllowed } from "@/lib/estimates/v3-tax-policy";
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
 import {
   type EstimateItem,
@@ -591,7 +592,11 @@ export function V3LineStateControls({
   const reverseCharge = useEstimateV3ReverseCharge();
   const status = isEstimateV3PricingStatus(item.pricing_status) ? item.pricing_status : "priced";
   const { allowedTaxRatesBp: allowedRates, canDeclareOfferReserve } = useEstimateV3LineStateConfig();
-  const taxRates = resolveEstimateV3TaxRateOptions(allowedRates, item.tax_rate_bp);
+  // Always expose a blocking stored rate, even with the optional VAT column hidden.
+  const needsTaxCorrection = status === "priced" && allowedRates.length > 0 && item.tax_rate_bp != null &&
+    !isV3TaxRateAllowed(item.tax_rate_bp, allowedRates, reverseCharge);
+  const options = reverseCharge && needsTaxCorrection && !allowedRates.includes(0) ? [0, ...allowedRates] : allowedRates;
+  const taxRates = resolveEstimateV3TaxRateOptions(options, item.tax_rate_bp);
   const requestStatusReason = useContext(StatusReasonRequestContext);
   const labelOf = (value: string) => ESTIMATE_V3_PRICING_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? value;
   const openReason = (nextStatus: string) => requestStatusReason?.({
@@ -690,7 +695,7 @@ export function V3LineStateControls({
           {provisional ? "Q. prov." : "Hypothèse"}
         </button>
       ) : null}
-      {!hideTax && (reverseCharge ? (
+      {(!hideTax || needsTaxCorrection) && (reverseCharge && !needsTaxCorrection ? (
         <span className="whitespace-nowrap px-1 text-xs text-muted-foreground"
           title="Autoliquidation active sur le devis. Le taux initial de la ligne est conservé.">
           TVA 0 %
@@ -699,6 +704,9 @@ export function V3LineStateControls({
         <select
           className="estimate-input h-6 w-auto py-0 text-xs"
           aria-label={`Taux de TVA pour ${lineLabel(item)}`}
+          aria-invalid={needsTaxCorrection || undefined}
+          title={needsTaxCorrection && reverseCharge
+            ? "Rectifiez le taux enregistré. La TVA facturée reste nulle en autoliquidation." : undefined}
           value={item.tax_rate_bp === null ? "" : String(item.tax_rate_bp)}
           disabled={isReadOnly}
           onChange={(event) => {
@@ -709,7 +717,7 @@ export function V3LineStateControls({
         >
           {item.tax_rate_bp === null ? <option value="">TVA</option> : null}
           {taxRates.map((rateBp) => {
-            const retired = !allowedRates.includes(rateBp);
+            const retired = !options.includes(rateBp);
             return (
               <option key={rateBp} value={String(rateBp)} disabled={retired}>
                 {`TVA ${formatEstimateV3TaxRate(rateBp)} %${retired && !isReadOnly ? " (retiré)" : ""}`}

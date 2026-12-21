@@ -1827,6 +1827,27 @@ export function useEstimateEditorState({
     },
     [closeEstimateStructureDraftDialogAction, highlightAiMutationItems]
   );
+  const openingSummary = useRef(false);
+  const openSummary = useCallback(async () => {
+    if (!resolvedVersionId || !canSend || isStatusActionsDisabled || openingSummary.current) return;
+    openingSummary.current = true;
+    try {
+      const saved = await flushBeforeExternalAction();
+      if (!editorDocument.isCurrent(documentScope)) return;
+      if (!saved) {
+        setActionError("Terminez l’enregistrement des modifications avant d’ouvrir la synthèse.");
+        return;
+      }
+      router.push(`/dashboard/estimates/${resolvedVersionId}/synthese`);
+    } catch {
+      if (editorDocument.isCurrent(documentScope)) {
+        setActionError("Impossible d’ouvrir la synthèse. Vérifiez l’enregistrement du brouillon.");
+      }
+    } finally {
+      openingSummary.current = false;
+    }
+  }, [canSend, documentScope, editorDocument, flushBeforeExternalAction, isStatusActionsDisabled, resolvedVersionId, router]);
+
   const toolbarProps = useMemo<EstimateEditorToolbarProps | null>(
     () =>
       version
@@ -1865,7 +1886,8 @@ export function useEstimateEditorState({
             isDraftLockedByOther,
             isDraftLockAcquiring,
             isForcingDraftUnlock,
-            onSend: () => void handleStatusChange("sent"),
+            onSend: openSummary,
+            onAdvancedSend: () => void handleStatusChange("sent"),
             onAccept: () => void handleStatusChange("accepted"),
             onOpenExclusions: () => handleOpenSettingsDrawer("exclusions"),
             onArchive: () => void handleStatusChange("archived"),
@@ -1905,6 +1927,7 @@ export function useEstimateEditorState({
       canSend,
       exportLoadingLabel,
       dpgfClientExportHint,
+      openSummary,
       flushBeforeExternalAction,
       handleExportBdc,
       handleExportCSV,

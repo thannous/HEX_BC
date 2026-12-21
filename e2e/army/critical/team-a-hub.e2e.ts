@@ -51,8 +51,20 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   await waitForHydration(browser);
   const alert = screen.getByTestId("estimate-editor-alert-send-blocked");
   await expect(alert).toHaveCount(0);
-  // Open the check without confirming a send. Even once the check has returned, the empty grid stays quiet.
-  await screen.getByTestId("estimate-page-toolbar-send-button").click();
+  // Finalising takes the user to a read-only summary without issuing the empty draft.
+  await screen.getByRole("button", "Finaliser", { exact: true }).click();
+  const base = "/dashboard/estimates/" + estimate.versionId;
+  await expect(browser).toHaveURL(base + "/synthese");
+  await expect(screen.getByRole("heading", "Synthèse avant envoi", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("link", "Ouvrir la validation")).toHaveAttribute("href", base + "#approval");
+  await expect(screen.getByRole("link", "Aperçu et impression")).toHaveAttribute("href", base + "/print");
+  await expect(screen.getByText("PDF absent", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("dialog", "Vérification avant envoi")).toHaveCount(0);
+  await screen.getByRole("link", "Retour au chiffrage").click();
+  await expect(browser).toHaveURL(base + "/edit");
+  await expect(screen.getByTestId("estimate-page-toolbar-send-button")).toBeEnabled();
+  await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+  await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
   const gate = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
   await expect(gate.getByText("PDF absent", { exact: true })).toBeVisible();
   await expect(gate.getByRole("button", "Envoyer", { exact: true })).toBeDisabled();

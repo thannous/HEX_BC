@@ -672,11 +672,12 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         generationStatus: generation.status, expected: expectedPrepared, actual: prepared });
       expect(prepared).toEqual(expectedPrepared);
 
-      // V3M-13 : « Envoyer » de l'éditeur émet la v3 (émission manuelle sous le bail de la page).
+      // V3M-13 : les options avancées de l’éditeur émettent la v3 (émission manuelle sous le bail de la page).
       await editorReady();
       const send = screen.getByTestId("estimate-page-toolbar-send-button");
       await expect(send).toBeEnabled({ timeout: 30_000 });
-      await send.click();
+      await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
       const gating = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
       await expect(gating).toBeVisible({ timeout: 30_000 });
       const confirm = gating.getByRole("button", "Envoyer", { exact: true });
@@ -950,7 +951,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       // La fenêtre d'envoi : la réserve sort des lignes à classer, mais les précisions vides bloquent, sans forçage.
       const send = screen.getByTestId("estimate-page-toolbar-send-button");
       await expect(send).toBeEnabled({ timeout: 30_000 });
-      await send.click();
+      await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
       const sendWindow = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await expect(sendWindow.getByText("Précisions et limites de prestation à rédiger", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -980,7 +982,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
 
       // Le paragraphe des réserves s'insère dans les précisions depuis la fenêtre d'envoi, éditable, puis s'enregistre.
       await editorReady();
-      await screen.getByTestId("estimate-page-toolbar-send-button").click();
+      await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await sendWindow.getByRole("button", "Rédiger les précisions", { exact: true }).click();
       await expect(sendWindow).toBeHidden({ timeout: 30_000 });
@@ -1126,7 +1129,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       // La fenêtre d'envoi : la phrase manque (et les précisions sont vides) ; aucun forçage, le bouton d'envoi éteint.
       const send = screen.getByTestId("estimate-page-toolbar-send-button");
       await expect(send).toBeEnabled({ timeout: 30_000 });
-      await send.click();
+      await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
       const sendWindow = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await expect(sendWindow.getByText("Mention « quantité provisionnelle » à écrire", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -1165,7 +1169,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
 
       // La phrase s'insère depuis les réglages, après le texte déjà écrit, puis s'enregistre : l'offre peut partir.
       await editorReady();
-      await screen.getByTestId("estimate-page-toolbar-send-button").click();
+      await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await sendWindow.getByRole("button", "Rédiger les précisions", { exact: true }).first().click();
       await expect(sendWindow).toBeHidden({ timeout: 30_000 });

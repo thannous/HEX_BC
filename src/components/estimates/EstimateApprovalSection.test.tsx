@@ -37,13 +37,13 @@ const summary: EstimateApprovalSummary = {
   },
 };
 
-function open(overrides: Partial<EstimateApprovalSummary> = {}, anchor = "#approval", empty = false) {
+function open(overrides: Partial<EstimateApprovalSummary> = {}, anchor = "#approval", empty = false, taxIssues: { id: string; title: string; rateBp: number }[] = []) {
   window.history.replaceState(null, "", path + anchor);
   const data = { ...summary, ...overrides };
   return render(
     <EstimateApprovalSection>
       <EstimateApprovalSummaryCard summary={data}>
-        <EstimateApprovalActions summary={data} projectId="affaire" versionId="test" isEmpty={empty}
+        <EstimateApprovalActions summary={data} projectId="affaire" versionId="test" isEmpty={empty} taxIssues={taxIssues}
           submissionOverview={{ coveragePercent: 90, exceptionCount: 0, openQuestionsCount: 0,
             openAssumptionCount: 0, openMissingPieceCount: 0, clarifyWithClientCount: 0, marginPercent: 20 }} />
       </EstimateApprovalSummaryCard>
@@ -61,6 +61,24 @@ afterEach(() => {
 
 describe("Accès à la validation depuis un blocage", () => {
   const admin = { ...summary.permissions, directApprovalKey: "b".repeat(64) };
+
+  it("montre la ligne à corriger avant toute décision", () => {
+    open({ permissions: admin }, "#approval", false, [{ id: "a", title: "Essais", rateBp: 1960 }]);
+    expect(screen.getByRole("alert")).toHaveTextContent("TVA à corriger");
+    expect(screen.getByRole("link", { name: /Essais · 19,6 %/ })).toHaveAttribute("href", path + "/edit?focusItemId=a");
+    expect(screen.queryByRole("button", { name: "Valider directement" })).toBeNull();
+    expect(approveEstimateDirectlyAction).not.toHaveBeenCalled();
+  });
+
+  it("explique un retrait de taux entre la lecture et le clic", async () => {
+    open({ permissions: admin });
+    vi.mocked(approveEstimateDirectlyAction).mockResolvedValueOnce({ refusal: "TVA non autorisée." });
+    fireEvent.click(screen.getByRole("button", { name: "Valider directement" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith({
+      title: "Validation refusée", description: "TVA non autorisée.",
+    }));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
 
   it("valide en un clic sans soumettre une demande par mail", async () => {
     open({ permissions: admin });

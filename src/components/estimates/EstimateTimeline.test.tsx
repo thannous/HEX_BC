@@ -21,13 +21,14 @@ it("shows both euro versions and their HT difference against the previous non-ze
       if (!(value instanceof HTMLElement)) throw new Error(`Missing value for ${label}`);
       return value;
     };
-    return { ht: following("Total HT"), ttc: following("Total TTC") };
+    expect(labels.queryByText("Total TTC")).not.toBeInTheDocument();
+    return { ht: following("Total HT") };
   }
   const updated = amounts(screen.getByRole("link", { current: "page" }));
   expect(within(updated.ht).getByText("565,20 €")).toBeVisible();
   expect(within(updated.ht).getByText("+60,00 €")).toBeVisible();
-  expect(updated.ttc).toHaveTextContent(/^678,24 €$/);
+  expect(screen.queryByText("678,24 €")).not.toBeInTheDocument();
   const original = amounts(screen.getByRole("link", { name: /Première proposition/ }));
   expect(original.ht).toHaveTextContent(/^505,20 €$/);
-  expect(original.ttc).toHaveTextContent(/^606,24 €$/);
+  expect(screen.queryByText("606,24 €")).not.toBeInTheDocument();
 });

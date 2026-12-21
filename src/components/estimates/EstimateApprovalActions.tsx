@@ -2,6 +2,8 @@
 
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 
+import type { TaxRateIssue } from "@/lib/estimates/v3-tax-policy";
+import { EstimateTaxRateIssues } from "./EstimateTaxRateIssues";
 import { useApprovalTarget } from "./EstimateApprovalSection";
 import { EstimateApprovalActiveCycleSection } from "./estimate-approval/EstimateApprovalActiveCycleSection";
 import { EstimateApprovalCorrectionChecklistSection } from "./estimate-approval/EstimateApprovalCorrectionChecklistSection";
@@ -19,12 +21,14 @@ export function EstimateApprovalActions({
   summary,
   submissionOverview,
   isEmpty = false,
+  taxIssues = [],
 }: Readonly<{
   versionId: string;
   projectId: string;
   summary: EstimateApprovalSummary;
   submissionOverview: EstimateApprovalSubmissionOverview;
   isEmpty?: boolean;
+  taxIssues?: TaxRateIssue[];
 }>) {
   const targeted = useApprovalTarget();
   const canApproveDirectly = Boolean(summary.permissions.directApprovalKey) &&
@@ -60,6 +64,7 @@ export function EstimateApprovalActions({
       />
 
       {summary.permissions.canPrepareRequest && (approval.isResubmission || approval.requestableReasons.length > 0) ? (
+        taxIssues.length ? <EstimateTaxRateIssues versionId={versionId} issues={taxIssues}/> :
         <EstimateApprovalSubmissionPanel
           versionId={versionId}
           projectId={projectId}

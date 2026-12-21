@@ -99,7 +99,8 @@ armyTest("V3E26 la revue du brouillon retrouve le CCTP et une baisse du PU par D
       return [version.status, Number(version.total_ht_cents), Number(items.find(i => i.id === target.id)?.pu_ht_cents), version.updated_at];
     };
     const openReview = async () => {
-      await screen.getByTestId("estimate-page-toolbar-send-button").click({ timeout: 30_000 });
+      await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click({ timeout: 30_000 });
       await expect(gate).toBeVisible({ timeout: 30_000 });
       await launch.click({ timeout: 30_000 });
       await expect(review).toBeVisible({ timeout: 30_000 });

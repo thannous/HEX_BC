@@ -90,6 +90,7 @@ type MoreActionsDropdownProps = ReviewAction & {
   canAccept: boolean;
   isStatusActionsDisabled: boolean;
   onSend: () => void;
+  onAdvancedSend?: () => void;
   onAccept: () => void;
   onExportExcel: () => void;
   onExportCSV: () => void;
@@ -157,6 +158,7 @@ function MoreActionsDropdown({
   canAccept,
   isStatusActionsDisabled,
   onSend,
+  onAdvancedSend,
   onAccept,
   onExportExcel,
   onExportCSV,
@@ -536,6 +538,12 @@ function MoreActionsDropdown({
           <div role="none" className="my-1">
             <SaveAsTemplateButton versionId={versionId} />
           </div>
+          {canSend && onAdvancedSend && (
+            <Button type="button" variant="ghost" role="menuitem" className={menuItemClass}
+              disabled={isStatusActionsDisabled} onClick={() => { close(); onAdvancedSend(); }}>
+              Options avancées d’envoi…
+            </Button>
+          )}
           {canArchive ? (
             <>
               <div className="my-1 border-t border-border" role="separator" />
@@ -595,6 +603,7 @@ export function EstimateEditorToolbar({
   canArchive,
   isStatusActionsDisabled,
   onSend,
+  onAdvancedSend,
   onAccept,
   onOpenExclusions,
   onStudy, onReview, reviewDisabled,
@@ -711,6 +720,7 @@ export function EstimateEditorToolbar({
             canAccept={canAccept}
             isStatusActionsDisabled={isStatusActionsDisabled}
             onSend={onSend}
+            onAdvancedSend={onAdvancedSend}
             onAccept={onAccept}
             onExportExcel={onExportExcel}
             onExportCSV={onExportCSV}

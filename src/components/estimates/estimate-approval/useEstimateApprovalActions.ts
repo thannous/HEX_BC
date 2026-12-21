@@ -242,7 +242,11 @@ export function useEstimateApprovalActions({
 
     startTransition(async () => {
       try {
-        await approveEstimateDirectlyAction({ versionId, expectedKey });
+        const result = await approveEstimateDirectlyAction({ versionId, expectedKey });
+        if (result?.refusal) {
+          toast.error({ title: "Validation refusée", description: result.refusal });
+          return;
+        }
         toast.success({
           title: "Devis validé",
           description: "Décision enregistrée dans l’historique. Aucun mail envoyé.",
@@ -250,7 +254,7 @@ export function useEstimateApprovalActions({
       } catch {
         toast.error({
           title: "Validation non confirmée",
-          description: "Vérifiez la dernière décision ou la revue en cours avant de réessayer.",
+          description: "Vérifiez l’état du devis et son historique après actualisation avant de réessayer.",
         });
       } finally {
         router.refresh();
@@ -271,7 +275,7 @@ export function useEstimateApprovalActions({
               (reviewer) => reviewer.userId === assignedReviewerUserId
             ) ?? summary.availableReviewers[0] ?? null;
 
-          await submitEstimateForReviewAction({
+          const result = await submitEstimateForReviewAction({
             versionId,
             projectId,
             ruleIds: requestableReasons.map((reason) => reason.ruleId),
@@ -279,6 +283,11 @@ export function useEstimateApprovalActions({
             assignedReviewerUserId: selectedReviewer?.userId ?? null,
           });
 
+          if (result && "refusal" in result) {
+            toast.error({ title: "Demande non confirmée", description: result.refusal });
+            router.refresh();
+            return;
+          }
           toast.success({
             title: "Version soumise à validation",
             description:

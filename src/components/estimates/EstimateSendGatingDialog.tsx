@@ -460,7 +460,7 @@ function renderFlags(
 
           const target = presented[index]?.target;
           const lineTarget = target?.kind === "lines" ? target : null;
-          const hasInlineTitles = INLINE_LINE_DETAILS.has(flag.key);
+          const hasInlineTitles = !!(statusReason || reserves) && INLINE_LINE_DETAILS.has(flag.key);
           const inlineLines = hasInlineTitles ? resolveInlineLines(flag, versionId, scope.lines) : [];
           return (
             <li
@@ -525,6 +525,21 @@ function renderFlags(
       ))}
     </ul>
   );
+}
+
+export function EstimateGateDetails({
+  flags, versionId, projectId, lines, navigation, refresh,
+}: {
+  flags: EstimateSendGatingFlag[];
+  versionId: string;
+  projectId: string;
+  lines: readonly SendBlockerLine[];
+  navigation: SendBlockerNavigation;
+  refresh(): void;
+}) {
+  return renderFlags(flags, {
+    versionId, projectId, lines, isSubmitting: false, navigation, pdf: { onPdfReady: refresh },
+  });
 }
 
 export function EstimateSendGatingDialog({

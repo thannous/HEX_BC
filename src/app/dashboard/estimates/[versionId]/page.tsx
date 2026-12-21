@@ -42,6 +42,8 @@ import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3Draf
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
 import { requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
+import { findV3TaxRateIssues } from "@/lib/estimates/v3-tax-policy";
 import { readStoredEstimateV3DraftSummary } from "@/lib/estimates/v3-editor";
 import {
   loadMarginTiersForTotals,
@@ -283,7 +285,7 @@ async function renderEstimateV3Detail(input: {
 }) {
   const { version, versionId, items } = input;
   const project = resolveEmbeddedOne(version.estimate_projects);
-  const [versionTimeline, plansSummary, registerSummary, emailDispatch, clientEmail] = await Promise.all([
+  const [versionTimeline, plansSummary, registerSummary, emailDispatch, clientEmail, policy] = await Promise.all([
     listEstimateProjectVersions({
       projectId: version.project_id,
       page: input.timelinePage,
@@ -295,6 +297,8 @@ async function renderEstimateV3Detail(input: {
     loadEmailDispatchState(input.supabase, versionId, version.tenant_id),
     readProposedRecipientEmail({ supabase: input.supabase, tenantId: version.tenant_id },
       { projectId: version.project_id, version: { id: versionId, status: version.status } }),
+    version.status === "draft" && input.canEditVersion && input.approvalSummary?.permissions.canPrepareRequest
+      ? readTenantCalcPolicy(input.supabase, version.tenant_id).catch(() => null) : null,
   ]);
   const seal = await resolveSealIntegrity(version, versionId);
   await assertEstimateVersionUnchanged({ supabase: input.supabase, version });
@@ -385,6 +389,7 @@ async function renderEstimateV3Detail(input: {
                   versionId={versionId}
                   projectId={version.project_id}
                   summary={input.approvalSummary}
+                  taxIssues={policy ? findV3TaxRateIssues(version, items, policy.allowedTaxRatesBp) : []}
                   isEmpty={!items.some((item) => item.item_type === "line")}
                   submissionOverview={{
                     coveragePercent: plansSummary?.coveragePercent ?? null,

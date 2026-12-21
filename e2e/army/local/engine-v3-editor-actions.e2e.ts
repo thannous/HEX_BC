@@ -1378,7 +1378,8 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     const sendWindow = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
     const openSend = async () => {
       await expect(send).toBeEnabled({ timeout: 30_000 });
-      await send.click();
+      await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+      await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
       await expect(sendWindow).toBeVisible({ timeout: 30_000 });
       await expect(sendWindow.getByText("Motif interne d'exclusion à saisir", { exact: true })).toBeVisible();
       await expect(sendWindow.getByText(title("N"), { exact: true })).toBeVisible();
@@ -1410,7 +1411,7 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     await mobileSection.getByRole("button", /Replier/).click();
     await expect(mobileLine).toBeHidden();
     await screen.getByRole("button", "Plus d'actions", { exact: true }).click();
-    await screen.getByRole("menuitem", "Finaliser", { exact: true }).click();
+    await screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true }).click();
     await expect(correction).toBeVisible({ timeout: 30_000 });
     await correction.click();
     await expect(sendWindow).toBeHidden();
