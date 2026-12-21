@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pdfHeading } from "./dce-heading";
 import { readIssue } from "./dce-plan-stamp";
-import { applyRevisionAdvice, conflictingRetention, selectRevision } from "./dce-revision-selection";
+import { applyTriageAdvice, conflictingRetention, selectRevision } from "./dce-selection";
 import { buildTriage, identify, prioritizeCopies, propose, type Decision } from "./dce-triage";
 import { restoreSelection } from "./dce-workspace";
 
@@ -83,12 +83,12 @@ describe("Indices des plans du DCE", () => {
   it("ne retire pas le seul plan retenu et ne déplace aucune pièce confirmée", () => {
     const rows = build(a,b);
     const update = (values: Decision[], locked: number[]) =>
-      applyRevisionAdvice(rows,triage(values,locked),new Set()).decisions;
+      applyTriageAdvice(rows,triage(values,locked),new Set()).decisions;
     expect(update(["keep","keep"],[])).toEqual(["reference","keep"]);
     expect(update(["keep","keep"],[0])).toEqual(["keep","review"]);
     expect(update(["keep","skip"],[1])).toEqual(["review","skip"]);
     expect(update(["reference","skip"],[1])).toEqual(["review","skip"]);
-    expect(applyRevisionAdvice(rows,triage(["keep","keep"]),new Set([0])).decisions).toEqual(["keep","review"]);
+    expect(applyTriageAdvice(rows,triage(["keep","keep"]),new Set([0])).decisions).toEqual(["keep","review"]);
     expect(restoreSelection({ id:"d", files:[a.file,b.file], signals:[a.signal,b.signal],
       choice:{ lots, decisions:["keep","keep"], operation:"x",receipt:"r",done:[],finished:true } })?.confirmed).toEqual([]);
   });

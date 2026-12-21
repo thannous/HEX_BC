@@ -1,7 +1,7 @@
 import { validatedBase } from "@/lib/affaires/dce-basis";
 import { DceBasis } from "./DceBasis";
 import { Fragment, useMemo, useState } from "react";
-import { conflictingRetention, selectRevision } from "@/lib/affaires/dce-revision-selection";
+import { conflictingRetention, selectRevision } from "@/lib/affaires/dce-selection";
 import { DceRevisionCompare } from "./DceRevisionCompare";
 import dynamic from "next/dynamic";
 import { Bookmark, BookOpen, ChevronRight, Download, Eye, Star, Undo2 } from "lucide-react";
@@ -44,7 +44,7 @@ type Props = {
   selection: Triage;
   saving: boolean;
   recorded: boolean;
-  pendingRevisions?: boolean;
+  pendingAdvice?: boolean;
   error: React.ReactNode;
   stats: ReturnType<typeof counts>;
   onEdit: () => void;
@@ -355,7 +355,7 @@ export function DceReview({
   selection,
   saving,
   recorded,
-  pendingRevisions,
+  pendingAdvice,
   error,
   stats,
   onEdit,
@@ -505,7 +505,7 @@ export function DceReview({
             Revoir les lots
           </Button>
           <span role="status" className="ml-2 text-xs text-muted-foreground">
-            {saving || reading.busy ? "Enregistrement…" : pendingRevisions ? "Indices actualisés · classement proposé" : recorded && !error ? "Tri enregistré" : null}
+            {saving || reading.busy ? "Enregistrement…" : pendingAdvice ? "Prétri actualisé · classement proposé" : recorded && !error ? "Tri enregistré" : null}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">

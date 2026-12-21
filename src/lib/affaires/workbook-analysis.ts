@@ -1,4 +1,4 @@
-import { identify, numberPattern } from "./dce-triage";
+import { dedicatedLot, identify, numberPattern } from "./dce-triage";
 import type { SampleSheet } from "./dce-workbook";
 
 export type TableSource = {
@@ -24,7 +24,7 @@ export type WorkbookStudy = {
   empty: number;
   limited: number;
   uncached: number;
-  lots: { number: string; sheet: number; source: string; found: string[] }[];
+  lots: { number: string; sheet: number; source: string; found: string[]; tabs?: { sheet: number; name: string }[] }[];
   excessLots: boolean;
   tables: TableSource[];
   omitted: number;
@@ -165,6 +165,13 @@ export function studyWorkbook(sheets: SampleSheet[]): WorkbookStudy {
     });
   });
   study.lots = [...evidence.values()];
+  // The trade may be identified in a summary before the actual lot sheet.
+  // Keep the citation and the location of the working tab independently.
+  if (evidence.size > 1) sheets.forEach(({ name, state, rows }, sheet) => {
+    if (state !== "read" || !rows.length) return;
+    const lot = evidence.get(dedicatedLot(name) ?? "");
+    if (lot) (lot.tabs ??= []).push({ sheet, name: name.slice(0, 80) });
+  });
   return study;
 }
 

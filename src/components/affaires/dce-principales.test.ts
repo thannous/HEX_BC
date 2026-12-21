@@ -1,10 +1,36 @@
 import { expect, it } from "vitest";
 import { buildTriage, identify, type Decision } from "@/lib/affaires/dce-triage";
+import { studyWorkbook } from "@/lib/affaires/workbook-analysis";
+import { adviseReading } from "./dce-study-advice";
 import { planReadingOrder } from "./dce-plan-reading";
 import { presentRow } from "./dce-presentation";
 import { principalPieces, type ReadingChoices } from "./dce-principales";
 
 const lots = ["Lot 21 · Plomberie", "Lot 22 · Ventilation"];
+
+it.each(["Lot 22", "Lot 21 Options"])("signale aussi les quantités ambiguës du deuxième onglet %s", second => {
+  const path = "Prix BOQ.xlsx";
+  const study = studyWorkbook(["Lot 21", second, "Lot 30"].map((name, i) => ({
+    name, state: "read", truncated: false, uncached: false,
+    rows: [
+      { number: 1, cells: { A: "Description", B: "Qty", C: i ? "Quantité entreprise" : "Unité" } },
+      { number: 2, cells: { A: "Matériel", B: "2", C: "3" } },
+    ],
+  })));
+  const [row] = buildTriage([{ path, size: 100, parts: ["a"] }], [{ ...identify(path), study }], lots).rows;
+  const view = (selected: string[]) => adviseReading([presentRow(row, selected)], [], ["keep"])[0];
+  if (second === "Lot 22") {
+    expect(view([lots[0]]).advice?.role).toBe("cross_check");
+    expect(view([lots[1]]).selectedSheets[0].sheet).toBe(1);
+  }
+  expect(view(lots).selectedSheets.map(t => t.sheet)).toEqual([0, 1]);
+  expect(view(lots).advice?.role).toBe("review");
+  const choices: ReadingChoices = { favorites: new Set(), pinned: new Set(), dismissed: new Set(), read: new Set() };
+  const main = principalPieces([view(lots)], new Map(), lots, ["keep"], choices);
+  expect(main.reasons.get(0)).toBe("Cadre de prix · Onglets « Lot 21 », « " + second + " »");
+  expect(main.items).toHaveLength(1);
+});
+
 function scenario(names: string[]) {
   const files = names.map((path, i) => ({
     path, size: 15, parts: [(path.includes("Copie") ? 0 : i).toString(16).padStart(64, "0")],

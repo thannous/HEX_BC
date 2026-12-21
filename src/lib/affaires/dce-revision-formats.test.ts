@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pdfHeading } from "./dce-heading";
 import { AFFAIRE_INTAKE_ALLOWED_EXTENSIONS } from "./intake";
-import { applyRevisionAdvice, selectRevision } from "./dce-revision-selection";
+import { applyTriageAdvice, selectRevision } from "./dce-selection";
 import { buildTriage, identify, propose } from "./dce-triage";
 
 const lots = ["Lot 12 · Électricité"];
@@ -56,7 +56,7 @@ describe("Prétri sans convention de nommage imposée", () => {
     const rows = compare(piece(a),piece(b));
     expect(rows.map(r=>r.match?.kind)).toEqual(["check","check"]);
     expect(rows.map(r=>propose(r,lots)[0])).toEqual(["review","review"]);
-    expect(applyRevisionAdvice(rows,{lots,decisions:["keep","keep"],confirmed:[0]},new Set()).decisions)
+    expect(applyTriageAdvice(rows,{lots,decisions:["keep","keep"],confirmed:[0]},new Set()).decisions)
       .toEqual(["keep","review"]);
   });
 
@@ -79,7 +79,7 @@ describe("Prétri sans convention de nommage imposée", () => {
     const ambiguous = compare(piece("Liste_V1.xlsx"),piece("Liste_V2.xlsx"));
     const distinct = selectRevision(ambiguous,draft,1,"also")!;
     expect(distinct).toEqual({ lots, decisions:["keep","keep"], confirmed:[0,1] });
-    expect(applyRevisionAdvice(ambiguous,distinct,new Set())).toEqual(distinct);
+    expect(applyTriageAdvice(ambiguous,distinct,new Set())).toEqual(distinct);
     const dated = compare(piece("EL-125_B.pdf","B","01/03/2026"),piece("EL-125_A.pdf","A","01/01/2026"));
     expect(selectRevision(dated,draft,1,"also")).toBeUndefined();
   });

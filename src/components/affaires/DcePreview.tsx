@@ -222,7 +222,8 @@ export default function DcePreview({
           ) : kind === "image" ? (
             <ImageView url={source} name={row.name} />
           ) : (
-            <OfficeView url={source} tables={row.study?.kind === "excel" ? row.study.tables : undefined} />
+            <OfficeView url={source} initialSheet={row.selectedSheets[0]?.sheet}
+              tables={row.study?.kind === "excel" ? row.study.tables : undefined} />
           )}
         </div>
         <div key={source + "-notes"} className="max-h-[22dvh] space-y-2 overflow-auto border-t border-border px-4 py-2">

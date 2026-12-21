@@ -60,9 +60,11 @@ export function presentRow(row: Row, lots: string[]) {
   const [decision, reason, group] = propose(row, lots);
   const file = fileTitle(row.file.path);
   const sheets = row.study?.kind === "excel" ? row.study.tables.map(t => t.name).join(" ") : "";
+  const selectedSheets = decision === "keep" ? row.priceSheets.filter(t => lots.includes(t.lot)) : [];
   const title = row.heading?.title ?? file.title;
-  return { ...row, ...file, title, decision, reason, group,
-    search: searchText([title, file.title, row.file.path, headingLabel(row), sheets].join(" ")) };
+  return { ...row, ...file, title, decision, reason, group, selectedSheets,
+    search: searchText([title, file.title, row.file.path, headingLabel(row), sheets,
+      ...row.priceSheets.map(t => t.name)].join(" ")) };
 }
 export type PresentedRow = ReturnType<typeof presentRow> & { advice?: ReadingAdvice; retainedBy?: number };
 

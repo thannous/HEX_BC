@@ -22,6 +22,8 @@ const clean = (s: string) =>
     .toLowerCase()
     .replace(/[-_./]/g, " ");
 export const numberPattern = /\blot\s*(?:n[°ºo]?\s*)?(\d{1,4}[a-z]?(?:\.\d+)?)\b/i;
+const commonDocument =
+  /\b(interface[s]?|planning|combined|additif|addendum|reglement|ccap|modificatif|changes|deviations|limites? de prestations?)\b/;
 function tradeNames(text: string) {
   if (!text) return [];
   const normalized = clean(text);
@@ -46,10 +48,8 @@ export function identify(path: string, text?: string) {
     ?.replace(/^[ .–-]+/, "")
     .trim()
     .slice(0, 60);
-  const common =
-    /\b(interface[s]?|planning|combined|additif|addendum|reglement|ccap|modificatif|changes|deviations|limites? de prestations?|tce)\b/.test(
-      clean(segments.slice(0, 2).join(" ")),
-    );
+  const context = clean(segments.slice(0, 2).join(" "));
+  const common = commonDocument.test(context) || /\btce\b/.test(context);
   const passage = text
     ?.split(/[\n\r]+/)
     .find((line) => /à la charge|hors lot|limite[s]? de prestation|by others|interface|lot\s*\d/i.test(line))
@@ -70,6 +70,41 @@ export const labels = { keep: "Retenir", review: "À vérifier", skip: "Écarter
 
 function workbookLots(s: Signal) {
   return !s.number && s.study?.kind === "excel" ? s.study.lots : [];
+}
+
+export function isPriceSchedule(title: string) {
+  const name = clean(title).replace(/[^a-z0-9]+/g, " ");
+  return /\b(dpgf|d p g f|dqe|d q e|bpu|b p u|boq|b o q|decomposition du prix|bordereau des prix unitaires|detail quantitatif estimatif|bill of quantities)\b/.test(name);
+}
+
+export function dedicatedLot(name: string) {
+  const title = name.replaceAll("_", " ").trim();
+  const match = numberPattern.exec(title);
+  if (!match) return;
+  const prefix = title.slice(0, match.index).replace(/[\s._–-]/g, "");
+  if (prefix && !/^(?:dpgf|boq|dqe|bpu)$/i.test(prefix)) return;
+  const rest = title.slice(match.index + match[0].length);
+  if (numberPattern.test(rest) || /^[^a-z0-9]*(?:(?:et|a|and|to)\b[^a-z0-9]*)?\d/.test(clean(rest))) return;
+  return match[1].toUpperCase();
+}
+
+// A cell can cite another lot. Only the name of a visible sheet can
+// establish that a shared price schedule actually covers the chosen lot.
+function priceSheets(signal: Signal, path: string, lots: string[]) {
+  const study = signal.study;
+  if (lots.length < 2 || study?.kind !== "excel" || signal.number || study.excessLots) return [];
+  const parts = path.split("/");
+  if (!isPriceSchedule(parts.at(-1)!) && !isPriceSchedule(signal.heading?.title ?? "")) return [];
+  // TCE describes the scope of the workbook. Real interfaces and amendments still need review.
+  const context = clean(parts.slice(-2).join(" "));
+  if (signal.common && (!/\btce\b/.test(context) || commonDocument.test(context))) return [];
+  return study.lots.flatMap(({ number, source, sheet, tabs }, i) => {
+    if (tabs) return tabs.map(tab => ({ ...tab, lot: lots[i] }));
+    // Older deposits store the tab name, optionally followed by a cell address.
+    const name = source.replace(/ · [A-Z]{1,3}\d+$/, "");
+    if (study.empty && name === source && !study.tables.some(t => t.sheet === sheet)) return [];
+    return dedicatedLot(name) === number ? [{ name, sheet, lot: lots[i] }] : [];
+  }).sort((a, b) => a.sheet - b.sheet);
 }
 
 export function buildTriage(files: DceFile[], signals: Signal[], priorNames: string[] = [], mode: "active" | "receipt" = "active") {
@@ -157,6 +192,7 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
     return {
       ...s,
       lots: [...new Set(lots)],
+      priceSheets: mode === "active" ? priceSheets(s, files[i].path, lots) : [],
       copy,
       revision: false,
       match: undefined as RevisionMatch | undefined,
@@ -268,6 +304,12 @@ export function propose(
   if (row.revision && !(row.match && row.lots.length === 1 && !selected.includes(row.lots[0]) && !row.common))
     return ["review", row.match?.reason ?? "Indices à comparer", "Indices à comparer"];
   if (row.heading?.conflict) return ["review", "Le titre et le chemin indiquent des lots différents", "Lot à confirmer"];
+  const tabs = row.priceSheets.filter(t => selected.includes(t.lot));
+  if (tabs.length && row.reading !== "empty") {
+    const names = tabs.slice(0, 3).map(t => "« " + t.name + " »").join(", ");
+    const more = tabs.length > 3 ? " (+" + (tabs.length - 3) + ")" : "";
+    return ["keep", "Cadre de prix · " + (tabs.length > 1 ? "Onglets " : "Onglet ") + names + more, "Pièces des lots sélectionnés"];
+  }
   if (row.common || (row.passage && !row.lots.some((name) => selected.includes(name))))
     return ["review", "Interface ou pièce commune", "Pièces communes"];
   if (row.reading === "empty") return ["review", "Texte non lisible", "Lecture impossible"];

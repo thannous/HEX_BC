@@ -5,7 +5,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { endpoint, sameSelection, saveDceDraft, type Selection, type Triage } from "@/lib/affaires/dce-client";
 import { buildTriage, prioritizeCopies, propose } from "@/lib/affaires/dce-triage";
-import { applyRevisionAdvice } from "@/lib/affaires/dce-revision-selection";
+import { applyTriageAdvice } from "@/lib/affaires/dce-selection";
 import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
 import { originalPositions, restoreSelection, sources, splitSelection, type WorkFolder } from "@/lib/affaires/dce-workspace";
@@ -108,7 +108,7 @@ export function DceSelection({
   const overview = view === "overview";
   const ranked = useMemo(() => prioritizeCopies(rows, scope, stored?.decisions, new Set(stored?.confirmed)), [rows, scope, stored]);
   const selection = useMemo(() => stored && !partial
-    ? applyRevisionAdvice(ranked, stored, protectedIndices) : stored, [stored, ranked, partial, protectedIndices]);
+    ? applyTriageAdvice(ranked, stored, protectedIndices) : stored, [stored, ranked, partial, protectedIndices]);
   // A file's display name and search keys are needed only in the review.
   const formatted = useMemo(
     () => editing ? [] : rows.map(row => presentRow(row, scope)),
@@ -208,7 +208,7 @@ export function DceSelection({
       const decisions = ranked.map((row, i) =>
         selection && manual.has(i) ? selection.decisions[i] : propose(row, active)[0],
       );
-      if (!await save(applyRevisionAdvice(ranked, { lots: active, decisions, confirmed }, protectedIndices))) return;
+      if (!await save(applyTriageAdvice(ranked, { lots: active, decisions, confirmed }, protectedIndices))) return;
       setHistory([]);
     }
     setError("");
@@ -327,7 +327,7 @@ export function DceSelection({
             saving={saving}
             error={alert}
             recorded={revision > 0 && selection === stored}
-            pendingRevisions={selection !== stored}
+            pendingAdvice={selection !== stored}
             stats={stats}
             onEdit={() => {
               setError("");
