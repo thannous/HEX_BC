@@ -5,6 +5,7 @@ import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import type { Database } from "@/types/database";
 import { CONTROL_HOLD } from "@/lib/takeoff/control-hold";
+import { currentItemCheck } from "@/lib/takeoff/item-recheck";
 import type { ControlAddress } from "./analysis-progress-contract";
 
 const PROJECT_PREFILTER_LIMIT = 32;
@@ -135,8 +136,10 @@ export async function readStandaloneJobLanes(scope: StandaloneJobScope, withList
 
 // Unlike the 24-hour history, a held line stays actionable until a decision.
 // Read the same bounded window under RLS for both the marker and the payload.
-type ControlRecord = { id: string; designation: string; job: { id: string; project: { id: string; name: string } } };
-export const CONTROL_COLUMNS = "controls:takeoff_items!takeoff_items_tenant_id_fkey(id,updated_at,designation,job:takeoff_jobs!takeoff_items_job_id_fkey!inner(id,project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)))";
+type ControlRecord = { id: string; designation: string; unit: string; quantity: number; source_page: number | null;
+  check_data: unknown; file_id: string | null;
+  job: { id: string; project: { id: string; name: string } } };
+export const CONTROL_COLUMNS = "controls:takeoff_items!takeoff_items_tenant_id_fkey(id,updated_at,designation,quantity,unit,source_page,file_id:metadata->source_document->>plan_file_id,check_data:metadata->item_check,job:takeoff_jobs!takeoff_items_job_id_fkey!inner(id,project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)))";
 export const CONTROL_LIMIT = 40;
 type ControlRows = { controls?: ControlRecord[]; gaps?: { id: string; item_id: string; job_id: string; project_id: string;
   designation: string; name: string }[] };
@@ -147,9 +150,13 @@ export function controlColumns(withList: boolean) {
   return CONTROL_COLUMNS + (withList ? ",gaps:takeoff_poste_holds(id,item_id,job_id,project_id,designation,name)" : "");
 }
 function controlAddresses(row: ControlRows | null): ControlAddress[] {
-  const items = (row?.controls ?? []).map(({ id, designation, job }) => ({
-    itemId: id, jobId: job.id, designation, projectId: job.project.id, name: job.project.name,
-  }));
+  const items = (row?.controls ?? []).map(item => {
+    const { id, designation, job } = item;
+    const state = currentItemCheck({ ...item, metadata: { item_check: item.check_data,
+      source_document: { plan_file_id: item.file_id } } })?.state;
+    return { itemId: id, jobId: job.id, designation, projectId: job.project.id, name: job.project.name,
+      ...(state && { check: state }) };
+  });
   const gaps = (row?.gaps ?? []).map(gap => ({ answerId: gap.id, itemId: gap.item_id, jobId: gap.job_id,
     projectId: gap.project_id, name: gap.name, designation: gap.designation }));
   return [...items, ...gaps].sort((a: ControlAddress, b: ControlAddress) =>

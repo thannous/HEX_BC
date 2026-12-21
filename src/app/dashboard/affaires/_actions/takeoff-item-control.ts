@@ -9,6 +9,8 @@ import { conflict, forbidden } from "@/lib/http/api-response";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { CONTROL_HOLD, interruptedControl } from "@/lib/takeoff/control-hold";
 import { assertTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { currentItemCheck } from "@/lib/takeoff/item-recheck";
+import { itemCheckOffer, runItemCheck, type offerSchema } from "@/lib/takeoff/item-recheck-server";
 import { readTakeoffItemForPatch } from "@/lib/takeoff/item-patch-repository";
 import { batchUpdateTakeoffItems } from "@/lib/takeoff/item-patch-server";
 import { requireReviewer, runItemReviewCommand } from "@/lib/takeoff/item-review-commands-server";
@@ -18,6 +20,7 @@ import { getTakeoffJobDetailByIdOrThrow, normalizeTakeoffItemRow } from "@/lib/t
 import { planReviewHref } from "@/lib/takeoff/plan-review-navigation";
 import { quantityEntrySchema } from "@/lib/takeoff/quantity-entry";
 import { assertTakeoffOperatorActionRole } from "@/lib/takeoff/server-helpers";
+import { asRecord } from "@/lib/value-guards";
 
 const address = z.object({ viewerKey: z.string().max(128), projectId: z.uuid(), jobId: z.uuid(), itemId: z.uuid(), answerId: z.uuid().optional() });
 type Address = z.infer<typeof address>;
@@ -66,6 +69,7 @@ async function heldPoste(input: Address) {
 }
 
 async function heldItem(input: Address) {
+  if (input.answerId) throw conflict(changed);
   const { projectId, jobId, itemId, viewerKey } = address.parse(input);
   const { context: { tenantId, userId, tenantRole, supabase } } = await requireAffaireAccess(projectId, "write");
   if (viewerKey !== tenantId + ":" + userId) throw forbidden("Votre session a changé. Rechargez la page.");
@@ -78,7 +82,20 @@ async function heldItem(input: Address) {
   const item = normalizeTakeoffItemRow(current.item);
   const reason = interruptedControl(item.metadata);
   if (!reason || !item.is_excluded || item.exclusion_reason !== CONTROL_HOLD) throw conflict(changed);
-  return { jobId, projectId, job, item, reason };
+  return { jobId, projectId, job, item, reason, tenantId, userId, supabase };
+}
+
+export async function prepareItemCheckAction(input: Address, updatedAt: string) {
+  return runSafeTakeoffAction(async () => {
+    const scope = await heldItem(input);
+    if (scope.item.updated_at !== updatedAt) throw conflict(changed);
+    return itemCheckOffer(scope);
+  }, "Contrôle IA indisponible sur cette instance. La vérification manuelle reste possible.");
+}
+
+export async function recheckItemAction(input: Address, updatedAt: string, offer: z.input<typeof offerSchema>) {
+  return runSafeTakeoffAction(async () => runItemCheck(await heldItem(input), updatedAt, offer),
+    "Résultat non confirmé. Actualisez le suivi avant de réessayer.");
 }
 
 export async function readItemControlAction(input: Address) {
@@ -87,12 +104,15 @@ export async function readItemControlAction(input: Address) {
       const { scope, line, updatedAt, file, reason } = await heldPoste(input);
       return {
         designation: line.label, reason, quantity: null, unit: line.expectedUnit, updatedAt, file, page: null, proof: null,
-        canEnter: line.eligibility.enter_quantity.eligible, canExclude: line.eligibility.set_aside.eligible,
+        canEnter: line.eligibility.enter_quantity.eligible, canExclude: line.eligibility.set_aside.eligible, check: null, canCheck: false,
         href: `/dashboard/affaires/${input.projectId}/takeoff?poste=${line.itemId}&plan=${scope.planKey}&lecture=${input.jobId}`,
       };
     }
-    const { jobId, projectId, job, item, reason } = await heldItem(input);
+    const { jobId, projectId, job, item, reason, userId } = await heldItem(input);
+    const check = currentItemCheck(item);
     return {
+      check: check && { state: check.state, quantity: check.quantity, unit: check.unit, evidence: check.evidence },
+      canCheck: job.created_by === userId && !!item.source_page && asRecord(item.metadata.source_document)?.kind === "plan_file",
       designation: item.designation, reason, quantity: item.quantity, unit: item.unit, updatedAt: item.updated_at,
       file: item.source_file_name, page: item.source_page, canEnter: true, canExclude: true,
       proof: item.evidence?.split(" · Contrôle indépendant ")[0] ?? null,
@@ -123,6 +143,7 @@ export async function decideItemControlAction(input: Address, updatedAt: string,
     }
     const { jobId, item } = await heldItem(input);
     if (item.updated_at !== updatedAt) throw conflict(changed);
+    if (currentItemCheck(item)?.state === "running") throw conflict("Le contrôle IA est en cours. Attendez son résultat.");
     // Exactly one audited, timestamp-guarded review command. Rule checks and final verification still apply.
     const result = await batchUpdateTakeoffItems(jobId, { items: [{
       item_id: item.id, updated_at: updatedAt,

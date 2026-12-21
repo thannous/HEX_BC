@@ -6,6 +6,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { moreItemControlsAction } from "@/app/dashboard/affaires/_actions/takeoff-item-control";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
+import { ITEM_CHECK_LABEL } from "@/lib/takeoff/control-hold";
 
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -58,7 +59,7 @@ export default function AnalysisProgressBody({ viewerKey, questions = [], contro
       className="px-2 text-sm font-medium text-primary underline">Vérifier cet ouvrage dans la revue</NavigationLink>}
     {count > 0 && <section className="max-h-[24dvh] space-y-2 overflow-y-auto rounded-control border border-border bg-muted p-2">
       <h3 className="text-sm font-semibold">{controlLabel}</h3>
-      <p className="text-xs text-muted-foreground">Les mesures sont conservées. Le reste du métré continue.</p>
+      <p className="text-xs text-muted-foreground">Les autres ouvrages restent disponibles. Les mesures sont conservées.</p>
       <HeldItems key={viewerKey} viewerKey={viewerKey} controls={controls} more={moreControls}
         select={item => { setReceipt(""); setReview(undefined); setControl({ ...item, viewerKey }); }} />
     </section>}
@@ -127,8 +128,9 @@ function HeldItems({ viewerKey, controls, more, select }: {
     {items.map(item => <Button key={item.answerId ?? item.itemId} variant="outline" className="h-auto min-h-11 w-full justify-start gap-2 py-2"
       onClick={() => select(item)}>
       <span className="min-w-0 flex-1 text-left"><span className="block truncate">{item.designation}</span>
-        <span className="block truncate text-xs font-normal text-muted-foreground">{item.name} · {item.answerId ? "Lecture" : "Contrôle"}</span></span>
-      <span className="shrink-0 text-primary">Reprendre</span>
+        <span className="block truncate text-xs font-normal text-muted-foreground">{item.name}</span>
+        {item.check && <span className="block text-xs font-normal">{ITEM_CHECK_LABEL[item.check]}</span>}</span>
+      <span className="shrink-0 text-primary">{item.check === "running" ? "Suivre" : item.check === "matched" ? "Vérifier" : "Reprendre"}</span>
     </Button>)}
     {last && (after ? data?.more : more) && <Button variant="link" size="sm"
       onClick={() => setTrail([...trail, last.answerId ?? last.itemId])}>Ouvrages suivants</Button>}

@@ -21,6 +21,7 @@ import {
   ANOMALY_LABELS,
 } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
+import { isControlPending } from "@/lib/takeoff/control-hold";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
 import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { takeoffItemLocation } from "@/lib/takeoff/scope-location";
@@ -527,6 +528,8 @@ export function EvidencePanel({
               <StateSign kind={hasInvalidRecordedVerification ? "proposed" : "validated"} />
               {hasInvalidRecordedVerification ? "Validation incomplète" : "Validé"}
             </span>
+          ) : isControlPending(item) ? (
+            <span className="text-sm">Contrôle en attente dans « Suivi des analyses ».</span>
           ) : readOnly ? null : (
             <Button
               variant="primary"

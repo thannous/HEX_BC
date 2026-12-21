@@ -1006,7 +1006,7 @@ export default function TakeoffReviewPage({
             });
           });
         } : undefined} />}
-      {!file && <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />}
+      {!file && <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} items={items} />}
       {jobLevel === "C" && !file && (
         <ConfidenceHeader globalConfidence={globalConfidence} items={items} />
       )}

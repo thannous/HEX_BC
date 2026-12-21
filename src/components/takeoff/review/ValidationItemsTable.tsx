@@ -8,6 +8,8 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
+import { interruptedControl, isControlPending, ITEM_CHECK_LABEL } from "@/lib/takeoff/control-hold";
+import { currentItemCheck } from "@/lib/takeoff/item-recheck";
 import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 
 import "./takeoff-review-register.css";
@@ -63,6 +65,9 @@ export type ValidationRow = { item: ReviewItem; issues: string[] };
 
 /** A line's source file and page, then what it rests on, on one line that ends in an ellipsis. */
 function ProofLine({ item }: { item: ReviewItem }) {
+  const proof = interruptedControl(item.metadata)
+    ? item.quantity_entry_note || currentItemCheck(item)?.evidence || item.evidence
+    : item.evidence;
   return (
     <span className="review-proof-line">
       {item.source_file_name ? (
@@ -72,8 +77,8 @@ function ProofLine({ item }: { item: ReviewItem }) {
       ) : (
         <span className="typo-data shrink-0">{item.source_page !== null ? `p. ${item.source_page}` : "—"}</span>
       )}
-      {item.evidence
-        ? <OneLine>{item.evidence}</OneLine>
+      {proof
+        ? <OneLine>{proof}</OneLine>
         : <span className="shrink-0 text-muted-foreground">Aucune preuve</span>}
     </span>
   );
@@ -118,21 +123,24 @@ export function ValidationItemsTable({
             const designationId = `validation-item-${item.id}`;
             const confidence = confidenceWord(item, issues);
             const signals = issues.filter((issue) => !CONFIDENCE_ISSUES.has(issue)).map((issue) => ISSUE_LABELS[issue] ?? issue);
-            if (item.is_excluded) signals.unshift(item.exclusion_reason ? `Exclu : ${item.exclusion_reason}` : "Exclu");
+            const pending = isControlPending(item);
+            const check = pending && currentItemCheck(item);
+            if (pending) signals.unshift(check ? ITEM_CHECK_LABEL[check.state] : "Contrôle à reprendre");
+            else if (item.is_excluded) signals.unshift(item.exclusion_reason ? `Exclu : ${item.exclusion_reason}` : "Exclu");
             const blocking = issues.some((issue) => PRIORITY_ISSUES.has(issue) && !CONFIDENCE_ISSUES.has(issue));
             return (
               <tr key={item.id} aria-labelledby={designationId}>
                 {/* The row is named by its designation alone. */}
                 <th scope="row" className="review-cell-name">
                   <span id={designationId} className="block min-w-0">
-                    <OneLine className={item.is_excluded ? "text-muted-foreground line-through" : "font-medium"}>
+                    <OneLine className={item.is_excluded && !pending ? "text-muted-foreground line-through" : "font-medium"}>
                       {item.designation || "(sans désignation)"}
                     </OneLine>
                   </span>
                   {/* Its source file and page, then what it rests on: the designation's second line. */}
                   <span className="text-xs text-muted-foreground"><ProofLine item={item} /></span>
                 </th>
-                <td data-figure>{item.quantity} {item.unit}</td>
+                <td data-figure>{String(item.quantity).replace(".", ",")} {item.unit}</td>
                 <td className="review-cell-signals">
                   {/* The confidence word first, alone in its element; the line's other signals after it. A save's state
                       is said under them: the row keeps saying why it needs validation while it is saved. */}
@@ -151,13 +159,13 @@ export function ValidationItemsTable({
                 <td data-sticky="end">
                   <span className="review-row-actions">
                     <Button variant="outline" size="sm" onClick={() => onOpenEvidencePanel?.(item.id)} disabled={!onOpenEvidencePanel}>
-                      {proofActionLabel(item, requiresLocalizedProof)}
+                      {pending ? "Voir la preuve" : proofActionLabel(item, requiresLocalizedProof)}
                     </Button>
                     {/* Icons with their names (and tooltips): the row keeps its figures in view at 1280 px. */}
-                    {!item.is_verified && onVerifyItem && !requiresLocalizedProof ? (
+                    {!pending && !item.is_verified && onVerifyItem && !requiresLocalizedProof ? (
                       <IconButton label="Valider cet item" icon={<CheckIcon aria-hidden="true" />} onClick={() => onVerifyItem(item.id)} />
                     ) : null}
-                    {item.is_excluded ? (
+                    {pending ? null : item.is_excluded ? (
                       <IconButton label="Réintégrer" icon={<Undo2Icon aria-hidden="true" />}
                         onClick={() => onIncludeItem?.(item.id)} disabled={!onIncludeItem} />
                     ) : (
