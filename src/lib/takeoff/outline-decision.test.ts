@@ -118,7 +118,13 @@ describe("Effet de l’arbitrage sur la structure provisoire", () => {
     expect(publishedZone(published, message)).toBe("Est");
     expect(publishedZone({ ...published, fileId: "autre" }, message)).toBeUndefined();
     expect(project(draft, [{ ...published, zone: publishedZone(published, message) }]).count).toBe(2);
-    expect(publishedZone(published, dialogueSnapshot(job, [question, east, late], []))).toBeUndefined();
+    const ambiguous = publishedZone(published, dialogueSnapshot(job, [question, east, late], []));
+    expect(ambiguous).toBeNull();
+    const unlocated = { ...question, zone: undefined };
+    const combined = project(reply("replace", unlocated), [{ ...published, zone: ambiguous }], [unlocated]);
+    const unresolved = combined.sections[0].children[0].dialogue?.questions[0].answer;
+    expect(unresolved?.conflict).toBe(true);
+    expect(unresolved?.lineKey).toBeUndefined();
     expect(publishedZone(published, dialogueSnapshot(job, [{ ...late, questionOnly: true }], ["x"]))).toBeUndefined();
     const result = project(draft, [published]);
     const decision = result.sections[0].children[0].dialogue?.questions[0].answer;

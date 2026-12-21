@@ -19,7 +19,8 @@ function reference(title: string) {
 
 /** Compose the draft only. A reply is never a measured origin or a validated estimate item. */
 export function decisionLines(nodes: Map<string, OutlineSection>, draft: OutlineDraft) {
-  const byPage = new Map<string, Map<Placement, Set<string>>>();
+  type Zones = Set<string | null>;
+  const byPage = new Map<string, Map<Placement, Zones>>();
   const postes = new Map<string, Placement>();
   const moves = new Map(draft.moves.map(move => [move.key, move.parent]));
   const pageKey = (document: string, page: number | null) => JSON.stringify([document, page]);
@@ -32,9 +33,9 @@ export function decisionLines(nodes: Map<string, OutlineSection>, draft: Outline
     }
     for (const origin of line.origins) {
       const key = pageKey(origin.document, origin.page);
-      const page = byPage.get(key) ?? new Map<Placement, Set<string>>();
-      const zones = page.get(placement) ?? new Set<string>();
-      zones.add(foldWords(origin.zone ?? ""));
+      const page = byPage.get(key) ?? new Map<Placement, Zones>();
+      const zones = page.get(placement) ?? new Set<string | null>();
+      zones.add(origin.zone === null ? null : foldWords(origin.zone ?? ""));
       page.set(placement, zones);
       byPage.set(key, page);
     }
@@ -55,13 +56,13 @@ export function decisionLines(nodes: Map<string, OutlineSection>, draft: Outline
     let uncertain = false;
     for (const [placement, zones] of byPage.get(source) ?? []) {
       const { line } = placement;
-      if (zone && !zones.has(zone) && !zones.has("")) continue;
+      if (zone && !zones.has(zone) && !zones.has("") && !zones.has(null)) continue;
       const sameTag = tag && reference(line.title) === tag;
       const exact = line.match === match || foldWords(line.title) === foldWords(answer.work);
       if ((sameTag || exact) && zones.size === 1 && zones.has(zone)) candidates.push(placement);
       else if (sameTag || exact || subject(line.title) === subject(answer.work)) uncertain = true;
     }
-    if (candidates.length > 1 || (!candidates.length && uncertain)) return { node: branch, conflict: true };
+    if (candidates.length > 1 || uncertain) return { node: branch, conflict: true };
     const found = candidates[0] ?? added.get(key);
     if (found) {
       // A late measurement replaces the provisional row. Keep its explicit placement

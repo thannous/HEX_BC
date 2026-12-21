@@ -16,7 +16,7 @@ export type OutlineObservation = {
   received?: string[];
   question?: string;
   questionOnly?: boolean;
-  zone?: string;
+  zone?: string | null; // null when publication combines multiple possible zones
   itemId: string | null;
   label: string;
   category: string | null;

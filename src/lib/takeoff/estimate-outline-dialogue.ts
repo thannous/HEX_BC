@@ -20,7 +20,7 @@ export type BranchDialogue = {
 export type OutlineDialogue = {
   questions: (Query & { match: string; suggestion?: string | null })[];
   delivered: string[];
-  zones?: Record<string, string>;
+  zones?: Record<string, string | null>;
   receipts: { match: string; fileId?: string | null; page: number | null; tokens: string[] }[];
 };
 
@@ -32,15 +32,15 @@ export function publishedZone(row: OutlineObservation, dialogue?: OutlineDialogu
 }
 
 function measuredZones(rows: OutlineObservation[]) {
-  const zones = new Map<string, string>();
+  const zones = new Map<string, string | null>();
   for (const row of rows) {
     if (row.questionOnly) continue;
     const key = zoneKey(row);
     const zone = promptLine(row.zone, 140);
-    zones.set(key, zones.has(key) && zones.get(key) !== zone ? "" : zone);
+    zones.set(key, zones.has(key) && zones.get(key) !== zone ? null : zone);
   }
-  const unique = [...zones].filter(([, zone]) => zone);
-  return unique.length ? Object.fromEntries(unique) : undefined;
+  const known = [...zones].filter(([, zone]) => zone !== "");
+  return known.length ? Object.fromEntries(known) : undefined;
 }
 
 // A control and a retry of the same evidence ask the same question only once. No measurement is copied.
