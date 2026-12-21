@@ -26,7 +26,7 @@ import { fixtureLineId, v3Line, v3Params } from "@/lib/estimates/engine-v3/oracl
 import type { EstimateV3ItemInput, EstimateV3Params } from "@/lib/estimates/engine-v3/types";
 import { prepareEstimateV3DocumentData, type EstimateItem } from "@/lib/estimates/prepare-estimate-document-data";
 import { loadEstimateV3ExportDocument, type EstimateV3ExportDocument } from "@/lib/estimates/v3-export";
-import { takeoffProvisionMetadata } from "@/lib/estimates/v3-export-document.fixtures";
+import { frozenV3ExportDocument, takeoffProvisionMetadata } from "@/lib/estimates/v3-export-document.fixtures";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 
 // Fictional plumbing estimate: two levels and zones, then networks, every line status, a trade kit, a POSE SEULE line,
@@ -201,6 +201,19 @@ function lineGross(breakdown: ReturnType<typeof computeEstimateV3Breakdown>, n: 
 describe("DPGF client export", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("prints Inclus in place of a zero price for a fully included kit", async () => {
+    const document = frozenV3ExportDocument([
+      { title: "Composant caché", metadata: {}, pricing_status: "included" },
+    ]);
+    document.items[0].source_metadata = { kit_metier: true };
+    const { workbook } = await exportWorkbook(document);
+    const rows = readRows(workbook.worksheets[0]);
+    const row = findRow(rows, "ARMY lot");
+    expect(row.values[4]).toBe("Inclus");
+    expect(row.values[5] ?? null).toBeNull();
+    expect(rows.some(other => other.designation === "Composant caché")).toBe(false);
   });
 
   it("writes one sheet with exactly the six client columns and no internal data", async () => {

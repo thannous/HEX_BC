@@ -10,6 +10,7 @@ import {
   type BusinessDocumentCompany,
 } from "@/components/documents/BusinessDocumentPrimitives";
 import { prepareDocumentTable } from "@/components/estimate-document/EstimateDocumentTableRows";
+import { fullyIncludedKitIds } from "@/lib/estimates/kit-presentation";
 import styles from "@/components/estimate-document/document-rows.module.css";
 import { EstimateDocumentTotalsV3 } from "@/components/estimate-document/EstimateDocumentTotalsV3";
 import {
@@ -326,6 +327,7 @@ export function EstimateDocument({
     currency: resolvedCurrency,
     layout: resolvedLayout,
     v3LinesById: v3Prepared?.v3.linesById,
+    includedKits: v3Prepared ? fullyIncludedKitIds(items) : undefined,
   }, deferOffscreenRows);
   const tableMinWidth =
     resolvedLayout.priceMode === "fo_mo_and_total"

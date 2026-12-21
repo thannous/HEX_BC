@@ -10,6 +10,7 @@ import { EstimateDocumentRows } from "@/components/estimate-document/EstimateDoc
 import { documentColumns, prepareDocumentTable, type DocumentRowText } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
 import { ESTIMATE_PDF_PRESETS } from "@/lib/estimates/pdf-layout";
+import { frozenV3ExportDocument } from "@/lib/estimates/v3-export-document.fixtures";
 import { togglePreliminary } from "@/lib/estimates/preliminary";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import type { Database } from "@/types/database";
@@ -418,6 +419,21 @@ describe("Tableaux de lecture et d’impression", () => {
     } finally {
       formats.mockRestore();
     }
+  });
+
+  it("affiche Inclus pour un kit entièrement inclus même dans un aperçu limité aux sections", () => {
+    const { items, version } = frozenV3ExportDocument([
+      { title: "Accessoire masqué", metadata: {}, pricing_status: "included" },
+    ]);
+    items[0].source_metadata = { kit_metier: true };
+    const html = renderEstimateDocument(items, {
+      v3Version: version as EstimateDocumentProps["v3Version"],
+      layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, detailLevel: 1, priceMode: "fo_mo_and_total" },
+    });
+    const row = findTableRowMarkup(html, "ARMY lot");
+    expect(row).toContain("Inclus");
+    expect(row).not.toContain("0,00");
+    expect(html).not.toContain("Accessoire masqué");
   });
 
   it("ne transmet que le contenu visible après filtrage des kits et des colonnes", () => {
