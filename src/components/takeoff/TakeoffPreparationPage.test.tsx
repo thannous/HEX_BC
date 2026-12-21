@@ -9,6 +9,7 @@ import { TakeoffPreparationPanel } from "@/components/takeoff/TakeoffPreparation
 import { UserProvider, useUserContext, type UserProfile } from "@/lib/auth/user-context";
 import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation, takeoffPreparationSchema, takeoffPreparationSourceSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
+import { planLabel } from "./preparation-plan-list";
 import type { TakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance";
 import type { RelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
 import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
@@ -208,6 +209,33 @@ describe("TakeoffPreparationPanel as a page", () => {
     const review = within(await screen.findByRole("dialog"));
     const options = review.getByLabelText("Plan").querySelectorAll("option");
     expect(Array.from(options, option => option.value)).toEqual(descending.map(i => "id-" + i));
+  });
+
+  it("uses only the pages kept by the reader, including overrides and pages to review", () => {
+    const entry = { request_fingerprint: null, type: "reseau" as const, confidence: 1, reason: null, status: "corrected" as const };
+    const plan = { ...SOURCE, page_count: 3, pages: [2, 3], page_triage: {
+      source_version: SOURCE.source_version, page_count: 3, questions_fingerprint: "a".repeat(64), model: "test",
+      prompt_version: "test", usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 }, generated_at: "2026-01-01T10:00:00.000Z",
+      accepted: true, pages: [
+        { ...entry, page: 1, level: "R+1", zone: "Z1", proposal: "keep" as const },
+        { ...entry, page: 2, level: "R+2", zone: "Z2", proposal: "exclude" as const },
+        { ...entry, page: 3, level: "R+2", zone: "Z2", proposal: "review" as const, status: "to_review" as const },
+      ],
+    } };
+    expect(planLabel(plan)).toMatchObject({ level: "R+2", rank: 2, zone: "2" });
+    expect(planLabel({ ...plan, pages: [2] })).toMatchObject({ rank: 2, zone: "2" });
+    expect(planLabel({ ...plan, pages: [3] })).toMatchObject({ rank: 2, zone: "2" });
+    expect(planLabel({ ...plan, pages: [] }).rank).toBeNull();
+    expect(planLabel({ ...plan, active: false }).level).toBe("R+1");
+  });
+
+  it("reads normalized floor and roof codes in the title block", () => {
+    const label = (level: string) => planLabel({ ...SOURCE,
+      plan_identity: { level, building: null, discipline: null, number: null, revision: null } });
+    expect(label("n0")).toMatchObject({ level: "RDC", rank: 0 });
+    expect(label("n2")).toMatchObject({ level: "R+2", rank: 2 });
+    expect(label("toi").level).toBe("TOITURE");
+    expect(label("toi").rank).toBeGreaterThan(label("n10").rank!);
   });
 
   it("prefers accepted page data of the current file, then the title block, then the filename", async () => {

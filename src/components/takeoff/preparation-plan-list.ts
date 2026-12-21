@@ -6,6 +6,7 @@ import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { canDrawPlan, measurablePlan, planScopeChoice } from "@/lib/takeoff/plan-scope";
 import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
 import { getUnresolvedRevisionReading, type TakeoffPreparation, type TakeoffPreparationSource as Plan } from "@/lib/takeoff/preparation";
+import { takeoffSourceRetainedPages } from "@/lib/takeoff/page-triage";
 import { readLevelLabels } from "@/lib/takeoff/level-altitudes";
 import { comparePlanOrder, planSheetOrder } from "@/lib/takeoff/plan-sheet";
 import { planReviewCount } from "@/lib/takeoff/scope-restrictions";
@@ -61,15 +62,16 @@ const briefLabels = { analysed: "Déjà analysé", in_progress: "Analyse en cour
 
 // File codes only help display and order this list. They never assign a level to a measurement.
 function levelLabels(text: string) {
-  const name = text.replaceAll("_", " ").replace(/\bTOI\b/gu, "TOITURE").replace(/\bN(\d{1,2})\b/gu,
+  const name = text.replaceAll("_", " ").replace(/\bTOI\b/giu, "TOITURE").replace(/\bN(\d{1,2})\b/giu,
     (_, n: string) => Number(n) ? "R+" + Number(n) : "RDC");
   return readLevelLabels(name).map(match => match.level);
 }
 
 function planLocation(plan: Plan) {
   const triage = plan.page_triage;
-  const pages = triage?.accepted && triage.source_version === plan.source_version
-    ? triage.pages.filter(page => page.proposal === "keep") : [];
+  const retained = triage?.accepted && triage.source_version === plan.source_version
+    ? takeoffSourceRetainedPages(plan) : null;
+  const pages = triage && retained ? triage.pages.filter(page => retained.has(page.page)) : [];
   const levels = new Set(pages.flatMap(page => levelLabels(page.level ?? "")));
   const identity = plan.plan_identity?.level?.trim();
   if (!levels.size) {
