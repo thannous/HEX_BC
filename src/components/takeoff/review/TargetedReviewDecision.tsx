@@ -19,6 +19,7 @@ import { workspaceContent } from "@/components/workspace";
 import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
 import { APPLY_GUARD_REASON_LABELS } from "@/lib/takeoff/guards";
 import { isUndecidedHypothesis } from "@/lib/takeoff/hypothesis";
+import { currentControlProof } from "@/lib/takeoff/item-recheck";
 import { quantityEntryLabel } from "@/lib/takeoff/quantity-entry";
 import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
 import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
@@ -93,6 +94,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
   draft, quantityRef, onDraft, onCancelEntry, onLeaveEntry, onSaveUnit, onCommit, onStartEntry, onExclude, onAccept, onInclude, onReduce,
   onSelectPartner, partnerListed, partnerHref }: Readonly<TargetedReviewDecisionProps & { line: TargetedLine }>) {
   const { item } = line;
+  const { source, decision } = currentControlProof(item);
+  const proof = item.quantity_entry_category ? source : decision || source;
   const toEnter = line.rule_failures.some((failure) => failure.rule === "non_observable") || hasToEnter(item);
   const equipped = requiresEquippedSurface(item);
   const quantity = reviewQuantityInput(item);
@@ -172,10 +175,10 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
         </div>
 
         <DefinitionList items={facts} />
-        {showSourceEvidence && item.evidence ? (
+        {showSourceEvidence && proof ? (
           <div className={workspaceContent.section}>
             <h4 className={workspaceContent.sectionTitle}>Preuve</h4>
-            <p className="m-0 text-sm text-foreground-secondary">{item.evidence}</p>
+            <p className="m-0 text-sm text-foreground-secondary">{proof}</p>
           </div>
         ) : null}
 

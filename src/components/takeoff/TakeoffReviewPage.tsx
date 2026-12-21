@@ -19,6 +19,7 @@ import {
 
 import { LoadingState } from "@/components/layout/loading-state";
 import { useToast } from "@/components/feedback/toast-provider";
+import { listenForControlUpdates } from "@/lib/affaires/analysis-progress-wake";
 import { useUserContext } from "@/lib/auth/user-context";
 import { ConfidenceHeader } from "@/components/takeoff/ConfidenceHeader";
 import { requiresAcceptanceReason } from "@/lib/takeoff/rules/verification";
@@ -517,6 +518,24 @@ export default function TakeoffReviewPage({
     patchSequence.current.sent += 1;
     return patchSequence.current.sent;
   }, []);
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const unsubscribe = listenForControlUpdates(jobId, () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      const sequence = patchSequence.current.sent;
+      void fetchTakeoffReview(jobId, { signal }).then(detail => {
+        if (signal.aborted || sequence !== patchSequence.current.sent) return;
+        const fresh = new Map(detail.items.data.map(row => [row.id, row]));
+        setItems(previous => previous.map(item => item._dirty || item._saving || item._error || !fresh.has(item.id)
+          ? item : { ...item, ...fresh.get(item.id) }));
+      }, () => {
+        if (!signal.aborted) toast.error({ title: "Actualisez la revue pour voir la décision prise dans le suivi." });
+      });
+    });
+    return () => { controller?.abort(); unsubscribe(); };
+  }, [jobId, toast]);
   const applyPatchResults = useCallback(
     (response: TakeoffItemBatchPatchResponse, sequence: number, submitted?: Map<string, ReviewItem>) => {
       if (sequence < patchSequence.current.applied) return;

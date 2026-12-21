@@ -7,6 +7,7 @@ import { CONTROL_LIMIT, readMoreControls } from "@/lib/affaires/analysis-progres
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { conflict, forbidden } from "@/lib/http/api-response";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
+import { confirmControlledItem, type ControlDecision } from "@/lib/takeoff/confirm-controlled-item-server";
 import { CONTROL_HOLD, interruptedControl } from "@/lib/takeoff/control-hold";
 import { assertTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { currentItemCheck } from "@/lib/takeoff/item-recheck";
@@ -19,17 +20,22 @@ import { loadItemLines } from "@/lib/takeoff/item-table-server";
 import { getTakeoffJobDetailByIdOrThrow, normalizeTakeoffItemRow } from "@/lib/takeoff/job-read-server";
 import { planReviewHref } from "@/lib/takeoff/plan-review-navigation";
 import { quantityEntrySchema } from "@/lib/takeoff/quantity-entry";
+import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
+import { validNote } from "@/lib/takeoff/rules/acceptance-note";
 import { assertTakeoffOperatorActionRole } from "@/lib/takeoff/server-helpers";
 import { asRecord } from "@/lib/value-guards";
 
 const address = z.object({ viewerKey: z.string().max(128), projectId: z.uuid(), jobId: z.uuid(), itemId: z.uuid(), answerId: z.uuid().optional() });
 type Address = z.infer<typeof address>;
-const note = z.string().trim().min(10).max(500);
+const note = z.string().trim().max(500).refine(validNote);
+const measurement = z.strictObject({
+  kind: z.literal("measure"), note, category: quantityEntrySchema.shape.category.exclude(["hypothesis"]),
+  quantity: z.string().trim().regex(/^\d{1,9}([,.]\d{1,3})?$/).transform(value => Number(value.replace(",", "."))).pipe(z.number().positive()),
+});
 const decision = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("exclude"), note: note.refine(value => value !== CONTROL_HOLD) }),
-  z.strictObject({ kind: z.literal("measure"), note, category: quantityEntrySchema.shape.category.exclude(["hypothesis"]),
-    unit: z.string().trim().min(1).max(16).optional(),
-    quantity: z.string().trim().regex(/^\d{1,9}([,.]\d{1,3})?$/).transform(value => Number(value.replace(",", "."))).pipe(z.number().positive()) }),
+  measurement.extend({ unit: z.string().trim().min(1).max(16).optional() }),
+  measurement.extend({ kind: z.literal("confirm") }),
 ]);
 const changed = "Cet ouvrage a changé ou a déjà été traité. Actualisez le suivi avant de continuer.";
 
@@ -103,19 +109,24 @@ export async function readItemControlAction(input: Address) {
     if (input.answerId) {
       const { scope, line, updatedAt, file, reason } = await heldPoste(input);
       return {
-        designation: line.label, reason, quantity: null, unit: line.expectedUnit, updatedAt, file, page: null, proof: null,
+        designation: line.label, reason, quantity: null, unit: line.expectedUnit, updatedAt, file, page: null, proof: null, preview: null,
         canEnter: line.eligibility.enter_quantity.eligible, canExclude: line.eligibility.set_aside.eligible, check: null, canCheck: false,
         href: `/dashboard/affaires/${input.projectId}/takeoff?poste=${line.itemId}&plan=${scope.planKey}&lecture=${input.jobId}`,
       };
     }
     const { jobId, projectId, job, item, reason, userId } = await heldItem(input);
     const check = currentItemCheck(item);
+    const doc = asRecord(item.metadata.source_document);
+    const file = z.uuid().safeParse(doc?.plan_file_id);
+    const preview = item.source_page && doc?.kind === "plan_file" && file.success
+      ? attestedTakeoffPlanHref(jobId, file.data) : null;
     return {
+      preview,
       check: check && { state: check.state, quantity: check.quantity, unit: check.unit, evidence: check.evidence },
       canCheck: job.created_by === userId && !!item.source_page && asRecord(item.metadata.source_document)?.kind === "plan_file",
       designation: item.designation, reason, quantity: item.quantity, unit: item.unit, updatedAt: item.updated_at,
       file: item.source_file_name, page: item.source_page, canEnter: true, canExclude: true,
-      proof: item.evidence?.split(" · Contrôle indépendant ")[0] ?? null,
+      proof: item.evidence?.split(/(?:^| · )Contrôle indépendant /)[0] || null,
       href: planReviewHref({ projectId, jobId, versionId: job.estimate_version_id,
         selectionKey: "job:" + jobId, returnQuery: "", itemId: item.id }),
     };
@@ -123,9 +134,10 @@ export async function readItemControlAction(input: Address) {
 }
 
 export async function decideItemControlAction(input: Address, updatedAt: string, value: z.input<typeof decision>) {
-  return runSafeTakeoffAction(async () => {
+  return runSafeTakeoffAction(async (): Promise<ControlDecision> => {
     const answer = decision.parse(value);
     if (input.answerId) {
+      if (answer.kind === "confirm") throw conflict(changed);
       const current = await heldPoste(input);
       if (updatedAt !== current.updatedAt) throw conflict(changed);
       const { line, scope } = current;
@@ -139,12 +151,13 @@ export async function decideItemControlAction(input: Address, updatedAt: string,
         },
       }));
       if (result.applied.length !== 1 || result.applied[0].itemId !== line.itemId) throw conflict(changed);
-      return answer.kind === "exclude" ? "Poste écarté sur ce plan." : "Quantité enregistrée sur ce plan. Aucun envoi au devis.";
+      return { status: "saved", message: answer.kind === "exclude" ? "Poste écarté sur ce plan." : "Quantité enregistrée sur ce plan. Aucun envoi au devis." };
     }
-    const { jobId, item } = await heldItem(input);
+    const { jobId, item, userId } = await heldItem(input);
     if (item.updated_at !== updatedAt) throw conflict(changed);
     if (currentItemCheck(item)?.state === "running") throw conflict("Le contrôle IA est en cours. Attendez son résultat.");
-    // Exactly one audited, timestamp-guarded review command. Rule checks and final verification still apply.
+    if (answer.kind === "confirm") return confirmControlledItem({ jobId, item, userId, answer });
+    // An older tab asking only to save must never implicitly accept the quantity.
     const result = await batchUpdateTakeoffItems(jobId, { items: [{
       item_id: item.id, updated_at: updatedAt,
       fields: answer.kind === "exclude" ? { is_excluded: true, exclusion_reason: answer.note } : {
@@ -152,6 +165,6 @@ export async function decideItemControlAction(input: Address, updatedAt: string,
       },
     }] });
     if (result.succeeded !== 1) throw conflict(changed);
-    return answer.kind === "exclude" ? "Ouvrage écarté." : "Quantité enregistrée. Elle reste à valider dans la revue.";
+    return { status: "saved", message: answer.kind === "exclude" ? "Ouvrage écarté." : "Quantité enregistrée. Elle reste à valider dans la revue." };
   }, "Vérifiez la quantité et le justificatif avant de réessayer.");
 }

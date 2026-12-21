@@ -32,6 +32,7 @@ export default function AnalysisProgressBody({ viewerKey, questions = [], contro
   const [control, setControl] = useState<(ControlAddress & { viewerKey: string }) | null>(null);
   const [receipt, setReceipt] = useState("");
   const [review, setReview] = useState<string>();
+  const [needsReview, setNeedsReview] = useState(false);
   const count = controls.length;
   const pending = questions.length;
   const inbox = new Map<string, { first: typeof questions[number]; count: number }>();
@@ -44,17 +45,18 @@ export default function AnalysisProgressBody({ viewerKey, questions = [], contro
   return <>
     {control && control.viewerKey === viewerKey ? (
       <AnalysisItemControl key={control.itemId} address={control} onBusyChange={setSending} onClose={() => setControl(null)}
-        onDone={(message, href) => { setControl(null); setReceipt(message); setReview(href); }} />
+        onDone={(message, href, pending) => { setControl(null); setReceipt(message); setReview(href); setNeedsReview(pending); }} />
     ) : selection && selection.viewerKey === viewerKey ? (
       <AnalysisResume selection={selection} onBusyChange={setSending} onClose={() => setSelection(null)}
         onNavigate={() => close()}
         onDone={message => {
           setSelection(null);
+          setNeedsReview(false);
           setReceipt(message);
           if (pageCursor) onPageChange(null);
         }} />
     ) : <>
-    {receipt && <p className="px-2 text-sm text-success" role="status">{receipt}</p>}
+    {receipt && <p className={needsReview ? "px-2 text-sm text-warning" : "px-2 text-sm text-success"} role="status">{receipt}</p>}
     {receipt && review && <NavigationLink prefetch={false} href={review} onClick={() => close()}
       className="px-2 text-sm font-medium text-primary underline">Vérifier cet ouvrage dans la revue</NavigationLink>}
     {count > 0 && <section className="max-h-[24dvh] space-y-2 overflow-y-auto rounded-control border border-border bg-muted p-2">
