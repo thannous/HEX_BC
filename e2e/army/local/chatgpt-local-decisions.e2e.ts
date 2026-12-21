@@ -321,7 +321,8 @@ async function openTriage(ui: Parameters<typeof createEstimateViaWizard>[0], arm
   await openPreparationStep(dialog, "Mes documents");
   const triage = dialog.getByRole("region", "Tri des pages", { exact: true });
   const propose = triage.getByRole("button", "Proposer le tri des pages", { exact: true });
-  return { propose, triage, name, planFile, read, client };
+  const planRow = dialog.getByRole("listitem", name, { exact: true });
+  return { propose, triage, planRow, name, planFile, read, client };
 }
 
 // Fictional two-page sheet (facade, then plan) and fictional Decisions answers on an owned backend; never the paid API.
@@ -353,7 +354,7 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   plan.drawText("NIVEAU R+7 - ZONE 1", { x: 700, y: 40, size: 10, font });
   plan.drawLine({ start: { x: 80, y: 300 }, end: { x: 760, y: 300 }, thickness: 4, color: rgb(0, 0, 0.8) });
   plan.drawLine({ start: { x: 400, y: 120 }, end: { x: 400, y: 480 }, thickness: 4, color: rgb(0.8, 0, 0) });
-  const { propose, triage, name, planFile, read } = await openTriage(ui, army, estimate, planSet, pdf);
+  const { propose, triage, planRow, name, planFile, read } = await openTriage(ui, army, estimate, planSet, pdf);
   await expect(propose).toBeEnabled();
   const before = await read();
   await triage.getByRole("button", "Classer sans IA", { exact: true }).click();
@@ -366,7 +367,7 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   expect(await read()).toEqual(before);
   expect(await triageCalls()).toEqual([]);
   await propose.click();
-  const table = triage.getByRole("table", `Tri proposé pour ${name}`, { exact: true });
+  const table = planRow.getByRole("table", `Tri proposé pour ${name}`, { exact: true });
   await expect(table.getByRole("row", /^Page 1\b.*Façade.*À écarter.*Proposée/)).toBeVisible();
   await expect(table.getByRole("row", /^Page 2\b.*Plan de réseau.*R\+7.*Z1.*À garder.*Proposée/)).toBeVisible();
   // One call per page, each with its rendered thumbnail; scope R+1 / Zone 1 adds the level and zone questions.
@@ -379,12 +380,12 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   expect(proposed.source.page_triage?.pages.map((page) => [page.page, page.type, page.level, page.zone, page.proposal, page.status]))
     .toEqual([[1, "facade", "R+1", "Z1", "exclude", "proposed"], [2, "reseau", "R+7", "Z1", "keep", "proposed"]]);
   expect(proposed.row.confirmed_snapshot).toBeNull();
-  await triage.getByRole("button", `Accepter le tri de ${name}`, { exact: true }).click();
+  await planRow.getByRole("button", `Accepter le tri de ${name}`, { exact: true }).click();
   await saveTakeoffPreparation({ ...ui, army });
   const accepted = await read();
   expect(accepted.source).toMatchObject({ active: true, pages: [2], confirmed: false, page_triage: { accepted: true } });
   expect(accepted.row.confirmed_snapshot).toBeNull();
-  await triage.getByLabel(`Retenir la page 1 de ${name}`, { exact: true }).check();
+  await planRow.getByLabel(`Retenir la page 1 de ${name}`, { exact: true }).check();
   await saveTakeoffPreparation({ ...ui, army });
   const corrected = await read();
   expect(corrected.source.active).toBe(true);
@@ -395,7 +396,7 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   // The address keeps the page open across the reload; the accepted triage sits under the plans.
   const reopened = await openTakeoffPreparation({ ...ui, army });
   await openPreparationStep(reopened, "Mes documents");
-  const reloadedTable = reopened.getByRole("region", "Tri des pages", { exact: true }).getByRole("table", `Tri proposé pour ${name}`, { exact: true });
+  const reloadedTable = reopened.getByRole("listitem", name, { exact: true }).getByRole("table", `Tri proposé pour ${name}`, { exact: true });
   await expect(reloadedTable.getByRole("row", /^Page 1\b.*Corrigée/)).toBeVisible();
   await expect(reopened.getByLabel(`Retenir la page 1 de ${name}`, { exact: true })).toBeChecked();
   await reopened.getByRole("button", "Proposer le tri des pages", { exact: true }).click();
@@ -432,13 +433,13 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
       facade.drawText(`FACADE FICTIVE ${page}`, { x: 60, y: 540, size: 18 });
       facade.drawRectangle({ x: 80, y: 120, width: 540, height: 300, borderWidth: 3 });
     }
-    const { propose, triage, name, read, client } = await openTriage(ui, army, estimate, planSet, pdf);
+    const { propose, triage, planRow, name, read, client } = await openTriage(ui, army, estimate, planSet, pdf);
     const readCalls = async () => (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
       .map((line) => JSON.parse(line) as { task?: string; page: number; status?: number })
       .filter((entry) => entry.task === "page-triage");
     const runs: Array<{ durationMs: number; summaryMs: number; calls: Awaited<ReturnType<typeof readCalls>>; reasons: (string | null)[] }> = [];
     const resume = triage.getByRole("button", "Reprendre le tri", { exact: true });
-    const pages = triage.getByRole("button", "Sélection actuelle · 13 sur 13 retenues", { exact: true });
+    const pages = planRow.getByRole("button", "Sélection actuelle · 13 sur 13 retenues", { exact: true });
     const details = triage.getByRole("button", "Détails du tri", { exact: true });
     const quota = triage.getByText("Quota épuisé. Vérifiez le plafond avant de reprendre.", { exact: true });
     const quotaDetail = triage.getByText(/quota de l’API Decisions est épuisé.*3 autres demandes/);
@@ -453,7 +454,7 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
       const summaryMs = Math.round(performance.now() - start);
       await expect(pages).toHaveAttribute("aria-expanded", "false");
       await pages.click();
-      await expect(triage.getByRole("row", row)).toBeVisible(DEV_SERVER_WORK);
+      await expect(planRow.getByRole("row", row)).toBeVisible(DEV_SERVER_WORK);
       const durationMs = Math.round(performance.now() - start);
       const calls = (await readCalls()).slice(offset).sort((a, b) => a.page - b.page);
       const { source } = await read();
@@ -466,7 +467,7 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     await run(propose, { 1: { status: 402 } }, /^Page 2\b.*Façade/, [1, 2, 3, 4], "3 réponses conservées · 10 pages à reprendre");
     await expect(quota).toBeVisible();
     await expect(details).toHaveAttribute("aria-expanded", "false");
-    await expect(triage.getByText("Pages à reprendre · 1, 5, 6, 7, 8, 9, 10, 11, 12, 13", { exact: true })).toBeVisible();
+    await expect(planRow.getByText("Pages à reprendre · 1, 5, 6, 7, 8, 9, 10, 11, 12, 13", { exact: true })).toBeVisible();
     await pages.click();
     await resume.scrollIntoView();
     const stopped = await app.screenshot("triage-quota");
@@ -476,7 +477,8 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     await expect(resume).toBeEnabled();
     await expect.poll(() => browser.evaluate(() => {
       const area = document.querySelector<HTMLElement>('section[aria-label="Tri des pages"]')!;
-      return area.scrollWidth <= area.clientWidth + 1;
+      const plan = document.querySelector<HTMLElement>("li.takeoff-source");
+      return area.scrollWidth <= area.clientWidth + 1 && !!plan && plan.scrollWidth <= plan.clientWidth + 1;
     })).toBe(true);
     const narrow = await app.screenshot("triage-quota-mobile");
     await browser.setViewport(viewport);
@@ -501,11 +503,11 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     await run(resume, { 5: { status: 429 }, 8: { status: 422 } }, /^Page 9\b.*Façade/, [5, 8, 9, 10, 11, 12, 13],
       "11 réponses conservées · 2 pages à reprendre");
     await expect(quota).toBeHidden();
-    await expect(triage.getByText("Pages à reprendre · 5, 8", { exact: true })).toBeVisible();
+    await expect(planRow.getByText("Pages à reprendre · 5, 8", { exact: true })).toBeVisible();
     await pages.click();
     await run(resume, {}, /^Page 8\b.*Façade/, [5, 8], "Tri terminé. Vérifiez les pages à retenir.");
     await expect(propose).toBeEnabled();
-    await triage.getByRole("button", `Accepter le tri de ${name}`, { exact: true }).click();
+    await planRow.getByRole("button", `Accepter le tri de ${name}`, { exact: true }).click();
     await saveTakeoffPreparation({ ...ui, army });
     const accepted = (await read()).source;
     expect(accepted.pages).toEqual([1]);

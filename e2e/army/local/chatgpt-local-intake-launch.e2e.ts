@@ -207,7 +207,8 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     await expect(relaunch).toBeEnabled(DEV_SERVER_WORK);
     await expect(dialog.getByRole("combobox", "Version cible", { exact: true })).toHaveCount(0);
     await relaunch.click();
-    await expect(dialog.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByRole("region", "Suivi du métré", { exact: true })
+      .getByRole("heading", "Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.origin, request.state, request.outcome]),
       { timeout: 180_000 }).toEqual([["automatic", "closed", "success"], ["manual", "closed", "success"]]);
     const jobs = await readOwnedAffaireJobs(ids.projectId);
@@ -316,7 +317,8 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
     const launch = page.getByRole("button", "Lancer le métré", { exact: true });
     await expect(launch).toBeEnabled(DEV_SERVER_WORK);
     await launch.click();
-    await expect(page.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByRole("region", "Suivi du métré", { exact: true })
+      .getByRole("heading", "Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(request => [request.origin, request.state, request.outcome]),
       { timeout: 180_000 }).toEqual([["manual", "closed", "success"]]);
     const [coverage] = await querySql(`select r.manifest -> 'coverage' from public.takeoff_launch_requests r where r.project_id = '${projectId}'`);
@@ -444,6 +446,9 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     const retainA = incomplete.getByRole("button", /^Retenir .*plan-CVC-indice-A\.pdf$/);
     if (await retainA.isVisible()) await retainA.click();
     else await incomplete.getByRole("combobox", /^Lecture de .*plan-CVC-indice-B\.pdf/).selectOption({ value: "excluded" });
+    // Resolving the index may switch the automatic method to the short route.
+    await expect(incomplete.getByRole("combobox", `Lecture de ${name}`, { exact: true })).toHaveValue("whole");
+    await expect(browser.locator("[data-save-state]")).toHaveAttribute("data-save-state", "saved", DEV_SERVER_WORK);
     await openPreparationStep(incomplete, "Ce que je veux mesurer");
     await expect(incomplete.getByRole("heading", "Quantités à relever", { exact: true })).toBeVisible();
     await openScopeFilters(incomplete);

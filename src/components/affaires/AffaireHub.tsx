@@ -1,8 +1,8 @@
 "use client";
 
 import { DecisionGuidance } from "./BriefDecisions";
-import { DirectChoices, type DirectSelection } from "@/components/takeoff/direct-choices";
-import { DirectHubNavigation } from "./DirectNavigation";
+import { DirectChoices } from "@/components/takeoff/direct-choices";
+import { useDirectNavigation } from "./useDirectNavigation";
 import { deadlineForInput } from "@/lib/affaires/submission-deadline";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -575,9 +575,6 @@ export function AffaireHub({
     onBriefReturn: () => { setDetailsOpen(true); setActiveSection("dossier"); } });
   const { openDocuments, addDocuments } = documents;
   const [takeoffZoneFocusRequest, setTakeoffZoneFocusRequest] = useState(0);
-  const [tracking, setTracking] = useState(false);
-  const [selection, rememberSelection] = useState<DirectSelection>();
-  const directChoices = useMemo(() => ({ selection, rememberSelection }), [selection]);
   // The overview's tab, in the address (`tab`) so that it can be shared and survives a reload.
   const [overviewTab, setOverviewTab] = useState(() => affaireOverviewTabFromParam(documentSearchParams.get("tab")));
   const selectOverviewTab = useCallback((tab: AffaireOverviewTab) => throughPreparationExit(notesExit.current, () => {
@@ -605,7 +602,6 @@ export function AffaireHub({
     setShowImportFlow(false);
     writeRouterHistory("push", url);
   }), []);
-  const takeoffTabRequested = documentSearchParams.get("view") === "takeoff";
   const preparationExit = useRef<((navigate: () => void) => Promise<void>) | null>(null);
   const importExit = useRef<typeof preparationExit.current>(null);
   const registerImportExit = useCallback((exit: typeof importExit.current) => {
@@ -656,22 +652,14 @@ export function AffaireHub({
   }), [activeSection, affaireDocumentCount, criticalOpenCount, openPurchasing, projectId, selectGuardedSection, showTakeoffSection,
     estimating, summary.currentVersion]);
   usePageNavigation(affaireNavigation);
-  const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
-  const takeoffOptionsRequested = takeoffEnabled && liveDossier && !isReadOnlyReview && documentSearchParams.get("metreOptions") === "1";
-  const requestedPlanSet = documentSearchParams.get("launchPlanSet");
-  const takeoffOptionsPlanSetId = requestedPlanSet && /^[0-9a-f-]{36}$/i.test(requestedPlanSet) ? requestedPlanSet.toLowerCase() : null;
-  const showTakeoffZone = activeSection === "estimate" || (activeSection === "takeoff" && (takeoffZoneFocusRequest > 0 || takeoffOptionsRequested));
-  // One condition for the zone and for what the section's content knows of it: the gesture of a request that waits is
-  // the zone's when it is on the page, the reading card's otherwise.
-  const takeoffZoneOnPage = takeoffEnabled && liveDossier && showTakeoffZone && !showImportFlow;
-  const needsTakeoffContent = !takeoffContent || takeoffDetailsRequested !== takeoffDetails;
-  // A refresh streams the requested Métrés content into the workbench after its local tab change.
-  useEffect(() => {
-    if (takeoffTabRequested && takeoffEnabled && !takeoffOptionsRequested && needsTakeoffContent) router.refresh();
-  }, [router, takeoffTabRequested, takeoffEnabled, takeoffOptionsRequested, needsTakeoffContent]);
-  const openTakeoffPreparation = useCallback(() => {
-    router.push(affaireTakeoffZoneHref(summary.project.id, { openOptions: true }));
-  }, [router, summary.project.id]);
+  const { directNavigation, directChoices, setTracking, takeoffOptionsRequested,
+    takeoffOptionsPlanSetId, showTakeoffZone, takeoffZoneOnPage, needsTakeoffContent, openTakeoffPreparation } =
+    useDirectNavigation({
+      projectId, activeSection, takeoffEnabled, liveDossier, isReadOnlyReview, showImportFlow, detailsOpen, takeoffDetails,
+      hasContent: Boolean(takeoffContent), takeoffZone: takeoffZone ?? null, selectGuardedSection, takeoffZoneFocusRequest,
+      briefOutdated: Boolean(intakeWorkspace?.briefOutdated), hasWaitingPieces: waitingPieceNames.length > 0,
+      hasPlans: (plansSummary?.planFileCount ?? 0) > 0,
+    });
   const toast = useToast();
   const { isExpert } = useUiMode();
   const currentVersionId = summary.currentVersion?.id ?? null;
@@ -689,13 +677,6 @@ export function AffaireHub({
     setActiveSection(section);
     setTakeoffZoneFocusRequest((request) => request + 1);
   }), []);
-  useEffect(() => {
-    if (!showTakeoffZone || takeoffZoneFocusRequest === 0 || takeoffOptionsRequested) return;
-    const zone = document.getElementById(AFFAIRE_TAKEOFF_ZONE_ID);
-    zone?.scrollIntoView({ block: "start", behavior: "smooth" });
-    zone?.focus({ preventScroll: true });
-  }, [showTakeoffZone, takeoffZoneFocusRequest, takeoffOptionsRequested]);
-
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
 
   const [clientRequest, setClientRequest] = useState<{ suggestion: string }>();
@@ -1364,20 +1345,7 @@ export function AffaireHub({
       <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
       <AffaireWorkbench>
-        {takeoffEnabled && liveDossier && !isReadOnlyReview && !showImportFlow &&
-          (activeSection === "dossier" || activeSection === "takeoff") && (
-          <DirectHubNavigation projectId={projectId} initialData={takeoffZone ?? null}
-            current={activeSection === "dossier" ? "dossier" : takeoffOptionsRequested && !tracking ? "preparation" : "suivi"}
-            onDossier={activeSection !== "dossier" || detailsOpen ? () => selectGuardedSection("dossier") : undefined}
-            onPreparation={takeoffOptionsRequested ? undefined : openTakeoffPreparation}
-            onSuivi={activeSection !== "takeoff" || takeoffOptionsRequested ? () => selectGuardedSection("takeoff") : undefined}
-            hint={activeSection !== "dossier" ? undefined
-              : intakeWorkspace?.briefOutdated ? "Brief à actualiser"
-              : waitingPieceNames.length ? "Classement à terminer"
-              : (plansSummary?.planFileCount ?? 0) > 0 ? "Choisissez les plans à lire dans Préparation."
-              : "Ajoutez des plans au dossier ou à un jeu de plans."}
-          />
-        )}
+        {directNavigation}
         {canUseDeposits && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace version={isReadOnlyReview ? undefined : offerDraft(documentSearchParams, summary.currentVersion)}

@@ -1,10 +1,6 @@
-import { useState } from "react";
 import { Activity, FolderOpen, Ruler } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/feedback/toast-provider";
-import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
-import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
 
 const spaces = [
   { key: "dossier", label: "Dossier", Icon: FolderOpen },
@@ -40,29 +36,4 @@ export function DirectNavigation({ current, onDossier, onPreparation, onSuivi, h
       {hint && <span className="mb-2 ml-auto text-xs text-muted-foreground @[42rem]:mb-0">{hint}</span>}
     </nav>
   </div>;
-}
-
-
-// As with the status panel, check an ongoing reading before freezing the options for this member.
-export function DirectHubNavigation({ projectId, initialData, onPreparation, ...props }:
-  Parameters<typeof DirectNavigation>[0] & { projectId: string; initialData: AffaireTakeoffZoneData | null }) {
-  const toast = useToast();
-  const [checking, setChecking] = useState(false);
-  const { shown, refreshForOptions } = useAffaireTakeoffZoneRead({ projectId, initialData, hold: true });
-  async function prepare() {
-    if (!onPreparation || checking) return;
-    if (shown && !shown.latestJob && !shown.request && !shown.unrequestedRunning) return onPreparation();
-    const from = window.location.href;
-    setChecking(true);
-    try {
-      const current = await refreshForOptions();
-      if (window.location.href !== from) return;
-      if (current?.canOperate) onPreparation();
-      else toast.error({ title: "Préparation indisponible. Actualisez l’affaire." });
-    } catch {
-      if (window.location.href === from) toast.error({ title: "État du métré indisponible. Réessayez." });
-    } finally { setChecking(false); }
-  }
-  return <DirectNavigation {...props} hint={checking ? "Vérification du métré…" : props.hint}
-    onPreparation={onPreparation && !checking ? prepare : undefined} />;
 }

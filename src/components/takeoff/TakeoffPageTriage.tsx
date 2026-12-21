@@ -61,8 +61,9 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
 
   // A finished plan can have new level or zone candidates after a scope edit.
   // Only the server can prove which page requests still match the saved answers.
-  const candidates = selectedIds ? draft.sources.filter(source => selectedIds.has(source.document_id)) : draft.sources;
-  const plans = candidates.filter(isTriageable);
+  // Keep the local ranking mounted across selection edits. Only the active, in-scope copies can start a read.
+  const plans = draft.sources.filter(isTriageable).map(source =>
+    selectedIds && !selectedIds.has(source.document_id) && source.active ? { ...source, active: false } : source);
   const active = plans.filter((source) => source.active);
   const resume = active.some((source) => source.page_triage?.pages.some(canResumeTriagePage));
   const quota = active.some((source) => source.page_triage?.pages.some((page) => page.reason === "quota"));
@@ -71,7 +72,7 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
       : draft.processing.level !== "C" ? "Le tri des pages s’applique à l’analyse détaillée. Sélectionnez les pages manuellement."
         : active.length === 0 ? "Activez au moins un plan du dossier pour proposer un tri de ses pages." : null;
   const busy = progress !== null;
-  const triaged = candidates.filter((source) => source.page_triage);
+  const triaged = draft.sources.filter(source => source.page_triage && (!selectedIds || selectedIds.has(source.document_id)));
 
   const pages = active.flatMap((source) => source.page_triage?.pages ?? []);
   const pendingPages = pages.filter(canResumeTriagePage).length;
@@ -137,7 +138,7 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
         </div>
         <p id={billingId} className="takeoff-prep-note">
           {selectedIds && active.length > 0 && `Le tri porte sur ${active.length} plan${active.length === 1 ? "" : "s"} du lancement, même en cas de filtre. `}
-          API Decisions facturée séparément du forfait ChatGPT.
+          <span>API Decisions facturée séparément du forfait ChatGPT.</span>
         </p>
       </div>
       <button type="button" aria-describedby={billingId} className={buttonVariants({ variant: resume ? "primary" : "outline", className: "h-10 max-w-full whitespace-normal" })}
@@ -148,6 +149,7 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
     {plans.length > 0 && <LocalSheetRanking
       key={JSON.stringify([projectId, plans.map((s) => [s.document_id, s.source_version])])}
       projectId={projectId} sources={plans} disabled={disabled || busy}
+      canEdit={id => !selectedIds || selectedIds.has(id) || draft.sources.some(s => s.document_id === id && !s.active && !s.alternate_of)}
       retain={(id, page, checked, count) => update(id, (source) => ({
         ...setTakeoffSourcePageRetained({ ...source, page_count: count }, page, checked),
         page_count: source.page_count, pages_before_deduplication: undefined,

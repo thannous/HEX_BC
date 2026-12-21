@@ -93,6 +93,7 @@ describe("TakeoffPageTriage", () => {
     local.mockResolvedValueOnce(response).mockRejectedValueOnce(new Error()).mockResolvedValueOnce(response);
     const onChange = vi.fn();
     const view = (current: TakeoffPreparation) => <TakeoffPageTriage projectId="p" draft={current} availability={null}
+      selectedIds={new Set(current.sources.filter(s => s.active).map(s => s.document_id))}
       onChange={onChange} save={vi.fn()} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} compact />;
     const { rerender } = render(view(value));
     expect(screen.queryByRole("button", { name: "Proposer le tri des pages" })).toBeNull();

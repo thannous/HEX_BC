@@ -146,7 +146,8 @@ describe("Paid takeoff request settings", () => {
 
     await launch.click();
 
-    await expect(dialog.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByRole("region", "Suivi du métré", { exact: true })
+      .getByRole("heading", "Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await ownedTakeoffJobs(ui.browser, ids).list()).map((job) => job.status),
       { timeout: 120_000 }).toEqual(["completed"]);
     expect((await providerReads()).slice(before)).toMatchObject([{ model: "gpt-6.2-sol", reasoningEffort: "high" }]);
