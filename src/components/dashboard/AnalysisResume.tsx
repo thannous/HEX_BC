@@ -37,7 +37,7 @@ export default function AnalysisResume({ selection, onBusyChange, onClose, onDon
     return plan.confirmed && !plan.uncertainCoverage && last?.state === "failed" && last.id === reading.jobId &&
       saved?.jobId === reading.jobId && saved.mode === reading.mode && saved.calls === reading.calls && saved.total === reading.total;
   });
-  return <section className="max-h-[min(74dvh,38rem)] space-y-3 overflow-y-auto p-2 text-sm wrap-anywhere">
+  return <section className="max-h-[min(74dvh,38rem)] space-y-2 overflow-y-auto p-2 text-sm wrap-anywhere">
     <h3 ref={heading} tabIndex={-1} className="font-semibold">{name}</h3>
     {sheet && row ? <PlanReadingDialog projectId={projectId} sheet={sheet} rows={[row]} all={false}
       title="Reprendre le métré" inlineResume={{ onBusyChange }} onClose={onClose} onDone={onDone} /> : <>

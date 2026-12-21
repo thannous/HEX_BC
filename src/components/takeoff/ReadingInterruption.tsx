@@ -69,7 +69,7 @@ export function ReadingInterruption({ line, projectId, diagnostic, activityHref,
       <CircleAlert aria-hidden className="mt-1 size-4 shrink-0" />{failureTitle(line)}
     </p>
     {detail && <p>{control?.page && <span className="font-medium">Page {control.page} · </span>}{detail}</p>}
-    {retained && <div className="flex items-start gap-2 rounded-control bg-success-subtle p-3 text-success">
+    {retained && <div className="flex items-start gap-2 rounded-control bg-success-subtle p-2 text-success">
       <CircleCheck aria-hidden className="mt-1 size-4 shrink-0" />
       <div>
         <p className="font-semibold">{retained.title}{amount && <> · {QUANTITY_FORMAT.format(amount.quantity)} {amount.unit === "ml" ? "m linéaires" : amount.unit}</>}</p>
