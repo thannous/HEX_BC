@@ -9,9 +9,9 @@ export function isContactLine(title: string) {
   return title.split(/[|;·•]|\s[-–—/]\s/).every(part =>
     part.trim().split(contactLabel).every((value, index) => {
       if (!value || address.test(value) || phone.test(value)) return true;
-      // Without a label, avoid treating technical references like N01.CVC as domains.
+      // Bare domains can look like technical references (N01.CVC, RDC.EU for eaux usées).
       const suffix = domain.exec(value)?.[1];
-      return suffix && (index > 0 || /^(?:fr|be|ch|eu|uk|de|io|org|com|net|info)$/i.test(suffix));
+      return suffix && (index > 0 || /^(?:org|com|net|info)$/i.test(suffix) || /^(?:fr|be|ch|eu|uk|de|io)$/.test(suffix));
     }));
 }
 

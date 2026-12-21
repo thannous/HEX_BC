@@ -361,6 +361,7 @@ test("DCE regroupe les formats et ouvre chaque original sans lier les décisions
 test("DCE distingue les niveaux malgré la même adresse dans les cartouches PDF", {
   session: "army", tags: ["critical", "local"], timeout: 120_000,
 }, async ({ ui: page }) => {
+  await page.browser.setViewport({ width: 1680, height: 1200 });
   await loginWithUi(page);
   const created = await page.request.post("/api/estimates", { data: {
     project: { name: page.army.runPrefix + "-Cartouches" },
@@ -391,6 +392,7 @@ test("DCE distingue les niveaux malgré la même adresse dans les cartouches PDF
   });
   await button("Valider les lots").click();
   await button("Retenues (4)").click();
+  await expect(button("Retenues (4)")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("2 lignes pour 4 fichiers", { exact: true })).toBeVisible();
   for (const { stem, title } of plans) {
     const line = button("Détailler les deux fichiers · " + stem + " RevB.pdf");
@@ -402,7 +404,7 @@ test("DCE distingue les niveaux malgré la même adresse dans les cartouches PDF
     for (const ext of ["pdf", "dwg"]) {
       const label = ext === "pdf" && title ? title : stem;
       await expect(page.getByRole("button", {
-        name: new RegExp(label + ".*Nom d’origine.*" + stem + ".*RevB[.]" + ext),
+        name: new RegExp(label + ".*Nom d’origine.*" + stem + " RevB[.]" + ext),
       })).toBeVisible();
     }
   };

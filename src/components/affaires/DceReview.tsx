@@ -187,7 +187,7 @@ function PieceTitle({ row, open, value }: {
         }
       >
         <span className={open ? "" : "truncate"}>{row.stem}</span>
-        <span className="shrink-0 whitespace-nowrap pr-1">{row.suffix}</span>
+        <span className="shrink-0 whitespace-pre pr-1">{row.suffix}</span>
       </span>
     </span>
   );

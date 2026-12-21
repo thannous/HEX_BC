@@ -26,7 +26,7 @@ it.each([
 
 it.each([
   "Plan de distribution niveau 01 · plans@example.org", "web: www.example.org | Plan général niveau 02",
-  "C.C.T.P.", "N01.CVC", "RDC.ECS", "R-1.VMC", "Plan réseau téléphonique",
+  "C.C.T.P.", "N01.CVC", "RDC.ECS", "RDC.EU", "R-1.VMC", "Plan réseau téléphonique",
 ])("conserve le titre utile « %s » même avec une coordonnée", title => {
   expect(pdfHeading([page("Titre : " + title)], 1)?.title).toBe(title);
 });
