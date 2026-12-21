@@ -33,6 +33,7 @@ export const draftSchema = z.object({
   instructions: z.array(z.object({ branch: key, token: key, text: message, prior: z.array(key) })).optional(),
   answers: z.array(z.object({ branch: key, token: key, job: z.uuid(), key, text: message, question: z.string(), work: z.string(),
     decision: decision.optional(), match: key.optional(),
+    review: z.object({ actor: z.uuid(), at: z.string(), item: z.uuid().nullable() }).optional(),
     page: z.number().nullable(), zone: z.string().optional(), file: z.string().nullable(), source: z.string().nullable() })).optional(),
   sections: z.array(z.object({ key, parent: key.nullable(), title: z.string().min(1) })),
   moves: z.array(z.object({ key, match: key, parent: key, title: z.string(), unit: z.string().nullable(), provisional: z.boolean().optional() })),

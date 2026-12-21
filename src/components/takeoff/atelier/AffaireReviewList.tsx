@@ -16,6 +16,7 @@ import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { formatItemQuantity, itemGapToVerify } from "@/lib/takeoff/item-table-labels";
 
+import { FreePlanReviews } from "../review/FreePlanReviews";
 import { ItemDecisionLabel } from "../item-table/item-signs";
 import { atelierProofs, firstAtelierCountProof, type AtelierProof, type AtelierReviewNavigation } from "../atelier-review-navigation";
 
@@ -75,11 +76,13 @@ export function AffaireReviewList({
   opener,
   sheetName,
   pilot,
+  viewer,
   canAddPoste = false,
   onPosteAdded,
   onOpenPoste,
 }: {
   projectId: string;
+  viewer?: string;
   name: string;
   acceptedAmount: string | null;
   data: ItemTableResponse | undefined;
@@ -106,6 +109,7 @@ export function AffaireReviewList({
   const gapFiltered = address.filter.gap === "review";
   const showGap = gapFiltered || data?.hasDpgfReference !== false || data.listOrigin === "dpgf";
   const wholeAffaire = address.scope.kind !== "plan";
+  const plansOnly = wholeAffaire && !!viewer && !error && page?.total === 0 && !gapFiltered && !address.filter.sections?.length;
   return <div className="journey-page">
     {pilot}
     <AffairePageHead projectId={projectId} projectName={name} parents={[{ label: <UiText value="Métrés" />, href: metres }]}
@@ -120,7 +124,8 @@ export function AffaireReviewList({
           onClick={() => next.plan ? open(next.plan, false) : next.count && open(next.count, true)}>
           Ouvrir le prochain poste à décider</Button> : null}
       </>} />
-    <RegisterCard flush title="Postes" fact={page ? `${page.total} poste${page.total > 1 ? "s" : ""}` : undefined}
+    {wholeAffaire && viewer && <FreePlanReviews projectId={projectId} viewer={viewer} plansOnly={plansOnly} />}
+    {!plansOnly && <RegisterCard flush title="Postes de la liste" fact={page ? `${page.total} poste${page.total > 1 ? "s" : ""}` : undefined}
       actions={data ? <div className={styles.filters}>
         <label className={styles.filter}>Lot
           <NativeSelect size="sm" value={address.filter.sections?.[0] ?? ""}
@@ -145,7 +150,7 @@ export function AffaireReviewList({
       </nav> : undefined}>
       {error || !data ? <RegisterCardNote role={error ? "alert" : "status"}>
         {error ? "Impossible de lire les postes de cette affaire." : "Chargement des postes…"}</RegisterCardNote>
-        : rows.length === 0 ? <RegisterCardNote>{!gapFiltered ? "Aucun poste pour ces filtres."
+        : rows.length === 0 ? <RegisterCardNote>{!gapFiltered ? page?.total === 0 && !address.filter.sections?.length ? "Aucune liste de postes pour cette affaire." : "Aucun poste pour ces filtres."
           // No gap to settle is not the same as nothing to compare with.
           : data.hasDpgfReference === false ? "Aucune comparaison possible : aucun poste ne porte de quantité DPGF."
             : "Aucun écart à arbitrer pour ces filtres."}</RegisterCardNote>
@@ -184,6 +189,6 @@ export function AffaireReviewList({
             })}</tbody>
           </table>
         </RegisterTableScroll>}
-    </RegisterCard>
+    </RegisterCard>}
   </div>;
 }

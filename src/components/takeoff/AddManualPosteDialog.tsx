@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type FormEvent } from "react";
@@ -216,7 +215,7 @@ export function AddManualPosteDialog({
       () => { if (current) setPlanAllowed(false); });
     return () => { current = false; };
   }, [open, planJob, projectId]);
-  const pointing = Boolean(plan && planAllowed);
+  const pointing = Boolean(plan && planAllowed && snapshot?.current);
   const proposedUnit = unitTouched ? null : proposeManualPosteUnit(label);
   const unit = proposedUnit ?? unitValue;
   const chooseUnit = (next: string) => {
@@ -225,14 +224,14 @@ export function AddManualPosteDialog({
   };
   const countedUnit = isTakeoffCountUnit(unit.trim());
 
-  const canFormRender = Boolean(!loading && !loadError && snapshot?.canWrite && snapshot.current);
+  const canFormRender = Boolean(!loading && !loadError && snapshot?.canWrite);
   useEffect(() => {
     if (!open || !canFormRender) return;
     labelRef.current?.focus();
   }, [canFormRender, open]);
 
   const submitPoste = async (openAfter: boolean) => {
-    if (!snapshot?.canWrite || !snapshot.current || pending) return;
+    if (!snapshot?.canWrite || pending) return;
     const trimmedLabel = label.trim();
     if (!trimmedLabel) {
       setSubmitError("La désignation du poste est obligatoire.");
@@ -244,7 +243,7 @@ export function AddManualPosteDialog({
     setSubmitError(null);
 
     const sentIntent = intent.current;
-    const baseRevision = snapshot.current.revision;
+    const baseRevision = snapshot.current?.revision ?? 0;
     const qualifiers = Object.fromEntries(
       ([
         ["network", network.trim()],
@@ -257,6 +256,7 @@ export function AddManualPosteDialog({
       `/api/affaires/${projectId}/takeoff/item-list/items`,
       {
         expected_revision: baseRevision,
+        ...(baseRevision === 0 && { without_template: true }),
         intent_key: sentIntent,
         label: trimmedLabel,
         expected_unit: unit.trim() || null,
@@ -390,25 +390,10 @@ export function AddManualPosteDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
             </DialogFooter>
           </>
-        ) : snapshot && !snapshot.current ? (
-          <>
-            <DialogBody className="space-y-4">
-              <Alert variant="warning">
-                Cette affaire n’a pas encore de liste des postes. Enregistrez-la d’abord dans « Postes à mesurer », puis ajoutez votre poste.
-              </Alert>
-              <div>
-                <Button variant="outline" size="sm" render={<Link href={`/dashboard/affaires/${projectId}/takeoff?postes=liste#postes-a-mesurer`} />} onClick={() => onOpenChange(false)}>
-                  Ouvrir « Postes à mesurer »
-                </Button>
-              </div>
-            </DialogBody>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
-            </DialogFooter>
-          </>
         ) : (
           <form aria-labelledby={titleId} onSubmit={handleFormSubmit} className="contents">
             <DialogBody className="space-y-4">
+              {!snapshot?.current && <p className="text-sm text-muted-foreground">Ce poste démarre la liste. Les relevés existants sont conservés.</p>}
               <div className="space-y-2">
                 <Label htmlFor={labelId}>Désignation du poste</Label>
                 <Input

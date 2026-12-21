@@ -44,6 +44,8 @@ export type InterruptedControl = {
   measurement?: { quantity: number; unit: string };
 };
 export type EstimateOutline = {
+  targetId?: string;
+  reviewedPlans?: { job: string; file: string; name: string; version: string | null }[];
   aliases?: Record<string, string>;
   controls?: InterruptedControl[];
   plans?: { file: string; name: string; status: string; launched: boolean }[];

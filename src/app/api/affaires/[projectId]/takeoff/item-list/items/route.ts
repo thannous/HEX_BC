@@ -13,6 +13,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     }
     const { qualifiers } = body.data;
     return ok(await addItemListPoste(projectId, {
+      ...(body.data.without_template && { withoutTemplate: true }),
       expectedRevision: body.data.expected_revision, intentKey: body.data.intent_key, label: body.data.label,
       expectedUnit: body.data.expected_unit, measurementBasis: body.data.measurement_basis,
       qualifiers: Object.fromEntries(Object.entries(qualifiers).filter(([, value]) => value)),

@@ -12,7 +12,7 @@ import { takeoffArrivalReview } from "./arrival-selection";
 import { compareAutomaticPlans } from "./automatic-marks";
 import { buildEstimateOutline, type EstimateOutline, type OutlineObservation } from "./estimate-outline";
 import { readOutlinePreview } from "./estimate-outline-preview-server";
-import { editOutlinePlan } from "./estimate-outline-plans-server";
+import type { editOutlinePlan } from "./estimate-outline-plans-server";
 import { annotateDialogue, publishedZone, receivedFor } from "./estimate-outline-dialogue";
 import { readOutlineDraft, outlineFamily } from "./estimate-outline-context";
 import { applyOutlineDraft, editOutline, type OutlineEditCommand } from "./estimate-outline-draft";
@@ -52,16 +52,17 @@ async function readPostes(client: Client, tenantId: string, projectId: string, r
   return scoped;
 }
 
-async function readEstimate(client: Client, tenantId: string, projectId: string, versionId: string) {
+async function readEstimate(client: Client, tenantId: string, projectId: string, versionId: string, family: Set<string>) {
   const version = await client.from("estimate_versions").select("id")
     .eq("tenant_id", tenantId).eq("project_id", projectId).eq("id", versionId).maybeSingle();
   if (version.error) throw mapSupabaseError(version.error, FAILURE);
   if (!version.data) return [];
   const { data, error } = await readAllRows(() => client.from("estimate_items")
-    .select("id,parent_id,item_type,position,title,unit_code", { count: "exact" })
+    .select("id,parent_id,item_type,position,title,unit_code,source_job_id", { count: "exact" })
     .eq("tenant_id", tenantId).eq("version_id", versionId).order("position"));
   if (error) throw mapSupabaseError(error, FAILURE);
-  return data ?? [];
+  // Reusing our own sent lines would replace manual branch identities on the next poll.
+  return (data ?? []).filter(row => !row.source_job_id || !family.has(row.source_job_id));
 }
 
 async function listResults(client: Client, tenantId: string, projectId: string, jobs: string[], revisionId: string): Promise<OutlineObservation[]> {
@@ -120,7 +121,8 @@ async function freeResults(client: Client, tenantId: string, jobs: string[]): Pr
 
 /** Read the selected analysis only, under the same tenant, affaire and job policies as its review. */
 export async function readEstimateOutline(projectId: string, target: TakeoffAnalysisTarget, viewerKey: string,
-  edit?: { expected: number; command: OutlineEditCommand }): Promise<EstimateOutline> {
+  // Only an edit can attach a plan. The preview and send routes must not load PDF readers or the analysis worker.
+  edit?: { expected: number; command: OutlineEditCommand; editPlan: typeof editOutlinePlan }): Promise<EstimateOutline> {
   const { context: { supabase, tenantId, userId }, project: affaire } = await requireAffaireAccess(projectId, edit ? "write" : "read");
   if (viewerKey !== tenantId + ":" + userId) throw forbidden("Votre session a changé. Rechargez la page.");
   await assertTakeoffEnabledForPolledRead(tenantId, { supabase, failedRead: () => new Error(FAILURE) });
@@ -159,7 +161,7 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
   const [postes, estimate, published, access, saved, canEdit, marks] = await Promise.all([
     revision && requestId ? readPostes(supabase, tenantId, projectId, revision,
       [...new Set([requestId, ...visible.flatMap(job => job.launch_request_id ? [job.launch_request_id] : [])])]) : [],
-    !revision && versions.length === 1 ? readEstimate(supabase, tenantId, projectId, versions[0]) : [],
+    !revision && versions.length === 1 ? readEstimate(supabase, tenantId, projectId, versions[0], done) : [],
     revision ? listResults(supabase, tenantId, projectId, completed, revision) : freeResults(supabase, tenantId, completed),
     supabase.rpc("can_access_takeoff_project", { p_project_id: projectId, p_tenant_id: tenantId }),
     readOutlineDraft(service, tenantId, projectId, target),
@@ -220,9 +222,17 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
   }
   const grouped = groupOutline(buildEstimateOutline({ postes, estimate, observations }), saved.outline, affaire.lot_name);
   let outline = grouped.outline;
+  // A reply may predate a failed unit's retry. Keep the saved provenance,
+  // and project it onto the sole successful successor for this exact file.
+  const successors = Map.groupBy([...plans], ([, file]) => file);
   function project() {
     const result = applyOutlineDraft(grouped.base, outline);
-    if (allowed) result.count = annotateDialogue(result.sections, outline, conversations, labels, grouped.aliases);
+    if (allowed) result.count = annotateDialogue(result.sections, {
+      ...outline, answers: outline.answers?.map(answer => {
+        const jobs = answer.file && replaced.has(answer.job) ? successors.get(answer.file) : null;
+        return jobs?.length === 1 ? { ...answer, job: jobs[0][0] } : answer;
+      }),
+    }, conversations, labels, grouped.aliases);
     return result;
   }
   let structure = project();
@@ -232,7 +242,7 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     if (edit.expected !== saved.revision) throw changed();
     const command = edit.command;
     outline = command.kind === "attach" || command.kind === "reserve"
-      ? await editOutlinePlan(projectId, viewerKey, target, revision ?? null, outline, command)
+      ? await edit.editPlan(projectId, viewerKey, target, revision ?? null, outline, command)
       : editOutline(structure.sections, outline, command, () => randomBytes(12).toString("hex"));
     structure = project();
     const result = await service.rpc("takeoff_outline_draft", {
@@ -244,7 +254,10 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     draftRevision = edit.expected + 1;
   }
   return {
-    ...structure, aliases: Object.fromEntries(grouped.aliases), canEdit, revision: draftRevision, checks, controls,
+    ...structure, targetId: target.id,
+    reviewedPlans: Array.from(plans, ([job, file]) => ({ job, file, name: labels.get(file) ?? "Plan",
+      version: visible.find(j => j.id === job)?.estimate_version_id ?? null })),
+    aliases: Object.fromEntries(grouped.aliases), canEdit, revision: draftRevision, checks, controls,
     plans: outline.plans?.filter(plan => labels.has(plan.file)).map(({ file }) => {
       const job = visible.find(item => item.launch_unit_key === "plan:" + file);
       const status = !job ? "Rattaché · lecture à confirmer" : done.has(job.id) ? "Lu · à vérifier"

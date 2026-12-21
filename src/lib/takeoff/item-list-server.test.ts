@@ -252,6 +252,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("template application to an affaire", () => {
+  it.each([{ withoutTemplate: true, expected: 1 }, { withoutTemplate: false, expected: 24 }])(
+    "keeps the first addition separate from an unselected template (withoutTemplate=$withoutTemplate)",
+    async ({ withoutTemplate, expected }) => {
+      const { database } = applicationAffaire();
+      const addition = { expectedRevision: 0, intentKey: INTENT_KEY, withoutTemplate,
+        label: "Robinet de puisage", expectedUnit: "u", measurementBasis: null, qualifiers: {}, sectionOfItemId: null };
+      await addItemListPoste(PROJECT_ID, addition);
+      await addItemListPoste(PROJECT_ID, addition);
+      expect(database.revisions.map(r => r.item_count)).toEqual([expected - 1, expected]);
+      expect((await loadAffaireItemList(PROJECT_ID)).current?.items.at(-1)?.label).toBe("Robinet de puisage");
+      await expect(addItemListPoste(PROJECT_ID, { ...addition, withoutTemplate: !withoutTemplate })).rejects.toMatchObject({ status: 409 });
+    });
+
   it("previews without a write and keeps its copied facts and replay after deleting the personal source", async () => {
     const { context, database } = applicationAffaire();
     vi.mocked(listPersonalItemTemplates).mockResolvedValue([{ id: PERSONAL_ID, title: "Essais des réseaux", revision: 2 }]);

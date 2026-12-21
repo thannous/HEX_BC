@@ -380,10 +380,10 @@ export function EstimateEditorPage({
   const mobileTotals = useMemo(() => (v3Summary ? readEstimateV3TotalsRecap(v3Summary) : undefined), [v3Summary]);
   const checklist = useMemo(
     () => (checklistProps ? (
-      <EstimateChecklist {...checklistProps} onShowLine={showLine}
+      <EstimateChecklist {...checklistProps} viewer={profile?.tenant_id ? reviewScope : undefined} onShowLine={showLine}
         onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
     ) : null),
-    [checklistProps, showLine, onOpenSettings, onOpenVersionZero]
+    [checklistProps, profile?.tenant_id, reviewScope, showLine, onOpenSettings, onOpenVersionZero]
   );
   const flushDraftSaveRef = useRef(model.actions.flushDraftSave);
   useLayoutEffect(() => {

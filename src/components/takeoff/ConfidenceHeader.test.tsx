@@ -16,6 +16,14 @@ const line = (id: string, confidence: number, metadata: Record<string, unknown>)
 afterEach(() => cleanup());
 
 describe("ConfidenceHeader", () => {
+  it("counts awaiting measurements and leaves human additions out of model confidence", () => {
+    const pending = { ...line("x", 0.8, { arrival_review: { category: "count", reason: "À vérifier" } }),
+      is_excluded: true, exclusion_reason: "À vérifier" };
+    render(<ConfidenceHeader globalConfidence={0.9} items={[pending, line("y", 0.1, { outline_answer: "a" })]} />);
+    expect(screen.getByText("1 relevé")).toBeVisible();
+    expect(screen.getByText(/1 ouvrage ajouté en revue/)).toBeVisible();
+  });
+
   it("counts a vector line read before the rule, or with a retained doubt, at medium", () => {
     const vector = { group_id: "g-1" };
     render(<ConfidenceHeader globalConfidence={0.9} items={[
@@ -25,9 +33,9 @@ describe("ConfidenceHeader", () => {
     ]} />);
     const region = screen.getByRole("region", { name: "Indicateurs de confiance du métré" });
     const count = (level: string) => within(region).getByText(level).nextElementSibling;
-    expect(count("Élevée")).toHaveTextContent("1 ligne(s)");
-    expect(count("Moyenne")).toHaveTextContent("2 ligne(s)");
-    expect(count("Faible")).toHaveTextContent("0 ligne(s)");
+    expect(count("Élevée")).toHaveTextContent("1 ligne");
+    expect(count("Moyenne")).toHaveTextContent("2 lignes");
+    expect(count("Faible")).toHaveTextContent("0 ligne");
     expect(region).toHaveTextContent("Confiance globale : Élevée");
     expect(region.textContent).not.toMatch(/\d\s*%/);
   });
