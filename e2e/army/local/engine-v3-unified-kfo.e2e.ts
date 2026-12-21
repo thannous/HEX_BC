@@ -608,13 +608,14 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
   const name = `${ui.army.runPrefix} tuyauterie complete`;
   const tubeTitle = `${ui.army.runPrefix} tube de bibliotheque`;
   const fittingTitle = `${ui.army.runPrefix} raccord de bibliotheque`;
-  // Direct cost 100 + 30 + 0.2 h at the 40 EUR/h of the draft owner's role = 138 EUR.
+  // Company cost includes both family coefficients before insertion.
+  // 100 × 1.13 + 30 × 1.02 + 0.2 h × 40 EUR/h = 151.60 EUR before sales overhead.
   const created = await connectedApi<{ assembly: { id: string; updated_at: string; ds_cents: number } }>(ui, "POST", "/api/estimates/assemblies", { name, unit: "ens", items: [
     { title: tubeTitle, unit: "ml", default_quantity: 1, unit_cost_ht_cents: 10000, supply_type_id: family("tube"), h_mo: 0.2,
       labor_role_id: draft.tuyauteurId, position: 1, cost_type: "material" },
     { title: fittingTitle, unit: "u", default_quantity: 1, unit_cost_ht_cents: 3000, supply_type_id: family("raccord"), position: 2, cost_type: "material", source_metadata: { labor_reason: "included" } },
   ] });
-  expect(created.assembly.ds_cents).toBe(13800);
+  expect(created.assembly.ds_cents).toBe(15160);
   await connectedApi(ui, "POST", "/api/estimates/assemblies/review", {
     validate: true, entries: [{ id: created.assembly.id, updated_at: created.assembly.updated_at,
       checks: { composition: true, prices: true, time: true } }],
@@ -627,13 +628,13 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
   const picker = ui.screen.getByRole("dialog", "Ajouter un ouvrage", { exact: true });
   await picker.getByLabel("Rechercher", { exact: true }).fill(name);
   // An ouvrage built by hand has no target price: the picker says so, never « 0,00 € » next to its
-  // 138 EUR direct cost, in its list entry, its preview and its insert button.
+  // 151.60 EUR direct cost, in its list entry, its preview and its insert button.
   const entry = picker.getByRole("button", name, { exact: false });
   await expect(entry).toContainText("sans prix cible");
   await expect(entry).not.toContainText("0,00");
   await entry.click();
   await expect(picker.getByRole("region", "Composants de l’ouvrage", { exact: true })).toContainText(tubeTitle);
-  await expect(picker).toContainText(/Coût direct\s*138[,.]00/);
+  await expect(picker).toContainText(/Coût direct\s*151[,.]60/);
   await expect(picker).toContainText(/Prix cible HT\s*sans prix cible/);
   const insert = picker.getByRole("button", `Ajouter « ${name} » — sans prix cible`, { exact: false });
   await expect(insert).toBeEnabled();
