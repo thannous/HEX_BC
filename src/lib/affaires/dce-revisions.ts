@@ -42,7 +42,8 @@ function describe(row: Source) {
   const named = filenameIndex(name, ref);
   const index = block?.revision?.toUpperCase() ?? named;
   const bare = stem.replace(suffix, "").replace(indexToken, "").replace(/[-_ .]+/g, " ").trim();
-  const scope = [block?.building, block?.level, block?.discipline, block?.phase].map(s => normal(s ?? ""));
+  const scope = [block?.building ?? structured?.building, block?.level ?? structured?.level,
+    block?.discipline, block?.phase].map(s => normal(s ?? ""));
   const conflict = block?.conflict || (printed && code && printed !== code.number)
     || (named && block?.revision && index !== named);
   return { row, pdf, block, printed, structured, ref, index, bare, scope, conflict };
@@ -82,6 +83,33 @@ function append(map: Map<string, Sheet[]>, key: string, value: Sheet) {
   else map.set(key, [value]);
 }
 
+// Split only on conflicting known fields. A DWG without a level can accompany
+// one known level, but must never bridge two different floors. Between issuers
+// the discipline code can change, so use the lot and location for comparison.
+function* byScope(families: Map<string, Sheet[]>, result: Map<number, RevisionMatch>, acrossIssuers = false) {
+  for (const family of families.values()) {
+    if (family.length < 2) continue;
+    if (acrossIssuers && new Set(family.filter(s => s.pdf).map(s => s.structured!.issuer)).size < 2) continue;
+    const fields = family.map(({ scope, row }) => [
+      unknown.test(scope[0]) ? "" : scope[0], unknown.test(scope[1]) ? "" : scope[1],
+      acrossIssuers ? "" : scope[2], row.number ?? "",
+    ]);
+    const split = fields[0].map((_, i) => new Set(fields.map(f => f[i]).filter(Boolean)).size > 1);
+    if (!split.some(Boolean)) {
+      yield family;
+      continue;
+    }
+    const members = family.map(s => s.row.index);
+    const buckets = new Map<string, Sheet[]>();
+    for (const [i, sheet] of family.entries()) {
+      if (!result.has(sheet.row.index))
+        result.set(sheet.row.index, { members, kind: "distinct", reason: "Périmètres distincts" });
+      append(buckets, JSON.stringify(fields[i].filter((_, j) => split[j])), sheet);
+    }
+    for (const bucket of buckets.values()) if (bucket.length > 1) yield bucket;
+  }
+}
+
 export function matchRevisions(rows: Source[]) {
   const groups = new Map<string, Sheet[]>();
   const related = new Map<string, Sheet[]>();
@@ -100,16 +128,9 @@ export function matchRevisions(rows: Source[]) {
       append(related, [project, code.type === "SD" ? "schema" : "plan", code.sheet].join("/"), sheet);
     }
   }
-  for (const group of groups.values()) {
-    if (group.length < 2) continue;
+  for (const group of byScope(groups, result)) {
     const members = group.map(s => s.row.index);
     const pdfs = group.filter(s => s.pdf);
-    const differingScope = [0, 1, 2].some(i => new Set(pdfs.map(s => s.scope[i]).filter(Boolean)).size > 1)
-      || new Set(group.map(s => s.row.number).filter(Boolean)).size > 1;
-    if (differingScope) {
-      for (const s of group) result.set(s.row.index, { members, kind: "distinct", reason: "Périmètres distincts" });
-      continue;
-    }
     const latest = pdfs.length > 1 ? latestPdf(pdfs) : undefined;
     const conflict = group.some(s => s.conflict);
     const formats = group.length === 2 && pdfs.length === 1;
@@ -129,21 +150,13 @@ export function matchRevisions(rows: Source[]) {
       }
     }
   }
-  for (const group of related.values()) {
+  for (const group of byScope(related, result, true)) {
     const pdfs = group.filter(s => s.pdf);
-    if (pdfs.length !== 2) continue;
-    const [a,b] = pdfs.map(s => s.structured!);
-    if (a.issuer === b.issuer) continue;
-    const different = (x: string, y: string) => x !== y && !unknown.test(x) && !unknown.test(y);
-    const distinct = different(a.level, b.level) || different(a.building, b.building)
-      || new Set(pdfs.map(s => s.row.number).filter(Boolean)).size > 1;
-    const pair = group.filter(s => s.ref === a.number || s.ref === b.number);
-    const members = pair.map(s => s.row.index);
-    for (const s of pair) {
-      if (distinct && result.has(s.row.index)) continue;
-      result.set(s.row.index, { members, kind: distinct ? "distinct" : "check",
-        reason: distinct ? "Périmètres distincts" : "Émetteurs différents · remplacement à confirmer" });
-    }
+    if (new Set(pdfs.map(s => s.structured!.issuer)).size < 2) continue;
+    const refs = new Set(pdfs.map(s => s.ref));
+    const members = group.filter(s => refs.has(s.ref)).map(s => s.row.index);
+    for (const index of members) result.set(index, { members, kind: "check",
+      reason: "Émetteurs différents · remplacement à confirmer" });
   }
   return result;
 }

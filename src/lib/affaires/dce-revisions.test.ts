@@ -58,6 +58,28 @@ describe("Indices des plans du DCE", () => {
     expect(build(source("A/Plan_RevA.pdf",1),source("B/Plan_RevB.pdf",2))[0].match).toBeUndefined();
     expect(build(source("Plan_RevA.pdf",1),source("Plan_RevB.pdf",2))[0].match?.kind).toBe("check");
   });
+  it("contrôle le changement d’émetteur même en présence des anciennes révisions", () => {
+    const ref = code.replace("ARC", "MEC");
+    const other = source(ref + ".pdf",3,pdf("P01","17/04/2026",ref));
+    const rows = build(a,b,other,source(ref + ".dwg",4));
+    expect(rows.map(r => propose(r,lots)[0])).toEqual(["review","review","review","review"]);
+    expect(rows.every(r => r.match?.members.length === 4)).toBe(true);
+    expect(conflictingRetention(rows, ["review","keep","review","review"],["review","keep","keep","review"])).toBe(true);
+    const outside = ref.replace("BAT2", "BAT3");
+    const separate = source(outside + ".pdf",5,pdf("P01","17/04/2026",outside));
+    expect(build(a,b,separate).map(r => r.match?.kind)).toEqual(["previous","current","distinct"]);
+    expect(build(separate,b,other,a).map(r => r.match?.kind)).toEqual(["distinct","check","check","check"]);
+  });
+  it("compare les révisions d’un même bâtiment quand un autre reprend le numéro court", () => {
+    const plan = (building: string, id: number, header: typeof recent) =>
+      source(building + "/PL123_" + header.revision + ".pdf",id,
+        { ...header, number: "PL123", building, level: "RDC", discipline: "Plomberie" });
+    const rows = build(plan("A",1,older),plan("B",2,older),plan("A",3,recent));
+    expect(rows.map(r => r.match?.kind)).toEqual(["previous","distinct","current"]);
+    expect(rows[0].match?.members).toEqual([0,2]);
+    expect(rows.map(r => propose(r,lots)[0])).toEqual(["reference","keep","keep"]);
+    expect(selectRevision(rows,triage(["review","keep","keep"]),0)?.decisions).toEqual(["keep","keep","reference"]);
+  });
   it("ne retire pas le seul plan retenu et ne déplace aucune pièce confirmée", () => {
     const rows = build(a,b);
     const update = (values: Decision[], locked: number[]) =>
