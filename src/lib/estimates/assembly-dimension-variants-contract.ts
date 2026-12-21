@@ -45,6 +45,7 @@ const articleSchema = z.object({
   unit: z.string().nullable(),
   unit_price_cents: z.number().int(),
   reference_price_validation_id: z.string().nullable(),
+  reference_transport_mode: z.string().nullish(),
   labor_hours_per_unit: z.number().nullable(),
   labor_role_id: z.string().nullable(),
   default_k_fo: z.number().nullable(),

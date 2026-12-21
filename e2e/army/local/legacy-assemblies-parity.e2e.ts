@@ -72,7 +72,8 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     expect(assembly).toMatchObject({ name, reference_code: reference, unit: "ml", members: [] });
     expect(assembly.items).toHaveLength(2);
     expect(assembly.items[0]).toMatchObject({ title: lineTitle, unit: "ml", default_quantity: 2.5,
-      unit_cost_ht_cents: 1234, k_fo: 1, k_mo: 1, h_mo: 0, cost_type: "material" });
+      unit_cost_ht_cents: 1234, k_fo: 1.02, k_mo: 1, h_mo: 0, cost_type: "material", source_metadata: { k_fo_manual: false } });
+    expect(assembly).toMatchObject({ ds_cents: 3147 });
     expect(creationRequests).toEqual(["POST"]);
     await expect(editor).toBeHidden();
     await expect(screen.getByRole("status").filter({ hasText: "Brouillon enregistré." })).toBeVisible();

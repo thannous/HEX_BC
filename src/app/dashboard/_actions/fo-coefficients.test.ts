@@ -33,3 +33,14 @@ it("uses the authenticated role even when the caller says they are an administra
   await expect(saveFoCoefficientSettings([{ ...cell, scope: "company" }], stale)).rejects.toThrow("administrateurs");
   expect(auth.from).not.toHaveBeenCalled();
 });
+
+it("invites a retry when a kit is being edited during a family change", async () => {
+  auth.current.mockResolvedValue({ ...owner, isTenantAdmin: true, supabase: { from: auth.from } });
+  auth.from.mockReturnValueOnce({
+    select: () => ({ eq: () => ({ in: async () => ({ data: [{ id: cell.supplyTypeId }] }) }) }),
+  }).mockReturnValueOnce({
+    update: () => ({ eq: () => ({ eq: async () => ({ error: { code: "40001" } }) }) }),
+  });
+  await expect(saveFoCoefficientSettings([{ ...cell, scope: "company" }], owner))
+    .rejects.toThrow("Une modification de prix ou d’ouvrage est en cours. Réessayez.");
+});

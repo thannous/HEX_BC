@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { supplierOfferValidityEnd, supplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
 import { selectedFoPriceOrigin, type FoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+import { automaticSupplyFactor, foProvisionsBySupplyType } from "./fo-provision";
 import { selectedReferencePriceSchema } from "./reference-quantity";
 
 /**
@@ -31,6 +32,7 @@ const kitTariffSchema = z.object({
   valid_to: day,
   validity_end: day,
   validity_state: z.enum(["current", "watch"]),
+  transport_mode: z.string().nullish(),
 });
 
 const kitPriceLineSchema = z.object({
@@ -49,6 +51,12 @@ const kitPriceKitSchema = z.object({
   assembly_id: uuid,
   name: z.string(),
   lines: z.array(kitPriceLineSchema),
+  // Only automatic supplies are projected. Includes free lines and nested kits.
+  kfo_lines: z.array(z.object({
+    assembly_item_id: uuid, title: z.string(), k_fo: z.number(), supply_type_id: uuid.nullable(),
+    transport_mode: z.string().nullable(), base: z.number().nullable(),
+    included: z.number().nullable(), preference: z.number().nullable(),
+  })).optional(),
 });
 
 export const kitPriceOptionsSchema = z.object({
@@ -81,7 +89,32 @@ export function parseKitPriceOptions(value: unknown): KitPriceOptions {
   return kitPriceOptionsSchema.parse(value);
 }
 
-/** True when at least one article line has a valid tariff: otherwise there is nothing to choose. */
+/** A change of basis is visible before accepting the insertion, even without supplier offers. */
+export function kitKfoChanges(kit: KitPriceKit, supplierId: string | null, overrides: Record<string, KitLineSourceKey>) {
+  const inputs = kit.kfo_lines ?? [];
+  const provisions = foProvisionsBySupplyType(inputs.flatMap(row => row.supply_type_id && row.base !== null
+    ? [{ id: row.supply_type_id, name: null, default_fo_provision: row.base,
+        transport_fo_coefficient: row.included, user_fo_coefficient: row.preference }]
+    : []));
+  const articles = new Map(kit.lines.map(line => [line.assembly_item_id, line]));
+  return inputs.flatMap(row => {
+    const article = articles.get(row.assembly_item_id);
+    const source = article && resolveKitLineSource(article, supplierId, overrides[kitLineKey(kit.assembly_id, article)]);
+    const transport = source?.kind === "supplier" ? source.tariff.transport_mode : row.transport_mode;
+    const value = automaticSupplyFactor(row.supply_type_id, provisions, transport);
+    if (value === row.k_fo) return [];
+    const reason = row.preference !== null ? "préférence du chiffreur"
+      : transport === "included" ? "transport inclus"
+      : transport === "excluded" ? "transport hors tarif" : "transport non renseigné";
+    return [{ id: row.assembly_item_id, title: row.title, model: row.k_fo, value, reason }];
+  });
+}
+
+export function needsKitPriceReview(options: KitPriceOptions) {
+  return kitPriceOptionsHaveTariffs(options) || options.kits.some(kit => kitKfoChanges(kit, null, {}).length > 0);
+}
+
+/** True when at least one article line has a valid tariff. */
 export function kitPriceOptionsHaveTariffs(options: KitPriceOptions) {
   return options.kits.some((kit) => kit.lines.some((line) => line.tariffs.length > 0));
 }

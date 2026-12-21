@@ -61,7 +61,7 @@ import { LaborSplitCells } from "@/components/estimates/components/estimate-edit
 import { StandardMoCells } from "@/components/estimates/components/estimate-editor-row/StandardMoCells";
 import { EstimateLineNatureSelect } from "@/components/estimates/components/estimate-editor-row/EstimateLineNatureSelect";
 import { siteCostLabelOf, V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
-import { KitLinePriceSource } from "@/components/estimates/components/estimate-editor-row/KitLinePriceSource";
+import dynamic from "next/dynamic";
 import { isKitArticleLine } from "@/lib/estimates/kit-price-sources";
 import { V3PuCell } from "@/components/estimates/v3/V3PuCell";
 import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
@@ -95,6 +95,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
+// Only linked articles from a kit expose the tariff selector.
+const KitLinePriceSource = dynamic(() => import("./KitLinePriceSource").then(module => module.KitLinePriceSource));
 
 type LineRowProps = {
   projectId?: string;

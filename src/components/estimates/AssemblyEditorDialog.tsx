@@ -330,7 +330,7 @@ export function AssemblyEditorDialog({
       unit: "liaison",
       defaultQuantity: items[sealIndex]?.defaultQuantity ?? "1",
       sourceMetadata: { consumable: "thread", method,
-        ...(method === "included" ? { supply_reason: "included", labor_reason: "included" } : {}) },
+        ...(method === "included" ? { supply_reason: "included", labor_reason: "included" } : { k_fo_manual: false }) },
     };
     setSelectedKey(next.key);
     if (sealIndex < 0) setItems(previous => [...previous.filter(item => !isBlankItem(item)), next]);

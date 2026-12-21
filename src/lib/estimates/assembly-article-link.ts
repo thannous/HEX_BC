@@ -18,11 +18,13 @@ export type AssemblyLinkedArticle = {
   designation: string;
   unit: string | null;
   unit_price_cents: number;
+  reference_transport_mode?: string | null;
   has_reference_price: boolean;
   is_active: boolean;
 };
 
 export type AssemblyLinkedArticleRow = ArticleReferencePriceFields & {
+  reference_transport_mode?: string | null;
   id: string;
   reference: string | null;
   designation: string;
@@ -31,7 +33,7 @@ export type AssemblyLinkedArticleRow = ArticleReferencePriceFields & {
 };
 
 export const ASSEMBLY_LINKED_ARTICLE_COLUMNS =
-  "id, reference, designation, unit, unit_price_cents, reference_price_validation_id, is_active";
+  "id, reference, designation, unit, unit_price_cents, reference_price_validation_id, reference_transport_mode, is_active";
 
 /** Same rule as the Produits page: 0 € without a validation is no price; a validated 0 € is one. */
 export function hasArticleReferencePrice(article: ArticleReferencePriceFields) {
@@ -45,6 +47,7 @@ export function toAssemblyLinkedArticle(row: AssemblyLinkedArticleRow): Assembly
     designation: row.designation,
     unit: row.unit,
     unit_price_cents: row.unit_price_cents,
+    reference_transport_mode: row.reference_transport_mode,
     has_reference_price: hasArticleReferencePrice(row),
     is_active: row.is_active,
   };

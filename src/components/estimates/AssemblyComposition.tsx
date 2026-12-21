@@ -268,7 +268,7 @@ export function AssemblyComposition({
         <h3 className="font-semibold">Ventilation pour une unité d’ouvrage</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Coût HT avant marge. Les montants de fourniture et de pose concernent les lignes directes. Les sous-kits sont ajoutés séparément.
-          {automatic && " K FO automatique recalculé à l’insertion au devis."} Le budget d’achat de l’affaire reprend les fournitures du devis
+          {automatic && " Le K FO automatique inclut déjà la règle de l’entreprise."} Le budget d’achat de l’affaire reprend les fournitures du devis
           accepté.
         </p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">

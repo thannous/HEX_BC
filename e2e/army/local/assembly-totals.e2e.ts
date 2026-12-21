@@ -3,8 +3,9 @@ import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence, setLin
 import { amounts, componentExports, openComponents, prepareComponents } from "./generated-ouvrage-components-support";
 import { numericField, persistNumeric, retainNumeric, type NumericContext, type NumericOracle } from "./numeric-entry-support";
 
-// The added 12.50 EUR supply uses the automatic K FO of 1.02. The gross grows
-// from 20 to 32.75 EUR and the fixed 2 EUR discount stays 2 EUR. The grid
+// The generated component has an exact reviewed projection, no family and a fixed K FO of 1.
+// Reuse keeps 12.50 EUR. The gross grows from 20 to 32.50 EUR and the 2 EUR discount
+// splits into 1.23 and 0.77 (remaining amounts 18.77 and 11.73). The grid
 // shows the gross price per line and the footer shows the net total.
 if (process.env.E2E_GENERATED_COMPONENTS_SELECTION !== "assembly-totals") throw new Error("Explicit assembly-totals selection required.");
 const options = { session: "army", trace: "off" as const, tags: ["source-coverage", "generated-components", "assembly-totals"], timeout: 420000 };
@@ -16,10 +17,10 @@ const lineTotals = (row: ArmyItem) => [row.line_total_ht_cents, row.line_tax_cen
 
 for (const specification of [
   { caseId: "AT01", fixture: "GC01", title: "AT01 assembly insertion persists nonempty fixed footer before any save", discountAmountCents: 0,
-    old: [2000, 400, 2400], existingAfter: [2000, 400, 2400], added: [1275, 255, 1530], totals: [3275, 655, 3930], footer: /32[,.]75\s*€/ },
+    old: [2000, 400, 2400], existingAfter: [2000, 400, 2400], added: [1250, 250, 1500], totals: [3250, 650, 3900], footer: /32[,.]50\s*€/ },
   { caseId: "AT02", fixture: "GC02", title: "AT02 assembly insertion preserves the fixed euro discount and reallocates exact lines before any save", discountAmountCents: 200,
-    old: [1800, 360, 2160], existingAfter: [1878, 376, 2254],
-    added: [1197, 239, 1436], totals: [3075, 615, 3690], footer: /30[,.]75\s*€/ },
+    old: [1800, 360, 2160], existingAfter: [1877, 375, 2252],
+    added: [1173, 235, 1408], totals: [3050, 610, 3660], footer: /30[,.]50\s*€/ },
 ]) armyTest(specification.title, options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const p = await prepareComponents(ui, specification.fixture), c: NumericContext = { ui, p, caseId: specification.caseId, oracle: sourceOracle };
@@ -135,11 +136,12 @@ for (const specification of [
       expect(immediate.version.discount_amount_cents).toBe(200);
       expect(ordinary.version.discount_amount_cents).toBe(200);
       // Counterexample: 10% follows the larger base, while the entered 2 EUR must not.
-      expect(amounts(immediate.version)).not.toEqual([2947, 589, 3536]);
+      expect(amounts(immediate.version)).not.toEqual([2925, 585, 3510]);
     }
     const lines = immediate.items.filter((row) => row.item_type === "line"); expect(lines).toHaveLength(2);
     const previous = lines.find((row) => row.id === old[0].id)!; expect(business(previous)).toEqual(business(old[0])); expect(lineTotals(previous)).toEqual(specification.existingAfter);
     const inserted = lines.find((row) => row.id !== old[0].id)!; expect(lineTotals(inserted)).toEqual(specification.added);
+    expect([library.k_fo, inserted.k_fo, inserted.k_fo_manual]).toEqual([1, 1, true]);
     expect(inserted.source_provider).toBe("assembly_library"); expect(inserted.source_metadata).toEqual({ kind: "assembly_library",
       library_origin: { assembly_id: assembly.id, assembly_item_id: library.id, source_metadata: library.source_metadata } });
     expect([inserted.quantity, inserted.unit_price_ht_cents, inserted.h_mo]).toEqual([1, 1250, 0]); expect(reply.data.items.filter((row) => row.item_type === "line").map((row) => row.id)).toEqual([inserted.id]);

@@ -71,7 +71,9 @@ export function AssemblyCostRow({
   const laborOnly = item.costType === "labor";
   const article = item.linkedArticle;
   const metadata = metadataRecord(item.sourceMetadata);
-  const manual = metadata.k_fo_manual === true;
+  const manual = !cost.automatic;
+  const kFoOrigin = manual ? "Manuel" : "Automatique · " + (cost.family?.name ?? "Par défaut") +
+    (cost.transport === "included" ? " · transport inclus" : "");
   const reason = (key: string) => typeof metadata[key] === "string" ? metadata[key] : "";
   const family = cost.family;
   const role = cost.role;
@@ -253,7 +255,7 @@ export function AssemblyCostRow({
             {laborOnly || cost.missingPrice ? "—" : formatDraftCost(cost.fo)}
           </span>
           {!laborOnly && (
-            <div className={foClass} data-neutral={!manual && Number(item.kFo || 1) === 1}>
+            <div className={foClass} data-neutral={!manual && cost.kFo === 1}>
               <FieldLabel className="sr-only" htmlFor={id + "-k-fo"}>
                 Coefficient FO
               </FieldLabel>
@@ -261,9 +263,9 @@ export function AssemblyCostRow({
               <Input
                 {...numeric}
                 id={id + "-k-fo"}
-                value={item.kFo}
-                placeholder="1"
-                title={manual ? "K FO manuel" : "K FO du modèle, automatique au devis"}
+                value={manual ? item.kFo : ""}
+                placeholder={String(cost.kFo)}
+                title={"K FO " + decimal.format(cost.kFo) + " · " + kFoOrigin}
                 onChange={(event) =>
                   update({
                     kFo: event.target.value,
@@ -493,11 +495,11 @@ export function AssemblyCostRow({
         {!laborOnly && (
           <div>
             <strong className="text-info">Fourniture · {family?.name ?? "Non classé"}</strong>
-            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO du modèle.</p>
+            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO {decimal.format(cost.kFo)} · {kFoOrigin}.</p>
             <p>
               {manual
                 ? "K FO manuel conservé au devis. Effacez le coefficient pour revenir au mode automatique."
-                : "Au devis, le K FO automatique dépend du tarif et des préférences."}
+                : "Le devis utilise cette base sauf si le transport ou une préférence du chiffreur change le coefficient."}
             </p>
             {family ? (
               <p>
