@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildEstimateOutline, type EstimateOutline, type OutlineObservation } from "./estimate-outline";
 import { reviewDecisions, remainingWarnings } from "./review-decisions";
-import { sendOutline } from "./send-outline";
+import { hasSendClassification, sendOutline } from "./send-outline";
 import { takeoffApplyReadiness } from "./apply-readiness";
 
 const row: OutlineObservation = { id: "a", fileId: "plan", itemId: null, page: 1, name: "PLB-01-RDC.pdf",
@@ -12,6 +12,19 @@ const draft = (): EstimateOutline => ({ targetId: "request", revision: 5, canEdi
     { ...row, id: "c", category: "Plomberie" }] }) });
 
 describe("sendOutline", () => {
+  it("only derives the destination from the works being sent, never a vector label or an excluded alternative", () => {
+    const rows = new Map([
+      ["valve", { metadata: {} }],
+      ["pipe", { metadata: { vector: { kind: "network" }, category: "réseau (lecture vectorielle)" } }],
+      ["basin", { metadata: { category: "Appareils sanitaires" } }],
+      ["classified", { metadata: { vector: { kind: "network" }, category: "Distribution EF" } }],
+    ]);
+    expect(hasSendClassification(0, [{ item_id: "valve" }], rows)).toBe(false);
+    expect(hasSendClassification(0, [{ item_id: "pipe" }], rows)).toBe(false);
+    expect(hasSendClassification(1, [{ item_id: "pipe" }], rows)).toBe(true);
+    expect(hasSendClassification(0, [{ item_id: "classified" }], rows)).toBe(true);
+    expect(hasSendClassification(0, [{ item_id: "basin" }], rows)).toBe(true);
+  });
   it("uses only the selected origins and follows a renamed subchapter under the exact existing parent", () => {
     const outline = draft();
     outline.sections[0].children[0].title = "Lavabos et robinetterie";

@@ -1,9 +1,24 @@
 import { DEFAULT_MAX_SECTION_DEPTH } from "@/lib/estimates/hierarchy";
+import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 import type { EstimateOutline, OutlineSection } from "./estimate-outline";
 import { sha256Hex } from "./sha256";
+import { AIR_DUCT_CATEGORY, VECTOR_INSULATION_CATEGORY, VECTOR_NETWORK_CATEGORY } from "./vectors/items";
 
 type DraftRow = { item_type: string; id: string; parent_id: string | null; title: string | null };
 type Branch = { id: string | null; parent: number | null; title: string; items: string[]; path: string };
+
+const drawingLabels = new Set([VECTOR_NETWORK_CATEGORY, VECTOR_INSULATION_CATEGORY, AIR_DUCT_CATEGORY,
+  "surface (remplissage entre murs)", "surface (polygone fermé)"]);
+
+/** Technical labels describe the drawing. Only a selected work category or a saved
+ * classification supplies the chapter names for a transfer. */
+export function hasSendClassification(revision: number, selected: { item_id: string }[], rows: ReadonlyMap<string, { metadata: unknown }>) {
+  return revision > 0 || selected.some(({ item_id }) => {
+    const metadata = asRecord(rows.get(item_id)?.metadata);
+    const category = toNonEmptyString(metadata?.category);
+    return !!category && !(metadata?.vector && drawingLabels.has(category));
+  });
+}
 
 /** Prune empty branches. Match a section only under the exact ancestor we kept.
  * Never use a title to identify a measurement, even when two plans share it. */

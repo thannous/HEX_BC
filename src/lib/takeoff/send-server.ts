@@ -20,7 +20,7 @@ import { checkApplyGuard, type GuardBlockedItem } from "@/lib/takeoff/guards";
 import { readEstimateOutline } from "./estimate-outline-server";
 import { isControlPending, interruptedControl } from "./control-hold";
 import { takeoffArrivalReview } from "./arrival-selection";
-import { sendOutline } from "./send-outline";
+import { hasSendClassification, sendOutline } from "./send-outline";
 import { reviewDecisions } from "./review-decisions";
 import { takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
 import { getAuthenticatedTakeoffContext, readTakeoffApplyItems, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
@@ -406,8 +406,8 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   const undecided = items.filter(item => takeoffArrivalReview(item) || isControlPending(item) ||
     (!item.is_excluded && !item.is_verified && interruptedControl(item.metadata))).length
     + (outline ? reviewDecisions(outline, job.id).filter(row => !row.reviewed).length : 0);
-  const structured = outline && destination && destination.kind !== "version_copy" && (outline.revision ||
-    items.some(item => !!(item.metadata as { category?: string } | null)?.category));
+  const structured = outline && destination && destination.kind !== "version_copy"
+    && hasSendClassification(outline.revision, sentItems, byId);
   const proposed = outline && structured
     ? sendOutline(outline, sentItems.map(item => item.item_id), draftItems,
       versions.find(version => version.id === targetVersionId)?.max_section_depth) : null;

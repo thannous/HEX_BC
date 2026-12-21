@@ -256,6 +256,7 @@ export function AddManualPosteDialog({
       `/api/affaires/${projectId}/takeoff/item-list/items`,
       {
         expected_revision: baseRevision,
+        ...(baseRevision === 0 && { without_template: true }),
         intent_key: sentIntent,
         label: trimmedLabel,
         expected_unit: unit.trim() || null,

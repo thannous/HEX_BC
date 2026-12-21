@@ -60886,6 +60886,10 @@
       "AddAffaireTakeoffItemListItemRequest": {
         "type": "object",
         "properties": {
+          "without_template": {
+            "type": "boolean",
+            "const": true
+          },
           "expected_revision": {
             "type": "integer",
             "minimum": 0,
