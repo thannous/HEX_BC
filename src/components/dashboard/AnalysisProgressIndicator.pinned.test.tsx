@@ -7,6 +7,9 @@ import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/anal
 
 import { AnalysisProgressIndicator } from "./AnalysisProgressIndicator";
 
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
 // The older page the member keeps in view while the panel is open: its tab reads it alone, one read at a time.
 // The panel is a stub that shows the statuses it is given; the reads of the older page are settled by the test.
 // Fictional identifiers only.
@@ -34,6 +37,22 @@ function page(status: string, nextCursor: string | null = null): AnalysisProgres
     affaires: [{ id: "affaire-fictive", name: "Affaire fictive", lines: [line] }] };
 }
 const answer = (data: AnalysisProgress) => new Response(JSON.stringify({ ok: true, data }), { status: 200 });
+
+it("refreshes the open notification list when a hold appears and clears, not on each poll", async () => {
+  const data = page("Métré en cours");
+  data.affaires[0].lines[0].kind = "takeoff";
+  vi.stubGlobal("fetch", async () => answer(data));
+  const view = render(<ToastProvider><AnalysisProgressIndicator tenantId={TENANT} userId={USER} active /></ToastProvider>);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(refresh).not.toHaveBeenCalled();
+  data.controls = [{ name: "R+8", designation: "Siphon", itemId: USER, jobId: USER, projectId: TENANT }];
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  data.controls = [];
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  view.unmount();
+});
 
 it("retains live plan states in the dashboard and refreshes after leaving the affaire", async () => {
   const prior = window.location.href;

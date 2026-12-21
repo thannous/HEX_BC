@@ -47,6 +47,8 @@ const analysisProgressSchema = z.object({
   controls: z.array(z.object({
     itemId: z.uuid(), jobId: z.uuid(), projectId: z.uuid(), name: z.string(), designation: z.string(),
     answerId: z.uuid().optional().describe("Réponse du poste sur ce plan, en cas de lecture avec liste."),
+    check: z.enum(["running", "matched", "different", "uncertain", "failed"]).optional()
+      .describe("État du dernier contrôle IA demandé pour ce seul ouvrage."),
   })).max(40).optional().describe("Ouvrages dont le contrôle reste à traiter, sur la première page, même après consultation du métré."),
   moreControls: z.boolean().optional(),
   questions: z.array(z.object({

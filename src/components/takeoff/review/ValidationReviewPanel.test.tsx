@@ -3,6 +3,8 @@ import { afterEach,describe,expect,it,vi } from "vitest";
 
 import { ValidationReviewPanel } from "@/components/takeoff/review/ValidationReviewPanel";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
+import { CONTROL_HOLD } from "@/lib/takeoff/control-hold";
+import { currentQuantityWarnings } from "./TakeoffUnmeasuredQuantities";
 
 function makeItem(overrides: Partial<ReviewItem> = {}): ReviewItem {
   return {
@@ -30,6 +32,31 @@ function makeItem(overrides: Partial<ReviewItem> = {}): ReviewItem {
 }
 
 describe("ValidationReviewPanel", () => {
+  it("separates a suspended control from a voluntary exclusion and prevents early sign-off", () => {
+    const item = makeItem({ is_excluded: true, is_verified: false, exclusion_reason: CONTROL_HOLD });
+    render(<ValidationReviewPanel items={[item]} onOpenApplyWizard={vi.fn()} onIncludeItem={vi.fn()}
+      readiness={{ state: "ready", blockers: [], canOpen: true, message: "", guidance: null, comparisonDeferred: false }} />);
+    const pending = screen.getByRole("table", { name: "En attente de contrôle" });
+    expect(within(pending).getByText(item.designation)).toBeTruthy();
+    expect(within(pending).queryByRole("button", { name: /Réintégrer/ })).toBeNull();
+    expect(screen.queryByText("Items exclus")).toBeNull();
+    expect(screen.getByRole("button", { name: /Envoyer au tableau/ }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("distinguishes the retained value from a truncated old warning, without guessing between duplicates", () => {
+    const reason = "Repère masqué par la légende";
+    const item = makeItem({ quantity: 12.5, is_verified: false, quantity_entered_by: "reviewer",
+      metadata: { interrupted_control: reason } });
+    const warning = "file.csv · page 1 — Tube PVC 100mm · Relevé 12 ml · Contrôle indépendant non vérifiable · Repère masqué";
+    const alert = currentQuantityWarnings([warning], [item]);
+    expect(alert[0]).toContain("Relevé initial 12 ml · Quantité retenue 12,5 ml");
+    const ambiguous = currentQuantityWarnings([warning], [item, item])[0];
+    expect(ambiguous).toContain("Relevé initial 12 ml");
+    expect(ambiguous).not.toContain("12,5");
+    expect(currentQuantityWarnings([warning], [{ ...item, is_verified: true }])).toEqual([]);
+    expect(currentQuantityWarnings([warning], [{ ...item, is_excluded: true, exclusion_reason: CONTROL_HOLD }])).toEqual([warning]);
+  });
+
   afterEach(() => {
     cleanup();
   });

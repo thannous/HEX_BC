@@ -797,7 +797,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />
         </div>
       ) : null}
-      <div data-coverage-point="unmeasured"><TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} /></div>
+      <div data-coverage-point="unmeasured"><TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} items={items} /></div>
       {/* The amounts' error is a note of its own over the plan. */}
       <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={null}
         hasDestination={versionId !== null} onFocusItem={focusPlanItem} />

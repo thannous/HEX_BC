@@ -90,7 +90,8 @@ export default async function NotificationsPage({
             // A cached activity page may still show the job as pending.
             const NoticeLink = !reviewHref && activityHref ? "a" : Link;
             const deliveryLabel = deliveryLabels[notice.delivery_state];
-            const { Icon, color } = noticeIcons[notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
+            const pending = notice.pendingControls ?? 0;
+            const { Icon, color } = noticeIcons[pending > 0 ? "partial" : notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
             return (
               <li key={notice.id} id={notice.id}>
                 <Card className={styles.row}>
@@ -98,7 +99,9 @@ export default async function NotificationsPage({
                     <Icon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, color)} />
                     <div>
                       <CardTitle className={styles.outcome}>
-                        {TAKEOFF_COMPLETION_LABELS[notice.outcome]}
+                        {pending > 0 && notice.outcome === "success" ? "Contrôle partiel"
+                          : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée · contrôles à consulter"
+                          : TAKEOFF_COMPLETION_LABELS[notice.outcome]}
                         {" · "}{notice.project?.name ?? "Affaire"}
                       </CardTitle>
                       <p className={styles.metadata}>
@@ -107,6 +110,9 @@ export default async function NotificationsPage({
                           {notice.read_at ? "Lue" : "Non lue"}
                         </Badge>
                       </p>
+                      {pending > 0 && <p className={styles.detail}>
+                        {pending === 1 ? "1 ouvrage à vérifier" : pending + " ouvrages à vérifier"} dans « Suivi des analyses ».
+                      </p>}
                       {notice.outcome === "failure" && (
                         <p className={styles.detail}>
                           {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}

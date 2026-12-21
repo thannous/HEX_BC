@@ -45,6 +45,7 @@ export function unreadAffaires(data: AnalysisProgress | undefined, seen: Seen, s
 }
 
 export function progressCadence(data: AnalysisProgress) {
+  if (data.controls?.some(item => item.check === "running")) return 2_000;
   const lines = data.affaires.flatMap(({ lines }) => lines);
   // An admitted plan can move from queued to checking before a normal waiting
   // poll. Keep the shared tab leader, conditional reads and hosted cadence.

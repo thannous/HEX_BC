@@ -21,7 +21,7 @@ const pageCheck = z.strictObject({
   marks: z.array(controlMark),
   issues: z.array(z.strictObject({ kind: z.enum(["omission", "duplicate", "discrepancy", "outside", "uncertain"]), evidence })),
 });
-const independentReading = z.strictObject({
+export const independentReading = z.strictObject({
   measure: z.strictObject({ quantity: z.number().positive(), unit: z.string().trim().min(1).max(40) }).nullable(),
   evidence,
 });
