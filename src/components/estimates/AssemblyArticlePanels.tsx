@@ -78,7 +78,7 @@ export function ArticleFacts(props: Line & {
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-right wrap-anywhere [&_dd]:font-medium [&_dt]:text-left [&_dt]:text-muted-foreground">
         <dt>Quantité</dt><dd>{quantity(item)}</dd>
         <dt>Temps de pose</dt><dd>{cost.missingHours ? "À renseigner" : formatHours(cost.adjusted)}{cost.role && " · " + cost.role.name}</dd>
-        <dt>Coefficients</dt><dd>K FO {factor(item.kFo)} · K MO {factor(item.kMo)}</dd>
+        <dt>Coefficients</dt><dd>K FO {decimal.format(cost.kFo)} · K MO {factor(item.kMo)}</dd>
       </dl>
     </div>
     <Notice cost={cost} />
@@ -120,8 +120,8 @@ export function ArticleCost(props: Line & { total: number }) {
     </div>
     <section className="grid gap-1 border-t border-border pt-4">
       <h4 className="flex justify-between font-semibold text-info">Fourniture <span>{cost.missingPrice ? "—" : formatDraftCost(cost.fo)}</span></h4>
-      <p>{quantity(item)} pour 1 {unit} · K FO {factor(item.kFo)}</p>
-      {!cost.missingPrice && <p className="font-mono text-xs text-primary">{QUANTITY_FORMAT.format(readLineQuantity(item))} × {price(props)} × {factor(item.kFo)}</p>}
+      <p>{quantity(item)} pour 1 {unit} · K FO {decimal.format(cost.kFo)}</p>
+      {!cost.missingPrice && <p className="font-mono text-xs text-primary">{QUANTITY_FORMAT.format(readLineQuantity(item))} × {price(props)} × {decimal.format(cost.kFo)}</p>}
     </section>
     <section className="grid gap-1 border-t border-border pt-4">
       <h4 className="flex justify-between font-semibold text-warning">Main-d’œuvre <span>{cost.missingRate || cost.missingHours ? "—" : formatDraftCost(cost.mo)}</span></h4>
@@ -172,7 +172,7 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
         decimal.format(item.laborHoursPerUnit) + " h / " + (item.unit || "unité"),
       defaults.labor_hours_per_unit !== null && defaults.labor_hours_per_unit !== item.laborHoursPerUnit, "labor_hours_per_unit"],
     ["K FO", defaults.default_k_fo === null ? null : decimal.format(defaults.default_k_fo),
-      factor(item.kFo), defaults.default_k_fo !== null && (cost.automatic || defaults.default_k_fo !== readFiniteNumber(item.kFo, 1)), "default_k_fo"],
+      decimal.format(cost.kFo), defaults.default_k_fo !== null && (cost.automatic || defaults.default_k_fo !== cost.kFo), "default_k_fo"],
     ["K MO", defaults.default_k_mo === null ? null : decimal.format(defaults.default_k_mo),
       factor(item.kMo), defaults.default_k_mo !== null && defaults.default_k_mo !== readFiniteNumber(item.kMo, 1), "default_k_mo"],
   ] as const;
@@ -212,7 +212,7 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
     {mismatch && <Alert variant="warning">Les unités diffèrent. Vérifiez la quantité et l’unité de la ligne avant de reprendre les réglages.</Alert>}
     {differentPrice && <Alert variant="warning">Le prix du catalogue a changé. Les montants affichés utilisent le prix de la ligne.</Alert>}
     {defaults.labor_role_id && !role && <p className="text-warning">Métier indisponible. Le kit garde son métier actuel.</p>}
-    {cost.automatic && <p className="text-xs text-muted-foreground">K FO automatique au devis. Reprendre le K FO de l’article le fixe sur la ligne.</p>}
+    {cost.automatic && <p className="text-xs text-muted-foreground">K FO automatique dans l’ouvrage et le devis. Reprendre celui de l’article le fixe sur la ligne.</p>}
     <Notice cost={cost} />
     <dl className="flex flex-wrap justify-between gap-2">
       {canApply && <Fact label="Après reprise" value={formatAssemblyAmount(projected.cents, partial(projected))} />}

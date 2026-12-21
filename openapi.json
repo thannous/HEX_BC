@@ -131651,6 +131651,12 @@
                                 "has_reference_price": {
                                   "type": "boolean"
                                 },
+                                "reference_transport_mode": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "is_active": {
                                   "type": "boolean"
                                 }
@@ -132392,6 +132398,12 @@
                       "maximum": 9007199254740991
                     },
                     "reference_price_validation_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reference_transport_mode": {
                       "type": [
                         "string",
                         "null"
@@ -133471,6 +133483,12 @@
                                     "current",
                                     "watch"
                                   ]
+                                },
+                                "transport_mode": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -133499,6 +133517,72 @@
                           "product_designation",
                           "reference_price_cents",
                           "tariffs"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kfo_lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assembly_item_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "k_fo": {
+                            "type": "number"
+                          },
+                          "supply_type_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "transport_mode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "base": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "included": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "preference": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "assembly_item_id",
+                          "title",
+                          "k_fo",
+                          "supply_type_id",
+                          "transport_mode",
+                          "base",
+                          "included",
+                          "preference"
                         ],
                         "additionalProperties": false
                       }

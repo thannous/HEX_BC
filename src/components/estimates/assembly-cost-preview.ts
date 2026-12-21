@@ -1,4 +1,6 @@
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
+import { assemblyKfo } from "@/lib/estimates/assembly-kfo";
+import { foProvisionsBySupplyType } from "@/lib/estimates/fo-provision";
 import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 import { isArticleToChooseLine } from "@/lib/estimates/assembly-article-link";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
@@ -44,6 +46,7 @@ export function assemblyCostPreview(
   families: EstimateAssemblySupplyType[],
 ) {
   const rates = new Map(roles.map((role) => [role.id, role.hourly_rate_cents]));
+  const company = foProvisionsBySupplyType(families);
   const purchases = new Map<string, CostGroup>();
   const trades = new Map<string, CostGroup>();
   let total = 0;
@@ -56,12 +59,15 @@ export function assemblyCostPreview(
     const family = families.find((option) => option.id === item.supplyTypeId);
     const hours = Math.max(readFiniteNumber(item.laborHours, 0), 0);
     const kMo = Math.max(readFiniteNumber(item.kMo, 1), 0);
+    const metadata = metadataRecord(item.sourceMetadata);
+    const transport = item.linkedArticle?.reference_transport_mode;
+    const { kFo, automatic } = assemblyKfo(readFiniteNumber(item.kFo, 1), metadata, item.supplyTypeId, transport, company);
     const line = {
       default_quantity: readLineQuantity(item),
       unit_cost_ht_cents: counted.unit_cost_ht_cents,
       cost_type: item.costType,
       h_mo: hours,
-      k_fo: readFiniteNumber(item.kFo, 1),
+      k_fo: kFo,
       k_mo: kMo,
       labor_role_id: item.laborRoleId || null,
     };
@@ -72,7 +78,6 @@ export function assemblyCostPreview(
     const mo = cents - fo;
     const hasTime = hours > 0 || ((item.laborHoursPerUnit ?? 0) > 0 && line.default_quantity > 0);
     const missingRate = !role && (hasTime || laborOnly || !!item.laborRoleId);
-    const metadata = metadataRecord(item.sourceMetadata);
     const missingPrice = !laborOnly && (item.productId ? !item.linkedArticle?.has_reference_price :
       isArticleToChooseLine(counted) || (counted.unit_cost_ht_cents === 0 && !metadata.supply_reason));
     const missingHours = !hasTime && (laborOnly || !metadata.labor_reason);
@@ -86,8 +91,7 @@ export function assemblyCostPreview(
     total += cents;
     supplies += fo;
     adjustedHours += adjusted;
-    const automatic = !laborOnly && metadataRecord(item.sourceMetadata).k_fo_manual !== true;
-    return { cents, fo, mo, role, family, hours, adjusted, hasTime, missingPrice, missingHours, missingRate, automatic };
+    return { kFo, transport, cents, fo, mo, role, family, hours, adjusted, hasTime, missingPrice, missingHours, missingRate, automatic };
   });
   const missingTrades = lines.filter((line) => line.missingRate).length;
   const incompleteTime = lines.some((line) => line.missingHours);

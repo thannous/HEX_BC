@@ -61,6 +61,16 @@ export function unifiedKfoValue(
   origin?: unknown,
   lineNature?: string | null,
 ): number {
+  return automaticSupplyFactor(supplyTypeId, provisions, readFoPriceOrigin(origin)?.transport_mode, lineNature);
+}
+
+/** Same calculation for a saved quote origin and a kit using the current catalogue price. */
+export function automaticSupplyFactor(
+  supplyTypeId: string | null | undefined,
+  provisions: FoProvisionBySupplyTypeId,
+  transportMode?: string | null,
+  lineNature?: string | null,
+): number {
   // POSE SEULE may carry small supplies, but its automatic base stays neutral.
   if (lineNature === "pose_only") return 1;
   const setting = supplyTypeId
@@ -68,7 +78,7 @@ export function unifiedKfoValue(
     : undefined;
   if (typeof setting !== "object" || !setting.unified) return 1.02;
   if (setting.user !== undefined) return setting.user;
-  if (readFoPriceOrigin(origin)?.transport_mode === "included") {
+  if (transportMode === "included") {
     return setting.transportIncluded ?? setting.value;
   }
   return setting.value;

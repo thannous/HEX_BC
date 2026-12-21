@@ -24,7 +24,7 @@ import {
 } from "@/lib/estimates/assemblies-client";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
 import {
-  kitPriceOptionsHaveTariffs,
+  needsKitPriceReview,
   type KitPriceChoice,
   type KitPriceOptions,
 } from "@/lib/estimates/kit-price-sources";
@@ -315,12 +315,13 @@ export function AssemblyPicker({
     if (selectedAssemblyIds.length === 0 || isInserting || isLoadingPrices) return;
     setActionError(null);
     const withReferencePrices = selectedAssemblyIds.map((assemblyId) => ({ assemblyId, choices: [] }));
-    if (!loadPriceOptions || priceOptionsFailed) {
+    if (!loadPriceOptions) {
       await insertKits(withReferencePrices);
       return;
     }
     const request = Symbol();
     priceRequest.current = request;
+    setPriceOptionsFailed(false);
     setIsLoadingPrices(true);
     let options: KitPriceOptions;
     try {
@@ -328,15 +329,15 @@ export function AssemblyPicker({
     } catch (error) {
       if (priceRequest.current !== request) return;
       setPriceOptionsFailed(true);
-      setActionError(`${error instanceof Error ? error.message : "Impossible de charger les prix des articles."} Vous pouvez ajouter aux prix de référence.`);
+      setActionError(`${error instanceof Error ? error.message : "Impossible de charger les prix des articles."} Réessayez pour vérifier les prix et les coefficients avant l’ajout.`);
       return;
     } finally {
       if (priceRequest.current === request) setIsLoadingPrices(false);
     }
     if (priceRequest.current !== request) return;
     priceRequest.current = null;
-    // Nothing to choose: every article line keeps its reference price.
-    if (!kitPriceOptionsHaveTariffs(options)) {
+    // Keep the direct path only when neither prices nor coefficients need review.
+    if (!needsKitPriceReview(options)) {
       await insertKits(withReferencePrices);
       return;
     }
@@ -556,7 +557,7 @@ export function AssemblyPicker({
                     loading={isInserting || isLoadingPrices}
                   >
                     <span className="min-w-0 truncate">
-                      {priceOptionsFailed ? `${insertLabel} aux prix de référence` : insertLabel}
+                      {priceOptionsFailed ? "Réessayer la vérification des prix et K FO" : insertLabel}
                     </span>
                   </Button>
                 </div>

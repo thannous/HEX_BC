@@ -953,6 +953,7 @@ const estimateAssemblyItemSchema = z
       unit: z.string().nullable(),
       unit_price_cents: z.number().int(),
       has_reference_price: z.boolean(),
+      reference_transport_mode: z.string().nullish(),
       is_active: z.boolean(),
     }).nullable().optional(),
   })

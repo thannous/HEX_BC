@@ -274,9 +274,11 @@ describe("AssemblyEditorDialog", () => {
     const methods = screen.getByRole("combobox", { name: /Étanchéité filetée/ });
     await user.selectOptions(methods, "pack");
     expect(screen.getAllByLabelText("Désignation *")[1]).toHaveValue("Pâte et filasse");
+    expect(screen.getByLabelText("Coefficient FO")).toHaveAttribute("placeholder", "1.02");
     await user.selectOptions(methods, "cord");
     expect(screen.queryByDisplayValue("Pâte et filasse")).not.toBeInTheDocument();
     expect(screen.getAllByLabelText("Désignation *")[1]).toHaveValue("Fil d’étanchéité");
+    expect(screen.getByLabelText("Coefficient FO")).toHaveAttribute("placeholder", "1.02");
     expect(screen.getByLabelText("Fourniture de la ligne 2")).toHaveValue("");
     await user.selectOptions(methods, "included");
     expect(screen.getByLabelText("Fourniture de la ligne 2")).toHaveValue("included");
@@ -896,7 +898,7 @@ describe("AssemblyEditorDialog", () => {
       expect.objectContaining({
         productId: UNPRICED_ARTICLE.id, title: "Collier fictif DN20", unit: "u", defaultQuantity: 1, unitCostHtCents: 0,
         laborHours: 0, laborRoleId: null, kFo: 1, kMo: 1, position: 2, supplyTypeId: null,
-        sourceMetadata: {},
+        sourceMetadata: { k_fo_manual: false },
       }),
     ]);
   });
@@ -1070,6 +1072,33 @@ describe("AssemblyEditorDialog", () => {
     );
   });
 
+  it("applies the quote fallback to a new unclassified component", async () => {
+    render(<AssemblyEditorDialog isSubmitting={false} onSubmit={vi.fn()} onClose={vi.fn()} laborRoles={[]}
+      supplyTypes={[]} initialArticles={[{ ...VALVE_ARTICLE, unit_price_cents: 1000 }]} />);
+    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("10,20");
+  });
+
+  it("uses the automatic supply K FO before insertion and respects a manual one, including 1", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
+    render(<AssemblyEditorDialog isSubmitting={false} onSubmit={onSubmit} onClose={vi.fn()}
+      initialValue={{ ...ASSEMBLY, items: [{ ...ASSEMBLY.items[0], title: "Ancrage", cost_type: "material",
+        k_fo: 1, h_mo: 0, labor_role_id: null, supply_type_id: SUPPLY_TYPE_ID, unit_cost_ht_cents: 1000,
+        source_metadata: { labor_reason: "included" } }] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} />);
+    const total = screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling;
+    expect(total).toHaveTextContent("10,30");
+    const factor = screen.getByLabelText("Coefficient FO");
+    expect(factor).toHaveAttribute("title", expect.stringContaining("Automatique · Tube"));
+    await user.clear(factor);
+    await user.type(factor, "1");
+    expect(total).toHaveTextContent("10,00");
+    await user.clear(factor);
+    expect(total).toHaveTextContent("10,30");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({ sourceMetadata: { k_fo_manual: false } });
+  });
+
   it("keeps family, labour profile, unit hours and overrides with the illustrated component when moving it", async () => {
     const user = userEvent.setup({ delay: null });
     const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
@@ -1092,12 +1121,12 @@ describe("AssemblyEditorDialog", () => {
       ]}/>);
     await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Poste test");
     const total = screen.getByText(/Coût direct (estimé|connu)/).nextElementSibling;
-    expect(total).toHaveTextContent("64,00");
+    expect(total).toHaveTextContent("64,30");
     await user.click(screen.getByRole("button", { name: "Ventilation" }));
     const group = (name: string) => within(screen.getByText(name, { selector: "dt" }).parentElement!);
     expect(group("Robinetterie").getByRole("definition")).toHaveTextContent("33,00");
-    expect(group("Tuyauterie").getByRole("definition")).toHaveTextContent("8,00");
-    expect(group("Supportage").getByRole("definition")).toHaveTextContent("2,00");
+    expect(group("Tuyauterie").getByRole("definition")).toHaveTextContent("8,24");
+    expect(group("Supportage").getByRole("definition")).toHaveTextContent("2,06");
     expect(group("Plombier").getByRole("definition")).toHaveTextContent("0,3 h12,00");
     const fo = screen.getAllByLabelText("Coefficient FO")[0];
     await user.clear(fo);
@@ -1106,7 +1135,7 @@ describe("AssemblyEditorDialog", () => {
     expect(group("Plombier").getByRole("definition")).toHaveTextContent("0,3 h12,00");
     await user.selectOptions(screen.getAllByLabelText("Rôle de main-d’œuvre")[0], roles[3].id);
     expect(group("Calorifugeur").getByRole("definition")).toHaveTextContent("0,3 h12,90");
-    expect(total).toHaveTextContent("67,90");
+    expect(total).toHaveTextContent("68,20");
     await user.click(screen.getByRole("button", { name: "Repère 2 · Tube fictif" }));
     await user.click(screen.getByRole("button", { name: "Détail de la ligne 2" }));
     await user.click(screen.getByRole("button", { name: "Monter la ligne" }));
@@ -1152,9 +1181,9 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByLabelText("Famille FO")).toHaveValue(SUPPLY_TYPE_ID);
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("21,50");
     await user.clear(screen.getByLabelText("Quantité par défaut"));
-    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("32,75");
+    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("33,40");
     await user.click(screen.getByRole("button", { name: "Ventilation" }));
-    expect(screen.getByText("Tube", { selector: "dt" }).nextElementSibling).toHaveTextContent("21,50");
+    expect(screen.getByText("Tube", { selector: "dt" }).nextElementSibling).toHaveTextContent("22,15");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({
       defaultQuantity: 1, productId: VALVE_ARTICLE.id, supplyTypeId: SUPPLY_TYPE_ID,

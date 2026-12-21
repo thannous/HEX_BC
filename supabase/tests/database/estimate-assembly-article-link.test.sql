@@ -512,6 +512,100 @@ select results_eq($$select position, pricing_status::text, h_mo_per_unit, line_t
            (4,'priced',0.0125,1),(5,'priced',0,0),(6,'included',0,0),(7,'priced',0,0)$$,
   'only full explicit inclusion without any cost or hours is excluded from pricing');
 
+-- A family supplies its company K FO to a nested model. User preferences only belong to the quote.
+insert into public.supply_types(id,tenant_id,code,name,default_fo_provision,transport_fo_coefficient)
+  values ('72100000-0000-4000-8000-000000000440',public.current_tenant_id(),'FIXTEST','Ancrages fictifs',1.08,1.03);
+insert into public.estimate_assemblies(id,tenant_id,created_by,name,review_state)
+select ('72100000-0000-4000-8000-0000000002' || n)::uuid,public.current_tenant_id(),
+  auth.uid(),'Essai K FO ' || n,'draft' from generate_series(23,24) n;
+select is(public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000223',
+  '[{"title":"Ancrage auto","unit":"u","position":1,"default_quantity":4,"unit_cost_ht_cents":250,
+     "supply_type_id":"72100000-0000-4000-8000-000000000440","source_metadata":{"labor_reason":"included"}}]','[]'),1,
+  'automatic anchors use the company family');
+select is(public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000224',
+  '[]','[{"position":1,"quantity":0.25,"child_assembly_id":"72100000-0000-4000-8000-000000000223"}]'),1,
+  'one quarter of a group per unit');
+select is((select ds_cents from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000224'),
+  270,'nested cost includes company K FO once');
+
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(23),true),1,'sign off automatic line');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(24),true),1,'sign off parent');
+insert into public.estimate_fo_preferences(tenant_id,user_id,supply_type_id,coefficient)
+  values(public.current_tenant_id(),auth.uid(),'72100000-0000-4000-8000-000000000440',1.14);
+select is((select count(*) from public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000303','72100000-0000-4000-8000-000000000224')),3::bigint,'insert priced child in V3');
+select ok((select not k_fo_manual and k_fo=1.14 and fo_provision=1 from public.estimate_items
+  where title='Ancrage auto' and item_type='line'),'the stored family coefficient does not become an override at insertion');
+update public.supply_types set default_fo_provision=1.12 where id='72100000-0000-4000-8000-000000000440';
+select results_eq($$select ds_cents,review_state::text,review_data @> '{"time":true,"composition":true}' and not (review_data ? 'prices')
+  from public.estimate_assemblies where id in ('72100000-0000-4000-8000-000000000223','72100000-0000-4000-8000-000000000224')
+  order by id$$,$$values (1120,'review'::text,true),(280,'review',true)$$,
+  'a company change reprices the tree independently of preferences, reopening only Prices');
+select is((select k_fo from public.estimate_items where title='Ancrage auto' and item_type='line'),1.14::numeric,
+  'a company change leaves the inserted quote intact');
+update public.estimate_assembly_items set k_fo=1, source_metadata=source_metadata || '{"k_fo_manual":true}'::jsonb
+  where assembly_id='72100000-0000-4000-8000-000000000223';
+update public.supply_types set default_fo_provision=1.09 where id='72100000-0000-4000-8000-000000000440';
+select is((select ds_cents from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000224'),
+  250,'a manual neutral value stays fixed');
+
+-- Reference transport changes at the same net price affect the effective company base.
+reset role;
+insert into public.products (id, tenant_id, designation, unit, unit_price_cents)
+  values ('72100000-0000-4000-8000-000000000109', current_setting('test.tenant_a')::uuid, 'Fixation fictive', 'u', 250);
+set local role authenticated;
+select is(public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000223',
+  '[{"title":"Fixation catalogue","unit":"u","position":1,"default_quantity":4,"k_fo":1.8,
+     "product_id":"72100000-0000-4000-8000-000000000109","supply_type_id":"72100000-0000-4000-8000-000000000440",
+     "source_metadata":{"labor_reason":"included","k_fo_manual":false}}]','[]'),1,'automatic mode ignores stale input');
+select is((select ds_cents from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000223'),
+  1090,'the kit uses company rates only');
+select lives_ok($$select public.validate_product_reference_price('72100000-0000-4000-8000-000000000109',1,'included',
+  public.product_reference_price_proposal('72100000-0000-4000-8000-000000000109',1,'included')->>'fingerprint',
+  250,'Essai à prix constant')$$,'reference transport included at unchanged price');
+select is((select ds_cents from public.estimate_assemblies where id='72100000-0000-4000-8000-000000000223'),
+  1030,'transport included applies its own coefficient');
+select ok((public.estimate_assembly_price_options('72100000-0000-4000-8000-000000000303',
+  array['72100000-0000-4000-8000-000000000224'::uuid])->'kits'->0->'kfo_lines')
+  @> '[{"title":"Fixation catalogue","k_fo":1.03,"transport_mode":"included","base":1.09,"included":1.03,"preference":1.14}]',
+  'before insertion, only automatic inputs are compared with the project owner in nested kits');
+
+-- Imported unclassified rows predate the mode flag. Explicit automatic fallback
+-- uses the line classification even if a product description looks like a family.
+reset role;
+insert into public.products(id,tenant_id,designation,unit,product_type,unit_price_cents)
+  values ('72100000-0000-4000-8000-000000000110',current_setting('test.tenant_a')::uuid,
+    'Autre pièce fictive','u','FIXTEST',500);
+set local role authenticated;
+insert into public.estimate_assemblies(id,tenant_id,created_by,name,review_state)
+  values ('72100000-0000-4000-8000-000000000225',public.current_tenant_id(),auth.uid(),'Sans famille','legacy');
+select is(public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000225',
+  '[{"title":"Neutre historique","position":1,"default_quantity":1,"unit_cost_ht_cents":500},
+    {"title":"Sans prix historique","position":2,"default_quantity":1},
+    {"title":"Non classé explicite","position":3,"default_quantity":1,"unit":"u",
+     "product_id":"72100000-0000-4000-8000-000000000110","source_metadata":{"k_fo_manual":false}}]','[]'),3,
+  'a model can distinguish old neutral rows from explicit fallback');
+select results_eq($$select position,k_fo,k_fo_manual,supply_type_id from public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000303','72100000-0000-4000-8000-000000000225')
+  where item_type='line' order by position$$,
+  $$values (1,1::numeric,true,null::uuid),(2,1,true,null),(3,1.02,false,null)$$,
+  'V3 keeps a historical neutral K and does not silently classify an unclassified kit line');
+
+-- Even at equal values, a fixed legacy price becoming automatic changes what
+-- the next quote can do with the owner's preference.
+select is(public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000223',
+  '[{"title":"Fixe ancien","unit":"u","position":1,"default_quantity":1,"k_fo":1.09,
+     "unit_cost_ht_cents":500,"supply_type_id":"72100000-0000-4000-8000-000000000440",
+     "source_metadata":{"labor_reason":"included"}}]','[]'),1,'legacy non-neutral value without a flag');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(23),true),1,'sign off fixed child');
+select is(public.review_estimate_assemblies(public.current_tenant_id(),pg_temp.review_entries(24),true),1,'sign off fixed parent');
+update public.estimate_assembly_items set source_metadata=source_metadata || '{"k_fo_manual":false}'::jsonb
+  where assembly_id='72100000-0000-4000-8000-000000000223';
+select is((select count(*)::int from public.estimate_assemblies where id in
+  ('72100000-0000-4000-8000-000000000223','72100000-0000-4000-8000-000000000224')
+  and review_state='review' and review_data @> '{"time":true,"composition":true}' and not (review_data ? 'prices')),
+  2,'changing the effective mode at the same value still reopens Prices throughout the tree');
+
 -- An article a kit line still uses is kept.
 reset role;
 select throws_ok($$delete from public.products where id = '72100000-0000-4000-8000-000000000103'$$,

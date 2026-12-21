@@ -29,7 +29,7 @@ import { areSupplierUnitsCompatible } from "@/lib/estimates/supplier-offer-units
 
 /** The catalogue columns this module reads (products). */
 export const VARIANT_ARTICLE_COLUMNS =
-  "id, reference, workbook_source_reference, designation, material, dimensions, unit, unit_price_cents, reference_price_validation_id, labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo";
+  "id, reference, workbook_source_reference, designation, material, dimensions, unit, unit_price_cents, reference_price_validation_id, reference_transport_mode, labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo";
 
 export type VariantArticle = {
   id: string;
@@ -41,6 +41,7 @@ export type VariantArticle = {
   unit: string | null;
   unit_price_cents: number;
   reference_price_validation_id: string | null;
+  reference_transport_mode?: string | null;
   labor_hours_per_unit: number | null;
   labor_role_id: string | null;
   default_k_fo: number | null;
@@ -62,6 +63,7 @@ export function toVariantArticle(row: Record<string, unknown> & { id: string }):
     unit: textOrNull(row.unit),
     unit_price_cents: typeof row.unit_price_cents === "number" ? row.unit_price_cents : 0,
     reference_price_validation_id: textOrNull(row.reference_price_validation_id),
+    reference_transport_mode: textOrNull(row.reference_transport_mode),
     labor_hours_per_unit: laying.labor_hours_per_unit,
     labor_role_id: laying.labor_role_id,
     default_k_fo: laying.default_k_fo,

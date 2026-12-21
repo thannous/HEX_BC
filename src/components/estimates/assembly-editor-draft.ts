@@ -96,7 +96,7 @@ export function createEmptyItem(sequence: number): AssemblyDraftItem {
     unitCostEuros: "0",
     yieldValue: "",
     yieldUnit: "",
-    sourceMetadata: {},
+    sourceMetadata: { k_fo_manual: false },
     productId: null,
     linkedArticle: null,
     laborHoursPerUnit: null,
@@ -162,6 +162,7 @@ export function toLinkedArticle(item: AssemblyEditorArticle): AssemblyLinkedArti
     designation: item.designation,
     unit: item.unit?.trim() || null,
     unit_price_cents: unitPriceCents,
+    reference_transport_mode: typeof item.reference_transport_mode === "string" ? item.reference_transport_mode : null,
     has_reference_price: hasArticleReferencePrice({ unit_price_cents: unitPriceCents, reference_price_validation_id: validationId }),
     is_active: item.is_active !== false,
   };

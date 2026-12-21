@@ -1,5 +1,6 @@
 "use client";
 
+import { isAutomaticAssemblyKfo } from "@/lib/estimates/assembly-kfo";
 import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Disclosure } from "@/components/ui/disclosure";
 import { useState } from "react";
@@ -46,9 +47,9 @@ export function KitContents({ id, expanded = false, laborRoles }: {
           {line.cost_type !== "labor" && <span className="text-info">
             {line.unit_cost_ht_cents ? formatEUR(line.unit_cost_ht_cents) + " / " + (line.unit || "u") :
               zeroLabel(line.source_metadata, "supply_reason", line.linked_article?.has_reference_price)}
-            <span className="block">{metadataRecord(line.source_metadata).k_fo_manual === true
-              ? "K FO fixe " + factor.format(line.k_fo ?? 1)
-              : "K FO " + factor.format(line.k_fo ?? 1) + " · automatique au devis"}</span>
+            <span className="block">{isAutomaticAssemblyKfo(line.k_fo ?? 1, line.source_metadata, line.supply_type_id)
+              ? "K FO " + factor.format(line.k_fo ?? 1) + " · automatique"
+              : "K FO fixe " + factor.format(line.k_fo ?? 1)}</span>
           </span>}
           {line.labor_role_id && <span><LaborRate roles={laborRoles} id={line.labor_role_id} /></span>}
           <span className="text-warning">{line.h_mo ? formatHours(line.h_mo) :

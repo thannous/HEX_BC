@@ -466,6 +466,7 @@ export default function EstimateAssembliesPage() {
         <AssemblyDimensionVariantsDialog
           key={decliningAssembly.id}
           assembly={decliningAssembly}
+          supplyTypes={supplyTypes}
           laborRoles={laborRoles}
           onClose={() => setDecliningAssembly(null)}
           onCreated={(outcome) => void handleDimensionVariantsCreated(outcome)}
