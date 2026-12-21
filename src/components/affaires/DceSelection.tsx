@@ -5,6 +5,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { endpoint, sameSelection, saveDceDraft, type Selection, type Triage } from "@/lib/affaires/dce-client";
 import { buildTriage, prioritizeCopies, propose } from "@/lib/affaires/dce-triage";
+import { applyRevisionAdvice } from "@/lib/affaires/dce-revision-selection";
 import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
 import { originalPositions, restoreSelection, sources, splitSelection, type WorkFolder } from "@/lib/affaires/dce-workspace";
@@ -86,7 +87,8 @@ export function DceSelection({
     () => restored?.lots.filter((name) => !lotNames.has(name)).join(", ") ?? "",
   );
 
-  const [selection, setSelection] = useState<Triage | undefined>(() => restoreSelection(dossier));
+  const [stored, setSelection] = useState<Triage | undefined>(() => restoreSelection(dossier));
+  const protectedIndices = useMemo(() => new Set(positions.flatMap((p, i) => p.receipt ? [i] : [])), [positions]);
   const [editing, setEditing] = useState(!restored || !!dossier.deposits?.some(d => !d.draft && !d.choice));
   const [reviewRequest, setReviewRequest] = useState(0);
   const [revision, setRevision] = useState(dossier.draft?.revision ?? 0);
@@ -97,14 +99,16 @@ export function DceSelection({
     const names = new Set([...selected, ...extra.split(",").map(s => s.trim()).filter(Boolean)]);
     // A formerly detected scope may now appear under “Autres lots”. Reuse the
     // exact order of the draft or receipt so validation never resets its decisions.
-    for (const previous of [selection?.lots, choice?.lots]) {
+    for (const previous of [stored?.lots, choice?.lots]) {
       if (previous?.length === names.size && previous.every(name => names.has(name))) return previous;
     }
     return [...names];
-  }, [selected, extra, selection?.lots, choice?.lots]);
-  const scope = selection?.lots ?? active;
+  }, [selected, extra, stored?.lots, choice?.lots]);
+  const scope = stored?.lots ?? active;
   const overview = view === "overview";
-  const ranked = useMemo(() => prioritizeCopies(rows, scope, selection?.decisions, new Set(selection?.confirmed)), [rows, scope, selection]);
+  const ranked = useMemo(() => prioritizeCopies(rows, scope, stored?.decisions, new Set(stored?.confirmed)), [rows, scope, stored]);
+  const selection = useMemo(() => stored && !partial
+    ? applyRevisionAdvice(ranked, stored, protectedIndices) : stored, [stored, ranked, partial, protectedIndices]);
   // A file's display name and search keys are needed only in the review.
   const formatted = useMemo(
     () => editing ? [] : rows.map(row => presentRow(row, scope)),
@@ -200,10 +204,11 @@ export function DceSelection({
       const confirmed = selection?.confirmed ?? [];
       const manual = new Set(confirmed);
       const previous = selection?.decisions.map((value, i) => manual.has(i) ? value : undefined);
-      const decisions = prioritizeCopies(rows, active, previous, manual).map((row, i) =>
+      const ranked = prioritizeCopies(rows, active, previous, manual);
+      const decisions = ranked.map((row, i) =>
         selection && manual.has(i) ? selection.decisions[i] : propose(row, active)[0],
       );
-      if (!await save({ lots: active, decisions, confirmed })) return;
+      if (!await save(applyRevisionAdvice(ranked, { lots: active, decisions, confirmed }, protectedIndices))) return;
       setHistory([]);
     }
     setError("");
@@ -321,7 +326,8 @@ export function DceSelection({
             selection={selection}
             saving={saving}
             error={alert}
-            recorded={revision > 0}
+            recorded={revision > 0 && selection === stored}
+            pendingRevisions={selection !== stored}
             stats={stats}
             onEdit={() => {
               setError("");
@@ -342,7 +348,7 @@ export function DceSelection({
             }
             partial={partial}
             submit={async () => {
-              if (dossier.deposits && !await save(selection)) return;
+              if ((dossier.deposits || selection !== stored) && !await save(selection)) return;
               const value = { lots: selection.lots, decisions: selection.decisions };
               if (dossier.deposits) submit(value, parts.map(p => p.previous?.lots ?? value.lots));
               else submit(value);

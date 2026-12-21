@@ -2,6 +2,7 @@ import type { PdfRenderedPage } from "@/lib/pdf/page-render-server";
 import { readPlanTitleBlock } from "@/lib/takeoff/plan-revision-identity";
 import { readIntakeCover } from "./intake-cover";
 import { readLabelledTitleBlock } from "./intake-title-block";
+import { drawingReference, readIssue } from "./dce-plan-stamp";
 import { identify, type Signal } from "./dce-triage";
 import type { SampleSheet } from "./dce-workbook";
 
@@ -12,6 +13,10 @@ export type DocumentHeading = {
   title?: string;
   number?: string;
   revision?: string;
+  issueDate?: string;
+  datedIndex?: boolean;
+  phase?: string;
+  singleSheet?: boolean;
   discipline?: string;
   building?: string;
   level?: string;
@@ -78,18 +83,27 @@ export function pdfHeading(pages: PdfRenderedPage[], total: number | null): Docu
     const lower = readLabelledTitleBlock(wide) ?? readPlanTitleBlock(english(corner));
     const upper = readPlanTitleBlock(english(top));
     const identity = lower?.number ? lower : upper?.number ? upper : lower;
-    const number = identity?.number && /\d/.test(identity.number) ? identity.number.toUpperCase() : undefined;
+    // Key plans above the title block may cite neighbouring drawings.
+    const stamp = corner.split(/(?:Drawing Title|Titre du plan|Document No)\s*:/i).at(-1)!;
+    const code = drawingReference(stamp);
+    const labelled = identity?.number && /\d/.test(identity.number) ? identity.number.toUpperCase() : undefined;
+    if (labelled && code && labelled !== code.number) continue;
+    const number = labelled ?? code?.number;
     const competing = lower?.number && upper?.number && lower.number !== upper.number;
     if (competing || list.test(fold(block)) || list.test(fold(top))) continue;
     const named = titleIn(block, true) ?? titleIn(corner, true);
     const cover = readIntakeCover(page, total, !!number);
     if (cover === "commercial_quote") return;
-    const title = named ?? titleIn(top, !!number) ?? (cover === "plans" ? titleIn(top, true) : undefined);
+    const candidate = named ?? titleIn(top, !!number) ?? (cover === "plans" ? titleIn(top, true) : undefined);
+    const title = candidate && !/^(?:web|project|projet|tel|phone|www\.|https?:|e-?mail)\s*[:.]/i.test(candidate)
+      ? candidate : undefined;
     if (number || named) {
       return {
         source: "Cartouche", page: page.page, title, number,
-        revision: identity?.revision ?? undefined, discipline: identity?.discipline ?? undefined,
-        building: identity?.building ?? undefined, level: identity?.level ?? undefined,
+        ...(number && { singleSheet: total === 1,
+          ...readIssue(upper?.number && !lower?.number ? top : code ? stamp : corner, page.text, identity?.revision) }),
+        discipline: identity?.discipline ?? undefined,
+        building: identity?.building ?? code?.building, level: identity?.level ?? code?.level,
       };
     }
     if (page.page === 1 && title) return { title, source: "En-tête", page: page.page };

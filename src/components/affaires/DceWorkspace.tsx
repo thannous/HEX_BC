@@ -313,7 +313,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
             Actualiser l’analyse des pièces
           </Button>
           <span className="text-xs text-muted-foreground">
-            Lire les cartouches et en-têtes des anciens imports. Vos choix manuels sont conservés.
+            Lire les cartouches, indices et en-têtes des anciens imports. Vos choix manuels sont conservés.
           </span>
         </div>
       )}

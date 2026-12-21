@@ -51,7 +51,8 @@ export function headingLabel(row: Row) {
   const h = row.heading;
   if (!h) return "";
   return [h.source, h.page && "p. " + h.page, h.sheet, h.number && "N° " + h.number,
-    h.revision && "Indice " + h.revision, h.discipline, h.building && "Bâtiment " + h.building,
+    h.revision && "Indice " + h.revision, h.issueDate?.split("-").reverse().join("/"), h.phase,
+    h.discipline, h.building && "Bâtiment " + h.building,
     h.level && "Niveau " + h.level, h.conflict && "Lot à confirmer"].filter(Boolean).join(" · ");
 }
 

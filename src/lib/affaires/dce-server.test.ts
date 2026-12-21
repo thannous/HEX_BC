@@ -720,10 +720,18 @@ it("reads the title block of a neutral PDF on demand and preserves the previous 
   await expect(dceAction(projectId, { action: "open", id })).resolves.toMatchObject({ legacy: ["0"] });
   await expect(read(true)).resolves.toMatchObject({ signals: [{ reading: "empty" }] });
   expect(objects.has(prefix + "heading-0")).toBe(false);
+  const heading = Buffer.from(JSON.stringify([{ reading: "excerpt", heading: { number: "PLB-123" } }]));
+  objects.set(prefix + "heading-0", heading);
+  await expect(dceAction(projectId, { action: "open", id })).resolves.toMatchObject({ legacy: ["0"] });
+  await expect(read(true)).resolves.toMatchObject({ signals: [{ reading: "excerpt", heading: { number: "PLB-123" } }] });
+  expect(objects.has(prefix + "indices-0")).toBe(false);
   const enriched = await read(false);
   expect(enriched).toMatchObject({ signals: [{ heading: { source: "Cartouche", page: 1,
     title: "Synoptique plomberie", number: "PLB-123", revision: "C" } }] });
   expect(objects.get(prefix + "study-0")).toEqual(old);
+  expect(objects.get(prefix + "heading-0")).toEqual(heading);
+  expect(objects.has(prefix + "indices-0")).toBe(true);
+  await expect(dceAction(projectId, { action: "open", id })).resolves.not.toHaveProperty("legacy");
   await expect(read(true)).resolves.toEqual(enriched);
   signalFailure.mockReturnValueOnce(true);
   await expect(read(true)).rejects.toThrow(/momentanément indisponible/);
