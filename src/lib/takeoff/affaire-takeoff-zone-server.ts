@@ -2,6 +2,7 @@ import "server-only";
 
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { AffaireTakeoffZoneData, AffaireTakeoffZoneJob, AffaireTakeoffZoneRequest } from "@/lib/takeoff/affaire-takeoff-zone";
 import { toTakeoffAnalysisOutcome } from "@/lib/takeoff/completion-outcome";
@@ -147,7 +148,7 @@ function coverageSourceIds(manifest: unknown) {
  * of its pieces. A piece is named only to a member who may read its plan file or its dossier piece (`visible`); anyone
  * else reads « Plan N » or « Pièce N », its rank in its list.
  */
-export function toAffaireTakeoffCoverage(manifest: unknown, visible: TakeoffVisibleSources): AffaireTakeoffZoneRequest["coverage"] {
+export function toAffaireTakeoffCoverage(manifest: unknown, visible: TakeoffVisibleSources, read = new Set<string>()): AffaireTakeoffZoneRequest["coverage"] {
   const coverage = (manifest as Partial<TakeoffLaunchManifest> | null)?.coverage;
   if (!coverage || typeof coverage.plans_retained !== "number") return null;
   const named = <T extends string>(entries: OmittedEntry<T>[], neutral: string) => entries.map((entry, index) => ({
@@ -157,7 +158,8 @@ export function toAffaireTakeoffCoverage(manifest: unknown, visible: TakeoffVisi
     ...(entry.unreadPages ? { unreadPages: entry.unreadPages } : {}) }));
   return {
     plansRetained: coverage.plans_retained,
-    plansOmitted: named(omittedEntries(coverage.plans_omitted, PLAN_REASONS), "Plan"),
+    plansOmitted: named(omittedEntries(coverage.plans_omitted, PLAN_REASONS)
+      .filter(piece => !read.has("plan:" + piece.id) || !isTakeoffSourceVisible(visible, piece.id)), "Plan"),
     referencesOmitted: named(omittedEntries(coverage.references_omitted, REFERENCE_REASONS), "Pièce"),
     ...(withheld.length ? { referencesWithheld: withheld } : {}),
   };
@@ -222,6 +224,16 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
   const { request } = launch;
   const manifest = (sealed.data as { manifest?: unknown } | null)?.manifest ?? null;
   const unitPlans = unitPlansOf(manifest);
+  const omissions = omittedEntries((manifest as Partial<TakeoffLaunchManifest> | null)?.coverage?.plans_omitted, PLAN_REASONS);
+  const read = new Set<string>();
+  if (omissions.length) {
+    const earlier = await selectInChunks(omissions.map(piece => "plan:" + piece.id), keys =>
+      context.supabase.from("takeoff_jobs").select("launch_unit_key")
+      .eq("tenant_id", context.tenantId).eq("project_id", projectId).neq("execution_provider", "hand")
+      .in("status", ["completed", "applied"]).in("launch_unit_key", keys));
+    if (earlier.error) readError(earlier.error);
+    for (const row of earlier.data ?? []) if (row.launch_unit_key) read.add(row.launch_unit_key);
+  }
   const listedJobs = [...((requestJobs.data ?? []) as JobRow[]), ...((latest.data ?? []) as JobRow[]),
     ...((latestReadable.data ?? []) as JobRow[])];
   // The member's own read rights on every plan and piece the answer would name: its coverage's, and the plan each listed
@@ -274,7 +286,7 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
       units: request.units, action: request.action, canStart: canStart.data === true, canCancel: canCancel.data === true,
       canceledBy: request.canceledBy,
       jobs: orderedJobs.map(toJob),
-      coverage: toAffaireTakeoffCoverage(manifest, visible),
+      coverage: toAffaireTakeoffCoverage(manifest, visible, read),
       completionEventId,
       keyLimitReached: takeoffRequestStoppedAtKeyLimit(request.reason, (requestJobs.data ?? []) as JobRow[]),
     } : null,

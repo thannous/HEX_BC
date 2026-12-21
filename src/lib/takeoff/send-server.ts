@@ -17,6 +17,11 @@ import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/er
 import { getTakeoffLowConfidenceThresholdForTenant } from "@/lib/takeoff/feature-flags";
 import { forcedItemError, FORCE_MESSAGES, needsEquippedSurfaceBeforeSend, packForcedItems, type ForcedEntry } from "@/lib/takeoff/force-reasons";
 import { checkApplyGuard, type GuardBlockedItem } from "@/lib/takeoff/guards";
+import { readEstimateOutline } from "./estimate-outline-server";
+import { isControlPending, interruptedControl } from "./control-hold";
+import { takeoffArrivalReview } from "./arrival-selection";
+import { sendOutline } from "./send-outline";
+import { reviewDecisions } from "./review-decisions";
 import { takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
 import { getAuthenticatedTakeoffContext, readTakeoffApplyItems, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { buildTakeoffMappingPreviewForJob } from "@/lib/takeoff/mapping-preview-server";
@@ -72,6 +77,8 @@ type Context = AuthenticatedTakeoffContext & { tenantRole: string };
 type Service = ReturnType<typeof createServiceRoleClient>;
 
 const BLOCKER_MESSAGES: Record<TakeoffSendBlocker, string> = {
+  outline_conflict: "Classement incompatible avec le devis. Choisissez une section ou ajustez les chapitres du métré.",
+  review_pending: "Des ouvrages restent à confirmer ou à écarter dans la revue.",
   not_completed: "Le métré doit être terminé pour être envoyé au tableau de chiffrage.",
   already_sent: "Ce métré a déjà été envoyé au tableau de chiffrage.",
   no_line: "Aucune ligne retenue à envoyer : réintégrez au moins une ligne dans la revue.",
@@ -190,7 +197,7 @@ function itemListJobError(jobId: string) {
 
 async function readVersions(service: Service, tenantId: string, projectId: string): Promise<TakeoffSendVersion[]> {
   const { data, error } = await readAllRows(() => service.from("estimate_versions")
-    .select("id, version_number, status, title, variant_label, updated_at", { count: "exact" })
+    .select("id, version_number, status, title, variant_label, updated_at, max_section_depth", { count: "exact" })
     .eq("tenant_id", tenantId).eq("project_id", projectId).in("calc_engine_version", [1, 3]));
   if (error) failed(error as { message?: string }, "Impossible de lire les versions de l’affaire.");
   const versions = (data ?? []) as Array<Omit<TakeoffSendVersion, "holds_dpgf_lines">>;
@@ -204,12 +211,12 @@ async function readVersions(service: Service, tenantId: string, projectId: strin
   return versions.map((version, index) => ({ ...version, holds_dpgf_lines: withDpgf[index] }));
 }
 
-type SendItem = { id: string; designation: string; quantity: number; unit: string; is_excluded: boolean; source_file_name: string | null;
+type SendItem = { id: string; designation: string; quantity: number; unit: string; is_excluded: boolean; exclusion_reason?: string | null; source_file_name: string | null;
   source_page: number | null; quantity_entry_category: string | null; metadata: unknown; confidence: number | null; is_verified: boolean };
 
 async function readSendItems(ctx: Context, jobId: string): Promise<SendItem[]> {
   const { data, error } = await readAllRows(() => readTakeoffApplyItems({ supabase: ctx.supabase, tenantId: ctx.tenantId, jobId })
-    .select("id, designation, quantity, unit, is_excluded, source_file_name, source_page, quantity_entry_category, metadata, confidence, is_verified"));
+    .select("id, designation, quantity, unit, is_excluded, exclusion_reason, source_file_name, source_page, quantity_entry_category, metadata, confidence, is_verified"));
   if (error) failed(error as { message?: string }, "Impossible de lire les lignes du métré.", jobId);
   return ((data ?? []) as unknown as SendItem[]).map((item) => ({ ...item, quantity: Number(item.quantity) }));
 }
@@ -394,6 +401,17 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
       transformed: { ...item.transformed, quantity } };
   });
   const sentItems = preview.items.filter((item) => !item.original.is_excluded && item.action !== "skip");
+  const outline = job.execution_provider !== "hand"
+    ? await readEstimateOutline(job.project_id, { kind: "job", id: job.id }, ctx.tenantId + ":" + ctx.userId) : null;
+  const undecided = items.filter(item => takeoffArrivalReview(item) || isControlPending(item) ||
+    (!item.is_excluded && !item.is_verified && interruptedControl(item.metadata))).length
+    + (outline ? reviewDecisions(outline, job.id).filter(row => !row.reviewed).length : 0);
+  const structured = outline && destination && destination.kind !== "version_copy" && (outline.revision ||
+    items.some(item => !!(item.metadata as { category?: string } | null)?.category));
+  const proposed = outline && structured
+    ? sendOutline(outline, sentItems.map(item => item.item_id), draftItems,
+      versions.find(version => version.id === targetVersionId)?.max_section_depth) : null;
+  const route = request.section && (request.section.kind === "existing" || !request.section.outline) ? null : proposed;
   const leftOut = preview.items.filter((item) => item.original.is_excluded || item.action === "skip").map((item) => ({
     takeoff_item_id: item.item_id, designation: item.original.designation,
     reason: item.original.is_excluded ? "excluded" as const : "rule_skip" as const, rule_name: item.original.is_excluded ? null : item.rule_name }));
@@ -440,7 +458,10 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
       const { data } = await service.from("estimate_versions").select("calc_engine_version").eq("id", destination.version_id).maybeSingle();
       return data?.calc_engine_version ?? null;
     })() : policy?.engine ?? null;
-  const sectionLines: TakeoffSendSectionLine[] = sectionId ? draftItems.filter((item) => item.item_type === "line" && item.parent_id === sectionId)
+  const parents = new Map(route?.tree.flatMap(node => node.items.map(id => [id, node.id] as const)));
+  const sections = new Set(route ? parents.values() : [sectionId]);
+  const sectionLines = route || sectionId ? draftItems.filter((item) =>
+    item.item_type === "line" && item.parent_id !== null && sections.has(item.parent_id))
     .map((item) => ({ ...item, quantity: Number(item.quantity ?? 0) })) : [];
   const sourceIds = [...new Set(sectionLines.flatMap((line) => {
     const metadata = line.source_metadata as Record<string, unknown> | null;
@@ -454,15 +475,20 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     if (error) failed(error as { message?: string }, "Impossible de lire les métrés déjà au devis.", job.id);
     for (const row of (data ?? []) as Array<{ id: string; quantity: number | string }>) sourceQuantities.set(row.id, Number(row.quantity));
   }
-  const accumulations = proposeTakeoffSendAccumulations({ sectionLines, sourceQuantities, pageLineIds,
-    sent: sentItems.map((item) => {
+  const candidates = sentItems.map((item) => {
       const stored = byId.get(item.item_id);
       return { takeoff_item_id: item.item_id, designation: item.transformed.designation, unit: item.transformed.unit,
         quantity: item.transformed.quantity,
         accumulable: !!stored && stored.quantity_entry_category === null && takeoffHypothesisCause(stored) === null
           && !blockedIds.has(item.item_id) && !pageNewLines.has(item.item_id) };
-    }) });
-
+    });
+  const accumulations = new Map<string, TakeoffSendSectionLine>();
+  const bySection = Map.groupBy(sectionLines, line => line.parent_id);
+  for (const [parent, sent] of Map.groupBy(candidates, line => route ? parents.get(line.takeoff_item_id) : sectionId)) {
+    if (!parent) continue;
+    const matches = proposeTakeoffSendAccumulations({ sectionLines: bySection.get(parent) ?? [], sourceQuantities, pageLineIds, sent });
+    for (const [item, target] of matches) accumulations.set(item, target);
+  }
   const lines = sentItems.map((item) => {
     const stored = byId.get(item.item_id);
     const target = accumulations.get(item.item_id);
@@ -499,7 +525,9 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   })() : false;
   let blocker: TakeoffSendBlocker | null = !destination ? "choose_destination"
     : destination.kind === "version_copy" && (pageProposal?.pages.length ?? 0) > 0 ? "copy_pages_already_in_estimate"
-      : sameLaunch ? "preparation_already_sent" : sentItems.length === 0 ? "no_line" : null;
+      : sameLaunch ? "preparation_already_sent" : undecided ? "review_pending" : sentItems.length === 0 ? "no_line"
+        : !proposed && ((structured && !request.section) || (request.section?.kind === "new" && request.section.outline))
+          ? "outline_conflict" : null;
 
   const sectionTitle = sectionChoice.kind === "existing" ? ordered.find((section) => section.id === sectionChoice.id)?.label ?? "" : newSectionTitle;
   const expectedVersions = [...versions].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
@@ -524,7 +552,9 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
       staged = { ...destination };
     }
     parts = { destination: staged,
-      section: sectionChoice.kind === "existing" ? sectionChoice : { kind: "new", id: randomUUID(), title: newSectionTitle },
+      section: route ? (route.tree[0].id ? { kind: "existing", id: route.tree[0].id, ...route }
+        : { kind: "new", id: randomUUID(), title: route.tree[0].title, ...route })
+        : sectionChoice.kind === "existing" ? sectionChoice : { kind: "new", id: randomUUID(), title: newSectionTitle },
       expected: { versions: expectedVersions, job_stamp: rules.jobStamp, peers_stamp: rules.peersStamp, mapping_stamp: mappingStamp,
         context: rules.context.stamps },
       mapping_plan: mappingPlan, page_decisions: pageDecisions, rule_results: ruleWrites, rule_transforms: rules.transforms,
@@ -543,6 +573,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     } else {
       const run = await dryRunSend(ctx, job.id, parts, blockedItems.length > 0 ? dryRunOverride(blockedItems, guardItems, threshold) : null);
       if (run.error?.message === "TAKEOFF_SEND_DRAFT_LOCKED") blocker = "draft_locked";
+      else if (run.error?.message === "TAKEOFF_SEND_OUTLINE_CONFLICT") blocker = "outline_conflict";
       else if (run.error) throw mapSendTakeoffRpcError(run.error, job.id);
       else outcome = run.outcome;
     }
@@ -554,6 +585,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   const sectionTitleOf = (ref: string | null) => {
     if (ref === null) return null;
     if (ref === "new") return newSectionTitle;
+    if (ref.startsWith("outline:")) return route?.tree[Number(ref.slice(8))]?.path ?? null;
     const [kind, id] = ref.split(":");
     const found = (kind === "copy" ? sourceSections : draftItems).find((item) => item.id === id);
     return found?.title ?? null;
@@ -577,7 +609,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     ? firstDraftSettings(parts.destination.version_payload as Record<string, unknown>, policy) : null;
   const fingerprint = sha256({
     format_version: 4, job_id: job.id, destination, engine, draft_settings: draftSettings,
-    section: sectionChoice.kind === "existing" ? sectionChoice : { kind: "new", title: newSectionTitle },
+    section: route ?? (sectionChoice.kind === "existing" ? sectionChoice : { kind: "new", title: newSectionTitle }),
     expected: { versions: expectedVersions, job_stamp: rules?.jobStamp ?? null, peers_stamp: rules?.peersStamp ?? null, mapping_stamp: mappingStamp,
       context: rules?.context.stamps ?? null },
     mapping_plan: mappingPlan, rules: ruleWrites.map((write) => [write.id, write.results]), transforms: rules?.transforms ?? [],
@@ -591,7 +623,9 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   const response: TakeoffSendPreviewResponse = {
     job_id: job.id, fingerprint, destinations,
     destination: destination ?? null, destination_label: option?.label ?? null,
-    section: destination ? (sectionChoice.kind === "existing" ? { kind: "existing", id: sectionChoice.id, title: sectionTitle }
+    ...(blocker === "outline_conflict" ? { outline_conflict: true } : proposed && { outline_available: true }),
+    section: route ? { kind: "new", outline: true, title: "Structure du métré" }
+      : destination ? (sectionChoice.kind === "existing" ? { kind: "existing", id: sectionChoice.id, title: sectionTitle }
       : { kind: "new", title: newSectionTitle }) : null,
     section_options: destination?.kind === "existing_draft" ? ordered : [],
     new_section_title: newSectionTitle,
@@ -615,7 +649,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     ...(planScope ? { plan_scope: planScope } : {}),
     impact: { sent_count: sentItems.length, accumulated_count: accumulations.size,
       version_created: destination?.kind === "first_draft" || destination?.kind === "version_copy",
-      section_created: sectionChoice.kind === "new" },
+      section_created: route ? route.tree.some(node => !node.id) : sectionChoice.kind === "new" },
   };
   if (blocker || !destination || !parts || !outcome) return { response, command: null };
   return { response, command: { ...parts, target: destination, outcome, blocked_items: blockedItems, guard_items: guardItems, threshold,

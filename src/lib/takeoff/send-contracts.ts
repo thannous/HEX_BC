@@ -20,7 +20,7 @@ export type TakeoffSendDestination = z.infer<typeof takeoffSendDestinationSchema
 
 /** A new section of the created version (or of the draft), or a section of the draft. */
 export const takeoffSendSectionChoiceSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("new") }).strict(),
+  z.object({ kind: z.literal("new"), outline: z.boolean().optional() }).strict(),
   z.object({ kind: z.literal("existing"), id: uuid }).strict(),
 ]);
 export type TakeoffSendSectionChoice = z.infer<typeof takeoffSendSectionChoiceSchema>;
@@ -57,7 +57,7 @@ export const TAKEOFF_SEND_BLOCKERS = [
   "preparation_already_sent", "choose_destination", "read_only", "rules_unbounded", "draft_locked",
   // Sent by the previous server only (#448: the send of one analysis per plan was closed); accepted so that a page of this
   // application reading a preview from that server during a deployment still shows its message.
-  "plan_send_pending",
+  "plan_send_pending", "review_pending", "outline_conflict",
 ] as const;
 export type TakeoffSendBlocker = (typeof TAKEOFF_SEND_BLOCKERS)[number];
 
@@ -134,9 +134,11 @@ export const takeoffSendPreviewResponseSchema = z.object({
   destination: takeoffSendDestinationSchema.nullable(),
   destination_label: z.string().nullable(),
   section: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("new"), title: z.string() }).strict(),
+    z.object({ kind: z.literal("new"), title: z.string(), outline: z.boolean().optional() }).strict(),
     z.object({ kind: z.literal("existing"), id: uuid, title: z.string() }).strict(),
   ]).nullable(),
+  outline_available: z.boolean().optional(),
+  outline_conflict: z.boolean().optional(),
   section_options: z.array(z.object({ id: uuid, label: z.string() }).strict()),
   new_section_title: z.string(),
   blocked: z.object({ reason: z.enum(TAKEOFF_SEND_BLOCKERS), message: z.string() }).strict().nullable(),

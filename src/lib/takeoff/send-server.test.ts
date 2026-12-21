@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSupabaseFake, servedRows } from "@/lib/takeoff/metre-m3.test-utils";
 
+vi.mock("./estimate-outline-server", () => ({
+  readEstimateOutline: vi.fn(async () => ({ sections: [], revision: 0 })),
+}));
+
 // Lot 2 M2, fix round 1: what the preview of a send says before anything is confirmed, through previewTakeoffSend with
 // the session, the service and the readers it calls stood in for at their module boundary (the database rules are in
 // supabase/tests/database/takeoff-send-*.test.sql). Written before the fix: red on 986aea27.

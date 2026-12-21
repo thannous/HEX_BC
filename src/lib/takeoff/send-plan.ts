@@ -14,6 +14,7 @@ export type TakeoffSendVersion = {
   title: string | null;
   variant_label: string | null;
   updated_at: string;
+  max_section_depth?: number;
   holds_dpgf_lines: boolean;
 };
 

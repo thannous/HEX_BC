@@ -266,7 +266,7 @@ function appliedTemplate(sources: Json | undefined): AppliedTemplate | null {
 function proposalDrafts(sources: ItemListSourceState, stored: StoredItemList | null) {
   const recorded = stored?.row.sources;
   // A validated plan list or explicit template application stays put unless a usable DPGF offers a revision.
-  if (!hasUsableDpgf(sources) && (asRecord(recorded)?.kind === "dossier" || appliedTemplate(recorded))) return null;
+  if (!hasUsableDpgf(sources) && (asRecord(recorded)?.kind === "dossier" || asRecord(recorded)?.kind === "manual" || appliedTemplate(recorded))) return null;
   return sourceDrafts(sources);
 }
 
@@ -740,10 +740,11 @@ export async function addItemListPoste(projectId: string, input: ItemListAdditio
   }
   if (!stored) {
     const sources = await resolveItemListSources(scope, service);
-    const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sourceDrafts(sources) ?? [] });
+    // Adding one manual item never implicitly accepts the suggested trade template.
+    const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sources.kind === "dpgf" ? sources.drafts : [] });
     const recorded = await readOrReceipt(() => recordFirstList(service, scope, { actor: context.userId,
       intentKey: derivedIntent(input.intentKey, "initial"),
-      sources: sources.kind === "template" ? { ...asRecord(sourcesSummary(sources)), fallback: false } as Json : sourcesSummary(sources),
+      sources: sources.kind === "template" ? { kind: "manual" } : sourcesSummary(sources),
       revision: first.candidate }),
     replayedAddition);
     if (recorded.receipt) return recorded.receipt;

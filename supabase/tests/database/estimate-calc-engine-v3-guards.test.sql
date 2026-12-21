@@ -107,6 +107,7 @@ values
   ('public.read_estimate_version_items', 'les lignes des devis retirés sont inaccessibles via la lecture privilégiée'),
   ('public.read_takeoff_risk_alerts', 'les devis retirés sont exclus de la lecture des alertes de métré'),
   ('public.claim_portal_estimate_decision', 'un devis retiré ne peut faire l’objet d’une décision via le portail'),
+  ('private.place_takeoff_outline', 'Classe uniquement les nouvelles lignes du métré sous le verrou du devis. Le contrat V3 est limité à la version et restauré après placement.'),
   ('private.takeoff_send_execute', 'les aperçus et les confirmations excluent les devis retirés'),
   ('private.estimate_batch_context', 'les anciens reçus de batch et d’ouvrages ne sont pas rejoués'),
   ('private.estimate_purchase_access', 'les devis retirés sont inaccessibles via la préparation des achats'),

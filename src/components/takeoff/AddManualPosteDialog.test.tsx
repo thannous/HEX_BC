@@ -202,7 +202,7 @@ describe("AddManualPosteButton & AddManualPosteDialog", () => {
     expect(sentIntents[3]).not.toBe(sentIntents[2]);
   });
 
-  it("shows clear notices when !canWrite or when current list is uninitialized", async () => {
+  it("requires write access and accepts the first manual item without a prior list", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(snapshot({ canWrite: false }))));
     const { unmount } = mount();
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste manuel" }));
@@ -213,14 +213,8 @@ describe("AddManualPosteButton & AddManualPosteDialog", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(snapshot({ currentNull: true }))));
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste manuel" }));
-    // The way out names where the list is recorded, and opens that panel: the Métrés page alone hides it once the
-    // affaire has an estimate.
-    expect(await screen.findByText(
-      "Cette affaire n’a pas encore de liste des postes. Enregistrez-la d’abord dans « Postes à mesurer », puis ajoutez votre poste.")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Ouvrir « Postes à mesurer »" })).toHaveAttribute(
-      "href",
-      `/dashboard/affaires/${PROJECT_ID}/takeoff?postes=liste#postes-a-mesurer`,
-    );
+    expect(await screen.findByLabelText("Désignation du poste")).toBeVisible();
+    expect(screen.getByText(/Ce poste démarre la liste/)).toBeVisible();
   });
 
   it("supports « Ajouter et ouvrir le poste » and surfaces openFailed when createdId cannot be resolved", async () => {

@@ -187,7 +187,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
       }
       response = await sendTakeoffJobToEstimate(jobId, {
         request_id: requestId.current, fingerprint: data.fingerprint, destination,
-        section: data.section.kind === "existing" ? { kind: "existing", id: data.section.id } : { kind: "new" },
+        section: data.section.kind === "existing" ? { kind: "existing", id: data.section.id } : { kind: "new", ...(data.section.outline && { outline: true }) },
         page_decisions: request.page_decisions ?? [],
         ...(forced ? { override: true, forced_items: forced.forced_items, forced_justifications: forced.forced_justifications } : {}),
       });
@@ -370,7 +370,7 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
         { term: "Devis", mono: false, value: kind === null ? "À choisir" : kind === "first_draft" ? "Nouveau devis"
           : kind === "version_copy" ? "Copie de la version émise" : version?.name ?? "Brouillon" },
         { term: "Statut", mono: false, value: kind === null ? "—" : kind === "existing_draft" ? "Brouillon" : "Créé à la confirmation" },
-        { term: "Section", mono: false, value: !data.section ? "—" : data.section.kind === "new" ? "Nouvelle" : data.section.title },
+        { term: "Section", mono: false, value: !data.section ? "—" : data.section.kind === "new" && !data.section.outline ? "Nouvelle" : data.section.title },
       ]}>
         {data.destinations.length > 1 ? (
           <div>
@@ -397,12 +397,14 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
         {data.destination?.kind === "version_copy" ? (
           <p className="m-0 text-xs text-muted-foreground">La copie est créée à la confirmation ; la version émise n’est jamais modifiée.</p>
         ) : null}
-        {data.destination?.kind === "existing_draft" && data.section_options.length > 0 ? (
+        {data.outline_conflict || data.outline_available || (data.destination?.kind === "existing_draft" && data.section_options.length > 0) ? (
           <div>
             <label htmlFor="takeoff-send-section" className="block text-xs font-semibold text-foreground-secondary">Section cible</label>
             <NativeSelect id="takeoff-send-section" size="sm" className="mt-1 w-full" disabled={disabled}
-              value={data.section?.kind === "existing" ? data.section.id : "new"}
-              onChange={(event) => onSectionChange(event.target.value === "new" ? { kind: "new" } : { kind: "existing", id: event.target.value })}>
+              value={data.outline_conflict ? "" : data.section?.kind === "existing" ? data.section.id : data.section?.outline ? "outline" : "new"}
+              onChange={(event) => onSectionChange(event.target.value === "outline" ? { kind: "new", outline: true } : event.target.value === "new" ? { kind: "new" } : { kind: "existing", id: event.target.value })}>
+              {data.outline_conflict && <option value="" disabled>Choisir une section</option>}
+              {data.outline_available && <option value="outline">Chapitres et sous-chapitres du métré</option>}
               {data.section_options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
               <option value="new">Nouvelle section « {data.new_section_title} »</option>
             </NativeSelect>
