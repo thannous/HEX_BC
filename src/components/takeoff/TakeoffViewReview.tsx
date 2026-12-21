@@ -28,23 +28,30 @@ function proposal(plan: Plan, page: number, hint?: PageHint) {
   return null;
 }
 
-type Selected = NonNullable<Plan["reviewed_views"]>[number];
-export function PlanTypeChoice({ plan, page, hint, disabled, hasMeasurement, onAccept }: {
-  plan: Plan; page: number; hint?: PageHint; disabled: boolean; hasMeasurement: boolean; onAccept: (choice: Selected) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [picked, setPicked] = useState<Selected["kind"]>();
+export function pageType(plan: Plan, page: number, hint?: PageHint) {
   const reviewed = plan.reviewed_views?.find(p => p.page === page);
   const triaged = plan.page_triage?.accepted && plan.page_triage.pages.some(row => row.page === page && row.proposal !== "review");
   const known = reviewed?.kind ?? (plan.drawing_view?.manual || triaged ? drawingPurpose(plan, page) : undefined);
   const saved = known !== "autre" ? known : undefined;
   const suggestion = saved ? null : proposal(plan, page, hint);
+  return { reviewed, saved, suggestion };
+}
+
+type Selected = NonNullable<Plan["reviewed_views"]>[number];
+export function PlanTypeChoice({ plan, page, hint, disabled, hasMeasurement, onAccept, onDirty }: {
+  onDirty?: (value: boolean) => void;
+  plan: Plan; page: number; hint?: PageHint; disabled: boolean; hasMeasurement: boolean; onAccept: (choice: Selected) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState<Selected["kind"]>();
+  const { reviewed, saved, suggestion } = pageType(plan, page, hint);
   const kind = picked ?? saved ?? suggestion?.kind;
   const suffix = " de " + plan.document_name + ", page " + page;
   const supporting = kind === "coupe" || kind === "synoptique" || kind === "detail";
   const conflict = supporting && hasMeasurement && kind !== saved;
   const accept = () => {
     if (!kind || disabled || conflict) return;
+    onDirty?.(false);
     onAccept({ page, kind });
     setEditing(false);
     setPicked(undefined);
@@ -54,14 +61,14 @@ export function PlanTypeChoice({ plan, page, hint, disabled, hasMeasurement, onA
       <NativeSelect size="sm" wrapperClassName="w-auto max-w-full" value={kind ?? ""} disabled={disabled}
         aria-label={"Type de plan" + suffix} onChange={event => {
           const value = drawingKindSchema.parse(event.target.value);
-          if (value !== "autre") { setPicked(value); setEditing(true); }
+          if (value !== "autre") { setPicked(value); setEditing(true); onDirty?.(true); }
         }}>
         {!kind && <option value="" disabled>Choisir le type de plan</option>}
         {drawingKindSchema.options.filter(k => k !== "autre").map(k => <option key={k} value={k}>{drawingLabels[k]}</option>)}
       </NativeSelect>
       {kind && <Button size="sm" variant="outline" type="button" disabled={disabled || conflict} onClick={accept}>Valider</Button>}
       {editing && <Button size="sm" variant="ghost" type="button" disabled={disabled}
-        onClick={() => { setEditing(false); setPicked(undefined); }}>Annuler</Button>}
+        onClick={() => { setEditing(false); setPicked(undefined); onDirty?.(false); }}>Annuler</Button>}
     </> : <>
       {reviewed && <Check className="size-4 text-success" aria-hidden="true" />}
       <span className="font-medium text-foreground">{suggestion && "Type proposé · "}{drawingLabels[kind]}</span>

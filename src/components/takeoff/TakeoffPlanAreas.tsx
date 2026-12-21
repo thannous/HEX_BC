@@ -2,13 +2,14 @@
 
 import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useId, useRef, useState, type RefObject, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
 import { getTakeoffPreparationSourcePreviewAction, proposeTakeoffPlanAreaAction, readPlanAreaOfferAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
 import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
@@ -173,7 +174,8 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
   </Dialog>;
 }
 
-function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, areas, onSave, onMode, otherInclusions }: {
+export type AreaToolProps = {
+  onDirty?: (value: boolean) => void;
   onMode: (mode: TakeoffPlanArea["mode"]) => void;
   otherInclusions: boolean;
   projectId: string;
@@ -184,10 +186,69 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   existing: TakeoffPlanArea | null;
   areas: readonly TakeoffPlanArea[];
   onSave: (area: TakeoffPlanArea, keepOpen?: boolean) => void;
-}) {
+};
+
+function PlanAreaDrawing(props: AreaToolProps) {
+  const { projectId, documentId, page } = props;
   const [zoom, setZoom] = useState(1);
   const [fittedScale, setFittedScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const detailCanvas = useRef<HTMLCanvasElement>(null);
+  const spareDetailCanvas = useRef<HTMLCanvasElement>(null);
+  const cancel = useRef<(() => void) | null>(null);
+  const source = { key: documentId, url: async () => unwrapTakeoffActionResult(await getTakeoffPreparationSourcePreviewAction({ projectId, documentId })).url };
+  const scale = zoom * fittedScale;
+  const plan = usePdfPage({ canvas, detailCanvas, spareDetailCanvas, frame, page, source, scale, offset });
+  const { size } = plan;
+  const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1, max: 16,
+    cancelTool: () => {
+      cancel.current?.();
+    },
+  });
+  useEffect(() => {
+    const node = frame.current;
+    if (!size || !node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.floor(entry.contentRect.width);
+      const height = Math.floor(entry.contentRect.height);
+      if (width > 0 && height > 0) setFittedScale(Math.min(width / size.width, height / size.height));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [size]);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  return <div className="flex min-h-0 flex-col gap-2">
+    <div ref={frame} {...navigation.viewport} aria-label="Vue du périmètre" role="region"
+      className={planViewportClass + " h-[72dvh] min-h-56 rounded-control border border-border bg-surface-subtle"}
+      onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
+      <div ref={setHost} className="relative mx-auto w-max">
+          <canvas aria-hidden ref={canvas} className="block max-w-none" />
+          <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
+          <canvas aria-hidden ref={spareDetailCanvas} hidden className="pointer-events-none absolute" />
+      </div>
+    </div>
+    <PlanAreaTool {...props} canvas={canvas} plan={plan} scale={scale} navigation={navigation} cancel={cancel} host={host} />
+  </div>;
+}
+
+/** Both the brief and the plan review use the same normalized geometry and version checks. */
+export function PlanAreaTool({ projectId, documentId, page, label, mode, existing, areas, onSave, onMode, otherInclusions,
+  canvas, plan, scale, navigation, cancel, host, panel, onCancel, onDirty }: AreaToolProps & {
+  canvas: RefObject<HTMLCanvasElement | null>;
+  host: HTMLElement | null;
+  plan: ReturnType<typeof usePdfPage>;
+  scale: number;
+  navigation: ReturnType<typeof usePlanNavigation>;
+  cancel: RefObject<(() => void) | null>;
+  panel?: boolean;
+  onCancel?: () => void;
+}) {
+  const pointer = useRef<HTMLButtonElement>(null);
+  const helpId = useId();
+  const [shape, setShape] = useState<"Polygone" | "Rectangle">("Polygone");
+  const { size, painted, contentHash } = plan;
   const [outline, setOutline] = useState<PlanTracePoint[] | null>(null);
   const [cursor, setCursor] = useState({ x: 0.5, y: 0.5 });
   const [sourceHash, setSourceHash] = useState<string | null>(null);
@@ -202,32 +263,13 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   currentLabel.current = label;
   const [saving, setSaving] = useState(false);
   const drag = useRef<{ id: number; before: PlanTracePoint[] | null } | null>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
-  const detailCanvas = useRef<HTMLCanvasElement>(null);
-  const spareDetailCanvas = useRef<HTMLCanvasElement>(null);
-  const helpId = useId();
-  const source = { key: documentId, url: async () => unwrapTakeoffActionResult(await getTakeoffPreparationSourcePreviewAction({ projectId, documentId })).url };
-  const scale = zoom * fittedScale;
-  const plan = usePdfPage({ canvas, detailCanvas, spareDetailCanvas, frame, page, source, scale, offset });
-  const { size, painted, contentHash } = plan;
-  const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1, max: 16,
-    cancelTool: () => {
+  useEffect(() => {
+    cancel.current = () => {
       if (drag.current) setOutline(drag.current.before);
       drag.current = null;
-    },
-  });
-  useEffect(() => {
-    const node = frame.current;
-    if (!size || !node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
-      const width = Math.floor(entry.contentRect.width);
-      const height = Math.floor(entry.contentRect.height);
-      if (width > 0 && height > 0) setFittedScale(Math.min(width / size.width, height / size.height));
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [size]);
+    };
+    return () => { cancel.current = null; };
+  }, [cancel]);
   useEffect(() => {
     if (sourceHash || !painted || !contentHash) return;
     let active = true;
@@ -269,6 +311,9 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
     const next = locate(event);
     setOutline(points.map((point, position) => index === position ? next : point));
   }
+  useEffect(() => {
+    if (outline?.length || (existing && outline) || mode !== (existing?.mode ?? "include")) onDirty?.(true);
+  }, [outline, existing, mode, onDirty]);
   const atLimit = !existing && areas.length >= MAX_TAKEOFF_PLAN_AREAS;
   function save(keepOpen = false) {
     if (!sourceHash || saving || proposing || atLimit) return;
@@ -278,7 +323,7 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
       setOutline([]);
       setProposalMessage("");
       setReview(null);
-      canvas.current?.parentElement?.focus({ preventScroll: true });
+      pointer.current?.focus({ preventScroll: true });
     } else setSaving(true);
     onSave(checked.data, keepOpen);
   }
@@ -303,10 +348,14 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
       setProposing(false);
     }
   }
-  return <div className="flex min-h-0 flex-col gap-4">
+  const controls = <>
+    <div className="flex flex-wrap gap-1">
+      {(["Polygone", "Rectangle"] as const).map(tool => <Button key={tool} type="button" variant={shape === tool ? "outline" : "ghost"} size="sm"
+        disabled={!!points.length} aria-pressed={shape === tool} onClick={() => setShape(tool)}>{tool}</Button>)}
+    </div>
     <p id={helpId} className="text-sm text-muted-foreground">
       {navigation.hand ? "Faites glisser le plan. Désactivez Déplacer pour reprendre le tracé."
-        : "Cliquez pour placer un sommet ou faites glisser le plan pour vous déplacer. Au clavier, utilisez les flèches puis Entrée."}
+        : shape === "Rectangle" ? "Pointez deux coins opposés du rectangle." : "Cliquez pour placer un sommet ou faites glisser le plan pour vous déplacer. Au clavier, utilisez les flèches puis Entrée."}
       {" "}Pincez ou utilisez Ctrl/⌘ + molette pour zoomer.
     </p>
     <div className="flex flex-wrap items-center gap-4">
@@ -326,29 +375,45 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
       </p>
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      <PlanNavigationControls navigation={navigation} step={2} />
-      <Button type="button" size="sm" variant="outline" disabled={!points.length} onClick={() => setOutline(points.slice(0, -1))}>Retirer le dernier sommet</Button>
+      {!panel && <PlanNavigationControls navigation={navigation} step={2} />}
+      <Button type="button" size="sm" variant="outline" disabled={!points.length} onClick={() => setOutline(shape === "Rectangle" ? [] : points.slice(0, -1))}>Retirer le dernier sommet</Button>
       <Button type="button" size="sm" variant="ghost" disabled={!points.length} onClick={() => setOutline([])}>Redessiner</Button>
       <Button type="button" size="sm" variant="outline" disabled={!sourceHash || !label.trim() || proposing || points.length > 0}
         onClick={() => void propose()}>{proposing ? "Chargement…" : preview ? "Confirmer la demande de contour" : "Proposer un contour avec l’IA"}</Button>
       {preview && !points.length && <span role="status" className="text-sm">{preview.label}</span>}
     </div>
-    <div ref={frame} {...navigation.viewport} aria-label="Vue du périmètre" role="region" aria-describedby={helpId}
-      className={planViewportClass + " h-[72dvh] min-h-56 rounded-control border border-border bg-surface-subtle"}
-      onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
-      <div className="relative mx-auto w-max">
-        <Button type="button" variant="ghost" aria-label={`Pointer sur le plan, page ${page}`} aria-describedby={helpId} disabled={!painted || !sourceHash || saving || proposing}
-          className="relative block h-auto cursor-crosshair rounded-none border-0 p-0 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-100"
+    {proposalMessage && <p role="status" className="text-sm">{proposalMessage}</p>}
+    <p role="status" className="text-sm text-muted-foreground">{plan.currentFailure ? "Cette page ne peut pas être affichée."
+      : error || (!sourceHash ? "Ouverture du plan…" : samePage && !matchingOriginal && outline === null
+        ? "La version du plan a changé. Redessinez le contour." : `${points.length} sommet${points.length > 1 ? "s" : ""}`)}</p>
+    {points.length >= 3 && !takeoffPlanAreaSchema.shape.outline.safeParse(points).success && <p role="alert" className="text-sm text-danger">Tracez un contour fermé dont les côtés ne se croisent pas.</p>}
+    {areasHere.length > 0 && <ul aria-label="Zones retenues sur cette page" className="flex flex-wrap gap-2 text-xs">
+      {areasHere.map(entry => <li key={entry.id} className={entry.mode === "include" ? "text-primary" : "text-warning"}>
+        {entry.mode === "include" ? "Inclus" : "Exclu"} · {entry.label}
+      </li>)}
+    </ul>}
+    {atLimit && <p role="status">Limite de tracés atteinte.</p>}
+    <div className="flex flex-wrap justify-end gap-2">
+      {onCancel ? <Button type="button" variant="outline" onClick={onCancel}>Annuler</Button> : <DialogClose render={<Button type="button" variant="outline" />}>{areasHere.length && !points.length ? "Terminer" : "Annuler"}</DialogClose>}
+      {!existing && areas.length + 1 < MAX_TAKEOFF_PLAN_AREAS && <Button type="button" variant="outline"
+        disabled={!canSave || saving || proposing} onClick={() => save(true)}>Ajouter et continuer</Button>}
+      <Button type="button" disabled={!canSave || saving || proposing || atLimit} onClick={() => save()}>Retenir le périmètre</Button>
+    </div>
+  </>;
+  return <>
+    {controls}
+    {host && createPortal(<>
+        <Button ref={pointer} type="button" variant="ghost" aria-label={`Pointer sur le plan, page ${page}`} aria-describedby={helpId} disabled={!painted || !sourceHash || saving || proposing}
+          className="absolute inset-0 block size-full cursor-crosshair rounded-none border-0 p-0 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-100"
           style={{ scale: 1 }}
           onClick={(event) => {
             if (navigation.hand || points.length >= MAX_TAKEOFF_AREA_POINTS) return;
             const next = event.detail === 0 ? cursor : locate(event);
             setCursor(next);
-            setOutline([...points, next]);
+            if (shape === "Polygone") setOutline([...points, next]);
+            else if (!points.length) setOutline([next]);
+            else if (points.length === 1) setOutline([points[0], { x: next.x, y: points[0].y }, next, { x: points[0].x, y: next.y }]);
           }} onKeyDown={(event) => move(event)}>
-          <canvas aria-hidden ref={canvas} className="block max-w-none" />
-          <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
-          <canvas aria-hidden ref={spareDetailCanvas} hidden className="pointer-events-none absolute" />
           {size && <svg aria-hidden className="pointer-events-none absolute inset-0"
             style={{ width: size.width * scale, height: size.height * scale }} viewBox={`0 0 ${size.width} ${size.height}`}>
             {areasHere.map((area) => <polygon key={area.id} points={attributes(area.outline)} fill={area.mode === "include" ? "var(--color-info)" : "var(--warning)"} fillOpacity={0.12}
@@ -369,24 +434,6 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
           }} onPointerMove={(event) => shiftVertex(event, index)} onLostPointerCapture={() => { drag.current = null; }}>
           <span aria-hidden className="size-3 rounded-full border-2 border-paper bg-info" />
         </Button>)}
-      </div>
-    </div>
-    {proposalMessage && <p role="status" className="text-sm">{proposalMessage}</p>}
-    <p role="status" className="text-sm text-muted-foreground">{plan.currentFailure ? "Cette page ne peut pas être affichée."
-      : error || (!sourceHash ? "Ouverture du plan…" : samePage && !matchingOriginal && outline === null
-        ? "La version du plan a changé. Redessinez le contour." : `${points.length} sommet${points.length > 1 ? "s" : ""}`)}</p>
-    {points.length >= 3 && !takeoffPlanAreaSchema.shape.outline.safeParse(points).success && <p role="alert" className="text-sm text-danger">Tracez un contour fermé dont les côtés ne se croisent pas.</p>}
-    {areasHere.length > 0 && <ul aria-label="Zones retenues sur cette page" className="flex flex-wrap gap-2 text-xs">
-      {areasHere.map(entry => <li key={entry.id} className={entry.mode === "include" ? "text-primary" : "text-warning"}>
-        {entry.mode === "include" ? "Inclus" : "Exclu"} · {entry.label}
-      </li>)}
-    </ul>}
-    {atLimit && <p role="status">Limite de tracés atteinte.</p>}
-    <DialogFooter>
-      <DialogClose render={<Button type="button" variant="outline" />}>{areasHere.length && !points.length ? "Terminer" : "Annuler"}</DialogClose>
-      {!existing && areas.length + 1 < MAX_TAKEOFF_PLAN_AREAS && <Button type="button" variant="outline"
-        disabled={!canSave || saving || proposing} onClick={() => save(true)}>Ajouter et continuer</Button>}
-      <Button type="button" disabled={!canSave || saving || proposing || atLimit} onClick={() => save()}>Retenir le périmètre</Button>
-    </DialogFooter>
-  </div>;
+    </>, host)}
+  </>;
 }

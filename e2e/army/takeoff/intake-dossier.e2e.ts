@@ -156,13 +156,13 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await brief.getByRole("link", "Vérifier le périmètre des plans", { exact: true }).click();
   const preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
   await expect(preparation.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
-  const contour = screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true });
+  const contour = screen.getByRole("dialog", "Préparation du plan", { exact: true });
   await expect(contour).toHaveCount(0);
-  const perimeter = preparation.getByRole("radiogroup", /^Périmètre de /);
-  await expect(perimeter.getByRole("radio", "Plan entier", { exact: true })).toBeChecked();
+  const perimeter = preparation.getByRole("combobox", /^Lecture de /);
+  await expect(perimeter).toHaveValue("whole");
   const roleProposal = preparation.getByRole("button", "Proposer les rôles avec l’IA", { exact: true });
   await expect(roleProposal).toHaveCount(0);
-  await perimeter.getByText("Par zone", { exact: true }).click();
+  await perimeter.selectOption({ value: "zone" });
   await expect(contour.getByText(instruction, { exact: true })).toBeVisible();
   await contour.getByLabel("Nom de la zone", { exact: true }).fill("Atelier");
   const drawing = contour.getByRole("button", "Pointer sur le plan, page 1", { exact: true });
@@ -203,7 +203,9 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
     await browser.keyboard.press(key);
   }
   await contour.getByRole("button", "Retenir le périmètre", { exact: true }).click();
-  await expect(perimeter.getByRole("radio", "Par zone", { exact: true })).toBeChecked();
+  await expect(contour.getByText("Tracé retenu", { exact: true })).toBeVisible();
+  await contour.getByRole("button", "Liste des plans", { exact: true }).click();
+  await expect(perimeter).toHaveValue("zone");
   const filters = preparation.getByRole("button", /^Filtres, zones et exclusions/);
   if (await filters.getAttribute("aria-expanded") !== "true") await filters.click();
   const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
@@ -223,7 +225,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await thumbnail.focus();
   await app.screenshot("intake-perimetre-retenu");
   await scope.getByRole("button", "Voir le tracé de Atelier, page 1", { exact: true }).click();
-  await expect(contour.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
+  await expect(screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true }).getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
   await browser.keyboard.press("Escape");
   await preparation.getByRole("button", "Revoir le brief", { exact: true }).click();
   await reviewBriefSections(screen);

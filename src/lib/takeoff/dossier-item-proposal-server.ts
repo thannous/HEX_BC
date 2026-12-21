@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { scaleBook } from "./sheet-zones";
 import "server-only";
 
@@ -132,7 +133,7 @@ async function readDossier(context: AuthenticatedTenantContext, projectId: strin
   if (!selected.length || selected.some((source) => source.plan_set_id !== planSetId)) {
     throw unprocessableEntity("Choisissez un jeu de plans de cette affaire contenant au moins un plan retenu.");
   }
-  if (selected.length > 20) throw unprocessableEntity("Réduisez le jeu à 20 fichiers de plan avant de proposer les postes.");
+  if (selected.length > PLAN_SELECTION_LIMIT) throw unprocessableEntity("Réduisez le jeu à " + PLAN_SELECTION_LIMIT + " fichiers de plan avant de proposer les postes.");
   const offeredCctp = draft.sources.filter((source) => source.active && source.kind === "cctp");
   const extraCctp = offeredCctp.slice(20);
   for (const source of extraCctp) source.active = false;

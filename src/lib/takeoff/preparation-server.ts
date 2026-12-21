@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { scaleBook, preparationBookSchema } from "./sheet-zones";
 import { resolveBriefContext } from "@/lib/affaires/brief-context";
@@ -621,7 +622,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
         }
       }
       const budget = inspectPlanSetResourceBudget(plans.map((source) => planCounts.get(source.document_id)!),
-        { maxPages: bounds.maxPages, pagesPer: bounds.perPlan ? "file" : "set" });
+        { selection: true, maxPages: bounds.maxPages, pagesPer: bounds.perPlan ? "file" : "set" });
       if (budget.violation) {
         const named = budget.violation === "file_pages"
           ? plans.filter((source) => planCounts.get(source.document_id)!.page_count > bounds.maxPages) : plans;
@@ -719,7 +720,7 @@ export async function confirmTakeoffPreparation(input: {
       { requireExplicitConfirmations });
     if (!readiness.can_launch) preparationConflict(readiness.blockers[0].message);
   };
-  const chosen = z.array(z.string().uuid()).min(1).max(20).optional().parse(input.planFileIds);
+  const chosen = z.array(z.string().uuid()).min(1).max(PLAN_SELECTION_LIMIT).optional().parse(input.planFileIds);
   const ids = chosen && new Set(chosen);
   if (chosen && ids?.size !== chosen.length) preparationConflict("Chaque plan ne peut être choisi qu’une fois.");
   if (withoutExecution && (input.paymentChoice || input.expectedExecutionFingerprint)) {

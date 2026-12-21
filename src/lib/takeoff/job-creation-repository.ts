@@ -1,4 +1,5 @@
 import "server-only";
+import { PLAN_SELECTION_LIMIT } from "./plan-selection-limit";
 
 import { localInstanceHeaders } from "@/lib/supabase/local-instance";
 import type { Database } from "@/types/database";
@@ -133,6 +134,7 @@ export async function resolvePlanSetSourceFile(input: {
   }
 
   const resourceBudget = inspectPlanSetResourceBudget(planFiles, {
+    selection: !!input.selectedFileIds,
     maxPages: input.maxPages,
     pagesPer: input.pagesPerPlan ? "file" : "set",
   });
@@ -144,7 +146,7 @@ export async function resolvePlanSetSourceFile(input: {
       details: {
         violation: resourceBudget.violation,
         file_count: resourceBudget.fileCount,
-        max_file_count: PLAN_SET_MAX_FILES,
+        max_file_count: input.selectedFileIds ? PLAN_SELECTION_LIMIT : PLAN_SET_MAX_FILES,
         total_size_bytes: resourceBudget.totalSizeBytes,
         max_total_size_bytes: PLAN_SET_MAX_TOTAL_SIZE_BYTES,
         known_page_count: resourceBudget.knownPageCount,

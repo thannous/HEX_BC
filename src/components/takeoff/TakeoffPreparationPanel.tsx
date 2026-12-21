@@ -1,5 +1,6 @@
 "use client";
 
+import { PLAN_SELECTION_LIMIT, planSelectionMessage } from "@/lib/takeoff/plan-selection-limit";
 import { preparationMethod } from "@/lib/takeoff/preparation-method";
 
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
@@ -50,7 +51,7 @@ const PLAN_STATE_LABELS: Record<RelaunchPlanState, string> = {
 
 function briefPlanCountIssue(count: number) {
   if (count === 0) return "Retenez au moins un plan disponible.";
-  return count > 20 ? "Choisissez au maximum 20 plans." : null;
+  return count > PLAN_SELECTION_LIMIT ? planSelectionMessage : null;
 }
 
 type BriefConfirmation = {
@@ -229,7 +230,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     const active = new Set(launchSources?.filter((source) => source.active && source.kind === "plan").map((source) => source.document_id));
     return offeredBriefPlans?.filter(({ id }) => active.has(id)).map(({ id, version }) => ({ id, version })) ?? [];
   }, [offeredBriefPlans, launchSources]);
-  const briefPlanCountInvalid = Boolean(briefConfirmation && briefPlanCountIssue(briefPlans.length));
+  const exceedsPlanLimit = (launchSources?.filter(source => source.active && source.kind === "plan").length ?? 0) > PLAN_SELECTION_LIMIT;
+  const planCountInvalid = exceedsPlanLimit || Boolean(briefConfirmation && briefPlanCountIssue(briefPlans.length));
   // The plans the launch reads, as the seal compares them with a list approved from the plans (item-list-server.ts).
   const launchPlans = useMemo(() => JSON.stringify(launchSources?.filter((source) => source.active && source.kind === "plan")
     .map(plan => ({ document_id: plan.document_id, plan_set_id: plan.plan_set_id ?? null, content_hash: plan.content_hash,
@@ -272,11 +274,11 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     refusedPagesNotice.current = refusedPagesKey ? `${refusedPagesKey.split("\n")[0]} Corrigez ou videz ce champ pour continuer.` : null;
   }, [refusedPagesKey]);
   const canLaunch = Boolean(readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination && !needsTargetDestination
-    && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
+    && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !planCountInvalid
     && saveState !== "error" && !stale && paymentReady && !ceiling.needsConfirmation && !itemListMissing && !itemListUnsettled);
   // « Confirmer sans lancer » (to measure by hand): the plans and answers the launch needs, without its payment, list or
   // destination, which a launch confirms again.
-  const canConfirmForHand = Boolean(readiness?.can_launch && refusedPages.length === 0 && !locked && !emptyChoice && !briefPlanCountInvalid
+  const canConfirmForHand = Boolean(readiness?.can_launch && refusedPages.length === 0 && !locked && !emptyChoice && !planCountInvalid
     && saveState !== "error" && !stale);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
     const field = path.split(".")[0];
@@ -284,7 +286,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     if (field === "scope" || field === "objective") return 1;
     return field === "destination" ? 3 : 2;
   }));
-  if (emptyChoice || briefPlanCountInvalid || refusedPages.length) blockerSteps.add(0);
+  if (emptyChoice || planCountInvalid || refusedPages.length) blockerSteps.add(0);
   if (needsAnalysisDestination) blockerSteps.add(3);
   if (needsTargetDestination) blockerSteps.add(3);
   const firstIncomplete = STEPS.findIndex((_, index) => blockerSteps.has(index));
@@ -516,6 +518,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       {reservations}
     </div>}
     {statusNotices}
+    {!asPage && exceedsPlanLimit && <p role="alert">{planSelectionMessage}</p>}
     {isRelaunch && emptyChoice && <p role="status" className="text-sm text-muted-foreground">
       {availablePlans.length ? "Cochez au moins un plan à relancer." : "Aucun plan actif dans ce jeu de plans."}
     </p>}
@@ -544,7 +547,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
 
   if (asPage) {
     // Until the brief can offer plans, assess the draft for the badge. Only offered plans can authorize a launch.
-    const briefPlanIssue = briefConfirmation && briefPlanCountIssue(offeredBriefPlans === undefined ? selectedPlanCount : briefPlans.length);
+    const briefPlanIssue = briefConfirmation ? briefPlanCountIssue(offeredBriefPlans === undefined ? selectedPlanCount : briefPlans.length)
+      : exceedsPlanLimit ? planSelectionMessage : null;
     const extraMissing: TakeoffPageMissing[] = [
       ...(emptyChoice ? [{ key: "plans-choice", target: "plans" as const, message: !availablePlans.length ? "Aucun plan actif dans ce jeu de plans."
         : isRelaunch ? "Cochez au moins un plan à relancer." : "Cochez au moins un plan à lire." }] : []),
@@ -575,7 +579,13 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       unsaved={saveState === "saved" && !persistedRevision} onSaveNow={() => void saveOptions().catch(() => undefined)}
       documentControls={documentControls} destinationControls={destinationControls}
       planChoice={choosePlans ? { relaunch: isRelaunch, states: relaunchPlans?.states, planIds: availablePlans.map((plan) => plan.document_id), chosen, describe: describeRelaunchPlan,
-        unavailable: (id) => Boolean(relaunchPlans && !relaunchPlans.currentIds.includes(id)), onChoose: choosePlan } : undefined}
+        unavailable: (id) => Boolean(relaunchPlans && !relaunchPlans.currentIds.includes(id)),
+        onChoose: (ids, checked) => {
+          setPlanChoices(current => ({ ...current, ...Object.fromEntries(ids.map(id => [id, checked])) }));
+          updateDraft(reopenSourceConfirmation);
+        },
+        restoreChoices: () => { setPlanChoices(planChoices); updateDraft(reopenSourceConfirmation); },
+      } : undefined}
       blockers={readiness?.blockers ?? []} extraMissing={extraMissing} pageEntries={pageEntries} onPageEntry={reportPageEntry}
       launchDisabled={launchDisabled} refusals={refusals}
       itemList={itemList} itemListExpected={itemListOrder} planSetId={planSetId}

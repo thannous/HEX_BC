@@ -42,6 +42,7 @@ async function withDevFixture(
         publicKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
         serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
         target: process.env.MERGEONE_DEV_SUPABASE_TARGET,
+        planLimit: process.env.NEXT_PUBLIC_MERGEONE_DEV_PLAN_LIMIT || undefined,
         chatgpt: process.env.MERGEONE_CHATGPT_LOCAL,
       }));
       console.log("features " + JSON.stringify(Object.fromEntries(${JSON.stringify(featureVariables)}.map((name) => [name, process.env[name]]))));
@@ -82,6 +83,15 @@ function childFeatures(stdout: string) {
 }
 
 describe("features of a development server", () => {
+  it("enables 50 plans only after the persistent native stack reports the matching limit", async () => {
+    await withDevFixture(async (start, cwd) => {
+      await writeFile(join(cwd, ".env.supabase.local"), local);
+      expect(childSettings((await start()).stdout)).not.toHaveProperty("planLimit");
+      await writeFile(join(cwd, ".env.supabase.local"), local + "\nNEXT_PUBLIC_MERGEONE_DEV_PLAN_LIMIT=50");
+      expect(childSettings((await start()).stdout)).toMatchObject({ planLimit: "50" });
+    });
+  });
+
   it("turns on what is free on local Supabase and lists every feature with its variable", async () => {
     await withDevFixture(async (start, cwd) => {
       await writeFile(join(cwd, ".env.supabase.local"), local);

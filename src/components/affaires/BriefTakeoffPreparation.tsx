@@ -101,16 +101,16 @@ export function BriefTakeoffPreparation({
   const launchable = analysisAvailable && Boolean(eligiblePlans) && !choicesError;
   const linkClass = "h-auto! min-h-11 sm:min-h-0";
   const waiting = waitingPiecesNotice(waitingPieces ?? []);
-  return <div className="space-y-6">
+  return <div className="space-y-2">
     {/* The brief's own state, one quiet band above the preparation: what its confirmation waits for, and its links. */}
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-card border border-border bg-surface px-6 py-4 text-sm text-muted-foreground max-sm:px-4">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1 text-sm text-muted-foreground">
       <p className="min-w-0 flex-1 basis-56">{!canConfirm ? "Terminez la revue du brief avant de lancer le métré."
         // Not said as confirmable while the documents hold a piece that refuses it (named just below).
         : waiting ? "Le brief se confirme une fois les pièces du dossier classées ou retirées."
         : launchable ? "Le brief sera confirmé au lancement." : "Le brief peut être confirmé sans lancer le métré."}</p>
       {canConfirm && <Button type="button" variant="link" className={linkClass} loading={confirming && !preparing} disabled={busy} onClick={confirmOnly}>Confirmer le brief sans lancer</Button>}
       <Button type="button" variant="link" className={linkClass} disabled={busy} onClick={onReviewBrief}>{canConfirm ? "Retour au brief" : "Revoir le brief"}</Button>
-      <details className="basis-full text-sm">
+      <details className="text-sm open:basis-full">
         <summary className="min-h-11 cursor-pointer py-2 sm:min-h-0 sm:py-0">Contenu du brief</summary>
         <p className="mt-1">Hypothèses ({brief.assumptions.length}), éléments manquants ({missingCount}), points de vigilance ({brief.vigilancePoints.length}).</p>
         <p>À la confirmation, le registre reprend les décisions existantes et les contrôles à effectuer.</p>

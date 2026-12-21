@@ -1,3 +1,4 @@
+import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -104,8 +105,8 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
       .order("id", { referencedTable: "requests" }).limit(REQUEST_AFFAIRE_LIMIT + 1, { referencedTable: "requests" })
       .order("id", { referencedTable: "requests.launches" })
       .limit(LAUNCHES_PER_AFFAIRE_LIMIT + 1, { referencedTable: "requests.launches" })
-      // The dispatcher admits at most 20 jobs per request. Each review needs only an existence witness.
-      .order("id", { referencedTable: "requests.launches.jobs" }).limit(20, { referencedTable: "requests.launches.jobs" })
+      // Each review needs only an existence witness.
+      .order("id", { referencedTable: "requests.launches.jobs" }).limit(PLAN_SELECTION_LIMIT, { referencedTable: "requests.launches.jobs" })
       .limit(1, { referencedTable: "requests.launches.jobs.exceptions" });
     boundHeld(request, "requests.launches.jobs");
     if (owner) request.eq("requests.user_id", owner);
