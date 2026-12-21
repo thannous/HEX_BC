@@ -95,7 +95,9 @@ export async function actOnReferencePrice(input: ReferencePriceAction) {
 
   const { data, error } = await supabase.rpc("validate_product_reference_price", {
     p_product_id: input.product_id, p_quantity: input.quantity,
-    p_transport_mode: input.transport_mode, p_fingerprint: input.fingerprint,
+    // As on GET, omission uses the stored basis. Explicit null clears the filter.
+    p_transport_mode: input.transport_mode === null ? "any" : input.transport_mode ?? null,
+    p_fingerprint: input.fingerprint,
     p_manual_price_cents: input.manual_price_cents, p_justification: input.justification,
   });
   if (error) throw referencePriceError(error);

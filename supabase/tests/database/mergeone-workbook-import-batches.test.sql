@@ -310,6 +310,10 @@ select is((select jsonb_agg(jsonb_build_object('title', title, 'unit_cost_ht_cen
     from public.estimate_assembly_items where assembly_id = pg_temp.u('e201')),
   '[{"title": "Article créé", "unit_cost_ht_cents": 450}, {"title": "Pose", "unit_cost_ht_cents": 4500}]'::jsonb,
   'I: the new kit''s linked line follows its article''s reference price, the free line keeps its cost');
+select is((select jsonb_object_agg(reference_code, review_state) from public.estimate_assemblies
+    where id in (pg_temp.u('e201'), pg_temp.u('e1'))),
+  '{"KIT-NEW": "draft", "KIT-EX": "legacy"}'::jsonb,
+  'I: the new kit starts as a draft, to be validated before an estimate; the updated kit keeps its state');
 select is((select name from public.estimate_assemblies where id = pg_temp.u('e1')), 'Kit renommé', 'I: the kit is renamed');
 select is((select jsonb_agg(jsonb_build_object('product_id', product_id, 'default_quantity', default_quantity,
     'unit_cost_ht_cents', unit_cost_ht_cents)) from public.estimate_assembly_items where assembly_id = pg_temp.u('e1')),

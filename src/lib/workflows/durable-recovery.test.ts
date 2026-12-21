@@ -63,6 +63,21 @@ describe("durable workflow recovery", () => {
     expect(processLaunch).toHaveBeenCalledTimes(2);
   });
 
+  it("reports the e-mails of the ouvrages to validate, and keeps recovering the rest when their drain fails", async () => {
+    const dependencies = { client: createClient([]), drainStorageCleanup: async () => STORAGE_CLEANUP_RESULT,
+      drainEmailOutbox: async () => EMAIL_OUTBOX_RESULT };
+    expect((await recoverDurableWorkflows({
+      ...dependencies, drainReviewEmails: async () => ({ queued: 3, claimed: 2, failed: false }),
+    })).assemblyReviewEmail).toEqual({ queued: 3, claimed: 2, failed: false });
+
+    const failed = await recoverDurableWorkflows({
+      ...dependencies, drainReviewEmails: async () => { throw new Error("unavailable"); },
+    });
+    expect(failed.assemblyReviewEmail).toEqual({ queued: 0, claimed: 0, failed: true });
+    expect(failed.recoveredUnknownTakeoffJobs).toBe(1);
+    expect(dependencies.client.rpc).toHaveBeenCalledWith("list_due_affaire_intake_workflows", expect.anything());
+  });
+
   it("skips historic takeoff work and caps expensive intake work per run", async () => {
     const client = createClient([
       {

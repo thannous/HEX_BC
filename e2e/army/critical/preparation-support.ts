@@ -30,6 +30,11 @@ function stepPattern(title: PreparationStep) {
 
 export async function openPreparationStep(page: Container, title: PreparationStep) {
   const step = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true }).getByRole("button", stepPattern(title));
+  if (title !== "Mes documents" && title !== "Vérifier et lancer" && !(await step.isVisible())) {
+    await openPreparationStep(page, "Mes documents");
+    const detail = page.getByRole("button", "Détailler les postes et mesures", { exact: true });
+    if (await detail.isVisible()) await detail.click();
+  }
   if ((await step.getAttribute("aria-current")) !== "step") await step.click();
   await expect(step).toHaveAttribute("aria-current", "step");
 }
@@ -54,8 +59,9 @@ const DIALOG_CONFIRMATIONS: Partial<Record<PreparationStep, readonly RegExp[]>> 
 };
 
 /** The page asks one confirmation, on its last step; the dialog one or two per step. */
-async function isPreparationPage(page: Container) {
-  return await page.getByLabel(RECAP_CONFIRMATION, { exact: true }).count() > 0;
+export async function isPreparationPage(page: Container) {
+  return await page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })
+    .getByRole("button", /Plans et périmètre$/).count() > 0;
 }
 
 /**
@@ -87,27 +93,38 @@ export async function validateTakeoffPreparation(page: Container) {
 
 /** What each step's « Réglages avancés » holds, to tell them open. */
 const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
-  "Mes documents": "Pages et référence des plans",
+  "Mes documents": "Références communes à plusieurs indices",
   "Ce que je veux mesurer": "Usages des quantités",
-  "Vérifier et lancer": "Réglages IA",
+  "Vérifier et lancer": "Destination des résultats",
 };
 
 /**
- * Opens a step's closed « Réglages avancés », by default the launch's (destination and AI settings); they may already
+ * Opens a step's closed « Réglages avancés », by default the launch's destination; they may already
  * be open, by the member or by themselves.
  */
 export async function openAdvancedSettings(page: Container, step: PreparationStep = "Vérifier et lancer") {
   await openPreparationStep(page, step);
   const content = openStepContent(page, step);
   const mark = content.getByRole("heading", ADVANCED_MARKS[step]!, { exact: true });
-  if (!(await mark.isVisible())) await content.getByText("Réglages avancés", { exact: true }).click();
+  if (step === "Vérifier et lancer") {
+    const destination = content.getByRole("button", /^Devis /);
+    if (await destination.isVisible()) {
+      if ((await destination.getAttribute("aria-expanded")) !== "true") await destination.click();
+      return;
+    }
+  }
+  if (!(await mark.isVisible())) {
+    if (await isPreparationPage(page)) {
+      await content.getByTestId(step === "Mes documents" ? "preparation-advanced-plans" : "preparation-advanced-quantities").click();
+    } else await content.getByText("Réglages avancés", { exact: true }).click();
+  }
   await expect(mark).toBeVisible();
 }
 
 export async function openScopeFilters(page: Container) {
   await openPreparationStep(page, "Mes documents");
   const lots = page.getByLabel("Lots", { exact: true });
-  if (!(await lots.isVisible())) await page.getByText("Filtres, zones et exclusions", { exact: true }).click();
+  if (!(await lots.isVisible())) await page.getByRole("button", /^Filtres, zones et exclusions/).click();
   await expect(lots).toBeVisible();
 }
 

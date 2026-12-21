@@ -446,15 +446,16 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     else await incomplete.getByRole("checkbox", /Utiliser .*plan-CVC-indice-B\.pdf/).uncheck();
     await openPreparationStep(incomplete, "Ce que je veux mesurer");
     await expect(incomplete.getByRole("heading", "Quantités à relever", { exact: true })).toBeVisible();
-    await incomplete.getByRole("button", "Modifier le périmètre", { exact: true }).click();
+    await openScopeFilters(incomplete);
     await incomplete.getByLabel("Zones", { exact: true }).fill("R+1, local technique");
     expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
 
     const previousViewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
     await browser.setViewport({ width: 1440, height: 900 });
-    await incomplete.getByRole("button", "Échelle", { exact: true }).click();
-    await incomplete.getByRole("button", "Vérifier l’échelle sur le plan", { exact: true }).click();
+    await openPreparationStep(incomplete, "Ce que je veux mesurer");
+    await incomplete.getByRole("button", /^Vérifier · .* · page 1$/).click();
     const calibration = screen.getByRole("dialog", "Vérifier l’échelle du plan", { exact: true });
+    await calibration.getByRole("button", "Cote connue", { exact: true }).click();
     await expect(calibration.getByRole("button", "Plan de calibration, page 1", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
     await expect.poll(() => browser.evaluate(() => {
       const plan = document.querySelector('[aria-label="Vue du plan de calibration"]');
@@ -480,8 +481,11 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     expect((await readOwnedBrief(projectId))?.updated_at).toBe(reviewedBrief);
     await expect(preparation.getByText("Le brief sera confirmé au lancement.", { exact: true })).toBeVisible();
 
-    // With the measuring order active, the launch reads a list of items: without one retained, « Lancer le métré » waits
-    // and names the step that sets it. The list is proposed from the plans and validated there, before any launch.
+    // Without a DPGF the automatic method is ready. This journey explicitly chooses a prior proposal.
+    await openPreparationStep(preparation, "Postes à mesurer");
+    const methods = openStepContent(preparation, "Postes à mesurer");
+    await expect(methods.getByRole("radio", /^Métré automatique/)).toBeChecked(DEV_SERVER_WORK);
+    await methods.getByRole("radio", /^Utiliser une liste de postes/).click();
     await openPreparationStep(preparation, "Vérifier et lancer");
     await validateTakeoffPreparation(preparation);
     const launch = preparation.getByRole("button", "Lancer le métré", { exact: true });

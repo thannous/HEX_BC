@@ -1,4 +1,4 @@
-import { cleanup,render,screen,within } from "@testing-library/react";
+import { cleanup,fireEvent,render,screen,within } from "@testing-library/react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
 // Mock toast (required by TakeoffReviewTable import chain)
@@ -61,6 +61,21 @@ describe("EvidencePanel", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("montre le calcul humain et conserve la preuve d’origine sans remettre le refus dans l’éditeur", () => {
+    const item = makeItem({
+      evidence: "Repère S1 · Contrôle indépendant non vérifiable · Repère masqué",
+      metadata: { interrupted_control: "Repère masqué" }, quantity_entry_note: "Local B, 1 repère = 1 siphon.",
+      is_verified: true,
+    });
+    render(<EvidencePanel item={item} {...defaultProps} />);
+    expect(screen.getByText("Local B, 1 repère = 1 siphon.")).toBeVisible();
+    expect(screen.queryByText(/Repère masqué/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Modifier" }));
+    expect(screen.getByLabelText("Preuve")).toHaveValue("Repère S1");
+    fireEvent.click(screen.getByRole("button", { name: "Sauvegarder" }));
+    expect(defaultProps.onUpdateEvidence).not.toHaveBeenCalled();
   });
 
   it("does not render signed document link for unsafe urls", () => {

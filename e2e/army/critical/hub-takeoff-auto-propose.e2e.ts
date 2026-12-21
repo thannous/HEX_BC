@@ -84,13 +84,14 @@ armyTest("HUB09 intake-synced plans retain provenance and analysis choices in th
   const dialog = await openTakeoffPreparation(ui);
   await openPreparationStep(dialog, "Mes documents");
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
-  await expect(dialog.getByText("Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut.", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut.", { exact: true })).toHaveCount(0);
   // Before the automatic start is activated, the options still launch on a version, chosen among the advanced settings.
   await openAdvancedSettings(dialog);
   await expect(dialog.getByRole("combobox", "Version cible", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Avec votre forfait ChatGPT", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", /^Réglages IA /).click();
+  await expect(dialog.getByRole("region", "Réglages IA", { exact: true }).getByRole("link", /Mon profil/)).toBeVisible();
   await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
-  await recordEvidence(ui.army, "HUB09-intake-provenance", { estimate, planSetId: set.id, hubProvenance: true, dialogProvenance: true, level: "C" });
+  await recordEvidence(ui.army, "HUB09-intake-provenance", { estimate, planSetId: set.id, hubProvenance: true, dialogProvenance: false, level: "C" });
 });
 
 armyTest("HUB10 before the automatic start, the zone's options still copy an older version into a new draft only at launch", options, async ({ app, screen, browser, army }) => {
@@ -110,7 +111,7 @@ armyTest("HUB10 before the automatic start, the zone's options still copy an old
   await expect(dialog.getByText("Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
   // The launch names the version it writes to, even with the advanced settings closed.
   await expect(dialog.getByRole("region", "Lancement", { exact: true })
-    .getByText("Destination : Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
+    .getByText("Devis lié : Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
   await validateTakeoffPreparation(dialog);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
   await recordEvidence(ui.army, "HUB10-version-target", { source: estimate, current, labels, selectedSourceVersionId: estimate.versionId,

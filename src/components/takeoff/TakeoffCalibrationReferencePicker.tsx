@@ -2,7 +2,12 @@
 
 import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
+import { svgPointsOf } from "./plan-overlay-geometry";
+import PlanZoneEditor, { type PlanScaleSource } from "@/components/affaires/PlanZoneEditor";
+import { inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
+import { planFingerprint } from "@/lib/takeoff/read-sheet-zones";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
 import { getTakeoffPreparationSourcePreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
@@ -22,7 +27,16 @@ const movement: Record<string, readonly [number, number]> = {
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 16;
 
-export function TakeoffCalibrationReferencePicker({ projectId, documentId, page, requireSinglePagePdf = false, fillHeight = false, onMeasure, onUse, onClose, reading, onReading }: {
+export type ScaleReading = {
+  hash: string; pageCount: number; unreadable?: boolean; candidates: number[]; denominator: number | null; multiple: boolean;
+};
+
+export function TakeoffCalibrationReferencePicker({ previewOnly, onInspect, zones, initialLine, areas, projectId, documentId, page, requireSinglePagePdf = false, fillHeight = false, onMeasure, onUse, onClose, reading, onReading }: {
+  previewOnly?: boolean;
+  initialLine?: ReferenceLine;
+  areas?: readonly TakeoffPlanArea[];
+  zones?: PlanScaleSource;
+  onInspect?: (reading: ScaleReading) => void;
   projectId: string;
   documentId: string;
   page: number;
@@ -35,10 +49,10 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
   onClose: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
-  const [fittedScale, setFittedScale] = useState(1);
+  const [fittedScale, setFittedScale] = useState(fillHeight ? 0 : 1);
   const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
   const scale = fittedScale * zoom;
-  const [points, setPoints] = useState<Point[]>([]);
+  const [points, setPoints] = useState<Point[]>(initialLine?.points ?? []);
   const [selected, setSelected] = useState<number | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [saving, setSaving] = useState(false);
@@ -46,6 +60,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
   const canvas = useRef<HTMLCanvasElement>(null);
   const pointingButton = useRef<HTMLButtonElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
+  const spareDetailCanvas = useRef<HTMLCanvasElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ index: number; pointerId: number; screen: Point; point: Point; moved: boolean } | null>(null);
   const active = useRef(false);
@@ -55,10 +70,41 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
     active.current = true;
     return () => { active.current = false; };
   }, []);
-  const plan = usePdfPage({ canvas, detailCanvas, frame: viewport, offset, scale, page, source: {
+  const plan = usePdfPage({ canvas, detailCanvas, spareDetailCanvas, frame: viewport, offset, scale, page, source: {
     key: documentId,
     url: async () => unwrapTakeoffActionResult(await getTakeoffPreparationSourcePreviewAction({ projectId, documentId })).url,
   } });
+  const report = useEffectEvent((reading: ScaleReading) => onInspect?.(reading));
+  const inspect = !!onInspect;
+  const { pdfPage, pdfDocument, borrowText } = plan;
+  // A zoom invalidates painted, but the previous bitmap stays visible until the next render.
+  const [ready, setReady] = useState(false);
+  const opening = !ready && !plan.painted && !plan.currentFailure;
+  const [hash, setHash] = useState("");
+  useEffect(() => {
+    if (!inspect || !ready || !pdfPage || !pdfDocument || !borrowText) return;
+    let disposed = false;
+    const read = async () => {
+      const loan = await borrowText(documentId);
+      if (!loan) throw new Error();
+      try {
+        const hash = await planFingerprint(pdfDocument);
+        const info = await inspectPlanPage(pdfPage, loan.task).catch(() => null);
+        if (disposed) return;
+        if (!info) setError("Cartouche illisible. Vérifiez les vues et saisissez l’échelle indiquée sur le plan.");
+        setHash(hash);
+        report({ hash, ...(!info && { unreadable: true }), pageCount: pdfDocument.numPages, candidates: info?.candidates ?? [],
+          denominator: info?.denominator ?? null, multiple: info?.multiple ?? false });
+      } finally { loan.release(); }
+    };
+    void read().catch(() => {
+      if (!disposed) setError("Impossible de vérifier la version de cette feuille. Rouvrez le plan.");
+    });
+    return () => { disposed = true; };
+  }, [inspect, ready, pdfDocument, pdfPage, borrowText, documentId]);
+  useEffect(() => {
+    if (plan.painted && !ready) setReady(true);
+  }, [plan.painted, ready]);
   const size = plan.size;
   const pageWidth = size?.width;
   const [readingScales, setReadingScales] = useState(false);
@@ -87,14 +133,16 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       if (!signal.aborted) setReadingScales(false);
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = viewport.current;
-    if (!fillHeight || !element || !pageWidth || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
+    if (!fillHeight || !element || !pageWidth) return;
+    const fit = () => {
       const width = element.clientWidth;
-      if (width <= 0) return;
-      setFittedScale(width / pageWidth);
-    });
+      if (width > 0) setFittedScale(width / pageWidth);
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
     observer.observe(element);
     return () => observer.disconnect();
   }, [fillHeight, pageWidth]);
@@ -197,9 +245,9 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
     }
   };
   return <div className={cn("rounded-control border border-border p-2", fillHeight ? "flex min-h-48 flex-1 flex-col gap-2" : "space-y-2")}>
-    {(!reading || !valid || plan.currentFailure || !plan.painted) && <p role="status" className="text-xs">
+    {((!previewOnly && (!reading || !valid)) || plan.currentFailure || multiplePages) && <p role="status" className="text-xs">
       {multiplePages ? "Ce PDF contient plusieurs pages. Retenez la page à calibrer dans les options du métré." :
-        plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." : !plan.painted ? "Ouverture du plan…" :
+        plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." :
         second ? (valid ? "La première cote est pointée." : "Pointez deux extrémités distinctes.") :
         reading && !readingScales && !reading.views.length ? "Aucun cadre identifié. Vérifiez l’échelle sur une cote connue." :
         first ? "Pointez la fin de la première cote." : "Pointez le début de la première cote."}
@@ -211,9 +259,9 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         disabled={!plan.painted || saving || readingScales} onClick={readScales}>
         {readingScales ? "Lecture des échelles…" : "Repérer les échelles par vue"}
       </Button>}
-      {first && <Button type="button" size="xs" variant="ghost" disabled={saving}
+      {!previewOnly && first && <Button type="button" size="xs" variant="ghost" disabled={saving}
         onClick={() => { changePoints([]); setSelected(null); setCursor(null); }}>Reprendre le pointage</Button>}
-      <Button type="button" size="xs" variant="ghost" onClick={onClose}>Fermer le pointage</Button>
+      {!previewOnly && !inspect && <Button type="button" size="xs" variant="ghost" onClick={onClose}>Fermer le pointage</Button>}
       {reading && !readingScales && reading.views.length > 0 && (!second || view) &&
         <Disclosure key={second ? "current" : "all"} label={second ? "Source de la vue" : "Sources des vues"}
           className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
@@ -223,7 +271,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
             </li>)}
           </ul>
         </Disclosure>}
-      {!multiplePages && plan.painted && <Disclosure label="Aide au pointage"
+      {!previewOnly && !multiplePages && <Disclosure label="Aide au pointage"
         className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
         <p className="px-2 py-1 text-muted-foreground">
           Cliquez pour pointer, glissez pour déplacer la vue. Au clavier, utilisez les flèches puis Entrée. Pour zoomer, pincez le trackpad ou utilisez Ctrl/⌘ et la molette.
@@ -231,15 +279,27 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         </p>
       </Disclosure>}
     </div>
+    {zones && ready && pdfDocument && pdfPage && <PlanZoneEditor source={zones} canvas={canvas} pdf={pdfDocument} page={pdfPage} />}
     <div ref={viewport} {...navigation.viewport} role="region" aria-label="Vue du plan de calibration"
-      className={cn(planViewportClass, "rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
+      className={cn(planViewportClass, "relative [scrollbar-gutter:stable] rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
+      {opening && !multiplePages && <p role="status" className="pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto w-fit rounded-control bg-surface px-2 py-1 text-xs">
+        Ouverture du plan…
+      </p>}
       <div className="relative w-max">
+      <canvas aria-hidden ref={canvas} className="block max-w-none" />
+      <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
+      <canvas aria-hidden ref={spareDetailCanvas} hidden className="pointer-events-none absolute" />
+      {size && !!areas?.length && <svg aria-hidden className="pointer-events-none absolute inset-0 size-full"
+        viewBox="0 0 100 100" preserveAspectRatio="none">
+        {areas.filter(a => a.source_sha256 === hash).map(area => <polygon key={area.id}
+          points={svgPointsOf(area.outline, 100, 100)} fillOpacity={0.1} strokeWidth={2} vectorEffect="non-scaling-stroke"
+          fill="currentColor" stroke="currentColor" className={area.mode === "include" ? "text-info" : "text-danger"} />)}
+      </svg>}
+      {!previewOnly && <>
       <button ref={pointingButton} type="button" aria-label={`Plan de calibration, page ${page}`}
-        className="relative block cursor-crosshair focus-visible:outline-2 focus-visible:outline-primary"
+        className="absolute inset-0 block cursor-crosshair focus-visible:outline-2 focus-visible:outline-primary"
         disabled={multiplePages || !plan.painted || saving} onClick={navigation.hand ? undefined : pick} onKeyDown={move}>
-        <canvas aria-hidden ref={canvas} className="block max-w-none" />
-        <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
         {size && <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.width * scale} height={size.height * scale}
           viewBox={`0 0 ${size.width} ${size.height}`}>
           {/* A conflict has no preferred mention. Leave all its ratios visible without highlighting just the first. */}
@@ -267,9 +327,10 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         style={{ left: Math.max(75, Math.min(size.width * scale - 75, selectedPoint.x * scale)),
           top: Math.max(0, Math.min(size.height * scale - 32, selectedPoint.y * scale + 18)) }}
         onClick={() => removePoint(selected)}>Supprimer ce point</Button>}
+      </>}
       </div>
     </div>
-    {valid && <Button type="button" size="sm" className="self-start pointer-coarse:min-h-11" disabled={saving || !plan.painted} onClick={() => void save()}>Utiliser cette cote</Button>}
+    {!inspect && !previewOnly && valid && <Button type="button" size="sm" className="self-start pointer-coarse:min-h-11" disabled={saving || !plan.painted} onClick={() => void save()}>Utiliser cette cote</Button>}
     {error && <p role="alert" className="text-xs text-danger">{error}</p>}
   </div>;
 }

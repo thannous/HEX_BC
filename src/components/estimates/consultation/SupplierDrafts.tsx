@@ -1,26 +1,184 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, ClipboardPaste, FileSpreadsheet, FileText, X } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Disclosure } from "@/components/ui/disclosure";
 import Image from "next/image";
 import { draftFile, messageHtml } from "./mail";
 import { ReplyImport } from "./ReplyImport";
 import { QuoteImport } from "./QuoteImport";
+import { QuoteLinks, SaveQuote, type AttachQuote } from "./QuoteFiles";
 import { offerSummary } from "@/lib/estimates/consultation/quote";
-import { costProof } from "@/lib/estimates/consultation/costs";
+import { ArticleComparison } from "./ArticleComparison";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { frenchDateOnly, isValidDateOnly } from "@/lib/date-only";
+import { frenchDateOnly } from "@/lib/date-only";
 import { downloadBlob } from "@/lib/browser-download";
 import { NativeSelect } from "@/components/ui/native-select";
-import { offerCents, requestTypes, sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+import { INTERNAL_NOTE_LIMIT, requestTypes, sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+import { localDay } from "@/lib/estimates/kit-price-sources";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 
 export type ProposedCost = { document?: string; id: string; cents: number; supplier: string; date: string; reference: string };
 
-export function SupplierDrafts({ scope, offers, batch, currency, editable, update, ready, onOffer, canApply, today }: {
+// Sources stay in the internal view, separate from the supplier preview and all exports.
+function InternalSources({ batch }: { batch: Batch }) {
+  const sources = new Map<string, string[]>();
+  batch.lines.forEach((line, index) => {
+    for (const source of new Set(line.sources)) {
+      const markers = sources.get(source) ?? [];
+      markers.push(line.marker ?? "A" + (index + 1));
+      sources.set(source, markers);
+    }
+  });
+  if (!sources.size) return null;
+  return <Disclosure label="Sources internes" className="text-sm" contentClassName="space-y-2 py-2">
+    {Array.from(sources, ([source, markers]) => {
+      // Only link a Gmail message permalink whose id matches the recorded reference.
+      const mail = /Gmail ([0-9a-f]{16}) (https:\/\/mail\.google\.com\/mail\/u\/\?authuser=[\w.%+-]+#all\/\1)$/i.exec(source);
+      return <p key={source} className="break-words">
+        {markers.length !== batch.lines.length && <strong>{markers.join(", ")} · </strong>}
+        {mail ? <>{source.slice(0, mail.index)}<a href={mail[2]} target="_blank" rel="noopener noreferrer"
+          className="text-brand-blue underline" aria-label={"Ouvrir dans Gmail " + source.slice(0, mail.index).trim()}>
+          Ouvrir dans Gmail</a></> : source}
+      </p>;
+    })}
+  </Disclosure>;
+}
+
+function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient }) {
+  const due = frenchDateOnly(recipient.deadline);
+  return <section className="space-y-2 rounded-card border border-border p-4 text-sm">
+    <div>
+      <h3 className="font-semibold">Demande envoyée à {recipient.supplier}</h3>
+      <p className="break-words">{[recipient.subject, recipient.address].filter(Boolean).join(" · ")}</p>
+      <p className="text-muted-foreground">{due ? "Réponse souhaitée le " + due : "Aucune échéance précisée dans la demande."}</p>
+    </div>
+    {recipient.intro && <p>{recipient.intro}</p>}
+    <ul className="divide-y divide-border">
+      {batch.lines.map((line, i) => {
+        const article = recipient.articles[i];
+        return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-2 py-2">
+          <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" · ")}</span>
+          <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{line.unit}</strong>
+        </li>;
+      })}
+    </ul>
+    {recipient.closing && <p className="whitespace-pre-line">{recipient.closing}</p>}
+    <InternalSources batch={batch} />
+  </section>;
+}
+
+function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, attach }: {
+  scope: string; attach: AttachQuote;
+  batch: Batch; recipient: Recipient; editable: boolean; today: string; patch: (value: Partial<Recipient>) => void;
+}) {
+  const note = useRef<HTMLTextAreaElement>(null);
+  const noteText = r.internalNote ?? "";
+  const focusAfterDate = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusAfterDate.current) return;
+    focusAfterDate.current = false;
+    note.current?.focus();
+    note.current?.setSelectionRange(noteText.length, noteText.length);
+  }, [noteText]);
+  const datePrefix = noteText && !noteText.endsWith("\n") ? "\n" : "";
+  const summary = offerSummary(batch, r);
+  const complete = summary.answered > 0 && summary.answered === summary.requested;
+  const expired = !!r.validUntil && r.validUntil < today;
+  const detailsId = useId();
+  const [details, setDetails] = useState(false);
+  const [source, setSource] = useState<"pdf" | "excel" | "text" | null>(null);
+  const excel = editable && !!sellerDocument(batch, r)?.token;
+  const importTrigger = useRef<HTMLButtonElement>(null);
+  const accept = (articles: Recipient["articles"]) => patch({ articles });
+  function addDate() {
+    const value = noteText + datePrefix + frenchDateOnly(localDay()) + " ";
+    if (value.length > INTERNAL_NOTE_LIMIT) return;
+    focusAfterDate.current = true;
+    patch({ internalNote: value });
+  }
+  return <fieldset aria-label={r.supplier}
+    className="@container/supplier min-w-0 space-y-2 rounded-card border border-brand-blue/35 bg-surface px-4 pb-2 shadow-sm focus-within:border-brand-blue focus-within:ring-1 focus-within:ring-brand-blue">
+    <div className="-mx-4 flex flex-wrap items-center gap-2 rounded-t-[inherit] border-b border-brand-blue/15 bg-brand-blue/5 px-4 py-2">
+        <h4 className="mr-auto min-w-0 break-words font-semibold text-brand-blue">{r.supplier}</h4>
+        {summary.total !== null && <strong className="text-sm tabular-nums">{formatCurrency(summary.total, batch.currency)} HT hors frais</strong>}
+        <span className="text-xs tabular-nums text-muted-foreground">{summary.answered}/{summary.requested} prix</span>
+        <Badge variant={expired ? "danger" : complete ? "success" : summary.answered ? "info" : "neutral"}>
+          {expired ? "Offre expirée" : complete ? "Offre reçue" : summary.answered ? "Offre partielle" : r.quoteFiles?.length ? "Devis joint" : r.requested ? "En attente" : "Brouillon"}
+        </Badge>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <QuoteLinks scope={scope} recipient={r} />
+      {editable && <SaveQuote supplier={r.supplier} attach={attach} />}
+    </div>
+    <fieldset className="min-w-0 space-y-2" disabled={!editable}>
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <span className="text-xs font-medium">Note interne</span>
+        {editable && <Button type="button" size="xs" variant="ghost" className="px-1 text-brand-blue"
+          aria-label={"Ajouter la date à la note de " + r.supplier} onClick={addDate}
+          disabled={noteText.length + datePrefix.length + 11 > INTERNAL_NOTE_LIMIT}>Ajouter la date</Button>}
+      </div>
+      <Textarea ref={note} rows={1} maxLength={INTERNAL_NOTE_LIMIT} value={noteText} aria-label={"Note interne de " + r.supplier}
+        className="min-h-9 max-h-64 resize-y bg-surface-subtle px-4 py-2 text-sm" placeholder={editable ? "Transfert, relance…" : "Aucune note"}
+        onChange={e => patch({ internalNote: e.target.value })} />
+      {noteText.length >= INTERNAL_NOTE_LIMIT - 100 && <p className="mt-1 text-right text-xs" role="status">
+        {noteText.length} / {INTERNAL_NOTE_LIMIT} caractères</p>}
+    </div>
+    <label className="block text-xs font-medium">Retour et conditions
+      <Textarea rows={1} className="mt-1 min-h-9 max-h-48 resize-y px-4 py-2 text-sm font-normal"
+        aria-label={"Conditions de " + r.supplier} value={r.conditions ?? ""} placeholder="Disponibilité, règlement, livraison…"
+        onChange={e => patch({ conditions: e.target.value })} /></label>
+    {editable && <div className="flex flex-wrap items-center justify-between gap-1">
+      <Button type="button" variant="ghost" size="xs" className="px-1" aria-controls={detailsId} aria-expanded={details}
+        aria-label={"Détails de l’offre de " + r.supplier} onClick={() => setDetails(!details)}>
+        Détails de l’offre <ChevronDown aria-hidden="true" className={details ? "rotate-180" : ""} />
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size="sm" type="button" variant="outline" className="px-2 text-xs"
+          ref={importTrigger} aria-label={"Importer une réponse de " + r.supplier} />}>
+          Importer une réponse <ChevronDown aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuItem onSelect={() => setSource("pdf")}><FileText aria-hidden="true" />Devis PDF</DropdownMenuItem>
+          {excel && <DropdownMenuItem onSelect={() => setSource("excel")}><FileSpreadsheet aria-hidden="true" />Tableau Excel</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={() => setSource("text")}><ClipboardPaste aria-hidden="true" />Coller du texte</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>}
+    <div id={detailsId} hidden={editable && !details}>
+    <div className="grid gap-2 pb-1 @min-[19rem]/supplier:grid-cols-2 @min-[29rem]/supplier:grid-cols-3">
+      <label className="col-span-full min-w-0 text-xs @min-[29rem]/supplier:col-span-1">Référence de l’offre
+        <Input size="sm" className="mt-1 px-2" maxLength={120} aria-label={"Référence de l’offre de " + r.supplier}
+          value={r.reference} onChange={e => patch({ reference: e.target.value })} /></label>
+      <label className="min-w-0 text-xs">Date de l’offre
+        <Input size="sm" className="mt-1 px-2" type="date" aria-label={"Date de l’offre de " + r.supplier} max={today}
+          value={r.date} onChange={e => patch({ date: e.target.value })} /></label>
+      <label className="min-w-0 text-xs">Valable jusqu’au
+        <Input size="sm" className="mt-1 px-2" type="date" min={r.date} aria-label={"Validité de " + r.supplier}
+          value={r.validUntil ?? ""} onChange={e => patch({ validUntil: e.target.value })} /></label>
+    </div>
+    </div>
+    {editable && <div hidden={!source} className="relative border-t border-border py-2">
+      <Button type="button" size="icon-xs" variant="ghost" className="absolute right-0 top-1"
+        aria-label={"Fermer l’import de " + r.supplier} onClick={() => { setSource(null); importTrigger.current?.focus(); }}>
+        <X aria-hidden="true" />
+      </Button>
+      <div hidden={source !== "pdf"} className="pr-8"><QuoteImport source="pdf" attach={attach} batch={batch} recipient={r} accept={accept} /></div>
+      <div hidden={source !== "excel"} className="pr-8"><ReplyImport attach={attach} batch={batch} recipient={r} accept={accept} /></div>
+      <div hidden={source !== "text"} className="pr-8"><QuoteImport source="text" batch={batch} recipient={r} accept={accept} /></div>
+    </div>}
+    </fieldset>
+  </fieldset>;
+}
+
+export function SupplierDrafts({ scope, offers, batch, currency, editable, update, ready, onOffer, canApply, today, attach }: {
+  attach: (index: number, file: File) => Promise<string>;
   scope: string; offers: boolean; batch: Batch; currency: SupportedEstimateCurrency; editable: boolean; today: string;
   update: (next: Batch) => void; ready: () => Promise<boolean>; onOffer: (offer: ProposedCost) => void;
   canApply: (id: string) => boolean;
@@ -32,7 +190,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
   const revision = useRef(0);
   useLayoutEffect(() => () => { revision.current++; }, [update, index, offers, editable]);
 
-  const answered = recipient.articles.some(a => a.price.trim() || a.delay?.trim()) || !!(recipient.date || recipient.reference || recipient.conditions || recipient.validUntil);
+  const answered = !!recipient.quoteFiles?.length || recipient.articles.some(a => a.price.trim() || a.delay?.trim()) || !!(recipient.date || recipient.reference || recipient.conditions || recipient.validUntil);
   const frozen = answered || recipient.requested;
   const doc = sellerDocument(batch, recipient);
   const message = doc?.parts.join("\n");
@@ -75,8 +233,9 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       {batch.recipients.map((r, i) => <Button key={r.supplier} type="button" aria-pressed={i === index}
         variant={i === index ? "primary" : "outline"} onClick={() => { setIndex(i); setCopied(""); }}>{r.supplier}</Button>)}
     </div>
-    <div className="grid gap-4 md:grid-cols-2">
-      <fieldset disabled={!editable || frozen} className="space-y-4">
+    {recipient.requested && <SentRequest batch={batch} recipient={recipient} />}
+    <div className={recipient.requested ? "space-y-2" : "grid gap-4 md:grid-cols-2"}>
+      {!recipient.requested && <fieldset disabled={!editable || frozen} className="min-w-0 space-y-4">
         <legend className="font-semibold">Brouillon pour {recipient.supplier}</legend>
         {frozen && <p>{answered ? "Réponse saisie." : "En attente de réponse."} Préparez une nouvelle version pour modifier la demande.</p>}
         <label className="block text-xs">Adresse du fournisseur
@@ -140,8 +299,9 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
           <Disclosure className="text-xs text-muted-foreground" label="Sources internes">
             {l.sources.map((s, j) => <p key={j}>{s}</p>)}</Disclosure></>}
         </div>)}
-      </fieldset>
-      <section className="min-w-0 space-y-4 self-start rounded-card border border-border bg-surface p-4">
+      </fieldset>}
+      {(!recipient.requested || doc) && <Disclosure label="Aperçu et exports" folds={!!recipient.requested} className="self-start">
+      <section className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-4">
         <h3 className="font-semibold">Aperçu fournisseur</h3>
         <p className="text-xs text-muted-foreground">Brouillon MergeOne à copier dans votre messagerie. Aucun envoi depuis cette page.</p>
         {doc && <><p className="break-words font-medium">{doc.subject}</p>
@@ -172,72 +332,31 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
           onClick={() => void excel()}>Exporter Excel</Button>
         <Button type="button" variant="outline" disabled={!doc || !editable || recipient.deadline < today}
           onClick={async () => { if (doc && await ready()) downloadBlob(draftFile(doc), "consultation.eml"); }}>Brouillon .eml</Button>
-        {editable && !answered && <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={!!recipient.requested} disabled={!doc && !recipient.requested}
-            onChange={e => update({ ...batch, recipients: batch.recipients.map((r, i) =>
-              i === index ? { ...r, requested: e.target.checked } : r) })} />
-          J’ai envoyé cette demande depuis ma messagerie
-        </label>}
-        {copied && <p role="status">{copied}</p>}
       </section>
+      </Disclosure>}
+      {editable && !answered && <label className="flex items-center gap-2 text-sm md:col-span-full">
+        <input type="checkbox" checked={!!recipient.requested} disabled={!doc && !recipient.requested}
+          onChange={e => update({ ...batch, recipients: batch.recipients.map((r, i) =>
+            i === index ? { ...r, requested: e.target.checked } : r) })} />
+        J’ai envoyé cette demande depuis ma messagerie
+      </label>}
+      {copied && <p role="status">{copied}</p>}
     </div>
     </>}
     {offers && <section className="space-y-4 border-t border-border pt-4">
-      <h3 className="font-semibold">Comparer les offres reçues</h3>
-      <p className="text-xs">Saisie interne des prix unitaires HT en {currency}. Pour reprendre une offre, vérifiez la ligne puis confirmez le coût chantier dans le devis.</p>
-      {batch.recipients.map((r, i) => {
-        const summary = offerSummary(batch, r);
-        return <fieldset disabled={!editable} key={r.supplier} className="flex min-w-0 flex-wrap items-end gap-2 rounded-control border border-border p-4">
-        <legend className="font-medium">{r.supplier} · {summary.answered ? summary.answered === summary.requested ?
-          "Offre reçue" : "Offre partielle" : r.requested ? "En attente" : "Brouillon"}</legend>
-        <p className="w-full text-sm">{summary.answered} / {summary.requested} prix reçus
-          {summary.total !== null ? " · " + formatCurrency(summary.total, currency) + " HT hors frais" :
-            summary.answered > 0 ? " · Comparer article par article" : ""}
-          {r.validUntil && r.validUntil < today && " · Offre expirée"}</p>
-        {editable && <QuoteImport batch={batch} recipient={r} accept={articles => patch(i, { articles })} />}
-        {editable && <ReplyImport batch={batch} recipient={r} accept={articles => patch(i, { articles })} />}
-        <label className="text-xs">Conditions<Input aria-label={"Conditions de " + r.supplier} value={r.conditions ?? ""}
-          onChange={e => patch(i, { conditions: e.target.value })} /></label>
-        <label className="text-xs">Date de l’offre<Input type="date" aria-label={"Date de l’offre de " + r.supplier} max={today}
-          value={r.date} onChange={e => patch(i, { date: e.target.value })} /></label>
-        <label className="text-xs">Valable jusqu’au<Input type="date" min={r.date} aria-label={"Validité de " + r.supplier}
-          value={r.validUntil ?? ""} onChange={e => patch(i, { validUntil: e.target.value })} /></label>
-        <label className="grow text-xs">Référence de l’offre<Input maxLength={120} aria-label={"Référence de l’offre de " + r.supplier}
-          value={r.reference} onChange={e => patch(i, { reference: e.target.value })} /></label>
-      </fieldset>;
-      })}
-      {batch.lines.map((l, n) => <div className="rounded-control border border-border p-4" key={l.key}>
-        <p className="font-medium">{l.marker ?? "A" + (n + 1)} · {l.title} · {formatDecimalInput(l.quantity)} {l.unit}</p>
-        <p className="text-xs">{l.lines.length === 1 && canApply(l.lines[0])
-          ? "Quantité du devis " + formatDecimalInput(l.estimate) + " " + l.unit + " · vérifiez les conditions de volume."
-          : "Rapprochement manuel requis pour ce besoin."}</p>
-        {batch.recipients.map((r, i) => {
-          const a = r.articles[n], cents = offerCents(a.price);
-          if (a.excluded) return <p key={i}>{r.supplier} · Non demandé</p>;
-          const changed = (r.kind ?? "supply") !== "supply" || a.unitOnly || l.provisional || !!a.ref || a.title !== l.title || a.details !== l.details;
-          return <div key={i} className="mt-2 flex flex-wrap items-center gap-2">
-            <div className="min-w-36 flex-1 text-xs">{r.supplier} · {frenchDateOnly(r.date) ?? "Date à préciser"}
-              {!a.price && <p>Prix non reçu</p>}
-              {a.proof && <p className="break-words">{a.articleName} {a.quoteRef} · {a.proof}</p>}
-              {changed && <p>Caractéristiques à rapprocher · {a.title} {a.details} {a.ref}</p>}</div>
-            <Input className="w-32" aria-label={"Délai de " + l.title + " chez " + r.supplier} placeholder="Délai"
-              disabled={!editable} value={a.delay ?? ""} onChange={e => article(i, n, { delay: e.target.value })} />
-            <Input className="w-32" inputMode="decimal" aria-label={"Prix HT de " + l.title + " chez " + r.supplier}
-              placeholder={"HT / " + l.unit} disabled={!editable} value={a.price} onChange={e => article(i, n, { price: e.target.value, ...(a.proof ? {
-                proof: undefined, sourceId: undefined, articleName: undefined, quoteRef: undefined,
-              } : {}) })} />
-            <span className="min-w-24">{cents ? formatCurrency(cents, currency) : a.price ? "Prix invalide" : "—"}</span>
-            {l.lines.length === 1 && canApply(l.lines[0]) && <Button type="button" size="sm" variant="outline"
-              aria-label={"Vérifier la reprise de " + l.title + " chez " + r.supplier}
-              disabled={!editable || changed || !cents || !isValidDateOnly(r.date) || r.date > today ||
-                (!!r.validUntil && (!isValidDateOnly(r.validUntil) || r.validUntil < today))}
-              onClick={async () => {
-                if (cents && await ready()) onOffer({ id: l.lines[0], cents, supplier: r.supplier, reference: r.reference, date: r.date,
-                  document: costProof(batch, i, n) });
-              }}>Vérifier la reprise</Button>}
-          </div>;
-        })}
-      </div>)}
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <div>
+          <h3 className="font-semibold">Suivi par fournisseur</h3>
+        </div>
+        <InternalSources batch={batch} />
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-start gap-4">
+        {batch.recipients.map((r, i) => <SupplierResponse key={r.supplier} batch={batch} recipient={r}
+          scope={scope} attach={file => attach(i, file)}
+          today={today} editable={editable} patch={fields => patch(i, fields)} />)}
+      </div>
+      <ArticleComparison scope={scope} batch={batch} currency={currency} editable={editable} today={today}
+        article={article} canApply={canApply} ready={ready} onOffer={onOffer} />
     </section>}
   </fieldset>;
 }

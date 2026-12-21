@@ -1,3 +1,4 @@
+import { takeoffPaymentHostId } from "./payment-host";
 import {
   TAKEOFF_BATCH_RECONCILE_LEASE_TTL_SECONDS,
   TAKEOFF_RETRY_BACKOFF_SECONDS,
@@ -291,13 +292,17 @@ function resolveTakeoffResumeDecision(input: ResolveTakeoffOperatorStateInput): 
   // The same sources would spend the same budget again.
   if (input.errorCode === "TAKEOFF_LEVEL_C_BUDGET_EXCEEDED") return finalForThisJob("budget_exhausted");
   if (!canTakeoffResumeViewerAct(input.viewer)) return decide("none", "read_only");
-  // A retry of the same job runs on the plan of the member who launched it: nobody else may spend it.
+  // A retry of the same job keeps the payment of its launcher.
   if (!input.createdBy || input.createdBy !== input.viewer.userId) return decide("new_analysis", "launched_by_other");
   if (!input.viewer.executionHostId) return decide("none", "execution_unavailable");
-  if (input.executionHostId !== input.viewer.executionHostId) return decide("none", "other_mac");
-  // The launcher's connection and model, read before the click; the click reads them again.
-  if (input.viewer.planStatus === "disconnected") return decide("none", "plan_disconnected");
-  if (input.viewer.planStatus === "no_model") return decide("none", "plan_model_missing");
+  // Both queues run on the launcher's Mac. Only the private snapshot distinguishes a key
+  // from an explicit plan. The command checks that exact mandate before any write.
+  if (input.executionHostId !== input.viewer.executionHostId) {
+    if (input.executionHostId !== takeoffPaymentHostId(input.viewer.executionHostId)) return decide("none", "other_mac");
+  } else {
+    if (input.viewer.planStatus === "disconnected") return decide("none", "plan_disconnected");
+    if (input.viewer.planStatus === "no_model") return decide("none", "plan_model_missing");
+  }
   const completedAtMs = input.status === "failed" ? parseIsoTime(input.completedAt) : null;
   if (completedAtMs !== null) {
     const availableAtMs = completedAtMs + getTakeoffRetryBackoffMs(retryCount);

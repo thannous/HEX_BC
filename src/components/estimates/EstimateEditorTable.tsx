@@ -517,6 +517,7 @@ export function EstimateEditorTable({
   qualityCounts,
   qualityFilter,
   assistantSendBlockers = null,
+  sendDeliveryKind,
   actionError = null,
   marginMultiplier,
   discountCents,
@@ -578,6 +579,7 @@ export function EstimateEditorTable({
   ribbonHeaderNode,
   ribbonAlertsNode,
   totalsFooterNode,
+  mobileTotals,
   isFinalizationPanelOpen = false,
   onToggleFinalizationPanel,
   onOpenSettings,
@@ -610,7 +612,15 @@ export function EstimateEditorTable({
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("consultation") === "1");
   const [priceGapsOpen, setPriceGapsOpen] = useState(false);
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
-  const viewportVisibleColumns = useViewportColumns(viewColumns, isMobileViewport && !showFullTableOnMobile, isLaborSplitEnabled && !hideWorkshop);
+  // Reveal the missing rate selector without overwriting the user's saved view.
+  const columnsForReview = useMemo(() => {
+    if (isLaborSplitEnabled || viewColumns.has("labor_role")) return viewColumns;
+    const needsRole = qualityFilter === "missing_labor_role" || items.some(item =>
+      item.item_type === "line" && (item.pricing_status ?? "priced") === "priced" &&
+      (item.h_mo_per_unit ?? 0) > 0 && !item.labor_role_id);
+    return needsRole ? new Set<ColumnKey>([...viewColumns, "labor_role"]) : viewColumns;
+  }, [items, isLaborSplitEnabled, qualityFilter, viewColumns]);
+  const viewportVisibleColumns = useViewportColumns(columnsForReview, isMobileViewport && !showFullTableOnMobile, isLaborSplitEnabled && !hideWorkshop);
   const [unitDrafts, setUnitDrafts] = useState<Record<string, string>>({});
   const [supplyTypeDrafts, setSupplyTypeDrafts] = useState<Record<string, string>>({});
   const [isAssemblyPickerOpen, setIsAssemblyPickerOpen] = useState(false);
@@ -2284,6 +2294,7 @@ export function EstimateEditorTable({
                   currency={currency}
                   lineCount={visibleLineIdList.length}
                   grandTotalCents={grandTotals.htTotal}
+                  totals={mobileTotals}
                   isReadOnly={isReadOnly}
                   showFullTable={showFullTableOnMobile}
                   columnPreset={columnVisibility.preset}
@@ -2307,7 +2318,7 @@ export function EstimateEditorTable({
             showFullTableOnMobile={showFullTableOnMobile}
             toolbarNode={
               <EstimateEditorCommandBar
-                sendBlockerCount={assistantSendBlockers?.count}
+                sendDelivery={sendDeliveryKind}
                 onOpenPriceGaps={() => setPriceGapsOpen(true)}
                 uiMode={uiMode}
                 isViewerMode={isViewerMode}

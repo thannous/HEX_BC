@@ -10,6 +10,12 @@ export const WINDOW = 24;
 export function readBits(bits: DataView, start: number) {
   return bits.getUint32(start >>> 3, true) >>> (start & 7);
 }
+export function inkAt(ink: RasterPage["ink"], i: number) {
+  return ink instanceof DataView ? readBits(ink, i) & 1 : ink[i];
+}
+
+/** Let the server's other requests run before resuming a long computation. */
+export const yieldToOthers = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export function packInk(ink: Uint8Array | DataView) {
   if (ink instanceof DataView) return ink;

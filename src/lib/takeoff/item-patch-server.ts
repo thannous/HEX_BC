@@ -114,7 +114,8 @@ function bulkInclusionError(item: TakeoffJobItem, selection: TakeoffItemBulkSele
 
 export async function batchUpdateTakeoffItems(
   jobId: string,
-  body: unknown
+  body: unknown,
+  controlStep?: "record" | "verify"
 ): Promise<TakeoffItemBatchPatchResponse> {
   const { supabase, tenantId, userId, tenantRole } =
     await getAuthenticatedTakeoffContext();
@@ -160,6 +161,13 @@ export async function batchUpdateTakeoffItems(
       }
 
       const currentItem = normalizeTakeoffItemRow(current.item);
+      // The progress panel did not present rule failures for acceptance. Even
+      // a normally acceptable overlap must be examined in the full review.
+      if (controlStep === "verify" && (currentItem.rules_stale ||
+        currentItem.rule_results?.some(rule => rule.status === "fail"))) {
+        results.push({ item_id: entry.item_id, success: false, error: "Vérifiez les alertes dans la revue." });
+        continue;
+      }
       if (request.selection) {
         const error = bulkInclusionError(currentItem, request.selection, jobRow.level);
         if (error) {
@@ -183,7 +191,8 @@ export async function batchUpdateTakeoffItems(
       const updated = await updateTakeoffItemWithExpectedTimestamp({
         ...scope,
         expectedUpdatedAt: entry.updated_at,
-        expectedRulesEvaluatedAt: entry.expected_rules_evaluated_at,
+        expectedRulesEvaluatedAt: controlStep === "verify"
+          ? currentItem.rules_evaluated_at ?? undefined : entry.expected_rules_evaluated_at,
         selection: request.selection,
         updatePayload: plan.updatePayload,
       });
@@ -215,6 +224,12 @@ export async function batchUpdateTakeoffItems(
       ? { jobId: jobRow.id, projectId: jobRow.project_id }
       : { estimateVersionId: jobRow.estimate_version_id };
     const outcome = await recomputeTakeoffRulesQuietly({ tenantId, ...scope, context: "item_patch" });
+    // A follow-up verification must use the exact revision returned by the locked
+    // write. A refresh after the rules could instead pick up another user's edit.
+    if (controlStep === "record") return {
+      results, succeeded: saved.length, failed: results.length - saved.length,
+      rule_states_refresh_required: !outcome || outcome.skipped > 0,
+    };
     if (outcome && outcome.lines > 0) {
       const fresh = await readTakeoffItemsAfterRules({ supabase, tenantId, jobId: normalizedJobId, itemIds: saved });
       for (const [index, result] of results.entries()) {

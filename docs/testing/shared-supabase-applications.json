@@ -2183,6 +2183,127 @@
         "Parmi ces trois rôles, seul service_role peut exécuter les deux fonctions. Le point d’entrée public est invoker, la fonction privée est definer et leurs chemins de recherche sont vides.",
         "La cible reste ACTIVE_HEALTHY. Les 164 avertissements de sécurité sont stables par catégorie. Les avis INFO passent de 57 à 58. Le nouvel avis rls_enabled_no_policy sur private.takeoff_plan_annotations correspond au refus intentionnel d’accès direct."
       ]
+    },
+    {
+      "date": "2026-12-18",
+      "title": "Devis · lecture des postes par blocs pour les gros devis",
+      "migrations": [
+        "20261214122724_pack_estimate_item_reads"
+      ],
+      "checks": [
+        "La PR #1468 a été revue et fusionnée dans main au commit e02e7d89f9671c62aca126d578c7f8c2228942d6 après réussite des contrôles obligatoires. Le propriétaire a donné son accord pour cette seule migration le 18 décembre. https://github.com/thannous/HEX_BC/pull/1468",
+        "La cible était ACTIVE_HEALTHY. Le registre comptait 572 entrées et s’arrêtait à la version distante 20261212193212. La fonction read_estimate_version_item_blocks était absente, read_estimate_version_items renvoyait des lignes estimate_items et cette table comptait les 58 colonnes lues par la migration.",
+        "Le connecteur apply_migration a appliqué le fichier seul sous son nom complet. Le registre est passé à 573 entrées. La version distante 20261218232629 contient un seul bloc SQL de 15 226 octets dont le SHA-256 834759248ef1e89f6c550c98bb0cad1b7a4906b06b103cac0b6bfbb1ce6ed1c2 correspond au fichier de main 66980369e et au manifeste. L’empreinte des 572 entrées précédentes est inchangée.",
+        "La fonction est en langage sql, stable et invoker, avec un chemin de recherche vide. Les ACL et has_function_privilege confirment qu’elle est exécutable par authenticated et service_role, et par aucun de PUBLIC et anon.",
+        "Une sonde anonyme de PostgREST sur la nouvelle fonction a renvoyé 401 avec SQLSTATE 42501, alors qu’un nom inexistant renvoie 404 PGRST202 : le cache de schéma connaît la fonction. Aucune lecture n’a été faite sous un compte connecté sur la cible. L’identité des postes lus par blocs et par pages a été prouvée en local sur un devis fictif de 2 031 postes pour la PR #1487. https://github.com/thannous/HEX_BC/pull/1487",
+        "La cible reste ACTIVE_HEALTHY. Les 222 avis de sécurité (58 INFO et 164 WARN) sont stables par catégorie et aucun ne cite la nouvelle fonction.",
+        "La migration a été appliquée avant vingt-quatre autres fichiers de main absents du registre, sans en dépendre : 20261210055241_custom_takeoff_plan_reading, 20261212023300_document_code_rules, 20261212042000_prefer_full_document_codes, les six fichiers de 20261212224001_affaire_preparation à 20261214110435_validate_intake_personal_batch_ceiling et les quinze fichiers de 20261214133103_finance_plans à 20261218121428_affaire_notes. Ils restent à appliquer sur accord, en plus de l’abandon consigné dans sharedMigrationDecisions."
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "title": "Rattrapage des migrations de main absentes de la base partagée",
+      "migrations": [
+        "20261210055241_custom_takeoff_plan_reading",
+        "20261212023300_document_code_rules",
+        "20261212042000_prefer_full_document_codes",
+        "20261212224001_affaire_preparation",
+        "20261212224402_edit_affaire_brief_lots",
+        "20261212230100_validate_affaire_transfer",
+        "20261213004306_affaire_reference_search",
+        "20261214110434_intake_personal_batch_ceiling",
+        "20261214110435_validate_intake_personal_batch_ceiling",
+        "20261214133103_finance_plans",
+        "20261214133104_finance_document_numbers",
+        "20261214133105_finance_admin_only",
+        "20261214150140_tenant_role_policy",
+        "20261214150625_check_affaire_creation_right",
+        "20261214150820_affaire_scope_reads",
+        "20261214152409_membership_affaire_policy",
+        "20261217083230_supplier_consultation_workspaces",
+        "20261217093000_offer_basis_limits",
+        "20261217103600_assembly_draft_reviews",
+        "20261217121700_assembly_library_filters",
+        "20261217130817_default_project_reference",
+        "20261217150000_read_accepted_supplier_consultations",
+        "20261217153337_estimate_company_logo",
+        "20261218121428_affaire_notes",
+        "20261219002018_imported_kits_start_as_drafts"
+      ],
+      "checks": [
+        "Le propriétaire a donné son accord le 19 décembre pour appliquer les migrations de main absentes de la base partagée, y compris celle de la PR #1533 fusionnée entre-temps. Toutes sont fusionnées dans main au commit 4f559c2 (544 fichiers). Les dix-huit plus récentes viennent des PR #1463, #1469, #1476, #1495, #1496, #1499, #1501, #1502, #1508, #1509, #1523 et #1533. https://github.com/thannous/HEX_BC/pull/1533",
+        "La cible était ACTIVE_HEALTHY, sans transaction ouverte depuis plus de 30 secondes. Le registre comptait 573 entrées et s’arrêtait à la version distante 20261218232629. Aucune migration déjà appliquée avec un horodatage postérieur ne redéfinit les objets remplacés par les trois fichiers les plus anciens du lot (lecture de plan, codes de documents).",
+        "Le connecteur apply_migration a appliqué chaque fichier seul, sous son nom complet, dans l’ordre des horodatages, entre les versions distantes 20261219032731 et 20261219033625. Le registre est passé à 598 entrées. Chaque entrée contient un seul bloc SQL dont la taille et le SHA-256 sont ceux du fichier fusionné et du manifeste. Le SHA-256 des 25 empreintes jointes dans l’ordre des noms est d9bc47f2e98c7ea228e045388fdbe5996c68ce87a3ddc5410da24a2a0a442694 des deux côtés. L’empreinte des 573 entrées précédentes est inchangée.",
+        "Les 51 fichiers de main horodatés depuis le 10 décembre sont tous au registre sous leur nom exact. Seul l’abandon consigné dans sharedMigrationDecisions reste absent.",
+        "Les 42 fonctions créées ou remplacées par le lot sont présentes avec un chemin de recherche vide. Aucune n’est exécutable par PUBLIC ou anon. Les 20 déclencheurs attendus sont présents. Les quatre correctifs en place ont trouvé leurs ancrages : création d’affaire, contrôle des plans du métré, matérialisation des ouvrages et import du classeur MergeOne. La contrainte intake_batch_personal_ceiling est validée.",
+        "Les quatre nouvelles tables (finance_plans, tenant_role_revisions, supplier_consultation_workspaces, affaire_notes) ont la RLS active, zéro ligne et aucun droit pour anon. estimate_projects porte trois politiques restrictives de plus. Aucune entreprise n’a de révision de rôles : les règles antérieures s’appliquent donc sans changement.",
+        "La migration des filtres de bibliothèque a rouvert les ouvrages historiques comme prévu : les 7 ouvrages de la base sont passés de legacy à review et ne peuvent plus être insérés dans un devis avant validation. L’écran de validation est dans main. La dernière mise en production listée par GitHub date du 9 décembre.",
+        "Des sondes anonymes de PostgREST sur cinq nouvelles fonctions, trois nouvelles tables et une nouvelle colonne ont renvoyé 401 avec SQLSTATE 42501, alors qu’un nom inexistant renvoie 404 PGRST202. Aucune lecture ni écriture n’a été faite sous un compte connecté sur la cible.",
+        "La cible reste ACTIVE_HEALTHY. Les avis de sécurité passent de 222 à 230 (59 INFO et 171 WARN). Les sept nouveaux avertissements portent sur des fonctions SECURITY DEFINER réservées à authenticated et contrôlées dans leur corps : adopt_takeoff_plan_proposal, read_affaire_assignment, read_role_history, read_role_policy, save_role_policy, transfer_affaire et update_affaire_fiche. Le nouvel avis INFO rls_enabled_no_policy sur private.tenant_role_revisions correspond au refus intentionnel d’accès direct."
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "title": "Modèles du mail client d’un devis (TI-859)",
+      "migrations": [
+        "20261219054500_client_mail_templates"
+      ],
+      "checks": [
+        "Le propriétaire a demandé le 19 décembre de mener TI-859 jusqu’à Done, application de la migration comprise. Le fichier est fusionné dans main au commit 469c409. https://github.com/thannous/HEX_BC/pull/1540",
+        "Avant application, le registre comptait 598 entrées sans ce nom. Les deux tables et la colonne customer_contacts.civility étaient absentes, les prérequis du fichier présents.",
+        "L’appel apply_migration lancé depuis la session distante est resté sans réponse à la question de confirmation du connecteur et n’a rien écrit. Le même appel, lancé depuis le poste du propriétaire, a appliqué le fichier seul, sous son nom complet, au premier essai (version distante 20261219074615).",
+        "Le registre compte 599 entrées. L’entrée ajoutée contient un seul bloc SQL de 17 211 octets dont le SHA-256 est b0f10d2ef4b10dd41b2c051cfc18e73253c19b50a7e86db8b2fb977fd01c4280, comme le fichier fusionné et le manifeste. L’empreinte des 598 autres entrées est inchangée. La migration 20261219041500_assembly_review_emails, retenue par ailleurs, reste absente.",
+        "client_mail_personal_templates et tenant_client_mail_templates ont la RLS active et forcée (4 et 1 politiques), zéro ligne et aucun droit pour anon. Le déclencheur enforce_client_mail_personal_template_write est présent. authenticated ne lit de la table d’entreprise que tenant_id et les quatre textes. customer_contacts.civility est présente, sans valeur renseignée.",
+        "save_tenant_client_mail_templates(text, text, text, text, uuid) et reset_tenant_client_mail_templates(uuid) sont présentes avec un chemin de recherche vide, exécutables par authenticated et service_role, pas par PUBLIC ni anon. Les deux fonctions privées ne sont exécutables ni par anon ni par authenticated.",
+        "Les avis de sécurité passent de 230 (dernier relevé de cet index) à 232 (59 INFO, 173 WARN, aucune erreur). Les deux nouveaux avertissements portent sur les deux fonctions SECURITY DEFINER ci-dessus, réservées à authenticated et contrôlées dans leur corps. Aucun avis sur les nouvelles tables.",
+        "service_role garde sur les deux tables les droits par défaut du projet, plus larges que ceux du fichier. Le déclencheur refuse toute écriture d’un modèle personnel sans session utilisateur.",
+        "Aucune lecture ni écriture n’a été faite sous un compte connecté sur la cible. Aucun déploiement n’a été lancé : l’écran reste à publier."
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Contrôles des ouvrages selon les données modifiées (PR #1578)",
+      "migrations": [
+        "20261220203635_assembly_review_dependencies"
+      ],
+      "checks": [
+        "Après revue et fusion de la PR #1578 dans main (3845f3d23), le propriétaire a autorisé l’application de cette seule migration. La cible a été vérifiée avant l’envoi. Les autres migrations en attente sont restées en l’état.",
+        "Le registre passe de 599 à 600 entrées. La version distante 20261221021839 contient un seul bloc SQL de 14 545 octets. Son SHA-256 d11f03a3258f6cbdd2a51fb72b204657ec110228a49244bead2c68bf1c404d70 correspond au fichier fusionné et au manifeste.",
+        "Les six déclencheurs attendus sont actifs sur les cinq tables concernées. L’ancien déclencheur invalidate_component_review est absent. Les deux fonctions de la migration utilisent les droits de l’appelant et un chemin de recherche vide.",
+        "La RLS reste active sur les cinq tables. La liste des avis de sécurité est identique avant et après application, avec 59 INFO, 173 WARN et aucune erreur.",
+        "Les empreintes avant et après application concordent pour les ouvrages, leurs lignes et leurs liens, les prix des produits et les montants des devis. Aucune donnée métier n’a été modifiée.",
+        "Le compte ARMY TesterArmy QA a vérifié la lecture de la bibliothèque et des contrôles dans son espace dédié. L’ouvrage pilote est absent de la base partagée. Aucun import, aucune validation métier et aucun déploiement applicatif n’ont été réalisés sur cette cible.",
+        "Sur une base locale jetable, les 32 fonctions comparées correspondent à la cible après normalisation des espaces et des commentaires de ligne. Les 48 contrôles ciblés passent, dont la réouverture sélective, le blocage avant validation et la conservation des lignes du devis après modification des prix. La transaction a été annulée."
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Ouvrages et devis V3 · reprise des accessoires déjà inclus (PR #1593)",
+      "migrations": [
+        "20261221025215_assembly_included_estimate_lines"
+      ],
+      "checks": [
+        "Après revue et fusion de la PR #1593 dans main (d939ee632), application du seul bloc autorisé par le propriétaire. Projet, registre, définition de la fonction et prérequis vérifiés avant application. Aucune autre migration appliquée.",
+        "Le registre passe de 600 à 601 entrées. La version distante 20261221042113 contient un bloc de 1 968 octets. Son SHA-256 05355424a42d065c88acadef2f203f3cd0b8f8aff3d009e91123d35ad91f98d4 correspond au fichier fusionné et au manifeste.",
+        "La définition de public.materialize_estimate_assembly_tree correspond exactement à la transformation attendue. Identité, propriétaire, permissions, exécution avec les droits de l’appelant et chemin de recherche vide inchangés.",
+        "La RLS reste active sur les six tables suivies. Les avis de sécurité sont identiques avant et après application, avec 59 INFO, 173 WARN et 0 erreur.",
+        "Les empreintes des ouvrages, de leurs lignes et relations, des prix des produits, des statuts et des montants des devis concordent. Aucune réécriture de devis, aucun import ni envoi.",
+        "Vérifications fonctionnelles sur base locale isolée avec le moteur 3. Insertion et relecture des accessoires inclus, génération du PDF, contrôle avant envoi et annulation. Aucun test métier en écriture sur la base partagée."
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Ouvrages et devis V3 · harmonisation du K FO automatique (PR #1602)",
+      "migrations": [
+        "20261221050148_assembly_company_kfo"
+      ],
+      "checks": [
+        "Après revue indépendante et fusion de la PR #1602 dans main (359e8a700), contrôle du projet, de l’historique et des dépendances. Les douze instructions autorisées ont été appliquées dans leur transaction. Aucune autre migration appliquée.",
+        "Recalcul limité aux lignes éligibles. Aucune ligne éligible lors du contrôle préalable ni après application. Empreintes identiques pour les ouvrages, leurs lignes et liens, les prix des articles, les lignes de devis et les montants des versions.",
+        "Le registre passe de 601 à 602 entrées. Le SQL de la version distante 20261221071114 contient 10355 octets. Son SHA-256 f804c866800510e93e9a7ac5cca920ce5f21652e71a5166e583079e765a78faf correspond au fichier fusionné et au manifeste.",
+        "Définitions des fonctions contrôlées et déclencheurs article et famille actifs. Propriétaires, droits, modes d’exécution et chemins de recherche existants inchangés. Nouvelle fonction de déclenchement privée inaccessible aux rôles anon et authenticated. RLS active sur les dix tables vérifiées. Avis de sécurité inchangés hors date de collecte.",
+        "Tests fonctionnels sur pile isolée avec vérification des coefficients, du PDF et du contrôle avant envoi en V3. Aucun devis envoyé et aucun test métier en écriture sur la base partagée."
+      ]
     }
   ]
 }

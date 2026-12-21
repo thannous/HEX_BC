@@ -1,5 +1,6 @@
 import type { AffaireDossierState } from "@/lib/affaires/intake";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS, type TakeoffAnalysisOutcome } from "@/lib/takeoff/completion-outcome";
+import { launchProfileAction } from "./launch-profile";
 import { sayTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
 import {
   describeTakeoffLaunchCancel,
@@ -25,6 +26,7 @@ import { plural } from "@/lib/text/plural";
 
 /** An analysis (a job): one grouped job per request in lot 2, one per plan in lot 3. */
 export type AffaireTakeoffZoneJob = {
+  reading?: import("./reading-progress").ReadingLine;
   id: string;
   /** The file it reads, as the activity names it. */
   name: string | null;
@@ -200,9 +202,6 @@ export type AffaireTakeoffZoneModel = {
 };
 
 const ACTIVITY_LABEL = "Ouvrir le métré";
-const PROFILE_REASONS = new Set<TakeoffLaunchReason>([
-  "CHATGPT_NOT_CONNECTED", "CHATGPT_ACCESS_REVOKED", "CHATGPT_MODEL_MISSING", "CHATGPT_SELECTION_CHANGED",
-]);
 const TRANSIENT_REASONS = new Set<string>(TAKEOFF_LAUNCH_TRANSIENT_REASONS);
 const DOSSIER_WAIT: Partial<Record<AffaireDossierState, TakeoffLaunchReason>> = {
   processing: "DOSSIER_PROCESSING", to_review: "DOSSIER_TO_REVIEW", brief_to_confirm: "BRIEF_NOT_CONFIRMED",
@@ -216,9 +215,10 @@ function reasonLinks(reason: TakeoffLaunchReason | null, canOperate: boolean): A
     case "DOSSIER_PROCESSING":
     case "DOSSIER_TO_REVIEW":
     case "PLAN_COPY_MISSING": return [{ key: "documents", kind: "documents", label: "Voir le dossier" }];
-    default:
-      return reason && PROFILE_REASONS.has(reason) && canOperate
-        ? [{ key: "profile", kind: "href", label: "Mon profil", href: "/dashboard/profile" }] : [];
+    default: {
+      const profile = launchProfileAction(reason);
+      return canOperate && profile ? [{ key: "profile", kind: "href", ...profile }] : [];
+    }
   }
 }
 

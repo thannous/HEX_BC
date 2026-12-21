@@ -86,7 +86,7 @@ describe("WorkbookKitsPanel", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" }), SOUDEUR);
     await waitFor(() => expect(requests).toHaveLength(2));
     await user.click(await screen.findByRole("button", { name: "Créer 1 ouvrage" }));
-    await screen.findByText("1 ouvrage créé dans la bibliothèque.");
+    await screen.findByText("1 ouvrage créé dans la bibliothèque, en brouillon : validez-le avant de le placer dans un devis.");
 
     expect(requests.map((request) => request.source_name)).toEqual(["bible-fictive.xlsm", "bible-fictive.xlsm", "bible-fictive.xlsm"]);
   });
@@ -116,7 +116,7 @@ describe("WorkbookKitsPanel", () => {
 
     await user.click(await screen.findByRole("button", { name: "Créer 1 ouvrage" }));
 
-    expect(await screen.findByText("1 ouvrage créé dans la bibliothèque.")).toBeInTheDocument();
+    expect(await screen.findByText("1 ouvrage créé dans la bibliothèque, en brouillon : validez-le avant de le placer dans un devis.")).toBeInTheDocument();
     expect(requests.at(-1)).toMatchObject({
       confirm: true, preview_token: "b".repeat(64), source_name: "bible-fictive.xlsm", labor_roles: [{ labor_type: "MON", labor_role_id: SOUDEUR }],
     });

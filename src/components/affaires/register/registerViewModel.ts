@@ -52,6 +52,7 @@ export function getRegisterEntryImpact(entry: AffaireRegisterEntry): {
   if (entry.status === "clarify_with_client") {
     return { label: "Retour client", blocking: true, rank: 2, sign: "blocking" };
   }
+  if (entry.code === "brief_vigilance") return { label: "À vérifier", blocking: false, rank: 3, sign: "proposed" };
   return entry.kind === "assumption"
     ? { label: "À confirmer", blocking: false, rank: 3, sign: "proposed" }
     : { label: "À suivre", blocking: false, rank: 3, sign: "manual" };
@@ -631,7 +632,7 @@ export function getEntryContextTags(entry: AffaireRegisterEntry) {
     },
     {
       label: "Créé via",
-      value: AFFAIRE_REGISTER_ORIGIN_LABELS[entry.originKind],
+      value: entry.briefMemberEdit ? "Équipe · brief" : AFFAIRE_REGISTER_ORIGIN_LABELS[entry.originKind],
     },
   ].filter((tag) => tag.value && tag.value.trim().length > 0);
 

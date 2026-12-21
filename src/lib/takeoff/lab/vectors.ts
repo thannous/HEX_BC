@@ -1,6 +1,8 @@
 import "server-only";
 
 import { z } from "zod";
+import { printedSize } from "@/lib/takeoff/vectors/vocabulary";
+import { labPageHints } from "./page-hints";
 
 import { callOpenAiDecisions, type OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import { createDecisionsTokenBudget } from "@/lib/ai/decisions-budget";
@@ -253,6 +255,13 @@ export async function readLabVectorPage(input: { document: LabDocument; page: nu
   const reading = decisions.size > 0 ? prepared.withDecisions(decisions) : keywordReading;
   const keywords = classifyByKeywords(model, keywordReading.legend);
   const geometry = boundedGeometry(model, LAB_VECTOR_MAX_SEGMENTS);
+  // Sub-network labels may contain project text. Keep distinct totals using local numbers only.
+  const subNetworks = new Map<string, number>();
+  function localNumber(label?: string) {
+    if (!label) return undefined;
+    if (!subNetworks.has(label)) subNetworks.set(label, subNetworks.size + 1);
+    return subNetworks.get(label);
+  }
   const denominator = reading.scale.denominator;
   const groups: LabVectorGroup[] = model.groups.map((group, index) => {
     const entry = reading.groups[index];
@@ -269,13 +278,15 @@ export async function readLabVectorPage(input: { document: LabDocument; page: nu
   return {
     document: { id: document.summary.id, sha256: document.sha256, pages: document.summary.pages },
     page, mode: reading.mode, size_pt: reading.size_pt,
+    ...labPageHints(model, reading),
     scale: { status: reading.scale.status, reason: reading.scale.reason, denominator, cartouche: reading.scale.cartouche?.text ?? null,
       cotes: reading.scale.cotes.length, consistent_cotes: reading.scale.cotes.filter((cote) => cote.consistent).length },
     detection: reading.detection,
     groups,
     segments: { total: geometry.total, shown: geometry.drawn, cap: LAB_VECTOR_MAX_SEGMENTS, capped: geometry.drawn < geometry.total },
-    networks: (reading.networks?.totals ?? []).filter(total => !total.reviewExtent).map((total) => ({ network: total.network, material: total.material, dn: total.dn, runs: total.runs,
-      length_pt: round(total.length_pt, 1), length_m: total.length_m === null ? null : round(total.length_m, 2) })),
+    networks: (reading.networks?.totals ?? []).filter(total => !total.reviewExtent).map((total) => ({ network: total.network, sub_network: localNumber(total.subNetwork),
+      material: total.material, dn: total.dn, printed_size: total.dn == null ? null : printedSize(total.dn, total.notation), runs: total.runs,
+      length_pt: total.length_pt, length_m: total.length_m === null ? null : round(total.length_m, 2) })),
     surfaces: reading.surfaces.map((surface) => ({ room: surface.room, printed_m2: surface.printed_m2, polygon_m2: surface.polygon_m2, deviation: surface.deviation })),
     run: run ? { id: run.id, campaign: run.campaign, created_at: run.created_at, answers: decisions.size,
       applied: reading.groups.filter((entry) => entry.source === "decisions" || entry.source === "rule").length } : null,

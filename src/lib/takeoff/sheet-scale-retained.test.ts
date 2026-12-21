@@ -28,7 +28,10 @@ describe("sheet scale origins in the launch review", () => {
 
   it("never reports a previous file's ratio or one the worker ignores on a supporting view", () => {
     expect(sheetScaleOrigins({ ...plan, content_hash: OTHER_SHA }).lines).toEqual(["p. 1-4 · À confirmer"]);
-    expect(sheetScaleOrigins({ ...plan, drawing_view: { kind: "coupe" } }).lines).toEqual(["p. 1-4 · À confirmer"]);
+    expect(sheetScaleOrigins({ ...plan, drawing_view: { kind: "coupe" } }).lines).toEqual(["p. 1-4 · Recoupement sans mesure"]);
+    expect(sheetScaleOrigins({ ...plan, plan_scope: "reference" })).toEqual({
+      pending: false, lines: ["p. 1-4 · Recoupement sans mesure"],
+    });
   });
 
   it("prefers the calibration of the measured page and leaves other pages independent", () => {
@@ -46,7 +49,9 @@ describe("sheet scale origins in the launch review", () => {
       reference_line: { source_sha256: SHA, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }] as [{ x: number; y: number }, { x: number; y: number }] },
     };
     expect(sheetScaleOrigins(source, calibration).lines).toEqual(["p. 1 · Cote pointée"]);
-    expect(sheetScaleOrigins({ ...source, drawing_view: { kind: "coupe" } }, calibration).pending).toBe(true);
+    expect(sheetScaleOrigins({ ...source, drawing_view: { kind: "coupe" } }, calibration)).toEqual({
+      pending: false, lines: ["p. 1 · Recoupement sans mesure"],
+    });
     expect(sheetScaleOrigins({ ...source, content_hash: OTHER_SHA }, calibration).pending).toBe(true);
     for (const patch of [{ measured_span: null }, { reference_unit: null }, { measured_span_unit: null }, { reference_length: null }]) {
       expect(sheetScaleOrigins(source, { ...calibration, ...patch }).lines).toEqual(["p. 1 · À confirmer"]);

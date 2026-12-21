@@ -51,7 +51,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 33 (air ducts, lot 1): air networks read on a legend, a layer or a label (vocabulary.ts), their ducts measured at the
 // axis (measure rule 24), as evidence only: never matched to a poste nor sent to an estimate.
 // 34: pipe crossings, inline labels and elbows between dash series (measure rule 25, extraction 8).
-export const VECTOR_READING_VERSION = 34;
+// 35: recover paired half ticks on CAD dimensions (scale rule 8).
+export const VECTOR_READING_VERSION = 35;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */

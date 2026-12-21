@@ -32,7 +32,7 @@ export async function readStudySales(raw: unknown): Promise<HistoryResult | null
     if (!currency || project.is_archived || version.project_id !== projectId || version.status !== "draft" ||
         !usesPerUnitLabor(requireEstimateEngineVersion(version)) || !sameEstimateVersionToken(token, version.updated_at)) return null;
     const unreadable = new Set<string>();
-    const items = await readAllEstimateItems({ supabase, tenantId, versionId, fresh: true, unreadableOfferChoiceIds: unreadable });
+    const items = await readAllEstimateItems({ supabase, tenantId, versionId: version.id, sizeHint: version, fresh: true, unreadableOfferChoiceIds: unreadable });
     const target = saleSubjects(items, unreadable).find(subject => subject.id === subjectId);
     if (!target) return { comparable: false, references: [], partial: false };
     const listed = await listEstimateImportSources({ exclude_version_id: versionId }, true);
@@ -53,7 +53,7 @@ export async function readStudySales(raw: unknown): Promise<HistoryResult | null
           if (source.calc_snapshot_content_revision == null || source.calc_snapshot_content_revision !== source.content_revision ||
               !source.calc_snapshot_context || !source.date_devis) return;
           const unreadableSource = new Set<string>();
-          const rows = await readAllEstimateItems({ supabase, tenantId, versionId: source.id, fresh: true,
+          const rows = await readAllEstimateItems({ supabase, tenantId, versionId: source.id, sizeHint: source, fresh: true,
             unreadableOfferChoiceIds: unreadableSource });
           const sale = frozenSale(rows, target.key, unreadableSource);
           await assertEstimateVersionUnchanged({ supabase, version: source });

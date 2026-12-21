@@ -33,3 +33,26 @@ export function kitComponentIds(items: readonly KitItem[]): Set<string> {
     }
   return hidden;
 }
+
+/** Before layout filtering, mark a kit only when it has at least one line and
+ * every descendant line is explicitly included. A zero subtotal is ambiguous. */
+export function fullyIncludedKitIds(
+  items: readonly (KitItem & { item_type: string; pricing_status?: string | null })[],
+): Set<string> {
+  const kits = items.filter(isKitSection);
+  if (!kits.length) return new Set();
+  const parents = new Map(items.map(item => [item.id, item.parent_id]));
+  const included = new Set<string>();
+  const other = new Set<string>();
+  for (const item of items) {
+    if (item.item_type !== "line") continue;
+    const seen = item.pricing_status === "included" ? included : other;
+    // Visit each ancestor at most once per group, even in nested kits.
+    let parent = item.parent_id;
+    while (parent && !seen.has(parent)) {
+      seen.add(parent);
+      parent = parents.get(parent) ?? null;
+    }
+  }
+  return new Set(kits.filter(kit => included.has(kit.id) && !other.has(kit.id)).map(kit => kit.id));
+}

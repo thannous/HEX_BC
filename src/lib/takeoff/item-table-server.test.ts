@@ -10,7 +10,7 @@ vi.mock("./feature-flags", () => ({ getTakeoffLowConfidenceThresholdForTenant: v
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { itemAuditResponse } from "./item-audit";
-import { freezeAffaireItemSelection, readAffaireItemAudit, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "./item-table-server";
+import { freezeAffaireItemSelection, readAffaireItemAudit, readAffaireItemHistory, readAffaireItemLine, readAffaireItemProofs, readAffaireItemTable, readRetainedItemPage } from "./item-table-server";
 import { readFirstMeasurePlans } from "./item-remeasure-server";
 import { ITEM_REVIEW_LIMITS } from "./item-table";
 import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemReviewCommandSchema, retainedItemPageSchema } from "./item-table-contracts";
@@ -155,6 +155,7 @@ function memberClient() {
         return rows.slice(0, limit ?? rows.length)
           .map((row) => picked ? Object.fromEntries(picked.map((column) => [column, row[column]])) : row);
       }
+      if (table === "takeoff_list_revision_entries" && range) return data.slice(range[0], range[1] + 1);
       if (table !== "takeoff_item_review_events" && table !== "takeoff_item_vertical_part_events") return data;
       const sorted = data.filter((row) => filters.every(([column, value]) => row[column] === value));
       sorted.sort(compare);
@@ -240,6 +241,26 @@ const query = { scope: { kind: "plan" as const, planKey: PLAN }, filter: { state
 
 const affaireQuery = { ...query, scope: { kind: "affaire" as const }, filter: {}, focusItemId: null };
 
+it("recherche le libellé complet dans toute la révision, sans confondre deux lots ni lire toutes les preuves", async () => {
+  sectionRows = Array.from({ length: 501 }, (_, i) => tableRow(i));
+  sectionRows[0] = tableRow(0, { label: "Évier   RDC" });
+  sectionRows[500] = tableRow(500, { label: "Evier RDC", sections: [{ title: "Cuisine" }] });
+  tableRows = sectionRows;
+  expect(await readAffaireItemProofs(PROJECT, { label: "evier" })).toEqual({ status: "missing" });
+  expect(await readAffaireItemProofs(PROJECT, { label: "evier RDC" })).toEqual({ status: "ambiguous" });
+  expect(enrichedIds).toEqual([]);
+  expect(await readAffaireItemProofs(PROJECT, { label: "evier RDC", section: "Plomberie" }))
+    .toMatchObject({ status: "found", line: { itemId: itemId(0), observed: { quantity: 3 } } });
+  expect(enrichedIds).toEqual([itemId(0)]);
+  expect(await readAffaireItemProofs(PROJECT, { itemId: itemId(999) })).toEqual({ status: "missing" });
+  vi.mocked(requireAffaireAccess).mockRejectedValueOnce(new Error("not a reader"));
+  await expect(readAffaireItemProofs(OTHER_PROJECT, { itemId: itemId(0) })).rejects.toThrow("not a reader");
+});
+
+it("refuse de conclure à l’unicité si la liste des postes est tronquée", async () => {
+  await expect(readAffaireItemProofs(PROJECT, { label: "Poste 0" })).rejects.toMatchObject({ status: 409 });
+});
+
 function seedGapRows() {
   const measured = (index: number, path: string[], reference: number | null) => tableRow(index, {
     sections: path.map((title) => ({ title })), family: path.join(" / "), reference_quantity: reference, origin_kind: "dpgf",
@@ -264,8 +285,17 @@ describe("readAffaireItemAudit", () => {
     expect(result).toMatchObject({ projectId: PROJECT, section: "Plomberie", bilan: { total: 4, sansDpgf: 1, ecarts: 2,
       ecartsEnAttente: 2, preuvesIncompletes: 0, plusGrandEcartEnAttente: { libelle: "Poste 0", lot: "Plomberie", ecartPct: 200 } } });
     expect(calls.filter(call => call.name === "read_takeoff_item_table")).toHaveLength(1);
+    expect(result.bilan.plusGrandEcartEnAttente).not.toHaveProperty("poste");
     expect((await readAffaireItemAudit(PROJECT, null)).bilan.total).toBe(5);
     await expect(readAffaireItemAudit(PROJECT, "Absent")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("returns just the winning quantities on request without a second read or exposing a raw answer", async () => {
+    seedGapRows();
+    const audit = itemAuditResponse.parse(await readAffaireItemAudit(PROJECT, "Plomberie", true));
+    expect(audit.bilan.plusGrandEcartEnAttente).toEqual({ poste: itemId(0), libelle: "Poste 0", lot: "Plomberie",
+      dpgf: 1, mesure: 3, retenu: null, quantiteComparee: 3, ecart: 2, ecartPct: 200, unite: "u", partiel: false });
+    expect(calls.filter(call => call.name === "read_takeoff_item_table")).toHaveLength(1);
   });
 
   it("keeps the guard but ranks incompatible units after comparable pairs", async () => {
@@ -418,6 +448,28 @@ describe("readRetainedItemPage", () => {
 });
 
 describe("readAffaireItemTable", () => {
+  it("only exposes a requested double reading for a current compatible and visible single sheet", async () => {
+    const row = tableRow(0);
+    tableRows = [row];
+    jobRows = [{ id: row.readings[0].job_id, prompt_version: "takeoff-c-postes-v11", objective: ["extract_quantities", "count"],
+      sources: [{ document_id: PLAN, document_name: "Plan fictif.pdf", active: true, confirmed: true, kind: "plan",
+        revision: "B", source_version: "v1", pages: [1] }] }];
+    const load = async () => (await readAffaireItemLine(PROJECT, itemId(0), true, false, false, false, "quantities"))!.line.readings[0].answer;
+    expect((await load())?.compareWritten).toBe(true);
+    expect((await load())?.verifyOutline).toBeUndefined();
+    const hash = "e".repeat(64);
+    jobRows[0].sources = [{ ...(jobRows[0].sources as object[])[0], content_hash: hash }];
+    jobRows[0].areas = [{ id: PLAN, document_id: PLAN, source_sha256: hash, page: 1, label: "Salle", mode: "include",
+      outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] }];
+    expect((await load())?.verifyOutline).toBe(true);
+    expect((await readAffaireItemLine(PROJECT, itemId(0)))!.line.readings[0].answer?.compareWritten).toBeUndefined();
+    jobRows[0].objective = ["extract_quantities", "measure_area"];
+    expect((await load())?.compareWritten).toBeUndefined();
+    jobRows[0].objective = ["extract_quantities", "count"];
+    visiblePlanFiles = [];
+    expect((await load())?.compareWritten).toBeUndefined();
+  });
+
   it("reads the page roles from the sealed job of the exact visible plan", async () => {
     const row = tableRow(0);
     row.readings[0].answer.searched_pages = [1, 2];
@@ -430,7 +482,12 @@ describe("readAffaireItemTable", () => {
     const loadViews = async () => (await readAffaireItemLine(PROJECT, itemId(0), false, false, false, false, true))!.line.readings[0].answer?.drawingPages;
     expect((await readAffaireItemLine(PROJECT, itemId(0)))!.line.readings[0].answer?.drawingPages).toBeUndefined();
     expect(reads).not.toContain("takeoff_jobs");
-    expect(await loadViews()).toEqual([{ page: 1, kind: "implantation", observed: true }, { page: 2, kind: "synoptique" }]);
+    const physicalViews = [{ page: 1, kind: "implantation", observed: true }, { page: 2, kind: "synoptique" }];
+    expect(await loadViews()).toEqual(physicalViews);
+    jobRows[0].sources = [{ ...(jobRows[0].sources as object[])[0], plan_scope: "reference" }];
+    expect(await loadViews()).toEqual(physicalViews);
+    const detailed = await readAffaireItemLine(PROJECT, itemId(0), false, false, false, false, "quantities");
+    expect(detailed!.line.readings[0].answer?.drawingPages).toEqual([{ page: 1, kind: "reference", observed: true }]);
     visiblePlanFiles = [];
     expect(await loadViews()).toBeUndefined();
   });

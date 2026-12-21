@@ -46,9 +46,38 @@ export type ItemComparison = {
   /** value: the DPGF's quantity; missing: an item of the DPGF without one; absent: an item of a DPGF list not in it. */
   reference: { kind: "value"; quantity: number; unit: string | null; dpgfReference: string | null }
     | { kind: "missing" } | { kind: "absent" } | { kind: "none" };
+} & ({
   /** The reading minus the DPGF, in the reading's unit, at the precision shown; null when the two cannot be compared. */
-  gap: { quantity: number; unit: string; percent: number | null } | null;
+  gap: { quantity: number; unit: string; percent: number | null };
+  /** Why there is no gap, null with one: « no comparison possible » is said, never read as « no gap » (TI-854). */
+  unavailable: null;
+} | { gap: null; unavailable: ItemGapUnavailable });
+
+/**
+ * Why a line has no gap to the DPGF, the first that holds: nothing planned to compare with (the DPGF's item without a
+ * quantity, an item the DPGF does not hold, a list that comes from no DPGF), a line read on one plan (another perimeter
+ * than the DPGF's), a reading to verify, nothing measured, plans still to read, two units, a quantity no gap is read on.
+ */
+export type ItemGapUnavailable = "reference_missing" | "reference_absent" | "no_reference" | "plan_scope" | "to_verify"
+  | "not_measured" | "incomplete" | "unit" | "unreadable";
+
+/** Each reason in a few words, said in the « Écart » cell of a table or of a poste's panel in place of a figure. */
+const ITEM_GAP_UNAVAILABLE_LABELS: Record<ItemGapUnavailable, string> = {
+  reference_missing: "DPGF sans quantité",
+  reference_absent: "Absent de la DPGF",
+  no_reference: "Sans DPGF",
+  plan_scope: "Sur l’affaire entière",
+  to_verify: "Mesure à vérifier",
+  not_measured: "Non mesuré",
+  incomplete: "Mesure partielle",
+  unit: "Unités différentes",
+  unreadable: "Non comparable",
 };
+
+/** Why no gap is shown. */
+export function describeItemGapUnavailable(reason: ItemGapUnavailable) {
+  return ITEM_GAP_UNAVAILABLE_LABELS[reason];
+}
 
 /** The precision quantities are shown at (QUANTITY_FORMAT): a gap below it is no gap. */
 const SHOWN = 1e3;
@@ -67,13 +96,19 @@ export function itemComparison(line: ComparedLine, options: { listOrigin?: ItemL
     : line.origin === "dpgf" ? { kind: "missing" }
       : options.listOrigin === "dpgf" ? { kind: "absent" } : { kind: "none" };
   const complete = line.coverage.expected > 0 && line.coverage.answered === line.coverage.expected;
-  if (!options.wholeAffaire || measured.kind !== "value" || measured.partial || !complete || reference.kind !== "value"
-    || !Number.isFinite(measured.quantity) || !Number.isFinite(reference.quantity) || measured.quantity < 0 || reference.quantity < 0
-    || !sameTakeoffDpgfUnit(measured.unit, reference.unit)) {
-    return { measured, reference, gap: null };
-  }
+  const none = (unavailable: ItemGapUnavailable): ItemComparison => ({ measured, reference, gap: null, unavailable });
+  if (reference.kind === "missing") return none("reference_missing");
+  if (reference.kind === "absent") return none("reference_absent");
+  if (reference.kind === "none") return none("no_reference");
+  if (!options.wholeAffaire) return none("plan_scope");
+  if (measured.kind === "to_verify") return none("to_verify");
+  if (measured.kind === "none") return none("not_measured");
+  if (measured.partial || !complete) return none("incomplete");
+  if (!Number.isFinite(measured.quantity) || !Number.isFinite(reference.quantity) || measured.quantity < 0
+    || reference.quantity < 0) return none("unreadable");
+  if (!sameTakeoffDpgfUnit(measured.unit, reference.unit)) return none("unit");
   const quantity = shown(measured.quantity - reference.quantity);
-  return { measured, reference, gap: { quantity, unit: measured.unit,
+  return { measured, reference, unavailable: null, gap: { quantity, unit: measured.unit,
     percent: reference.quantity > 0 && quantity !== 0 ? Math.round(quantity / reference.quantity * 100 * 100) / 100 : null } };
 }
 

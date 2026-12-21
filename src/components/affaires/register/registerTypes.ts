@@ -13,7 +13,15 @@ import type {
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 
 export type AffaireRegisterCardProps = {
-  briefContext?: { documents?: readonly DossierDocument[]; assumptions?: readonly string[] };
+  onAddDocuments?: () => void;
+  onOpenDocuments?: () => void;
+  briefContext?: {
+    documents?: readonly DossierDocument[];
+    assumptions?: readonly string[];
+    clientName?: string;
+    onEditClient?: (suggestion: string) => void;
+    takeoffEnabled?: boolean;
+  };
   projectId: string;
   versionId: string | null;
   registerPage: AffaireRegisterPageResult | null;
@@ -31,6 +39,8 @@ export type RegisterFilters = {
   severity?: AffaireRegisterEntrySeverity | null;
   kind?: AffaireRegisterEntryKind | null;
   revalidationRequired?: boolean;
+  closedOnly?: boolean;
+  search?: string;
   blockingOnly?: boolean;
   cursor?: string | null;
 };

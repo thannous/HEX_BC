@@ -2,6 +2,8 @@
 
 import { rememberReviewedPlan } from "./last-reviewed-plan";
 import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
+import { isControlPending, interruptedControl } from "@/lib/takeoff/control-hold";
+import { ReviewArbitrations } from "./review/ReviewArbitrations";
 import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
 
 import dynamic from "next/dynamic";
@@ -19,6 +21,7 @@ import {
 
 import { LoadingState } from "@/components/layout/loading-state";
 import { useToast } from "@/components/feedback/toast-provider";
+import { listenForControlUpdates } from "@/lib/affaires/analysis-progress-wake";
 import { useUserContext } from "@/lib/auth/user-context";
 import { ConfidenceHeader } from "@/components/takeoff/ConfidenceHeader";
 import { requiresAcceptanceReason } from "@/lib/takeoff/rules/verification";
@@ -517,6 +520,24 @@ export default function TakeoffReviewPage({
     patchSequence.current.sent += 1;
     return patchSequence.current.sent;
   }, []);
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const unsubscribe = listenForControlUpdates(jobId, () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      const sequence = patchSequence.current.sent;
+      void fetchTakeoffReview(jobId, { signal }).then(detail => {
+        if (signal.aborted || sequence !== patchSequence.current.sent) return;
+        const fresh = new Map(detail.items.data.map(row => [row.id, row]));
+        setItems(previous => previous.map(item => item._dirty || item._saving || item._error || !fresh.has(item.id)
+          ? item : { ...item, ...fresh.get(item.id) }));
+      }, () => {
+        if (!signal.aborted) toast.error({ title: "Actualisez la revue pour voir la décision prise dans le suivi." });
+      });
+    });
+    return () => { controller?.abort(); unsubscribe(); };
+  }, [jobId, toast]);
   const applyPatchResults = useCallback(
     (response: TakeoffItemBatchPatchResponse, sequence: number, submitted?: Map<string, ReviewItem>) => {
       if (sequence < patchSequence.current.applied) return;
@@ -694,7 +715,7 @@ export default function TakeoffReviewPage({
       if (!canEdit) return;
       const includedIds = itemIds.filter((id) => {
         const item = items.find((i) => i.id === id);
-        return item && !item.is_excluded;
+        return item && (!item.is_excluded || takeoffArrivalReview(item));
       });
       if (includedIds.length === 0) return;
       setExclusionTargetIds(includedIds);
@@ -874,7 +895,10 @@ export default function TakeoffReviewPage({
   const pagesInEstimate = useTakeoffJobPageContributions(jobId, versionId, { applied: hasAlreadyBeenApplied, revision: savedSourcePages });
   // Read only for a takeoff on a version: what its send compared that changed since (lot 3).
   const sendReview = useTakeoffReviewContext(jobId, items, versionId !== null);
+  const [unsettled, setUnsettled] = useState(false);
   const readiness = takeoffApplyReadiness({
+    pendingReview: !readsItemList && !versionId && (unsettled || items.some(item =>
+      takeoffArrivalReview(item) || isControlPending(item) || (!item.is_excluded && !item.is_verified && interruptedControl(item.metadata)))),
     jobStatus,
     hasDestination: versionId !== null,
     canEdit,
@@ -1006,7 +1030,17 @@ export default function TakeoffReviewPage({
             });
           });
         } : undefined} />}
-      {!file && <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />}
+      {!file && (readsItemList ? <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} items={items} />
+        : <ReviewArbitrations key={"decisions-" + jobId} project={projectId} job={jobId} viewer={viewerKey}
+          onPending={setUnsettled} messages={unmeasuredQuantities} items={items} editable={canEdit && jobStatus === "completed" && !hasDirtyOrSaving}
+          onAdded={async () => {
+            const detail = await fetchTakeoffReview(jobId);
+            setItems(previous => {
+              const known = new Set(previous.map(item => item.id));
+              return [...previous, ...detail.items.data.filter(item => !known.has(item.id)).map(item =>
+                ({ ...item, _dirty: false, _saving: false, _error: null }))];
+            });
+          }} />)}
       {jobLevel === "C" && !file && (
         <ConfidenceHeader globalConfidence={globalConfidence} items={items} />
       )}

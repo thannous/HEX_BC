@@ -1,6 +1,7 @@
 "use client";
 import { useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { FileText, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import styles from "./TakeoffPlanSheet.module.css";
 import Link from "next/link";
@@ -21,12 +22,15 @@ import { HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
 import { afterRouteFocus } from "./return-focus";
 import { PlanReadingProposal } from "./PlanReadingProposal";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { recoveryLabel } from "@/lib/takeoff/reading-recovery";
 import { planReviewRows, visiblePlanRows } from "@/lib/takeoff/plan-sheet-review";
 import { useAffaireFinds } from "./item-table/useAffaireFinds";
 import { PlanSheetHeader } from "./PlanSheetHeader";
+import { TakeoffEstimateOutline } from "./TakeoffEstimateOutline";
 import { PlanSheetMenu } from "./PlanSheetMenu";
 import { PlanAttemptHistory } from "./PlanAttemptHistory";
 import { TakeoffZoneShown } from "./takeoff-zone-shown";
+import { launchProfileAction } from "@/lib/takeoff/launch-profile";
 import { WaitingReading } from "./WaitingReading";
 import { PlanReadingDialog } from "./PlanReadingDialog";
 import { useTakeoffActivityFeed, useFollowTakeoffActivity, viewerOfKey } from "./useTakeoffActivityFeed";
@@ -69,6 +73,7 @@ export function TakeoffPlanSheet({
     if (selection === "tous" && sheet.rows.length) return { openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true };
     const requested = search.get("relirePlan");
     const row = sheet.rows.find((plan) => selection ? plan.id === selection : plan.attempts.some((attempt) => attempt.id === requested));
+    if (search.get("reprendre") === "1" && !row?.attempts.some(a => a.recovery?.jobId === requested)) return null;
     return row ? { openedWith: sheet, rows: [row], title: "Relancer ce plan", all: false } : null;
   });
   function closeReading() {
@@ -76,6 +81,7 @@ export function TakeoffPlanSheet({
     if (search.has("relirePlan") || search.has("relire")) {
       const params = new URLSearchParams(search.toString());
       params.delete("relirePlan");
+      params.delete("reprendre");
       params.delete("relire");
       router.replace(`/dashboard/affaires/${projectId}/takeoff${params.size ? `?${params}` : ""}`, { scroll: false });
     }
@@ -125,7 +131,10 @@ export function TakeoffPlanSheet({
   });
   const canLaunchPrepared = canLaunch && sheet.rows.some((row) => row.confirmed);
   const readingHintId = useId();
-  const showReadingHint = !canLaunchPrepared && displayed.some(({ row, effective }) =>
+  const outlineRequest = sheet.held?.requestId ?? sheet.outlineRequestId;
+  // A launch waiting on its payer is already prepared. The header still links to the settings.
+  const waitingForProfile = Boolean(launchProfileAction(sheet.held?.reason?.code));
+  const showReadingHint = !waitingForProfile && !canLaunchPrepared && displayed.some(({ row, effective }) =>
     !effective && !row.attempts.some((attempt) => attempt.sendAction));
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
@@ -151,11 +160,34 @@ export function TakeoffPlanSheet({
           item: items.find((item) => item.id === last?.itemId)?.label } : undefined}
         onReadAll={canLaunchPrepared
           ? () => setDialog({ openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true }) : undefined} />
-      {sheet.held && !zoneShown && <WaitingReading projectId={projectId} requestId={sheet.held.requestId}
-        held={sheet.held} waiting={null} onRequestChanged={() => router.refresh()} />}
-      {sheet.rows.length > 0 && (!canLaunch || sheet.rows.some((row) => !row.confirmed)) && (emptyAction ??
+      {(outlineRequest || sheet.predecessor) && <div className="mx-cell-edge">
+        <TakeoffEstimateOutline projectId={projectId} viewerKey={viewerKey} revision={sheet.marker ?? undefined} checksOnSheet
+          initiallyOpen={search.get("structureDevis") === "1"}
+          target={outlineRequest ? { kind: "request", id: outlineRequest } : { kind: "job", id: sheet.predecessor! }} />
+      </div>}
+      {!!sheet.automaticChecks?.length && <div className="mx-cell-edge rounded-control border border-warning p-4 text-sm">
+        <Disclosure label="Repères à recouper entre les vues" count={sheet.automaticChecks.length}>
+          <ul className="divide-y">
+            {sheet.automaticChecks.map((check, index) => <li key={index} className="space-y-1 py-2 wrap-anywhere">
+              <strong>{check.tag} · {check.reasons.join(" · ")}</strong>
+              {check.sources.map((source, i) => <p key={i} className="text-xs text-muted-foreground">{source}</p>)}
+            </li>)}
+          </ul>
+        </Disclosure>
+      </div>}
+      {sheet.held && !zoneShown && <div className="px-cell-edge">
+        <Alert variant="warning" role="group" aria-label="Métré en attente" className="gap-4">
+          <AlertTitle className="mb-1 text-foreground">Métré en attente</AlertTitle>
+          <WaitingReading projectId={projectId} requestId={sheet.held.requestId}
+            held={sheet.held} waiting={null} onRequestChanged={() => router.refresh()} />
+        </Alert>
+      </div>}
+      {!waitingForProfile && sheet.rows.length > 0 && (!canLaunch || sheet.rows.some((row) => !row.confirmed)) && (emptyAction ??
         (sheet.canPrepare && <Link className={buttonVariants({ variant: "primary" })}
           href={affaireTakeoffZoneHref(projectId, { openOptions: true })}>Préparer le métré</Link>))}
+      {search.get("reprendre") === "1" && !dialog && !notice && <p role="alert">
+        Reprise indisponible. Vérifiez la dernière lecture et les réglages de ce plan avant de le relire.
+      </p>}
       {notice && <p role="status">{notice}</p>}
       {!sheet.rows.length ? (
         <>
@@ -189,6 +221,7 @@ export function TakeoffPlanSheet({
             <tbody className="divide-y divide-border-subtle">
               {displayed.map(({ row, effective, failures, running, attempted, mismatch, incomplete, outdated }) => {
                 const send = row.attempts.find((a) => a.sendAction);
+                const recovery = failures[0]?.recovery;
                 const title = attempted ? "Relancer ce plan" : "Analyser ce plan";
                 const selectionKey = effective ? `job:${effective.id}` : "";
                 const review = effective
@@ -214,10 +247,10 @@ export function TakeoffPlanSheet({
                     </th>
                     <td className="space-y-1 text-xs text-muted-foreground">
                       <div className="flex flex-wrap items-center gap-2">
-                      {running && <Badge variant="info" dot>En cours</Badge>}
-                      {failures.length > 0 && (
+                      {running && <Badge variant="info" dot>{row.attempts.find(attempt => attempt.state === "running")?.stage ?? "En cours"}</Badge>}
+                      {!running && failures.length > 0 && (
                         <p className="font-medium text-danger">
-                          Échoué {failures.length} fois · {failures[0].reason}
+                          {failures[0].reason || failures[0].stage || "Lecture interrompue"}
                         </p>
                       )}
                       {effective ? (
@@ -306,10 +339,10 @@ export function TakeoffPlanSheet({
                             Ouvrir le plan
                           </Link>
                         )}
-                        {canLaunchPrepared && !review && !running && (
+                        {canLaunchPrepared && (!review || recovery) && !running && (
                           <Button variant="outline" size="sm" className="pointer-coarse:min-h-11"
                             onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })}>
-                            {title}
+                            {recovery ? recoveryLabel(recovery) : title}
                           </Button>
                         )}
                         {sheet.handOffered && row.hand?.state === "open" && (

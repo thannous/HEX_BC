@@ -454,7 +454,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
           changement: change.changeType.slice(0, 30), type: change.entityType.slice(0, 20),
         }))), { version_precedente: payload.data.previousVersionId, libelle_version: payload.data.previousVersionLabel.slice(0, 100), ecart_ht: money(payload.data.changelog.summary.deltaHtCents), ecart_ttc: money(payload.data.changelog.summary.deltaTtcCents) });
       }),
-    lineTool("ouvrir_metre_ligne", "Naviguer vers le métré de cette ligne DPGF en lecture seule. Utiliser son identifiant ligne rendu par filtrer_lignes_devis.", false, async ({ id: ligne }, signal, stillSelected) => {
+    lineTool("ouvrir_metre_ligne", "Ouvre le poste lié à cette ligne DPGF en lecture seule. Utiliser ligne de filtrer_lignes_devis. Si plusieurs plans contribuent, le premier s’affiche. Vérifier la destination avec lire_contexte_metre et le détail avec lister_preuves_poste et selection=true.", false, async ({ id: ligne }, signal, stillSelected) => {
       const token = read().meta.getVersionToken();
       const pending = () => editorHasPendingChanges(read().meta) || read().meta.toolbarProps.autoSaveStatus === "error";
       if (pending() || active.current) return awaitingSave;
@@ -466,7 +466,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
       if (!result.ok) return { erreur: result.error.slice(0, 200) };
       if (!stillSelected() || signal.aborted || editing() || location.pathname !== `/dashboard/estimates/${versionId}/edit`) return { erreur: "Navigation interrompue." };
       navigate(result.href);
-      return { ligne };
+      return { ligne, ...(result.planCount > 1 && { nombrePlans: result.planCount }) };
     }),
     lineTool("ouvrir_ligne_devis", "Centrer et focaliser une ligne du devis pour la consulter.", false, item =>
       read().showLine(item.id) ? {} : missing),

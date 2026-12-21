@@ -38,6 +38,10 @@
   box-shadow: var(--shadow-xs);
 }
 
+.standing {
+  margin-block-end: var(--space-6);
+}
+
 .content {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

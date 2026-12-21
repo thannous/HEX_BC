@@ -63,7 +63,11 @@ export function mergeOneImportSummary(result: MergeOneImportResult) {
     result.created_kits || result.updated_kits
       ? `${pluralCount(result.created_kits, "ouvrage créé", "ouvrages créés")}, ${pluralCount(result.updated_kits, "modifié", "modifiés")}` : null,
   ].filter(Boolean);
-  return `${parts.join(" · ")}. L’import figure dans l’historique, d’où il peut être annulé.`;
+  // A created kit is a draft: the estimate picker offers it once validated.
+  const drafts = result.created_kits > 1
+    ? " Les ouvrages créés sont en brouillon : validez-les avant de les placer dans un devis."
+    : result.created_kits === 1 ? " L’ouvrage créé est en brouillon : validez-le avant de le placer dans un devis." : "";
+  return `${parts.join(" · ")}. L’import figure dans l’historique, d’où il peut être annulé.${drafts}`;
 }
 
 const STATUS_LABEL = { create: "créé", update: "modifié", unchanged: "inchangé", error: "en erreur" } as const;

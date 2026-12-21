@@ -22,7 +22,100 @@ vi.mock("@/lib/auth/tenant-context", () => ({
   getAuthenticatedContext: async () => ({ supabase, ...viewer, isTenantAdmin: false, membership: null }),
 }));
 
+const pendingQuestions = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/lib/takeoff/estimate-outline-alerts", () => ({ readOutlineAlerts: pendingQuestions }));
+const checkpoints = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [], error: null }));
+vi.mock("@/lib/supabase/service-role", () => ({
+  createServiceRoleClient: () => ({ rpc: () => ({ abortSignal: checkpoints }) }),
+}));
+
 const { GET } = await import("./route");
+
+it("invalide le suivi dès une question puis sa réponse, sans changement du plan", async () => {
+  const first = await poll();
+  expect(state.sent[0].params.get("select")).toContain("takeoff_outline_marker");
+  const alert = { key: "a".repeat(24), projectId: PROJECT, name: "Affaire fictive", target: { kind: "job", id: uuid(11) } };
+  pendingQuestions.mockResolvedValueOnce([alert]);
+  state.markerRow.takeoff_outline_marker = "nouvelle-question";
+  const updated = await poll(first.headers.get("etag"));
+  expect((await updated.json()).data.questions).toEqual([alert]);
+  expect((await poll(updated.headers.get("etag"))).status).toBe(304);
+  state.markerRow.takeoff_outline_marker = null;
+  const cleared = await poll(updated.headers.get("etag"));
+  expect((await cleared.json()).data.questions).toBeUndefined();
+});
+
+it("follows a change of stage alone, with stable masked plans and only public failure reasons", async () => {
+  const project = { id: PROJECT, name: "Chantier fictif" };
+  const time = T0.toISOString();
+  const common = { plan_set_id: uuid(7), status: "processing", execution_provider: "chatgpt_local", processing_strategy: "sync",
+    started_at: time, created_at: time, analysis_outcome: null, exceptions: [] };
+  const running = { ...common, unit_ordinal: 2, id: uuid(11), launch_unit_key: `plan:${uuid(21)}`, reading_progress: { stage: "measuring" } };
+  const blocked = { ...common, unit_ordinal: 1, id: uuid(12), launch_unit_key: `plan:${uuid(22)}`, status: "failed", error_message: "brut interdit",
+    error_code: "TAKEOFF_WORKER_HOST_SILENT", analysis_outcome: "failure" };
+  const row = { project, id: uuid(8), origin: "automatic", intent: "initial", state: "admitted", reason_code: null, payer_id: USER,
+    confirmed_by: USER, units_expected: 2, units_succeeded: 0, units_failed: 1, units_canceled: 0, jobs: [running, blocked],
+    created_at: time, updated_at: time, admitted_at: time, closed_at: null };
+  state.requests = [row];
+  state.markerRow.requests = [{ ...project, launches: [row] }];
+  state.files = [{ id: uuid(21), plan_set_id: uuid(7), file_name: "Façade.pdf" },
+    { id: uuid(22), plan_set_id: uuid(9), file_name: "nom interdit" }];
+  const first = await poll();
+  expect(first.status).toBe(200);
+  expect(sent[0].params.get("select")).toContain("reading_progress");
+  const tag = first.headers.get("etag");
+  const body = await first.json();
+  expect(body.data.affaires[0].lines[0]).toMatchObject({
+    href: `/dashboard/affaires/${PROJECT}/takeoff?request=${row.id}`, state: "reading",
+    readings: [{ name: "Plan 1", state: "failed", label: "Lecture non démarrée", reason: expect.stringContaining("poste autorisé") },
+      { name: "Façade.pdf", state: "running", label: "Identification et mesure IA" }],
+  });
+  expect(JSON.stringify(body)).not.toContain("interdit");
+  expect((await poll(tag)).status).toBe(304);
+  running.reading_progress.stage = "checking";
+  const changed = await poll(tag);
+  expect(changed.status).toBe(200);
+  expect((await changed.json()).data.affaires[0].lines[0].readings[1].label).toBe("Contrôle indépendant");
+});
+
+it("rechecks an unreadable checkpoint and retires only the replaced failure after recovery", async () => {
+  const project = { id: PROJECT, name: "Chantier fictif" };
+  const time = T0.toISOString();
+  const failure = { id: uuid(44), plan_set_id: uuid(7), launch_unit_key: `plan:${uuid(21)}`,
+    status: "failed", error_code: "AI_TIMEOUT", error_message: "secret brut", analysis_outcome: "failure",
+    execution_provider: "chatgpt_local", processing_strategy: "sync", created_at: time, started_at: time, exceptions: [] };
+  const row = { project, id: uuid(42), origin: "automatic", intent: "initial", state: "closed", outcome: "failure",
+    payer_id: USER, confirmed_by: USER, units_expected: 1, units_succeeded: 0, units_failed: 1, units_canceled: 0,
+    jobs: [failure], updated_at: time, created_at: time, admitted_at: time, closed_at: time };
+  state.requests = [row];
+  state.markerRow.requests = [{ ...project, launches: [row] }];
+  state.files = [{ id: uuid(21), plan_set_id: uuid(7), file_name: "Façade.pdf" }];
+  const reading = { job_id: failure.id, stopped: { stage: "checking" },
+    recovery: { requestId: row.id, planId: uuid(21), revision: 1, mode: "automatic", calls: 1, total: 2 } };
+  checkpoints.mockResolvedValueOnce({ data: [{ ...reading, recovery: { calls: -1 } }], error: null })
+    .mockResolvedValueOnce({ data: [reading], error: null });
+  const first = await poll();
+  const unsafe = (await first.json()).data.affaires[0].lines[0].readings[0];
+  expect(unsafe.issue).toBe("unavailable");
+  expect(unsafe.rereadJobId).toBeUndefined();
+  const second = await poll(first.headers.get("etag"));
+  expect(second.status).toBe(200);
+  const data = (await second.json()).data;
+  expect(data.affaires[0].lines[0].readings[0]).toMatchObject({
+    name: "Façade.pdf", issue: "retry", recovery: { jobId: failure.id, calls: 1, total: 2 },
+  });
+  expect(JSON.stringify(data)).not.toContain("secret brut");
+  const newer = { ...row, id: uuid(43), outcome: "success", units_succeeded: 1, units_failed: 0,
+    jobs: [{ ...failure, id: uuid(45), status: "completed", analysis_outcome: "success", error_message: null, error_code: null }] };
+  state.requests = [row, newer];
+  state.markerRow.requests = [{ ...project, launches: [row, newer] }];
+  const next = await poll(second.headers.get("etag"));
+  const lines = (await next.json()).data.affaires[0].lines;
+  expect(lines).toContainEqual(expect.objectContaining({ id: row.id,
+    readings: [{ name: "Façade.pdf", state: "stopped", label: "Plan déjà relancé", replaced: true }] }));
+  expect(lines).toContainEqual(expect.objectContaining({ id: newer.id,
+    readings: [expect.objectContaining({ state: "review", reviewHref: expect.stringContaining(newer.jobs[0].id) })] }));
+});
 
 function poll(etag?: string | null) {
   return GET(new Request("http://localhost/api/affaires/analysis-progress", { headers: etag ? { "if-none-match": etag } : {} }));
@@ -42,6 +135,74 @@ afterEach(() => {
   expect(state.violations).toEqual([]);
   vi.useRealTimers();
   vi.unstubAllEnvs();
+});
+
+it("keeps a separate task per plan for the same item, and paginates all pending controls together", async () => {
+  state.markerRow.gaps = [71, 72].map(n => ({ id: uuid(n), item_id: uuid(16), job_id: uuid(n + 10),
+    project_id: PROJECT, designation: "WC", name: "Affaire fictive" }));
+  state.markerRow.controls = Array.from({ length: 40 }, (_, i) => ({ id: uuid(100 + i), designation: "Tube " + i,
+    job: { id: uuid(44), project: { id: PROJECT, name: "Affaire fictive" } } }));
+  const first = await poll();
+  const { data } = await first.json();
+  expect(data.controls).toHaveLength(40);
+  expect(data.moreControls).toBe(true);
+  expect(data.controls.slice(0, 2).map((control: { answerId: string }) => control.answerId)).toEqual([uuid(71), uuid(72)]);
+  for (const { params } of sent.filter(row => row.table === "tenants")) {
+    expect(params.get("gaps.user_id")).toBe("eq." + USER);
+    expect(params.get("gaps.limit")).toBe("41");
+  }
+  state.markerRow.gaps = [];
+  expect((await (await poll(first.headers.get("etag"))).json()).data.moreControls).toBe(false);
+});
+
+it("expires the conditional response at each running item deadline with no database write", async () => {
+  const held = (n: number, age: number) => ({
+    id: uuid(n), designation: "Siphon de sol", quantity: 1, unit: "u", file_id: uuid(30), source_page: 1,
+    updated_at: T0.toISOString(), check_data: { attempt: uuid(n), actor: USER, source: "plan", model: "fixture",
+      started: T0.getTime() - age, state: "running", subject: JSON.stringify([uuid(30), 1, "Siphon de sol", 1, "u"]) },
+    job: { id: uuid(44), project: { id: PROJECT, name: "Affaire fictive" } },
+  });
+  state.markerRow.controls = [held(71, 0), held(72, MINUTE)];
+  const first = await poll();
+  const statuses = async (response: Response) => (await response.json()).data.controls.map((row: { check: string }) => row.check);
+  expect(await statuses(first)).toEqual(["running", "running"]);
+  const tag = first.headers.get("etag");
+  vi.setSystemTime(T0.getTime() + 2 * MINUTE - 1);
+  expect((await poll(tag)).status).toBe(304);
+  vi.setSystemTime(T0.getTime() + 2 * MINUTE);
+  const partial = await poll(tag);
+  expect(partial.status).toBe(200);
+  expect(await statuses(partial)).toEqual(["running", "failed"]);
+  vi.setSystemTime(T0.getTime() + 3 * MINUTE);
+  const expired = await poll(partial.headers.get("etag"));
+  expect(await statuses(expired)).toEqual(["failed", "failed"]);
+  expect((await poll(expired.headers.get("etag"))).status).toBe(304);
+});
+
+it("keeps held items outside the history window, scopes both reads, and retires only the decision made", async () => {
+  const held = (n: number) => ({ id: uuid(n), designation: "Tube " + n, updated_at: T0.toISOString(),
+    job: { id: uuid(44), project: { id: PROJECT, name: "Affaire fictive" } } });
+  state.markerRow.controls = [held(71), held(72)];
+  const first = await poll();
+  const data = (await first.json()).data;
+  expect(data.controls).toHaveLength(2);
+  expect(data.controls[0]).toEqual({ itemId: uuid(71), designation: "Tube 71", jobId: uuid(44), projectId: PROJECT, name: "Affaire fictive" });
+  const reads = sent.filter(row => row.table === "tenants");
+  expect(reads).toHaveLength(2);
+  for (const { params } of reads) {
+    expect(params.get("controls.tenant_id")).toBe("eq." + TENANT);
+    expect(params.get("controls.job.project.user_id")).toBe("eq." + USER);
+    expect(params.get("controls.job.project.is_archived")).toBe("is.false");
+    expect(params.get("controls.job.status")).toBe("eq.completed");
+    expect(params.get("controls.limit")).toBe("41");
+  }
+  const etag = first.headers.get("etag");
+  expect((await poll(etag)).status).toBe(304);
+  state.markerRow.controls = [held(72)];
+  const next = await poll(etag);
+  expect((await next.json()).data.controls).toEqual([data.controls[1]]);
+  viewer.tenantRole = "director";
+  expect((await (await poll(next.headers.get("etag"))).json()).data.controls).toBeUndefined();
 });
 
 it("answers an unchanged poll with 304 after a single PostgREST request carrying the lanes' filters", async () => {

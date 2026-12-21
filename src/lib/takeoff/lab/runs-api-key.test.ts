@@ -257,7 +257,7 @@ describe("lab extraction on the member's API key", () => {
     provider.sent = [];
     keychain.reads = 0;
     await expect(essai([terra()])).rejects.toMatchObject({ status: 409, code: "AI_KEY_PAGE_STALE",
-      message: "La clé API ou les plafonds ont changé depuis l’ouverture de cette page. Rechargez la page avant de continuer." });
+      message: "La clé API, les plafonds ou les réglages IA ont changé depuis l’ouverture de cette page. Rechargez la page avant de continuer." });
     expect([provider.sent.length, keychain.reads]).toEqual([0, 0]);
   });
 

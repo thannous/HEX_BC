@@ -1,4 +1,5 @@
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { currentDocumentDecision, documentSummary, nonSuppliedLabels } from "./register-documents";
 import { requestMemo } from "@/lib/supabase/request-memo";
 import { z } from "zod";
 
@@ -6,7 +7,7 @@ import { mapSupabaseError } from "@/lib/http/api-response";
 import { type Supabase, applyVersionScopeFilter } from "@/lib/affaires/register-store-server";
 
 import {
-  AFFAIRE_REGISTER_KIND_LABELS,
+  registerKindLabel, type BriefRegisterPoint,
   buildAffaireRegisterBusinessLocation,
   deriveAffaireRegisterBusinessImpact,
   extractAffaireRegisterClientClarificationRequest,
@@ -58,6 +59,8 @@ type AffaireRegisterGateEntry = {
 };
 
 export type AffaireRegisterGateSummary = {
+  briefPoints?: BriefRegisterPoint[];
+  nonSupplied?: { id: string; label: string }[];
   openQuestionsCount: number;
   criticalOpenEntries: AffaireRegisterGateEntry[];
   nonCriticalOpenEntries: AffaireRegisterGateEntry[];
@@ -101,7 +104,7 @@ async function loadAffaireRegisterGateSummary(
     .from("affaire_register_entries" as never)
     .select(GATE_ENTRY_SELECT as never, { count: "exact" })
     .eq("project_id", projectId as never)
-    .eq("is_active", true as never);
+    .or("is_active.eq.true,metadata->briefLink->>scopeDocumentId.not.is.null");
 
   query = applyVersionScopeFilter(query as never, versionId) as never;
 
@@ -111,7 +114,46 @@ async function loadAffaireRegisterGateSummary(
     throw mapSupabaseError(error, "Impossible de charger la synthèse du registre affaire.");
   }
 
-  return buildAffaireRegisterGateSummary((data ?? []) as Array<Record<string, unknown>>);
+  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  const summary = buildAffaireRegisterGateSummary(rows.filter(row => row.is_active !== false));
+  // The dossier needs the decision even outside the current page or filters.
+  // Never count a covered scope label toward a business gate.
+  const briefPoints: BriefRegisterPoint[] = [];
+  const reviews = new Map<string,string>();
+  for (const row of rows) {
+    if (row.scope_type !== "project" || row.version_id || typeof row.id !== "string" || typeof row.text !== "string") continue;
+    const metadata = isRecord(row.metadata) ? row.metadata : {};
+    const link = isRecord(metadata.briefLink) ? metadata.briefLink : null;
+    const code = typeof row.code === "string" ? row.code : null;
+    const covered = row.is_active === false;
+    if (covered && !link?.scopeDocumentId) continue;
+    if (row.kind === "missing_piece" && !code?.startsWith("missing_")) continue;
+    const status = affaireRegisterEntryStatusSchema.parse(row.status);
+    if (code === "brief_vigilance" && typeof metadata.priorEntryId === "string" &&
+        (status === "open" || status === "clarify_with_client") && !reviews.has(metadata.priorEntryId)) {
+      reviews.set(metadata.priorEntryId, row.id);
+    }
+    const decision = row.kind === "missing_piece" ? currentDocumentDecision(metadata, status) : null;
+    const documentDecision = Boolean(decision);
+    const answered = decision?.choices.some(choice => choice.reason === "answered");
+    const resolution = decision && answered ? documentSummary(decision) : decision?.comment;
+    const label = covered ? "Déjà confirmé dans le périmètre"
+      : decision && !answered ? documentSummary(decision)
+      : isAffaireRegisterEntryRevalidationRequired({ status, revalidationRequest: extractAffaireRegisterRevalidationRequest(metadata) })
+      ? "À revalider" : status === "validated" ? "Traité" : status === "rejected" ? "Écarté"
+      : status === "clarify_with_client" ? "En attente client" : "À traiter";
+    briefPoints.push({ id: row.id, code, text: row.text, status, label, covered, documentDecision,
+      ...(resolution && { resolution }),
+      ...(status === "validated" && !covered && typeof metadata.resolution === "string" && { resolution: metadata.resolution }) });
+  }
+  for (const point of briefPoints) {
+    const review = reviews.get(point.id);
+    if (review && point.documentDecision) {
+      point.reviewId = review;
+      point.label += " · Pièce reçue à vérifier";
+    }
+  }
+  return briefPoints.length ? { ...summary, briefPoints } : summary;
 }
 
 // Per request, on the member's client and the scope ids. Safe for the whole render: no write of a page render touches
@@ -170,6 +212,14 @@ export async function fetchAffaireRegisterGateSummaries(input: {
 function buildAffaireRegisterGateSummary(
   rows: Array<Record<string, unknown>>
 ): AffaireRegisterGateSummary {
+  const nonSupplied: { id: string; label: string }[] = [];
+  for (const row of rows) {
+    if (row.kind !== "missing_piece" || typeof row.id !== "string" || typeof row.text !== "string" || !isRecord(row.metadata)) continue;
+    const decision = currentDocumentDecision(row.metadata, row.status);
+    if (!decision) continue;
+    const labels = nonSuppliedLabels(typeof row.code === "string" ? row.code : null, row.text, decision);
+    if (labels.length) nonSupplied.push({ id: row.id, label: labels.join(" et ") });
+  }
   const normalized = rows
     .map((row) => ({
       id: typeof row.id === "string" ? row.id : "",
@@ -290,6 +340,7 @@ function buildAffaireRegisterGateSummary(
   );
 
   return {
+    ...(nonSupplied.length ? { nonSupplied } : {}),
     openQuestionsCount:
       criticalOpenEntries.length +
       nonCriticalOpenEntries.length +
@@ -315,7 +366,7 @@ export function buildAffaireRegisterSubmissionSignalMessage(input: {
 }) {
   const preview = input.entries
     .slice(0, 3)
-    .map((entry) => `${AFFAIRE_REGISTER_KIND_LABELS[entry.kind]} : ${entry.text}`)
+    .map((entry) => `${registerKindLabel(entry)} : ${entry.text}`)
     .join(" · ");
   const labelPrefix = input.label.trim();
 

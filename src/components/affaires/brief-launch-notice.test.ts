@@ -36,7 +36,7 @@ describe("briefLaunchNotice — why the takeoff cannot be launched with the brie
 
   it("keeps the brief's own reasons first", () => {
     expect(briefLaunchNotice({ ...base, canConfirm: false, unavailable: "plan_launch_inactive", plans: [] }))
-      .toBe("Le métré se lance une fois les quatre rubriques du brief validées.");
+      .toBe("Terminez la revue du brief avant de lancer le métré.");
     expect(briefLaunchNotice({ ...base, choicesError: true, plans: undefined }))
       .toBe("Les plans et la mention de paiement doivent être relus avant le lancement.");
   });

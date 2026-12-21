@@ -16,6 +16,7 @@ import { cancelTakeoffJob, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/t
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { HAND_ANALYSIS_INTENT } from "@/lib/takeoff/hand-analysis-contracts";
 import type { TakeoffRequestUnitView } from "@/lib/takeoff/launch-request-coverage";
+import { recoveryLabel } from "@/lib/takeoff/reading-recovery";
 import { describeTakeoffResume } from "@/lib/takeoff/operator-state";
 import { PLAN_REVIEW_RETURN_JOB, planReviewHref } from "@/lib/takeoff/plan-review-navigation";
 import {
@@ -33,7 +34,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { describeTakeoffJobFailure } from "@/lib/takeoff/visible-status";
 import { cn } from "@/lib/utils";
 
-import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
+import { launchProfileAction } from "@/lib/takeoff/launch-profile";
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 import { TakeoffZoneShown } from "./takeoff-zone-shown";
 import { FOCUS_TARGET, TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
@@ -137,7 +138,8 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
             const name = unit.name;
             const failure = unit.state === "failed" || ((unit.state === "canceled" || unit.state === "not_started") && unit.reasonCode)
               ? job?.failureMessage ?? describeTakeoffJobFailure(job?.errorCode ?? unit.reasonCode) : null;
-            const resume = job?.resume ? describeTakeoffResume(job.resume) : null;
+            const recoverable = !grouped && unit.planFileId && job?.recovery;
+            const resume = !recoverable && job?.resume ? describeTakeoffResume(job.resume) : null;
             const reviewable = unit.reviewable && job !== null;
             const busy = pending?.jobId === unit.jobId;
             const sign = UNIT_SIGNS[unit.state];
@@ -162,9 +164,9 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                 <td className="takeoff-request-unit-state">
                   <span className="inline-flex items-center gap-2">
                     {sign ? <StateSign kind={sign} /> : null}
-                    {describeTakeoffRequestUnitState(unit, job, hand)}
+                    {unit.state === "running" && job?.stage ? job.stage : describeTakeoffRequestUnitState(unit, job, hand)}
                     {/* Why the plan stopped, on the line of its signed state, read without pressing anything. */}
-                    {failure ? <span className="takeoff-request-unit-reason">{failure}</span> : null}
+                    {failure ? <span className="takeoff-request-unit-reason">{job?.stage && unit.state === "failed" && `${job.stage} · `}{failure}</span> : null}
                     {notes.length > 0 ? (
                       <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
                         aria-expanded={detailOpen} aria-controls={detailId} aria-label={`Détail de l’état de ${name}`}
@@ -220,6 +222,12 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                       </Button>
                     ) : null}
                     {/* Named by the words they show, then their plan, while they run too. */}
+                    {recoverable && (
+                      <Link className={buttonVariants({ variant: "outline", size: "sm" })} prefetch={false}
+                        href={`/dashboard/affaires/${projectId}/takeoff?relirePlan=${unit.jobId}&reprendre=1`}>
+                        {recoveryLabel(recoverable)}
+                      </Link>
+                    )}
                     {job?.canResubmit ? (
                       <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending !== null}
                         aria-label={busy && pending?.kind === "resubmit" ? `Nouvelle soumission de ${name}` : `Soumettre à nouveau ${name}`}
@@ -302,10 +310,8 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
   const action = request.action;
   const changed = request.dossierChanged;
   const assumes = Boolean(action && (action.kind === "take_on" || action.kind === "resume") && action.label);
-  const [viaKey, setViaKey] = useState(false);
-  // Beside « Reprendre avec ma clé API », the reason does not tell the member to resume with a plan.
-  const reason = request.reason
-    ? (assumes && viaKey ? describeTakeoffLaunchReasonWithKey(request.reason.code) : null) ?? request.reason.message : null;
+  const waitingReason = assumes && launchProfileAction(request.reason?.code) ? request.reason : null;
+  const reason = waitingReason ? null : request.reason?.message;
 
   return (
     <>
@@ -316,7 +322,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
       {action && (action.kind === "take_on" || action.kind === "resume") && action.label ? (
         <TakeoffAssumeControls key={`${request.id}:${action.mandateRevision}`} projectId={projectId} requestId={request.id}
           revision={action.mandateRevision} action={action.kind} label={action.label} busyLabel="Enregistrement…" onChanged={onChanged}
-          onSource={setViaKey} />
+          waitingReason={waitingReason ?? undefined} />
       ) : action?.kind === "open_mac" ? (
         <p className="text-sm text-muted-foreground">Ouvrez MergeOne sur le Mac connecté pour reprendre ce métré avec votre forfait.</p>
       ) : null}

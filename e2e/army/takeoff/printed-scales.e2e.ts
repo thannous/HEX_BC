@@ -74,9 +74,11 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
   await openTakeoffPreparation(ui);
   const preparation = await fillTakeoffPreparation(ui, { sources: names, objective: "measure_length", unit: "m" });
   await openAdvancedSettings(preparation, "Mes documents");
-  for (const name of names) await preparation.getByLabel("Pages de " + name, exact).fill("1, 2");
+  for (const name of names) {
+    await preparation.getByRole("button", "Choisir les pages de " + name, exact).click();
+    await preparation.getByLabel("Pages de " + name, exact).fill("1, 2");
+  }
   await openPreparationStep(preparation, "Ce que je veux mesurer");
-  await preparation.getByText("Vérifier l’échelle sur une page", exact).click();
   const preview = screen.getByRole("dialog", "Vérifier l’échelle du plan", exact);
   const scale = preview.getByLabel("Échelle indiquée sur le plan (facultatif)", exact);
   const summary = preview.getByRole("status", "Mesure de la vue", exact);
@@ -84,9 +86,8 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
   const reset = preview.getByRole("button", "Reprendre le pointage", exact);
   const results = [];
   for (const [file, page] of [[0, 1], [0, 2], [1, 1], [0, 1]]) {
-    await preparation.getByLabel("Plan à vérifier", exact).selectOption({ label: names[file] });
-    await preparation.getByLabel("Page du PDF", exact).selectOption({ value: String(page) });
-    await preparation.getByRole("button", "Vérifier l’échelle sur le plan", exact).click();
+    await preparation.getByRole("button", "Vérifier · " + names[file] + " · page " + page, exact).click();
+    await preview.getByRole("button", "Cote connue", exact).click();
     const sheet = preview.getByRole("button", "Plan de calibration, page " + page, exact);
     await expect(sheet).toBeEnabled({ timeout: 30_000 });
     const point = async (x: number) => {
@@ -127,7 +128,7 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
     const shot = await app.screenshot("echelles-" + results.length);
     results.push({ name: names[file], page, firstMs, bothMs, plan, detail, displayWidth, pixelAt100, shot });
     // A view never offers a sheet action. Its evidence is available on request, scoped to this detail.
-    await expect(preview.getByRole("button", /Retenir .*feuille/)).toHaveCount(0);
+    await expect(preview.getByRole("button", /Retenir cette échelle/)).toHaveCount(0);
     await expect(summary).toContainText(/DETAIL A/i);
     await expect(summary).toContainText(file ? /Vérifiez l’échelle sur une cote de cette vue/ : /Longueur estimée/);
     const source = preview.getByRole("button", "Source de la vue", exact);
@@ -139,12 +140,13 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
     await source.click();
     await expect(evidence).toBeHidden();
     const control = preview.getByRole("button", "Contrôler sur une cote", exact);
-    await expect(control).toHaveAttribute("aria-expanded", "false");
-    await control.click();
+    // Two points define the local reference, which opens its fields without applying a scale to the sheet.
+    await expect(control).toHaveAttribute("aria-expanded", "true");
     await expect(scale).toBeVisible();
     await expect(scale).toHaveValue("");
     await control.click();
     await expect(control).toHaveAttribute("aria-expanded", "false");
+    await expect(scale).toBeHidden();
     const help = preview.getByRole("button", "Aide au pointage", exact);
     await help.click();
     await expect(preview.getByText(/flèches puis Entrée/)).toBeVisible();

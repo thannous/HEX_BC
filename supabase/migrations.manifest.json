@@ -544,6 +544,27 @@
     "20261217150000_read_accepted_supplier_consultations.sql": "3ea3ffd39d501684c71cb395c0436d0009933c4bfda9a08349a889e0cdc66f72",
     "20261217153337_estimate_company_logo.sql": "8cfd8ed3a0dc533e4899218a5edc731db75a35508a526416a44438dc5f6167ae",
     "20261218121428_affaire_notes.sql": "bcd7bcdfb53d67c2e4be02f51c830337d9a1571d156f85e9a4f109e2204b6832",
-    "20261218130500_guard_direct_estimate_review.sql": "498a4f44bd73d95822eb692fc2df74882c3be7ef489d2a235999b716cf9687d2"
+    "20261219002018_imported_kits_start_as_drafts.sql": "fbc727efcb2624a0770587182b7e8267a2e79eef36037560254efe1e0a54051d",
+    "20261219041500_assembly_review_emails.sql": "febe58a2c10e90d2427ed9c9c2b3fa080fa90458aaeeb528c222ebde39bfbe72",
+    "20261219054500_client_mail_templates.sql": "b0f10d2ef4b10dd41b2c051cfc18e73253c19b50a7e86db8b2fb977fd01c4280",
+    "20261219180048_supplier_consultation_quotes.sql": "92699eb451fc8bd965a3dd451a3e383f6726a5abf50d17043e9148b456d0adff",
+    "20261220114800_confirmed_brief_register.sql": "ee16dcaaa1adc8bcc088a8f100dbd7d42a829167e45a448e188f1753fb1e7eed",
+    "20261220182500_optional_reference_price_transport.sql": "4c21fdf9f91dd294ef84b70e914ce3bc28ed82b5dad30e7bf76072150294c5d7",
+    "20261220183000_register_answer_guard.sql": "8a3055ceb43a531200c0aa3d5ed858a85f08129d2ff0b94a500407e7e3579edf",
+    "20261220183001_register_linked_writes.sql": "3c627b3f9886b2ab7e88732a4b993e82f4b008899ca24bdcfba7f5b7b1120ca5",
+    "20261220203635_assembly_review_dependencies.sql": "d11f03a3258f6cbdd2a51fb72b204657ec110228a49244bead2c68bf1c404d70",
+    "20261220214500_takeoff_estimate_outline.sql": "8d78338114d5702f7383e299388ca18b2d5f6fd691be527cfc651979a9b564dc",
+    "20261220215800_takeoff_outline_dialogue.sql": "acaf4b1ffd5e15282da430e20e6cc039e46296a1d1c354d0cce7a9b22e22b594",
+    "20261220220600_takeoff_outline_reservations.sql": "1b1357a2777239408f145c8cb104093e00f9a144a808297a776a15ad40edf5ae",
+    "20261220222000_takeoff_reading_progress.sql": "fc703ce0ebde167d7236effaea96628c4055c38c17db2511c2ad5f11a09ae9bc",
+    "20261220224500_takeoff_reading_checkpoints.sql": "f88cca9ce290cabc7fd4e90ca02ee62244994453edd8a80a4ef3630c62d8ebc0",
+    "20261220233500_takeoff_local_instance.sql": "a74ba7c5141d7b399c22de64b9585af04d11da2d58a17ac6033bb31b68cca91c",
+    "20261221004000_takeoff_control_outline.sql": "defd8e380ef9183dd72450886cf6e6d5f3a354b92d18b14bbb6e5b3d73c1e223",
+    "20261221025000_takeoff_hold_interrupted_control.sql": "fcb8beba0adf4566c0018f0cdbfcf3735f6ec9e2da941efe0f13a4a2771937a1",
+    "20261221025215_assembly_included_estimate_lines.sql": "05355424a42d065c88acadef2f203f3cd0b8f8aff3d009e91123d35ad91f98d4",
+    "20261221050148_assembly_company_kfo.sql": "f804c866800510e93e9a7ac5cca920ce5f21652e71a5166e583079e765a78faf",
+    "20261221064056_takeoff_review_outline.sql": "2224f995c2d91a2eee2469f6636d794356a7f8b6307fdc152b5aa02468f6d3f1",
+    "20261221080201_guard_direct_estimate_review.sql": "498a4f44bd73d95822eb692fc2df74882c3be7ef489d2a235999b716cf9687d2",
+    "20261221080202_estimate_v3_reverse_charge_zero_rate.sql": "74351af5c86c6e3f0f5ebf90e83acef0c998c43ba9349e33420e0c992bb91aee"
   }
 }

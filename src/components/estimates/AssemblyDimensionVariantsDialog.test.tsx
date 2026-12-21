@@ -77,6 +77,21 @@ afterEach(() => {
 });
 
 describe("AssemblyDimensionVariantsDialog", () => {
+  it("uses the transport of the replacement article for automatic K FO in each size", async () => {
+    vi.mocked(fetchDimensionVariantProposal).mockResolvedValue({
+      ...proposal,
+      model_lines: proposal.model_lines.map(row => row.id !== "line-tube" ? row : {
+        ...row, supply_type_id: "family", k_fo: 1.2, source_metadata: { k_fo_manual: false },
+      }),
+      articles: proposal.articles.map(a => ({ ...a, reference_transport_mode: "included" })),
+    });
+    render(<AssemblyDimensionVariantsDialog assembly={{ id: "model", name: "Réseau fictif DN20" }}
+      laborRoles={[]} onClose={vi.fn()} onCreated={vi.fn()}
+      supplyTypes={[{ id: "family", name: "Tube", default_fo_provision: 1.2, transport_fo_coefficient: 1.05 }]} />);
+    const grid = await screen.findByRole("table", { name: /Lignes du kit par dimension/ });
+    expect(within(grid).getByText(/6,15\s€/)).toBeTruthy();
+  });
+
   it("shows one column per size with the article found, the cells to choose and each kit's cost", async () => {
     renderDialog();
     const grid = await screen.findByRole("table", { name: /Lignes du kit par dimension/ });

@@ -1,4 +1,6 @@
-import { workspaceSchema, type Workspace } from "@/lib/estimates/consultation/drafts";
+import { jsonRequest } from "@/lib/estimates/client-http";
+import { hasPrivateFields, workspaceSchema, type Workspace } from "@/lib/estimates/consultation/drafts";
+import { byText } from "@/lib/text/compare";
 import { openWorkspace } from "./workspace";
 
 type RecordState = { revision: string | null; work: Workspace | null };
@@ -17,7 +19,7 @@ export async function loadConsultation(id: string, scope: string): Promise<Recor
 function comparable(work: Workspace | null) {
   if (!work) return null;
   const normalized = workspaceSchema.parse(work);
-  return JSON.stringify({ ...normalized, choices: Object.entries(normalized.choices).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) });
+  return JSON.stringify({ ...normalized, choices: Object.entries(normalized.choices).sort(([a], [b]) => byText(a, b)) });
 }
 
 // One writer per dialog. The server revision is the authority across devices.
@@ -29,7 +31,8 @@ export function synchronizer(id: string, scope: string, remote: RecordState, not
   let revision = recovered ? local.base : remote.revision;
   let other = remote;
   let dirty = !!recovered && !local.legacy;
-  let conflict = !!recovered && (local.legacy || local.base !== remote.revision);
+  let conflict = !!recovered && (local.legacy || local.base !== remote.revision ||
+    (!local.supportsPrivateFields && !!remote.work && hasPrivateFields(remote.work)));
   let work = initial;
   let keep = !!local?.kept;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,8 +46,7 @@ export function synchronizer(id: string, scope: string, remote: RecordState, not
   async function drain() {
     while (dirty && !conflict) {
       const sent = work;
-      const response = await fetch(path(id), { method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope, revision, work: sent }) });
+      const response = await fetch(path(id), jsonRequest("PUT", { scope, revision, work: sent, supportsPrivateFields: true }));
       if (response.status === 409) {
         const current = await loadConsultation(id, scope);
         // A previous write may have succeeded even though its response was lost.

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,6 +49,7 @@ describe("BriefTakeoffPreparation", () => {
     readChoices.mockResolvedValue({ notice: null, plans: [], unavailable: "plan_launch_inactive" });
     show(BRIEF_REVIEW_SECTIONS);
     await waitFor(() => expect(panel).toHaveBeenLastCalledWith(expect.objectContaining({ launchDisabled: true,
+      briefConfirmation: expect.objectContaining({ plans: undefined }),
       launchNotice: "Le lancement par plan est indisponible pour l’instant. Les plans du dossier ne sont pas en cause." })));
   });
 
@@ -97,6 +98,15 @@ describe("BriefTakeoffPreparation", () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith({ title: "Brief confirmé, métré non démarré.", description: message }));
   });
 
+  it("leaves the plan list clear after a successful combined confirmation and launch", async () => {
+    const { onConfirmed } = show(BRIEF_REVIEW_SECTIONS);
+    await waitFor(() => expect(panel.mock.lastCall?.[0].briefConfirmation.plans).toHaveLength(1));
+    const { plans, onLaunch } = panel.mock.lastCall![0].briefConfirmation;
+    await act(async () => onLaunch(1, "measure_all", plans, null));
+    expect(onConfirmed).toHaveBeenCalledWith(true);
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
   it("says the brief confirmed alone when its takeoff is being checked", async () => {
     confirmBrief.mockResolvedValue({ ok: true, takeoff: { requestId: "r", state: "evaluating", reason: null, message: null, action: "none", actionLabel: null } });
     show(BRIEF_REVIEW_SECTIONS);
@@ -107,7 +117,7 @@ describe("BriefTakeoffPreparation", () => {
   it("asks to validate the brief's sections first and offers only to review it", async () => {
     const user = userEvent.setup();
     const { onReviewBrief } = show(BRIEF_REVIEW_SECTIONS.slice(1));
-    expect(screen.getByText("Validez les quatre rubriques du brief avant de lancer le métré.")).toBeVisible();
+    expect(screen.getByText("Terminez la revue du brief avant de lancer le métré.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirmer le brief sans lancer" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Revoir le brief" }));
     expect(onReviewBrief).toHaveBeenCalledTimes(1);

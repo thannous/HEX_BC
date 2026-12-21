@@ -531,3 +531,12 @@ describe("the bounds' facts a refusal keeps", () => {
     expect(describeTakeoffLaunchReason("PLAN_SET_TOO_LARGE", bounds.pieces)).toMatch(/limites d’une analyse\. Restreignez-les/);
   });
 });
+
+it("décompte les lectures restaurées du budget restant et conserve les limites de taille", () => {
+  const unit = { ...units([1])[0], budgetTokens: 10, vectorCalls: 1 };
+  const input = { batches: [1], chunking: CHUNKING, estimateTokensPerCall: 10, requestBudgetTokens: 10 };
+  const full = boundPosteReadingRequest({ ...input, units: [unit] });
+  const resumed = boundPosteReadingRequest({ ...input, units: [{ ...unit, restoredPdfCalls: 1 }] });
+  expect(full.ok).toBe(false);
+  expect(resumed).toMatchObject({ ok: true, tokens: 10, answerBytes: full.answerBytes, classifierCalls: 1 });
+});

@@ -7,6 +7,8 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -22,21 +24,32 @@ import android.webkit.WebViewClient;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
+import org.json.JSONException;
+import org.json.JSONTokener;
+
 import java.io.ByteArrayInputStream;
+import java.util.function.Consumer;
 
 /** MergeOne owns the session. No JavaScript interface or native credential store. */
 final class WorkspaceBrowser extends WebViewClient {
+    // What the page shown states of itself for a reading (SurveyOrigin on the site): text to display, read once on request.
+    private static final String ORIGIN = "(function(){var d=document.documentElement.dataset;"
+        + "return [d.releveAffaireId,d.releveAffaire,d.relevePosteId,d.relevePoste,d.releveZone]"
+        + ".map(function(v){return String(v||'').replace(/\\s+/g,' ')}).join('\\n')})()";
     private final Workspace workspace = new Workspace(BuildConfig.WEB_ORIGIN);
     private final Activity activity;
     private final DocumentPicker picker;
     private final Runnable historyChanged;
+    private final Runnable signedOut;
+    private boolean signedOutTold;
     private final ProgressBar loading;
     private final View offline;
     private WebView browser;
 
-    WorkspaceBrowser(Activity activity, Runnable historyChanged) {
+    WorkspaceBrowser(Activity activity, Runnable historyChanged, Runnable signedOut) {
         this.activity = activity;
         this.historyChanged = historyChanged;
+        this.signedOut = signedOut;
         picker = new DocumentPicker(activity);
         loading = activity.findViewById(R.id.loading);
         offline = activity.findViewById(R.id.offline);
@@ -76,6 +89,33 @@ final class WorkspaceBrowser extends WebViewClient {
     void retry() {
         if (offline.getVisibility() == View.VISIBLE || !workspace.contains(browser.getUrl())) home();
         else browser.reload();
+    }
+
+    /** The page shown, as the origin of a reading opened now: outside an affaire, or unavailable, it is a free one. */
+    void shown(Consumer<Origin> result) {
+        String affaire = offline.getVisibility() == View.VISIBLE ? null : workspace.affaire(browser.getUrl());
+        if (affaire == null) {
+            result.accept(Origin.FREE);
+            return;
+        }
+        // A renderer that never answers must not keep the reading closed.
+        boolean[] answered = { false };
+        Consumer<String[]> once = labels -> {
+            if (answered[0]) return;
+            answered[0] = true;
+            result.accept(Origin.of(affaire, labels));
+        };
+        new Handler(Looper.getMainLooper()).postDelayed(() -> once.accept(null), 500);
+        browser.evaluateJavascript(ORIGIN, value -> {
+            String[] labels = null;
+            try {
+                Object text = value == null ? null : new JSONTokener(value).nextValue();
+                if (text instanceof String) labels = ((String) text).split("\n", -1);
+            } catch (JSONException unreadable) {
+                labels = null;
+            }
+            once.accept(labels);
+        });
     }
 
     boolean canGoBack() { return browser.canGoBack(); }
@@ -145,6 +185,11 @@ final class WorkspaceBrowser extends WebViewClient {
     }
 
     @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
+        // Once per sign-out: sign-up and the legal pages lead back to the sign-in page without a new session.
+        if (workspace.signIn(url)) {
+            if (!signedOutTold) signedOut.run();
+            signedOutTold = true;
+        } else if (workspace.member(url)) signedOutTold = false;
         historyChanged.run();
     }
 

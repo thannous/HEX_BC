@@ -2,16 +2,15 @@
 
 import Link from "next/link";
 import { ChevronDown, Settings2 } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import useSWR from "swr";
-import { z } from "zod";
 
 import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
 import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
-import { CHATGPT_REASONING_EFFORT_LABELS, chatGptReasoningEffortSchema, supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
+import { CHATGPT_REASONING_EFFORT_LABELS, supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import {
   AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSettingsValue, type AiRequestSourceOptions,
 } from "@/lib/ai/request-settings";
@@ -30,43 +29,24 @@ type Settings = {
 };
 const SettingsContext = createContext<Settings | null>(null);
 export const useAssistantAiSettings = () => useContext(SettingsContext);
-const storedChoice = z.object({
-  source: z.enum(["chatgpt_plan", "personal_api_key"]),
-  preferences: z.object({ model: z.string().min(1).max(120), reasoningEffort: chatGptReasoningEffortSchema.nullable() }),
-});
-
 export function AssistantAiSettingsProvider({ userId, tenantId, children }: {
   userId: string; tenantId: string; children: ReactNode;
 }) {
   const [choice, setChoice] = useState<AiRequestSettingsValue>();
   const [requested, setRequested] = useState(false);
-  const storageKey = "mergeone:assistant:settings:v1:" + userId + ":" + tenantId;
-  useEffect(() => {
-    try {
-      const parsed = storedChoice.safeParse(JSON.parse(sessionStorage.getItem(storageKey) ?? "null"));
-      if (parsed.success) setChoice(parsed.data);
-    } catch { /* Settings still work in memory. */ }
-  }, [storageKey]);
-  const choose = useCallback((value?: AiRequestSettingsValue) => {
-    setChoice(value);
-    try {
-      if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
-      else sessionStorage.removeItem(storageKey);
-    } catch { /* Settings still work in memory. */ }
-  }, [storageKey]);
   const { data, error, mutate, isValidating } = useSWR(
     requested ? ["global-assistant-settings", userId, tenantId] : null,
     () => loadAssistantAiOptions({ userId, tenantId }),
     { revalidateOnFocus: true, shouldRetryOnError: false },
   );
   const settings = useMemo<Settings>(() => ({
-    owner: { userId, tenantId }, choice, choose, options: !error && data?.ok ? data.data : null, pending: isValidating,
+    owner: { userId, tenantId }, choice, choose: setChoice, options: !error && data?.ok ? data.data : null, pending: isValidating,
     error: data?.ok === false ? data.message : error ? "Impossible de charger les sources IA." : null,
     refresh() {
       setRequested(true);
       if (requested) void mutate();
     },
-  }), [userId, tenantId, choice, choose, data, isValidating, error, requested, mutate]);
+  }), [userId, tenantId, choice, data, isValidating, error, requested, mutate]);
   return <SettingsContext.Provider value={settings}>{children}</SettingsContext.Provider>;
 }
 
@@ -81,7 +61,7 @@ export function usableAiChoice(choice: AiRequestSettingsValue | undefined, sourc
 export function assistantTurnSettings(choice: AiRequestSettingsValue | undefined, options: AssistantAiOptions | null | undefined): VoiceStart["aiSettings"] | null {
   if (!options || !choice?.preferences || !usableAiChoice(choice, options.sources)) return null;
   const { source, preferences: { model, reasoningEffort: effort } } = choice;
-  if (source === "chatgpt_plan") return { source, model, effort };
+  if (source === "chatgpt_plan") return { source, model, effort, ...(options.planConnectionId && { connectionId: options.planConnectionId }) };
   if (source === "personal_api_key" && options.keyConnectionId) {
     return { source, model, effort, connectionId: options.keyConnectionId };
   }
@@ -99,14 +79,6 @@ export function AssistantKeyLink() {
 }
 
 const NO_CHOICE: AiRequestSettingsValue = { source: null, preferences: null };
-
-/** A source imposed by a workflow stays authoritative. A rejected optional choice requires explicit correction. */
-export function effectiveAiChoice(
-  common: AiRequestSettingsValue | undefined, fallback: AiRequestSettingsValue, sources: AiRequestSourceOptions, fixed = false,
-) {
-  if (!common || (fixed && common.source !== fallback.source)) return fallback;
-  return usableAiChoice(common, sources) ? common : NO_CHOICE;
-}
 
 type RequestFields = Parameters<typeof AiRequestSettings>[0];
 
@@ -158,6 +130,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
       )}
       <PopoverContent side="top" align={docked ? "start" : "end"} sideOffset={8} className="z-(--z-popover) max-h-(--available-height) w-[min(29rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4">
         <PopoverTitle>Réglages IA</PopoverTitle>
+        <p className="text-xs text-muted-foreground">Ces réglages valent pour cette demande uniquement.</p>
         {sources && defaultSource !== undefined && onChange ? (
           <AiRequestSettings sources={sources} defaultSource={defaultSource} value={invalid && (!docked || !source?.available) ? NO_CHOICE : value}
             onChange={onChange} sourcePicker={{ label: "Source d’IA", ...(scopeChoices?.allowRulesOnly ? { rulesOnlyLabel: "Règles seules" } : {}) }}
@@ -165,8 +138,8 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
             locked={locked} keyCeiling={{ nanoUsd: keyCeiling ?? aiCeiling("assistantMessage", sources.personal_api_key), multiplier: keyMultiplier }} />
         ) : <p role="status" className="text-sm text-muted-foreground">{shared.error ?? "Chargement des sources IA…"}</p>}
         {invalid ? <p role="status" className="text-xs text-muted-foreground">Le réglage choisi est indisponible. Choisissez une source ou un modèle disponible.</p> : null}
-        {docked && sources?.chatgpt_plan?.available && !sources.personal_api_key?.available ? (
-          <p className="text-xs text-muted-foreground">Pour la voix, configurez votre clé API OpenAI dans Accès IA.</p>
+        {docked && !scopeChoices && value?.source !== "personal_api_key" ? (
+          <p className="text-xs text-muted-foreground">La voix utilise la clé API OpenAI et se facture à la seconde. Sélectionnez votre clé pour activer le micro.</p>
         ) : null}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Link href="/dashboard/profile#section-cle-api" className="py-2 text-sm font-medium text-primary underline underline-offset-2">Accès IA dans Mon profil</Link>
@@ -191,22 +164,20 @@ export function AssistantAiFeatureSettings({ fixedSource = false, onRefresh, ...
   if (!shared) return <AiRequestSettings {...fields} />;
   const value = fields.value ?? defaultAiRequestSettings(fields.defaultSource, fields.sources);
   const selectedModel = value.source ? fields.sources[value.source]?.models?.find(({ id }) => id === value.preferences?.model) : undefined;
-  const incompatible = shared.choice?.source && !usableAiChoice(shared.choice, fields.sources);
   const ceiling = value.source === "personal_api_key" && fields.keyCeiling ? formatAiCeiling(fields.keyCeiling.nanoUsd, fields.keyCeiling.multiplier) : null;
   const scopeChoices = {
     sources: fields.sources, defaultSource: fields.defaultSource, choice: value,
     modelLabel: fields.modelLabel, effortFallback: fields.effortFallback,
     allowRulesOnly: Boolean(fields.sourcePicker?.rulesOnlyLabel),
-    onChange(next: AiRequestSettingsValue) {
-      if (next.source && next.source !== "decisions") shared.choose(next);
-      fields.onChange(next);
-    },
+    onChange: fields.onChange,
   };
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span role="status" id={fields.messageId ?? fields.id} className="text-xs text-muted-foreground">
         {value.source ? AI_REQUEST_SOURCE_LABELS[value.source] + (selectedModel ? " · " + selectedModel.name : "")
-          : incompatible ? "Choisissez une source et un modèle compatibles dans Réglages IA." : "Réglages IA du profil"}
+          : "Réglages IA du profil"}
+        {fields.locked && value.preferences && (" · " + (value.preferences.reasoningEffort
+          ? CHATGPT_REASONING_EFFORT_LABELS[value.preferences.reasoningEffort] : "Automatique"))}
         {fixedSource ? " · Source de cette fonction" : ""}
         {ceiling ? " · " + (fields.keyCeiling?.message?.(ceiling) ?? `${ceiling} au plus par demande`) : ""}
       </span>

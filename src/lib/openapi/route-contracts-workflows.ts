@@ -8,6 +8,7 @@ import { measureReviewSchema, retainedMeasureSchema, retainCommandSchema } from 
 import { takeoffItemBatchPatchResponseSchema } from "@/lib/takeoff/item-response-contracts";
 import { takeoffItemBatchPatchSchema as takeoffItemsPatchSchema } from "@/lib/takeoff/item-patch-preparation";
 import { takeoffActivityCenterResponseSchema } from "@/lib/takeoff/activity-center-contracts";
+import { itemAuditResponse } from "@/lib/takeoff/item-audit";
 import { TAKEOFF_REQUEST_ACTIVITY_VIEWS, takeoffRequestActivityResponseSchema } from "@/lib/takeoff/request-activity-contracts";
 import { ITEM_AGGREGATE_STATES } from "@/lib/takeoff/item-answer-aggregation";
 import { ITEM_LINE_DECISIONS } from "@/lib/takeoff/item-table";
@@ -20,6 +21,8 @@ import {
   itemRemeasureResultSchema,
   itemReviewCommandSchema,
   itemReviewResultSchema,
+  itemProofLookupSchema,
+  itemProofResponseSchema,
   itemSelectionRequestSchema,
   itemSelectionResponseSchema,
   itemTableLineResponseSchema,
@@ -430,11 +433,11 @@ const estimateWorkflowContracts: RouteContract[] = [
     summary: "Enregistrer sa consultation fournisseurs",
     description: "Enregistre les choix, demandes et offres sans modifier le devis. La révision est nulle uniquement à la création.",
     tags: ["Estimates"], pathParameters: [versionIdParameter],
-    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié." },
+    body: { schema: workspaceInput, description: "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes." },
     success: [{ status: "200", description: "Nouvelle révision.",
       schema: { schemaName: "SupplierConsultationSaved", io: "output", schema: z.object({ ok: z.literal(true),
         data: z.object({ revision: z.uuid() }) }) } }],
-    extraErrors: [{ status: "409", description: "Révision modifiée depuis la lecture." }, { status: "413", description: "Corps supérieur à 6 Mio." }],
+    extraErrors: [{ status: "409", description: "Révision modifiée ou client incompatible avec les devis joints et les notes internes." }, { status: "413", description: "Corps supérieur à 6 Mio." }],
   },
   {
     id: "list-estimate-draft-versions",
@@ -1200,6 +1203,8 @@ const takeoffOperationsContracts: RouteContract[] = [
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
     queryParameters: [
+      { name: "auditMetre", schema: z.literal("1"), description: "Bilan de toute l’affaire ou d’une seule section. Seuls section et detailEcart sont compatibles." },
+      { name: "detailEcart", schema: z.literal("1"), description: "Avec auditMetre=1, inclure le poste et les quantités du plus grand écart relatif en attente. Le signe est conservé. La quantité comparée peut différer du relevé brut et du retenu." },
       { name: "retainedByLevel", schema: z.literal("1"), description: "Pour comparer une maquette, lire les quantités retenues par lieu du métré sur toute l’affaire. Seul offset est compatible. Le nombre de postes est limité à 2 000 par page et ajusté selon le nombre de plans et le poids en octets. Avancer de rows.length jusqu’à list.itemCount. Recommencer à zéro si la révision change ou si un poste revient." },
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
       { name: "includeDpgfReference", schema: z.literal("1"), description: "Joindre hasDpgfReference à la réponse : vrai quand un poste au moins de la dernière révision de la liste porte une quantité DPGF, faux quand aucun n’en porte ou que l’affaire n’a pas de liste." },
@@ -1215,6 +1220,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "sectionFacet", schema: z.literal("1"), description: "Joindre facets.sections à la réponse : les sections racines de la portée et leur nombre de postes." },
       { name: "listOrigin", schema: z.literal("1"), description: "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other)." },
       { name: "gapUnit", schema: z.literal("1"), description: "Joindre unit à l’écart de chaque ligne (gap) : l’unité de la quantité à retenir. Sans ce paramètre, gap garde ses trois propriétés." },
+      { name: "quantityCheck", schema: z.literal("1"), description: "Inclure les rôles des vues et indiquer les lectures où le contrôle entre quantités écrites et relevées a été demandé." },
       { name: "drawingPages", schema: z.literal("1"), description: "Joindre aux lectures comparables le type des vues des pages observées et un témoin par type de vue recherché sans observation, sur les plans accessibles." },
       { name: "verticalPart", schema: z.literal("1"), description: "Joindre à chaque ligne de la portée de l’affaire la part verticale du poste (verticalPart) et sa révision dans ses cibles (targets.verticalRevision). Sans ce paramètre, le total compte la part sans la nommer." },
       { name: "location", schema: z.string().max(200), description: "Localisations de plans à garder (répétable)." },
@@ -1223,10 +1229,10 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "limit", schema: z.number().int().refine((value) => (ITEM_TABLE_PAGE_SIZES as readonly number[]).includes(value)), description: "25, 50 (défaut) ou 100 postes par page." },
       { name: "focus", schema: uuidSchema, description: "Poste à montrer : la page qui le contient est rendue." },
     ],
-    extraErrors: [{ status: "409", description: "Liste modifiée pendant la lecture des quantités par niveau. Recommencer la lecture." },
-      { status: "422", description: "Plus de 1 000 postes à comparer sous le filtre gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts. En lecture par niveau, un poste seul dépasse la taille maximale de réponse." }],
-    success: [{ status: "200", description: "Une page du tableau des postes ou, avec retainedByLevel=1, les quantités retenues par lieu sur la page.", schema: {
-      schemaName: "ApiTakeoffItemTableResponse", schema: z.object({ ok: z.literal(true), data: itemTableResponseSchema.or(retainedItemPageSchema) }), io: "output",
+    extraErrors: [{ status: "409", description: "Lecture par niveau ou audit incomplet, liste modifiée ou section absente. Relire le métré." },
+      { status: "422", description: "Plus de 1 000 postes à comparer avec auditMetre=1 ou gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts. En lecture par niveau, un poste seul dépasse la taille maximale de réponse." }],
+    success: [{ status: "200", description: "Tableau des postes, bilan d’audit ou quantités retenues par lieu.", schema: {
+      schemaName: "ApiTakeoffItemTableResponse", schema: z.object({ ok: z.literal(true), data: z.union([itemTableResponseSchema, retainedItemPageSchema, itemAuditResponse]) }), io: "output",
     } }],
   },
   {
@@ -1242,6 +1248,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
       { name: "listOrigin", schema: z.literal("1"), description: "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other)." },
       { name: "gapUnit", schema: z.literal("1"), description: "Joindre unit à l’écart de la ligne (gap) : l’unité de la quantité à retenir. Sans ce paramètre, gap garde ses trois propriétés." },
+      { name: "quantityCheck", schema: z.literal("1"), description: "Inclure les rôles des vues et indiquer les lectures où le contrôle entre quantités écrites et relevées a été demandé." },
       { name: "drawingPages", schema: z.literal("1"), description: "Joindre aux lectures comparables le type des vues des pages observées et un témoin par type de vue recherché sans observation, sur les plans accessibles." },
       { name: "verticalPart", schema: z.literal("1"), description: "Joindre la part verticale du poste (verticalPart) et sa révision dans les cibles de la ligne (targets.verticalRevision)." },
     ],
@@ -1265,6 +1272,19 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
     success: [{ status: "200", description: "Une page de l’historique.", schema: {
       schemaName: "ApiTakeoffItemHistoryResponse", schema: z.object({ ok: z.literal(true), data: itemHistoryResponseSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "read-affaire-takeoff-item-proofs",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/items/proofs",
+    summary: "Lire les preuves d’un poste du métré",
+    description: "Recherche en lecture seule dans la dernière liste accessible de l’affaire. Un libellé complet et un lot facultatif doivent identifier un seul poste. Les homonymes et les absences sont signalés sans retourner de mesure.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: itemProofLookupSchema, description: "Libellé complet et lot facultatif ou identifiant du poste." },
+    success: [{ status: "200", description: "Poste et sources de ses mesures ou résultat de recherche sans poste unique.", schema: {
+      schemaName: "ApiTakeoffItemProofResponse", schema: z.object({ ok: z.literal(true), data: itemProofResponseSchema }), io: "output",
     } }],
   },
   {

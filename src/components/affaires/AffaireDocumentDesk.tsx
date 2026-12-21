@@ -538,7 +538,7 @@ function DeskContents({
     <section
       id={embedded ? undefined : "intake"}
       className={embedded ? "affaire-document-desk dossier-embedded" : "affaire-document-desk"}
-      aria-label="Dossier de consultation"
+      aria-label={embedded ? "Pièces et aperçu" : "Dossier de consultation"}
     >
       {!embedded && canManage && workspace.uploadId && (
         <PlanDossierSyncNotice
@@ -559,7 +559,7 @@ function DeskContents({
         </button>
       </div>}
       <header className="document-desk-header">
-        {embedded ? <h2 className="dossier-title">Pièces du dossier <span>{documents.length}</span></h2> : <div>
+        {embedded ? <h2 className="dossier-title" aria-label="Pièces du dossier">Pièces du dossier <span>{documents.length}</span></h2> : <div>
           <span className="document-desk-eyebrow">DOSSIER DE CONSULTATION</span>
           <h1>
             {projectName} <span>/ Documents</span>

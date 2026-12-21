@@ -77,6 +77,8 @@ export type WorkbookStatus = {
 };
 
 type DockContext = {
+  /** Browser tools are opt-in, including outside of the takeoff route. */
+  webMcp?: boolean;
   register(value: Registration): () => void;
   /** Opens the composer with the generic review question. No quote contents and no automatic turn. */
   prepareBeforeSend?(projectId: string, versionId: string): void;

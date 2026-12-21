@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
-import { DOSSIER_ITEM_STAGES, type DossierItemProposal, type DossierItemProposalRequest } from "@/lib/takeoff/dossier-item-proposal";
+import { DOSSIER_ITEM_STAGES, type DossierItemProposal, type DossierItemProposalRequest, type ProposalSelection } from "@/lib/takeoff/dossier-item-proposal";
 import { useRefreshItemList } from "./TakeoffItemListActions";
 
 /**
@@ -17,10 +17,12 @@ import { useRefreshItemList } from "./TakeoffItemListActions";
  * affaire has no list yet): its proposal, then the validation of the preview, in ink; otherwise one of the list's
  * actions, in outline. Opened in place in the list's card, on its hairline: no box of its own.
  */
-export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId, revision, ink = false, className }: {
+export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId, selection, proposalHold, revision, ink = false, className }: {
   projectId: string;
   planSets: { id: string; name: string }[];
   initialPlanSetId?: string;
+  selection?: ProposalSelection;
+  proposalHold?: string | null;
   revision: number;
   ink?: boolean;
   className?: string;
@@ -30,6 +32,8 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
   const offer = useProfileKeyCeiling("generationOrDocument", planSets.length > 0);
   const [planSetId, setPlanSetId] = useState(initialPlanSetId ?? planSets[0]?.id ?? "");
   const [preview, setPreview] = useState<{ proposal: DossierItemProposal; signature: string } | null>(null);
+  const hold = proposalHold ?? (selection && initialPlanSetId !== planSetId ? "Choisissez le jeu de plans du périmètre retenu." : null);
+  const outdated = preview && preview.proposal.selection?.digest !== selection?.digest;
   const [retained, setRetained] = useState<Set<string>>(new Set());
   const [status, setStatus] = useState<"generate" | "accept" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,15 +89,17 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
               {planSets.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </NativeSelect>
           </div>
-          <Button type="button" variant={ink && !preview ? "primary" : "outline"} disabled={Boolean(status) || !planSetId} onClick={() => {
+          <Button type="button" variant={ink && !preview ? "primary" : "outline"} disabled={Boolean(status) || !planSetId || Boolean(hold)} onClick={() => {
             setPreview(null);
-            void submit({ kind: "generate", planSetId, ...(offer && { offerId: offer.offerId }) });
+            void submit({ kind: "generate", planSetId, ...(selection && { selection }), ...(offer && { offerId: offer.offerId }) });
           }}>
             Proposer les postes depuis les plans
           </Button>
           {offer && <p className="w-full text-sm text-muted-foreground">{offer.notice}</p>}
         </div>
       )}
+      {hold && <p role="status" className="text-sm text-warning">{hold}</p>}
+      {outdated && <p role="alert" className="text-sm text-warning">Le périmètre a changé. Demandez une nouvelle proposition avant de valider.</p>}
       {status === "generate" && <p role="status" className="text-sm">Lecture des plans par l’IA de Mon profil…</p>}
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
       {saved && <p role="status" className="text-sm">{saved}</p>}
@@ -141,7 +147,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
               setPreview(null);
               setError(null);
             }}>Écarter la proposition</Button>
-            <Button type="button" variant={ink ? "primary" : "outline"} disabled={Boolean(status) || retained.size === 0} onClick={() => {
+            <Button type="button" variant={ink ? "primary" : "outline"} disabled={Boolean(status) || Boolean(hold || outdated) || retained.size === 0} onClick={() => {
               const keys = [...retained].sort();
               void submit({ kind: "accept", ...preview, retained: keys,
                 intentKey: intentKey(JSON.stringify([preview.signature, keys])) });

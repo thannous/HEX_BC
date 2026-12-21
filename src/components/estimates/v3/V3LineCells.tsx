@@ -606,6 +606,7 @@ export function V3LineStateControls({
   const showsReason = isExcludedAfterNotPriced(item);
   // A "priced" status means included in the offer. A zero total may simply reflect a zero quantity.
   const computed = useEstimateV3Line(item.id);
+  const laborPending = status === "priced" && !computed?.labor_split && !item.labor_role_id && (item.h_mo_per_unit ?? 0) > 0;
   const pricePending = status === "priced" && computed?.pu_ht_cents === 0 && !computed.pu_imposed;
   const missingReason = requiresStatusReason(item);
   // TI-682, lot C, PR 4 : réserve écrite d'une ligne « Non chiffrée » (déclarée par un administrateur, lue par tous).
@@ -624,7 +625,7 @@ export function V3LineStateControls({
       <select
         className="estimate-input h-6 w-auto py-0 text-xs"
         aria-label={`Statut de chiffrage pour ${lineLabel(item)}`}
-        title={pricePending ? "Ligne incluse dans l’offre · prix de vente à compléter" : "Classement dans l’offre"}
+        title={laborPending ? "Sélectionnez un type de main-d’œuvre pour chiffrer la pose." : pricePending ? "Ligne incluse dans l’offre · prix de vente à compléter" : "Classement dans l’offre"}
         value={status}
         disabled={isReadOnly}
         onChange={(event) => {
@@ -637,7 +638,8 @@ export function V3LineStateControls({
       >
         {ESTIMATE_V3_PRICING_STATUS_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.value === "priced" && pricePending ? "Prix à saisir" : option.label}
+            {option.value === "priced" && laborPending ? "Pose à chiffrer"
+              : option.value === "priced" && pricePending ? "Prix à saisir" : option.label}
           </option>
         ))}
       </select>

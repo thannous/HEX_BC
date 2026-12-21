@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { drawnExclusion } from "./drawn-exclusion";
-import { strokesOf, type Pt } from "./drawn-selection.test-utils";
+import { createDrawnSelectionIndex } from "./drawn-selection";
+import { strokesOf, pieces, type Pt } from "./drawn-selection.test-utils";
 
 const title = (str: string, x: number, y: number) => ({ str, x, y, angle: 0, height: 8, width: 30 });
 const rect: Pt[] = [[500, 300], [720, 300], [720, 450], [500, 450], [500, 300]];
@@ -26,6 +27,16 @@ it("reads the continuation of a legend on a sheet turned through 90 degrees", ()
   const vertical = (x: number) => ({ style: strokes.styles[0], points: [{ x, y: 62 }, { x, y: 100 }] });
   expect(reason(vertical(459))).toBe("Légende");
   expect(reason(vertical(388))).toBeNull();
+});
+
+it.each([false, true])("excludes rejoined half ticks when selecting the same pen (split=%s)", split => {
+  const ticks: Pt[][] = [[[147, 107], [150, 110], [153, 113]], [[373, 107], [376, 110], [379, 113]]];
+  const drawing = strokesOf(
+    { lines: [[[149, 110], [377, 110]]], style: { width: 0.35 } },
+    { lines: [...(split ? ticks.flatMap(pieces) : ticks), [[150, 240], [310, 240]]] },
+  );
+  const index = createDrawnSelectionIndex(drawing, [], [title("4,00", 253, 108)]);
+  expect(index.sameStyleNow(index.pick({ x: 175, y: 240 }, 1)!)).toMatchObject({ length: 160 });
 });
 
 it("requires the two ticks, while keeping a dimensioned pipe with its own label", () => {

@@ -15,13 +15,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
     const query = new URL(request.url).searchParams;
     if (query.has("auditMetre")) {
       const parsed = auditInput.safeParse({ section: query.get("section") ?? undefined });
-      if (!parsed.success || query.get("auditMetre") !== "1" || query.getAll("auditMetre").length !== 1 ||
-        query.getAll("section").length > 1 || [...query.keys()].some(key => key !== "auditMetre" && key !== "section")) {
+      const detail = query.get("detailEcart");
+      if (!parsed.success || (detail !== null && detail !== "1") || query.getAll("detailEcart").length > 1 ||
+        query.get("auditMetre") !== "1" || query.getAll("auditMetre").length !== 1 ||
+        query.getAll("section").length > 1 || [...query.keys()].some(key => key !== "auditMetre" && key !== "section" && key !== "detailEcart")) {
         throw badRequest("L’audit porte sur toute l’affaire ou sur un seul lot.");
       }
       const section = parsed.data.section ?? null;
-      return ok(await runInRouteRequestScope(() => readAffaireItemAudit(projectId, section)));
+      return ok(await runInRouteRequestScope(() => readAffaireItemAudit(projectId, section, detail === "1")));
     }
+    if (query.has("detailEcart")) throw badRequest("Le détail de l’écart nécessite un audit du métré.");
     if (query.has("retainedByLevel")) {
       const offset = query.get("offset") ?? "0";
       if (query.get("retainedByLevel") !== "1" || query.getAll("retainedByLevel").length !== 1 ||
@@ -36,7 +39,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
     const includeProofPlanNames = query.get("proofPlanNames") === "1";
     const includeListOrigin = query.get("listOrigin") === "1";
     const includeGapUnit = query.get("gapUnit") === "1";
-    const includeDrawingPages = query.get("drawingPages") === "1";
+    const includeDrawingPages = query.get("quantityCheck") === "1" ? "quantities" : query.get("drawingPages") === "1";
     const includeVerticalPart = query.get("verticalPart") === "1";
     return ok(await runInRouteRequestScope(() => readAffaireItemTable(projectId, readItemTableAddress(query),
       query.get("detail") === "1", query.get("sectionFacet") === "1", { includeDpgfReference,

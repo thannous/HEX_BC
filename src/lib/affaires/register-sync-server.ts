@@ -1,3 +1,4 @@
+import { documentStatus, previousSchedules, readDocumentDecision, type RegisterDocumentDecision } from "./register-documents";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 
 import type { AffaireAccessProject } from "@/lib/affaires/access-server";
@@ -11,6 +12,7 @@ import {
   normalizeAffaireRegisterEntryRow,
   insertAffaireRegisterEvent,
   updateAffaireRegisterEntryWithEvent,
+  selectAvailableIntakeDocuments,
 } from "@/lib/affaires/register-store-server";
 
 import {
@@ -85,13 +87,17 @@ function clearAffaireRegisterWorkflowMetadata(metadata: Record<string, unknown>)
   delete nextMetadata.clientClarificationRequest;
   delete nextMetadata.continuationDecision;
   delete nextMetadata.continuationSource;
+  delete nextMetadata.documentDecision;
+  delete nextMetadata.resolution;
+  delete nextMetadata.answerSource;
+  delete nextMetadata.previousSchedules;
   delete nextMetadata.revalidationRequest;
 
   return nextMetadata;
 }
 
-function toSyncKey(prefix: "assumption" | "missing_piece", value: string) {
-  return `${prefix}:${normalizeAffaireRegisterText(value, 240).toLowerCase()}`;
+function toSyncKey(value: string) {
+  return `missing_piece:${normalizeAffaireRegisterText(value, 240).toLowerCase()}`;
 }
 
 function buildExistingComparableProjection(row: AffaireRegisterEntryRow) {
@@ -143,6 +149,49 @@ async function listExistingRegisterEntriesBySyncKey(input: {
   );
 }
 
+function foundDocumentIds(decision: RegisterDocumentDecision) {
+  return decision.choices.flatMap(choice => choice.reason === "found" ? [choice.documentId] : []);
+}
+
+async function reconcileDecisionSources(
+  supabase: Supabase, row: AffaireRegisterEntryRow,
+  decision: RegisterDocumentDecision,
+  availableIds: ReadonlySet<string>,
+  actorUserId: string | null
+) {
+  const ids = foundDocumentIds(decision);
+  if (!ids.length) return;
+  // Only this decision's sources count, as if they had been read for this entry alone.
+  const available = new Set(ids.filter(id => availableIds.has(id)));
+  if (ids.every(id => available.has(id))) return;
+
+  // A deleted source invalidates that answer only, never the other schedule.
+  const choices = decision.choices.map(choice =>
+    choice.reason === "found" && !available.has(choice.documentId) ? { reason:"pending" as const } : choice);
+  const status = documentStatus(choices);
+  const files = Object.fromEntries(Object.entries(decision.files).filter(([id]) => available.has(id)));
+  const next = { ...decision, choices, files };
+  const comment = "Pièce retirée du dossier. Vérifiez à nouveau le justificatif.";
+  const metadata = buildAffaireRegisterDerivedMetadata({
+    metadata: { ...row.metadata, documentDecision: next },
+    kind: row.kind, code: row.code, severity: row.severity, status,
+    scopeType: row.scope_type, scopeId: row.scope_id, scopeRef: row.scope_ref,
+    scopeLabel: row.scope_label, versionId: row.version_id,
+    sourceDocumentId: row.source_document_id, sourceFileName: row.source_file_name,
+    clientClarificationRequest: extractAffaireRegisterClientClarificationRequest(row.metadata),
+    continuationDecision: extractAffaireRegisterContinuationDecision(row.metadata),
+    revalidationRequest: extractAffaireRegisterRevalidationRequest(row.metadata),
+  });
+  await updateAffaireRegisterEntryWithEvent({
+    supabase, entryId: row.id, actorUserId,
+    patch: { status, metadata: metadata as Json },
+    eventType: "synced", reason: comment,
+    beforePayload: { status: row.status, documentDecision: decision, expectedUpdatedAt: row.updated_at },
+    afterPayload: { status, documentDecision: next, comment },
+    fallbackMessage: "Impossible de réexaminer le justificatif du registre.",
+  });
+}
+
 async function deactivateMissingSyncEntries(input: {
   supabase: Supabase;
   projectId: string;
@@ -169,13 +218,31 @@ async function deactivateMissingSyncEntries(input: {
   const rows = ((data ?? []) as unknown[])
     .map((row) => normalizeAffaireRegisterEntryRow(row))
     .filter((row): row is AffaireRegisterEntryWithProfilesRow => row !== null)
-    .filter((row) => row.sync_key?.startsWith("missing_piece:") && row.sync_key !== "missing_piece:missing_plans" && !input.activeSyncKeys.has(row.sync_key));
+    .filter((row) => row.sync_key?.startsWith("missing_piece:") && row.sync_key !== "missing_piece:missing_plans");
+
+  // Every decided entry's sources in one read, instead of one read per entry.
+  const decisions = new Map(rows.map(row => [row, readDocumentDecision(row.metadata)]));
+  const decidedIds = [...new Set([...decisions.values()].flatMap(decision => decision ? foundDocumentIds(decision) : []))];
+  let availableIds = new Set<string>();
+  if (decidedIds.length) {
+    const { data, error } = await selectAvailableIntakeDocuments(input.supabase, input.projectId, decidedIds);
+    if (error) throw mapSupabaseError(error, "Impossible de vérifier les justificatifs du registre.");
+    availableIds = new Set((data ?? []).map(file => file.id));
+  }
 
   for (const row of rows) {
-    const nextStatus =
-      input.originKind === "system" && row.status !== "validated"
-        ? "validated"
-        : row.status;
+    // An inventory change is not a human decision, especially when BPU / DQE
+    // are grouped or a DPGF alone suppresses their automatic gap.
+    const decision = decisions.get(row);
+    if (decision) {
+      await reconcileDecisionSources(input.supabase, row, decision, availableIds, input.actorUserId ?? null);
+      continue;
+    }
+    if (row.status !== "open" || previousSchedules(row.metadata) ||
+        extractAffaireRegisterContinuationDecision(row.metadata) || extractAffaireRegisterRevalidationRequest(row.metadata) ||
+        row.metadata.followUp) continue;
+    if (row.sync_key && input.activeSyncKeys.has(row.sync_key)) continue;
+    const nextStatus = input.originKind === "system" ? "validated" : row.status;
     await updateAffaireRegisterEntryWithEvent({
       supabase: input.supabase,
       entryId: row.id,
@@ -187,6 +254,7 @@ async function deactivateMissingSyncEntries(input: {
       eventType: "deactivated",
       reason: input.reason,
       beforePayload: {
+        expectedUpdatedAt: row.updated_at,
         status: row.status,
         is_active: true,
       } satisfies Json,
@@ -219,7 +287,6 @@ async function upsertSyncedEntries(input: {
   }>;
   actorUserId?: string | null;
   reason: string;
-  deactivateMissing?: boolean;
 }) {
   const syncKeys = input.rows.map((row) => row.syncKey);
   const existingBySyncKey = await listExistingRegisterEntriesBySyncKey({
@@ -388,11 +455,13 @@ async function upsertSyncedEntries(input: {
         reason: input.reason,
         beforePayload: existing.is_active
           ? ({
+              expectedUpdatedAt: existing.updated_at,
               status: existing.status,
               severity: existing.severity,
               text: existing.text,
             } satisfies Json)
           : ({
+              expectedUpdatedAt: existing.updated_at,
               status: existing.status,
               is_active: false,
             } satisfies Json),
@@ -411,59 +480,17 @@ async function upsertSyncedEntries(input: {
     }
   }
 
-  if (input.deactivateMissing !== false) {
-    await deactivateMissingSyncEntries({
-      supabase: input.supabase,
-      projectId: input.project.id,
-      originKind: input.rows[0]?.originKind ?? "system",
-      activeSyncKeys,
-      actorUserId: input.actorUserId ?? null,
-      reason: input.reason,
-    });
-  }
-}
-
-export async function syncAffaireRegisterFromBrief(input: {
-  supabase: Supabase;
-  project: AffaireAccessProject;
-  assumptions: string[];
-  sources: Array<{
-    blockKey: string;
-    entryIndex: number;
-    sourceDocumentId: string;
-    sourceFileName: string;
-  }>;
-  actorUserId?: string | null;
-}) {
-  const rows = input.assumptions.map((text, index) => {
-    const relatedSources = input.sources.filter(
-      (source) => source.blockKey === "assumptions" && source.entryIndex === index
-    );
-    const firstSource = relatedSources[0] ?? null;
-
-    return {
-      kind: "assumption" as const,
-      text,
-      severity: "warning" as const,
-      scopeType: "project" as const,
-      scopeLabel: input.project.name,
-      sourceDocumentId: firstSource?.sourceDocumentId ?? null,
-      sourceFileName: firstSource?.sourceFileName ?? null,
-      syncKey: toSyncKey("assumption", text),
-      originKind: "ai" as const,
-    };
-  });
-
-  await upsertSyncedEntries({
+  await deactivateMissingSyncEntries({
     supabase: input.supabase,
-    project: input.project,
-    rows,
+    projectId: input.project.id,
+    originKind: input.rows[0]?.originKind ?? "system",
+    activeSyncKeys,
     actorUserId: input.actorUserId ?? null,
-    reason: "brief.assumptions_sync",
-    deactivateMissing: false,
+    reason: input.reason,
   });
 }
 
+// Brief suggestions and their source links are synchronized transactionally by sync_brief_register_on_change.
 export async function syncAffaireRegisterMissingPieces(input: {
   supabase: Supabase;
   project: AffaireAccessProject;
@@ -484,7 +511,7 @@ export async function syncAffaireRegisterMissingPieces(input: {
       ? "warning" : piece.severity) as AffaireRegisterEntrySeverity,
     scopeType: "project" as const,
     scopeLabel: input.project.name,
-    syncKey: toSyncKey("missing_piece", piece.code),
+    syncKey: toSyncKey(piece.code),
     originKind: "system" as const,
   }));
 

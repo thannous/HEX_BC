@@ -87,7 +87,9 @@ const observationSchema = z.object({
 }).strict();
 
 const answerSchema = z.object({
-  drawingPages: z.array(z.object({ page, kind: drawingKindSchema, observed: z.literal(true).optional() }).strict()).optional(),
+  verifyOutline: z.literal(true).optional().describe("Le relevé concerne un contour à vérifier avant de choisir la quantité."),
+  compareWritten: z.literal(true).optional().describe("Contrôle écrit et relevé demandé sur ce poste, pour la version lue du plan accessible."),
+  drawingPages: z.array(z.object({ page, kind: z.enum([...drawingKindSchema.options, "reference"]), observed: z.literal(true).optional() }).strict()).optional(),
   answerId: uuid,
   revision: z.string().min(1).max(128).describe("Empreinte de la réponse lue ; une commande nomme la réponse par son identifiant."),
   jobId: z.string().min(1),
@@ -222,6 +224,20 @@ const lineSchema = z.object({
   eligibility: z.object(Object.fromEntries(ITEM_REVIEW_GESTURES.map((gesture) => [gesture, eligibilitySchema])) as
     Record<(typeof ITEM_REVIEW_GESTURES)[number], typeof eligibilitySchema>).strict(),
 }).strict() satisfies z.ZodType<ItemTableLine>;
+
+export const itemProofLabelSchema = z.string().trim().min(1).max(4000);
+export const itemProofLookupSchema = z.union([
+  z.strictObject({ label: itemProofLabelSchema, section: itemProofLabelSchema.optional() }),
+  z.strictObject({ itemId: uuid }),
+]);
+export type ItemProofLookup = z.infer<typeof itemProofLookupSchema>;
+export const itemProofResponseSchema = z.union([
+  z.strictObject({ status: z.enum(["missing", "ambiguous"]) }),
+  z.strictObject({
+    status: z.literal("found"), projectId: uuid, revisionId: uuid, line: lineSchema,
+    proofPlanNames: z.record(z.string(), z.string()), proofPlanRevisions: z.record(z.string(), z.string()),
+  }),
+]);
 
 export const itemTableResponseSchema = z.object({
   projectId: uuid,

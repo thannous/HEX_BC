@@ -12,6 +12,9 @@ import { OneLine } from "@/components/ui/one-line";
 import { Spinner } from "@/components/ui/spinner";
 import { StateSign } from "@/components/ui/state-sign";
 import { useWorkspacePanels, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, workspaceContent } from "@/components/workspace";
+import { LabFlowPoints } from "./LabFlowPoints";
+import { LabSideHints } from "./LabSideHints";
+import { scaleWarning, useLabAxisTool } from "./useLabAxisTool";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
 import { LabScreens, LabShellNote, LabStateStrip } from "@/components/takeoff/lab/LabTop";
 import { LabField, LabHistoryPanel, LabStep } from "@/components/takeoff/lab/LabPanelParts";
@@ -68,7 +71,7 @@ function pathOf(geometry: readonly number[]) {
 /** The one panel this screen opens itself: its results. */
 const RESULTS_PANEL = ["results"] as const;
 
-export function LabVectorsScreen() {
+export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
   const { state, refresh } = useTakeoffLab();
   const task = state.tasks.find((entry) => entry.id === LAB_VECTOR_TASK_ID) ?? null;
   const [documentId, setDocumentId] = useState(state.documents[0]?.id ?? "");
@@ -83,10 +86,12 @@ export function LabVectorsScreen() {
   const results = useWorkspacePanels(RESULTS_PANEL);
   // The last reading answered, with the (document, page, run) it answers.
   const [answered, setAnswered] = useState<{ key: string; reading: LabVectorPage | null; error: string | null } | null>(null);
-  const readingKey = JSON.stringify([documentId, page, runId]);
+  const [attempt, setAttempt] = useState(0);
+  const readingKey = JSON.stringify([documentId, page, runId, attempt]);
   const current = answered?.key === readingKey ? answered : null;
   const reading = current?.reading ?? null;
   const readingError = current?.error ?? null;
+  useLabAxisTool(webMcp, reading, !!readingError);
   const loading = documentId !== "" && current === null;
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [launching, setLaunching] = useState(false);
@@ -324,6 +329,8 @@ export function LabVectorsScreen() {
             onChange={(event) => { setCampaign(event.target.value); setCampaignEdited(true); }} />
           {campaignInvalid ? <p id={`${fieldId}-campaign-error`} className="m-0 text-xs text-danger">{LAB_CAMPAIGN_ERROR}</p> : null}
         </LabField>
+        <LabSideHints hints={reading?.side_hints} />
+        {(reading?.mode !== "raster" || reading.flow?.vector_overlay) && <LabFlowPoints reading={reading?.flow} />}
       </LabStep>
       <LabStep index={2} title="Groupes affichés" fact={reading ? `${shownGroups.length} / ${groups.length}` : undefined}>
         <div role="toolbar" aria-label="Sélection des groupes" className="-mx-2 flex flex-wrap gap-1">
@@ -349,7 +356,12 @@ export function LabVectorsScreen() {
           </div>
         ) : null}
         {loading ? <p className="m-0 flex items-center gap-2 text-xs text-muted-foreground"><Spinner aria-label="Lecture vectorielle" />Lecture vectorielle…</p> : null}
-        {readingError ? <Alert variant="danger" className="px-4 py-2 text-xs">{readingError}</Alert> : null}
+        {readingError ? (
+          <>
+            <Alert variant="danger" className="px-4 py-2 text-xs">{readingError}</Alert>
+            <Button size="sm" variant="outline" onClick={() => setAttempt(n => n + 1)}>Réessayer la lecture</Button>
+          </>
+        ) : null}
         {reading && groups.length === 0 ? <p className="m-0 text-xs text-muted-foreground">Aucun tracé sur cette page.</p> : null}
         <ul ref={list} aria-label="Groupes de tracés" className="-mx-2 m-0 flex list-none flex-col p-0">
           {groups.map((group) => {
@@ -401,7 +413,7 @@ export function LabVectorsScreen() {
           <LabShellNote />
           {facts}
           {scale?.status === "unverified" ? (
-            <WorkspaceNote tone="warning">Échelle non vérifiée ({scale.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</WorkspaceNote>
+            <WorkspaceNote tone="warning">{scaleWarning(scale)}</WorkspaceNote>
           ) : null}
           {run?.stop ? <WorkspaceNote tone="warning">{run.stop.message}</WorkspaceNote> : null}
         </>

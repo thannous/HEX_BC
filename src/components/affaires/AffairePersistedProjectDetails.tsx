@@ -26,6 +26,7 @@ type AffairePersistedProjectDetailsProps = {
   editing?: boolean;
   onEditingChange?: (editing: boolean) => void;
   editPortalTarget?: HTMLElement | null;
+  clientRequest?: { suggestion: string };
   /** Toolbar slot rendered below the project details (e.g. ActionBar) */
   toolbar?: React.ReactNode;
   compact?: boolean;
@@ -97,6 +98,7 @@ export function AffairePersistedProjectDetails({
   documents,
   initialValues,
   editing,
+  clientRequest,
   onEditingChange,
   editPortalTarget,
   toolbar,
@@ -142,6 +144,25 @@ export function AffairePersistedProjectDetails({
 
   // A new tab from a purchase order targets the site fields inside the otherwise closed editor.
   const openEditor = useEffectEvent(startEditing);
+  const handledClient = useRef<typeof clientRequest>(undefined);
+  const showClient = useEffectEvent((suggestion: string) => {
+    if (mode === "edit") return;
+    startEditing();
+    if (suggestion && !savedValues.clientName && !savedValues.customerId) {
+      setDraftValues({ ...savedValues, clientName: suggestion });
+    }
+  });
+  useEffect(() => {
+    if (!clientRequest || !editPortalTarget || handledClient.current === clientRequest) return;
+    if (mode === "view") {
+      showClient(clientRequest.suggestion);
+      return;
+    }
+    handledClient.current = clientRequest;
+    const field = editPortalTarget.querySelector<HTMLElement>("#details-client");
+    field?.focus();
+    field?.scrollIntoView?.({ block: "center" });
+  }, [clientRequest, editPortalTarget, mode]);
   const siteLinkHandled = useRef(false);
   useEffect(() => {
     if (!compact || !editPortalTarget || siteLinkHandled.current || window.location.hash !== "#details-site-address") return;

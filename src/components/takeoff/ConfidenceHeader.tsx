@@ -1,5 +1,7 @@
 "use client";
 
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
+import { asRecord } from "@/lib/value-guards";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import { DefinitionList } from "@/components/ui/definition-list";
 import { StackedBar } from "@/components/ui/stacked-bar";
@@ -15,7 +17,10 @@ const LABELS = { high: "Élevée", medium: "Moyenne", low: "Faible" } as const;
  * page. A level, never a percentage: it is not a measured accuracy.
  */
 export function ConfidenceHeader({ globalConfidence, items }: { globalConfidence: number | null; items: ReviewItem[] }) {
-  const included = items.filter(item => !item.is_excluded);
+  const retained = items.filter(item => !item.is_excluded || takeoffArrivalReview(item));
+  const included = retained.filter(item => !asRecord(item.metadata)?.outline_answer);
+  const added = retained.length - included.length;
+  if (!included.length) return null;
   const counts = { high: 0, medium: 0, low: 0 };
   for (const item of included) counts[lineConfidence(item).level] += 1;
   const global = quantityConfidence(globalConfidence, []);
@@ -24,12 +29,11 @@ export function ConfidenceHeader({ globalConfidence, items }: { globalConfidence
       <div className="review-confidence-reading">
         <div className="review-card-heading">
           <h2>Confiance globale : {LABELS[global]}</h2>
-          <span className="review-card-fact typo-data">{included.length} ligne(s)</span>
+          <span className="review-card-fact typo-data">{included.length} relevé{included.length > 1 ? "s" : ""}</span>
         </div>
         <p className="review-note">
-          Niveau estimé à partir de la lecture et des anomalies, pas un taux de justesse mesuré. Contrôlez d’abord les
-          valeurs clés et les anomalies localisées : une confiance faible renforce la recommandation sans imposer la
-          validation de chaque tronçon.
+          {added ? `La confiance porte sur la lecture initiale. ${added} ouvrage${added > 1 ? "s ajoutés" : " ajouté"} en revue.`
+            : "Estimation de la lecture initiale. Vérifiez les valeurs clés sur le plan."}
         </p>
       </div>
       <div className="review-confidence-figures">
@@ -39,7 +43,7 @@ export function ConfidenceHeader({ globalConfidence, items }: { globalConfidence
           { value: counts.low, tone: "danger", label: LABELS.low },
         ]} />
         <DefinitionList items={(["high", "medium", "low"] as const).map(level => ({
-          term: LABELS[level], value: `${counts[level]} ligne(s)`, tone: level === "low" && counts.low > 0 ? "danger" : "default",
+          term: LABELS[level], value: `${counts[level]} ligne${counts[level] > 1 ? "s" : ""}`, tone: level === "low" && counts.low > 0 ? "danger" : "default",
         }))} />
       </div>
     </section>

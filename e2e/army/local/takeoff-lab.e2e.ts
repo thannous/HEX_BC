@@ -566,7 +566,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     const campaign = "cle-api-e2e";
     await screen.getByRole("textbox", "Campagne", { exact: true }).fill(campaign);
     const config = screen.getByRole("group", "Configuration A");
-    await expect(config.getByLabel("Fournisseur")).toHaveValue("chatgpt");
+    await expect(config.getByLabel("Fournisseur")).toHaveValue("");
     expect((await readTransport()).slice(beforeLab)).toEqual([]);
     await config.getByLabel("Fournisseur").selectOption({ value: "api_key" });
     await expect(config.getByLabel("Modèle")).toHaveValue("gpt-6.3-astra");

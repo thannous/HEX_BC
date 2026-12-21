@@ -20,7 +20,7 @@ import { formatEstimateV3FooterAmount, formatEstimateV3Rate } from "@/lib/estima
 type Props = { templateA?: boolean; contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean; issuedCopy?: boolean };
 type RenderAPI = {
   CommercialEstimateDocument: ComponentType<Props>;
-  renderCommercialEstimatePdf: (input: Props) => Promise<Buffer>;
+  renderCommercialEstimatePdf: (input: Props & { draftMissingQuantities?: ReadonlySet<string> }) => Promise<Buffer>;
 };
 const MODULE = path.resolve("src/components/estimate-document/CommercialEstimateDocument.tsx");
 const mutableCompany = COMPANY_INFO as unknown as ClientContract1["company"];
@@ -223,7 +223,11 @@ describe("captured commercial company — real HTML/PDF integration before rende
     for (const text of [html, ...pages]) {
       expect(text).toMatch(/préchiffrage/iu);
       expect(text).toContain("Document non contractuel");
-      expect(text).not.toMatch(/signature|validité|valable jusqu'au|émission|13\/10\/2026|27\/11\/2026|annexe|CGV|CAPTURED CLAUSE A|CAPTURED SYNTHETIC TERMS/iu);
+      expect(text).not.toMatch(/signature|validité|valable jusqu'au|émission|27\/11\/2026|annexe|CGV|CAPTURED CLAUSE A|CAPTURED SYNTHETIC TERMS/iu);
+    }
+    for (const cover of [htmlText(html), pages[0]]) {
+      expect(cover).toContain("Date d'établissement 13/10/2026");
+      expect(cover.match(/13\/10\/2026/g)).toHaveLength(1);
     }
     for (const text of [html, pages.join(" ")]) {
       expect(text).not.toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
@@ -233,7 +237,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(text).toContain("Hors terrassement");
       expect(text).not.toContain("Bon pour accord du client");
     }
-    expect(htmlText(html)).toContain("Informations de l'offre Référence interne : ABC-DEV-2604-31 ");
+    expect(htmlText(html)).toContain("Informations de l'offre Date d'établissement 13/10/2026 Référence interne : ABC-DEV-2604-31 ");
     expect(html).not.toContain("Proposition commerciale");
     expect(pages[0]).toContain("PRÉCHIFFRAGE CAPTURED PROJECT A");
     expect(pages[0]).not.toContain("PROPOSITION COMMERCIALE");
@@ -241,6 +245,8 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const other = { ...input, templateA: false };
     const standardPages = await pdfText(await renderer.renderCommercialEstimatePdf(other));
     expect(standardPages[0]).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    expect(standardPages[0]).toContain("Date d’émission 13/10/2026");
+    expect(standardPages[0]).not.toContain("Date d'établissement");
     expect(standardPages[0]).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
     expect(standardPages[0]).toContain("Référence projet : ABC-DEV-2604-31");
     expect(standardPages.at(-1)).toContain("CAPTURED CLAUSE A");
@@ -309,6 +315,9 @@ describe("captured commercial company — real HTML/PDF integration before rende
       const [cover, table, conditions, cgv] = pages as [string, string, string, string];
       expect(cover).toContain("PROPOSITION COMMERCIALE CAPTURED PROJECT A");
       expect(cover).toContain("Référence devis CAPTURED_OFFER_A_V2");
+      expect(cover).toContain("Version 2 Date d'établissement 13/10/2026");
+      expect(cover.match(/13\/10\/2026/g)).toHaveLength(1);
+      expect(cover).not.toMatch(/date d.émission/i);
       // 2026-10-13 + 45 days, in UTC; the version's VAT rate right below (review of 2283fff9f).
       expect(cover).toContain("Valable jusqu'au 27/11/2026 TVA 20 %");
       // Section titles, never page positions (review of 2283fff9f).
@@ -403,6 +412,49 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(pages[2]).not.toContain("Précisions et limites de prestation");
   }, 20_000);
 
+  it("preserves the blank and zero quantity cells in an engine 1 draft PDF", async () => {
+    const contract = captured();
+    const line = contract.rows[0]!;
+    if (line.kind !== "line") throw new Error("Expected the fixture line");
+    const blank = { ...line, position: 1, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Blank", quantity: 0, saleHtCents: 0 };
+    contract.rows.push(blank, { ...blank, position: 2, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", title: "Zero" });
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf({
+      templateA: true, contract, layout: { ...layout(), includeTerms: false }, terms: null, draftMissingQuantities: new Set([blank.id]),
+    }));
+    expect(pages[1]).toContain("Blank - u");
+    expect(pages[1]).toContain("Zero 0 u");
+    expect(pages[1]).toContain("CAPTURED LINE A 2 u");
+  }, 20_000);
+
+  it("labels a wholly included V3 kit on the client page and PDF without exposing its components", async () => {
+    const base = captured();
+    const kit = { kind: "section", id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: null, depth: 0,
+      number: "1", position: 0, title: "Fixation complète", saleHtCents: 0, kitMetier: true };
+    const child = { ...kit, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", parentId: kit.id, depth: 1,
+      number: "1.1", title: "Sous-ensemble interne" };
+    const line = { kind: "line", id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", parentId: child.id, position: 0, depth: 2,
+      title: "Accessoire interne", saleHtCents: 0, quantity: 1, unitCode: null, unitLabel: null, pricingStatus: "included",
+      taxRateBp: 2000, unitSaleHtCents: null };
+    const contract = parseClientContract2Snapshot({
+      schemaVersion: 2, version: { ...base.version, calcEngineVersion: 3 }, project: base.project, issuer: base.issuer,
+      company: base.company, exclusions: null, rows: [kit, child, line],
+      totals: { grossHtCents: 0, commercialDiscountCents: 0, discountIntent: { kind: "none" }, commercialRoundingCents: 0,
+        netHtCents: 0, taxByRate: [], taxCents: 0, payableTtcCents: 0, reverseCharge: false },
+    });
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
+    const pdf = (await pdfText(await renderer.renderCommercialEstimatePdf(input))).join(" ");
+    for (const text of [html, pdf]) {
+      expect(text).toContain("Fixation complète Inclus");
+      expect(text).not.toContain(child.title);
+      expect(text).not.toContain(line.title);
+    }
+    const mixed = parseClientContract2Snapshot({ ...contract, rows: [kit, child, line,
+      { ...line, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", position: 1, pricingStatus: "for_memory" }] });
+    const other = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { ...input, contract: mixed })));
+    expect(other).toContain("Fixation complète 0,00 €");
+  }, 20_000);
+
   // Review of 2283fff9f, finding 1 (V3M02): a contract 2 whose only line is included has an empty VAT summary; the
   // cover still prints the version's rate under the validity, as the critical journey reads it.
   it("prints the version's VAT rate on the cover of a contract 2 without a priced line", async () => {
@@ -420,6 +472,19 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const text = normalized((await pdfText(await renderer.renderCommercialEstimatePdf(input)))
       .join("\n"));
     expect(text).toMatch(/Valable jusqu'au \d{2}\/\d{2}\/\d{4} TVA 20 %/u);
+
+    const line = contract.rows[0]!;
+    const make = (quantity: number | null) => ({ ...contract, rows: [
+      { ...line, quantity, title: "Blank" },
+      { ...line, quantity: 0, title: "Zero", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", position: 1 },
+    ] });
+    expect(() => parseClientContract2Snapshot(make(null))).toThrow();
+    const draft = await renderer.renderCommercialEstimatePdf({
+      ...input, templateA: true, contract: parseClientContract2Snapshot(make(0)), draftMissingQuantities: new Set([line.id]),
+    });
+    const pages = await pdfText(draft);
+    expect(pages[1]).toContain("Blank - u - Inclus");
+    expect(pages[1]).toContain("Zero 0 u - Inclus");
   }, 20_000);
 
   // Review of 2283fff9f, finding 3: a 4 961-character bullet (under the 5 000 limit) overflowed A4 with `wrap={false}`.
@@ -769,12 +834,16 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(new Set(pages.slice(1).join(" ").split(" "))).toContain("ADR-58");
   }, 20_000);
 
-  // Review of 366bef7e0: the portal and print HTML keep their historical date formatter (byte-identical to main).
-  it("keeps the HTML document date of the historical formatter", () => {
+  it("uses the captured date once on template A and preserves the historical HTML date elsewhere", () => {
     const contract = captured();
     contract.version.dateDevis = "0099-01-20";
-    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
-      { contract, layout: layout(), terms: terms() })));
+    const render = (templateA: boolean) => htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
+      { templateA, issuedCopy: true, contract, layout: layout(), terms: terms() })));
+    const capturedHtml = render(true);
+    expect(capturedHtml).toContain("Informations de l'offre Date d'établissement 20/01/0099");
+    expect(capturedHtml.match(/20\/01\/0099/g)).toHaveLength(1);
+    expect(capturedHtml).not.toContain("Le 20/01/");
+    const html = render(false);
     const historical = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
     expect(html).toContain(`Le ${historical.format(new Date("0099-01-20"))}`);
     expect(html).not.toContain("20/01/0099");
@@ -842,7 +911,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     partial.project.clientContact = { name: "Camille Fictive", jobTitle: null, phone: null, email: null };
     const partialHtml = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
       { contract: partial, layout: layout(), terms: terms() }))).replace(/&#x27;/g, "'");
-    expect(partialHtml).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Informations de l'offre Référence interne : CAPTURED REFERENCE A");
+    expect(partialHtml).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Informations de l'offre Date d'établissement 13/10/2026 Référence interne : CAPTURED REFERENCE A");
     expect(partialHtml).toContain("Tél. CAPTURED LANDLINE B");
     expect(partialHtml.slice(partialHtml.indexOf("CAPTURED CLIENT A"))).not.toContain("Tél.");
 

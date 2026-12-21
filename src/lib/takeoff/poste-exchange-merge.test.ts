@@ -62,7 +62,7 @@ function read(script: Script, options: Options = {}): PosteFragmentReading[] {
   return calls.map((call) => {
     const local = { pages: call.manifest.page_scope.pages, owned: call.manifest.page_scope.owned_pages };
     const output = PosteExchangeOutputSchema.parse({
-      schema_version: "v5", prompt_version: "takeoff-c-postes-v10", chunk_id: call.manifest.chunk_id,
+      schema_version: "v5", prompt_version: "takeoff-c-postes-v11", chunk_id: call.manifest.chunk_id,
       responses: call.manifest.requested_posts.map((entry) => script(call, entry.post_id, local)),
       unreadable_pages: options.unreadable?.(call) ?? [], unlisted_findings: [], warnings: [],
     });
@@ -108,6 +108,34 @@ describe("mergePosteReadings", () => {
         expect(answer.observations[1].role).toBe(factor === 1 ? "alternative" : "contribution");
       }
     });
+
+  it.each([8, 10])("keeps printed quantities out of every total and asks for a decision, including a count of %s", quantity => {
+    const fragments = viewReadings([{ page: 1, quantity }, { page: 1, quantity: 10, evidence: "Tableau A", method: "annotation" }]);
+    const [answer] = mergePosteReadings({ items: [LAVABO], planPages: PLAN_PAGES, fragments, objective: ["count", "extract_quantities"] }).answers;
+    expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: { value: quantity },
+      observations: [{ role: "candidate", page: 21 }, { role: "alternative", evidence: "Tableau A", page: 21 }] });
+  });
+
+  it("keeps a single printed reading available for documentary-only orders", () => {
+    const fragments = viewReadings([{ page: 1, quantity: 4, evidence: "Tableau A", method: "annotation" }]);
+    const input = { items: [LAVABO], planPages: PLAN_PAGES, fragments };
+    expect(mergePosteReadings({ ...input, objective: "extract_quantities" }).answers[0].quantity?.value).toBe(4);
+    expect(mergePosteReadings({ ...input, objective: ["extract_quantities", "count"] }).answers[0])
+      .toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+  });
+
+  it("does not take an unverified drawing ratio on conflicting or out-of-scope lengths", () => {
+    const item = poste(LAVABO.id, "Conduite", "m", {}, "axe");
+    const fragments = viewReadings([{ page: 1, quantity: 3, method: "scaled_measure", unit: "m",
+      evidence: "Tracé au 1/100", basis: "axe", asRequested: true },
+      { page: 1, quantity: 4, evidence: "Tableau A", method: "annotation", unit: "m" }]);
+    const input = { items: [item], planPages: PLAN_PAGES, fragments };
+    expect(mergePosteReadings({ ...input, objective: ["extract_quantities", "count"] }).answers[0].quantity).toBeNull();
+    Object.assign(fragments[0].answers[0], { outcome: "uncertain", reasonCode: "CONTRADICTORY_EVIDENCE", reasonText: "Écart" });
+    const [answer] = mergePosteReadings({ ...input, objective: ["extract_quantities", "measure_length"] }).answers;
+    expect(answer.candidate).toBeNull();
+    expect(answer.reasons.some(r => r.code === "SCALE_UNKNOWN")).toBe(true);
+  });
 
   it("counts the layout once and keeps the schematic as evidence", () => {
     const fragments = viewReadings([{ page: 1, quantity: 2 }, { page: 2, quantity: 2 }]);
@@ -515,6 +543,19 @@ describe("mergePosteReadings", () => {
     const scaled = (page: number, evidence: string, unit = "ml", basis: string | null = "à l'axe"): Reading => ({ page, quantity: 12.5,
       unit, method: "scaled_measure", basis, evidence });
     const codes = (answer: PostePlanAnswer) => answer.reasons.map((reason) => reason.code);
+
+    it("keeps the item hold and refuses a partial figure with an unproven scale in a written comparison", () => {
+      const items = [poste(WC.id, "Réseau", "ml")];
+      const fragments = read((call, key, local) => fragmentOf(call) === 1
+        ? measured(key, local.pages, [scaled(2, "Échelle absente")]) : notFound(key, local.pages), { items, pageScales });
+      Object.assign(fragments[0].answers[0], { outcome: "uncertain", searchedPages: [22], incompletePages: [21, 23, 24],
+        reasonCode: "AMBIGUOUS_INDICATION", reasonText: "Lecture partielle de cet ouvrage." });
+      const { answers: [answer] } = mergePosteReadings({ items, planPages: PLAN_PAGES, fragments,
+        objective: ["extract_quantities", "measure_length"] });
+      expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+      expect(answer.reasons).toContainEqual(expect.objectContaining({ code: "AMBIGUOUS_INDICATION", by: "worker",
+        text: "Lecture partielle de cet ouvrage." }));
+    });
 
     it("stays measured with a remark when nothing corroborates it, and cites its scale or is SCALE_UNKNOWN", () => {
       const readings: Reading[] = [

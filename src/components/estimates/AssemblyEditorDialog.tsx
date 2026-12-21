@@ -5,6 +5,7 @@ import { PlusIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import type { CatalogueItem } from "@/components/catalogue/types";
+import { useConfirm } from "@/components/feedback/confirm-provider";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AssemblyEditorReview } from "./AssemblyEditorReview";
+import { useAssemblyKitTimes } from "./use-assembly-kit-times";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Textarea } from "@/components/ui/textarea";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -23,9 +27,10 @@ import { quantityAmountCents } from "@/lib/money";
 import { ComponentKind, KitContents } from "./AssemblyKitContents";
 import { reviewLabels } from "@/lib/estimates/assembly-review";
 import { AssemblyComposition, AssemblyStrip, formatAssemblyAmount } from "./AssemblyComposition";
+import { AssemblyArticleDrawer } from "./AssemblyArticleDrawer";
 import { AssemblyCostRow } from "./AssemblyCostRow";
 import { AssemblySupport } from "./AssemblySupport";
-import { assemblyCostPreview } from "./assembly-cost-preview";
+import { assemblyCostPreview, formatHours } from "./assembly-cost-preview";
 import style from "./assembly-composition.module.css";
 import { cn } from "@/lib/utils";
 import { AssemblyArticlesPicker, toCatalogueRecoveryQuery } from "@/components/estimates/AssemblyCatalogueSearch";
@@ -39,7 +44,6 @@ import {
   readFiniteNumber,
   readLineQuantity,
   toArticleLine,
-  toCountedLine,
   toDraftItems,
   toDraftMembers,
   toLinkedArticle,
@@ -48,7 +52,7 @@ import {
   type AssemblyEditorArticle,
   type AssemblyEditorInput,
 } from "@/components/estimates/assembly-editor-draft";
-import { countLinesWithoutReferencePrice, withLineHoursPerUnit } from "@/lib/estimates/assembly-article-link";
+import { withLineHoursPerUnit } from "@/lib/estimates/assembly-article-link";
 import type {
   EstimateAssemblyDetail,
   EstimateAssemblyLaborRole,
@@ -68,6 +72,8 @@ type AssemblyEditorDialogProps = {
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes: EstimateAssemblySupplyType[];
   availableAssemblies?: EstimateAssemblySummary[];
+  onProductSaved?: () => void;
+  onReviewSaved?: () => Promise<void>;
   onClose: () => void;
   onSubmit: (input: AssemblyEditorInput) => Promise<void> | void;
 };
@@ -81,8 +87,11 @@ export function AssemblyEditorDialog({
   supplyTypes,
   availableAssemblies = [],
   onClose,
+  onProductSaved,
+  onReviewSaved,
   onSubmit,
 }: AssemblyEditorDialogProps) {
+  const confirm = useConfirm();
   const isEditMode = Boolean(initialValue);
   const [name, setName] = useState(() => initialValue?.name ?? "");
   const [description, setDescription] = useState(() => initialValue?.description ?? "");
@@ -98,6 +107,7 @@ export function AssemblyEditorDialog({
     0,
     items.findIndex((item) => item.key === selectedKey),
   );
+  const [articleOpen, setArticleOpen] = useState(false);
   const [isArticlesPickerOpen, setIsArticlesPickerOpen] = useState(false);
   const [members, setMembers] = useState<AssemblyDraftMember[]>(() => toDraftMembers(initialValue));
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -178,14 +188,22 @@ export function AssemblyEditorDialog({
   }, [initialValue]);
 
   const modalTitle = isEditMode ? "Modifier l'ouvrage" : "Nouvel ouvrage";
-  const linesWithoutReferencePrice = countLinesWithoutReferencePrice(items.map(toCountedLine));
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(members.map(member => [member.key, false])),
+  );
+  const [filteredKeys, setFilteredKeys] = useState<Set<string> | null>(null);
+  // A catalogue reference can change independently of the values saved on the kit.
+  const snapshot = JSON.stringify([name, referenceCode, assemblyUnit, description,
+    items.map(item => ({ ...item, linkedArticle: undefined })), members]);
+  const [original] = useState(snapshot);
+  const dirty = original !== snapshot;
+  const times = useAssemblyKitTimes(members.map(member => member.childAssemblyId), initialValue?.updatedAt, laborRoles);
   const assemblyMetricsById = useMemo(() => {
-    const metrics = new Map<string, { directCostCents: number; laborHours: number; incomplete: boolean }>();
+    const metrics = new Map<string, { directCostCents: number; incomplete: boolean }>();
 
     availableAssemblies.forEach((assembly) => {
       metrics.set(assembly.id, {
         directCostCents: assembly.directCostCents ?? 0,
-        laborHours: assembly.averageTimeHours ?? 0,
         incomplete: assembly.directCostCents == null || (assembly.itemsWithoutReferencePrice ?? 0) > 0,
       });
     });
@@ -195,7 +213,6 @@ export function AssemblyEditorDialog({
       }
       metrics.set(member.child_assembly_id, {
         directCostCents: member.child_assembly.ds_cents,
-        laborHours: member.child_assembly.avg_time_hours ?? 0,
         incomplete: false,
       });
     });
@@ -211,24 +228,28 @@ export function AssemblyEditorDialog({
   const kits = members.map((member) => {
     const metrics = assemblyMetricsById.get(member.childAssemblyId);
     const quantity = readFiniteNumber(member.quantity, 0);
+    const time = times.resolve(member.childAssemblyId, quantity);
     return {
       ...member,
+      time,
       title: memberName(member.childAssemblyId),
-      cost: draftCost(() => quantityAmountCents(Math.max(quantity, 0), metrics?.directCostCents ?? 0)),
-      incomplete: !metrics || metrics.incomplete || !member.quantity || quantity < 0,
+      cost: draftCost(() => quantityAmountCents(Math.max(quantity, 0), time?.directCostCents ?? metrics?.directCostCents ?? 0)),
+      incomplete: time ? time.incomplete : !metrics || metrics.incomplete || quantity <= 0 || !times.isLoading,
     };
   });
   const membersCost = kits.reduce((total, kit) => total + kit.cost, 0);
   const directCostCents = costs.total + membersCost;
-  const laborHours = useMemo(
-    () =>
-      items.reduce((total, item) => total + Math.max(readFiniteNumber(item.laborHours, 0), 0), 0) +
-      members.reduce((total, member) => {
-        const quantity = Math.max(readFiniteNumber(member.quantity, 0), 0);
-        return total + quantity * (assemblyMetricsById.get(member.childAssemblyId)?.laborHours ?? 0);
-      }, 0),
-    [assemblyMetricsById, items, members],
-  );
+  const missingPrices = costs.lines.filter(line => line.missingPrice).length;
+  const missingLabor = costs.lines.filter(line => line.missingHours || line.missingRate).length;
+  function filterIssues() {
+    const form = document.getElementById("assembly-editor-form") as HTMLFormElement | null;
+    if (!form?.reportValidity()) return;
+    setFilteredKeys(new Set(items.filter((_, i) => {
+      const line = costs.lines[i];
+      return line.missingPrice || line.missingHours || line.missingRate;
+    }).map(item => item.key)));
+    requestAnimationFrame(() => document.getElementById("assembly-issues")?.scrollIntoView?.({ block: "nearest" }));
+  }
 
   function updateItem(index: number, patch: Partial<AssemblyDraftItem>) {
     setItems((previous) =>
@@ -246,22 +267,31 @@ export function AssemblyEditorDialog({
   }
 
   function selectItem(index: number) {
+    setFilteredKeys(null);
     setSelectedKey(items[index].key);
-    document.getElementById("assembly-item-" + index)?.scrollIntoView?.({ block: "nearest" });
+    requestAnimationFrame(() => document.getElementById("assembly-item-" + index)?.scrollIntoView?.({ block: "nearest" }));
   }
 
-  function moveItem(offset: number) {
-    const target = selectedIndex + offset;
-    if (target < 0 || target >= items.length || isSubmitting) return;
-    setSelectedKey(items[selectedIndex].key);
+  function showArticle(index: number) {
+    if (isSubmitting || !items[index].productId) return;
+    if (filteredKeys && !filteredKeys.has(items[index].key)) setFilteredKeys(null);
+    setSelectedKey(items[index].key);
+    setArticleOpen(true);
+  }
+
+  function moveItem(index: number, offset: number) {
+    const target = index + offset;
+    if (target < 0 || target >= items.length || isSubmitting || filteredKeys) return;
+    setSelectedKey(items[index].key);
     setItems((previous) => {
       const next = [...previous];
-      [next[selectedIndex], next[target]] = [next[target], next[selectedIndex]];
+      [next[index], next[target]] = [next[target], next[index]];
       return next;
     });
   }
 
   function addItem() {
+    setFilteredKeys(null);
     const next = createEmptyItem(items.length + 1);
     setSelectedKey(next.key);
     setItems((previous) => [...previous, next]);
@@ -271,6 +301,7 @@ export function AssemblyEditorDialog({
   }
 
   function addArticles(articles: ReadonlyArray<AssemblyEditorArticle>) {
+    setFilteredKeys(null);
     const kept = items.filter((item) => !isBlankItem(item));
     const added = articles.map((article, index) =>
       toArticleLine(article, kept.length + index + 1, { laborRoles, supplyTypes }),
@@ -287,6 +318,7 @@ export function AssemblyEditorDialog({
 
   const sealIndex = items.findIndex(item => metadataRecord(item.sourceMetadata).consumable === "thread");
   function changeSeal(method: string) {
+    setFilteredKeys(null);
     if (!method) {
       if (sealIndex >= 0) removeItem(sealIndex);
       return;
@@ -298,7 +330,7 @@ export function AssemblyEditorDialog({
       unit: "liaison",
       defaultQuantity: items[sealIndex]?.defaultQuantity ?? "1",
       sourceMetadata: { consumable: "thread", method,
-        ...(method === "included" ? { supply_reason: "included", labor_reason: "included" } : {}) },
+        ...(method === "included" ? { supply_reason: "included", labor_reason: "included" } : { k_fo_manual: false }) },
     };
     setSelectedKey(next.key);
     if (sealIndex < 0) setItems(previous => [...previous.filter(item => !isBlankItem(item)), next]);
@@ -306,6 +338,7 @@ export function AssemblyEditorDialog({
   }
 
   function addMember() {
+    setFilteredKeys(null);
     if (items.length === 1 && isBlankItem(items[0])) setItems([]);
     setMembers((previous) => [
       ...previous,
@@ -331,6 +364,12 @@ export function AssemblyEditorDialog({
     event.preventDefault();
     if (isSubmitting) return;
 
+    setFilteredKeys(null);
+    // Reviewing a saved assembly does not require another write.
+    if (!dirty && initialValue?.review && onReviewSaved) {
+      onClose();
+      return;
+    }
     const trimmedName = name.trim();
     if (!trimmedName) {
       setValidationError("Le nom de l'ouvrage est obligatoire.");
@@ -350,6 +389,10 @@ export function AssemblyEditorDialog({
     }
 
     const payloadItems: AssemblyEditorInput["items"] = [];
+    // Imported kits may interleave articles and sub-kits with gaps. Reuse
+    // their slots for edits, renumber only after a structural change.
+    const sameSlots = initialValue && initialValue.items.length === items.length &&
+      (initialValue.members?.length ?? 0) === members.length;
 
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index];
@@ -368,7 +411,7 @@ export function AssemblyEditorDialog({
         supplyTypeId: item.supplyTypeId.trim() || null,
         defaultQuantity: readLineQuantity(item),
         laborHours: Math.max(readFiniteNumber(item.laborHours, 0), 0),
-        position: index + 1,
+        position: sameSlots ? initialValue.items[index].position : index + 1,
         costType: item.costType,
         unitCostHtCents: Math.round(Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100),
         ...(item.lossCoeffBp ? { lossCoeffBp: item.lossCoeffBp } : {}),
@@ -400,7 +443,7 @@ export function AssemblyEditorDialog({
       payloadMembers.push({
         childAssemblyId: member.childAssemblyId,
         quantity: Math.max(readFiniteNumber(member.quantity, 1), 0),
-        position: items.length + index + 1,
+        position: sameSlots ? initialValue.members![index].position : items.length + index + 1,
       });
     }
 
@@ -418,9 +461,21 @@ export function AssemblyEditorDialog({
   return (
     <Dialog
       open
-      closeOnOutsidePress={false}
-      onOpenChange={(open) => {
-        if (!open && !isSubmitting) onClose();
+      closeOnOutsidePress={!isSubmitting}
+      onOpenChange={async (open, details) => {
+        if (open || isSubmitting) return;
+        if (dirty && details.reason === "outside-press") {
+          details.cancel();
+          const discard = await confirm({
+            title: "Fermer l’ouvrage sans enregistrer ?",
+            description: "Les modifications en cours seront perdues.",
+            cancelLabel: "Continuer la saisie",
+            confirmLabel: "Fermer sans enregistrer",
+            tone: "danger",
+          });
+          if (!discard) return;
+        }
+        onClose();
       }}
     >
       <DialogContent
@@ -430,79 +485,64 @@ export function AssemblyEditorDialog({
         <DialogHeader className="shrink-0 gap-1 border-b border-border px-card py-2 pr-(--reserve-dialog-close)">
           <DialogTitle className="sr-only">{modalTitle}</DialogTitle>
           <DialogDescription className="text-xs">Référentiel　›　Ouvrages　›　Composition</DialogDescription>
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <h2 className={cn("min-w-0 truncate", style.heading)}>{name || modalTitle}</h2>
-            <span className="text-xs font-medium text-info">
-              {initialValue ? reviewLabels[initialValue.review?.state ?? "legacy"] : "Brouillon · hors devis"}
-            </span>
-            {referenceCode && (
-              <span className="truncate font-mono text-xs text-muted-foreground">{referenceCode}</span>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <FieldLabel htmlFor="assembly-name" className="sr-only">Nom de l&apos;ouvrage *</FieldLabel>
+            <Textarea id="assembly-name" form="assembly-editor-form" rows={1}
+              className={cn(style.heading, "min-h-0 min-w-0 flex-auto resize-none border-transparent bg-transparent p-0 shadow-none")}
+              value={name} required placeholder="Nom de l’ouvrage"
+              onChange={e => setName(e.target.value.replace(/[\r\n]+/g, " "))} />
+            <AssemblyEditorReview assembly={initialValue} dirty={dirty} disabled={isSubmitting}
+              priceIssue={missingPrices > 0 || costs.missingTrades > 0 || kits.some(kit => !kit.time || kit.time.missingPrice || kit.time.missingRate)}
+              timeIssue={missingLabor > 0 || kits.some(kit => !kit.time || kit.time.missingHours || kit.time.missingRate)}
+              onShowIssues={missingPrices || missingLabor ? filterIssues : undefined}
+              onSaved={onReviewSaved} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+              <FieldLabel htmlFor="assembly-reference-code">Code<span className="sr-only"> / référence</span></FieldLabel>
+              <Input size="sm" id="assembly-reference-code" form="assembly-editor-form" className="sm:w-40"
+                value={referenceCode} onChange={e => setReferenceCode(e.target.value)} placeholder="Référence" />
+            </div>
+            <div className="flex items-center gap-2">
+              <FieldLabel htmlFor="assembly-unit">Unité<span className="sr-only"> de l&apos;ouvrage</span></FieldLabel>
+              <Input size="sm" id="assembly-unit" form="assembly-editor-form" className="w-16"
+                value={assemblyUnit} onChange={e => setAssemblyUnit(e.target.value)} placeholder="u, ml…" />
+            </div>
+            <div className="flex min-w-0 grow basis-full items-center gap-2 md:basis-48">
+              <FieldLabel htmlFor="assembly-description">Description</FieldLabel>
+              <Input size="sm" id="assembly-description" form="assembly-editor-form"
+                value={description} onChange={e => setDescription(e.target.value)} placeholder="Optionnel" />
+            </div>
           </div>
         </DialogHeader>
-
         <form
           id="assembly-editor-form"
-          className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto bg-background p-2 sm:p-4"
+          className="grid min-h-0 flex-1 grid-cols-1 content-start gap-2 overflow-y-auto bg-background p-2 sm:p-4"
+          onInvalidCapture={event => {
+            const field = event.target;
+            if (!(field instanceof HTMLElement)) return;
+            setFilteredKeys(null);
+            const member = members.find((_, i) => field.closest("#assembly-kit-" + i));
+            if (member) setExpanded(previous => ({ ...previous, [member.key]: true }));
+            requestAnimationFrame(() => document.querySelector<HTMLElement>("#assembly-editor-form :invalid")?.focus());
+          }}
           onSubmit={handleSubmit}
         >
-          <Disclosure
-            label="Identité de l’ouvrage"
-            defaultOpen={!initialValue?.name.trim()}
-            folds={!!name.trim()}
-            className="rounded-control border border-border bg-surface px-4"
-          >
-            <div className="my-2 grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-              <div className="grid gap-2 md:col-span-2">
-                <FieldLabel htmlFor="assembly-name">Nom de l&apos;ouvrage *</FieldLabel>
-                <Input
-                  id="assembly-name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <FieldLabel htmlFor="assembly-reference-code">Code / référence</FieldLabel>
-                <Input
-                  id="assembly-reference-code"
-                  value={referenceCode}
-                  onChange={(event) => setReferenceCode(event.target.value)}
-                  placeholder="Ex. MAC-CLOI-048"
-                />
-              </div>
-              <div className="grid gap-2">
-                <FieldLabel htmlFor="assembly-unit">Unité de l&apos;ouvrage</FieldLabel>
-                <Input
-                  id="assembly-unit"
-                  value={assemblyUnit}
-                  onChange={(event) => setAssemblyUnit(event.target.value)}
-                  placeholder="u, ml, m²…"
-                />
-              </div>
-              <div className="grid gap-2 md:col-span-2">
-                <FieldLabel htmlFor="assembly-description">Description</FieldLabel>
-                <Input
-                  id="assembly-description"
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Optionnel"
-                />
-              </div>
-            </div>
-          </Disclosure>
-          {initialValue?.review?.state === "validated" &&
-            <p className="text-sm text-warning">Après enregistrement, les contrôles seront à reprendre avant réutilisation en devis.</p>}
+          {dirty && initialValue?.review?.state === "validated" &&
+            <p className="text-sm text-warning">Avant réutilisation en devis, vérifiez les contrôles concernés par vos modifications.</p>}
           {!!initialValue?.review?.parents.length &&
             <p className="text-sm text-warning">Sous-kit utilisé dans {initialValue.review.parents.join(", ")}. Les devis existants gardent leurs valeurs.</p>}
           <AssemblyComposition
             costs={costs}
             total={directCostCents}
-            hours={laborHours}
+            loading={times.isLoading}
             kits={kits}
             membersCost={membersCost}
             unit={assemblyUnit}
-            missingPrices={linesWithoutReferencePrice}
+            missingPrices={missingPrices}
+            missingLabor={missingLabor}
+            filtered={!!filteredKeys}
+            toggleFilter={() => filteredKeys ? setFilteredKeys(null) : filterIssues()}
           >
             <AssemblyStrip
               kits={kits}
@@ -510,7 +550,12 @@ export function AssemblyEditorDialog({
               index={selectedIndex}
               disabled={isSubmitting || isArticlesPickerOpen}
               select={selectItem}
-              move={moveItem}
+              showArticle={showArticle}
+              selectKit={i => {
+                setFilteredKeys(null);
+                setExpanded(previous => ({ ...previous, [members[i].key]: true }));
+                requestAnimationFrame(() => document.getElementById("assembly-kit-" + i)?.querySelector("button")?.focus());
+              }}
               addArticles={() => setIsArticlesPickerOpen(true)}
               canAdd={items.filter((item) => !isBlankItem(item)).length < MAX_ASSEMBLY_LINES}
             />
@@ -523,6 +568,7 @@ export function AssemblyEditorDialog({
             description={description}
             disabled={isSubmitting}
             apply={result => {
+              setFilteredKeys(null);
               setItems(result.items);
               setMembers(result.members);
               setDescription(result.description);
@@ -538,6 +584,10 @@ export function AssemblyEditorDialog({
             />
           ) : null}
 
+          {filteredKeys && <div id="assembly-issues" className="flex items-center justify-between gap-2 text-xs">
+            Lignes à compléter · les totaux incluent tout l’ouvrage
+            <Button type="button" size="sm" variant="outline" onClick={() => setFilteredKeys(null)}>Afficher toute la composition</Button>
+          </div>}
           <div
             data-testid="assembly-items-grid"
             className={style.grid}
@@ -558,6 +608,9 @@ export function AssemblyEditorDialog({
               <AssemblyCostRow
                 key={item.key}
                 item={item}
+                hidden={!!filteredKeys && !filteredKeys.has(item.key)}
+                move={filteredKeys ? undefined : offset => moveItem(index, offset)}
+                last={index === items.length - 1}
                 index={index}
                 selected={index === selectedIndex}
                 cost={costs.lines[index]}
@@ -566,6 +619,7 @@ export function AssemblyEditorDialog({
                 disabled={isSubmitting}
                 remove={() => removeItem(index)}
                 select={() => setSelectedKey(item.key)}
+                showArticle={() => showArticle(index)}
                 update={(patch) => updateItem(index, patch)}
               />
             ))}
@@ -602,14 +656,96 @@ export function AssemblyEditorDialog({
             </div>
           </div>
 
-          <section className="rounded-control border border-border bg-surface p-4">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h3 className="text-sm font-semibold text-foreground">Sous-ouvrages</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Références vivantes dans la bibliothèque d&apos;ouvrages, limitées à deux niveaux.
-                </p>
-              </div>
+          <section hidden={!!filteredKeys} className="grid gap-2">
+            {members.map((member, index) => {
+              const storedChild = initialValue?.members?.find(
+                (candidate) => candidate.child_assembly_id === member.childAssemblyId,
+              )?.child_assembly;
+              const hasStoredChoice =
+                storedChild && !availableAssemblies.some((candidate) => candidate.id === storedChild.id);
+              const kit = kits[index];
+              return (
+                <Disclosure key={member.key} id={"assembly-kit-" + index}
+                  open={expanded[member.key] ?? true}
+                  onOpenChange={open => setExpanded(previous => ({ ...previous, [member.key]: open }))}
+                  className={cn(style.kitRow, "min-w-0 rounded-control px-4")}
+                  label={<span className="flex flex-wrap items-center gap-2 font-semibold text-info">
+                    <ComponentKind kit /> {kit.title}
+                  </span>}
+                  count={<span className="flex flex-wrap gap-2 text-info tabular-nums">
+                    <span>× {member.quantity || "—"}</span>
+                    {kit.time && !kit.time.missingHours && <span>{formatHours(kit.time.adjusted)}</span>}
+                    <strong>{formatAssemblyAmount(kit.cost, kit.incomplete)}</strong>
+                  </span>}>
+                  <div className="mt-2 grid gap-2 md:grid-cols-[minmax(200px,1fr)_120px_auto] md:items-end">
+                    <div className="grid gap-2">
+                      <FieldLabel htmlFor={`assembly-member-${index}`}>Ouvrage réutilisable</FieldLabel>
+                      <NativeSelect
+                        id={`assembly-member-${index}`}
+                        value={member.childAssemblyId}
+                        onChange={(event) =>
+                          updateMember(index, {
+                            childAssemblyId: event.target.value,
+                          })
+                        }
+                        required
+                      >
+                        <option value="">Sélectionner un ouvrage</option>
+                        {hasStoredChoice ? <option value={storedChild.id}>{storedChild.name}</option> : null}
+                        {availableAssemblies
+                          .filter((candidate) => candidate.id !== initialValue?.id)
+                          .map((candidate) => (
+                            <option
+                              key={candidate.id}
+                              value={candidate.id}
+                              disabled={members.some(
+                                (selected, selectedIndex) =>
+                                  selectedIndex !== index && selected.childAssemblyId === candidate.id,
+                              )}
+                            >
+                              {candidate.referenceCode
+                                ? `${candidate.referenceCode} — ${candidate.name}`
+                                : candidate.name}
+                              {candidate.review && candidate.review.state !== "legacy" ? " · " + reviewLabels[candidate.review.state] : ""}
+                            </option>
+                          ))}
+                      </NativeSelect>
+                    </div>
+                    <div className="grid gap-2">
+                      <FieldLabel htmlFor={`assembly-member-quantity-${index}`}>Quantité</FieldLabel>
+                      <Input
+                        id={`assembly-member-quantity-${index}`}
+                        className="text-right tabular-nums"
+                        type="number"
+                        min={0}
+                        step="0.001"
+                        value={member.quantity}
+                        onChange={(event) =>
+                          updateMember(index, {
+                            quantity: event.target.value,
+                          })
+                        }
+                        required
+                      />
+                    </div>
+                    <Button
+                      variant="danger"
+                      size="lg"
+                      onClick={() => removeMember(index)}
+                      disabled={isSubmitting}
+                      aria-label={`Retirer le sous-ouvrage ${index + 1}`}
+                    >
+                      Retirer
+                    </Button>
+                    {member.childAssemblyId && <div className="col-span-full">
+                      <KitContents key={member.childAssemblyId} id={member.childAssemblyId} laborRoles={laborRoles} />
+                      <p className="mt-1 text-xs text-muted-foreground">Pour chiffrer ce sous-kit à part, retirez-le ici puis ajoutez-le séparément au devis.</p>
+                    </div>}
+                  </div>
+                </Disclosure>
+              );
+            })}
+            <div>
               <Button
                 variant="outline"
                 leftIcon={<PlusIcon aria-hidden="true" />}
@@ -619,101 +755,6 @@ export function AssemblyEditorDialog({
                 Ajouter un sous-ouvrage
               </Button>
             </div>
-
-            {members.length === 0 ? (
-              <p className="rounded-control border border-dashed border-border-strong bg-surface px-4 py-4 text-sm text-muted-foreground">
-                Aucun sous-ouvrage. Vous pouvez composer cet ouvrage à partir d&apos;ouvrages existants de la
-                bibliothèque.
-              </p>
-            ) : (
-              <div className="grid gap-2">
-                {members.map((member, index) => {
-                  const storedChild = initialValue?.members?.find(
-                    (candidate) => candidate.child_assembly_id === member.childAssemblyId,
-                  )?.child_assembly;
-                  const hasStoredChoice =
-                    storedChild && !availableAssemblies.some((candidate) => candidate.id === storedChild.id);
-                  return (
-                    <div
-                      key={member.key}
-                      className={cn(style.kitRow, "grid gap-2 rounded-control p-4 md:grid-cols-[minmax(200px,1fr)_120px_140px_auto] md:items-end")}
-                    >
-                      <div className="grid gap-2">
-                        <div className="flex flex-wrap items-center gap-2"><ComponentKind kit />
-                          <FieldLabel htmlFor={`assembly-member-${index}`}>Ouvrage réutilisable</FieldLabel>
-                        </div>
-                        <NativeSelect
-                          id={`assembly-member-${index}`}
-                          value={member.childAssemblyId}
-                          onChange={(event) =>
-                            updateMember(index, {
-                              childAssemblyId: event.target.value,
-                            })
-                          }
-                          required
-                        >
-                          <option value="">Sélectionner un ouvrage</option>
-                          {hasStoredChoice ? <option value={storedChild.id}>{storedChild.name}</option> : null}
-                          {availableAssemblies
-                            .filter((candidate) => candidate.id !== initialValue?.id)
-                            .map((candidate) => (
-                              <option
-                                key={candidate.id}
-                                value={candidate.id}
-                                disabled={members.some(
-                                  (selected, selectedIndex) =>
-                                    selectedIndex !== index && selected.childAssemblyId === candidate.id,
-                                )}
-                              >
-                                {candidate.referenceCode
-                                  ? `${candidate.referenceCode} — ${candidate.name}`
-                                  : candidate.name}
-                                {candidate.review && candidate.review.state !== "legacy" ? " · " + reviewLabels[candidate.review.state] : ""}
-                              </option>
-                            ))}
-                        </NativeSelect>
-                      </div>
-                      <div className="grid gap-2">
-                        <FieldLabel htmlFor={`assembly-member-quantity-${index}`}>Quantité</FieldLabel>
-                        <Input
-                          id={`assembly-member-quantity-${index}`}
-                          className="text-right tabular-nums"
-                          type="number"
-                          min={0}
-                          step="0.001"
-                          value={member.quantity}
-                          onChange={(event) =>
-                            updateMember(index, {
-                              quantity: event.target.value,
-                            })
-                          }
-                          required
-                        />
-                      </div>
-                      <div className="grid gap-2">
-                        <span className="text-sm font-medium">Coût intégré</span>
-                        <output className="flex h-(--density-input-h) items-center justify-end rounded-control bg-surface-subtle px-4 font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border">
-                          {formatAssemblyAmount(kits[index].cost, kits[index].incomplete)}
-                        </output>
-                      </div>
-                      <Button
-                        variant="danger"
-                        size="lg"
-                        onClick={() => removeMember(index)}
-                        disabled={isSubmitting}
-                        aria-label={`Retirer le sous-ouvrage ${index + 1}`}
-                      >
-                        Retirer
-                      </Button>
-                      {member.childAssemblyId && <div className="col-span-full">
-                        <KitContents key={member.childAssemblyId} id={member.childAssemblyId} />
-                        <p className="mt-1 text-xs text-muted-foreground">Pour chiffrer ce sous-kit à part, retirez-le ici puis ajoutez-le séparément au devis.</p>
-                      </div>}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </section>
         </form>
 
@@ -733,6 +774,34 @@ export function AssemblyEditorDialog({
             Enregistrer
           </Button>
         </DialogFooter>
+        {articleOpen && items[selectedIndex]?.productId && (
+          <AssemblyArticleDrawer
+            items={items}
+            index={selectedIndex}
+            costs={costs}
+            total={directCostCents}
+            unit={assemblyUnit.trim() || "kit"}
+            laborRoles={laborRoles}
+            supplyTypes={supplyTypes}
+            select={showArticle}
+            close={() => setArticleOpen(false)}
+            update={patch => updateItem(selectedIndex, patch)}
+            onSaved={product => {
+              const article = toLinkedArticle(product);
+              setItems(previous => previous.map(line => {
+                if (line.productId !== article.id) return line;
+                // Keep a custom line label, quantity, unit, family and laying overrides.
+                const inherited = !line.title.trim() || line.title === line.linkedArticle?.designation;
+                return {
+                  ...line, linkedArticle: article,
+                  title: inherited ? article.designation : line.title,
+                  unitCostEuros: String(article.unit_price_cents / 100),
+                };
+              }));
+              onProductSaved?.();
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

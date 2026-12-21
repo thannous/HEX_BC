@@ -1,9 +1,13 @@
-import { CircleCheckIcon, CircleSlashIcon, CircleXIcon, MailWarningIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  CircleCheckIcon, CircleSlashIcon, CircleXIcon, ClipboardCheckIcon, MailWarningIcon, TriangleAlertIcon,
+} from "lucide-react";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardCollection, CardTitle } from "@/components/ui/card";
+import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
+import { countAssembliesAwaitingReview } from "@/lib/estimates/assembly-review-server";
 import { listTakeoffCompletionNotifications } from "@/lib/takeoff/completion-notifications";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -36,12 +40,32 @@ export default async function NotificationsPage({
   const { page: rawPage } = await searchParams;
   const number = typeof rawPage === "string" ? Number(rawPage) : 1;
   const page = Number.isSafeInteger(number) && number > 0 && number < 1_000_000 ? number : 1;
-  const { notifications, hasOlder, takeoffEnabled } = await listTakeoffCompletionNotifications(page);
+  const [{ notifications, hasOlder, takeoffEnabled }, awaitingReview] = await Promise.all([
+    listTakeoffCompletionNotifications(page), countAssembliesAwaitingReview(),
+  ]);
   const linkClassName = cn(buttonVariants({ variant: "link" }), styles.link);
+  const awaitingWords = assemblyReviewWords(awaitingReview);
 
   return (
     <section aria-labelledby="notifications-title" className={styles.page}>
       <h1 id="notifications-title" className={styles.title}>Notifications</h1>
+      {/* What waits now, not a dated notice: it leaves the page once the ouvrages are validated. */}
+      {awaitingReview > 0 && (
+        <Card className={cn(styles.row, styles.standing)} role="status">
+          <div className={styles.content}>
+            <ClipboardCheckIcon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, "text-warning")} />
+            <div>
+              <CardTitle className={styles.outcome}>{awaitingWords.waiting}</CardTitle>
+              <p className={styles.detail}>{awaitingWords.consequence}</p>
+            </div>
+          </div>
+          <CardAction className={styles.actions}>
+            <Link href={ASSEMBLIES_AWAITING_REVIEW_HREF} className={linkClassName}>
+              {awaitingWords.open}
+            </Link>
+          </CardAction>
+        </Card>
+      )}
       {notifications.length === 0 ? (
         <p className={styles.empty}>Vous n’avez aucune notification de métré.</p>
       ) : (
@@ -66,7 +90,8 @@ export default async function NotificationsPage({
             // A cached activity page may still show the job as pending.
             const NoticeLink = !reviewHref && activityHref ? "a" : Link;
             const deliveryLabel = deliveryLabels[notice.delivery_state];
-            const { Icon, color } = noticeIcons[notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
+            const pending = notice.pendingControls ?? 0;
+            const { Icon, color } = noticeIcons[pending > 0 ? "partial" : notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
             return (
               <li key={notice.id} id={notice.id}>
                 <Card className={styles.row}>
@@ -74,7 +99,9 @@ export default async function NotificationsPage({
                     <Icon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, color)} />
                     <div>
                       <CardTitle className={styles.outcome}>
-                        {TAKEOFF_COMPLETION_LABELS[notice.outcome]}
+                        {pending > 0 && notice.outcome === "success" ? "Contrôle partiel"
+                          : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée · contrôles à consulter"
+                          : TAKEOFF_COMPLETION_LABELS[notice.outcome]}
                         {" · "}{notice.project?.name ?? "Affaire"}
                       </CardTitle>
                       <p className={styles.metadata}>
@@ -83,6 +110,9 @@ export default async function NotificationsPage({
                           {notice.read_at ? "Lue" : "Non lue"}
                         </Badge>
                       </p>
+                      {pending > 0 && <p className={styles.detail}>
+                        {pending === 1 ? "1 ouvrage à vérifier" : pending + " ouvrages à vérifier"} dans « Suivi des analyses ».
+                      </p>}
                       {notice.outcome === "failure" && (
                         <p className={styles.detail}>
                           {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}

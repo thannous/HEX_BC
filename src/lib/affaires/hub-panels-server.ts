@@ -31,6 +31,8 @@ export function parseAffaireHubPanelQuery(search: SearchParams) {
       severity: parseAffaireRegisterSeveritySearchParam(search.registerSeverity),
       kind: parseAffaireRegisterKindSearchParam(search.registerKind),
       revalidationRequired: parseAffaireRegisterRevalidationSearchParam(search.registerRevalidation),
+      closedOnly: search.registerClosed === "1",
+      search: typeof search.registerSearch === "string" ? search.registerSearch.trim().slice(0,100) : "",
       blockingOnly: search.registerBlocking === "1",
       cursor: parseAffaireRegisterCursorSearchParam(search.registerCursor),
       focusEntryId: parseAffaireRegisterFocusSearchParam(search.registerFocus),

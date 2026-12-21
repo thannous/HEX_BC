@@ -89,6 +89,46 @@ function pointGroup(text: string) {
 }
 
 describe("AffaireRegisterCard", () => {
+  it("keeps a direct answer across point changes and errors and sends the reviewed timestamp", async () => {
+    updateStatus.mockRejectedValueOnce(new Error("Le point a changé")).mockResolvedValue({});
+    renderRegister({ registerPage: registerPage({}, { focusEntryId: "p-1" }) });
+    const answer = "Hauteur contrôlée sur la coupe.";
+    const field = () => screen.getByRole("textbox", { name: "Votre réponse" });
+    fireEvent.change(field(), { target: { value: answer } });
+    fireEvent.click(screen.getByRole("button", { name: /^Traiter Plan du sous-sol/ }));
+    expect(field()).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: /^Traiter Hauteur/ }));
+    expect(field()).toHaveValue(answer);
+    const submit = screen.getByRole("button", { name: "Enregistrer la réponse et traiter" });
+    fireEvent.click(submit);
+    await screen.findByText("Le point a changé");
+    expect(field()).toHaveValue(answer);
+    fireEvent.click(submit);
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledTimes(2));
+    expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      entryId: "p-1", status: "validated", comment: answer, expectedUpdatedAt: POINTS[0].updatedAt,
+    }));
+  });
+
+  it("uses the current project client and never validates from a suggestion", () => {
+    const onEditClient = vi.fn();
+    const item = entry({ id: "c", text: "Atelier fictif est indiqué comme client dans les pièces." });
+    renderRegister({ registerPage: registerPage({ items: [item] }, { focusEntryId: "c" }),
+      briefContext: { clientName: "Entreprise confirmée", onEditClient } });
+    fireEvent.click(screen.getByRole("button", { name: "Modifier la fiche client" }));
+    expect(onEditClient).toHaveBeenCalledWith("Atelier fictif");
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre ce client" }));
+    expect(screen.getByRole("textbox", { name: "Votre réponse" })).toHaveValue("Client confirmé sur la fiche · Entreprise confirmée");
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it("shows a retained answer without exposing edits in read-only mode", () => {
+    const item = entry({ id: "x", text: "Référence à confirmer", status: "validated", resolution: "Confirmée sur la notice." });
+    renderRegister({ isReadOnly: true, registerPage: registerPage({ items: [item] }, { focusEntryId: "x" }) });
+    expect(screen.getByText("Confirmée sur la notice.")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Votre réponse" })).toBeNull();
+  });
+
   it("heads the section with its open points, and lists the points blocking first, each with its type and impact", () => {
     renderRegister();
     const section = screen.getByRole("region", { name: "Points à traiter" });
@@ -96,11 +136,8 @@ describe("AffaireRegisterCard", () => {
     expect(screen.getByTestId("register-open-count")).toHaveTextContent(/^2 points ouverts$/);
     expect(within(section).getByText("1 point bloque la remise")).toBeVisible();
 
-    const table = within(section).getByRole("table", { name: "Points du registre" });
-    const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent);
-    expect(headers).toEqual(["Point", "Type", "Impact", "Action"]);
-    const rows = within(table).getAllByRole("rowheader").map((header) => header.textContent);
-    expect(rows[0]).toContain("Plan du sous-sol attendu");
+    const list = within(section).getByRole("list", { name: "Points du registre" });
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Plan du sous-sol attendu");
     expect(pointGroup("Plan du sous-sol attendu")).toHaveAttribute("data-blocking", "true");
     expect(within(pointGroup("Plan du sous-sol attendu")).getAllByText("Bloquant")[0]).toBeInTheDocument();
     expect(within(pointGroup("Hauteur sous plafond")).getAllByText("À confirmer")[0]).toBeInTheDocument();
@@ -113,7 +150,7 @@ describe("AffaireRegisterCard", () => {
     const toggle = screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     const group = pointGroup("Hauteur sous plafond");
-    expect(within(group).getByText("Décision à prendre")).not.toBeVisible();
+    expect(within(group).queryByText("Décision à prendre")).toBeNull();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(within(group).getByText("Ce point concerne toute l'affaire Affaire fictive.")).toBeVisible();
@@ -125,7 +162,7 @@ describe("AffaireRegisterCard", () => {
   it("opens a point from anywhere on its row, keeping one named control per point", () => {
     renderRegister();
     const group = pointGroup("Hauteur sous plafond");
-    const [row] = within(group).getAllByRole("row");
+    const row = group;
     // One control per point, named as before; nothing interactive nests in it.
     const toggle = within(row).getByRole("button");
     expect(toggle).toHaveAccessibleName("Traiter Hauteur sous plafond du niveau 2 à confirmer");
@@ -155,7 +192,7 @@ describe("AffaireRegisterCard", () => {
     renderRegister({ registerPage: registerPage({}, { focusEntryId: "p-1" }) });
     expect(screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" }))
       .toHaveAttribute("aria-expanded", "true");
-    expect(within(pointGroup("Hauteur sous plafond")).getAllByRole("row")[0]).toHaveAttribute("aria-current", "true");
+    expect(within(pointGroup("Hauteur sous plafond")).getByRole("button", { name: /^Traiter/ })).toHaveAttribute("aria-current", "true");
   });
 
   it("asks for a decision in a task dialog that says its outcome first, and writes nothing on cancel", async () => {
@@ -197,6 +234,100 @@ describe("AffaireRegisterCard", () => {
     expect(confirm).toHaveAccessibleDescription("Cochez au moins une étape à relancer.");
   });
 
+  it.each([["Document inexistant","absent","rejected"],["Document non fourni","not_supplied","rejected"],
+    ["Demander un retour client","waiting","clarify_with_client"]])("records %s only on confirmation", async (label,reason,status) => {
+    renderRegister();
+    fireEvent.click(screen.getByRole("button", { name: "Traiter Plan du sous-sol attendu" }));
+    if (reason !== "waiting") fireEvent.click(screen.getByRole("button", {name:/^Écarter ce point/}));
+    fireEvent.click(screen.getByRole("button", { name: new RegExp("^"+label) }));
+    const dialog = await screen.findByRole("dialog");
+    expect(updateStatus).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", {name: /Écarter le point|Confirmer l’attente/}));
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      entryId:"p-2", documents:[{reason}], status, expectedUpdatedAt:POINTS[1].updatedAt,
+    })));
+  });
+
+  it("removes the missing piece answer form when the resolved point stays visible", () => {
+    const gap = entry({id:"gap", text:"Annexe à préciser", kind:"missing_piece"});
+    const props = { projectId:"affaire-fictive", versionId:"version-1", summary:SUMMARY, scopeOptions:{lots:[],lines:[]} };
+    const {rerender} = render(<AffaireRegisterCard {...props} registerPage={registerPage({items:[gap]})} />);
+    fireEvent.click(screen.getByRole("button", {name:"Traiter " + gap.text}));
+    const field = screen.getByRole("textbox", {name:"Votre réponse"});
+    fireEvent.change(field, {target:{value:"Renseigné dans le courrier"}});
+    const done = {...gap, status:"validated" as const, updatedAt:"2026-11-02T09:05:00.000Z"};
+    rerender(<AffaireRegisterCard {...props} registerPage={registerPage({items:[done]})} />);
+    expect(screen.getByRole("button", {name:/Rouvrir le point/})).toBeVisible();
+    expect(screen.queryByRole("textbox", {name:"Votre réponse"})).toBeNull();
+  });
+
+  it.each(["missing_cctp","missing_dpgf","missing_bpu_dqe","missing_plans",null])("records a simple answer for %s without claiming a file", async code => {
+    const point = entry({id:"gap", text:"Pièce attendue", kind:"missing_piece", originKind:"system", code});
+    renderRegister({ registerPage:registerPage({items:[point]}, {focusEntryId:"gap"}) });
+    expect(screen.getByRole("button", {name:"Marquer comme traité"})).toBeDisabled();
+    const answer = "Les prescriptions figurent au courrier.";
+    fireEvent.change(screen.getByRole("textbox", {name:"Votre réponse"}), {target:{value:answer}});
+    fireEvent.click(screen.getByRole("button", {name:"Enregistrer la réponse et traiter"}));
+    const choice = {reason:"answered",answer};
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status:"validated",documents:code === "missing_bpu_dqe" ? [choice,choice] : [choice],expectedUpdatedAt:point.updatedAt,
+    })));
+  });
+
+  it("keeps a BPU decision when directly answering the outstanding DQE", async () => {
+    const point = entry({id:"pair", text:"BPU / DQE", kind:"missing_piece", code:"missing_bpu_dqe",
+      documentDecision:{label:"BPU non fourni",choices:[{reason:"not_supplied"},{reason:"pending"}],
+        comment:"Confirmation écrite.",decidedBy:"a",decidedAt:POINTS[0].updatedAt,files:{}}});
+    renderRegister({registerPage:registerPage({items:[point]}, {focusEntryId:"pair"})});
+    expect(screen.getByText(/Réponse pour le DQE uniquement/)).toBeVisible();
+    fireEvent.change(screen.getByRole("textbox",{name:"Votre réponse"}),{target:{value:"Quantités libres"}});
+    fireEvent.click(screen.getByRole("button",{name:"Enregistrer la réponse et traiter"}));
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status:"rejected", documents:[{reason:"not_supplied"},{reason:"answered",answer:"Quantités libres"}], comment:"Confirmation écrite.",
+    })));
+  });
+
+  it("requires a real source for a recovered document and offers the dossier upload", async () => {
+    const onAddDocuments = vi.fn();
+    renderRegister({onAddDocuments});
+    fireEvent.click(screen.getByRole("button", { name: "Traiter Plan du sous-sol attendu" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Document retrouvé/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", {name:"Confirmer la pièce"})).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", {name:"Ajouter au dossier"}));
+    expect(onAddDocuments).toHaveBeenCalledOnce();
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it("keeps a price schedule open while the other one is not supplied", async () => {
+    renderRegister({registerPage:registerPage({items:[entry({id:"combo",text:"BPU / DQE",kind:"missing_piece",code:"missing_bpu_dqe"})]})});
+    fireEvent.click(screen.getByRole("button", { name: "Traiter BPU / DQE" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Renseigner le BPU/ }));
+    const dialog = await screen.findByRole("dialog");
+    const [bpu,dqe] = within(dialog).getAllByRole("combobox");
+    fireEvent.change(bpu,{target:{value:"not_supplied"}});
+    fireEvent.change(dqe,{target:{value:"waiting"}});
+    fireEvent.click(within(dialog).getByRole("button",{name:"Enregistrer"}));
+    await waitFor(()=>expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status:"clarify_with_client", documents:[{reason:"not_supplied"},{reason:"waiting"}],
+    })));
+  });
+
+  it("can resume a client wait when the other schedule is still undecided", async () => {
+    const pair = entry({id: "combo", text: "BPU / DQE", kind: "missing_piece", code: "missing_bpu_dqe",
+      status: "clarify_with_client", documentDecision: {label: "BPU · En attente client / DQE · À vérifier", choices: [{reason: "waiting"}, {reason: "pending"}],
+        files: {}, decidedAt: POINTS[0].updatedAt, decidedBy: "agent", comment: null}});
+    renderRegister({registerPage: registerPage({items: [pair]})});
+    fireEvent.click(screen.getByRole("button", {name: "Traiter BPU / DQE"}));
+    fireEvent.click(screen.getByRole("button", {name: /^Renseigner le BPU/}));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getAllByRole("combobox")[0], {target: {value: "pending"}});
+    fireEvent.click(within(dialog).getByRole("button", {name: "Enregistrer"}));
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status: "open", documents: [{reason: "pending"}, {reason: "pending"}],
+    })));
+  });
+
   it("switches to the blocking points and removes one filter at a time through the address", () => {
     search = new URLSearchParams("view=register&registerKind=assumption&registerSeverity=warning");
     renderRegister({ registerPage: registerPage({}, { kind: "assumption", severity: "warning" }) });
@@ -230,6 +361,23 @@ describe("AffaireRegisterCard", () => {
     unmount();
     renderRegister({ registerPage: registerPage({ items: [] }, { blockingOnly: true }) });
     expect(screen.getByText("Aucun point ne correspond à ces filtres.")).toBeVisible();
+  });
+
+  it("keeps filters available without claiming zero counts before the summary arrives", () => {
+    const props = { projectId: "affaire-fictive", versionId: null, scopeOptions: { lots: [], lines: [] } };
+    const { rerender } = render(<AffaireRegisterCard {...props} registerPage={null} />);
+    const views = within(screen.getByRole("group", { name: "Vues du registre" }));
+    for (const name of ["Hypothèses", "Pièces", "Bloquants"]) {
+      expect(views.getByRole("button", { name })).toBeEnabled();
+    }
+    expect(screen.queryByTestId("register-open-count")).toBeNull();
+    expect(screen.queryByText(/Aucun blocage/)).toBeNull();
+
+    const page = registerPage({ items: [POINTS[0]], summary: { ...SUMMARY, openMissingPieceCount: 0 } });
+    rerender(<AffaireRegisterCard {...props} registerPage={page} />);
+    expect(views.getByRole("button", { name: "Hypothèses 1" })).toBeVisible();
+    expect(views.getByRole("button", { name: "Pièces 0" })).toBeVisible();
+    expect(views.getByRole("button", { name: "Bloquants 1" })).toBeVisible();
   });
 
   it("keeps its heading while the register loads or fails to load", () => {
@@ -271,7 +419,7 @@ describe("AffaireRegisterCard", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     // In the points' card, after the points: no second card.
     const card = toggle.closest("[data-slot=register-card]");
-    expect(card).toContainElement(screen.getByRole("table", { name: "Points du registre" }));
+    expect(card).toContainElement(screen.getByRole("list", { name: "Points du registre" }));
     expect(section.querySelectorAll("[data-slot=register-card]")).toHaveLength(1);
     expect(screen.queryByRole("heading", { name: "Historique récent du registre", hidden: true })).not.toBeVisible();
 

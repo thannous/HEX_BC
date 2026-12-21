@@ -673,6 +673,68 @@ describe("useEstimateEditorStatusController assistant send chip", () => {
   });
 });
 
+// TI-855: the finalisation panel says « ready » from the answer to the draft as it stands, never from an older one.
+describe("useEstimateEditorStatusController current send gating", () => {
+  it("gives no answer while a rewritten draft is checked, then the answer to that draft", async () => {
+    const ready = createGating(true);
+    const blocked = createGating(false);
+    const recheck = createDeferred<EstimateSendGatingResponse>();
+    clientMocks.fetchEstimateSendGating.mockResolvedValueOnce(ready).mockReturnValueOnce(recheck.promise);
+    const harness = renderController(defaultProps({ preloadGating: true }));
+    await waitFor(() => expect(harness.result.current.meta.currentSendGating).toEqual(ready));
+    expect(harness.result.current.meta.isCurrentSendGatingPending).toBe(false);
+
+    harness.rerender(defaultProps({ preloadGating: true, version: createVersion("draft", "version-1", "token-refreshed") }));
+    // The alert keeps the earlier answer on screen: it is not this draft's.
+    expect(harness.result.current.meta.sendBlockingFlags).toEqual([]);
+    expect(harness.result.current.meta.currentSendGating).toBeNull();
+    expect(harness.result.current.meta.isCurrentSendGatingPending).toBe(true);
+
+    await act(async () => {
+      recheck.resolve(blocked);
+      await recheck.promise;
+    });
+    await waitFor(() => expect(harness.result.current.meta.currentSendGating).toEqual(blocked));
+    expect(harness.result.current.meta.isCurrentSendGatingPending).toBe(false);
+  });
+
+  it("drops the answer a closed send dialog left behind once the draft is written again", async () => {
+    const first = "2026-12-19T06:00:00.000000+00:00";
+    const second = "2026-12-19T06:05:00.000000+00:00";
+    const ready = { ...createGating(true), draft: true, versionUpdatedAt: first };
+    const blocked = { ...createGating(false), draft: true, versionUpdatedAt: second };
+    clientMocks.fetchEstimateSendGating
+      .mockResolvedValueOnce(ready)
+      .mockResolvedValueOnce(ready)
+      .mockResolvedValueOnce(blocked);
+    const harness = renderController(defaultProps({ preloadGating: true, version: createVersion("draft", "version-1", first) }));
+    await waitFor(() => expect(harness.result.current.meta.currentSendGating).toEqual(ready));
+
+    await act(async () => {
+      await harness.result.current.actions.requestSend();
+    });
+    expect(harness.result.current.state.isSendGatingDialogOpen).toBe(true);
+    // The dialog's own answer stands for the draft it read.
+    expect(harness.result.current.meta.currentSendGating).toEqual(ready);
+    act(() => harness.result.current.actions.closeSendGatingDialog());
+
+    harness.rerender(defaultProps({ preloadGating: true, version: createVersion("draft", "version-1", second) }));
+    await waitFor(() => expect(harness.result.current.meta.currentSendGating).toEqual(blocked));
+    expect(harness.result.current.meta.isCurrentSendGatingPending).toBe(false);
+  });
+
+  it("has no answer after a failed check, nor out of a draft", async () => {
+    clientMocks.fetchEstimateSendGating.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const harness = renderController(defaultProps({ preloadGating: true }));
+    await waitFor(() => expect(harness.result.current.meta.isCurrentSendGatingPending).toBe(false));
+    expect(harness.result.current.meta.currentSendGating).toBeNull();
+
+    harness.rerender(defaultProps({ preloadGating: true, version: createVersion("sent") }));
+    expect(harness.result.current.meta.currentSendGating).toBeNull();
+    expect(harness.result.current.meta.isCurrentSendGatingPending).toBe(false);
+  });
+});
+
 describe("useEstimateEditorStatusController errors", () => {
   it.each([
     {

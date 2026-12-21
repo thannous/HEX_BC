@@ -132,6 +132,47 @@ afterEach(() => {
 });
 
 describe("LabVectorsScreen", () => {
+  it("shows candidate connections and linked pairs apart from measured lengths", async () => {
+    vectorsMock.mockResolvedValueOnce({
+      ...PAGE_1,
+      flow: { status: "read", level: { label: "SS1", datum: "NVP", finish: "brut", altitude_m: 40.12 },
+        points: [{ direction: "arrivee_haute", x_pct: 25, y_pct: 50, color: "#0077ce", nearby_network: "EF", nearby_size: "DN 22" }] },
+      side_hints: [{ color: "#0077ce", nearby_size: "DN 22", pairs: 2, linked_pairs: 1, paper_mm: 120, x_pct: 25, y_pct: 50 }],
+    });
+    render(<LabVectorsScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Verticales à vérifier/ }));
+    expect(screen.getByText(/SS1 · niveau brut à 40,12 m NVP/)).toBeVisible();
+    expect(screen.getByText(/Arrivée du haut · EF DN 22 à proximité/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Traits parallèles à vérifier/ }));
+    expect(screen.getByText(/Dont 1 paire reliée/)).toBeVisible();
+    expect(screen.getByRole("list", { name: "Longueurs mesurées" })).toHaveTextContent("EF 5,00 m");
+    expect(launchMock).not.toHaveBeenCalled();
+  });
+
+  it("retains the level and the legend warning for an eligible drawing over a background image", async () => {
+    vectorsMock.mockResolvedValueOnce({
+      ...PAGE_1, mode: "raster",
+      flow: { status: "no_legend", vector_overlay: true, points: [],
+        level: { label: "SS1", datum: "NVP", finish: "brut", altitude_m: 40.12 } },
+    });
+    render(<LabVectorsScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Verticales à vérifier/ }));
+    expect(screen.getByText(/SS1 · niveau brut à 40,12 m NVP/)).toBeVisible();
+    expect(screen.getByText(/Sens des flèches non confirmé/)).toBeVisible();
+    expect(screen.getByText(/Seuls les tracés superposés/)).toBeVisible();
+  });
+
+  it("retries a failed vector reading on the same document without launching Decisions", async () => {
+    vectorsMock.mockRejectedValueOnce(new LabApiError("Lecture interrompue.", 422)).mockResolvedValueOnce(PAGE_1);
+    render(<LabVectorsScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: "Réessayer la lecture" }));
+    expect(await screen.findByRole("checkbox", { name: "Afficher FICTIF_EF_PAGE_1" })).toBeChecked();
+    expect(vectorsMock).toHaveBeenCalledTimes(2);
+    expect(vectorsMock.mock.calls[1]).toEqual(vectorsMock.mock.calls[0]);
+    expect(launchMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("isolates the selected group on Alt-click and leaves other groups checked on an ordinary click", async () => {
     vectorsMock.mockResolvedValueOnce({ ...PAGE_1, groups: [
       ...PAGE_1.groups, group("g-eu", "FICTIF_EU_PAGE_1", "EU", "keyword", 3),

@@ -153,13 +153,13 @@ test("POLL02 a document saved while an upload integrates never waits behind a re
     await page.getByRole("button", { name: "Ajouter des pièces", exact: true }).click();
     await page.getByRole("dialog", { name: "Ajouter des documents", exact: true })
       .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
-    const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+    const drawer = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
     const pendingRow = drawer.getByRole("row", { name: `Ajout de ${added.fileName}`, exact: true });
     await expect(pendingRow.getByText("Intégration au dossier…", { exact: true })).toBeVisible();
     hold.start();
     await hold.polled();
     const heldBeforeSave = hold.held.length;
-    await drawer.getByRole("button", { name: "Valider", exact: true }).click();
+    await drawer.getByRole("button", { name: "Valider la classification de " + saved.fileName, exact: true }).click();
     await expect(drawer.getByText("1 document enregistré.", { exact: true })).toBeVisible();
     await expect(drawer.getByRole("button", { name: "Validés 1", exact: true })).toBeVisible();
     expect(await source(saved.documentId)).toBe("manual");

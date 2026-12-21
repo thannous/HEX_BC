@@ -9,13 +9,15 @@ import {
   type ConsultationLine,
 } from "./consultation-message";
 import { usualPackagingConditionnement } from "./usual-packaging";
+import { createFieldTemplate, type FieldTemplate } from "@/lib/text/field-template";
+import { foldText } from "@/lib/text/fold";
 
 /**
  * A member's own layout of the consultation message (TI-691: « paramétrer le texte pour l’envoi fournisseur,
  * changer la mise en forme telle que l’on souhaite »). Each member keeps one template in their tenant; without one,
  * the message is today's, written by buildConsultationMessage. Pure: no network, no clock.
  *
- * Syntax, the same for both templates:
+ * Syntax, the same for both templates (the engine is src/lib/text/field-template.ts):
  *  - `{champ}` writes a field. Message fields: {affaire}, {fournisseur}, {lignes}, {livraison}. Line fields, written
  *    for each line in {lignes}: {quantité} (with its unit), {désignation}, {référence}, {ligne} (its number),
  *    {conditionnement} (TI-690: « 3 barres de 6 ml » when the quantity is a whole number of its article's usual
@@ -68,97 +70,13 @@ const FIELDS: Record<TemplateKind, readonly string[]> = {
 /** What each template must write once: the lines, and what each line asks for. */
 const REQUIRED: Record<TemplateKind, string> = { message: "lignes", line: "désignation" };
 
-/** Case and accents aside: « {Quantite} » is {quantité}. */
-function folded(value: string): string {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
-function fieldOf(raw: string, kind: TemplateKind): string | null {
-  const key = folded(raw);
-  return FIELDS[kind].find((field) => folded(field) === key) ?? null;
-}
-
-type Segment =
-  | { kind: "text"; text: string }
-  | { kind: "field"; field: string }
-  | { kind: "optional"; parts: Segment[]; fields: string[] };
-
-const FIELD = /\{([^{}\n]+)\}/g;
-const OPTIONAL = /\[([^[\]\n]*)\]/g;
-
-/** Text and fields; an unknown field is text, as typed. */
-function plainSegments(source: string, kind: TemplateKind): Segment[] {
-  const segments: Segment[] = [];
-  let last = 0;
-  for (const match of source.matchAll(FIELD)) {
-    const field = fieldOf(match[1], kind);
-    if (!field) continue;
-    if (match.index > last) segments.push({ kind: "text", text: source.slice(last, match.index) });
-    segments.push({ kind: "field", field });
-    last = match.index + match[0].length;
-  }
-  if (last < source.length) segments.push({ kind: "text", text: source.slice(last) });
-  return segments;
-}
-
-/** One line of a template: its optional parts, then their fields and text. */
-function lineSegments(source: string, kind: TemplateKind): Segment[] {
-  const segments: Segment[] = [];
-  let last = 0;
-  for (const match of source.matchAll(OPTIONAL)) {
-    const parts = plainSegments(match[1], kind);
-    const fields = parts.flatMap((part) => (part.kind === "field" ? [part.field] : []));
-    if (fields.length === 0) continue;
-    segments.push(...plainSegments(source.slice(last, match.index), kind));
-    segments.push({ kind: "optional", parts, fields });
-    last = match.index + match[0].length;
-  }
-  segments.push(...plainSegments(source.slice(last), kind));
-  return segments;
-}
-
-/** Values are placed after the line is tidied, so that nothing a value says is read as syntax or folded. */
-const SLOT = (index: number) => `\u0000${index}\u0000`;
-const SLOTS = /\u0000(\d+)\u0000/g;
-
-/** Writes one line of a template, or null when it disappears. */
-function renderLine(source: string, kind: TemplateKind, values: ReadonlyMap<string, string>): string | null {
-  const segments = lineSegments(source, kind);
-  const outer = segments.filter((segment) => segment.kind === "field");
-  if (outer.length === 0 && !segments.some((segment) => segment.kind === "optional")) return source;
-  if (outer.length > 0 && outer.every((segment) => !values.get(segment.field))) return null;
-
-  const placed: string[] = [];
-  const slot = (value: string) => {
-    placed.push(value);
-    return SLOT(placed.length - 1);
-  };
-  const write = (parts: readonly Segment[]): string =>
-    parts
-      .map((part) => {
-        if (part.kind === "text") return part.text;
-        if (part.kind === "field") {
-          const value = values.get(part.field) ?? "";
-          return value ? slot(value) : "";
-        }
-        return part.fields.every((field) => values.get(field)) ? write(part.parts) : "";
-      })
-      .join("");
-
-  const indentation = /^[ \t]*/.exec(source)?.[0] ?? "";
-  const tidied = write(segments).slice(indentation.length).replace(/ {2,}/g, " ").trim();
-  if (!tidied) return null;
-  return `${indentation}${tidied}`.replace(SLOTS, (_, index: string) => placed[Number(index)] ?? "");
-}
+const TEMPLATES: Record<TemplateKind, FieldTemplate<string>> = {
+  message: createFieldTemplate(FIELDS.message),
+  line: createFieldTemplate(FIELDS.line),
+};
 
 function renderTemplate(source: string, kind: TemplateKind, values: ReadonlyMap<string, string>): string {
-  return source
-    .replace(/\r\n?/g, "\n")
-    .replace(/\u0000/g, "")
-    .split("\n")
-    .map((line) => renderLine(line, kind, values))
-    .filter((line): line is string => line !== null)
-    .join("\n");
+  return TEMPLATES[kind].render(source, values);
 }
 
 /** The message a member's template writes. The lines are written in the order given. */
@@ -233,33 +151,19 @@ export type ConsultationTemplateIssues = {
 };
 
 function issuesOf(source: string, kind: TemplateKind): ConsultationTemplateIssues {
-  const unknown: string[] = [];
-  const seen = new Map<string, number>();
-  for (const match of source.matchAll(FIELD)) {
-    const field = fieldOf(match[1], kind);
-    if (!field) {
-      if (!unknown.includes(match[0])) unknown.push(match[0]);
-      continue;
-    }
-    seen.set(field, (seen.get(field) ?? 0) + 1);
-  }
+  const template = TEMPLATES[kind];
   return {
-    unknown,
-    duplicated: [...seen.entries()]
+    unknown: template.unknownFields(source),
+    duplicated: [...template.fieldCounts(source).entries()]
       .filter(([field, count]) => field === "lignes" && count > 1)
       .map(([field]) => `{${field}}`),
-    missing: writtenOutsideOptionalParts(source, kind, REQUIRED[kind]) ? [] : [`{${REQUIRED[kind]}}`],
+    missing: template.writtenOutsideOptionalParts(source, REQUIRED[kind]) ? [] : [`{${REQUIRED[kind]}}`],
   };
-}
-
-/** Whether a template writes this field outside every optional part, where no empty field can take it away. */
-function writtenOutsideOptionalParts(source: string, kind: TemplateKind, field: string): boolean {
-  return lineSegments(source, kind).some((segment) => segment.kind === "field" && segment.field === field);
 }
 
 /** Whether a template writes this field anywhere, optional parts included. */
 function writtenAnywhere(source: string, kind: TemplateKind, field: string): boolean {
-  return [...source.matchAll(FIELD)].some((match) => fieldOf(match[1], kind) === field);
+  return TEMPLATES[kind].fieldCounts(source).has(field);
 }
 
 /** What the editor flags (unknown fields) and what a save refuses ({lignes} twice, a required field missing). */
@@ -292,7 +196,7 @@ export function consultationTemplateRefusals(template: ConsultationTemplate): st
 
 /** Case and accents aside, letters and digits only: « NA–4471 », « na 4471 » and « NA-4471 » read the same. */
 function foldedCode(value: string): string {
-  return folded(value).replace(/[^\p{L}\p{N}]+/gu, "");
+  return foldText(value).replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
 /** Separators a reference may be retyped with between its letter and digit chunks. */
@@ -306,7 +210,7 @@ const REFERENCE_SEPARATOR = "[\\s\\-–—./_]*";
  * looked for (« 50 » would match « DN 50 »). The screen warns and lets the member go on: retouching stays free.
  */
 export function competitionReferenceLeaks(message: string, references: readonly (string | null | undefined)[]): string[] {
-  const text = folded(message);
+  const text = foldText(message);
   const found: string[] = [];
   const seen = new Set<string>();
   for (const reference of references) {
@@ -314,7 +218,7 @@ export function competitionReferenceLeaks(message: string, references: readonly 
     if (!known) continue;
     const code = foldedCode(known);
     if (code.length < 4 || !/\p{N}/u.test(code) || seen.has(code)) continue;
-    const chunks = folded(known).match(/\p{L}+|\p{N}+/gu) ?? [];
+    const chunks = foldText(known).match(/\p{L}+|\p{N}+/gu) ?? [];
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${chunks.join(REFERENCE_SEPARATOR)}(?![\\p{L}\\p{N}])`, "u");
     if (pattern.test(text)) {
       seen.add(code);

@@ -70,7 +70,7 @@ export function readTakeoffContext(projectName: string | undefined, params: URLS
     if (detail?.query !== query || !("line" in detail) || detail.line.itemId !== address.address.itemId) return unavailable;
     const { line, queue } = detail;
     if (!detail.confirming && !modalDialogOpen()) {
-      actions.push("filtrer_ecarts_metre");
+      actions.push("filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart");
       if (enabled && (!queue || queue.index + 1 < queue.total)) actions.push("poste_suivant");
       if (enabled && detail.canDecide && detail.decision.shown && detail.offered.length) actions.push("preparer_decision_poste");
       if (enabled && detail.canDecide && detail.offered.includes("enter_quantity") && itemDpgfProposal(line)) {
@@ -81,8 +81,7 @@ export function readTakeoffContext(projectName: string | undefined, params: URLS
       libellePoste: labelExcerpt(line.label, 120), lotPoste: name(line.sectionPath[0]), feuille: sheet };
   }
   if (table?.query !== query || !("page" in table)) return unavailable;
-  actions.push("filtrer_ecarts_metre");
-  if (hasResults) actions.push("lister_preuves_poste", "ouvrir_preuve_ecart");
+  actions.push("filtrer_ecarts_metre", "lister_preuves_poste", "ouvrir_preuve_ecart");
   return { ...common, vue: "tableau", ...pagination(table.page), selection: table.selected ?? null,
     libellePoste: null, lotPoste: null, feuille: null };
 }

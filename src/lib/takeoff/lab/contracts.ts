@@ -40,7 +40,7 @@ export type LabProvider = "chatgpt" | "decisions" | "api_key";
 export type LabTaskKind = "extraction" | "choice";
 
 export const LabConfigInputSchema = z.discriminatedUnion("provider", [
-  z.object({ provider: z.literal("chatgpt"), model: z.string().trim().min(1).max(200), reasoningEffort: chatGptReasoningEffortSchema.nullable() }).strict(),
+  z.object({ provider: z.literal("chatgpt"), connectionId: z.uuid().optional(), model: z.string().trim().min(1).max(200), reasoningEffort: chatGptReasoningEffortSchema.nullable() }).strict(),
   z.object({ provider: z.literal("decisions") }).strict(),
   // The API's provider is its own field: Anthropic joins this list without a new lab provider.
   // `connectionId`: the key the page showed, an opaque identity unique across owners and replacements. A key replaced in
@@ -266,7 +266,31 @@ export type LabVectorGroup = {
   geometry_capped: boolean;
 };
 
+export const FLOW_DIRECTIONS = ["arrivee_haute", "arrivee_basse", "depart_haut", "depart_bas", "traversee_descendante", "traversee_montante"] as const;
+export type FlowDirection = typeof FLOW_DIRECTIONS[number];
+export type FlowPoint = {
+  direction: FlowDirection;
+  color: string;
+  nearby_network: string | null;
+  nearby_size: string | null;
+  x_pct: number;
+  y_pct: number;
+};
+
+export type FlowReading = {
+  /** A drawing with vector arrows and distributed drawing labels over an image background. */
+  vector_overlay?: true;
+  level: { label: string; datum: string; finish: "brut" | "fini"; altitude_m: number } | null;
+  status: "read" | "no_legend" | "unsupported" | "limit";
+  points: FlowPoint[];
+};
+
+export type LabSideHint = { color: string; nearby_size: string; pairs: number; linked_pairs?: number; paper_mm: number; x_pct: number; y_pct: number };
+
 export type LabVectorPage = {
+  /** Paper evidence only, never included in the measured totals. Null if the safety budget ran out. */
+  side_hints?: LabSideHint[] | null;
+  flow?: FlowReading;
   document: { id: string; sha256: string; pages: number };
   page: number;
   mode: "layers" | "colours" | "raster";
@@ -276,7 +300,7 @@ export type LabVectorPage = {
   detection: number | null;
   groups: LabVectorGroup[];
   segments: { total: number; shown: number; cap: number; capped: boolean };
-  networks: Array<{ network: string; material: string | null; dn: number | null; runs: number; length_pt: number; length_m: number | null }>;
+  networks: Array<{ network: string; sub_network?: number; material: string | null; dn: number | null; printed_size?: string | null; runs: number; length_pt: number; length_m: number | null }>;
   surfaces: Array<{ room: string; printed_m2: number; polygon_m2: number | null; deviation: number | null }>;
   /** The « classe de calque » run whose answers this reading applies (readVectorPage's decisions), or null: keywords only. */
   run: { id: string; campaign: string; created_at: string; answers: number; applied: number } | null;
@@ -291,9 +315,9 @@ export type LabState = {
   documents: LabDocumentSummary[];
   tasks: LabTaskDescriptor[];
   decisions: { available: boolean; message: string; model: string; budget: LabDecisionsBudget };
-  chatgpt: { connected: boolean; model: string | null; reasoning_effort: ChatGptReasoningEffort | null; message: string | null };
+  chatgpt: { connection_id?: string; connected: boolean; model: string | null; reasoning_effort: ChatGptReasoningEffort | null; message: string | null };
   /** The member's OpenAI key on this Mac: never the key, only whether it is there and its masked suffix. */
-  analysis_defaults?: { source: AiBillingSource | null; chatgpt: ChatGptPreferences | null; apiKey: ChatGptPreferences | null };
+  analysis_defaults?: { unreadable?: boolean; fixedPlan?: boolean; fixedKey?: boolean; source: AiBillingSource | null; chatgpt: ChatGptPreferences | null; apiKey: ChatGptPreferences | null };
   api_key: { status: "saved" | "empty" | "unavailable"; provider: AiApiProvider; suffix: string | null; place_label: string | null;
     message: string | null; ceiling_nano_usd: number;
     /** The saved key's opaque identity, sent back with a launch: a key replaced, or another member's, is refused. */

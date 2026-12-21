@@ -106,6 +106,7 @@ type TakeoffJobRow = {
   plan_set_id?: string | null;
   preparation_snapshot?: unknown;
   processing_lease_token?: string | null;
+  reading_progress?: unknown;
   processing_lease_expires_at?: string | null;
   processing_strategy: string | null;
   provider_batch_id: string | null;
@@ -246,6 +247,7 @@ type SupabaseMockState = {
   initialStatus: string;
   job: TakeoffJobRow;
   statusTransitions: string[];
+  progress: unknown[];
   /** The Mac's slot each attempt gave back (release_takeoff_host_slot). */
   releasedSlots: Array<Record<string, unknown>>;
   takeoffResults: StoredTakeoffResultRow[];
@@ -456,6 +458,7 @@ function createTakeoffProcessorSupabaseMock(
       ...options.job,
     },
     statusTransitions: [],
+    progress: [],
     releasedSlots: [],
     takeoffResults: options.existingResults
       ? deepClone(options.existingResults)
@@ -608,7 +611,10 @@ function createTakeoffProcessorSupabaseMock(
         return { data: null, error: simulatedError } as QueryResponse<null>;
       }
 
-      const canUpdate = matchesJobFilters(filters, statusFilter);
+      const canUpdate = matchesJobFilters(filters, statusFilter) && (!payload.reading_progress ||
+        (filters.tenant_id === state.job.tenant_id && filters.id === state.job.id && filters.status === "processing" &&
+          filters.processing_lease_token === state.job.processing_lease_token));
+      if (!executed && canUpdate && payload.reading_progress) state.progress.push(payload.reading_progress);
 
       if (!executed && canUpdate) {
         state.job = {
@@ -658,6 +664,7 @@ function createTakeoffProcessorSupabaseMock(
         }
         return builder;
       }),
+      abortSignal: vi.fn(() => builder),
       select: vi.fn(() => builder),
       maybeSingle: vi.fn(
         async (): Promise<QueryResponse<TakeoffJobRow | null>> =>
@@ -3624,7 +3631,7 @@ describe("an attempt of the second measuring order", () => {
     expect(processItemListLevelC).toHaveBeenCalledTimes(1);
     expect(vi.mocked(processItemListLevelC).mock.calls[0][0]).toMatchObject({ order: ORDER, job: expect.objectContaining({ id: JOB_ID,
       status: "processing" }), sourceFile: expect.objectContaining({ mimeType: "application/pdf" }) });
-    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v10" });
+    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v11" });
     // The first order's reading and end are never used for it.
     expect(call).not.toHaveBeenCalled();
     expect(mock.state.takeoffResults).toEqual([]);
@@ -3710,13 +3717,22 @@ describe("what the free extraction hands its reader", () => {
    * reading rule did): the plan, a DPGF, an unclassified annex and the CCTP. The dossier's rows and files are served
    * beside the processor's own tables, by the filters of each query.
    */
-  async function dossierJob(input: { level: "B" | "C"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
+  async function dossierJob(input: { level: "B" | "C"; automatic?: "complete" | "incomplete" | "reference"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
     cctp?: "pdf" | "text" | "scan"; cctpFigures?: CctpFigures; cctpName?: string; featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown }) {
     const plan = await fictionalPlan(input.planPages ?? 1);
     const dossier = fictionalDossier({ tenantId: TENANT_ID, projectId: PROJECT_ID, planSetId: DOSSIER_PLAN_SET },
       { plan, pieces: [await fictionalDpgf(input.dpgf ?? "csv", input.figures), fictionalAnnex(),
         await fictionalCctp(input.cctp ?? "pdf", input.cctpFigures, input.cctpName)] });
-    const snapshot = fictionalPreparationSnapshot(dossier.sources);
+    const snapshot = input.automatic
+      ? fictionalPreparationSnapshot(dossier.sources.filter(source => source.kind !== "dpgf"), {
+        adjust: preparation => {
+          preparation.measurement_method = { kind: "automatic", list_revision: 0 };
+          if (input.automatic === "reference") {
+            const plan = preparation.sources.find(source => source.kind === "plan")!;
+            plan.drawing_view = { kind: "synoptique", manual: true };
+          }
+        },
+      }) : fictionalPreparationSnapshot(dossier.sources);
     const mock = createTakeoffProcessorSupabaseMock({ featureFlags: input.featureFlags, job: { level: input.level,
       plan_set_id: DOSSIER_PLAN_SET, preparation_snapshot: snapshot, source_file_name: null, source_file_path: null,
       source_file_type: null, ...input.job } });
@@ -3751,6 +3767,19 @@ describe("what the free extraction hands its reader", () => {
     const received: Received[] = [];
     const call = vi.fn(async (options: Received) => {
       received.push({ prompt: options.prompt, files: options.files });
+      if (input.automatic === "reference") {
+        const result = buildProviderResult(buildTakeoffExchange([], [], { level: "C", file_type: "application/pdf" }));
+        if (!options.prompt.startsWith("CONTRÔLE INDÉPENDANT")) return result;
+        return { ...result, data: { p1: { issues: [], marks: [
+          { tag: "V1", evidence: "Départ du circuit", dn: 32, unit: null, quantity: null },
+        ] } } };
+      }
+      if (input.automatic && options.prompt.startsWith("CONTRÔLE INDÉPENDANT")) {
+        return { ...buildProviderResult(buildTakeoffExchange([])), data: {
+          ...(input.automatic !== "incomplete" && { p1: { marks: [], issues: [{ kind: "omission", evidence: "Vanne V1 à contrôler" }] } }),
+          ...(input.automatic !== "incomplete" && { p1_i1: { measure: { quantity: 14, unit: "ml" }, evidence: "Cote 14 ml" } }),
+        } };
+      }
       return buildProviderResult(buildTakeoffExchange([{ designation: "Tube PVC", quantity: 12, unit: "ml", source_page: 1,
         confidence: 0.9, evidence: "Tracé lu sur le plan" }], [], { level: input.level, file_type: "application/pdf",
         prompt_version: `takeoff-${input.level.toLowerCase()}-v1` }));
@@ -3791,6 +3820,163 @@ describe("what the free extraction hands its reader", () => {
     expect(fake.queries.filter((query) => query.table === "affaire_intake_documents")
       .map((query) => query.filters.find((filter) => filter.column === "id")?.value)).toEqual([[cctp.id], [cctp.id]]);
     expect(fake.storageCalls.map((entry) => entry.paths[0]).sort()).toEqual([cctp.storage_path, dossier.planFile.file_path].sort());
+  });
+
+  it("sépare le classement du chiffreur du contrôle indépendant et de la catégorie technique", async () => {
+    const { read, received, call, mock } = await dossierJob({ level: "C", automatic: "complete" });
+    Object.assign(mock.state.job, { project_id: PROJECT_ID });
+    const key = "a".repeat(24);
+    const rpc = mock.supabase.rpc;
+    const snapshots: unknown[] = [];
+    mock.supabase.rpc = vi.fn((fn: string, args: Record<string, unknown>) => {
+      if (fn === "takeoff_outline_family") return { abortSignal: () => ({ data: null }) };
+      if (fn === "takeoff_outline_draft") return { abortSignal: () => ({ data: {
+        revision: 3, outline: { sections: [{ key, title: "Distribution", parent: null }], moves: [] },
+      } }) };
+      if (fn === "takeoff_outline_preview") {
+        snapshots.push(args.p_snapshot);
+        return { abortSignal: () => ({ data: true }) };
+      }
+      return rpc(fn, args);
+    }) as never;
+    const measure = call.getMockImplementation()!;
+    call.mockImplementationOnce(async options => {
+      const response = await measure(options);
+      if ("items" in response.data) Object.assign(response.data.items[0], { category: "Tuyauterie", outline_section: key,
+        outline_question: "Quelle variante retenir ?", outline_zone: "Trémie" });
+      return response;
+    });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    expect(received).toHaveLength(2);
+    expect(received[0].prompt).toContain('"rubrique":"Distribution"');
+    expect(received[1].prompt).not.toContain("Distribution");
+    expect(received[1].prompt).not.toContain("Quelle variante retenir ?");
+    expect(snapshots[0]).toMatchObject({ dialogue: { questions: [{ question: "Quelle variante retenir ?", zone: "Trémie" }] } });
+    expect(JSON.stringify(mock.state.takeoffItems)).not.toContain("Quelle variante retenir ?");
+    expect(snapshots).toMatchObject([{ rows: [{ suggestion: key, stage: "first" }] },
+      { rows: [{ suggestion: key, stage: "controlled", quantity: 12, note: "Écart au contrôle · 14 ml" }] }]);
+    expect(mock.state.takeoffItems[0].metadata).toMatchObject({ category: "Tuyauterie", outline_section: key });
+  });
+
+  it("mesure et contrôle en deux lectures distinctes des mêmes pages sans révéler le relevé initial", async () => {
+    const { read, received, mock } = await dossierJob({ level: "C", automatic: "complete" });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    expect(received).toHaveLength(2);
+    expect(received[0].prompt).toContain("MÉTRÉ AUTOMATIQUE");
+    expect(received[1].prompt).toContain("CONTRÔLE INDÉPENDANT");
+    expect(mock.state.progress).toEqual([
+      { stage: "preparing" }, { stage: "measuring", part: 1, total: 1 },
+      { stage: "checking", part: 1, total: 1 }, { stage: "consolidating" },
+    ]);
+    expect(received[1].prompt).not.toContain("Tracé lu sur le plan");
+    expect(received[1].files).toEqual(received[0].files);
+    expect(mock.state.takeoffResults[0].provider_meta).toMatchObject({ independent_controls: 1 });
+    expect(JSON.stringify(mock.state.takeoffResults[0].warnings)).toContain("Vanne V1");
+    expect(JSON.stringify(mock.state.takeoffResults[0].warnings)).toContain("14 ml");
+  });
+
+  it("conserve les repères d’un synoptique sans créer de quantité ni exiger une anomalie", async () => {
+    const { read, mock } = await dossierJob({ level: "C", automatic: "reference" });
+    await expect(read()).resolves.toMatchObject({ status: "completed", itemsCount: 0 });
+    expect(mock.state.takeoffResults[0].provider_meta).toMatchObject({
+      automatic_marks: [{ page: 1, reference: true, marks: [{ tag: "V1", dn: 32 }] }],
+    });
+  });
+
+  it("ne publie pas un relevé dont le contrôle a oublié la page entière", async () => {
+    const { read, mock } = await dossierJob({ level: "C", automatic: "incomplete" });
+    await expect(read()).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
+    expect(mock.state.job.status).toBe("failed");
+    expect(mock.state.job.error_message).toBe("Contrôle indépendant incomplet. Aucune quantité validée.");
+    expect(mock.state.takeoffItems).toEqual([]);
+    // A failed reading retains its diagnostic, never a usable extraction.
+    expect(mock.state.takeoffResults).toMatchObject([{ extracted_json: {}, raw_response: { control: [
+      { part: 1, page: 1, field: "p1" },
+    ] } }]);
+  });
+
+  it("reprend au contrôle après une extraction interrompue sans redemander la mesure", async () => {
+    const sources = await import("./item-list-seal-server");
+    const current = vi.spyOn(sources, "automaticSourcesCurrent").mockResolvedValue(true);
+    const checkpoints = new Map<number, { fingerprint: unknown; answer: unknown }>();
+    async function attempt(resume: boolean) {
+      const fixture = await dossierJob({ level: "C", automatic: resume ? "complete" : "incomplete", manifest: {} });
+      const { mock, dossier } = fixture;
+      const file = dossier.sources.find(source => source.kind === "plan")!.document_id;
+      Object.assign(mock.state.job, { project_id: PROJECT_ID, launch_request_id: REQUEST });
+      Object.assign(mock.state.job.preparation_snapshot as object, {
+        launch_unit: { request_id: REQUEST, key: "plan:" + file, ordinal: 1 },
+        ...(resume && { plan_reading_choices: {
+          objective: null, itemIds: null, listRevisionId: null, pages: {}, instruction: "",
+          resumeFrom: { jobId: JOB_ID, calls: 1, total: 2, mode: "automatic" },
+        } }),
+      });
+      const rpc = mock.supabase.rpc;
+      mock.supabase.rpc = vi.fn((fn: string, args: Record<string, unknown>) => {
+        if (fn === "takeoff_outline_preview") return { abortSignal: () => ({ data: true }) };
+        if (fn === "takeoff_outline_family") return { abortSignal: () => ({ data: null }) };
+        if (fn === "takeoff_outline_draft") return { abortSignal: () => ({ data: resume ? {
+          revision: 1, outline: { sections: [{ key: "a".repeat(24), title: "Nouveau classement", parent: null }], moves: [] },
+        } : null }) };
+        if (fn !== "takeoff_reading_checkpoint") return rpc(fn, args);
+        const index = Number(args.p_position);
+        if (args.p_answer !== undefined) {
+          checkpoints.set(index, { fingerprint: args.p_fingerprint, answer: structuredClone(args.p_answer) });
+          return { abortSignal: () => ({ data: true }) };
+        }
+        const saved = checkpoints.get(index);
+        return { abortSignal: () => ({ data: saved && saved.fingerprint === args.p_fingerprint ? saved.answer : null }) };
+      }) as never;
+      return fixture;
+    }
+    try {
+      const first = await attempt(false);
+      await expect(first.read()).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
+      expect(first.received).toHaveLength(2);
+      expect([...checkpoints.keys()]).toEqual([0]);
+      expect(first.mock.state.takeoffItems).toEqual([]);
+      const retry = await attempt(true);
+      await expect(retry.read()).resolves.toMatchObject({ status: "completed" });
+      expect(retry.received).toHaveLength(1);
+      expect(retry.received[0].prompt).toContain("CONTRÔLE INDÉPENDANT");
+      expect(retry.received[0].prompt).not.toContain("Nouveau classement");
+      expect(retry.mock.state.progress).toEqual([
+        { stage: "preparing" }, { stage: "checking", part: 1, total: 1 }, { stage: "consolidating" },
+      ]);
+      expect([...checkpoints.keys()]).toEqual([0, 1]);
+    } finally {
+      current.mockRestore();
+    }
+  });
+
+  it("remonte le doute sur un ouvrage non mesuré, sans le compter ni l’envoyer au contrôle", async () => {
+    const { read, received, call, mock } = await dossierJob({ level: "C", automatic: "complete" });
+    Object.assign(mock.state.job, { project_id: PROJECT_ID });
+    const rpc = mock.supabase.rpc;
+    const snapshots: unknown[] = [];
+    mock.supabase.rpc = vi.fn((fn: string, args: Record<string, unknown>) => {
+      if (fn === "takeoff_outline_preview") {
+        snapshots.push(args.p_snapshot);
+        return { abortSignal: () => ({ data: true }) };
+      }
+      if (fn === "takeoff_outline_draft") return { abortSignal: () => ({ data: null }) };
+      return rpc(fn, args);
+    }) as never;
+    const measure = call.getMockImplementation()!;
+    call.mockImplementationOnce(async options => {
+      const response = await measure(options);
+      Object.assign(response.data, { outline_questions: [{ work: "Lavabo LV-A2", zone: "Entrée",
+        question: "Le conserver ?", page: 1, outline_section: null }] });
+      return response;
+    });
+    await expect(read()).resolves.toMatchObject({ status: "completed", itemsCount: 1 });
+    expect(received).toHaveLength(2);
+    expect(received[1].prompt).not.toContain("Lavabo LV-A2");
+    expect(snapshots).toHaveLength(2);
+    for (const snapshot of snapshots) expect(snapshot).toMatchObject({
+      dialogue: { questions: [{ work: "Lavabo LV-A2", question: "Le conserver ?", zone: "Entrée", page: 1 }] },
+    });
+    expect(JSON.stringify(mock.state.takeoffItems)).not.toContain("Lavabo LV-A2");
   });
 
   // A member's confirmation keeps a CCTP of which nothing is attached (a scan): the reading is told nothing of it,

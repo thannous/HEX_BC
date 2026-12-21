@@ -3,13 +3,9 @@ import { drawingLabels, drawingPurpose, type DrawingKind } from "@/lib/takeoff/d
 import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { TakeoffPreparation, TakeoffPreparationSource as Source } from "@/lib/takeoff/preparation";
-import { outlineTarget } from "@/lib/takeoff/scope-restrictions";
+import { canOutlinePage, measurementPages } from "@/lib/takeoff/scope-restrictions";
 
-/** Same page precedence as the reading engine, including a manual decision and an accepted triage.
- * Mixed PDFs stay selectable, but a supporting sheet is never offered as a missing outline. */
-export function canOutlinePage(plan: Source, page: number) {
-  return outlineTarget({ ...plan, pages: [page] }, []).measuring;
-}
+export { canOutlinePage };
 
 export function retainedContour(plan: Source, area: TakeoffPlanArea) {
   const count = plan.sealed_page_count ?? plan.page_count;
@@ -24,7 +20,7 @@ export function planViews(plan: Source) {
   const count = plan.sealed_page_count ?? plan.page_count;
   const pages = plan.pages.length ? plan.pages : count && count <= 2000
     ? Array.from({ length: count }, (_, i) => i + 1)
-    : [1, ...plan.drawing_view?.pages?.map(row => row.page) ?? [], ...plan.page_triage?.pages.map(row => row.page) ?? []];
+    : [1, ...plan.reviewed_views?.map(row => row.page) ?? [], ...plan.drawing_view?.pages?.map(row => row.page) ?? [], ...plan.page_triage?.pages.map(row => row.page) ?? []];
   const groups = new Map<DrawingKind, number[]>();
   for (const page of new Set(pages)) {
     const kind = drawingPurpose(plan, page) ?? "autre";
@@ -32,9 +28,48 @@ export function planViews(plan: Source) {
     groups.get(kind)!.push(page);
   }
   return Array.from(groups, ([kind, entries]) => ({
-    kind, label: drawingLabels[kind] + (groups.size > 1 && (plan.pages.length || (count && count <= 2000))
+    kind, pages: entries, label: drawingLabels[kind] + (groups.size > 1 && (plan.pages.length || (count && count <= 2000))
       ? ` · p. ${formatPageSelection(entries)}` : ""),
   }));
+}
+
+const writtenRoles = {
+  cctp: "CCTP · prescriptions techniques",
+  dpgf: "DPGF · comparaison des quantités après import",
+  other: "Pièce documentaire · aucune mesure sur plan",
+};
+const supportRoles = {
+  synoptique: "Synoptique · recoupement des repères et des liaisons",
+  coupe: "Coupe · contrôle des niveaux et des hauteurs cotées",
+  detail: "Détail · contrôle des cotes locales",
+};
+
+/** Explain the complement of the actual scale selection. A mixed PDF can occur in both lists. */
+export function scaleExemptions(retained: readonly Source[], scalePlans: readonly Source[]) {
+  const measured = new Map(scalePlans.map(plan => [plan.document_id, plan]));
+  const entries: { id: string; name: string; reason: string; partial: boolean }[] = [];
+  for (const source of retained) {
+    const { document_id: id, document_name: name } = source;
+    if (source.kind !== "plan") {
+      entries.push({ id, name, reason: writtenRoles[source.kind], partial: false });
+      continue;
+    }
+    const plan = measured.get(id);
+    // An empty selection means all pages, including when their number is not yet known.
+    const selectedCount = source.pages.length || (source.sealed_page_count ?? source.page_count);
+    if (plan && (!plan.pages.length || plan.pages.length === selectedCount)) continue;
+    const pages = new Set(plan?.pages);
+    const reasons = planViews(source).flatMap(({ kind, pages: group }) => {
+      const skipped = group.filter(page => !pages.has(page));
+      if (!skipped.length) return [];
+      const reason = kind === "synoptique" || kind === "coupe" || kind === "detail"
+        ? supportRoles[kind] : "Référence uniquement · recoupement avec les plans à mesurer";
+      return [plan || skipped.length < (selectedCount ?? 1)
+        ? "p. " + formatPageSelection(skipped) + " · " + reason : reason];
+    });
+    if (reasons.length) entries.push({ id, name, reason: reasons.join(" / "), partial: Boolean(plan) });
+  }
+  return entries;
 }
 
 export function describePlanRole(plan: Source, scope: TakeoffPreparation["scope"]) {
@@ -43,13 +78,23 @@ export function describePlanRole(plan: Source, scope: TakeoffPreparation["scope"
   if (role === "cross_check") return "Recoupement · sans comptage autonome";
   if (role !== "measure") return roleLabels[role];
   const areas = scope.plan_areas?.filter(area => retainedContour(plan, area)) ?? [];
-  const { page } = outlineTarget(plan, areas);
-  const mixed = planViews(plan).some(view => view.kind === "mixte");
-  const status = scope.instruction?.mode === "areas" && page ? `Zone à délimiter · p. ${page}`
-    : areas.some(area => area.mode === "include") ? page ? "Mesure · délimitation partielle" : "Zone délimitée"
-    : null;
-  if (mixed) return [status, "Vues à distinguer avant comptage"].filter(Boolean).join(" · ");
-  return status ?? roleLabels[role];
+  const pages = measurementPages(plan);
+  const included = areas.filter(area => area.mode === "include").map(area => area.page);
+  const excluded = areas.filter(area => area.mode === "exclude").map(area => area.page);
+  const full = pages.filter(page => !included.includes(page) && !excluded.includes(page));
+  const exceptions = [...new Set(excluded.filter(page => !included.includes(page)))];
+  const holes = [...new Set(excluded.filter(page => included.includes(page)))];
+  const parts: string[] = [];
+  if (included.length) {
+    const label = included.length > 1 ? `${included.length} zones délimitées` : "Zone délimitée";
+    parts.push(full.length || excluded.length || included.length > 1 ? label + " p. " + formatPageSelection([...new Set(included)]) : label);
+  } else if (plan.plan_scope === "zone") parts.push("Zone à délimiter");
+  if (holes.length) parts.push("Exclusions p. " + formatPageSelection(holes));
+  if (exceptions.length) parts.push("Pages entières sauf exclusions p. " + formatPageSelection(exceptions));
+  if (full.length && (included.length || excluded.length)) parts.push("Pages entières " + formatPageSelection(full));
+  if (!parts.length) parts.push("Plan entier");
+  if (planViews(plan).some(view => view.kind === "mixte")) parts.push("Vues à distinguer avant comptage");
+  return parts.join(" · ");
 }
 
 export function describePlanSource(plan: Source, scope: TakeoffPreparation["scope"]) {
@@ -62,7 +107,7 @@ export function describePlanSource(plan: Source, scope: TakeoffPreparation["scop
 /** Keep all selected contours in view, with context around small rooms. */
 export function contourFrame(areas: TakeoffPlanArea[]) {
   const points = areas.flatMap(entry => entry.outline);
-  if (!points.length) return { zoom: 1, x: 0, y: 0 };
+  if (!points.length || !areas.some(area => area.mode === "include")) return { zoom: 1, x: 0, y: 0 };
   const xs = points.map(p => p.x);
   const ys = points.map(p => p.y);
   const left = Math.min(...xs), right = Math.max(...xs);

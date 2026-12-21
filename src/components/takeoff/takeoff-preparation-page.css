@@ -1,4 +1,3 @@
-/* La synthèse garde les décisions et le périmètre visibles dans les trois étapes. */
 .takeoff-prep {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -9,7 +8,8 @@
 .takeoff-prep-save-row { display: flex; justify-content: flex-end; }
 .takeoff-prep-save { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); }
 
-.takeoff-prep-card, .takeoff-prep-aside > section, .takeoff-prep-help {
+.takeoff-prep-card {
+  container-type: inline-size;
   min-width: 0;
   padding: var(--space-6);
   border: 1px solid var(--border);
@@ -25,32 +25,10 @@
 /* The sign stands as tall as one line of text, its drawing centred on the sentence's first line. */
 .takeoff-prep-sign-line > [data-slot="state-sign"] { block-size: 1lh; }
 
-@media (min-width: 80rem) {
-  .takeoff-prep { grid-template-columns: minmax(0, 1fr) clamp(16rem, 21vw, 24rem); }
-  .takeoff-prep-save-row { grid-column: 1 / -1; }
-  .takeoff-prep-aside {
-    position: sticky; top: var(--space-4);
-    max-block-size: calc(100dvh - 2 * var(--space-4)); overflow-y: auto; overscroll-behavior: contain;
-  }
-}
-@media (width < 80rem) {
-  .takeoff-prep .takeoff-prep-aside { display: contents; }
-  .takeoff-prep-save-row { order: -2; }
-  .takeoff-prep-aside .takeoff-prep-decisions { order: -1; }
-}
-.takeoff-prep-card { container-type: inline-size; }
-.takeoff-scope-return {
-  position: sticky; inset-block-start: var(--space-2); z-index: 2; block-size: 0;
-}
-.takeoff-scope-return button { background: var(--surface); box-shadow: var(--shadow-sm); }
 .takeoff-prep-step :is(button, input, select, textarea, [tabindex]) { scroll-margin-block-start: 4rem; }
-.takeoff-prep-scope:focus-visible { outline: 2px solid var(--ring); outline-offset: var(--space-1); }
 .takeoff-prep-scope { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-bottom: var(--space-4); font-size: var(--font-size-sm); }
 .takeoff-prep-scope-fields { border-bottom: 1px solid var(--border-subtle); padding-bottom: var(--space-2); }
-.takeoff-prep-scope-fields > summary {
-  cursor: pointer; color: var(--primary); font-weight: 500; font-size: var(--font-size-sm);
-}
-.takeoff-prep-scope-fields:not([open]) > summary svg { transform: rotate(-90deg); }
+.takeoff-prep-scope-fields > button { color: var(--primary); font-weight: 500; }
 .takeoff-retained-area {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
   flex-wrap: wrap; border-top: 1px solid var(--border-subtle); padding-block: var(--space-2);
@@ -71,7 +49,7 @@
   border-block: 1px solid var(--border); padding-block: var(--space-2); gap: var(--space-2);
 }
 @container (min-width: 39rem) {
-  .takeoff-prep-card .takeoff-prep-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .takeoff-prep-card .takeoff-prep-nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .takeoff-prep-nav li { min-width: 0; }
   .takeoff-prep-nav button { height: 100%; gap: var(--space-2); }
   .takeoff-prep-nav button[aria-current] { color: var(--primary); background: var(--dashboard-context-action); }
@@ -85,7 +63,7 @@
 .takeoff-prep-note { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
 
 /* A step ends with its own way on, then its folded settings. */
-.takeoff-prep-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-top: var(--space-2); }
+.takeoff-prep-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); padding-top: var(--space-2); }
 .takeoff-prep-advanced { border-top: 1px solid var(--border-subtle); }
 .takeoff-prep-advanced > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--font-size-xs); color: var(--muted-foreground); cursor: pointer; list-style: none; }
 .takeoff-prep-advanced > summary::-webkit-details-marker { display: none; }
@@ -94,20 +72,95 @@
 .takeoff-prep-advanced > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-tag); }
 .takeoff-prep-advanced-body { display: grid; gap: var(--space-6); min-width: 0; padding-bottom: var(--space-4); }
 
-/* The pieces: a flush register table whose rows never grow with a long name. */
+/* The plan and its scope stay on the same row. The open PDF gets the full width. */
+.takeoff-prep-step-body > fieldset:empty { display: none; }
+.takeoff-source-list { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.takeoff-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name preview" "meta meta";
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-4);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+.takeoff-source + .takeoff-source { border-top: 1px solid var(--border); }
+.takeoff-source-name { grid-area: name; display: flex; align-items: flex-start; gap: var(--space-2); align-self: center; font-weight: 600; }
+.takeoff-source-name input { flex: none; margin-block-start: var(--space-1); accent-color: var(--primary); }
+.takeoff-source-name input:enabled { cursor: pointer; }
+.takeoff-source[data-selected="false"] .takeoff-source-name { color: var(--muted-foreground); font-weight: 500; }
+.takeoff-source-scope {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(var(--space-2) + var(--space-1)); margin-block: var(--space-2);
+}
+.takeoff-scope-card {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start;
+  gap: var(--space-1); padding: var(--space-4); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-control); cursor: pointer;
+}
+.takeoff-scope-card > svg:first-of-type { margin-bottom: var(--space-2); color: var(--primary); }
+.takeoff-scope-card:has(:enabled):hover { border-color: var(--primary); }
+.takeoff-scope-card:has(:checked) {
+  color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+  border-color: var(--primary); box-shadow: inset 0 0 0 0.5px var(--primary);
+}
+.takeoff-scope-card:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 3px; }
+.takeoff-scope-card:has(:disabled) { cursor: default; }
+.takeoff-scope-card:has(:disabled:not(:checked)) { opacity: .55; }
+.takeoff-scope-check {
+  position: absolute; inset-block-start: calc(var(--space-2) + var(--space-1)); inset-inline-end: calc(var(--space-2) + var(--space-1));
+  width: 1.125rem; height: 1.125rem; padding: var(--space-1); stroke-width: 3; border-radius: 50%;
+  color: var(--surface); background: var(--primary);
+}
+@container (width < 44rem) {
+  .takeoff-source-scope { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .takeoff-scope-card { padding: calc(var(--space-2) + var(--space-1)); }
+}
+.takeoff-source-meta {
+  grid-area: meta; display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2);
+  margin-inline-start: var(--space-6); font-size: var(--font-size-xs); color: var(--muted-foreground);
+}
+.takeoff-source-meta > span + span::before, .takeoff-source-method + span::before { content: "·"; padding-inline-end: var(--space-2); }
+.takeoff-source-method > button { gap: var(--space-1); min-height: 2rem; color: var(--primary); font-size: inherit; }
+.takeoff-source-method[data-open] { flex-basis: 100%; }
+.takeoff-source-method[data-open] + span::before { content: none; }
+.takeoff-page-choice[data-open] { flex-basis: 100%; }
+.takeoff-page-choice > button { min-height: 2rem; color: var(--primary); font-size: inherit; }
+.takeoff-source-preview { display: contents; }
+.takeoff-source-preview > button { grid-area: preview; align-self: start; justify-self: end; min-height: 2rem; font-size: var(--font-size-xs); }
+.takeoff-source-preview > :not(button), .takeoff-source-hint, .takeoff-source-detail { grid-column: 1 / -1; min-width: 0; }
+.takeoff-source-hint, .takeoff-source-detail { margin-inline-start: var(--space-6); font-size: var(--font-size-xs); }
+.takeoff-source-hint:empty { display: none; }
+.takeoff-source-hint { color: var(--foreground-secondary); }
+.takeoff-source-detail { display: grid; gap: var(--space-2); margin-top: var(--space-1); }
+.takeoff-source-detail:empty { display: none; }
+.takeoff-source-revision {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  background: var(--warning-subtle); padding: var(--space-2); border-radius: var(--radius-control);
+}
+.takeoff-source-revision span { flex: 1 1 10rem; }
+@container (width < 36rem) {
+  .takeoff-source {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name preview" "meta meta";
+    gap: var(--space-2); padding: var(--space-2);
+  }
+  .takeoff-source-meta, .takeoff-source-hint, .takeoff-source-detail { margin-inline-start: 0; }
+  .takeoff-source-preview > button { align-self: center; }
+}
+@container (width < 22rem) {
+  .takeoff-source { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "meta" "preview"; }
+  .takeoff-source-preview > button { justify-self: start; }
+}
+
+/* Page triage and sheet scales keep their tabular layout. */
 .takeoff-prep-table { container-type: inline-size; margin-inline: calc(-1 * var(--space-2)); }
 .takeoff-prep-table .register-table { --register-table-edge: var(--space-2); }
-.takeoff-prep-table .takeoff-prep-name { inline-size: 100%; max-inline-size: 0; font-weight: 500; }
-.takeoff-prep-table .takeoff-prep-check { inline-size: 1.5rem; }
 /* Short columns side by side need more air than the register's 8px to read apart. */
 .takeoff-prep-table tr > :is(th, td):nth-child(n + 3) { padding-inline-start: var(--space-4); }
-.takeoff-prep-table .takeoff-prep-check > input { display: block; }
 .takeoff-prep-state { display: inline-flex; align-items: center; gap: var(--space-1); max-inline-size: 14rem; font-size: var(--font-size-xs); color: var(--muted-foreground); }
 .takeoff-prep-actions { text-align: end; }
-.takeoff-prep-table tbody > tr[data-detail] > :is(th, td) { block-size: auto; border-block-start: 0; white-space: normal; background: transparent; }
-.takeoff-prep-detail { display: grid; gap: var(--space-2); padding-bottom: var(--space-4); }
 @container (max-width: 36rem) {
-  .takeoff-prep-table .takeoff-prep-optional { display: none; }
   /* On a phone the name keeps the room: the state reads by its sign, its word stays for assistive technologies. */
   .takeoff-prep-state { gap: 0; }
   .takeoff-prep-state > [data-slot="one-line"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -132,18 +185,31 @@
 .takeoff-prep-choice-help { display: block; min-width: 0; font-size: var(--font-size-xs); color: var(--muted-foreground); }
 .takeoff-prep-measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) * 2); }
 
-/* The plan's scale: the basis with its one-line help, then its blocks (the sheets' ratios, the cote), each a heading
-   with its action on one row, a filet apart. */
-.takeoff-prep-scale { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); outline: none; }
+/* One row per measured sheet. On a narrow workspace keep the ratio beside its action. */
+.takeoff-prep-scale { display: grid; min-width: 0; padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); outline: none; }
 .takeoff-prep-scale:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.takeoff-prep-scale > legend { padding-inline: var(--space-1); font-size: var(--font-size-sm); font-weight: 500; }
-.takeoff-prep-scale-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); }
-.takeoff-prep-scale-block { display: grid; gap: var(--space-2); min-width: 0; }
-.takeoff-prep-scale > :not(legend) ~ :is(.takeoff-prep-scale-block, details) { padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
-.takeoff-prep-scale-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
-/* One row per sheet: the name gives way, the ratio field and the state keep their width. */
-.takeoff-sheet-scales tr > :is(th, td):nth-child(2) { padding-inline-start: var(--space-4); }
-.takeoff-sheet-scales input[type="number"] { font-variant-numeric: tabular-nums; }
+.takeoff-prep-scale-block { display: grid; gap: var(--space-2); min-width: 0; container-type: inline-size; }
+.takeoff-prep-scale-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.takeoff-scale-list { min-width: 0; font-size: var(--font-size-sm); }
+.takeoff-scale-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
+  align-items: center;
+  gap: var(--space-2) calc(var(--space-2) + var(--space-1));
+  padding-block: calc(var(--space-2) + var(--space-1));
+  border-top: 1px solid var(--border-subtle);
+}
+.takeoff-scale-icon { box-sizing: content-box; height: 1rem; width: 1rem; padding: var(--space-2); border-radius: var(--radius-control); color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, transparent); }
+.takeoff-scale-value { max-width: 10rem; font-variant-numeric: tabular-nums; font-weight: 600; text-align: end; overflow-wrap: anywhere; }
+.takeoff-scale-reference { grid-column: 3 / -1; text-align: end; }
+.takeoff-scale-list li:has(.takeoff-scale-reference) .takeoff-scale-icon { color: var(--muted-foreground); background: var(--surface-subtle); }
+.takeoff-scale-list button { min-width: 7.5rem; }
+@container (max-width: 32rem) {
+  .takeoff-scale-list li { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-2); }
+  .takeoff-scale-list li > div { grid-column: 2 / -1; }
+  .takeoff-scale-value { grid-column: 2; text-align: start; }
+  .takeoff-scale-reference { grid-column: 2 / -1; text-align: start; }
+}
 .takeoff-prep-field { display: grid; gap: var(--space-1); min-width: 0; max-width: 20rem; flex: 1 1 14rem; font-size: var(--font-size-sm); font-weight: 500; }
 
 /* The launch: the summary and its one ink button, then one muted line. */
@@ -151,13 +217,11 @@
 .takeoff-prep-launch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-6); }
 .takeoff-prep-launch-button > button { height: 2.5rem; }
 
-.takeoff-prep-aside { display: grid; min-width: 0; gap: var(--space-4); }
-.takeoff-prep-aside > section { display: grid; min-width: 0; gap: var(--space-4); }
 .takeoff-prep-decisions h3 { display: flex; align-items: center; gap: var(--space-2); }
 .takeoff-prep-decisions li { border-top: 1px solid var(--border-subtle); }
 .takeoff-decision {
-  width: 100%; text-align: start; color: var(--primary); display: flex; gap: var(--space-3);
-  justify-content: space-between; align-items: center; padding-block: var(--space-3);
+  width: 100%; text-align: start; color: var(--primary); display: flex; gap: calc(var(--space-2) + var(--space-1));
+  justify-content: space-between; align-items: center; padding-block: calc(var(--space-2) + var(--space-1));
   cursor: pointer; font-size: var(--font-size-sm); overflow-wrap: anywhere;
 }
 .takeoff-decision:not(:disabled):hover { background: var(--surface-subtle); }
@@ -165,7 +229,7 @@
 .takeoff-decision small { color: var(--muted-foreground); display: block; margin-top: var(--space-1); }
 
 .takeoff-prep-aside-title { font-family: var(--font-mono-family); font-size: var(--font-size-micro); font-weight: 500; letter-spacing: var(--tracking-widest); text-transform: uppercase; color: var(--muted-foreground); }
-/* « Assistance au cadrage », last in the column: the consigne, its proposals, then what the reader will not receive. */
+/* Assistance au cadrage */
 .takeoff-prep-assist { display: grid; gap: var(--space-4); min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
 
 /* « Postes à mesurer »: three ways to set the list, one 44px row each, a filet apart; a way's form opens across the row. */
@@ -188,22 +252,31 @@
   .takeoff-prep-add-point { grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) auto; }
 }
 
-/* « Ce que vous lancez »: a compact register of term, value and « Modifier », then the one confirmation. */
-.takeoff-prep-recap { display: grid; gap: var(--space-2); min-width: 0; }
+/* The full row opens the corresponding settings. */
+.takeoff-prep-recap { display: grid; gap: var(--space-2); min-width: 0; container-type: inline-size; }
 .takeoff-prep-recap-rows { border-block: 1px solid var(--border-subtle); }
-.takeoff-prep-recap-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-4);
-  padding-block: var(--space-1); font-size: var(--font-size-sm); }
+.takeoff-prep-recap-row { min-width: 0; }
 .takeoff-prep-recap-row + .takeoff-prep-recap-row { border-top: 1px solid var(--border-subtle); }
-.takeoff-prep-recap-row > dt { color: var(--muted-foreground); }
-.takeoff-prep-recap-row > dd { min-width: 0; overflow-wrap: anywhere; }
-.takeoff-prep-confirm { display: grid; gap: var(--space-1); min-width: 0; outline: none; }
-.takeoff-prep-confirm:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-control); }
-.takeoff-prep-confirm > .takeoff-prep-choice { padding-inline: 0; }
+.takeoff-prep-recap-row > [data-slot="disclosure"] > button { min-height: 3.25rem; padding-block: calc(var(--space-2) + var(--space-1)); }
+.takeoff-prep-recap-row > [data-slot="disclosure"] > button:hover { background: var(--surface-subtle); }
+.takeoff-prep-recap-row > [data-slot="disclosure"] > button > span { flex: 1; }
+.takeoff-prep-recap-row > [data-open] > button { color: var(--primary); }
+.takeoff-prep-recap-row > [data-open] > div > [data-slot="disclosure-content"] {
+  margin-bottom: var(--space-4); padding: var(--space-4); border-radius: var(--radius-control);
+  border-inline-start: 3px solid var(--primary); background: var(--surface-subtle);
+}
+.takeoff-prep-recap-label { display: grid; grid-template-columns: 1rem 7rem minmax(0, 1fr); align-items: center;
+  gap: var(--space-1) var(--space-4); overflow-wrap: anywhere; }
+@container (width < 36rem) {
+  .takeoff-prep-recap-label { grid-template-columns: auto minmax(0, 1fr); }
+  .takeoff-prep-recap-label > :last-child { grid-column: 2; }
+  .takeoff-prep-recap-row > [data-open] > div > [data-slot="disclosure-content"] {
+    padding: calc(var(--space-2) + var(--space-1)) 0; border: 0; background: transparent;
+  }
+}
 
 @media (max-width: 639.98px) {
-  .takeoff-prep-card, .takeoff-prep-aside { padding: var(--space-4); }
+  .takeoff-prep-card { padding: var(--space-4); }
   .takeoff-prep-launch-button, .takeoff-prep-launch-button > button { width: 100%; min-height: 44px; }
   .takeoff-prep-measures { padding-left: var(--space-4); }
-  .takeoff-prep-recap-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-4); }
-  .takeoff-prep-recap-row > dd { grid-row: 2; grid-column: 1 / -1; }
 }

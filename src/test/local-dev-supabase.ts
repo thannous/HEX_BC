@@ -19,6 +19,7 @@ import {
   type LocalSupabaseStatus,
 } from "./local-supabase-ci";
 import { acquireNativeStackSlot } from "./native-stack-guard";
+import { localTakeoffAdmissionSql } from "./local-dev-takeoff";
 import { assertNoRemoteSupabaseEnvironment, createLocalCiEnvironment, resolveSupabaseCli, type SupabaseEnvironment } from "./supabase-cli";
 import { hashSupabaseMigrationContents, validateAppliedMigrationRows } from "./supabase-migrations";
 
@@ -450,6 +451,7 @@ export async function runLocalDevSupabase(args: string[], dependencies = default
     const status = checkedStatus(output, owner);
     const profilesReady = path.join(active, "profiles-ready");
     applyMigrations(project, migrations, ownerFile, owner, cli);
+    cli(["db", "query", localTakeoffAdmissionSql(registered)], project);
     if (!entry(profilesReady)) {
       const profiles = login.profiles ?? {
         engineer: newLogin("engineer-"),

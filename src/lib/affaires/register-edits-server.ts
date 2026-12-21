@@ -1,9 +1,15 @@
+import {
+  documentChoicesSchema, documentSlots, documentStatus, documentSummary, readDocumentDecision,
+  type RegisterDocumentDecision,
+} from "./register-documents";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { z } from "zod";
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import {
   badRequest,
+  conflict,
   mapSupabaseError,
   notFound,
 } from "@/lib/http/api-response";
@@ -17,6 +23,7 @@ import {
   applyVersionScopeFilter,
   insertAffaireRegisterEvent,
   updateAffaireRegisterEntryWithEvent,
+  selectAvailableIntakeDocuments,
 } from "@/lib/affaires/register-store-server";
 import { resolveScopeForEntry } from "@/lib/affaires/register-scope-server";
 
@@ -24,6 +31,7 @@ import {
   buildAffaireRegisterDerivedMetadata,
   buildAffaireRegisterContinuationHypothesisText,
   extractAffaireRegisterClientClarificationRequest,
+  registerAnswerSourceSchema,
   affaireRegisterEntryKindSchema,
   affaireRegisterRevalidationCauseSchema,
   affaireRegisterRevalidationImpactedStageSchema,
@@ -93,10 +101,14 @@ const updateAffaireRegisterEntryStatusInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
   entryId: z.string().uuid("entryId invalide."),
   status: affaireRegisterEntryStatusSchema,
+  documents: documentChoicesSchema.optional(),
+  answerSource: registerAnswerSourceSchema.optional(),
+  expectedUpdatedAt: z.string().optional(),
   comment: z.string().trim().max(320).nullable().optional(),
 });
 
 const requestAffaireRegisterRevalidationInputSchema = z.object({
+  expectedUpdatedAt: z.string().min(1).optional(),
   projectId: z.string().uuid("projectId invalide."),
   entryId: z.string().uuid("entryId invalide."),
   cause: affaireRegisterRevalidationCauseSchema,
@@ -110,6 +122,7 @@ const requestAffaireRegisterRevalidationInputSchema = z.object({
 });
 
 const continueAffaireRegisterWithHypothesisInputSchema = z.object({
+  expectedUpdatedAt: z.string().min(1).optional(),
   projectId: z.string().uuid("projectId invalide."),
   entryId: z.string().uuid("entryId invalide."),
   comment: z.string().trim().max(320).nullable().optional(),
@@ -252,20 +265,55 @@ export async function updateAffaireRegisterEntryStatus(
     throw notFound("Entrée du registre introuvable.");
   }
 
-  if (entry.status === parsed.status) {
+  if (entry.code === "brief_vigilance" && parsed.expectedUpdatedAt !== entry.updated_at) {
+    throw badRequest("Ce contrôle a changé. Actualisez le registre pour revoir ses sources avant de décider.");
+  }
+  if (parsed.expectedUpdatedAt && parsed.expectedUpdatedAt !== entry.updated_at) {
+    throw badRequest("Ce point a changé. Actualisez le registre avant de décider.");
+  }
+  let decision: RegisterDocumentDecision | null = null;
+  const previous = readDocumentDecision(entry.metadata);
+  if (parsed.documents) {
+    const choices = parsed.documents;
+    if (entry.kind !== "missing_piece" || isAffaireRegisterEntryResolved(entry.status) ||
+        choices.length !== documentSlots(entry.code).length ||
+        (choices.every(choice => choice.reason === "pending") && !(choices.length === 2 && previous?.choices.length === 2)) ||
+        parsed.status !== documentStatus(choices)) {
+      throw badRequest("Décision incompatible avec la pièce à traiter.");
+    }
+    if (parsed.expectedUpdatedAt !== entry.updated_at) {
+      throw badRequest("Ce point a changé. Actualisez le registre avant de décider.");
+    }
+    const ids = [...new Set(choices.flatMap(choice => choice.reason === "found" ? [choice.documentId] : []))];
+    const files: Record<string, string> = {};
+    if (ids.length) {
+      const result = await selectAvailableIntakeDocuments(context.supabase, project.id, ids);
+      if (result.error) throw mapSupabaseError(result.error, "Impossible de vérifier les pièces.");
+      for (const file of result.data ?? []) files[file.id] = file.file_name;
+      if (ids.some(id => !files[id])) throw badRequest("Sélectionnez une pièce disponible dans cette affaire.");
+    }
+    decision = {
+      choices, files, decidedAt: new Date().toISOString(), decidedBy: context.userId,
+      comment: parsed.comment || null,
+    };
+  }
+
+  if (entry.status === parsed.status && !decision) {
     return {
       ok: true,
       entry: toAffaireRegisterEntry(entry),
     } as const;
   }
 
-  if (parsed.status === "clarify_with_client" && entry.status !== "open") {
+  if (parsed.status === "clarify_with_client" && entry.status !== "open" && !decision) {
     throw badRequest(
       "Seules les entrées ouvertes peuvent être basculees en clarification client."
     );
   }
 
-  const comment = normalizeAffaireRegisterText(parsed.comment ?? "", 320) || null;
+  const comment = normalizeAffaireRegisterText(
+    [decision && documentSummary(decision), parsed.comment].filter(Boolean).join(" · "), 320
+  ) || null;
   const clarificationRequest =
     parsed.status === "clarify_with_client"
       ? ({
@@ -277,7 +325,24 @@ export async function updateAffaireRegisterEntryStatus(
         } satisfies AffaireRegisterClientClarificationRequest)
       : null;
   const nextMetadata = { ...entry.metadata };
+  if (entry.kind !== "missing_piece" && parsed.status === "validated" && comment) {
+    nextMetadata.resolution = comment;
+    if (parsed.answerSource) nextMetadata.answerSource = parsed.answerSource;
+    else delete nextMetadata.answerSource;
+  } else {
+    delete nextMetadata.resolution;
+    delete nextMetadata.answerSource;
+  }
 
+  if (decision) {
+    nextMetadata.documentDecision = decision;
+    delete nextMetadata.previousSchedules;
+  } else {
+    if (parsed.status === "open" && previous?.choices.length === 2) {
+      nextMetadata.previousSchedules = previous;
+    }
+    delete nextMetadata.documentDecision;
+  }
   if (clarificationRequest) {
     nextMetadata.clientClarificationRequest = clarificationRequest;
   } else if ("clientClarificationRequest" in nextMetadata) {
@@ -318,19 +383,24 @@ export async function updateAffaireRegisterEntryStatus(
         : "status_changed",
     reason: comment,
     beforePayload: {
+      expectedUpdatedAt: entry.updated_at,
+      ...(previous ? { documentDecision: previous } : {}),
+      ...(typeof entry.metadata.resolution === "string" && { resolution: entry.metadata.resolution }),
       status: entry.status,
       clientClarificationRequest:
         extractAffaireRegisterClientClarificationRequest(entry.metadata),
       revalidationRequest: extractAffaireRegisterRevalidationRequest(entry.metadata),
     } satisfies Json,
     afterPayload: {
+      ...(parsed.answerSource && { answerSource: parsed.answerSource }),
+      ...(decision ? { documentDecision: decision } : {}),
       status: parsed.status,
       clientClarificationRequest: clarificationRequest,
       revalidationRequest:
         parsed.status === "open"
           ? extractAffaireRegisterRevalidationRequest(derivedMetadata)
           : null,
-      comment,
+      comment: decision ? [documentSummary(decision), decision.comment].filter(Boolean).join(" · ") : comment,
     } satisfies Json,
     fallbackMessage: "Impossible de mettre à jour le registre.",
   });
@@ -364,6 +434,9 @@ export async function requestAffaireRegisterRevalidation(
   if (!entry) {
     throw notFound("Entrée du registre introuvable.");
   }
+  if (parsed.expectedUpdatedAt && parsed.expectedUpdatedAt !== entry.updated_at) {
+    throw conflict("Ce point a changé. Relisez la décision avant de continuer.");
+  }
   if (!isAffaireRegisterEntryResolved(entry.status)) {
     throw badRequest(
       "Seules les entrées déjà résolues peuvent être relancées en revalidation."
@@ -383,11 +456,14 @@ export async function requestAffaireRegisterRevalidation(
     impactedStages,
     comment,
   } satisfies AffaireRegisterRevalidationRequest;
-  const nextMetadata = {
+  const nextMetadata: Record<string, unknown> = {
     ...entry.metadata,
     revalidationRequest,
   };
 
+  const previous = readDocumentDecision(entry.metadata);
+  if (previous?.choices.length === 2) nextMetadata.previousSchedules = previous;
+  delete nextMetadata.documentDecision;
   if ("clientClarificationRequest" in nextMetadata) {
     delete nextMetadata.clientClarificationRequest;
   }
@@ -420,6 +496,8 @@ export async function requestAffaireRegisterRevalidation(
     eventType: "revalidation_requested",
     reason: comment,
     beforePayload: {
+      expectedUpdatedAt: entry.updated_at,
+      ...(previous ? { documentDecision: previous } : {}),
       status: entry.status,
       clientClarificationRequest:
         extractAffaireRegisterClientClarificationRequest(entry.metadata),
@@ -463,6 +541,9 @@ export async function continueAffaireRegisterWithHypothesis(
     throw notFound("Entrée du registre introuvable.");
   }
 
+  if (parsed.expectedUpdatedAt && parsed.expectedUpdatedAt !== sourceEntry.updated_at) {
+    throw conflict("Ce point a changé. Relisez la décision avant de continuer.");
+  }
   if (sourceEntry.kind !== "missing_piece" || sourceEntry.status !== "open") {
     throw badRequest(
       "Seules les pièces manquantes ouvertes peuvent être poursuivies sous hypothèse."
@@ -529,128 +610,70 @@ export async function continueAffaireRegisterWithHypothesis(
     } satisfies AffaireRegisterSeverityDecision,
   } satisfies Record<string, unknown>;
 
-  let hypothesisEntry: AffaireRegisterEntryWithProfilesRow | undefined =
-    existingHypothesis ?? undefined;
-
-  if (!hypothesisEntry) {
-    const { data: hypothesisData, error: hypothesisInsertError } = await context.supabase
-      .from("affaire_register_entries")
-      .insert({
-        project_id: project.id,
-        version_id: sourceEntry.version_id,
-        source_document_id: sourceEntry.source_document_id,
-        kind: "assumption",
-        code: sourceEntry.code,
-        text: hypothesisText,
-        severity: sourceEntry.severity,
-        status: "open",
-        origin_kind: "manual",
-        scope_type: sourceEntry.scope_type,
-        scope_id: sourceEntry.scope_id,
-        scope_ref: sourceEntry.scope_ref,
-        scope_label: sourceEntry.scope_label,
-        source_file_name: sourceEntry.source_file_name,
-        sync_key: null,
-        is_active: true,
-        metadata: buildAffaireRegisterDerivedMetadata({
-          metadata: continuationMetadata,
-          kind: "assumption",
-          code: sourceEntry.code,
-          severity: sourceEntry.severity,
-          status: "open",
-          scopeType: sourceEntry.scope_type,
-          scopeId: sourceEntry.scope_id,
-          scopeRef: sourceEntry.scope_ref,
-          scopeLabel: sourceEntry.scope_label,
-          versionId: sourceEntry.version_id,
-          sourceDocumentId: sourceEntry.source_document_id,
-          sourceFileName: sourceEntry.source_file_name,
-        }),
-        created_by: context.userId,
-        updated_by: context.userId,
-      } as never)
-      .select(ENTRY_SELECT as never)
-      .single();
-
-    if (hypothesisInsertError) {
-      throw mapSupabaseError(
-        hypothesisInsertError,
-        "Impossible de créer l'hypothèse de continuation."
-      );
-    }
-
-    const normalizedHypothesisEntry = normalizeAffaireRegisterEntryRow(hypothesisData);
-    if (!normalizedHypothesisEntry) {
-      throw badRequest("Réponse invalide lors de la création de l'hypothèse.");
-    }
-    hypothesisEntry = normalizedHypothesisEntry;
-
-    await insertAffaireRegisterEvent({
-      supabase: context.supabase,
-      entryId: hypothesisEntry.id,
-      actorUserId: context.userId,
-      eventType: "created",
-      reason: "manual.continue_with_hypothesis",
-      afterPayload: {
-        kind: hypothesisEntry.kind,
-        severity: hypothesisEntry.severity,
-        status: hypothesisEntry.status,
-        sourceEntryId: sourceEntry.id,
-      } satisfies Json,
-    });
-  }
+  const metadata = buildAffaireRegisterDerivedMetadata({
+    metadata: continuationMetadata,
+    kind: "assumption",
+    code: sourceEntry.code,
+    severity: sourceEntry.severity,
+    status: "open",
+    scopeType: sourceEntry.scope_type,
+    scopeId: sourceEntry.scope_id,
+    scopeRef: sourceEntry.scope_ref,
+    scopeLabel: sourceEntry.scope_label,
+    versionId: sourceEntry.version_id,
+    sourceDocumentId: sourceEntry.source_document_id,
+    sourceFileName: sourceEntry.source_file_name,
+  });
 
   const decision = {
     status: "accepted_with_hypothesis",
-    hypothesisEntryId: hypothesisEntry.id,
-    hypothesisText: hypothesisEntry.text,
+    hypothesisEntryId: existingHypothesis?.id ?? crypto.randomUUID(),
+    hypothesisText: existingHypothesis?.text ?? hypothesisText,
     acceptedAt,
     acceptedByUserId: context.userId,
     comment,
   } satisfies AffaireRegisterContinuationDecision;
 
   const updatedMetadata = buildAffaireRegisterDerivedMetadata({
-        metadata: {
-          ...sourceEntry.metadata,
-          continuationDecision: decision,
-        },
-        kind: sourceEntry.kind,
-        code: sourceEntry.code,
-        severity: sourceEntry.severity,
-        status: sourceEntry.status,
-        scopeType: sourceEntry.scope_type,
-        scopeId: sourceEntry.scope_id,
-        scopeRef: sourceEntry.scope_ref,
-        scopeLabel: sourceEntry.scope_label,
-        versionId: sourceEntry.version_id,
-        sourceDocumentId: sourceEntry.source_document_id,
-        sourceFileName: sourceEntry.source_file_name,
-        clientClarificationRequest:
-          extractAffaireRegisterClientClarificationRequest(sourceEntry.metadata),
-        continuationDecision: decision,
-        revalidationRequest:
-          extractAffaireRegisterRevalidationRequest(sourceEntry.metadata),
-      });
-  const updatedEntry = await updateAffaireRegisterEntryWithEvent({
-    supabase: context.supabase,
-    entryId: sourceEntry.id,
-    actorUserId: context.userId,
-    patch: {
-      metadata: updatedMetadata as Json,
-    },
-    eventType: "continued_with_hypothesis",
-    reason: comment,
-    beforePayload: {
-      status: sourceEntry.status,
-      continuationDecision: null,
-    } satisfies Json,
-    afterPayload: {
-      status: sourceEntry.status,
+    metadata: {
+      ...sourceEntry.metadata,
       continuationDecision: decision,
-      comment,
-    } satisfies Json,
-    fallbackMessage: "Impossible de tracer la continuation sous hypothèse.",
+    },
+    kind: sourceEntry.kind,
+    code: sourceEntry.code,
+    severity: sourceEntry.severity,
+    status: sourceEntry.status,
+    scopeType: sourceEntry.scope_type,
+    scopeId: sourceEntry.scope_id,
+    scopeRef: sourceEntry.scope_ref,
+    scopeLabel: sourceEntry.scope_label,
+    versionId: sourceEntry.version_id,
+    sourceDocumentId: sourceEntry.source_document_id,
+    sourceFileName: sourceEntry.source_file_name,
+    clientClarificationRequest:
+      extractAffaireRegisterClientClarificationRequest(sourceEntry.metadata),
+    continuationDecision: decision,
+    revalidationRequest:
+      extractAffaireRegisterRevalidationRequest(sourceEntry.metadata),
   });
+  // Link, creation and both event records commit together under the source lock.
+  const result = await createServiceRoleClient().rpc("continue_register_with_assumption", {
+    p_tenant_id: context.tenantId, p_project_id: project.id, p_entry_id: sourceEntry.id,
+    p_actor: context.userId, p_expected_at: sourceEntry.updated_at,
+    p_metadata: updatedMetadata as Json, p_new_assumption: existingHypothesis ? null : metadata as Json,
+  });
+  if (result.error) {
+    if (result.error.message === "AFFAIRE_REGISTER_ANSWER_STALE") {
+      throw conflict("Ce point a changé. Relisez la décision avant de continuer.");
+    }
+    throw mapSupabaseError(result.error, "Impossible de tracer la continuation sous hypothèse.");
+  }
+  const link = result.data as { entry?: Json; hypothesis?: Json } | null;
+  const updatedEntry = normalizeAffaireRegisterEntryRow(link?.entry);
+  const hypothesisEntry = normalizeAffaireRegisterEntryRow(link?.hypothesis);
+  if (!updatedEntry || !hypothesisEntry) {
+    throw badRequest("Réponse invalide lors de la création de l’hypothèse.");
+  }
 
   return {
     ok: true,

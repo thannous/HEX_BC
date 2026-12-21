@@ -1,5 +1,6 @@
 import "server-only";
 
+import { localInstanceHeaders } from "@/lib/supabase/local-instance";
 import type { Database } from "@/types/database";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
@@ -28,7 +29,9 @@ export async function admitPreparedTakeoffJob(input: {
   supabase: CreationSupabase;
   row: TakeoffJobInsert;
 }) {
-  const { data, error } = await input.supabase.rpc("admit_prepared_takeoff_job", { p_job: input.row });
+  const command = input.supabase.rpc("admit_prepared_takeoff_job", { p_job: input.row });
+  for (const [name, value] of Object.entries(localInstanceHeaders())) command.setHeader(name, value);
+  const { data, error } = await command;
   return { data: data?.[0] ?? null, error };
 }
 

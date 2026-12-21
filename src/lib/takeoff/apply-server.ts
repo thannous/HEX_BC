@@ -37,6 +37,7 @@ import { failurePartners, isLineId, leftOutByPartners } from "@/lib/takeoff/rule
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
 import { getTakeoffLowConfidenceThresholdForTenant } from "@/lib/takeoff/feature-flags";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { CONTROL_HOLD, CONTROL_PENDING } from "./control-hold";
 import { parseApplyTakeoffPayload } from "@/lib/takeoff/query-parsers";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { parseWithSchema, TAKEOFF_TENANT_ADMIN_ROLE } from "@/lib/takeoff/server-helpers";
@@ -207,11 +208,17 @@ export async function applyTakeoffJob(
       );
       const plannedExclusions = new Set(mappingPreview.items
         .filter(isLeftOutByMappingPlan).map((item) => item.item_id));
-      const guardItems = (await listTakeoffApplyGuardItems({
+      const savedItems = await listTakeoffApplyGuardItems({
         supabase,
         tenantId,
         jobId: normalizedJobId,
-      })).map((item) => (plannedExclusions.has(item.id) ? { ...item, is_excluded: true } : item));
+      });
+      if (savedItems.some(item => item.interrupted_control &&
+        (item.is_excluded ? item.exclusion_reason === CONTROL_HOLD : !item.is_verified))) {
+        throw new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, message: CONTROL_PENDING,
+          retryable: false, jobId: normalizedJobId });
+      }
+      const guardItems = savedItems.map((item) => (plannedExclusions.has(item.id) ? { ...item, is_excluded: true } : item));
       // A cross-line failure no longer blocks once all its partners are left out (TI-677): the job's own lines with
       // the plan's exclusions, the partners of other jobs as the database holds them now (as the trigger reads them).
       // Only line ids reach the query (any other stored value keeps its failure blocking), read lower case as stored.

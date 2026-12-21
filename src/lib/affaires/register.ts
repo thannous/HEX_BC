@@ -1,4 +1,11 @@
+import type { RegisterDocumentDecision } from "./register-documents";
 import { z } from "zod";
+
+export const registerAnswerSourceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("client"), name: z.string().trim().min(1).max(200) }),
+  z.object({ kind: z.literal("takeoff"), revision: z.number().int().positive() }),
+]);
+export type RegisterAnswerSource = z.infer<typeof registerAnswerSourceSchema>;
 
 export const affaireRegisterEntryKindSchema = z.enum([
   "assumption",
@@ -225,6 +232,8 @@ const UTF8_DECODER = new TextDecoder();
 export type AffaireRegisterCursor = z.infer<typeof affaireRegisterCursorSchema>;
 
 export type AffaireRegisterEntry = {
+  previousSchedules?: RegisterDocumentDecision | null;
+  documentDecision?: (RegisterDocumentDecision & { label: string }) | null;
   id: string;
   kind: AffaireRegisterEntryKind;
   code: string | null;
@@ -252,6 +261,11 @@ export type AffaireRegisterEntry = {
   clientClarificationRequest?: AffaireRegisterClientClarificationRequest | null;
   continuationDecision?: AffaireRegisterContinuationDecision | null;
   revalidationRequest?: AffaireRegisterRevalidationRequest | null;
+  briefSourceIds?: string[];
+  answerSource?: RegisterAnswerSource;
+  resolution?: string;
+  priorEntryId?: string;
+  briefMemberEdit?: boolean;
   history: AffaireRegisterTimelineEvent[];
 };
 
@@ -282,6 +296,7 @@ export type AffaireRegisterTimelineEvent = {
   entryId: string;
   eventType: AffaireRegisterEventType;
   entryKind: AffaireRegisterEntryKind;
+  entryCode?: string | null;
   entryText: string;
   scopeLabel: string;
   actorUserId: string | null;
@@ -298,6 +313,8 @@ export type AffaireRegisterPageResult = {
   summary: AffaireRegisterSummary;
   timeline: AffaireRegisterTimelineEvent[];
   filters: {
+    closedOnly?: boolean;
+    search?: string;
     status: AffaireRegisterEntryStatus | null;
     severity: AffaireRegisterEntrySeverity | null;
     kind: AffaireRegisterEntryKind | null;
@@ -318,7 +335,34 @@ export type AffaireRegisterScopeOptions = {
   lines: AffaireRegisterScopeOption[];
 };
 
+export function registerKindLabel(entry: { kind: AffaireRegisterEntryKind; code?: string | null }) {
+  return entry.code === "brief_vigilance" ? "Contrôle technique" : AFFAIRE_REGISTER_KIND_LABELS[entry.kind];
+}
+
+/** An AI assumption from an earlier brief, absent from the current brief's assumptions: to compare before deciding. */
+export function isEarlierBriefAssumption(
+  entry: Pick<AffaireRegisterEntry, "code" | "kind" | "originKind" | "versionId" | "text">,
+  assumptions?: readonly string[]
+) {
+  return !entry.code && entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
+    assumptions && !assumptions.includes(entry.text);
+}
+
+export type BriefRegisterPoint = {
+  id: string;
+  code: string | null;
+  text: string;
+  status: AffaireRegisterEntryStatus;
+  label: string;
+  covered?: boolean;
+  documentDecision?: boolean;
+  resolution?: string;
+  reviewId?: string;
+};
+
 export type AffaireRegisterSummary = {
+  briefPoints?: BriefRegisterPoint[];
+  nonSupplied?: { id: string; label: string }[];
   openQuestionsCount: number;
   criticalOpenCount: number;
   nonCriticalOpenCount: number;
@@ -980,6 +1024,11 @@ export function buildAffaireRegisterHubHref(input: {
   });
 }
 
+/** The register hub of an affaire, scrolled to the register section. */
+export function buildAffaireRegisterSectionHref(input: Parameters<typeof buildAffaireRegisterHubHref>[0]) {
+  return buildAffaireRegisterHubHref(input) + "#register";
+}
+
 function escapeAffaireRegisterCsvCell(value: string) {
   const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
 
@@ -1024,6 +1073,7 @@ function resolveAffaireRegisterReviewExportRationale(
     | "continuationDecision"
     | "severityDecision"
     | "followUp"
+    | "documentDecision"
   >
 ) {
   if (isAffaireRegisterEntryRevalidationRequired(entry)) {
@@ -1032,6 +1082,10 @@ function resolveAffaireRegisterReviewExportRationale(
       : null;
     const comment = entry.revalidationRequest?.comment?.trim() || null;
     return [cause, comment].filter(Boolean).join(" - ") || null;
+  }
+
+  if (entry.documentDecision) {
+    return [entry.documentDecision.label, entry.documentDecision.comment].filter(Boolean).join(" · ");
   }
 
   if (entry.status === "clarify_with_client") {
@@ -1094,6 +1148,10 @@ export function buildAffaireRegisterReviewExport(input: {
   const rows = includedEntries
     .map((entry) => {
       const section = resolveAffaireRegisterReviewExportSection(entry);
+      const impacts = [...(entry.businessImpact ?? [])];
+      if (entry.status === "clarify_with_client" && !impacts.includes("blocks_submission")) {
+        impacts.push("blocks_submission");
+      }
       const sourceLabel =
         entry.sourceFileName?.trim() ||
         entry.location?.sourceFileName?.trim() ||
@@ -1104,7 +1162,7 @@ export function buildAffaireRegisterReviewExport(input: {
         section,
         sectionLabel: AFFAIRE_REGISTER_REVIEW_EXPORT_SECTION_LABELS[section],
         kind: entry.kind,
-        kindLabel: AFFAIRE_REGISTER_KIND_LABELS[entry.kind],
+        kindLabel: registerKindLabel(entry),
         severity: entry.severity,
         severityLabel: AFFAIRE_REGISTER_SEVERITY_LABELS[entry.severity],
         status: entry.status,
@@ -1114,8 +1172,8 @@ export function buildAffaireRegisterReviewExport(input: {
         sourceLabel,
         ownerName: entry.followUp?.ownerName ?? null,
         dueDate: entry.followUp?.dueDate ?? null,
-        businessImpacts: entry.businessImpact ?? [],
-        businessImpactLabels: (entry.businessImpact ?? []).map(
+        businessImpacts: impacts,
+        businessImpactLabels: impacts.map(
           (impact) => AFFAIRE_REGISTER_BUSINESS_IMPACT_LABELS[impact]
         ),
         rationale: resolveAffaireRegisterReviewExportRationale(entry),

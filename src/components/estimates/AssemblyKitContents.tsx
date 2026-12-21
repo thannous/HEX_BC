@@ -1,14 +1,16 @@
 "use client";
 
+import { isAutomaticAssemblyKfo } from "@/lib/estimates/assembly-kfo";
 import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { Disclosure } from "@/components/ui/disclosure";
 import { useState } from "react";
 import useSWR from "swr";
 import { Box, Layers } from "lucide-react";
-import { fetchEstimateAssembly } from "@/lib/estimates/assemblies-client";
+import { fetchEstimateAssembly, type EstimateAssemblyLaborRole } from "@/lib/estimates/assemblies-client";
 import { formatEUR } from "@/lib/money";
 import { readLineHoursPerUnit } from "@/lib/estimates/assembly-article-link";
-import { metadataRecord } from "./assembly-editor-draft";
+import { formatHours } from "./assembly-cost-preview";
+import { formatHourlyRate, metadataRecord } from "./assembly-editor-draft";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 
 export function ComponentKind({ kit = false }: { kit?: boolean }) {
@@ -19,7 +21,17 @@ export function ComponentKind({ kit = false }: { kit?: boolean }) {
   </span>;
 }
 
-export function KitContents({ id, expanded = false }: { id: string; expanded?: boolean }) {
+export function LaborRate({ roles, id }: { roles: EstimateAssemblyLaborRole[]; id: string | null }) {
+  const role = roles.find((item) => item.id === id);
+  if (!role) return id ? "Métier indisponible" : "—";
+  return <>{role.name}<span className="block text-xs">{formatHourlyRate(role.hourly_rate_cents)}</span></>;
+}
+
+const factor = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
+
+export function KitContents({ id, expanded = false, laborRoles }: {
+  id: string; expanded?: boolean; laborRoles: EstimateAssemblyLaborRole[];
+}) {
   const [open, setOpen] = useState(expanded);
   const { data, error } = useSWR(open && id ? ["assembly-contents", id] : null, () => fetchEstimateAssembly(id),
     { revalidateOnMount: true, dedupingInterval: 0 });
@@ -35,13 +47,19 @@ export function KitContents({ id, expanded = false }: { id: string; expanded?: b
           {line.cost_type !== "labor" && <span className="text-info">
             {line.unit_cost_ht_cents ? formatEUR(line.unit_cost_ht_cents) + " / " + (line.unit || "u") :
               zeroLabel(line.source_metadata, "supply_reason", line.linked_article?.has_reference_price)}
+            <span className="block">{isAutomaticAssemblyKfo(line.k_fo ?? 1, line.source_metadata, line.supply_type_id)
+              ? "K FO " + factor.format(line.k_fo ?? 1) + " · automatique"
+              : "K FO fixe " + factor.format(line.k_fo ?? 1)}</span>
           </span>}
-          <span className="text-warning">{line.h_mo ? line.h_mo.toLocaleString("fr-FR") + " h" :
-            roundedTimeLabel(line.source_metadata, line.default_quantity)}</span>
+          {line.labor_role_id && <span><LaborRate roles={laborRoles} id={line.labor_role_id} /></span>}
+          <span className="text-warning">{line.h_mo ? formatHours(line.h_mo) :
+            roundedTimeLabel(line.source_metadata, line.default_quantity)}
+            <span className="block">K MO {factor.format(line.k_mo ?? 1)}</span>
+          </span>
         </div>)}
         {data.members?.map(member => <div key={member.id}>
           <ComponentKind kit /> {member.quantity} × {member.child_assembly?.name}
-          <KitContents id={member.child_assembly_id} />
+          <KitContents id={member.child_assembly_id} laborRoles={laborRoles} />
         </div>)}
       </div>)}
   </Disclosure>;
@@ -54,7 +72,7 @@ function roundedTimeLabel(metadata: unknown, quantity: number | null) {
 }
 
 function zeroLabel(metadata: unknown, key: string, validatedPrice?: boolean) {
-  const reason = (metadata as Record<string, unknown> | null)?.[key];
+  const reason = metadataRecord(metadata)[key];
   if (reason === "third") return "Fourni par un tiers";
   if (reason === "included") return "Déjà inclus";
   if (reason === "zero" || validatedPrice) return "Zéro confirmé";

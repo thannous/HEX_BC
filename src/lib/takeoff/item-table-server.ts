@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { drawingPageKind } from "./drawing-view";
+import { drawingPageKind, readingView } from "./drawing-view";
+import { checksWrittenQuantities } from "./written-quantity";
+import { areasForPlan, takeoffPlanAreasSchema } from "./plan-areas";
 import { takeoffPreparationSourceSchema, type TakeoffPreparationSource } from "./preparation";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { entryPlans, entryFacts } from "./item-entry-choice";
@@ -47,6 +49,7 @@ import {
   ITEM_HISTORY_EVENTS,
   type ItemHistoryEvent,
   type ItemHistoryResponse,
+  type ItemProofLookup,
   type ItemSelectionResponse,
   type ItemTableLineResponse,
   type ItemTableResponse,
@@ -162,27 +165,37 @@ function uncertaintyOf(answer: TakeoffItemAnswer, planReadable: boolean): ItemAn
   return { partial, reasons };
 }
 
+type PageEvidence = boolean | "quantities";
+
 /** Bind the comparison to the exact PDF revision and method that produced each reading.
  * Fetch sources once per job with the member's session. Only page roles leave the server. */
 async function drawingSources(client: Client, tenant: string, project: string, jobs: Set<string>) {
-  const sources = new Map<string, TakeoffPreparationSource>();
+  const sources = new Map<string, { drawing: TakeoffPreparationSource; objective?: unknown; scopedPages: Set<number>; unknownScope: boolean }>();
   if (jobs.size === 0) return sources;
   const { data, error } = await selectInChunks([...jobs], ids => client.from("takeoff_jobs")
-    .select("id,sources:preparation_snapshot->preparation->sources")
+    .select("id,prompt_version,objective:preparation_snapshot->preparation->objective,areas:preparation_snapshot->preparation->scope->plan_areas,sources:preparation_snapshot->preparation->sources")
     .eq("tenant_id", tenant).eq("project_id", project).in("id", ids));
   if (error) readFailure(error);
   for (const row of data) {
     if (!Array.isArray(row.sources)) continue;
+    const areas = takeoffPlanAreasSchema.safeParse(row.areas ?? []);
     for (const value of row.sources) {
       const plan = takeoffPreparationSourceSchema.safeParse(value);
-      if (plan.success && plan.data.active && plan.data.kind === "plan") sources.set(row.id + "/" + plan.data.document_id, plan.data);
+      if (!plan.success || !plan.data.active || plan.data.kind !== "plan") continue;
+      const scopedPages = new Set(areasForPlan(areas.data, plan.data.document_id, plan.data.content_hash ?? null).map(a => a.page));
+      sources.set(row.id + "/" + plan.data.document_id, {
+        drawing: plan.data, scopedPages,
+        unknownScope: !areas.success || (plan.data.plan_scope === "zone" && !scopedPages.size),
+        // Earlier prompts did not require independent observations. Do not relabel their results.
+        objective: row.prompt_version === "takeoff-c-postes-v11" ? row.objective : undefined,
+      });
     }
   }
   return sources;
 }
 
 function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemContributionRow>, context: {
-  expectedUnit: string | null; lowConfidenceThreshold: number; planReadable: boolean; drawing?: TakeoffPreparationSource;
+  expectedUnit: string | null; lowConfidenceThreshold: number; planReadable: boolean; drawing?: TakeoffPreparationSource; quantityCheck?: boolean; compareWritten?: boolean; verifyOutline?: boolean;
 }): ItemAnswerView {
   const evidenceReadable = answer.outcome !== "uncertain" || context.planReadable;
   const observations = evidenceReadable ? answer.observations.flatMap((observation) => observation.quantity !== null && observation.unit ? [{
@@ -211,7 +224,8 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
     const seen = new Set<string>();
     const observed = new Set(answer.observations.flatMap(row => row.page ?? []));
     for (const page of new Set([...observed, ...answer.searchedPages])) {
-      const kind = drawingPageKind(drawing, page);
+      // Keep the original page-kind vocabulary for drawingPages-only clients.
+      const kind = context.quantityCheck ? readingView(drawing, page) : drawingPageKind(drawing, page);
       if (!kind || kind === "autre" || (!observed.has(page) && seen.has(kind))) continue;
       seen.add(kind);
       drawingPages.push({ page, kind, ...(observed.has(page) && { observed: true as const }) });
@@ -219,6 +233,8 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
   }
   const view: Omit<ItemAnswerView, "anomalies"> = {
     ...(drawingPages.length && { drawingPages }),
+    ...(drawing && context.compareWritten && { compareWritten: true as const,
+      ...(context.verifyOutline && { verifyOutline: true as const }) }),
     answerId: answer.answerId,
     revision: answer.revision,
     jobId: answer.jobId,
@@ -390,7 +406,7 @@ function laterAttempt(reading: Record<string, unknown>, answerJobId: string | nu
 }
 
 /** The rows of the database as the model reads them, with each answer's anomalies. */
-async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope: ItemTableScope, includeDrawingPages = false, concurrency?: number): Promise<Array<ItemTableRow & { wholeEntryFacts?: ItemEntryView }>> {
+async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope: ItemTableScope, includeDrawingPages: PageEvidence = false, concurrency?: number): Promise<Array<ItemTableRow & { wholeEntryFacts?: ItemEntryView }>> {
   const client = access.context.supabase as unknown as Client;
   const answers = new Map<string, TakeoffItemAnswer>();
   for (const row of rows) {
@@ -413,7 +429,7 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
     const answered = rawReadings(row).filter(reading => reading.answer);
     for (const reading of answered) {
       const answer = answers.get(String(asRecord(reading.answer)?.answer_id));
-      if (answer && (answered.length > 1 || answer.searchedPages.length > 1)) comparisonJobs.add(answer.jobId);
+      if (answer && (includeDrawingPages === "quantities" || answered.length > 1 || answer.searchedPages.length > 1)) comparisonJobs.add(answer.jobId);
     }
   }
   const planFiles = [...answers.values()].flatMap(({ outcome, plan, jobId }) =>
@@ -437,6 +453,7 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
       const unit = reading.unit_state;
       if (!isTakeoffUnitState(unit)) throw new TypeError("Lecture de poste illisible.");
       const attempt = laterAttempt(reading, answer?.jobId ?? null, unit);
+      const source = answer ? drawings.get(answer.jobId + "/" + answer.plan.fileId) : undefined;
       return {
         itemId: row.item_id,
         planKey: String(reading.plan_logical_id),
@@ -445,7 +462,11 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
         unit,
         reading: reading.reading === "answered" || reading.reading === "in_flight" ? reading.reading : "ended",
         answer: answer ? answerView(answer, contributions, { expectedUnit: row.expected_unit, lowConfidenceThreshold,
-          drawing: drawings.get(answer.jobId + "/" + answer.plan.fileId),
+          drawing: source?.drawing,
+          quantityCheck: includeDrawingPages === "quantities",
+          verifyOutline: source && (source.unknownScope || answer.searchedPages.some(page => source.scopedPages.has(page))
+            || answer.observations.some(row => source.scopedPages.has(row.page))),
+          compareWritten: includeDrawingPages === "quantities" && checksWrittenQuantities(source?.objective, row.expected_unit),
           planReadable: visible === "all" || visible.planFiles.has(answer.plan.fileId.toLowerCase()) }) : null,
         decision: decisionOf(reading.decision),
         decisionRevision: asFiniteNumber(reading.decision_revision) ?? 0,
@@ -646,8 +667,50 @@ function assertItemReadBound(rows: readonly TableRow[], gap: ItemTableFilter["ga
   }
 }
 
+const proofName = (value: string) => value.trim().replace(/\s+/gu, " ").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Search only the labels of the immutable revision. Never infer uniqueness from a page of gaps. */
+async function findProofItem(access: AffaireAccess, list: NonNullable<ItemList>, lookup: ItemProofLookup) {
+  if ("itemId" in lookup) return { status: "found", itemId: lookup.itemId.toLowerCase() } as const;
+  const label = proofName(lookup.label);
+  const section = lookup.section && proofName(lookup.section);
+  const client = access.context.supabase as unknown as Client;
+  let itemId: string | undefined;
+  for (let offset = 0; offset < list.itemCount; offset += ROWS_PER_READ) {
+    const { data, error } = await client.from("takeoff_list_revision_entries").select("item_id, label, sections")
+      .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).eq("revision_id", list.revisionId)
+      .order("position").range(offset, offset + ROWS_PER_READ - 1);
+    if (error) readFailure(error);
+    if (data?.length !== Math.min(list.itemCount - offset, ROWS_PER_READ)) {
+      throw conflict("Lecture incomplète du métré. Rechargez la liste des postes.");
+    }
+    for (const row of data) {
+      if (proofName(row.label) !== label || (section !== undefined && proofName(sectionTitles(row.sections)[0] ?? "") !== section)) continue;
+      if (itemId) return { status: "ambiguous" } as const;
+      itemId = row.item_id;
+    }
+  }
+  return itemId ? { status: "found", itemId } as const : { status: "missing" } as const;
+}
+
+export async function readAffaireItemProofs(projectId: string, lookup: ItemProofLookup) {
+  const access = await requireAffaireAccess(projectId, "read");
+  const list = await latestList(access);
+  if (!list) return { status: "missing" } as const;
+  const match = await findProofItem(access, list, lookup);
+  if (match.status !== "found") return match;
+  const scope = { kind: "affaire" } as const;
+  const rows = await readRows(access, { scope, itemIds: [match.itemId], offset: 0, limit: 1 });
+  if (rows.length !== 1 || rows[0].item_id !== match.itemId || rows[0].matching_items !== 1) return { status: "missing" } as const;
+  const [line] = buildItemLines(await tableRows(access, rows, scope), { scope, plans: [] });
+  const proofPlanRevisions: Record<string, string> = {};
+  const proofPlanNames = await itemProofPlanNames(access, rows, [line], proofPlanRevisions);
+  await checkSectionRevision(access, list);
+  return { status: "found", projectId: access.project.id, revisionId: list.revisionId, line, proofPlanNames, proofPlanRevisions } as const;
+}
+
 /** One bounded, unpaged read. Never report a complete audit from a truncated RPC or a stale list. */
-export async function readAffaireItemAudit(projectId: string, section: string | null) {
+export async function readAffaireItemAudit(projectId: string, section: string | null, detail = false) {
   const access = await requireAffaireAccess(projectId, "read");
   const scope = { kind: "affaire" } as const;
   const [list, facets] = await Promise.all([latestList(access), readFacets(access, scope)]);
@@ -662,7 +725,7 @@ export async function readAffaireItemAudit(projectId: string, section: string | 
   }
   const lines = buildItemLines(await tableRows(access, rows, scope), { scope, plans: plansOf(facets) });
   await checkSectionRevision(access, list);
-  return { projectId: access.project.id, revisionId: list?.revisionId ?? null, section, bilan: summarizeItemAudit(lines) };
+  return { projectId: access.project.id, revisionId: list?.revisionId ?? null, section, bilan: summarizeItemAudit(lines, detail) };
 }
 
 function buildFilteredLines(rows: readonly ItemTableRow[], scope: ItemTableScope, plans: ItemTablePlan[], filter?: ItemTableFilter) {
@@ -699,7 +762,7 @@ const plansOf = (facets: ItemTableFacets): ItemTablePlan[] => facets.plans.map((
  * what the server decides a gesture on. `plans`: the plans the list was read on, for a new measure.
  */
 export async function loadItemLines(access: AffaireAccess, input: { scope: ItemTableScope; itemIds: readonly string[];
-  withPlans?: boolean; includeDrawingPages?: boolean }) {
+  withPlans?: boolean; includeDrawingPages?: PageEvidence }) {
   const [rows, facets, list] = await Promise.all([
     readRows(access, { scope: input.scope, itemIds: input.itemIds, offset: 0, limit: ITEM_REVIEW_LIMITS.items }),
     input.withPlans ? readFacets(access, { kind: "affaire" }) : Promise.resolve(emptyFacets()),
@@ -713,7 +776,7 @@ export async function loadItemLines(access: AffaireAccess, input: { scope: ItemT
 /** A page of named postes on a proven plan, using the table's review rights and line facts. */
 export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: string, itemIds: readonly string[]) {
   const [page, canReview] = await Promise.all([
-    loadItemLines(access, { scope: { kind: "plan", planKey }, itemIds, withPlans: true }),
+    loadItemLines(access, { scope: { kind: "plan", planKey }, itemIds, withPlans: true, includeDrawingPages: "quantities" }),
     reviewerRight(access),
   ]);
   return { ...page, canReview, names: await memberNames(access.context.supabase as unknown as Client, page.lines) };
@@ -775,7 +838,7 @@ export async function readRetainedItemPage(projectId: string, offset: number): P
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
   sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeListOrigin?: boolean;
-    includeGapUnit?: boolean; includeVerticalPart?: boolean; includeDrawingPages?: boolean; includeGapVersion?: boolean; includeProofPlanRevisions?: boolean }):
+    includeGapUnit?: boolean; includeVerticalPart?: boolean; includeDrawingPages?: PageEvidence; includeGapVersion?: boolean; includeProofPlanRevisions?: boolean }):
   Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ list, origin: listOrigin }, facets, canReview] = await Promise.all([latestListRow(access), readFacets(access, query.scope),
@@ -879,7 +942,7 @@ export async function readItemReviewRight(projectId: string) {
 
 /** One item of the list on its own, outside any filter (a link of the radar, the detail of an item); null when absent. */
 export async function readAffaireItemLine(projectId: string, itemId: string, detail = false, includeListOrigin = false,
-  includeGapUnit = false, includeVerticalPart = false, includeDrawingPages = false):
+  includeGapUnit = false, includeVerticalPart = false, includeDrawingPages: PageEvidence = false):
   Promise<ItemTableLineResponse | null> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ lines, plans, list, listOrigin }, canReview] = await Promise.all([

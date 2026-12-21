@@ -43,6 +43,7 @@ type EstimateDocumentTableRowsProps = {
   layout: EstimatePdfLayoutOptions;
   /** Lot 2, sous-lot 2.7 : lignes d'un document v3 (unité du référentiel, brut, statut). */
   v3LinesById?: Record<string, EstimateDocumentV3Line>;
+  includedKits?: ReadonlySet<string>;
 };
 
 function resolveTitle(item: EstimateItem) {
@@ -62,6 +63,7 @@ export function estimateDocumentRowText({
   currency,
   layout,
   v3LinesById,
+  includedKits,
 }: EstimateDocumentTableRowsProps): DocumentRowText[] {
   const offerText = offerTextFor(templateA);
   const hidden = kitComponentIds(rows.map(row => row.item));
@@ -70,6 +72,7 @@ export function estimateDocumentRowText({
     if (hidden.has(item.id)) continue;
     const title = offerText(resolveTitle(item));
     if (item.item_type === "section") {
+      const included = includedKits?.has(item.id);
       const subtotals = layout.showSectionSubtotals || isKitSection(item);
       const totals = sectionTotalsById[item.id] ?? EMPTY_SECTION_TOTALS;
       result.push({
@@ -78,11 +81,12 @@ export function estimateDocumentRowText({
         title,
         number: layout.showNumbering ? numberingById[item.id] || null : null,
         prices: layout.priceMode === "unit_and_total" ? ["-"]
-          : layout.priceMode === "fo_mo_and_total" ? [
+          : layout.priceMode === "fo_mo_and_total" ? included ? ["-", "-"] : [
             subtotals ? formatCurrency(totals.foTotalCents, currency) : null,
             subtotals ? formatCurrency(totals.moTotalCents, currency) : null,
           ] : [],
-        total: subtotals ? formatCurrency(totals.totalHtCents, currency) : null,
+        total: included ? ESTIMATE_V3_STATUS_DOCUMENT_LABELS.included
+          : subtotals ? formatCurrency(totals.totalHtCents, currency) : null,
       });
       continue;
     }

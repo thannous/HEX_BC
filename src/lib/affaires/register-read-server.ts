@@ -34,6 +34,8 @@ type ListAffaireRegisterPageInput = {
   kind?: AffaireRegisterEntryKind | null;
   revalidationRequired?: boolean;
   blockingOnly?: boolean;
+  closedOnly?: boolean;
+  search?: string;
   cursor?: {
     id: string;
     updatedAt: string;
@@ -91,6 +93,8 @@ async function fetchAffaireRegisterSummaryWithContext(input: {
     null;
 
   return {
+    ...(gateSummary.briefPoints && { briefPoints: gateSummary.briefPoints }),
+    nonSupplied: gateSummary.nonSupplied,
     openQuestionsCount: gateSummary.openQuestionsCount,
     criticalOpenCount: gateSummary.criticalOpenEntries.length,
     nonCriticalOpenCount: gateSummary.nonCriticalOpenEntries.length,
@@ -171,6 +175,16 @@ export async function fetchAffaireRegisterPage(
         "required"
       );
     }
+  }
+
+  if (input.closedOnly) {
+    query = query.in("status", ["validated", "rejected"]);
+    if (focusedQuery) focusedQuery = focusedQuery.in("status", ["validated", "rejected"]);
+  }
+  if (input.search) {
+    const pattern = "%" + input.search.replace(/[\\_%]/g, c => "\\" + c) + "%";
+    query = query.ilike("text", pattern);
+    if (focusedQuery) focusedQuery = focusedQuery.ilike("text", pattern);
   }
 
   if (input.blockingOnly) {
@@ -262,6 +276,8 @@ export async function fetchAffaireRegisterPage(
       kind: input.kind ?? null,
       revalidationRequired: input.revalidationRequired ?? false,
       blockingOnly: input.blockingOnly ?? false,
+      closedOnly: input.closedOnly ?? false,
+      search: input.search ?? "",
       cursor: input.cursor ? encodeAffaireRegisterCursor(input.cursor) : null,
       focusEntryId: input.focusEntryId ?? null,
     },

@@ -102,6 +102,10 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     ([, project, , item]) => fetchItemLine(project, item, true));
   const selected = countItem ? countDetail?.line : tableSelection;
   const selectedId = selected?.itemId;
+  // In a plan's scope the gap to the DPGF is still the affaire's: the post is read once more over the whole affaire.
+  const affaireItem = !fromAnalysis && params.has("lecture") && address.scope.kind === "plan" ? selectedId : undefined;
+  const { data: affaireDetail } = useSWR(affaireItem ? ["atelier-affaire-line", projectId, viewerKey, affaireItem] as const : null,
+    ([, project, , item]) => fetchItemLine(project, item));
   const reading = selected?.readings.find(entry => entry.answer?.answerId === params.get("lecture"));
   const page = proofPage?.number ?? Number(params.get("feuille"));
   const selectedAnswer = reading?.answer;
@@ -425,8 +429,9 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       : null;
     const poste = selected && !fromAnalysis ? (
       <>
-        <AtelierPostePanel line={selected} listOrigin={data?.listOrigin}
-          wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null} />
+        <AtelierPostePanel line={selected} listOrigin={data?.listOrigin} affaireLine={affaireDetail?.line}
+          wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null}
+          shown={selectedAnswer ? { answerId: selectedAnswer.answerId, page } : null} />
         {dimension && visitId !== undefined && <VisibleSheetDimensionCheck key={proofKey} sheet={dimension}
           store={toolViews} query={query} visitId={visitId} />}
         {activeRoomNotice && (
@@ -557,7 +562,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     );
   }
 
-  return <AffaireReviewList projectId={projectId} name={name} acceptedAmount={acceptedAmount} data={data} error={error} address={address}
+  return <AffaireReviewList viewer={viewerKey} projectId={projectId} name={name} acceptedAmount={acceptedAmount} data={data} error={error} address={address}
     navigation={navigation} opener={{ itemId: selectedId ?? null, ref: opener }} sheetName={proofChoice} pilot={pilot}
     canAddPoste={Boolean(data?.canReview)}
     onPosteAdded={() => { void mutate(); }}

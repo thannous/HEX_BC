@@ -1,5 +1,7 @@
-import { isSupportingView, type DrawingKind } from "./drawing-view";
+import { isSupportingView, type ReadingView } from "./drawing-view";
 import { isTakeoffCountUnit } from "./units";
+import { checksWrittenQuantities, writtenMethod } from "./written-quantity";
+import type { TakeoffObjective } from "./preparation";
 import {
   locatedScale,
   PosteExchangeRefusal,
@@ -133,6 +135,8 @@ export type PosteFragmentReading = {
     reasonCode: PosteModelReason | null;
     reasonText: string | null;
     unusableFigure?: true;
+    /** The worker never counts an omitted item as searched, even when its neighbours were measured. */
+    incompletePages?: number[];
     searchedPages: number[];
     observations: Array<{
       page: number; evidence: string; method: PosteObservationMethod; confidence: number;
@@ -322,6 +326,7 @@ function leavesOutUnlabelled(item: PosteReadingItem, readings: readonly PosteVec
 }
 
 type Draft = {
+  compareWritten: boolean;
   item: PosteReadingItem;
   outcome: PosteAnswerOutcome;
   modelReasons: PosteReason[];
@@ -333,6 +338,7 @@ type Draft = {
   scales: Map<number, string>;
   corroborated: Set<number>;
   conflictingViews?: boolean;
+  incompleteAtUnknownScale?: boolean;
 };
 
 /** A ratio an evidence cites (« 1/50 », « 1 : 100 », « 1/49,87 »): its denominator. A smaller one is no drawing's scale (« 1/2" »). */
@@ -387,9 +393,16 @@ const mergedRefusal = (code: "MISSING_ANSWER" | "PAGE_OUTSIDE_SLICE" | "UNPROCES
  * One item's readings over the calls that asked it (one per fragment of the plan, in its batch): each page counted by its
  * owner fragment, a disagreement on an overlap page kept.
  */
-function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentReading[], views?: ReadonlyMap<number, DrawingKind | undefined>): Draft {
+function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentReading[], views?: ReadonlyMap<number, ReadingView | undefined>,
+  objective?: TakeoffObjective): Draft {
+  // A provider may also return a graphical observation outside the dimensions requested.
+  // Never sum it with a written amount, even then.
+  const compare = checksWrittenQuantities(objective, item.expectedUnit) || (checksWrittenQuantities(objective)
+    && allFragments.some(fragment => fragment.answers.find(answer => answer.itemId === item.id)?.observations
+      .some(row => !writtenMethod(row.method) && row.quantity !== null)));
+  const written = (entry: { method: string }) => compare && writtenMethod(entry.method);
   const fragments = allFragments.filter((fragment) => fragment.requestedItemIds.includes(item.id));
-  const draft: Draft = { item, outcome: "not_found", modelReasons: [], workerReasons: [], observations: [], searched: new Set(),
+  const draft: Draft = { item, compareWritten: compare, outcome: "not_found", modelReasons: [], workerReasons: [], observations: [], searched: new Set(),
     unreadable: new Set(), corroborated: new Set(),
     scales: new Map(fragments.flatMap((fragment) => (fragment.pageScales ?? []).map(({ page, scale }) => [page, scale] as const))) };
   // One call per fragment asks an item (its batch): two would read the same pages twice.
@@ -404,7 +417,7 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
   // measurement on a mixed PDF, even if a model counted the symbols on both pages.
   const ownedObservations = fragments.flatMap(fragment => fragment.answers.find(row => row.itemId === item.id)?.observations
     .filter(entry => fragment.ownedPages.includes(entry.page)) ?? []);
-  const distinct = ownedObservations.filter(row => row.countsAs === "distinct" && row.quantity !== null);
+  const distinct = ownedObservations.filter(row => !written(row) && row.countsAs === "distinct" && row.quantity !== null);
   const located = distinct.filter(row => row.viewId);
   // Two views may show the same pipe. Neither a sum nor a partial main-plan total is justified.
   const differentViews = located.length > 0 && distinct.some(row => row.viewId !== located[0].viewId);
@@ -412,7 +425,7 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
   draft.conflictingViews = differentViews || duplicate;
   if (duplicate) flag(draft, "DUPLICATE_READING");
   const primary = (entry: { page: number; viewId?: string; viewRejected?: boolean }) => !entry.viewRejected &&
-    (Boolean(entry.viewId) || !isSupportingView(views?.get(entry.page)));
+    views?.get(entry.page) !== "reference" && (Boolean(entry.viewId) || !isSupportingView(views?.get(entry.page)));
   const hasPrimary = ownedObservations.some(primary);
   for (const fragment of fragments) {
     const answer = fragment.answers.find((entry) => entry.itemId === item.id);
@@ -420,11 +433,24 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     const owned = new Set(fragment.ownedPages);
     answer.searchedPages.filter((value) => owned.has(value)).forEach((value) => draft.searched.add(value));
     fragment.unreadablePages.filter((value) => owned.has(value)).forEach((value) => draft.unreadable.add(value));
+    answer.incompletePages?.filter(value => owned.has(value)).forEach(value => draft.unreadable.add(value));
     if (answer.outcome === "uncertain") uncertain = true;
     if (answer.unusableFigure) flag(draft, "FIGURE_UNUSABLE", fragment.chunkId);
     const reference = answer.observations.find(row => owned.has(row.page) && !primary(row));
     const rejected = answer.observations.some(row => owned.has(row.page) && row.viewRejected && row.countsAs === "distinct");
-    if (answer.outcome === "measured" && rejected) {
+    const invalidScale = !rejected && answer.observations.some(entry => owned.has(entry.page)
+      && !entry.viewId && primary(entry) && entry.countsAs === "distinct" && entry.quantity !== null
+      && entry.method === "scaled_measure" && !COUNT_UNITS.has(unitCode(entry.unit) ?? "")
+      && !scaledMeasureCitesItsScale(entry, draft.scales));
+    if (answer.incompletePages) {
+      // One reason per fragment. Preserve the actionable gap even when scale safety
+      // also rules out showing a provisional value for the comparison.
+      if (compare && invalidScale) draft.incompleteAtUnknownScale = true;
+      addModelReason(draft, { code: "AMBIGUOUS_INDICATION", by: "worker", text: answer.reasonText, chunkId: fragment.chunkId });
+    } else if (compare && invalidScale && answer.outcome === "uncertain") {
+      // A conflicting printed total is not a licence to use an unverified drawing scale.
+      addModelReason(draft, { code: "SCALE_UNKNOWN", by: "worker", text: SCALE_NOT_RETAINED_TEXT, chunkId: fragment.chunkId });
+    } else if (answer.outcome === "measured" && rejected) {
       uncertain = true;
       addModelReason(draft, { code: "SCALE_UNKNOWN", by: "worker", chunkId: fragment.chunkId,
         text: "La mesure ne correspond pas à une seule vue vérifiée et à son échelle." });
@@ -443,14 +469,25 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     }
     // A measure at a scale that is not its page's retained one, or that does not cite it: the answer is as the model's
     // SCALE_UNKNOWN, given in the place of this fragment's reason (a measured answer gives none).
-    if (answer.outcome === "measured" && !rejected && answer.observations.some((entry) => owned.has(entry.page)
-      && !entry.viewId && primary(entry) && entry.countsAs === "distinct"
-      && entry.method === "scaled_measure" && !COUNT_UNITS.has(unitCode(entry.unit) ?? "")
-      && !scaledMeasureCitesItsScale(entry, draft.scales))) {
+    if (answer.outcome === "measured" && invalidScale) {
       uncertain = true;
       addModelReason(draft, { code: "SCALE_UNKNOWN", by: "worker", text: SCALE_NOT_RETAINED_TEXT, chunkId: fragment.chunkId });
     }
+    // One fragment reason at most. A written amount is evidence, never a second physical quantity,
+    // even when the provider has called both observations "distinct" or the figures agree.
+    if (answer.outcome === "measured" && answer.observations.some(row => owned.has(row.page) && written(row))) {
+      uncertain = true;
+      if (!draft.modelReasons.some(reason => reason.chunkId === fragment.chunkId)) {
+        addModelReason(draft, { code: "AMBIGUOUS_INDICATION", by: "worker", chunkId: fragment.chunkId,
+          text: "Contrôlez la quantité écrite et le relevé sur plan avant de retenir une quantité." });
+      }
+    }
     for (const entry of answer.observations) {
+      if (written(entry)) {
+        draft.observations.push({ ...entry, countsAs: "same_object", role: "alternative", source: "model",
+          chunkId: fragment.chunkId, vectorKey: null });
+        continue;
+      }
       // Only a distinct object of a measured reading, on a page its fragment owns, counts; another reading of an object
       // already observed, or of an overlap page, is an alternative.
       if (draft.conflictingViews && primary(entry)) {
@@ -479,7 +516,7 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     for (const entry of draft.observations) entry.role = "alternative";
   }
   // A reading declared of an object already observed repeats exactly one distinct reading of its page, and agrees with it.
-  for (const repeat of draft.observations.filter((entry) => primary(entry) && entry.countsAs === "same_object" && entry.role === "alternative"
+  for (const repeat of draft.observations.filter((entry) => primary(entry) && !written(entry) && entry.countsAs === "same_object" && entry.role === "alternative"
     && ownerOf.get(entry.page) === entry.chunkId)) {
     const repeated = draft.observations.filter((entry) => entry.role === "contribution" && entry.page === repeat.page
       && entry.chunkId === repeat.chunkId);
@@ -717,8 +754,10 @@ function candidateTotal(observations: readonly PosteReadingObservation[]) {
 }
 
 function findCandidate(draft: Draft, sharedVectorReadings: ReadonlySet<string>) {
-  if (draft.conflictingViews) return null;
-  const model = draft.observations.filter((entry) => entry.source === "model" && entry.quantity !== null);
+  if (draft.conflictingViews || draft.incompleteAtUnknownScale ||
+      (draft.compareWritten && draft.modelReasons.some(reason => reason.code === "SCALE_UNKNOWN"))) return null;
+  const model = draft.observations.filter((entry) => entry.source === "model" && entry.quantity !== null
+    && !(draft.compareWritten && writtenMethod(entry.method)));
   const owned = model.filter((entry) => entry.role !== "alternative");
   const vectors = draft.observations.filter((entry) => entry.source === "vector" && entry.role === "candidate");
   if (!owned.length && draft.workerReasons.some(({ code }) => code === "FIGURE_UNUSABLE")) return null;
@@ -805,10 +844,11 @@ export function mergePosteReadings(input: {
   planPages: readonly number[];
   fragments: readonly PosteFragmentReading[];
   vectorReadings?: readonly PosteVectorReading[];
-  views?: ReadonlyMap<number, DrawingKind | undefined>;
+  objective?: TakeoffObjective;
+  views?: ReadonlyMap<number, ReadingView | undefined>;
 }): PostePlanReading {
   if (new Set(input.items.map((item) => item.id)).size !== input.items.length) throw new Error("An item is requested twice.");
-  const drafts = input.items.map((item) => mergeItem(item, input.fragments, input.views));
+  const drafts = input.items.map((item) => mergeItem(item, input.fragments, input.views, input.objective));
   // Vector readings exist only for the plan's own pages; another page's reading is never this plan's. They take what the
   // answers without them leave of the bytes the publication stores (the brackets of the list included).
   const planPages = new Set(input.planPages);

@@ -128,6 +128,14 @@ export type EstimateEditorStatusController = {
     assistantSendBlockers: { count: number | null } | null;
     /** The draft's gating is read again after a write: the send-blocked alert may still change. */
     isSendGatingRefreshing: boolean;
+    /**
+     * The send control's answer to the draft's current token, null while it has none: the only answer the finalisation
+     * panel may call « ready » (TI-855). The alert's own keeps an earlier token's answer on screen while a write is
+     * checked, and a send dialog closed without sending leaves its snapshot behind.
+     */
+    currentSendGating: EstimateSendGatingResponse | null;
+    /** The current token's check has not answered yet. */
+    isCurrentSendGatingPending: boolean;
     sendWorkflowPhaseLabel: string | null;
   };
 };
@@ -288,6 +296,13 @@ export function useEstimateEditorStatusController({
   const isSendGatingRefreshing =
     preloadRequestKey !== null &&
     workflowSendGating === null &&
+    preloadedGatingSnapshot?.requestKey !== preloadRequestKey;
+  // The send dialog's answer stands for the current token only while the draft has not been written since.
+  const isWorkflowSendGatingCurrent = workflowSendGating?.versionUpdatedAt !== undefined &&
+    activeVersionUpdatedAt !== null && sameEstimateVersionToken(workflowSendGating.versionUpdatedAt, activeVersionUpdatedAt);
+  const currentSendGating = preloadRequestKey === null ? null
+    : isWorkflowSendGatingCurrent ? workflowSendGating : preloadedSendGating;
+  const isCurrentSendGatingPending = preloadRequestKey !== null && currentSendGating === null &&
     preloadedGatingSnapshot?.requestKey !== preloadRequestKey;
 
   const activeRouteVersionIdRef = useRef(routeVersionId);
@@ -1023,14 +1038,18 @@ export function useEstimateEditorStatusController({
           preloadedGatingSnapshot.refused === true,
       }),
       isSendGatingRefreshing,
+      currentSendGating,
+      isCurrentSendGatingPending,
       sendWorkflowPhaseLabel: resolveWorkflowPhaseLabel(sendWorkflowPhase),
     }),
     [
       allowedTransitions,
       currentStatus,
+      currentSendGating,
       displayedSendGating,
       hasKnownBlockingSendFlags,
       isAdmin,
+      isCurrentSendGatingPending,
       isSendGatingRefreshing,
       isStatusActionsDisabled,
       preloadRequestKey,

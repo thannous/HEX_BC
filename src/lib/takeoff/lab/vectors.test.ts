@@ -114,6 +114,7 @@ it("spends the drawing cap on the longest visible groups, keeping path order and
   extraction.points = Float32Array.from(points);
   extraction.counts.strokePaths = extraction.paths.length;
   const result = await readLabVectorPage({ document: DOCUMENT, page: 1, run: null, extract: async () => extraction });
+  expect(result.flow).toEqual({ status: "unsupported", level: null, points: [] });
   expect(result.segments).toEqual({ total: cap + 1, shown: cap, cap, capped: true });
   expect(result.groups[0]).toMatchObject({ segments: 2, geometry_capped: true, geometry: [100, 10, 1100, 10] });
   expect(result.groups[1].geometry).toHaveLength((cap - 1) * 4);
@@ -126,13 +127,14 @@ it("reports only measured pipe in the lab total when the reader holds a fragment
   const extraction = page(1, true);
   const prepared = pipeline.prepareVectorPage(extraction);
   const { reading } = prepared;
-  const pipe: MeasuredNetwork = { network: "EU", material: null, dn: null, runs: 1,
-    length_pt: 100, length_m: 2, insulated_pt: 0, insulated_m: null };
+  const pipe: MeasuredNetwork = { network: "EU", material: null, dn: 50, notation: "Ø", runs: 1, subNetwork: "EU Maison Exemple",
+    length_pt: 283.46, length_m: 2, insulated_pt: 0, insulated_m: null };
   const networks = { ...reading.networks!, totals: [pipe, { ...pipe, length_pt: 20, length_m: 0.4, reviewExtent: true as const }] };
   const spy = vi.spyOn(pipeline, "prepareVectorPage").mockReturnValueOnce({ ...prepared, reading: { ...reading, networks } });
   try {
     const result = await readLabVectorPage({ document: DOCUMENT, page: 1, run: null, extract: async () => extraction });
-    expect(result.networks.map(row => row.length_m)).toEqual([2]);
+    expect(result.networks).toMatchObject([{ length_m: 2, length_pt: 283.46, sub_network: 1, printed_size: "Ø 50" }]);
+    expect(JSON.stringify(result.networks)).not.toContain("Maison Exemple");
   } finally {
     spy.mockRestore();
   }

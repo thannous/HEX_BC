@@ -5,6 +5,8 @@
 Suivre le [démarrage local](../README.md#démarrer) pour utiliser les comptes de test.
 La pile persistante est partagée entre les checkouts du même utilisateur. `npm run supabase:local -- destroy --yes` efface la pile et ses données sous `~/.supabase/`. Vérifier l'identité de la pile avant toute intervention.
 
+Métrés sans quota de volume, budgets conservés.
+
 ## Appliquer sur une base partagée
 
 Après revue et fusion dans `main`, vérifier le projet cible sans afficher ses secrets. Pour une [opération soumise à accord](../AGENTS.md), vérifier que l'accord la couvre.

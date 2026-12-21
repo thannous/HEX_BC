@@ -7,9 +7,11 @@ import {
   CUSTOMER_CONTACT_EMAIL_PATTERN,
   CUSTOMER_SEARCH_LIMIT,
   normalizedCustomerName,
+  parseCustomerContactCivility,
   type AffaireCustomerContact,
   type Customer,
   type CustomerContact,
+  type CustomerContactCivility,
   type SavedCustomerContact,
 } from "@/lib/customers/contracts";
 import type { Database } from "@/types/database";
@@ -27,6 +29,7 @@ export type CustomerScope = { supabase: Supabase; tenantId: string };
 type ContactRow = {
   id: string;
   customer_id: string;
+  civility?: string | null;
   last_name: string;
   first_name: string | null;
   job_title: string | null;
@@ -37,7 +40,24 @@ type ContactRow = {
 type CustomerRow = { id: string; name: string; customer_contacts: ContactRow[] | null };
 
 const CONTACT_COLUMNS = "id, customer_id, last_name, first_name, job_title, phone, email, position";
-const CUSTOMER_COLUMNS = `id, name, customer_contacts!customer_contacts_customer_tenant_fkey(${CONTACT_COLUMNS})`;
+const customerColumns = (contactColumns: string) => `id, name, customer_contacts!customer_contacts_customer_tenant_fkey(${contactColumns})`;
+const CUSTOMER_COLUMNS = customerColumns(`${CONTACT_COLUMNS}, civility`);
+const CUSTOMER_COLUMNS_BEFORE_CIVILITY = customerColumns(CONTACT_COLUMNS);
+
+type ReadError = { code?: string; message?: string } | null;
+
+/**
+ * La civilité (TI-859) arrive par une migration : tant qu'elle n'est pas appliquée là où ce serveur lit, les fiches se
+ * lisent et s'écrivent sans elle. Seule cette erreur précise autorise la requête d'avant.
+ */
+function civilityNotInstalled(error: ReadError): boolean {
+  return ["42703", "PGRST204"].includes(error?.code ?? "") && (error?.message ?? "").includes("civility");
+}
+
+async function withCivility<Result extends { error: ReadError }>(request: (columns: string) => PromiseLike<Result>): Promise<Result> {
+  const result = await request(CUSTOMER_COLUMNS);
+  return civilityNotInstalled(result.error) ? request(CUSTOMER_COLUMNS_BEFORE_CIVILITY) : result;
+}
 /** L'interlocuteur choisi d'une affaire, embarqué avec elle par sa clé composite. */
 export const AFFAIRE_CUSTOMER_CONTACT_EMBED =
   "customer_contact:customer_contacts!estimate_projects_customer_contact_fkey(id, first_name, last_name, job_title, phone, email)";
@@ -87,7 +107,8 @@ export function customerErrorMessage(error: DatabaseErrorLike, fallback: string)
 
 function toContact(row: ContactRow): CustomerContact {
   return {
-    id: row.id, customerId: row.customer_id, lastName: row.last_name, firstName: row.first_name,
+    id: row.id, customerId: row.customer_id, civility: parseCustomerContactCivility(row.civility),
+    lastName: row.last_name, firstName: row.first_name,
     jobTitle: row.job_title, phone: row.phone, email: row.email, position: row.position,
   };
 }
@@ -121,18 +142,19 @@ export function customerNamePattern(query: string): string | null {
 
 /** Jusqu'à 20 fiches de l'entreprise dont le nom contient la recherche, sans casse ni espaces, avec leurs interlocuteurs. */
 export async function searchCustomers(scope: CustomerScope, query: string): Promise<Customer[]> {
-  let request = scope.supabase.from("customers").select(CUSTOMER_COLUMNS).eq("tenant_id", scope.tenantId);
   const pattern = customerNamePattern(query);
-  if (pattern) request = request.filter("name", "imatch", pattern);
-  const { data, error } = await request.order("name", { ascending: true }).order("id", { ascending: true })
-    .limit(CUSTOMER_SEARCH_LIMIT);
+  const { data, error } = await withCivility((columns) => {
+    let request = scope.supabase.from("customers").select(columns).eq("tenant_id", scope.tenantId);
+    if (pattern) request = request.filter("name", "imatch", pattern);
+    return request.order("name", { ascending: true }).order("id", { ascending: true }).limit(CUSTOMER_SEARCH_LIMIT);
+  });
   if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de rechercher les fiches clients."));
   return ((data ?? []) as unknown as CustomerRow[]).map(toCustomer);
 }
 
 export async function readCustomer(scope: CustomerScope, customerId: string): Promise<Customer | null> {
-  const { data, error } = await scope.supabase.from("customers").select(CUSTOMER_COLUMNS)
-    .eq("tenant_id", scope.tenantId).eq("id", customerId).maybeSingle();
+  const { data, error } = await withCivility((columns) => scope.supabase.from("customers").select(columns)
+    .eq("tenant_id", scope.tenantId).eq("id", customerId).maybeSingle());
   if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de charger la fiche client."));
   return data ? toCustomer(data as unknown as CustomerRow) : null;
 }
@@ -161,6 +183,8 @@ export async function renameCustomer(scope: CustomerScope, customerId: string, n
 }
 
 export type CustomerContactFields = {
+  /** Absente : la civilité enregistrée est laissée telle quelle (un écran d'avant ne la connaît pas). */
+  civility?: CustomerContactCivility | null;
   lastName: string;
   firstName: string | null;
   jobTitle: string | null;
@@ -168,11 +192,21 @@ export type CustomerContactFields = {
   email: string | null;
 };
 
-function contactColumns(fields: CustomerContactFields) {
+function contactColumns(fields: CustomerContactFields, withCivilityColumn = true) {
   return {
+    ...(withCivilityColumn && fields.civility !== undefined ? { civility: fields.civility } : {}),
     last_name: fields.lastName, first_name: fields.firstName, job_title: fields.jobTitle,
     phone: fields.phone, email: fields.email,
   };
+}
+
+/** Écrit un interlocuteur ; sans la colonne de civilité, et sans civilité à écrire, la même écriture sans elle. */
+async function writeContact<Result extends { error: ReadError }>(
+  fields: CustomerContactFields,
+  write: (columns: ReturnType<typeof contactColumns>) => PromiseLike<Result>,
+): Promise<Result> {
+  const result = await write(contactColumns(fields));
+  return civilityNotInstalled(result.error) && !fields.civility ? write(contactColumns(fields, false)) : result;
 }
 
 /** Ajoute un interlocuteur en fin de fiche, ou modifie celui de la fiche qui porte `contactId`. Rend la fiche et son id. */
@@ -183,17 +217,17 @@ export async function saveCustomerContact(
   const customer = await requireCustomer(scope, input.customerId);
   let contactId: string;
   if (input.contactId) {
-    const { data, error } = await scope.supabase.from("customer_contacts").update(contactColumns(input))
-      .eq("tenant_id", scope.tenantId).eq("customer_id", input.customerId).eq("id", input.contactId)
-      .select("id").maybeSingle();
+    const { data, error } = await writeContact(input, (columns) => scope.supabase.from("customer_contacts").update(columns)
+      .eq("tenant_id", scope.tenantId).eq("customer_id", input.customerId).eq("id", input.contactId!)
+      .select("id").maybeSingle());
     if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible d'enregistrer l'interlocuteur."));
     if (!data) throw new CustomerRecordError("Interlocuteur introuvable sur cette fiche client.");
     contactId = data.id;
   } else {
     const position = customer.contacts.reduce((highest, contact) => Math.max(highest, contact.position + 1), 0);
-    const { data, error } = await scope.supabase.from("customer_contacts").insert({
-      tenant_id: scope.tenantId, customer_id: input.customerId, created_by: scope.userId, position, ...contactColumns(input),
-    }).select("id").single();
+    const { data, error } = await writeContact(input, (columns) => scope.supabase.from("customer_contacts").insert({
+      tenant_id: scope.tenantId, customer_id: input.customerId, created_by: scope.userId, position, ...columns,
+    }).select("id").single());
     if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible d'ajouter l'interlocuteur."));
     if (!data) throw new CustomerRecordError("Impossible d'ajouter l'interlocuteur.");
     contactId = data.id;

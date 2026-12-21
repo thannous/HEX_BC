@@ -252,6 +252,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("template application to an affaire", () => {
+  it.each([{ withoutTemplate: true, expected: 1 }, { withoutTemplate: false, expected: 24 }])(
+    "keeps the first addition separate from an unselected template (withoutTemplate=$withoutTemplate)",
+    async ({ withoutTemplate, expected }) => {
+      const { database } = applicationAffaire();
+      const addition = { expectedRevision: 0, intentKey: INTENT_KEY, withoutTemplate,
+        label: "Robinet de puisage", expectedUnit: "u", measurementBasis: null, qualifiers: {}, sectionOfItemId: null };
+      await addItemListPoste(PROJECT_ID, addition);
+      await addItemListPoste(PROJECT_ID, addition);
+      expect(database.revisions.map(r => r.item_count)).toEqual([expected - 1, expected]);
+      expect((await loadAffaireItemList(PROJECT_ID)).current?.items.at(-1)?.label).toBe("Robinet de puisage");
+      await expect(addItemListPoste(PROJECT_ID, { ...addition, withoutTemplate: !withoutTemplate })).rejects.toMatchObject({ status: 409 });
+    });
+
   it("previews without a write and keeps its copied facts and replay after deleting the personal source", async () => {
     const { context, database } = applicationAffaire();
     vi.mocked(listPersonalItemTemplates).mockResolvedValue([{ id: PERSONAL_ID, title: "Essais des réseaux", revision: 2 }]);
@@ -529,6 +542,40 @@ describe("the item list of an affaire", () => {
       proposal: { cause: "initial", items: [{ label: "Lavabo" }] } });
     expect(member.reads).not.toContain("dpgf_imports");
     expect(service.reads).toContain("dpgf_imports");
+  });
+
+  it("seals only the initial DPGF the member reviewed, even after another session creates the list", async () => {
+    const line = { id: "mapped", raw_row_id: "raw", designation: "Lavabo", unit: "u", quantity: 2 };
+    const imported = client({
+      dpgf_imports: [importRow], affaire_intake_documents: [],
+      dpgf_mappings: [{ id: "mapping", status: "validated", column_mapping: {}, created_at: stamped, updated_at: stamped }],
+      dpgf_rows_raw: [{ id: "raw", row_index: 0, structure: null, provenance: null }], dpgf_rows_mapped: [line],
+    }, { read_dpgf_import_confirmation: [], takeoff_item_list_notes_key: "a".repeat(64), takeoff_item_list_may_write: false,
+      takeoff_item_list_order_is_active: true });
+    const member = client({ takeoff_list_revisions: [], profiles: [] });
+    vi.mocked(requireAffaireAccess).mockResolvedValue({
+      context: { userId: OWNER, tenantId: "tenant", tenantRole: "engineer", supabase: member.client }, project: { id: "project" },
+    } as never);
+    vi.mocked(createServiceRoleClient).mockReturnValue(imported.client);
+    const database = listDatabase("record", { armed: false });
+    type Source = { from: (name: string) => unknown; rpc: (name: string, args: unknown) => unknown };
+    const service = {
+      from: (name: string) => ((name.startsWith("takeoff_") ? database : imported).client as Source).from(name),
+      rpc: (name: string, args: unknown) => ((name === "record_takeoff_list_revision" ? database : imported).client as Source).rpc(name, args),
+    };
+    const seal = (digest: string) => sealedMeasuringOrder(service as never, {
+      tenantId: "tenant", projectId: "project", payerId: OWNER, plans: [], perPlan: true,
+      method: { kind: "item_list", list_revision: 0, proposal_digest: digest },
+    });
+    const before = (await loadAffaireItemList("project")).proposal!.digest;
+    line.quantity = 4;
+    const after = (await loadAffaireItemList("project")).proposal!.digest;
+    expect(after).not.toBe(before);
+    expect(await seal(before)).toEqual({ blocked: "PREPARATION_NEEDS_REVIEW" });
+    expect(database.revisions).toHaveLength(0);
+    expect(await seal(after)).toMatchObject({ items: [{ label: "Lavabo", referenceQuantity: 4 }] });
+    expect(await seal(before)).toEqual({ blocked: "PREPARATION_NEEDS_REVIEW" });
+    expect(database.revisions).toHaveLength(1);
   });
 
   it("keeps a usable DPGF authoritative even when the writer can read the selected personal template", async () => {

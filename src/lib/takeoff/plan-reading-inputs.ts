@@ -1,4 +1,4 @@
-import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
+import { DEFAULT_DOSSIER_SCOPE_INCLUSION, measurementPages } from "./scope-restrictions";
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
 import { hasPassageContent, prescriptionPassage, scopeInstructionPassage, scopePassage } from "@/lib/takeoff/plan-reading-passages";
 import type {
@@ -248,8 +248,16 @@ function reservationPieces(unknown: Pick<TakeoffPreparationUnknown, "id" | "sour
  */
 export type PlanReadingReservationReach = "told" | "piece_not_read" | "piece_missing" | "content_withheld";
 
-export function planReadingReservationReach(sources: ReadonlyArray<Pick<TakeoffPreparationSource, "document_id" | "kind">>,
-  unknown: Pick<TakeoffPreparationUnknown, "id" | "source_document_id" | "question" | "answer">): PlanReadingReservationReach {
+export function planReadingReservationReach(sources: readonly TakeoffPreparationSource[],
+  unknown: Pick<TakeoffPreparationUnknown, "id" | "source_document_id" | "question" | "answer" | "register_sources">): PlanReadingReservationReach {
+  // A decision comparing plans stops travelling as soon as one of its reviewed inputs drops out.
+  for (const binding of unknown.register_sources ?? []) {
+    const matches = sources.filter(source => source.document_id === binding.document_id);
+    const plan = matches[0];
+    if (matches.length !== 1 || !plan.active || plan.kind !== "plan" ||
+        plan.source_version !== binding.source_version || plan.revision !== binding.revision ||
+        Boolean(measurementPages(plan).length) !== binding.measure) return "piece_missing";
+  }
   const transmittedWhole = (kind: SourceKind, text: string | null | undefined) => {
     if (READING_ROLE_BY_KIND[kind] !== "reference" || !text?.trim()) return true;
     return TRANSMITTED_PASSAGE[kind as PlanReadingReferenceKind](text) === text.trim();

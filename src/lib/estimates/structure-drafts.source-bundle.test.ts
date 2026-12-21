@@ -798,7 +798,7 @@ describe("generateEstimateStructureDraft sources", () => {
       `estimate_versions.select("id, version_number, title").eq("tenant_id", "${TENANT_ID}").eq("project_id", "${PROJECT_ID}").neq("id", "${VERSION_ID}").order("version_number", {"ascending":false}).limit(5)`,
       `estimate_templates.select("id, name, description, updated_at").eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(10)`,
       `estimate_assemblies.select("id, name, description, updated_at").in("review_state", ["legacy","validated"]).eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(12)`,
-      `affaire_briefs.select("id, project_id, status, summary, project_object, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements").eq("project_id", "${PROJECT_ID}").eq("status", "confirme").maybeSingle()`,
+      `affaire_briefs.select("id, project_id, status, summary, project_object, generation_metadata, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements").eq("project_id", "${PROJECT_ID}").eq("status", "confirme").maybeSingle()`,
       `affaire_intake_documents.select("id, file_name, document_kind, upload_status, classification_status, document_priority, extracted_metadata", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}").eq("project_id", "${PROJECT_ID}").eq("document_kind", "cctp").eq("upload_status", "uploaded").eq("classification_status", "classified").order("created_at", {"ascending":true}).order("id", {"ascending":true})`,
     ]);
   });
@@ -864,7 +864,7 @@ describe("generateEstimateStructureDraft sources", () => {
         "  - Gros oeuvre :: cctp-lot-1.pdf",
         "  - Menuiseries :: cctp-lot-1.pdf",
         "- Brief confirme [confirmed_brief] (3 lien(s) de source relies au brief)",
-        "  - Brief confirme > Rehabilitation de 12 logements :: cctp-lot-1.pdf",
+        "  - Contexte interne, à exclure des intitulés · Brief confirme > 1 pièce reçue · Lots concernés · Gros oeuvre, Electricite",
         "  - Brief confirme > Logements",
         "  - Brief confirme > Parties communes",
         "  - Brief confirme > Gros oeuvre :: cctp-lot-1.pdf · plan-rdc.pdf",
@@ -886,7 +886,6 @@ describe("generateEstimateStructureDraft sources", () => {
         "  - Gros oeuvre",
         "  - Logements",
         "  - Parties communes",
-        "  - Rehabilitation de 12 logements",
         "- Gros oeuvre",
         "  - Fondations",
         "  - Maconnerie",
@@ -911,25 +910,20 @@ describe("generateEstimateStructureDraft sources", () => {
           "confidence": 0.84,
           "duplicate": null,
           "facts": [
-            "Brief confirme: Rehabilitation de 12 logements",
             "Brief confirme: Logements",
             "Brief confirme: Parties communes",
             "Brief confirme: Gros oeuvre",
+            "Brief confirme: Electricite",
           ],
           "hypotheses": [],
           "inferences": [
-            "Titre consolide à partir de 7 source(s).",
+            "Titre consolide à partir de 6 source(s).",
           ],
           "label": "Brief confirme",
           "level": 1,
           "order": 0,
           "parent": null,
           "provenance": [
-            {
-              "excerpt": "cctp-lot-1.pdf",
-              "label": "Brief confirme",
-              "type": "brief",
-            },
             {
               "excerpt": null,
               "label": "Brief confirme",
@@ -1089,30 +1083,6 @@ describe("generateEstimateStructureDraft sources", () => {
         {
           "action": "create",
           "at": 7,
-          "confidence": 0.5875,
-          "duplicate": null,
-          "facts": [
-            "Brief confirme: Rehabilitation de 12 logements",
-          ],
-          "hypotheses": [],
-          "inferences": [
-            "Titre consolide à partir de 1 source(s).",
-          ],
-          "label": "Rehabilitation de 12 logements",
-          "level": 2,
-          "order": 6,
-          "parent": 0,
-          "provenance": [
-            {
-              "excerpt": "cctp-lot-1.pdf",
-              "label": "Brief confirme",
-              "type": "brief",
-            },
-          ],
-        },
-        {
-          "action": "create",
-          "at": 8,
           "confidence": 0.92,
           "duplicate": null,
           "facts": [
@@ -1157,7 +1127,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 9,
+          "at": 8,
           "confidence": 0.7974999999999999,
           "duplicate": null,
           "facts": [
@@ -1172,7 +1142,7 @@ describe("generateEstimateStructureDraft sources", () => {
           "label": "Fondations",
           "level": 2,
           "order": 0,
-          "parent": 8,
+          "parent": 7,
           "provenance": [
             {
               "excerpt": "Variante",
@@ -1188,7 +1158,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 10,
+          "at": 9,
           "confidence": 0.5775,
           "duplicate": null,
           "facts": [
@@ -1201,7 +1171,7 @@ describe("generateEstimateStructureDraft sources", () => {
           "label": "Maconnerie",
           "level": 2,
           "order": 1,
-          "parent": 8,
+          "parent": 7,
           "provenance": [
             {
               "excerpt": "Logement collectif",
@@ -1212,7 +1182,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 11,
+          "at": 10,
           "confidence": 0.92,
           "duplicate": null,
           "facts": [
@@ -1260,7 +1230,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 12,
+          "at": 11,
           "confidence": 0.5650000000000001,
           "duplicate": null,
           "facts": [
@@ -1275,7 +1245,7 @@ describe("generateEstimateStructureDraft sources", () => {
           "label": "Eclairage",
           "level": 2,
           "order": 0,
-          "parent": 11,
+          "parent": 10,
           "provenance": [
             {
               "excerpt": "Electricite > Eclairage",
@@ -1286,7 +1256,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 13,
+          "at": 12,
           "confidence": 0.5650000000000001,
           "duplicate": null,
           "facts": [
@@ -1301,7 +1271,7 @@ describe("generateEstimateStructureDraft sources", () => {
           "label": "Tableau general",
           "level": 2,
           "order": 1,
-          "parent": 11,
+          "parent": 10,
           "provenance": [
             {
               "excerpt": "Electricite > Tableau general",
@@ -1312,7 +1282,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 14,
+          "at": 13,
           "confidence": 0.8624999999999999,
           "duplicate": null,
           "facts": [
@@ -1343,7 +1313,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 15,
+          "at": 14,
           "confidence": 0.5575,
           "duplicate": null,
           "facts": [
@@ -1356,7 +1326,7 @@ describe("generateEstimateStructureDraft sources", () => {
           "label": "Fenetres",
           "level": 2,
           "order": 0,
-          "parent": 14,
+          "parent": 13,
           "provenance": [
             {
               "excerpt": "Menuiseries > Fenetres",
@@ -1367,7 +1337,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 16,
+          "at": 15,
           "confidence": 0.645,
           "duplicate": null,
           "facts": [
@@ -1391,7 +1361,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 17,
+          "at": 16,
           "confidence": 0.645,
           "duplicate": null,
           "facts": [
@@ -1417,7 +1387,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 18,
+          "at": 17,
           "confidence": 0.5650000000000001,
           "duplicate": null,
           "facts": [
@@ -1432,7 +1402,7 @@ describe("generateEstimateStructureDraft sources", () => {
           "label": "Sanitaires",
           "level": 2,
           "order": 0,
-          "parent": 17,
+          "parent": 16,
           "provenance": [
             {
               "excerpt": "Plomberie / Sanitaires",
@@ -1443,7 +1413,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "merge",
-          "at": 19,
+          "at": 18,
           "confidence": 0.6375,
           "duplicate": "Peinture",
           "facts": [
@@ -1467,7 +1437,7 @@ describe("generateEstimateStructureDraft sources", () => {
         },
         {
           "action": "create",
-          "at": 20,
+          "at": 19,
           "confidence": 0.6325,
           "duplicate": null,
           "facts": [
@@ -1501,7 +1471,7 @@ describe("generateEstimateStructureDraft sources", () => {
       `estimate_assemblies.select("id, name, description, updated_at").in("review_state", ["legacy","validated"]).eq("tenant_id", "${TENANT_ID}").order("updated_at", {"ascending":false}).limit(12)`,
       `estimate_items.select("id, version_id, parent_id, item_type, title, position", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}").eq("item_type", "section").in("version_id", ["${HISTORY_V2_ID}","${HISTORY_V1_ID}"])`,
       `estimate_template_items.select("id, template_id, parent_id, item_type, title, position", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}").eq("item_type", "section").in("template_id", ["${TEMPLATE_FULL_ID}","${TEMPLATE_EMPTY_ID}"])`,
-      `affaire_briefs.select("id, project_id, status, summary, project_object, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements").eq("project_id", "${PROJECT_ID}").eq("status", "confirme").maybeSingle()`,
+      `affaire_briefs.select("id, project_id, status, summary, project_object, generation_metadata, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements").eq("project_id", "${PROJECT_ID}").eq("status", "confirme").maybeSingle()`,
       `affaire_intake_documents.select("id, file_name, document_kind, upload_status, classification_status, document_priority, extracted_metadata", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}").eq("project_id", "${PROJECT_ID}").eq("document_kind", "cctp").eq("upload_status", "uploaded").eq("classification_status", "classified").order("created_at", {"ascending":true}).order("id", {"ascending":true})`,
       `affaire_brief_source_links.select("source_document_id, block_key, entry_index, source_file_name").eq("brief_id", "${BRIEF_ID}")`,
     ]);
@@ -1571,17 +1541,9 @@ describe("generateEstimateStructureDraft sources", () => {
       { kind: "project_notes", label: "Notes affaire", available: false, used: false, detail: "Aucune note affaire exploitable." },
     ]);
     expect(fake.draftInserts[0].generation_metadata).toMatchObject({ source_entry_count: 1 });
-    expect(promptBlock(promptSent(), "Sources:")).toMatchInlineSnapshot(`
-      [
-        "- DPGF lie [linked_dpgf] (dpgf-lot-unique.xlsx · 0 ligne(s) retenue(s))",
-        "- Versions historiques [historical_versions] (2 version(s) analysee(s))",
-        "- Bibliotheque templates [template_library] (2 template(s) pris en compte)",
-        "- Bibliotheque ouvrages [assembly_library] (1 ouvrage(s) explores)",
-        "- CCTP principal [primary_cctp] (cctp-sans-lots.pdf est bien principal, mais ne remonte pas encore de lot defendable pour ouvrir la structure automatiquement.)",
-        "- Brief confirme [confirmed_brief] (Brief confirme sans liens de source exploites)",
-        "  - Brief confirme > Objet sans liens",
-      ]
-    `);
+    // A project object alone is context. It cannot supply an estimate title.
+    expect(result.nodes).toEqual([]);
+    expect(callStructuredAi).not.toHaveBeenCalled();
   });
 
   it("keeps the first 40 DPGF lines, dedupes identical entries and caps the bundle at 80 entries", async () => {
@@ -1638,7 +1600,7 @@ describe("generateEstimateStructureDraft sources", () => {
         "  - Gros oeuvre :: cctp-lot-1.pdf",
         "  - Menuiseries :: cctp-lot-1.pdf",
         "- Brief confirme [confirmed_brief] (3 lien(s) de source relies au brief)",
-        "  - Brief confirme > Rehabilitation de 12 logements :: cctp-lot-1.pdf",
+        "  - Contexte interne, à exclure des intitulés · Brief confirme > 1 pièce reçue · Lots concernés · Gros oeuvre, Electricite",
         "  - Brief confirme > Logements",
         "  - Brief confirme > Parties communes",
         "  - Brief confirme > Gros oeuvre :: cctp-lot-1.pdf · plan-rdc.pdf",
@@ -1930,6 +1892,25 @@ describe("generateEstimateStructureDraft sources", () => {
     await expect(generate(fake)).rejects.toMatchObject({
       message: "Impossible de charger le brief affaire confirme.",
     });
+  });
+
+  it("keeps the corrected study object and priority instruction out of generated section titles", async () => {
+    const tables = allSourcesTables();
+    const brief = tables.affaire_briefs.find(row => row.id === BRIEF_ID)!;
+    brief.generation_metadata = {
+      study_object: "Réfection du hall",
+      scope_instruction: { text: "Hall uniquement", mode: "areas" },
+    };
+    brief.lots = ["Gros oeuvre", "Gros oeuvre.", "Electricite"];
+    tables.affaire_brief_source_links[1].entry_index = 1;
+    const fake = createSupabaseFake({ tables });
+    await generate(fake);
+    const prompt = promptSent();
+    expect(prompt).toContain("Réfection du hall");
+    expect(prompt).toContain("Consigne prioritaire · Hall uniquement");
+    expect(prompt).not.toContain("Rehabilitation de 12 logements");
+    expect(prompt).toContain("Brief confirme > Gros oeuvre :: cctp-lot-1.pdf · plan-rdc.pdf");
+    expect(JSON.stringify(fake.draftNodeInserts)).not.toMatch(/Hall uniquement|Réfection du hall|Consigne prioritaire/);
   });
 
   it("uses a confirmed brief that has a summary but no source links", async () => {

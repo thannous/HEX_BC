@@ -25,12 +25,13 @@ describe("what the bar says", () => {
       setAside: 3, unpresented: 1 })).toBe("2 symboles identiques sur cette feuille · 1 copie douteuse, non comptée · "
       + "1 autre douteuse non présentée · 3 écartées : texte différent · 1 dans la légende, non compté");
     expect(identicalSymbolsSentence({ ...answer([copy(0.5, 0.5), doubtful, doubtful]), setAside: 1, unpresented: 4 }))
-      .toBe("Ce symbole n’apparaît qu’une fois sur cette feuille · 2 copies douteuses, non comptées · 4 autres douteuses non présentées · "
+      .toBe("2 copies douteuses, non comptées · 4 autres douteuses non présentées · "
         + "1 écartée : texte différent");
     expect(identicalSymbolsSentence({ ...answer([copy(0.5, 0.5), copy(0.2, 0.2)]), setAside: 0 })).toBe("2 symboles identiques sur cette feuille");
   });
 
   it("says the tapped symbol appears only once when it is the only copy found", () => {
+    expect(identicalSymbolsSentence(answer([copy(0.5, 0.5)], "limited"))).toBe("résultat partiel");
     expect(identicalSymbolsSentence(answer([copy(0.5, 0.5)]))).toBe("Ce symbole n’apparaît qu’une fois sur cette feuille");
     expect(identicalSymbolsSentence(answer([copy(0.5, 0.5), copy(0.9, 0.1, true)])))
       .toBe("Ce symbole n’apparaît qu’une fois sur cette feuille · 1 dans la légende, non compté");

@@ -10,6 +10,7 @@ export const SYMBOL_DOUBT_WORDS: Record<SymbolDoubt, string> = {
   fill: "rempli au lieu de creux, ou l’inverse",
   notext: "sans le texte du symbole",
   text: "texte ou marque en plus",
+  stroke: "hachures ou trait fragmenté",
 };
 
 /** The doubts of a copy, said in one phrase: « trait d’une autre couleur, autre taille ». */

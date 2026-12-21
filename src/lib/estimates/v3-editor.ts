@@ -521,6 +521,19 @@ export function readEstimateV3SummaryMargin(
   };
 }
 
+/** The three figures a narrow screen reads together (TI-855): the net HT, its tax and the TTC to pay. */
+export type EstimateV3TotalsRecap = { htCents: number; taxLabel: string; taxCents: number; ttcCents: number };
+
+export function readEstimateV3TotalsRecap(summary: EstimateV3SummaryView): EstimateV3TotalsRecap {
+  return {
+    htCents: summary.totalHtCents,
+    // A single rate names itself; several share the plain « TVA » of their sum.
+    taxLabel: summary.taxByRate.length === 1 ? `TVA ${formatEstimateV3TaxRate(summary.taxByRate[0].rateBp)} %` : "TVA",
+    taxCents: summary.totalTaxCents,
+    ttcCents: summary.payableTtcCents,
+  };
+}
+
 export function buildEstimateV3SummaryView(breakdown: EstimateV3Breakdown | null): EstimateV3SummaryView | null {
   if (!breakdown) return null;
   const { totals } = breakdown;

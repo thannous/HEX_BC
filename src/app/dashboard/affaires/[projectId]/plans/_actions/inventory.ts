@@ -33,7 +33,7 @@ export async function planInventoryAction(projectId: string) {
     let verified: string | null = null;
     const size = file.file_size_bytes;
     const current = retained?.source_version === source.source_version ? retained : undefined;
-    const needsCheck = !!(source.drawing_view?.scaleSheets || current?.page_triage?.accepted || current?.sheet_scales);
+    const needsCheck = !!(source.drawing_view?.scaleSheets || current?.page_triage?.accepted || current?.sheet_scales || current?.view_scales);
     if ((sizes.get(size) ?? 0) > 1 || needsCheck) {
       const key = buildPlanFileStoragePath({ tenantId: context.tenantId, setId: file.plan_set_id, fileId: file.id,
         fileName: sanitizePlanPdfFilename(file.file_name) });
@@ -46,6 +46,7 @@ export async function planInventoryAction(projectId: string) {
       if (!verified) unverified++;
     }
     const stale = needsCheck && (!verified || (current?.content_hash && verified !== current.content_hash)
+      || (current?.view_scales && current.view_scales.sha256 !== verified)
       || (current?.sheet_scales && current.sheet_scales.sha256 !== verified)
       || (source.drawing_view?.scaleSheets && source.drawing_view.scaleSheets.sha256 !== verified));
     if (current && !stale) {
@@ -54,6 +55,7 @@ export async function planInventoryAction(projectId: string) {
       source.pages = current.pages;
       source.sealed_page_count = current.sealed_page_count;
       source.sheet_scales = current.sheet_scales;
+      source.view_scales = current.view_scales;
     }
     source.content_hash = verified;
     entries.push({ id: file.id, setId: file.plan_set_id, name: source.document_name, verified,

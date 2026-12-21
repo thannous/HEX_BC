@@ -6,5 +6,5 @@ import { affairePurchasingHref } from "@/lib/affaires/sections";
 
 export function ConsultationEntry({ projectId }: { projectId: string }) {
   return <NavigationLink className={buttonVariants({ variant: "outline" })}
-    href={affairePurchasingHref(projectId) + "?consultations=1"}>Consultations fournisseurs</NavigationLink>;
+    href={affairePurchasingHref(projectId, true)}>Consultations fournisseurs</NavigationLink>;
 }

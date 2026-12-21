@@ -23,7 +23,7 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   readTakeoffPaymentOptionsAction: payment,
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode;
+  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode; launchTracking?: ReactNode;
     onRegisterSave?: (callback: typeof save | null) => void }) => {
     dialog(props);
     const { onRegisterSave } = props;
@@ -32,7 +32,7 @@ vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
       return () => onRegisterSave?.(null);
     }, [onRegisterSave]);
     return props.open && props.asPage ? <><p>Choisissez les documents</p>
-      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchMode.waiting?.cancel}</section></> : null;
+      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchTracking}{props.launchMode.waiting?.cancel}</section></> : null;
   },
 }));
 vi.mock("@/components/affaires/BriefTakeoffPreparation", () => ({ BriefTakeoffPreparation: () => null }));
@@ -104,19 +104,27 @@ describe("AffaireTakeoffZone", () => {
   });
   afterEach(() => cleanup());
 
-  // The reason of a request whose plan is not connected tells the member to resume with it. Beside a gesture that reads
-  // « Reprendre avec ma clé API » it names no plan to resume with; with the plan it reads as before.
+  it("offers a targeted follow-up when a replay belongs to a previous launch", async () => {
+    show(blocked());
+    const region = await openPreparation();
+    const id = "77777777-7777-4777-8777-777777777777";
+    await act(async () => { dialog.mock.lastCall![0].onLaunched(id); });
+    expect(await region.findByText(/ne figure pas dans le dernier lancement/)).toBeVisible();
+    expect(region.getByRole("link", { name: "Voir le suivi et les actions" }))
+      .toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff?job=${id}`);
+  });
+
   it.each([
-    ["the key", "personal_api_key", "Reprendre avec ma clé API", "Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie."],
-    ["the plan", "chatgpt_plan", "Reprendre avec mon forfait", "Forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait."],
-  ] as const)("words the reason of a disconnected plan for a member who resumes with %s", async (_label, source, button, message) => {
+    ["personal_api_key", "Reprendre avec ma clé API"],
+    ["chatgpt_plan", "Reprendre avec mon forfait"],
+  ] as const)("uses the current %s settings instead of the previous disconnect warning", async (source, button) => {
     payment.mockResolvedValue(fixtureTakeoffPaymentOptions(source));
     const data = blocked({ reason: "CHATGPT_NOT_CONNECTED", action: "resume", hasPayer: true, payerIsViewer: true });
     read.mockImplementation(async () => ({ ok: true, data }));
     show(data);
     expect(await screen.findByRole("button", { name: button })).toBeInTheDocument();
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.queryAllByText(/ChatGPT non connecté/)).toHaveLength(1);
+    expect(await screen.findByText(/Réglages IA disponibles/)).toBeInTheDocument();
+    expect(screen.queryByText(/ChatGPT non connecté/)).toBeNull();
   });
 
   // A gesture answered by a request still held is no success: its title says it did not start, its reason under it.
@@ -176,7 +184,8 @@ describe("AffaireTakeoffZone", () => {
     expect(assume).not.toHaveBeenCalled();
     await user.click(resume);
     expect(assume).toHaveBeenCalledExactlyOnceWith({ projectId, requestId, seenRevision: 4, action: "resume", paymentChoice: {
-      source: "personal_api_key", expectedConnectionId: FIXTURE_KEY_CONNECTION, model: "gpt-6.1-sol", effort: "medium", expectedMaxCostCents: 2500,
+      source: "personal_api_key", useProfile: true, expectedConnectionId: FIXTURE_KEY_CONNECTION,
+      model: "gpt-6.1-sol", effort: "medium", expectedMaxCostCents: 2500,
     } });
     expect(save.mock.invocationCallOrder[1]).toBeLessThan(assume.mock.invocationCallOrder[0]!);
     expect(onChanged).toHaveBeenCalledTimes(1);
@@ -393,6 +402,32 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     visibility = null;
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it("follows the plan stages and a blocked plan as the marker changes", async () => {
+    const data = (label: string) => {
+      const current = running();
+      const task = { name: "Étage", status: "processing" as const, statusLabel: "En cours", failure: null,
+        reviewHref: null, createdAt: "2026-11-21T08:01:00.000Z", finishedAt: null };
+      current.request!.jobs = [
+        { ...task, id: "a", reading: { name: "Étage", state: "running", label } },
+        { ...task, id: "b", name: "Toiture", status: "action_required", reading: {
+          name: "Toiture", state: "failed", label: "Lecture non démarrée", reason: "Poste indisponible." } },
+      ];
+      return current;
+    };
+    showAs(OPERATOR, data("Identification et mesure IA"), new Map());
+    await advance(100);
+    const list = within(screen.getByRole("list", { name: "Avancement par plan" }));
+    expect(list.getByText("Étage")).toBeVisible();
+    expect(list.getByText("Identification et mesure IA")).toBeVisible();
+    expect(list.getByText("Toiture")).toBeVisible();
+    expect(list.getByText("Poste indisponible.")).toBeVisible();
+    marker.value = "m2";
+    read.mockImplementation(async () => ({ ok: true, data: data("Contrôle indépendant") }));
+    await advance(8_000);
+    expect(list.getByText("Contrôle indépendant")).toBeVisible();
+    expect(list.queryByText("Identification et mesure IA")).toBeNull();
   });
 
   it("reads nothing more while nothing runs", async () => {
@@ -627,13 +662,47 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["Options du métré", "Relancer depuis les options"])("stays on the run if %s cannot refresh, then opens on retry", async (name) => {
+    showAs(OPERATOR, { ...running(), dossierChangedSinceAnalysis: {
+      added: [{ id: "n02", name: "N02.pdf" }], removed: [], replaced: [],
+    } }, new Map());
+    await advance(1_000);
+    read.mockRejectedValueOnce(new Error("réseau")).mockResolvedValueOnce({ ok: true, data: ended() });
+    const open = () => screen.getByRole("button", { name }).click();
+    await act(async () => { open(); });
+    expect(toast.error).toHaveBeenCalledWith({ title: "État du métré indisponible. Réessayez." });
+    expect(screen.queryByRole("region", { name: "Préparer le métré" })).toBeNull();
+    await act(async () => { open(); await vi.dynamicImportSettled(); });
+    expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeVisible();
+  });
+
+  it.each([
+    ["checking the plans", () => blocked({ state: "evaluating", reason: null, action: "none", hasPayer: true })],
+    ["waiting for another run", () => blocked({ reason: "ANOTHER_ANALYSIS_RUNNING", action: "none", hasPayer: true })],
+    ["reading a plan", running],
+  ] as const)("opens the retry selection if the cached run was still %s when it finished", async (_label, cached) => {
+    showAs(OPERATOR, { ...cached(), activityMarker: marker.value }, new Map());
+    await advance(1_000);
+    const closed = ended();
+    const id = "77777777-7777-4777-8777-777777777777";
+    read.mockResolvedValue({ ok: true, data: { ...closed, planDispatch: true,
+      request: { ...closed.request, outcome: "failure", jobs: [{ id, status: "failed" }] } } });
+    await act(async () => { screen.getByRole("button", { name: "Options du métré" }).click(); });
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(dialog.mock.lastCall![0].launchMode).toMatchObject({ kind: "request", predecessorJobId: id });
+  });
+
   // CI, RELANCE04 and RELANCE06: a new answer would replace the plans the member is choosing from in the options; the
   // zone keeps the answer they opened them on, and reads itself once they close them.
   it("keeps the answer the options were opened on, and reads itself when they close", async () => {
     showAs(OPERATOR, running(), new Map());
     await advance(1_000);
+    read.mockResolvedValueOnce({ ok: true, data: running() });
     act(() => screen.getByRole("button", { name: "Options du métré" }).click());
     await act(async () => { await vi.dynamicImportSettled(); });
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockClear();
     expect(screen.getByRole("region", { name: "Vérifier et lancer" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
     marker.value = "m2";

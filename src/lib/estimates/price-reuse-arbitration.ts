@@ -140,7 +140,7 @@ export async function arbitratePriceReuseLines(input: {
       provider: input.provider === "chatgpt" ? "chatgpt_plan" : input.provider,
       owner: input.owner, task: "price-reuse", promptVersion: "price-reuse-v2", instructions: INSTRUCTIONS,
       model: input.model, reasoning_effort: input.reasoning_effort,
-      ...(input.provider === "personal_api_key" && { expectedConnectionId: input.offerId }),
+      ...(input.offerId && { expectedConnectionId: input.offerId }),
       questions: input.lines.map((line) => ({
         id: line.lineId,
         subject: describeLine(line),

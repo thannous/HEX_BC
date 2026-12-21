@@ -1,11 +1,16 @@
+import { computeEstimateV3Breakdown, projectEstimateV3Snapshot } from "./engine-v3";
+import { v3Line, v3Params } from "./engine-v3/oracle.fixtures";
+import { loadEstimateV3DocumentSource } from "./v3-document-server";
 import { togglePreliminary } from "./preliminary";
-import { DEFAULT_ESTIMATE_PDF_LAYOUT } from "./pdf-layout";
+import { DEFAULT_ESTIMATE_PDF_LAYOUT, ESTIMATE_PDF_PRESETS, requestedEstimatePdfLayout } from "./pdf-layout";
 import { createHash } from "node:crypto";
 import { Worker } from "node:worker_threads";
 import { createClient } from "@supabase/supabase-js";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./v3-document-server", () => ({ loadEstimateV3DocumentSource: vi.fn() }));
 
 vi.mock("node:fs/promises", () => ({
   readFile: vi.fn().mockResolvedValue(Buffer.from("logo-binary")),
@@ -37,6 +42,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 
 import {
   generateEstimatePdfNow,
+  readNativeEstimatePdf,
   getEstimatePdfLayoutConfiguration,
   resolveEstimatePdfPreviewLayout,
   getEstimatePdfStatus,
@@ -492,6 +498,94 @@ describe("estimate pdf generator", () => {
         "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.",
       );
     });
+  });
+
+  it.each([false, true])("renders the native draft without publishing, issuing or obtaining a lease (preliminary %s)", async preliminary => {
+    const { authenticatedSupabase } = usePdfClients({
+      tenantSlug: "hydro-express", exclusions: preliminary ? togglePreliminary("") : "Peinture exclue.", contentRevision: 5,
+    });
+    const bytes = Buffer.from("%PDF-1.7");
+    vi.mocked(renderToBuffer).mockResolvedValue(bytes as never);
+    const result = await readNativeEstimatePdf(VERSION_ID, 5, DEFAULT_ESTIMATE_PDF_LAYOUT);
+    expect(result).toEqual({ buffer: bytes, filename: "HEX_D26001MM.pdf" });
+    const doc = vi.mocked(renderToBuffer).mock.calls.at(-1)![0];
+    expect(doc.props.title).toBe((preliminary ? "Préchiffrage" : "Devis") + " HEX_D26001MM");
+    expect(doc.props.creationDate).toEqual(new Date("2026-02-21T00:00:00Z"));
+    expect(createServiceRoleClient).not.toHaveBeenCalled();
+    expect(authenticatedSupabase.__mocks.upload).not.toHaveBeenCalled();
+    expect(authenticatedSupabase.__mocks.documentState.value).toBeNull();
+  });
+
+  it.each([null, 0])("preserves a V1 draft quantity of %s without weakening publication", async quantity => {
+    const options = { tenantSlug: "hydro-express", calcEngineVersion: 1, itemOverrides: { quantity } };
+    const { authenticatedSupabase } = usePdfClients(options);
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("%PDF-1.7") as never);
+    await readNativeEstimatePdf(VERSION_ID, 1, DEFAULT_ESTIMATE_PDF_LAYOUT);
+    const markup = renderToStaticMarkup(vi.mocked(renderToBuffer).mock.calls.at(-1)![0]);
+    const text = markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain(quantity === null ? "Ligne - u" : "Ligne 0 u");
+    expect(authenticatedSupabase.__mocks.upload).not.toHaveBeenCalled();
+    if (quantity === null) {
+      usePdfClients(options);
+      await expect(generateEstimatePdfNow(VERSION_ID, { force: true, triggeredBy: "manual" }))
+        .rejects.toMatchObject({ code: "OFFER_CAPTURE_SOURCE_INVALID" });
+      expect(renderToBuffer).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("prints an unpriced blank quantity as a dash and preserves an explicit zero in a V3 draft", async () => {
+    usePdfClients({ tenantSlug: "hydro-express", calcEngineVersion: 3, contentRevision: 5 });
+    const lines = [1, 2].map(n => v3Line(n, { pricing_status: "included", unit_code: "u" }));
+    const snapshot = projectEstimateV3Snapshot(computeEstimateV3Breakdown({ params: v3Params(), items: lines }));
+    const items = lines.map((line, position) => ({
+      ...line, ...snapshot.items[position], position, title: position ? "Explicit" : "Missing", quantity: position ? 0 : null,
+    }));
+    vi.mocked(loadEstimateV3DocumentSource).mockResolvedValueOnce({
+      version: { ...snapshot.version, currency: "EUR", validite_jours: 30, tax_rate_bp: 2000, contractor_role: "principal",
+        rounding_adjustment_cents: 0, calc_snapshot_context: snapshot.context },
+      items, frozen: false, unreadableOfferChoiceIds: [],
+    } as unknown as Awaited<ReturnType<typeof loadEstimateV3DocumentSource>>);
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("%PDF-1.7") as never);
+    await readNativeEstimatePdf(VERSION_ID, 5, DEFAULT_ESTIMATE_PDF_LAYOUT);
+    const markup = renderToStaticMarkup(vi.mocked(renderToBuffer).mock.calls.at(-1)![0]);
+    const text = markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("Missing - u");
+    expect(text).toContain("Explicit 0 u");
+    expect(items[0].quantity).toBeNull();
+    expect(createServiceRoleClient).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("reuses a prepared summary and its optional annex on direct download (%s)", async includeTerms => {
+    const layout = { ...ESTIMATE_PDF_PRESETS.decision_summary, includeTerms };
+    usePdfClients({
+      existingDocument: { status: "ready", published_content_revision: 1, layout_options: layout },
+      termsTemplate: { id: GENERATION_TOKEN, tenant_id: TENANT_ID, title: "Conditions", body: "Clause de test",
+        version: 3, policy: "optional", legal_reviewed_at: "2026-10-01T12:00:00Z" },
+    });
+    const requested = requestedEstimatePdfLayout({ revision: "1", download: "1" });
+    expect(requested).toBeUndefined();
+    expect((await resolveEstimatePdfPreviewLayout(VERSION_ID, requested)).layout).toEqual(layout);
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("%PDF-1.7") as never);
+    await readNativeEstimatePdf(VERSION_ID, 1, requested);
+    const printed = JSON.stringify(vi.mocked(renderToBuffer).mock.calls.at(-1)![0]);
+    expect(printed.includes("Clause de test")).toBe(includeTerms);
+    expect(printed).not.toContain("PU HT");
+  });
+
+  it.each([false, true])("includes default terms unless deselected (empty reservation %s)", async reserved => {
+    usePdfClients({ existingDocument: reserved ? { status: "failed", layout_options: {} } : null, termsTemplate: { id: GENERATION_TOKEN, tenant_id: TENANT_ID, title: "Conditions",
+      body: "Clause initiale", version: 1, policy: "default", legal_reviewed_at: "2026-10-01T12:00:00Z" } });
+    expect((await resolveEstimatePdfPreviewLayout(VERSION_ID)).layout.includeTerms).toBe(true);
+    const explicit = requestedEstimatePdfLayout({ terms: "0" });
+    expect((await resolveEstimatePdfPreviewLayout(VERSION_ID, explicit)).layout.includeTerms).toBe(false);
+  });
+
+  it("refuses a native download for an outdated revision before reading the rows", async () => {
+    usePdfClients({ contentRevision: 7 });
+    await expect(readNativeEstimatePdf(VERSION_ID, 6, DEFAULT_ESTIMATE_PDF_LAYOUT))
+      .rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+    expect(createServiceRoleClient).not.toHaveBeenCalled();
+    expect(renderToBuffer).not.toHaveBeenCalled();
   });
 
   it("uploads once after a CPU render outlives the pooled connection", async () => {

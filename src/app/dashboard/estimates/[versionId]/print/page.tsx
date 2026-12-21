@@ -32,13 +32,14 @@ import { resolveEstimatePdfPreviewLayout } from "@/lib/estimates/pdf-generator";
 import { formatEstimateReference } from "@/lib/estimates/reference";
 import {
   describeEstimatePdfLayout,
-  parseEstimatePdfLayoutSearchParams,
+  requestedEstimatePdfLayout,
 } from "@/lib/estimates/pdf-layout";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
+import { NativePdfPreview } from "./NativePdfActions";
 import { EstimatePrintLayoutButton } from "./EstimatePrintLayoutButton";
 import { EstimateV3PrintPage } from "./EstimateV3PrintPage";
 import { formatFilenameDate, sanitizeDownloadFilename } from "@/lib/download-filename";
@@ -88,11 +89,9 @@ export default async function PrintEstimatePage({
   }
   const { versionId } = await params;
   const resolvedSearchParams = (await searchParams) ?? {};
-  const requestedLayout = parseEstimatePdfLayoutSearchParams(
+  const requestedLayout = requestedEstimatePdfLayout(
     resolvedSearchParams
   );
-  const autoPrintRaw = resolvedSearchParams.auto_print;
-  const autoPrint = (Array.isArray(autoPrintRaw) ? autoPrintRaw[0] : autoPrintRaw) === "1";
   const supabase = await createSupabaseServerClient();
   const userContextPromise = getUserContext();
   const previewLayoutPromise = resolveEstimatePdfPreviewLayout(
@@ -144,7 +143,7 @@ export default async function PrintEstimatePage({
       <h1 className="text-xl font-bold">{preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</h1>
       {verified?.valid ? <>
         <p>Ce document a été émis avec une annexe. Pour retrouver toutes les pages, imprimez le PDF original.</p>
-        <a className="font-medium text-brand-blue underline" href={`/api/estimates/${versionId}/pdf`}>Ouvrir le PDF original</a>
+        <EstimatePrintLayoutButton versionId={versionId} revision={version.content_revision} initialLayout={previewLayout.layout} locked />
       </> : <p>La copie émise ne peut pas être vérifiée. L’impression est indisponible.</p>}
     </section>;
   }
@@ -158,7 +157,6 @@ export default async function PrintEstimatePage({
         issuer={{ name: userContext.profile?.full_name, role: userContext.profile?.job_title,
           phone: userContext.profile?.phone, email: userContext.profile?.work_email ?? userContext.userEmail }}
         previewLayout={previewLayout}
-        autoPrint={autoPrint}
         portalUrl={resolveEstimatePortalUrl(versionId)}
       />
     );
@@ -339,7 +337,7 @@ export default async function PrintEstimatePage({
             { label: `V${version.version_number}`, href: `/dashboard/estimates/${versionId}` },
             { label: "Impression" },
           ]}
-          title="Aperçu avant impression"
+          title="Aperçu du document"
           meta={
             <>
               <span className="font-medium text-foreground-secondary">
@@ -356,13 +354,15 @@ export default async function PrintEstimatePage({
               versionId={versionId}
               locked={version.status !== "draft"}
               initialLayout={previewLayout.layout}
-              autoPrint={autoPrint}
+              revision={version.content_revision}
             />
           }
         />
       </div>
 
-      <div className="py-8 print:py-0">
+      {previewLayout.templateA ? (
+        <NativePdfPreview versionId={versionId} revision={version.content_revision} layout={previewLayout.layout} />
+      ) : <div className="py-8 print:py-0">
         <EstimateDocument
             company={await estimatePreviewCompany({ supabase, tenantId: version.tenant_id, versionId, status: version.status, seal_hash: version.seal_hash })}
           calculationVersion={version}
@@ -399,7 +399,7 @@ export default async function PrintEstimatePage({
           layout={previewLayout.layout}
           terms={previewLayout.terms}
         />
-      </div>
+      </div>}
       <div className="print-page-footer" aria-hidden>
         <span className="print-page-counter" />
       </div>

@@ -12,15 +12,15 @@ import { plural } from "@/lib/text/plural";
  * its reason and its localized evidence, also without a quantity. The model is never given an identifier of the
  * database, a price, a reference quantity of the DPGF or a quantity of the estimate: its items are named by opaque keys
  * of the request (`P0001`…), mapped back by the server. Every answer is checked against the call that asked it before
- * anything else reads it (`validatePosteExchangeOutput`); a missing answer, a foreign key, a page outside the fragment or
- * a page left unsearched stops the plan's analysis with an explicit error, never a silent « not found ».
+ * anything else reads it. Foreign ids or pages stop the plan. A missing answer never means « not found ».
  */
 export const POSTE_EXCHANGE_SCHEMA_VERSION = "v5";
 // v7: each call's manifest carries the scale the confirmed preparation retained for each page (`page_scales`), and the rule
 // makes a length or a surface measured on such a page a measure on a verifiable scale. v8: measurement_basis repeats the
 // item's basis word for word, the description of the run goes in evidence. Earlier versions stay as stored.
 // v10: a local scale belongs to one checked frame. Its observation locates the whole run on the visible page.
-export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v10";
+// v11: keep written quantities and independent plan observations separate for human review.
+export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v11";
 
 /**
  * The bounds of one call. A batch holds at most `itemsPerCall` items and `batchBytes` of their entries (an item longer than
@@ -414,7 +414,8 @@ export function posteExchangeOutputMaxBytes(items: number, fragmentPages: number
  * then. The size is checked once keys and pages are the call's: an answer it accepts stays within the bound derived from
  * the schema, which is then a guard, never a limit a valid answer meets.
  */
-export function validatePosteExchangeOutput(call: PosteExchangeCall, output: PosteExchangeOutput): void {
+export function validatePosteExchangeOutput(call: PosteExchangeCall, output: PosteExchangeOutput,
+  gaps?: Map<string, number[]>): void {
   const chunkId = call.manifest.chunk_id;
   const refuse = (code: PosteExchangeRefusalCode, extra: { keys?: string[]; pages?: number[] } = {}): never => {
     throw new PosteExchangeRefusal(code, { chunkId, ...extra });
@@ -432,7 +433,7 @@ export function validatePosteExchangeOutput(call: PosteExchangeCall, output: Pos
   }
   if (twice.size) refuse("DUPLICATE_ANSWER", { keys: [...twice] });
   const missing = [...requested].filter((key) => !answered.has(key));
-  if (missing.length) refuse("MISSING_ANSWER", { keys: missing });
+  if (missing.length && (!gaps || (requested.size > 1 && !answered.size))) refuse("MISSING_ANSWER", { keys: missing });
 
   const scope = new Set(call.manifest.page_scope.pages);
   const cited = [
@@ -450,12 +451,14 @@ export function validatePosteExchangeOutput(call: PosteExchangeCall, output: Pos
   // would make an absence or a total stand for pages nobody read.
   const unreadable = new Set(output.unreadable_pages);
   const owned = call.manifest.page_scope.owned_pages.filter((value) => !unreadable.has(value));
+  for (const key of missing) gaps?.set(key, owned);
   const unprocessedKeys: string[] = [];
   const unprocessedPages = new Set<number>();
   for (const response of output.responses) {
     const searched = new Set(response.searched_pages);
     const left = owned.filter((value) => !searched.has(value));
     if (!left.length) continue;
+    if (gaps) { gaps.set(response.post_id, left); continue; }
     unprocessedKeys.push(response.post_id);
     left.forEach((value) => unprocessedPages.add(value));
   }

@@ -855,7 +855,7 @@ armyTest("V3E11 a 0 % discount saves without a pending state, a stored rounding 
       return (await button.count()) === 1 ? { present: true, enabled: await button.isEnabled() } : { present: false, enabled: false };
     };
     const detail = {
-      pdf: await actionView("Préparer le PDF"), template: await actionView("Sauvegarder comme modèle"),
+      pdf: await actionView("Préparer le PDF pour l'envoi"), template: await actionView("Sauvegarder comme modèle"),
       duplicate: await actionView("Dupliquer"),
       reason: apostrophes(normalized(await actions.textContent())).includes(apostrophes(DETAIL_TEMPLATE_REASON)),
       pdfNamedClosed: apostrophes(normalized(await actions.textContent())).includes(apostrophes(DETAIL_ACTIONS_REASON_2_6)),

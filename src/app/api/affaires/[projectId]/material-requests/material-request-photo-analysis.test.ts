@@ -170,9 +170,9 @@ function answerWith(data: unknown) {
 
 const PLAN_DEFAULT = { model: "atelier-fictif", reasoningEffort: "low" } as const;
 const PHOTO_OVERRIDE = { model: "lecture-fictive", reasoningEffort: "high" } as const;
-const PLAN_CREDENTIAL = {
-  ...PLAN_DEFAULT, profileId: "profil-fictif", accessToken: "jeton-de-test", authorizationId: null,
-};
+const PLAN_CONNECTION = { profileId: "profil-fictif", authorizationId: "autorisation-fictive" };
+const PLAN_OWNER = { userId: OWNER, tenantId: TENANT, connection: PLAN_CONNECTION };
+const PLAN_CREDENTIAL = { ...PLAN_DEFAULT, ...PLAN_CONNECTION, accessToken: "jeton-de-test" };
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -219,8 +219,7 @@ describe("POST material request photo analysis", () => {
 
     expect(callStructuredAi).toHaveBeenCalledTimes(1);
     const [options, owner] = vi.mocked(callStructuredAi).mock.calls[0];
-    // The interactive call: the plan is the caller's own, resolved from their session by the AI module.
-    expect(owner).toBeUndefined();
+    expect(owner).toEqual(PLAN_OWNER);
     expect(options.files).toEqual([{ mimeType: "image/jpeg", data: Buffer.from(JPEG).toString("base64"), detail: "high" }]);
     // The photo was turned a quarter on screen: the model is told how to read it upright.
     expect(options.prompt).toMatch(/quart de tour dans le sens des aiguilles/);
@@ -228,6 +227,14 @@ describe("POST material request photo analysis", () => {
     // The answer asked for is this reading's own, within the time of one call on the plan.
     expect(options.schema).toBe(materialRequestPhotoAnswerSchema);
     expect(options.timeoutMs).toBe(MATERIAL_REQUEST_PHOTO_ANALYSIS_TIMEOUT_MS);
+  });
+
+  it("refuses a plan without an active authorization before downloading the photo", async () => {
+    const fake = seed(OWNER, "engineer");
+    vi.mocked(getLocalChatGptCredential).mockResolvedValue({ ...PLAN_CREDENTIAL, authorizationId: null });
+    expect((await analyze(PHOTO)).status).toBe(409);
+    expect(fake.storageCalls).toEqual([]);
+    expect(callStructuredAi).not.toHaveBeenCalled();
   });
 
   it("uses the photos override of the authenticated member for an empty JSON body", async () => {
@@ -240,7 +247,7 @@ describe("POST material request photo analysis", () => {
     const { status } = await call(analysisRoute.POST, "POST", { projectId: PROJECT, requestId: REQUEST, fileId: PHOTO }, {});
 
     expect(status).toBe(200);
-    expect(callStructuredAi).toHaveBeenCalledWith(expect.anything(), undefined, PHOTO_OVERRIDE);
+    expect(callStructuredAi).toHaveBeenCalledWith(expect.anything(), PLAN_OWNER, PHOTO_OVERRIDE);
     expect(getLocalChatGptCredential).toHaveBeenCalledWith({ userId: OWNER, tenantId: TENANT });
   });
 
@@ -249,7 +256,7 @@ describe("POST material request photo analysis", () => {
     vi.mocked(getLocalChatGptCredential).mockResolvedValue({ ...PLAN_CREDENTIAL, model: RETIRED_OPENAI_MODEL });
 
     expect((await analyze(PHOTO)).status).toBe(200);
-    expect(callStructuredAi).toHaveBeenCalledWith(expect.anything(), undefined, { model: PLAN_DEFAULT.model, reasoningEffort: null });
+    expect(callStructuredAi).toHaveBeenCalledWith(expect.anything(), PLAN_OWNER, { model: PLAN_DEFAULT.model, reasoningEffort: null });
   });
 
   it("asks the legacy client to reload when the profile uses a key, even if the plan is disconnected", async () => {

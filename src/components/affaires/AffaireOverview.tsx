@@ -304,7 +304,9 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   useEffect(() => { if (focusAlertsRequest > 0) onTabChange("avancement"); }, [focusAlertsRequest, onTabChange]);
   const submission = props.section === "submission";
   useDirectionAlertFocus(props.tab === "avancement" && !submission ? props.directionAlerts ?? [] : [], focusAlertsRequest);
-  const missingCategories = intakeWorkspace?.missingPieces ?? [];
+  const missingCategories = (intakeWorkspace?.missingPieces ?? []).filter(piece =>
+    !registerSummary?.briefPoints?.some(point => point.code === piece.code && point.documentDecision &&
+      (point.status === "validated" || point.status === "rejected")));
   const listed = registerPoints(projectId, props.registerEntries, missingCategories, intakeWorkspace?.briefDraft?.assumptions);
   const critical = registerSummary?.criticalOpenCount ?? 0;
   const criticalCategoryMissing = missingCategories.some((piece) => piece.severity === "critical");

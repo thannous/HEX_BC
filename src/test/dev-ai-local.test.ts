@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { defaultAiAccessDirectory, readAiAccessFile } from "@/lib/ai/access/api-key-store";
+import { defaultAiAccessDirectory, readAiAccessFile, writeAiAccessFile } from "@/lib/ai/access/api-key-store";
 import { hasLocalChatGptStore, ownerKey, readChatGptHostId, readChatGptStore, saveChatGptStore, withChatGptLock } from "@/lib/ai/chatgpt-local-store";
 import { localAiStack } from "../../scripts/dev-ai-local.mjs";
 import { serveEnvironment } from "../../scripts/serve-local.mjs";
@@ -60,6 +60,25 @@ afterEach(() => {
 });
 
 describe("local AI installation for a linked worktree", () => {
+  it("keeps a protected profile enrolled once in the main installation across linked launches", async () => {
+    const directory = defaultAiAccessDirectory();
+    const profile = await readAiAccessFile(directory, member);
+    const sealed = "mac1." + "A".repeat(80);
+    await writeAiAccessFile(directory, member, {
+      ...profile, protection: "mac1", next_version: 8,
+      connections: { openai: { provider: "openai", connection_id: "11111111-2222-4333-8444-555555555555",
+        sealed, version: 7, suffix: "TEST", verification: "models_listed", models: ["fixture-model"],
+        saved_at: "2026-01-01T00:00:00Z", last_test: null, last_used_at: null } },
+    });
+    expect(existsSync(join(work, ".private", "ai-access"))).toBe(false);
+    expect(existsSync(join(main, ".private", "ai-access", ownerKey(member) + ".profile.json"))).toBe(true);
+    vi.stubEnv("PORT", "3001");
+    vi.stubEnv("MERGEONE_LOCAL_AI_STACK", localAiStack(backend, {}, {}, home));
+    expect((await readAiAccessFile(defaultAiAccessDirectory(), member)).connections.openai?.sealed).toBe(sealed);
+    expect((await readAiAccessFile(defaultAiAccessDirectory(), { ...member, tenantId: "other" })).connections).toEqual({});
+    expect((await readAiAccessFile(defaultAiAccessDirectory(), { ...member, userId: "other" })).connections).toEqual({});
+  });
+
   it("uses the same host and member records on different ports without copying or exposing another profile", async () => {
     const ownHost = join(work, ".private", "chatgpt-local", "host.json");
     write(ownHost, JSON.stringify("urn:uuid:unused"));

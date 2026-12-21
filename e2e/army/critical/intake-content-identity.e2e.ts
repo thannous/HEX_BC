@@ -367,7 +367,7 @@ test("Intake content identity prevents batch, repeated, legacy and concurrent du
   expect((await documents()).map(row => row.file_name)).toEqual(["courrier.txt", "courrier.txt"]);
   expect(new Set((await documents()).map(row => row.content_sha256)).size).toBe(2);
   await page.getByRole("button", { name: "Ajouter des pièces", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+  const drawer = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
   const addDialog = page.getByRole("dialog", { name: "Ajouter des documents", exact: true });
   await addDialog.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(paths[3]);
   await expect(drawer.getByRole("row", { name: "Ajout de encore-renomme.txt", exact: true }).getByText(refusal, { exact: true })).toBeVisible();
@@ -532,7 +532,7 @@ test("PLAN-INDICE the intake presents a new index and a same-index re-export of 
       }
     }
     if (index === 1) {
-      const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+      const desk = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
       await expect(desk.getByText("Indice B au dépôt · « Installation initiale.pdf » est à l’indice A", { exact: true }))
         .toBeVisible({ timeout: 20_000 });
       await desk.getByRole("button", { name: "Comparer les indices", exact: true }).click();

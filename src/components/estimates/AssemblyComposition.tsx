@@ -1,17 +1,19 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChartNoAxesColumn, ChevronDown, Plus } from "lucide-react";
-import { ProductEditLink } from "@/components/products/ProductEditLink";
+import { ArrowRight, ChartNoAxesColumn, CircleAlert, Clock3, Info, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
+import type { KitTime } from "./use-assembly-kit-times";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
-import { formatDraftCost, readFiniteNumber, readLineQuantity, type AssemblyDraftItem } from "./assembly-editor-draft";
+import { formatDraftCost, readFiniteNumber, type AssemblyDraftItem } from "./assembly-editor-draft";
 import { formatHours, type AssemblyCostPreview, type CostGroup } from "./assembly-cost-preview";
 import style from "./assembly-composition.module.css";
 
-type SubKit = { key: string; title: string; quantity: string; cost: number; incomplete: boolean };
+type SubKit = { key: string; title: string; quantity: string; cost: number; incomplete: boolean; time: KitTime | null };
 
 type StripProps = {
   kits: SubKit[];
@@ -20,11 +22,12 @@ type StripProps = {
   disabled: boolean;
   canAdd: boolean;
   select: (index: number) => void;
-  move: (offset: number) => void;
+  showArticle: (index: number) => void;
+  selectKit: (index: number) => void;
   addArticles: () => void;
 };
 
-export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, move, addArticles }: StripProps) {
+export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, showArticle, selectKit, addArticles }: StripProps) {
   const item = items[index];
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -40,8 +43,8 @@ export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, mo
     <section className={style.strip} aria-label="Composition illustrée">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <h3 className="font-semibold">
-          Composition <span className="ml-1 rounded bg-muted px-2 py-1 font-mono text-xs">{items.length}</span>
-          {kits.length > 0 && <span className="ml-2 text-xs text-info">· {kits.length} sous-kit{kits.length > 1 ? "s" : ""}</span>}
+          Composition <span className="ml-1 text-xs font-normal text-muted-foreground">{plural(items.length, items.every(row => row.costType === "material") ? "article" : "ligne")}</span>
+          {kits.length > 0 && <span className="ml-2 text-xs text-info">· {plural(kits.length, "sous-kit")}</span>}
         </h3>
         <Button type="button" variant="outline" size="sm" onClick={addArticles} disabled={disabled || !canAdd}>
           <Plus aria-hidden="true" />
@@ -70,55 +73,25 @@ export function AssemblyStrip({ kits, items, index, disabled, canAdd, select, mo
                   />
                 </Button>
                 <span className="block w-full truncate font-mono text-xs">
-                  <ProductEditLink productId={part.productId}>
-                    {part.linkedArticle?.reference || part.title || "À définir"}
-                  </ProductEditLink>
-                  <span className={style.stripQuantity}>
-                    {" "}
-                    · {QUANTITY_FORMAT.format(readLineQuantity(part))} {part.unit}
-                  </span>
+                  {part.productId ? (
+                    <Button type="button" variant="link" disabled={disabled} aria-haspopup="dialog"
+                      className="relative max-w-full text-[length:inherit] font-normal" onClick={() => showArticle(i)}>
+                      <span className="truncate">{part.linkedArticle?.reference || part.title || "Article lié"}</span>
+                    </Button>
+                  ) : part.title || "À définir"}
                 </span>
-                {part.costType === "material" && <ComponentKind />}
               </div>
             ))}
             {kits.map((kit, i) => (
               <Button key={kit.key} type="button" variant="ghost"
                 className={cn(style.piece, style.kitPiece, "h-auto font-normal")}
-                onClick={() => document.getElementById("assembly-member-" + i)?.focus()}>
+                title={kit.title} aria-label={`Sous-kit · ${kit.title}`} onClick={() => selectKit(i)}>
                 <span>{items.length + i + 1}</span>
                 <AssemblyIllustration type="material" title={kit.title} className={cn("size-auto", style.drawing)} />
-                <span className="block w-full truncate font-mono text-xs">{kit.quantity} × {kit.title}</span>
                 <ComponentKind kit />
               </Button>
             ))}
           </div>
-          {item && <div className="flex items-center gap-2 border-t border-border px-4 py-1">
-            <span className="min-w-0 grow truncate text-xs" aria-live="polite">
-              <span className="mr-2 font-mono text-muted-foreground">Repère {index + 1}</span>
-              <strong><ProductEditLink productId={item.productId}>{item.title || "Nouvelle ligne"}</ProductEditLink></strong>
-            </span>
-            <span className="hidden text-xs text-muted-foreground sm:inline">Déplacer</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label="Déplacer le composant vers la gauche"
-              disabled={disabled || index === 0}
-              onClick={() => move(-1)}
-            >
-              <ArrowLeft aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label="Déplacer le composant vers la droite"
-              disabled={disabled || index === items.length - 1}
-              onClick={() => move(1)}
-            >
-              <ArrowRight aria-hidden="true" />
-            </Button>
-          </div>}
         </>
       ) : (
         <p className="m-auto p-4 text-muted-foreground">Ajoutez des articles ou un sous-ouvrage.</p>
@@ -167,27 +140,44 @@ function Groups({
 type SummaryProps = {
   costs: AssemblyCostPreview;
   total: number;
-  hours: number;
+  loading: boolean;
   kits: SubKit[];
   membersCost: number;
   unit: string;
   missingPrices: number;
+  missingLabor: number;
+  filtered: boolean;
+  toggleFilter: () => void;
   children: React.ReactNode;
 };
 
 export function AssemblyComposition({
   costs,
   total,
-  hours,
+  loading,
   kits,
   membersCost,
   unit,
   missingPrices,
+  missingLabor,
+  filtered,
+  toggleFilter,
   children,
 }: SummaryProps) {
   const [detail, setDetail] = useState(false);
   const id = useId();
-  const { missingTrades, incompleteTime, incompleteFO } = costs;
+  const [showHours, setShowHours] = useState(false);
+  const direct = costs.lines.reduce((sum, line) => sum + line.hours, 0);
+  const nested = kits.reduce((sum, kit) => sum + (kit.time?.adjusted ?? 0), 0);
+  const reference = kits.reduce((sum, kit) => sum + (kit.time?.reference ?? 0), 0);
+  const unknown = kits.some(kit => !kit.time || kit.time.missingHours);
+  const missingHours = costs.incompleteTime || unknown;
+  const kitLabel = kits.length === 1 ? "Sous-kit" : "Sous-kits";
+  const unavailable = loading ? "Chargement…" : "À compléter";
+  const alerts = [
+    missingPrices ? missingPrices + (missingPrices === 1 ? " prix manquant" : " prix manquants") : "",
+    missingLabor ? missingLabor + (missingLabor === 1 ? " pose à vérifier" : " poses à vérifier") : "",
+  ].filter(Boolean);
   const incompleteKits = kits.some((kit) => kit.incomplete);
   const automatic = costs.lines.some((line) => line.automatic);
   return (
@@ -197,8 +187,10 @@ export function AssemblyComposition({
         <section className={style.summary} aria-label="Chiffrage de l’ouvrage">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <dl>
-              <dt className={style.eyebrow}>Coût direct estimé</dt>
-              <dd className={style.total}>{formatAssemblyAmount(total, costs.partial || incompleteKits)}</dd>
+              <dt className={style.eyebrow}>Coût direct {costs.partial || incompleteKits ? "connu" : "estimé"}</dt>
+              <dd className={style.total}>{total === 0 && (costs.partial || incompleteKits) ? "À compléter" : formatDraftCost(total)}
+                <span className="ml-2 font-sans text-xs font-normal tracking-normal text-muted-foreground">HT / {unit || "unité"}</span>
+              </dd>
             </dl>
             <Button
               type="button"
@@ -211,46 +203,72 @@ export function AssemblyComposition({
             >
               <ChartNoAxesColumn aria-hidden="true" />
               Ventilation
-              <ChevronDown className={detail ? "rotate-180" : ""} aria-hidden="true" />
             </Button>
           </div>
-          <div className="mb-2 text-xs text-muted-foreground">HT pour 1 {unit || "unité"} · avant marge</div>
-          <dl className={style.figures}>
+          <dl className={cn(style.figures, "my-2")}>
             <div className="text-info">
               <dt>Fournitures</dt>
-              <dd>{formatAssemblyAmount(costs.supplies, incompleteFO)}</dd>
+              <dd>{costs.incompleteFO && costs.supplies === 0 ? "—" : formatDraftCost(costs.supplies)}</dd>
             </div>
             <div className="text-warning">
               <dt>Pose</dt>
-              <dd>{formatAssemblyAmount(costs.labor, incompleteTime || missingTrades > 0)}</dd>
+              <dd>{(costs.incompleteTime || costs.missingTrades) && costs.labor === 0 ? "—" : formatDraftCost(costs.labor)}</dd>
             </div>
-            <div>
-              <dt>{kits.length ? "Heures directes" : "Heures avec K MO"}</dt>
-              <dd>{formatHours(costs.adjustedHours)}</dd>
-            </div>
+            {!!kits.length && <div>
+              <dt>{kitLabel}</dt>
+              <dd>{formatAssemblyAmount(membersCost, incompleteKits)}</dd>
+            </div>}
           </dl>
-          <div className="mt-4 space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
-            {kits.length > 0 && <p>Sous-kits inclus · {formatAssemblyAmount(membersCost, incompleteKits)}</p>}
-            <p>Heures-personne de référence · {formatHours(hours)}</p>
-            {incompleteTime && <p>Pose à renseigner ou à indiquer comme incluse ou sans objet.</p>}
-            {missingPrices > 0 && (
-              <p className="font-medium text-warning">
-                {missingPrices} {missingPrices > 1 ? "lignes" : "ligne"} sans prix de référence
-              </p>
-            )}
-            {missingTrades > 0 && (
-              <p className="font-medium text-warning">
-                Métier à préciser sur {missingTrades} {missingTrades > 1 ? "lignes" : "ligne"} avant insertion.
-              </p>
-            )}
-            {automatic && <p>K FO automatique recalculé à l’insertion au devis.</p>}
-          </div>
+          <Button type="button" size="sm" variant="ghost" aria-haspopup="dialog"
+            className="h-auto flex-wrap justify-start rounded-none border-t border-border px-0 py-2 text-xs"
+            onClick={() => setShowHours(true)}>
+            <Clock3 aria-hidden="true" /> Temps avec K MO
+            {!!kits.length && <span className="font-normal text-muted-foreground">{kitLabel} inclus</span>}
+            <strong className="ml-auto tabular-nums">{missingHours ? unavailable : formatHours(costs.adjustedHours + nested)}</strong>
+            <Info aria-hidden="true" />
+          </Button>
+          {showHours && <Dialog open onOpenChange={setShowHours}>
+            <DialogContent size="md">
+              <DialogHeader>
+                <DialogTitle>Temps de pose</DialogTitle>
+                <DialogDescription>Heures-personne pour 1 {unit || "unité"} d’ouvrage. Chaque K MO s’applique une fois au temps de référence de sa ligne.</DialogDescription>
+              </DialogHeader>
+              <table className="text-right text-sm leading-relaxed tabular-nums">
+                <thead><tr><th scope="col" className="text-left">Poste</th><th scope="col">Référence</th><th scope="col">Avec K MO</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row" className="text-left font-normal">Lignes directes</th>
+                    <td>{costs.incompleteTime ? "À compléter" : formatHours(direct)}</td>
+                    <td>{costs.incompleteTime ? "À compléter" : formatHours(costs.adjustedHours)}</td></tr>
+                  {kits.map(kit => <tr key={kit.key}>
+                    <th scope="row" className="text-left font-normal wrap-anywhere">{kit.quantity} × {kit.title}</th>
+                    <td>{!kit.time || kit.time.missingHours ? unavailable : formatHours(kit.time.reference)}</td>
+                    <td>{!kit.time || kit.time.missingHours ? unavailable : formatHours(kit.time.adjusted)}</td>
+                  </tr>)}
+                </tbody>
+                <tfoot className="border-t border-border font-semibold"><tr>
+                  <th scope="row" className="text-left">Total</th>
+                  <td>{missingHours ? unavailable : formatHours(direct + reference)}</td>
+                  <td>{missingHours ? unavailable : formatHours(costs.adjustedHours + nested)}</td>
+                </tr></tfoot>
+              </table>
+              <p className="text-xs text-muted-foreground">Les pertes de fourniture et le transport ne changent pas les heures de pose.</p>
+            </DialogContent>
+          </Dialog>}
+          {(alerts.length > 0 || filtered) && (
+            <Button type="button" variant="ghost" size="sm" aria-pressed={filtered} onClick={toggleFilter}
+              className="h-auto flex-wrap justify-start bg-warning-subtle py-2 text-xs text-warning">
+              <CircleAlert aria-hidden="true" />{alerts.join(" · ") || "Lignes complétées"}
+              <span className="ml-auto">{filtered ? "Tout afficher" : "Voir les lignes"}</span><ArrowRight aria-hidden="true" />
+            </Button>
+          )}
+          {incompleteKits && <p className="text-xs text-warning">Vérifiez le détail des sous-kits.</p>}
         </section>
       </div>
       <section id={id} hidden={!detail} className="rounded-card border border-border bg-surface p-4 text-sm">
         <h3 className="font-semibold">Ventilation pour une unité d’ouvrage</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Estimation selon les valeurs des lignes. Le budget d’achat de l’affaire reprend les fournitures du devis
+          Coût HT avant marge. Les montants de fourniture et de pose concernent les lignes directes. Les sous-kits sont ajoutés séparément.
+          {automatic && " Le K FO automatique inclut déjà la règle de l’entreprise."} Le budget d’achat de l’affaire reprend les fournitures du devis
           accepté.
         </p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">

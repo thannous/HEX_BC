@@ -46,7 +46,7 @@ export async function estimateLineTakeoffPlan(member: AuthenticatedTenantContext
   if (items?.length !== 1) throw conflict("Choisissez la ligne correspondante dans la liste des postes de l’affaire.");
   const itemId = items[0].item_id;
   const detail = await readAffaireItemLine(projectId, itemId, true);
-  if (!detail) throw conflict("Ce poste n’est plus disponible dans l’affaire.");
+  if (!detail || detail.listRevisionId !== list.id) throw conflict("La liste des postes a changé. Rechargez le devis.");
   const candidates = detail.line.readings.flatMap((reading) => {
     if (!reading.answer) return [];
     const pages = new Set(reading.answer.observations.flatMap((observation) =>
@@ -66,14 +66,14 @@ export async function estimateLineTakeoffPlan(member: AuthenticatedTenantContext
     return proof?.plan_file_id && choices({ document_id: proof.plan_file_id, document_name: reading.planName, revision: null,
       logical_document_id: reading.planKey, content_hash: proof.plan_content_sha256, source_version: proof.plan_generation ?? "" }).length === 0;
   });
-  if (matching.length !== 1) {
-    throw conflict(matching.length > 1
-      ? "Plusieurs plans retenus portent ce poste. Choisissez le plan dans les Métrés de l’affaire."
-      : "Aucune feuille retenue ne porte encore une mesure de ce poste. Vérifiez la préparation du métré.");
+  if (!matching.length) {
+    throw conflict("Aucune feuille retenue ne porte encore une mesure de ce poste. Vérifiez la préparation du métré.");
   }
-  const [{ reading, pages }] = matching;
+  // The DPGF row already identified a unique poste. Open its first eligible tab in
+  // the detail's own order. This sets the viewport only, never the retained quantity.
+  const [{ reading, pages, answerId }] = matching;
   const page = pages.size === 1 ? [...pages][0] : null;
-  return { poste: itemId, plan: reading.planName.slice(0, 100), page, href: takeoffItemDetailHref({
-    projectId, itemId, versionId: version, planKey: reading.planKey, jobId: reading.answer?.jobId, page,
+  return { poste: itemId, plan: reading.planName.slice(0, 100), planCount: matching.length, page, href: takeoffItemDetailHref({
+    projectId, itemId, versionId: version, planKey: reading.planKey, jobId: reading.answer?.jobId, answerId, page,
   }) };
 }

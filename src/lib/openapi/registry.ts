@@ -953,6 +953,7 @@ const estimateAssemblyItemSchema = z
       unit: z.string().nullable(),
       unit_price_cents: z.number().int(),
       has_reference_price: z.boolean(),
+      reference_transport_mode: z.string().nullish(),
       is_active: z.boolean(),
     }).nullable().optional(),
   })
@@ -3182,12 +3183,12 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "get",
     path: "/api/catalogue/reference-price",
     summary: "Proposer un prix de référence comparable",
-    description: "Moyenne d’une offre valable de moins de six mois par fournisseur pour une quantité, une unité, EUR et un traitement du transport identiques. Alerte si (max-min)/min > 15 %, sans exclusion liée à cet écart. Lecture seule.",
+    description: "Moyenne des dernières offres valables en euros, une par fournisseur, pour la quantité et l’unité de référence. Le filtre de transport est facultatif. Alerte si (max-min)/min > 15 %, sans exclusion liée à cet écart. Lecture seule.",
     tags: ["Catalogue"],
     parameters: [
       queryParameter({ name: "product_id", description: "Article à examiner.", schemaName: "ReferencePriceProductId", schema: uuidSchema, required: true }),
       queryParameter({ name: "quantity", description: "Quantité de référence, sinon celle du produit.", schemaName: "ReferencePriceQuantity", schema: z.number().positive().max(999999999.999), required: false }),
-      queryParameter({ name: "transport_mode", description: "Traitement du transport, sinon celui de la référence validée.", schemaName: "ReferencePriceTransport", schema: z.enum(["included", "excluded"]), required: false }),
+      queryParameter({ name: "transport_mode", description: "Filtre facultatif. Omettre pour reprendre la référence validée ou choisir any pour inclure aussi les offres sans précision.", schemaName: "ReferencePriceTransport", schema: z.enum(["included", "excluded", "any"]), required: false }),
     ],
     responses: {
       "200": jsonResponse("Proposition, exclusions et dernière validation.", successResponseSchemaDefinition("ApiReferencePriceProposal", referencePriceResponseSchema)),
@@ -3201,7 +3202,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "post",
     path: "/api/catalogue/reference-price",
     summary: "Valider ou retirer une référence, ou préciser le transport d’une offre",
-    description: "Réservé aux administrateurs du tenant actif. La validation vérifie l’empreinte de la proposition et conserve auteur, date et sources. Un prix manuel exige une justification. Le retrait vérifie la version affichée et journalise le passage à un prix manquant. Les coûts des devis existants sont conservés.",
+    description: "Réservé aux administrateurs du tenant actif. La validation vérifie l’empreinte de la proposition et conserve auteur, date et sources. Un transport omis reprend le filtre enregistré. La valeur nulle valide une proposition sans filtre. Un prix manuel exige une justification. Le retrait vérifie la version affichée et journalise le passage à un prix manquant. Les coûts des devis existants sont conservés.",
     tags: ["Catalogue"],
     requestBody: jsonBody({ name: "ReferencePriceAction", description: "Validation, retrait explicite ou condition de transport.", schema: referencePriceActionSchema }),
     responses: {
@@ -3270,7 +3271,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "post",
     path: "/api/catalogue/workbook-import/kits",
     summary: "Importer les kits d’un classeur de chiffrage comme ouvrages",
-    description: "Lit les onglets « Kits » et « Kits_Lignes » du classeur de chiffrage, tels que SheetJS les lit (cellules brutes), et propose un ouvrage par kit dans la bibliothèque de l’entreprise active. Un kit dont un ouvrage de l’entreprise porte déjà le code (reference_code) est laissé tel quel (already_in_library) ; un nom déjà pris reçoit le code du kit en suffixe (renamed). Chaque ligne garde la désignation, la quantité, K FO, K MO et les heures du kit pour sa quantité (h MO du classeur par unité × quantité). Une ligne dont le code du classeur désigne un seul article actif de l’entreprise (référence ou code d’import) est liée à cet article (product_id) : elle est chiffrée à son prix de référence courant, qu’elle suit dans la bibliothèque ; le PR FO du classeur (arrondi au centime, demi vers le haut) reste dans source_metadata (workbook_unit_cost_cents), et l’aperçu compte les lignes où il diffère du prix de référence (linked_price_differs) et les articles sans prix de référence (linked_without_reference_price). Un composant que le catalogue n’a pas est gardé sans article, au PR FO du classeur, et listé (unresolved_components). Le type de main-d’œuvre est rattaché au rôle de l’utilisateur qui porte son nom ou son abréviation, ou au rôle choisi (labor_roles) ; la famille (Type FO) au type d’approvisionnement de même code. Les lignes dont les heures pour la quantité ne tiennent pas en trois décimales sont listées (hours_inexact) : arrondies, elles gardent les heures par unité du classeur (source_metadata.hours_per_unit), qu'un devis au moteur 3 reprend. confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et crée les ouvrages un par un (replace_estimate_assembly_contents pour les lignes) ; un ouvrage dont les lignes sont refusées est retiré et listé. Réservé aux administrateurs et aux chiffreurs.",
+    description: "Lit les onglets « Kits » et « Kits_Lignes » du classeur de chiffrage, tels que SheetJS les lit (cellules brutes), et propose un ouvrage par kit dans la bibliothèque de l’entreprise active. Un ouvrage créé est un brouillon (review_state draft) : il entre dans un devis une fois validé. Un kit dont un ouvrage de l’entreprise porte déjà le code (reference_code) est laissé tel quel (already_in_library) ; un nom déjà pris reçoit le code du kit en suffixe (renamed). Chaque ligne garde la désignation, la quantité, K FO, K MO et les heures du kit pour sa quantité (h MO du classeur par unité × quantité). Une ligne dont le code du classeur désigne un seul article actif de l’entreprise (référence ou code d’import) est liée à cet article (product_id) : elle est chiffrée à son prix de référence courant, qu’elle suit dans la bibliothèque ; le PR FO du classeur (arrondi au centime, demi vers le haut) reste dans source_metadata (workbook_unit_cost_cents), et l’aperçu compte les lignes où il diffère du prix de référence (linked_price_differs) et les articles sans prix de référence (linked_without_reference_price). Un composant que le catalogue n’a pas est gardé sans article, au PR FO du classeur, et listé (unresolved_components). Le type de main-d’œuvre est rattaché au rôle de l’utilisateur qui porte son nom ou son abréviation, ou au rôle choisi (labor_roles) ; la famille (Type FO) au type d’approvisionnement de même code. Les lignes dont les heures pour la quantité ne tiennent pas en trois décimales sont listées (hours_inexact) : arrondies, elles gardent les heures par unité du classeur (source_metadata.hours_per_unit), qu'un devis au moteur 3 reprend. confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et crée les ouvrages un par un (replace_estimate_assembly_contents pour les lignes) ; un ouvrage dont les lignes sont refusées est retiré et listé. Réservé aux administrateurs et aux chiffreurs.",
     tags: ["Catalogue"],
     requestBody: jsonBody({ name: "CostingWorkbookKits", description: "Lignes des onglets « Kits » et « Kits_Lignes », rôles choisis par type de main-d’œuvre, et empreinte de l’aperçu à la confirmation.", schema: costingWorkbookKitsSchema }),
     responses: {

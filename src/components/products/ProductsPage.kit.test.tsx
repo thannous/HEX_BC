@@ -118,9 +118,12 @@ describe("catalogue page, a kit from the articles selected", () => {
     await user.click(within(actions).getByRole("button", { name: "Créer un kit avec 2 articles" }));
 
     const editor = await screen.findByRole("dialog", { name: "Nouvel ouvrage" });
-    expect(within(editor).getAllByLabelText("Désignation *").map((input) => (input as HTMLInputElement).value))
+    const lines = within(editor).getAllByTestId("assembly-item-row");
+    expect(lines.map(row => within(row).getByRole("button", { name: /^Article de démonstration/ }).textContent))
       .toEqual(["Article de démonstration 1", "Article de démonstration 2"]);
-    expect(within(editor).getByText("1 ligne sans prix de référence")).toBeVisible();
+    expect(within(editor).getByRole("button", { name: /1 prix manquant.*Voir les lignes/ })).toBeVisible();
+    await user.click(within(lines[0]).getByRole("button", { name: "Détail de la ligne 1" }));
+    expect(within(lines[0]).getByLabelText("Désignation de la ligne *")).toHaveValue(ITEMS[0].designation);
     // The member's role is listed once the editor's options are read: the article's role is taken.
     expect(within(editor).getAllByLabelText("Rôle de main-d’œuvre")[0]).toHaveValue(ROLE_ID);
 

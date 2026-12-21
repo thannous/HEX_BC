@@ -13,6 +13,15 @@ final class WebSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var askExternal = false
     private var externalURL: URL?
     var externalHost: String { externalURL?.host ?? "" }
+    /// The sign-in page was shown.
+    var onSignIn: () -> Void = {}
+    private var signedOutTold = false
+    // What the page shown states of itself for a reading (SurveyOrigin on the site): text to display, read once on request.
+    private static let origin = """
+        (function(){var d=document.documentElement.dataset;\
+        return [d.releveAffaireId,d.releveAffaire,d.relevePosteId,d.relevePoste,d.releveZone]\
+        .map(function(v){return String(v||'').replace(/\\s+/g,' ')}).join('\\n')})()
+        """
     private var historyObservation: NSKeyValueObservation?
     private var locationObservation: NSKeyValueObservation?
 
@@ -32,10 +41,15 @@ final class WebSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         // Next.js navigates without a new document. WebKit otherwise keeps the
         // sign-in keyboard's automatic zoom over the dashboard and the plan.
         locationObservation = browser.observe(\.url, options: [.old, .new]) { [weak self] _, change in
-            guard let from = change.oldValue ?? nil, let to = change.newValue ?? nil,
-                  from.path == "/login", to.path != "/login" else { return }
+            let from = change.oldValue ?? nil, to = change.newValue ?? nil
             Task { @MainActor in
-                guard let self, self.workspace.contains(to) else { return }
+                guard let self else { return }
+                // Once per sign-out: sign-up and the legal pages lead back to the sign-in page without a new session.
+                if self.workspace.signIn(to) {
+                    if !self.signedOutTold { self.onSignIn() }
+                    self.signedOutTold = true
+                } else if self.workspace.member(to) { self.signedOutTold = false }
+                guard let from, let to, from.path == "/login", to.path != "/login", self.workspace.contains(to) else { return }
                 let scroll = self.browser.scrollView
                 scroll.setZoomScale(scroll.minimumZoomScale, animated: false)
             }
@@ -46,6 +60,22 @@ final class WebSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func home() {
         unavailable = false
         browser.load(URLRequest(url: workspace.home))
+    }
+
+    /// The page shown, as the origin of a reading opened now: outside an affaire, or unavailable, it is a free one.
+    func shown(_ result: @escaping (Origin) -> Void) {
+        guard !unavailable, let affaire = workspace.affaire(browser.url) else { return result(.free) }
+        // A page that never answers must not keep the reading closed.
+        var answered = false
+        let once: ([String]?) -> Void = { labels in
+            guard !answered else { return }
+            answered = true
+            result(Origin(affaireId: affaire, labels: labels))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { once(nil) }
+        browser.evaluateJavaScript(Self.origin) { value, _ in
+            once((value as? String)?.components(separatedBy: "\n"))
+        }
     }
 
     func back() {

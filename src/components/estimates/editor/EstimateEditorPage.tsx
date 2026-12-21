@@ -1,6 +1,7 @@
 "use client";
 
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
+import { readEstimateV3TotalsRecap } from "@/lib/estimates/v3-editor";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { PasteProposalContext, ExclusionsProposalContext, type PasteProposal, type ExclusionsProposal } from "./proposal-context";
@@ -392,9 +393,14 @@ export function EstimateEditorPage({
       ) : null,
     [summaryBarProps]
   );
+  const v3Summary = summaryBarProps?.v3Summary;
+  const mobileTotals = useMemo(() => (v3Summary ? readEstimateV3TotalsRecap(v3Summary) : undefined), [v3Summary]);
   const checklist = useMemo(
-    () => (checklistProps ? <EstimateChecklist {...checklistProps} /> : null),
-    [checklistProps]
+    () => (checklistProps ? (
+      <EstimateChecklist {...checklistProps} viewer={profile?.tenant_id ? reviewScope : undefined} onShowLine={showLine}
+        onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
+    ) : null),
+    [checklistProps, profile?.tenant_id, reviewScope, showLine, onOpenSettings, onOpenVersionZero]
   );
   const flushDraftSaveRef = useRef(model.actions.flushDraftSave);
   useLayoutEffect(() => {
@@ -425,11 +431,12 @@ export function EstimateEditorPage({
               ribbonHeaderNode={ribbonHeader}
               ribbonAlertsNode={alertsRegion}
               totalsFooterNode={totalsFooter}
+              mobileTotals={mobileTotals}
             />
           </div>
         </EstimateV3GridProvider>
       ) : null,
-    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, showLine, totalsFooter, undoHistory, v3Grid, studyConsultation, reviewScope]
+    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, showLine, totalsFooter, mobileTotals, undoHistory, v3Grid, studyConsultation, reviewScope]
   );
   useLayoutEffect(() => {
     if (!exclusions) return;

@@ -15,7 +15,6 @@ import {
 } from "@/lib/takeoff/level-c-chunk-metrics";
 import {
   planPosteExchangeCalls,
-  PosteExchangeOutputSchema,
   PosteExchangeRefusal,
   POSTE_EXCHANGE_PROMPT_VERSION,
   validatePosteExchangeOutput,
@@ -33,8 +32,10 @@ import type { Poste } from "@/lib/takeoff/poste-list";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
 import { viewInstructions } from "./drawing-reading";
-import { drawingPageKind, isSupportingView, type DrawingKind } from "./drawing-view";
+import { readingView, isSupportingView, type ReadingView } from "./drawing-view";
 import { posteViewScales } from "./poste-view-scales";
+import { restoreMeasurement } from "./reading-recovery-server";
+import { markPosteGaps, posteReadingSchema } from "./poste-reading-gaps";
 import { getTakeoffItemReadingPrompt } from "@/lib/takeoff/prompts";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
 import { isAirNetwork } from "@/lib/takeoff/trade-keys";
@@ -50,11 +51,13 @@ import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
  */
 
 export type PosteUnitReading = {
-  views?: ReadonlyMap<number, DrawingKind | undefined>;
+  objective?: TakeoffPreparationSnapshot["preparation"]["objective"];
+  views?: ReadonlyMap<number, ReadingView | undefined>;
   fragments: PosteFragmentReading[];
   /** The plan's original pages, in the order of its PDF. */
   planPages: number[];
   calls: number;
+  reusedCalls?: number;
   pageCount: number;
   chunksCount: number;
   tokenUsage: TokenUsage;
@@ -106,12 +109,16 @@ export async function readPlanAgainstItemList(input: {
   pageScale?: (originalPage: number) => number | null;
   /** Before each call: the processor's own checks (the lease renewed, the tenant still active). */
   beforeCall?: () => Promise<void>;
+  report?: import("./reading-progress").ReportReadingProgress;
+  checkpoint?: (total: number) => (index: number, inputs: unknown[], answer?: unknown) => Promise<unknown>;
+  onFragment?: (fragment: PosteFragmentReading, views: ReadonlyMap<number, ReadingView | undefined>, received: string[]) => Promise<void>;
+  outlineContext?: (received: string[]) => Promise<string>;
 }): Promise<PosteUnitReading> {
   const pageCount = await getPdfPageCount(input.pdf.bytes);
   const planPages = planPagesOf(pageCount, input.pdf.originalPageNumbers);
   const chunks = buildPdfChunks(pageCount, input.config);
   const source = input.preparation?.preparation.sources.find(plan => plan.document_id === input.planFileId);
-  const views = new Map(planPages.map(page => [page, drawingPageKind(source ?? { document_name: input.pdf.fileName }, page)]));
+  const views = new Map(planPages.map(page => [page, readingView(source ?? { document_name: input.pdf.fileName }, page)]));
   const pageScales = new Map(planPages.flatMap((original, index) => {
     if (isSupportingView(views.get(original))) return [];
     const denominator = input.pageScale?.(original) ?? null;
@@ -120,6 +127,8 @@ export async function readPlanAgainstItemList(input: {
   const calls = planPosteExchangeCalls({ listRevision: input.listRevision, items: input.items, fragments: chunks,
     ownedPages: ownedChunkPages(chunks), pageScales, viewScales: await posteViewScales(source, input.pdf, planPages) });
   const referenceFiles = planReadingReferenceFiles(input.references);
+  const checkpoint = input.checkpoint?.(calls.length);
+  let reusedCalls = 0;
   const fragments: PosteFragmentReading[] = [];
   const metrics: LevelCChunkMetric[] = [];
   const tokenUsage: TokenUsage = { inputTokens: 0, reasoningTokens: 0, outputTokens: 0, totalTokens: 0 };
@@ -141,38 +150,58 @@ export async function readPlanAgainstItemList(input: {
         return pdfPage >= call.fragment.startPage && pdfPage <= call.fragment.endPage
           ? [{ page: pdfPage - call.fragment.startPage + 1, mode, outline }] : [];
       });
-      const result = await input.call({
-        prompt: viewInstructions(planPages.slice(call.fragment.startPage - 1, call.fragment.endPage).map(page => views.get(page))) +
+      // Only the live outline may evolve between batches. Keep the fixed instructions in the identity.
+      const prompt = (input.outlineContext ?
+          "Si une réponse incertaine exige un arbitrage, précise le doute et pose la question au chiffreur dans reason_text. Poursuis les autres postes.\n" : "") +
+          viewInstructions(planPages.slice(call.fragment.startPage - 1, call.fragment.endPage).map(page => views.get(page))) +
           getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: input.preparation, references: input.references,
           regions,
-          sourceHint: createChunkPromptSourceHint({ fileName: input.pdf.fileName, chunk: call.fragment, totalChunks: chunks.length }) }),
-        schema: PosteExchangeOutputSchema,
-        files: [...referenceFiles, { data: fragmentBytes.data, mimeType: "application/pdf" }],
-        timeoutMs: input.config.timeoutMs,
-        context: { jobId: input.job.id, tenantId: input.job.tenant_id, level: TAKEOFF_LEVEL_C, promptVersion: POSTE_EXCHANGE_PROMPT_VERSION,
-          model: input.model },
-      });
-      tokenUsage.inputTokens += result.tokenUsage.inputTokens;
-      tokenUsage.reasoningTokens += result.tokenUsage.reasoningTokens;
-      tokenUsage.outputTokens += result.tokenUsage.outputTokens;
-      tokenUsage.totalTokens += result.tokenUsage.totalTokens;
-      costCents += result.costCents;
-      durationMs += result.durationMs;
-      const exceeded = tokenUsage.totalTokens > input.config.maxTotalTokens || costCents > input.config.maxCostCents;
-      metrics.push({ ...emptyMetric(index, call.fragment, result.model), input_tokens: result.tokenUsage.inputTokens,
-        reasoning_tokens: result.tokenUsage.reasoningTokens, output_tokens: result.tokenUsage.outputTokens,
-        token_count: result.tokenUsage.totalTokens, cost_cents: result.costCents, duration_ms: result.durationMs,
-        budget_exceeded: exceeded, status: exceeded ? "failed" : "success",
-        ...(exceeded ? { error_code: TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED, error_message: "Le budget Level C configure est depasse." } : {}) });
-      if (exceeded) {
-        throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED, retryable: false, jobId: input.job.id,
-          level: TAKEOFF_LEVEL_C, message: "Le budget Level C configure est depasse.",
-          details: { chunk_id: call.manifest.chunk_id, consumed: { total_tokens: tokenUsage.totalTokens, cost_cents: costCents },
-            budget: { max_total_tokens: input.config.maxTotalTokens, max_cost_cents: input.config.maxCostCents } } });
+          sourceHint: createChunkPromptSourceHint({ fileName: input.pdf.fileName, chunk: call.fragment, totalChunks: chunks.length }) });
+      const identity = [input.model, POSTE_EXCHANGE_PROMPT_VERSION, input.planFileId, source?.content_hash,
+        planPages, input.listRevision, input.items.map(item => item.id), prompt, referenceFiles];
+      const saved = await checkpoint?.(index, identity);
+      const received: string[] = [];
+      const schema = posteReadingSchema(call);
+      let data: unknown;
+      if (saved == null) {
+        const outline = await input.outlineContext?.(received) ?? "";
+        await input.report?.({ stage: "measuring", part: index + 1, total: calls.length });
+        const result = await input.call({
+          prompt: outline + prompt,
+          schema,
+          files: [...referenceFiles, { data: fragmentBytes.data, mimeType: "application/pdf" }],
+          timeoutMs: input.config.timeoutMs,
+          context: { jobId: input.job.id, tenantId: input.job.tenant_id, level: TAKEOFF_LEVEL_C, promptVersion: POSTE_EXCHANGE_PROMPT_VERSION,
+            model: input.model },
+        });
+        tokenUsage.inputTokens += result.tokenUsage.inputTokens;
+        tokenUsage.reasoningTokens += result.tokenUsage.reasoningTokens;
+        tokenUsage.outputTokens += result.tokenUsage.outputTokens;
+        tokenUsage.totalTokens += result.tokenUsage.totalTokens;
+        costCents += result.costCents;
+        durationMs += result.durationMs;
+        const exceeded = tokenUsage.totalTokens > input.config.maxTotalTokens || costCents > input.config.maxCostCents;
+        metrics.push({ ...emptyMetric(index, call.fragment, result.model), input_tokens: result.tokenUsage.inputTokens,
+          reasoning_tokens: result.tokenUsage.reasoningTokens, output_tokens: result.tokenUsage.outputTokens,
+          token_count: result.tokenUsage.totalTokens, cost_cents: result.costCents, duration_ms: result.durationMs,
+          budget_exceeded: exceeded, status: exceeded ? "failed" : "success",
+          ...(exceeded ? { error_code: TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED, error_message: "Le budget Level C configure est depasse." } : {}) });
+        if (exceeded) {
+          throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED, retryable: false, jobId: input.job.id,
+            level: TAKEOFF_LEVEL_C, message: "Le budget Level C configure est depasse.",
+            details: { chunk_id: call.manifest.chunk_id, consumed: { total_tokens: tokenUsage.totalTokens, cost_cents: costCents },
+              budget: { max_total_tokens: input.config.maxTotalTokens, max_cost_cents: input.config.maxCostCents } } });
+        }
+        data = result.data;
+      } else {
+        data = restoreMeasurement(saved, new Set(), received);
+        reusedCalls++;
       }
-      // The provider read its answer through the schema; the answer is checked again here against the call itself.
-      const output = PosteExchangeOutputSchema.parse(result.data);
-      validatePosteExchangeOutput(call, output);
+      // Restored answers must satisfy this exact batch and its page ownership again.
+      const output = schema.parse(data);
+      const gaps = new Map<string, number[]>();
+      validatePosteExchangeOutput(call, output, gaps);
+      if (saved == null) await checkpoint?.(index, identity, { measurement: output, included: [], received });
       if (input.preparation?.preparation.conventions.uncertainty_policy === "report_missing") {
         for (const response of output.responses) {
           if (response.reason_code === "ESTIMATE") {
@@ -184,6 +213,7 @@ export async function readPlanAgainstItemList(input: {
         }
       }
       const fragment = remapPosteFragmentReading(call, output, (pdfPage) => planPages[pdfPage - 1]);
+      markPosteGaps(call, fragment, gaps, page => planPages[call.fragment.startPage + page - 2]);
       const scoped = new Set(regions.map(({ page }) => planPages[call.fragment.startPage + page - 2]));
       if (fragment.ownedPages.some((page) => scoped.has(page))) {
         // The provider has no per-object geometry to attest its use of the contour. A scoped figure stays a candidate.
@@ -196,6 +226,7 @@ export async function readPlanAgainstItemList(input: {
         fragment.unlistedFindings = fragment.unlistedFindings.filter(({ page }) => !scoped.has(page));
       }
       fragments.push(fragment);
+      await input.onFragment?.(fragment, views, received);
     } catch (error) {
       const raised = error instanceof PosteExchangeRefusal ? refusalError(error, input.job.id) : error;
       const normalized = mapToLevelCNormalizedError({ error: raised, jobId: input.job.id, chunkMetrics: metrics });
@@ -216,7 +247,7 @@ export async function readPlanAgainstItemList(input: {
       throw normalized;
     }
   }
-  return { fragments, planPages, views, calls: calls.length, pageCount, chunksCount: chunks.length, tokenUsage, costCents, durationMs, metrics };
+  return { fragments, planPages, views, objective: input.preparation?.preparation.objective, calls: calls.length - reusedCalls, ...(reusedCalls && { reusedCalls }), pageCount, chunksCount: chunks.length, tokenUsage, costCents, durationMs, metrics };
 }
 
 /** The key of a vector reading: its plan's file, its page and its place among that page's quantities. */
@@ -244,7 +275,7 @@ export function posteVectorReadings(outcomes: readonly VectorPageOutcome[], plan
 export function finishPlanReading(reading: PosteUnitReading, items: readonly Poste[], vectors: readonly PosteVectorReading[],
   jobId = ""): PostePlanReading {
   try {
-    return mergePosteReadings({ items, planPages: reading.planPages, fragments: reading.fragments, vectorReadings: vectors, views: reading.views });
+    return mergePosteReadings({ items, planPages: reading.planPages, fragments: reading.fragments, vectorReadings: vectors, views: reading.views, objective: reading.objective });
   } catch (error) {
     if (error instanceof PosteExchangeRefusal) throw refusalError(error, jobId);
     throw error;

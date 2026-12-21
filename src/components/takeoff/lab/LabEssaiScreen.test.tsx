@@ -68,6 +68,23 @@ afterEach(() => {
 });
 
 describe("LabEssaiScreen", () => {
+  it("requires a deliberate choice when the task cannot use the preferred key", async () => {
+    shell.state = { ...WITH_KEY, analysis_defaults: { source: "personal_api_key", chatgpt: null, apiKey: null },
+      tasks: [{ ...STATE.tasks[0], providers: ["decisions", "chatgpt"] }], chatgpt: STATE.chatgpt };
+    render(<LabEssaiScreen />);
+    expect(await screen.findByLabelText("Fournisseur")).toHaveValue("");
+    expect(screen.getByRole("button", { name: /^Lancer/ })).toBeDisabled();
+    expect(screen.getByRole("option", { name: /ChatGPT/ })).toBeDisabled();
+  });
+
+  it("keeps the explicit lab preference from Mon profil", async () => {
+    shell.state = { ...WITH_KEY, analysis_defaults: { source: "personal_api_key", chatgpt: null,
+      apiKey: { model: TERRA.id, reasoningEffort: "high" }, fixedKey: true } };
+    render(<LabEssaiScreen />);
+    expect(await screen.findByLabelText("Modèle")).toBeDisabled();
+    expect(screen.getByLabelText(/Effort/)).toBeDisabled();
+  });
+
   it("requires a manual key model if the saved one is unavailable, including after switching sources", async () => {
     shell.state = { ...WITH_KEY, analysis_defaults: { source: "personal_api_key", chatgpt: null, apiKey: null } };
     render(<LabEssaiScreen />);

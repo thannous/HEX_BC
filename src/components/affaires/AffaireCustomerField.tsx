@@ -66,7 +66,7 @@ function knownCustomer(value: AffaireCustomerSelection): Customer | null {
   return {
     id: value.customerId,
     name: value.clientName,
-    contacts: contact ? [{ ...contact, customerId: value.customerId, position: 0 }] : [],
+    contacts: contact ? [{ ...contact, civility: null, customerId: value.customerId, position: 0 }] : [],
   };
 }
 

@@ -1,3 +1,4 @@
+import { resolveBriefContext } from "@/lib/affaires/brief-context";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -357,6 +358,7 @@ const generatedOuvrageGenerateInputSchema = z.object({
   ai: z.discriminatedUnion("source", [
     z.object({
       source: z.literal("chatgpt_plan"),
+      expectedConnectionId: z.uuid().optional(),
       model: z.string().trim().min(1).max(200),
       effort: chatGptReasoningEffortSchema.nullable(),
     }),
@@ -865,7 +867,7 @@ async function loadConfirmedBriefFragments(input: {
     const { data, error } = await input.supabase
       .from("affaire_briefs")
       .select(
-        "id, project_id, status, summary, project_object, scope, lots, assumptions, vigilance_points, missing_elements"
+        "id, project_id, status, summary, project_object, generation_metadata, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements"
       )
       .eq("project_id", input.projectId)
       .eq("status", "confirme")
@@ -876,7 +878,7 @@ async function loadConfirmedBriefFragments(input: {
       return [];
     }
 
-    const brief = data[0] as AffaireBriefRow;
+    const brief = resolveBriefContext(data[0] as AffaireBriefRow);
     const fragments: SourceFragmentSeed[] = [];
 
     const summary = toNonEmptyString(brief.summary);
@@ -1374,7 +1376,7 @@ async function requestGeneratedOuvrages(
 
     return await callStructuredAi({
       prompt, schema, context: { tenantId: owner.tenantId, promptVersion: GENERATED_OUVRAGE_PROMPT_VERSION },
-    }, owner, preferences);
+    }, { ...owner, connection: selection.planGrant }, preferences);
   } catch (error) {
     if (isApiKeyError(error)) throw conflict(error.message, undefined, error.code);
     if (error instanceof StructuredAiError) throw conflict(error.message, undefined, error.code);
@@ -2516,6 +2518,7 @@ export async function readGeneratedOuvrageAiOptions(versionId: string) {
       chatgpt_plan: toOption(options.chatgpt_plan),
       personal_api_key: toOption(options.personal_api_key),
     },
+    ...(options.chatgpt_plan?.ok && { planConnectionId: options.chatgpt_plan.planOfferId }),
     keyConnectionId: options.personal_api_key?.ok ? options.personal_api_key.connection?.id ?? null : null,
   };
 }

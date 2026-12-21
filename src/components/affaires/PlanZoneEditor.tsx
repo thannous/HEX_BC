@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Eye, EyeOff, Plus, Ruler, Trash2 } from "lucide-react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { savePlanZones } from "@/app/dashboard/affaires/_actions/plan-zones";
-import { MAX_SHEET_ZONES, scaleSummary, zoneCheck, zoneSheetSchema, type SheetZone } from "@/lib/takeoff/sheet-zones";
+import { MAX_SHEET_ZONES, scaleSummary, zoneCheck, zoneSheetSchema, type SheetZone, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { drawingPurpose, type DrawingView } from "@/lib/takeoff/drawing-view";
 import { planFingerprint, readSheetZones } from "@/lib/takeoff/read-sheet-zones";
 import type { Point } from "@/lib/takeoff/vectors/geometry";
@@ -18,6 +18,8 @@ export type PlanScaleControls = {
   drafts: Map<string, SheetZone[]>;
 };
 export type PlanScaleSource = PlanScaleControls & {
+  /** Preparation retains its own verified frames without updating the dossier. */
+  onRetain?: (sha256: string, sheet: ZoneSheet) => string | void;
   projectId: string; documentId: string; name: string; updatedAt?: string | null; view?: DrawingView;
 };
 export type ZonePresentation = { active: number; hidden: boolean; pointing: Point[] | null };
@@ -58,7 +60,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
   const started = useRef(false);
   const [retained, setRetained] = useState(false);
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const editable = Boolean(source.editable && updatedAt && !saving && key);
+  const editable = Boolean(source.editable && (updatedAt || source.onRetain) && !saving && key);
   const zone = zones?.[active];
   const check = zone && zoneCheck(zone);
   useEffect(() => {
@@ -126,7 +128,11 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
     if (zones) change(zones.map((item, i) => i === active ? { ...item, ...changes } : item));
   }
   async function save(exclusionAccepted = false) {
-    if (!editable || !updatedAt || !zones || pointing) return;
+    if (!editable || !zones || pointing) return;
+    if (source.onRetain && !included) {
+      setError("Vérifiez la cote et cochez au moins une vue à mesurer.");
+      return;
+    }
     setAttempted(true);
     if (!result.success) return;
     if (excludesSheet && !exclusionAccepted) {
@@ -139,6 +145,13 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
     const submittedDraft = drafts.get(key);
     try {
       const sha256 = await planFingerprint(pdf);
+      if (source.onRetain) {
+        const issue = source.onRetain(sha256, result.data);
+        if (issue) setError(issue);
+        else drafts.delete(key);
+        return;
+      }
+      if (!updatedAt) return;
       const response = await savePlanZones({ projectId, documentId, updatedAt, sha256, sheet: result.data });
       if ("error" in response) { setError(response.error); return; }
       if (drafts.get(key) === submittedDraft) drafts.delete(key);
@@ -164,12 +177,12 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
           select(zones.length);
         }}><Plus size={14}/> Ajouter une zone</Button>}
         {!confirmExclusion && (dirty || (!retained && (stale || (!stored && !!zones.length)))) && <Button variant="ghost" size="xs" className="plan-zone-save" disabled={!!pointing}
-          type="button" onClick={() => void save()}>Enregistrer les cadres</Button>}
+          type="button" onClick={() => void save()}>{source.onRetain ? "Retenir les vues" : "Enregistrer les cadres"}</Button>}
         {dirty && <Button variant="ghost" size="xs" type="button" onClick={() => { drafts.delete(key); setAttempted(false); setZones(initial); select(-1); }}>Annuler</Button>}
       </>}
       {saving && <span>Enregistrement…</span>}
     </div>
-    {stale && !retained && <p role="alert">Le PDF a changé. Enregistrer ces cadres remplacera les anciens sur toutes les pages. Vérifiez à nouveau le métré.</p>}
+    {!source.onRetain && stale && !retained && <p role="alert">Le PDF a changé. Enregistrer ces cadres remplacera les anciens sur toutes les pages. Vérifiez à nouveau le métré.</p>}
     {editable && excludesSheet && !pointing && (confirmExclusion ?
       <div role="group" aria-label="Confirmer l’exclusion de la feuille">
         <strong>Aucune zone cochée. Exclure la page {number} du métré automatique ?</strong>
@@ -180,7 +193,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
         <span>{(stored && !stale || retained) && !dirty ? "Feuille hors métré automatique." : "Pour inclure une zone, vérifiez une cote puis cochez son inclusion."}</span>
         <Button variant="link" size="xs" type="button" onClick={() => select(0)}>Contrôler la zone 1</Button>
       </div>)}
-    {dirty && !zones.length && <p>Enregistrer sans cadre rétablit la lecture habituelle de la feuille.</p>}
+    {!source.onRetain && dirty && !zones.length && <p>Enregistrer sans cadre rétablit la lecture habituelle de la feuille.</p>}
     {zone && <>
       <div>
         <strong>Zone {active + 1}</strong>

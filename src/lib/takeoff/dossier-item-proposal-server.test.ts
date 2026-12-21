@@ -34,7 +34,9 @@ import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 import { prepareDossierItemList, projectDossierPostes } from "./dossier-item-proposal-server";
-import type { DossierModelItem } from "./dossier-item-proposal";
+import { PDFDocument } from "pdf-lib";
+import { proposalSelection, type DossierModelItem } from "./dossier-item-proposal";
+import type { TakeoffPreparation } from "./preparation";
 import { createSupabaseFake } from "./metre-m3.test-utils";
 import {
   CCTP_FIGURES, CCTP_NAME_FIGURE, CCTP_PRESCRIPTION, fictionalCctp, fictionalDossier, fictionalPlan, NUMBERED_CCTP_NAME, OTHER_CCTP_FIGURES, readerRequestText, type CctpFigures,
@@ -63,6 +65,10 @@ describe("postes proposés depuis les plans", () => {
     ], pages);
     expect(output.map(({ label }) => label)).toEqual(["CTA", "Colonne primaire", "Compteur d'énergie",
       "Réseau de soufflage", "Cassette quatre voies"]);
+    const mixed = { ...production, evidence: [...production.evidence, ...terminal.evidence] };
+    const measured = projectDossierPostes([terminal, mixed], pages, new Set([2]));
+    expect(measured.map(poste => poste.label)).toEqual(["CTA"]);
+    expect(measured[0].evidence.map(source => source.documentId)).toEqual(["plan-a", "plan-b"]);
     expect(output[0].evidence).toEqual([{ ...pages[0], indication: "CTA-1" }]);
     expect(output[4].evidence).toEqual([{ ...pages[1], indication: "UI-3" }, { ...pages[1], indication: "UI-4" }]);
   });
@@ -80,7 +86,8 @@ const ANSWER = { data: { items: [{ stage: "floor_distribution", label: "Tube PVC
   unit: "ml", network: null, material: "PVC", diameter: null, scope: null, evidence: [{ page: 1, indication: "Tracé PVC" }] }] } };
 
 /** A member asks for the postes of a dossier of one plan and this CCTP, without a DPGF, on the source of their profile. */
-async function requestFrom(cctp: Piece, selection: Awaited<ReturnType<typeof resolveAiRequest>> = PLAN) {
+async function requestFrom(cctp: Piece, selection: Awaited<ReturnType<typeof resolveAiRequest>> = PLAN,
+  configure?: (draft: TakeoffPreparation, hash: string) => void) {
   const dossier = fictionalDossier({ tenantId: TENANT, projectId: PROJECT, planSetId: PLAN_SET }, { plan: await fictionalPlan(), pieces: [cctp] });
   const member = createSupabaseFake({ storage: { [PLAN_FILES_BUCKET]: dossier.download, [AFFAIRE_INTAKE_BUCKET]: dossier.download } });
   const context = { userId: "aaaaaaaa-0000-4000-8000-000000000001", tenantId: TENANT, tenantRole: "engineer", supabase: member.client };
@@ -91,11 +98,14 @@ async function requestFrom(cctp: Piece, selection: Awaited<ReturnType<typeof res
   const listed = dossier.sources.map((source) => ({ ...source, content_hash: null, confirmed: false }));
   vi.mocked(readPreparationSourceRows).mockClear().mockResolvedValue({ sources: listed,
     documents: new Map(dossier.documents.map((document) => [document.id, { size_bytes: document.size_bytes, upload_id: document.upload_id }])) });
-  vi.mocked(loadPreparation).mockResolvedValue({ draft: buildDeducedTakeoffPreparation({ sources: listed, planSetId: PLAN_SET }) } as never);
+  const draft = buildDeducedTakeoffPreparation({ sources: listed, planSetId: PLAN_SET });
+  configure?.(draft, dossier.sources.find(p => p.kind === "plan")!.content_hash!);
+  const seen = configure ? proposalSelection(draft.scope, draft.sources.filter(p => p.active && p.kind === "plan")) : undefined;
+  vi.mocked(loadPreparation).mockResolvedValue({ draft } as never);
   vi.mocked(resolveAiRequest).mockReset().mockResolvedValue(selection as never);
   vi.mocked(callStructuredAi).mockReset().mockResolvedValue(ANSWER as never);
   vi.mocked(callApiKeyStructured).mockReset().mockResolvedValue({ ...ANSWER, model: PREFERENCES.model, reasoningEffort: "medium" } as never);
-  return () => prepareDossierItemList(PROJECT, { kind: "generate", planSetId: PLAN_SET });
+  return () => prepareDossierItemList(PROJECT, { kind: "generate", planSetId: PLAN_SET, selection: seen });
 }
 
 /** The proposal that comes back on the plan, and the call its reader received. */
@@ -109,6 +119,70 @@ async function proposeFrom(cctp: Piece) {
 describe("« Proposer depuis les plans » follows the source of « Mon profil »", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
   const signed = () => vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture-secret");
+
+  function room(draft: TakeoffPreparation, hash: string) {
+    const plan = draft.sources.find(p => p.kind === "plan")!;
+    plan.plan_scope = "zone";
+    draft.scope.instruction = { mode: "areas", text: "Atelier technique uniquement" };
+    draft.scope.plan_areas = [{ id: "c540bbf4-7037-411b-870c-33fe9c06a30c", document_id: plan.document_id,
+      page: 1, label: "Atelier", mode: "include", source_sha256: hash,
+      outline: [{ x: .05, y: 0 }, { x: .55, y: 0 }, { x: .55, y: .15 }, { x: .05, y: .15 }] }];
+  }
+
+  it("transmet la consigne et une page reconstruite à la taille du contour", { timeout: 60_000 }, async () => {
+    signed();
+    const response = await (await requestFrom(await fictionalCctp("text"), PLAN, room))();
+    expect(response).toMatchObject({ kind: "proposal", proposal: { plans: [{ scopeDigest: expect.any(String) }] } });
+    const call = vi.mocked(callStructuredAi).mock.calls[0][0];
+    expect(call.prompt).toContain("Atelier technique uniquement");
+    expect(call.prompt).toContain("mesure délimitée");
+    const document = await PDFDocument.load(Buffer.from(call.files![0].data, "base64"));
+    expect(document.getPage(0).getSize()).toEqual({ width: 1785, height: 758 });
+  });
+
+  it.each(["reference", "zone"] as const)("refuse %s sans page à mesurer valide avant l’appel IA", async planScope => {
+    signed();
+    const generate = await requestFrom(await fictionalCctp("text"), PLAN, draft => {
+      draft.sources.find(p => p.kind === "plan")!.plan_scope = planScope;
+    });
+    await expect(generate()).rejects.toThrow(planScope === "zone" ? /Tracez la zone/ : /au moins un plan à mesurer/);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("une feuille sans cadre retenu ne justifie aucun poste seule", async () => {
+    signed();
+    const generate = await requestFrom(await fictionalCctp("text"), PLAN, (draft, hash) => {
+      const plan = draft.sources.find(p => p.kind === "plan")!;
+      plan.drawing_view = { kind: "mixte", scaleSheets: { sha256: hash, sheets: [
+        { page: 1, width: 595, height: 842, zones: [{ bounds: { x0: 10, y0: 10, x1: 300, y1: 180 }, ratio: 50, include: false }] },
+      ] } };
+      const seen = proposalSelection(draft.scope, [plan]);
+      const frame = plan.drawing_view.scaleSheets!.sheets[0].zones[0];
+      frame.bounds.x0 += 20;
+      expect(proposalSelection(draft.scope, [plan]).digest).not.toEqual(seen.digest);
+    });
+    await expect(generate()).rejects.toThrow(/au moins une page à mesurer/);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("refuse un contour d’une autre version du PDF sans revenir à la page entière", async () => {
+    signed();
+    const generate = await requestFrom(await fictionalCctp("text"), PLAN, draft => room(draft, "0".repeat(64)));
+    await expect(generate()).rejects.toThrow(/Redessinez la zone/);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("refuse une sélection dont le tracé a changé entre l’écran et la requête", async () => {
+    signed();
+    let saved!: TakeoffPreparation;
+    const generate = await requestFrom(await fictionalCctp("text"), PLAN, (draft, hash) => {
+      room(draft, hash);
+      saved = draft;
+    });
+    saved.scope.plan_areas![0].outline[0].x += .02;
+    await expect(generate()).rejects.toThrow(/périmètre/);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
 
   it("asks the profile's source, imposed, then reads on the plan with the profile's model and effort", async () => {
     signed();

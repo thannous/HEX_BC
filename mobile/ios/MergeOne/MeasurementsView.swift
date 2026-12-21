@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct MeasurementsView: View {
-    @Binding var draft: Lengths
+    @Binding var reading: Reading
+    /// The page the reading was opened from: where a reading started afresh belongs.
+    let shown: Origin
     @Environment(\.dismiss) private var dismiss
+    @State private var leaving = false
     @State private var invalid = false
     @State private var copied = false
     @State private var reset = false
@@ -16,8 +19,15 @@ struct MeasurementsView: View {
         !isPad && heightClass == .compact && editing
     }
 
+    private var draft: Lengths {
+        get { reading.lengths }
+        nonmutating set { reading.lengths = newValue }
+    }
+
+    private var typed: String { draft.pending.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var title: String {
-        guard compactEditor else { return "Relevé libre" }
+        guard compactEditor else { return "Relevé" }
         let total = "Total \(Lengths.metres(draft.total)) m"
         guard let last = draft.segments.last, !textSize.isAccessibilitySize else { return total }
         return "\(total) · dernier \(Lengths.metres(last.millimetres)) m"
@@ -38,6 +48,18 @@ struct MeasurementsView: View {
                 // On short landscape screens the total moves into the title so
                 // the entire add button stays clear of the decimal keypad.
                 if !compactEditor {
+                    Section {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(reading.origin.place, systemImage: reading.origin.affaireId == nil ? "ruler" : "folder")
+                                .font(.headline).lineLimit(2)
+                            Label("Non enregistré · perdu à la fermeture", systemImage: "icloud.slash")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("origine")
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                     Section {
                         summaryLayout {
                             VStack(alignment: .leading, spacing: 8) {
@@ -66,7 +88,7 @@ struct MeasurementsView: View {
                 }
                 Section {
                     HStack {
-                        TextField("Longueur en mètres", text: $draft.pending)
+                        TextField("Longueur en mètres", text: $reading.lengths.pending)
                             .keyboardType(isPad ? .numbersAndPunctuation : .decimalPad)
                             .focused($editing)
                             .accessibilityIdentifier("longueur")
@@ -87,8 +109,6 @@ struct MeasurementsView: View {
                         Text("À ajouter · Hors total")
                             .foregroundStyle(.secondary)
                     }
-                } footer: {
-                    Text("Ce relevé reste indépendant des affaires et des devis. Copiez le total avant de quitter l’application.")
                 }
                 if !draft.segments.isEmpty {
                     Section("Tronçons") {
@@ -118,7 +138,7 @@ struct MeasurementsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Fermer") { dismiss() }
+                    Button("Fermer", action: close)
                 }
                 // The floating keyboard toolbar overlaps Ajouter on compact phones.
                 if editing && !isPad {
@@ -135,12 +155,40 @@ struct MeasurementsView: View {
             }
             .confirmationDialog("Effacer tous les tronçons ?", isPresented: $reset, titleVisibility: .visible) {
                 Button("Effacer", role: .destructive) {
-                    draft = Lengths()
+                    reading.restart(shown)
                     copied = false
                     invalid = false
                 }
                 Button("Annuler", role: .cancel) {}
             }
+            // A length typed but not added is never added or dropped silently, whichever way the sheet is left.
+            .interactiveDismissDisabled(!typed.isEmpty)
+            .alert("« \(typed) » n’est pas ajouté", isPresented: $leaving) {
+                let valid = Lengths.parse(typed) != nil
+                if valid {
+                    Button("Ajouter") {
+                        add()
+                        dismiss()
+                    }
+                }
+                Button("Abandonner", role: .destructive) {
+                    draft.pending = ""
+                    dismiss()
+                }
+                Button(valid ? "Continuer" : "Corriger", role: .cancel) {}
+            } message: {
+                if Lengths.parse(typed) == nil { Text("Cette saisie n’est pas une longueur valide.") }
+            }
+        }
+    }
+
+    private func close() {
+        if typed.isEmpty {
+            draft.pending = ""
+            dismiss()
+        } else {
+            editing = false
+            leaving = true
         }
     }
 

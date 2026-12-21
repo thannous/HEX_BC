@@ -11,6 +11,7 @@ import { EstimateDocumentRows } from "@/components/estimate-document/EstimateDoc
 import { documentColumns, prepareDocumentTable, type DocumentRowText } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
 import { ESTIMATE_PDF_PRESETS } from "@/lib/estimates/pdf-layout";
+import { frozenV3ExportDocument } from "@/lib/estimates/v3-export-document.fixtures";
 import { togglePreliminary } from "@/lib/estimates/preliminary";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import type { Database } from "@/types/database";
@@ -215,7 +216,7 @@ it("identifie le préchiffrage de la trame A et réserve la signature au devis f
   expect(standard).toContain("Référence projet : Dossier B");
   expect(preliminary).toContain("Préchiffrage");
   expect(preliminary).toContain("Document non contractuel");
-  expect(preliminary).not.toMatch(/annexe|CGV|Clause témoin|Validité|01\/01\/2026|PRÉCHIFFRAGE SANS VALEUR/u);
+  expect(preliminary).not.toMatch(/annexe|CGV|Clause témoin|Validité|PRÉCHIFFRAGE SANS VALEUR/u);
   expect(renderEstimateDocument([], { ...options, issuedEstimateReference: null })).not.toContain("Clause témoin");
   expect(preliminary).toContain("Cette estimation ne nous engage pas");
   expect(preliminary).toContain("une étude plus complète");
@@ -230,6 +231,18 @@ it("reprend les montants du PDF dans l’aperçu du préchiffrage en autoliquida
   })).replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ");
   expect(render(true)).toContain("Total HT 123,00 € TVA : Autoliquidation Total TTC 123,00 €");
   expect(render(false)).not.toContain("Total TTC");
+});
+
+it.each([false, true])("prints the version date only in the offer information on template A (preliminary %s)", preliminary => {
+  const exclusions = preliminary ? togglePreliminary("") : "";
+  const print = (templateA: boolean) => renderEstimateDocument([], { templateA, exclusions, dateDevis: "2024-02-29" })
+    .replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+  const text = print(true);
+  expect(text).toContain("Informations de l'offre Date d'établissement 29/02/2024");
+  expect(text.match(/29\/02\/2024/g)).toHaveLength(1);
+  expect(text).not.toMatch(/date d.émission/i);
+  expect(text.includes("Validité")).toBe(!preliminary);
+  expect(print(false)).not.toContain("Date d'établissement");
 });
 
 describe("EstimateDocument - EST-121", () => {
@@ -425,6 +438,21 @@ describe("Tableaux de lecture et d’impression", () => {
     } finally {
       formats.mockRestore();
     }
+  });
+
+  it("affiche Inclus pour un kit entièrement inclus même dans un aperçu limité aux sections", () => {
+    const { items, version } = frozenV3ExportDocument([
+      { title: "Accessoire masqué", metadata: {}, pricing_status: "included" },
+    ]);
+    items[0].source_metadata = { kit_metier: true };
+    const html = renderEstimateDocument(items, {
+      v3Version: version as EstimateDocumentProps["v3Version"],
+      layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, detailLevel: 1, priceMode: "fo_mo_and_total" },
+    });
+    const row = findTableRowMarkup(html, "ARMY lot");
+    expect(row).toContain("Inclus");
+    expect(row).not.toContain("0,00");
+    expect(html).not.toContain("Accessoire masqué");
   });
 
   it("ne transmet que le contenu visible après filtrage des kits et des colonnes", () => {

@@ -6,9 +6,10 @@ import { TriangleAlert, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger, PopoverTitle } from "@/components/ui/popover";
 
 import { EstimateSendBlockerActions, type SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
-import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
+import { EstimateSendBlockerLineScope, EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
 import { UiText } from "@/components/i18n/ui-copy";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
+import { buttonVariants } from "@/components/ui/button";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { DisplaySendBlocker } from "@/lib/estimates/send-blocker-display";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
@@ -30,6 +31,16 @@ type EstimateSendBlockersProps = SendBlockerNavigation & {
   showForceNote?: boolean;
   /** Compact access from the editor toolbar. */
   collapsible?: boolean;
+  /**
+   * Each blocker as one row, its name beside what lifts it, without title or sentence: the finalisation panel already
+   * says the send is blocked (TI-855).
+   */
+  dense?: boolean;
+  /**
+   * With `dense`, the member's role cannot change the draft: what only leads somewhere stays (lines, register,
+   * approvals), what writes goes (PDF generation, settings, V0 review).
+   */
+  readOnly?: boolean;
   onBeforeGeneratePdf?: () => Promise<boolean>;
   onPdfPrepared?: (data: EstimateEditorData) => void;
   /** The PDF is ready: the caller reads the send's preconditions again. */
@@ -77,11 +88,53 @@ export function EstimateSendBlockerList({
   onOpenVersionZero,
   showForceNote = false,
   collapsible = false,
+  dense = false,
+  readOnly = false,
   onBeforeGeneratePdf,
   onPdfPrepared,
   onPdfReady,
 }: Readonly<DisplayProps>) {
   const [open, setOpen] = useState(false);
+  if (dense) {
+    return (
+      <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi" data-testid="estimate-finalization-blockers">
+        {flags.map((flag, index) => {
+          const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
+          const { target } = flag;
+          return (
+            <li key={`${flag.key}-${index}`} title={flag.description} data-blocker={flag.key}
+              className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
+              <span className="min-w-0 text-sm font-medium text-foreground">
+                <UiText value={flag.label} />
+                {/* The description stays out of sight on a row this short; it is still read out. */}
+                <span className="sr-only"> : <UiText value={flag.description} /></span>
+              </span>
+              {target?.kind === "lines" ? (
+                <EstimateSendBlockerLineScope target={target} versionId={versionId} onShowLine={onShowLine} />
+              ) : category === "pdf" ? (
+                readOnly ? null : (
+                  <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus} className="h-9" label="Générer le PDF"
+                    onBeforeGenerate={onBeforeGeneratePdf} onPrepared={onPdfPrepared} onSuccess={() => onPdfReady?.()} />
+                )
+              ) : formatSendBlockerRegisterAction(flag) ? (
+                projectId ? (
+                  <Link href={buildSendBlockerRegisterHref(projectId, flag)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    Registre affaire
+                  </Link>
+                ) : null
+              ) : (
+                <div className="flex flex-wrap justify-end gap-2 empty:hidden">
+                  <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
+                    onOpenSettings={readOnly ? undefined : onOpenSettings}
+                    onOpenVersionZero={readOnly ? undefined : onOpenVersionZero} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
   const count = flags.length;
   // The editor counts other warnings separately. Here only send blockers count.
   const title = count === 1 ? "Un point bloque l’envoi." : `${count} points bloquent l’envoi.`;

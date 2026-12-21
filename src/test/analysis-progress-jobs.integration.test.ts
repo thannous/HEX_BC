@@ -40,7 +40,7 @@ vi.mock("@/lib/affaires/analysis-progress-jobs", async (importOriginal) => {
 const PROJECT_PREFILTER_LIMIT = 32;
 const RETRY_FILTER = "status.eq.failed,execution_provider.eq.chatgpt_local,next_retry_at.not.is.null";
 const ENDED_FILTER = "status.neq.failed,execution_provider.neq.chatgpt_local,next_retry_at.is.null";
-const JOB_COLUMNS = "id, status, estimate_version_id, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, analysis_completion_event_id, execution_provider, next_retry_at, plan_set_id, launch_unit_key, exceptions:takeoff_dpgf_review_decisions!takeoff_dpgf_review_decisions_takeoff_job_id_fkey(id)";
+const JOB_COLUMNS = "id, status, estimate_version_id, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, analysis_completion_event_id, execution_provider, next_retry_at, plan_set_id, launch_unit_key, started_at, analysis_outcome, reading_progress, exceptions:takeoff_dpgf_review_decisions!takeoff_dpgf_review_decisions_takeoff_job_id_fkey(id)";
 
 /** The five-read path of PR #546, verbatim apart from its scope parameter. */
 async function oracleLanes(scope: StandaloneJobScope): Promise<Record<StandaloneJobLane, StandaloneJob[]>> {
@@ -54,7 +54,7 @@ async function oracleLanes(scope: StandaloneJobScope): Promise<Record<Standalone
   }
   const readJobs = (projectIds: string[] | null) => {
     const query = supabase.from("takeoff_jobs").select(
-      `${JOB_COLUMNS}, created_by, analysis_requested_by, updated_at, project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)`,
+      `${JOB_COLUMNS}, error_message, created_by, analysis_requested_by, updated_at, project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)`,
     ).eq("tenant_id", tenantId).eq("project.tenant_id", tenantId).is("project.is_archived", false)
       .is("launch_request_id", null).limit(1, { referencedTable: "exceptions" });
     if (projectIds) query.in("project_id", projectIds);

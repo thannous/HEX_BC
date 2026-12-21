@@ -1,9 +1,11 @@
 "use server";
 
+import { documentChoicesSchema } from "@/lib/affaires/register-documents";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import {
+  registerAnswerSourceSchema,
   affaireRegisterEntryKindSchema,
   affaireRegisterEntrySeveritySchema,
   affaireRegisterEntryStatusSchema,
@@ -39,10 +41,14 @@ const updateAffaireRegisterEntryStatusActionInputSchema = z.object({
   versionId: z.string().uuid("versionId invalide.").nullable().optional(),
   entryId: z.string().uuid("entryId invalide."),
   status: affaireRegisterEntryStatusSchema,
+  documents: documentChoicesSchema.optional(),
+  answerSource: registerAnswerSourceSchema.optional(),
+  expectedUpdatedAt: z.string().optional(),
   comment: z.string().trim().max(320).nullable().optional(),
 });
 
 const requestAffaireRegisterRevalidationActionInputSchema = z.object({
+  expectedUpdatedAt: z.string().min(1).optional(),
   projectId: z.string().uuid("projectId invalide."),
   versionId: z.string().uuid("versionId invalide.").nullable().optional(),
   entryId: z.string().uuid("entryId invalide."),
@@ -57,6 +63,7 @@ const requestAffaireRegisterRevalidationActionInputSchema = z.object({
 });
 
 const continueAffaireRegisterWithHypothesisActionInputSchema = z.object({
+  expectedUpdatedAt: z.string().min(1).optional(),
   projectId: z.string().uuid("projectId invalide."),
   versionId: z.string().uuid("versionId invalide.").nullable().optional(),
   entryId: z.string().uuid("entryId invalide."),
@@ -127,6 +134,9 @@ export async function updateAffaireRegisterEntryStatusAction(
     projectId: parsed.projectId,
     entryId: parsed.entryId,
     status: parsed.status,
+    documents: parsed.documents,
+    answerSource: parsed.answerSource,
+    expectedUpdatedAt: parsed.expectedUpdatedAt,
     comment: parsed.comment ?? null,
   });
 
@@ -146,6 +156,7 @@ export async function requestAffaireRegisterRevalidationAction(
     comment: input.comment ? normalizeAffaireRegisterText(input.comment, 320) : null,
   });
   const result = await requestAffaireRegisterRevalidation({
+    expectedUpdatedAt: parsed.expectedUpdatedAt,
     projectId: parsed.projectId,
     entryId: parsed.entryId,
     cause: parsed.cause,
@@ -168,6 +179,7 @@ export async function continueAffaireRegisterWithHypothesisAction(
     comment: input.comment ? normalizeAffaireRegisterText(input.comment, 320) : null,
   });
   const result = await continueAffaireRegisterWithHypothesis({
+    expectedUpdatedAt: parsed.expectedUpdatedAt,
     projectId: parsed.projectId,
     entryId: parsed.entryId,
     comment: parsed.comment ?? null,

@@ -27,6 +27,7 @@ type AffaireRegisterEventRow = {
   actor_profile: { full_name: string | null } | null;
   entry: {
     kind: AffaireRegisterEntryKind;
+    code: string | null;
     text: string;
     scope_label: string;
     project_id: string;
@@ -44,7 +45,7 @@ const EVENT_SELECT = [
   "after_payload",
   "created_at",
   "actor_profile:actor_user_id(full_name)",
-  "entry:affaire_register_entries!inner(project_id, version_id, kind, text, scope_label)",
+  "entry:affaire_register_entries!inner(project_id, version_id, kind, code, text, scope_label)",
 ].join(", ");
 
 function extractRegisterEventStatus(
@@ -90,24 +91,8 @@ function normalizeAffaireRegisterEventRow(row: unknown): AffaireRegisterEventRow
   }
 
   const eventType = affaireRegisterEventTypeSchema.safeParse(row.event_type);
-  const entry = resolveEmbeddedOne(
-    row.entry as
-      | {
-          kind: AffaireRegisterEntryKind;
-          text: string;
-          scope_label: string;
-          project_id: string;
-          version_id: string | null;
-        }
-      | Array<{
-          kind: AffaireRegisterEntryKind;
-          text: string;
-          scope_label: string;
-          project_id: string;
-          version_id: string | null;
-        }>
-      | null
-  );
+  type LinkedEntry = NonNullable<AffaireRegisterEventRow["entry"]>;
+  const entry = resolveEmbeddedOne(row.entry as LinkedEntry | LinkedEntry[] | null);
   const actorProfile = resolveEmbeddedOne(
     row.actor_profile as
       | { full_name: string | null }
@@ -142,6 +127,7 @@ function normalizeAffaireRegisterEventRow(row: unknown): AffaireRegisterEventRow
     actor_profile: actorProfile,
     entry: {
       kind: kind.data,
+      code: toStringOrNull(entry.code),
       text: entry.text.trim(),
       scope_label: entry.scope_label.trim(),
       project_id: entry.project_id,
@@ -153,10 +139,14 @@ function normalizeAffaireRegisterEventRow(row: unknown): AffaireRegisterEventRow
 function toAffaireRegisterTimelineEvent(
   row: AffaireRegisterEventRow
 ): AffaireRegisterTimelineEvent {
+  const snapshot = isRecord(row.after_payload) ? row.after_payload : {};
+  const code = "code" in snapshot ? toStringOrNull(snapshot.code)
+    : row.reason === "brief.assumptions_sync" ? null : row.entry?.code;
   return {
     id: row.id,
     entryId: row.entry_id,
     eventType: row.event_type,
+    ...(code && { entryCode: code }),
     entryKind: row.entry?.kind ?? "assumption",
     entryText: row.entry?.text ?? "",
     scopeLabel: row.entry?.scope_label ?? "Affaire",

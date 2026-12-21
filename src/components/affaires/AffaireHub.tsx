@@ -525,7 +525,7 @@ export function AffaireHub({
   const dossier = useAffaireDossier(summary.project.id, { workspace: serverIntakeWorkspace, plansSummary: serverPlansSummary }, { plans: takeoffEnabled, live: liveDossier });
   const intakeWorkspace = dossier.workspace;
   const briefDraft = intakeWorkspace?.briefDraft ?? null;
-  const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft);
+  const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft, intakeWorkspace?.documents);
   const dceInput = useRef<DceInput>(null);
   const plansSummary = dossier.plansSummary;
   const plansError = dossier.plansFromRead ? undefined : sectionErrors?.plansSummary;
@@ -624,11 +624,13 @@ export function AffaireHub({
     setAlertsFocusRequest((request) => request + 1);
   }), [selectSection]);
   const projectId = summary.project.id;
+  const estimating = canCreateEstimate && !summary.acceptedVersion && summary.currentVersion?.status === "draft" &&
+    summary.currentVersion.calcEngineVersion != null && usesSaleCoefficients(summary.currentVersion.calcEngineVersion);
   const openPurchasing = useCallback(() => {
     const leave = importExit.current ?? preparationExit.current ?? notesExit.current;
     if (!leave) return false;
-    void leave(() => router.push(affairePurchasingHref(projectId)));
-  }, [router, projectId]);
+    void leave(() => router.push(affairePurchasingHref(projectId, estimating)));
+  }, [router, projectId, estimating]);
   // The affaire's other pages show the count the hub last read; while the hub has not read it, it shows that one too.
   const rememberedCriticalCount = useRememberedAffaireCriticalCount(projectId);
   const knownCriticalCount = registerSummary ? registerSummary.criticalOpenCount : undefined;
@@ -645,13 +647,12 @@ export function AffaireHub({
     .map((document) => document.fileName ?? "Pièce sans nom"), [intakeWorkspace?.documents]);
   const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
   const affaireNavigation = useMemo(() => affairePageNavigation({
-    estimating: canCreateEstimate && !summary.acceptedVersion && summary.currentVersion?.status === "draft" &&
-      summary.currentVersion.calcEngineVersion != null && usesSaleCoefficients(summary.currentVersion.calcEngineVersion),
+    estimating,
     route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
     criticalCount: criticalOpenCount, documentCount: affaireDocumentCount, versionNumber: summary.currentVersion?.versionNumber ?? null,
     onSelect: selectGuardedSection, onPurchasing: openPurchasing,
   }), [activeSection, affaireDocumentCount, criticalOpenCount, openPurchasing, projectId, selectGuardedSection, showTakeoffSection,
-    canCreateEstimate, summary.acceptedVersion, summary.currentVersion]);
+    estimating, summary.currentVersion]);
   usePageNavigation(affaireNavigation);
   const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
   const takeoffOptionsRequested = takeoffEnabled && liveDossier && !isReadOnlyReview && documentSearchParams.get("metreOptions") === "1";
@@ -695,6 +696,7 @@ export function AffaireHub({
 
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
 
+  const [clientRequest, setClientRequest] = useState<{ suggestion: string }>();
   const [editingProject, setEditingProject] = useState(false);
   const [projectEditorTarget, setProjectEditorTarget] = useState<HTMLDivElement | null>(null);
 
@@ -1206,7 +1208,10 @@ export function AffaireHub({
     writeRouterHistory("replace", url);
     requestAnimationFrame(() => document.getElementById("brief")?.scrollIntoView({ block: "start" }));
   };
-  const sharedDossier = liveDossier && intakeWorkspace && intakeWorkspace.documents.length > 0 ? intakeWorkspace : null;
+  // Keep the mail register and supplier tracking links for consultation exports,
+  // including mixed folders. The side-by-side viewer handles document folders.
+  const sharedDossier = liveDossier && intakeWorkspace && intakeWorkspace.documents.length > 0 &&
+    !intakeWorkspace.documents.some(doc => /\.eml$/i.test(doc.fileName.trim())) ? intakeWorkspace : null;
   const intakeAnalysis = !showImportFlow && !documents.open && intakeWorkspace && activeSection === "dossier"
     ? <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />
     : null;
@@ -1277,8 +1282,15 @@ export function AffaireHub({
         currentVersion={summary.currentVersion ?? null}
         readOnlyReview={isReadOnlyReview}
         canEditFiche={summary.project.canEditFiche}
+        clientRequest={clientRequest}
         editing={editingProject}
-        onEditingChange={setEditingProject}
+        onEditingChange={editing => {
+          setEditingProject(editing);
+          if (!editing && clientRequest) {
+            setClientRequest(undefined);
+            requestAnimationFrame(() => document.getElementById("register")?.scrollIntoView?.({ block: "start" }));
+          }
+        }}
         editPortalTarget={projectEditorTarget}
         interlocutor={summary.project.customerContact ? customerContactName(summary.project.customerContact) : null}
         overview={activeSection === "overview" ? {
@@ -1443,6 +1455,7 @@ export function AffaireHub({
                 reviewedBriefSections={briefReview.reviewedSections}
                 onOpenOptions={openTakeoffPreparation}
                 onOptionsClose={() => selectSection("takeoff")}
+                onFollowLaunch={() => router.replace(affaireTakeoffZoneHref(summary.project.id))}
                 onRegisterPreparationExit={registerPreparationExit}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}
@@ -1493,6 +1506,7 @@ export function AffaireHub({
               {!isFreshStartState && intakeWorkspace !== undefined && (
                 <div id="brief" hidden={activeSection !== "dossier" || !detailsOpen} className="scroll-mt-24">
                   <BriefDraftCard
+                    briefPoints={registerSummary?.briefPoints}
                     documents={intakeWorkspace?.documents}
                     projectLot={summary.project.lotName}
                     briefOutdated={intakeWorkspace?.briefOutdated}
@@ -1569,7 +1583,13 @@ export function AffaireHub({
                   </Button>
                 </p>}
                 <AffaireRegisterCard
-                  briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions }}
+                  onAddDocuments={canUseDeposits ? addDocuments : undefined}
+                  onOpenDocuments={openDocuments}
+                  briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions,
+                    clientName: projectDetailsValues.clientName, takeoffEnabled,
+                    onEditClient: (summary.project.canEditFiche ?? !isReadOnlyReview)
+                      ? suggestion => setClientRequest({ suggestion }) : undefined,
+                  }}
                   projectId={summary.project.id}
                   versionId={summary.currentVersion?.id ?? null}
                   registerPage={registerPage ?? null}

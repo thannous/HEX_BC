@@ -142,6 +142,21 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await critical.click();
   await expect(critical).toHaveAttribute("aria-expanded", "true");
   await expect.poll(() => ui.browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await ui.browser.setViewport({ width: 1550, height: 980 });
+  const piece = register.getByTestId("register-entry").filter({hasText: texts[2]});
+  await piece.getByRole("button", "Traiter " + texts[2], {exact:true}).click();
+  await ui.app.screenshot("register-documents-1550");
+  await piece.getByRole("button", /^Écarter ce point/).click();
+  await piece.getByRole("button", /^Document non fourni/).click();
+  const decision = ui.screen.getByRole("dialog", "Document non fourni", {exact:true});
+  await decision.getByRole("button", "Écarter le point", {exact:true}).click();
+  await expect(register.getByTestId("register-open-count")).toHaveText("4 points ouverts");
+  await ui.browser.reload();
+  await register.getByRole("button", "Clôturés", {exact:true}).click();
+  await expect(register.getByTestId("register-entry")).toHaveCount(1);
+  await expect(piece.getByText("Document non fourni", {exact:true}).first()).toBeVisible();
+  const [reason] = await querySql("SELECT metadata->'documentDecision'->'choices'->0->>'reason' FROM public.affaire_register_entries WHERE id = '" + f.entries[2].id + "' AND tenant_id = '" + f.tenantId + "';");
+  expect(reason).toBe("not_supplied");
   await recordEvidence(ui.army, "register-compact", { ...f, downloads: downloads.map((d) => d.path), screenshots: { desktopShot, menuShot, mobileShot }, persistedStatus: status, mobileOverflow: false });
 });
 
@@ -178,4 +193,47 @@ armyTest("REG02 blocking register includes old client decisions and revalidation
   await expect(register.getByTestId("register-entry")).toHaveCount(4);
   await expect(register.getByText("4 points bloquent la remise", { exact: true })).toBeVisible();
   await recordEvidence(ui.army, "register-blocking-pages", { projectId: f.projectId, oldBlockers: extra.slice(12, 15).map((entry) => entry.id), expectedBlockers: 4, excludesResolvedCritical: true });
+});
+
+armyTest("REG03 confirmed brief connects controls to the register once after reload", options, async ({ app, screen, browser, army }) => {
+  const f = await fixture({ app, screen, browser, army });
+  const root = "/dashboard/affaires/" + f.projectId;
+  await querySql(`
+    insert into public.affaire_briefs(tenant_id,project_id,status,summary,project_object,assumptions)
+      values('${f.tenantId}','${f.projectId}','a_confirmer','Bâtiment fictif','Équipement','["Ancienne zone"]');
+    update public.affaire_briefs set status='confirme',confirmed_at=now(),confirmed_by='${f.userId}',
+      assumptions='["Vérifier les repères"]',vigilance_points='["Vérifier les repères"]'
+      where project_id='${f.projectId}';
+  `);
+  await app.open(root + "?view=dossier#brief");
+  const brief = screen.getByRole("region", "Brief affaire", { exact: true });
+  await brief.getByRole("tab", /^Points à vérifier/).click();
+  await brief.getByRole("link", "À traiter · Voir le point", { exact: true }).click();
+  const register = screen.getByRole("region", "Points à traiter", { exact: true });
+  await expect(register.getByTestId("register-open-count")).toHaveText("6 points ouverts");
+  await expect(register.getByRole("button", "Traiter Vérifier les repères")).toHaveAttribute("aria-expanded", "true");
+  await browser.reload();
+  await expect(register.getByText("Contrôle technique", { exact: true }).first()).toBeVisible();
+  await expect(register.getByTestId("register-entry").filter({ hasText: "Vérifier les repères" })).toHaveCount(1);
+  await expect(register.getByRole("button", "Traiter Ancienne zone")).toHaveCount(0);
+  const response = "Repères contrôlés sur la coupe fictive, page 2.";
+  await register.getByRole("textbox", "Votre réponse").fill(response);
+  await register.getByRole("button", "Enregistrer la réponse et traiter").click();
+  await expect(register.getByTestId("register-open-count")).toHaveText("5 points ouverts");
+  await app.open(root + "?view=dossier#brief");
+  await brief.getByRole("tab", /^Points à vérifier/).click();
+  await expect(brief.getByText("Réponse retenue · " + response, { exact: true })).toBeVisible();
+  await brief.getByRole("link", "Traité · Voir le point", { exact: true }).click();
+  await expect(register.getByText(response, { exact: true }).first()).toBeVisible();
+  await app.open(root + "?view=register");
+  const piece = register.getByTestId("register-entry").filter({hasText: texts[2]});
+  await piece.getByRole("button", "Traiter " + texts[2], {exact:true}).click();
+  const answer = "Prescriptions décrites dans le courrier fictif.";
+  await piece.getByRole("textbox", "Votre réponse").fill(answer);
+  await piece.getByRole("button", "Enregistrer la réponse et traiter").click();
+  await expect(register.getByTestId("register-open-count")).toHaveText("4 points ouverts");
+  await browser.reload();
+  await register.getByRole("button", "Clôturés", {exact:true}).click();
+  await expect(piece.getByText(answer, {exact:true}).first()).toBeVisible();
+  await recordEvidence(army, "register-confirmed-brief", { projectId: f.projectId, open: 4, technical: 1 });
 });

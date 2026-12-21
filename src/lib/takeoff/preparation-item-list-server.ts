@@ -23,11 +23,12 @@ export type PreparationItemList = {
   /** The list retained: where it comes from, its revision and its count. A usable DPGF not recorded yet counts as one. */
   current: { origin: string; revision: number | null; itemCount: number } | null;
   dpgf: { state: "usable"; filename: string } | { state: "prepare"; reason: ItemListPrepareReason }
-    | { state: "choose" } | { state: "none" };
+    | { state: "choose" } | { state: "empty" } | { state: "none" };
   canWrite: boolean;
   /** A proposal from the plans can be asked (no usable DPGF, a right to write, a plan set with files). */
   canProposeFromPlans: boolean;
   revision: number;
+  proposalDigest?: string;
   planSets: { id: string; name: string }[];
   templateOptions?: AffaireItemListView["templateOptions"];
   templateOptionsUnavailable?: AffaireItemListView["templateOptionsUnavailable"];
@@ -39,6 +40,7 @@ export const preparationItemListPlansSchema = z.array(z.object({
   plan_set_id: z.string().trim().min(1).max(4000).nullable(),
   content_hash: z.string().regex(/^[a-f0-9]{64}$/i).nullable(),
   pages: z.array(z.number().int().positive()).max(2000),
+  scope_digest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict()).max(200);
 export type PreparationItemListPlans = z.infer<typeof preparationItemListPlansSchema>;
 
@@ -122,6 +124,8 @@ export async function loadPreparationItemList(projectId: string, plans: Preparat
     plans: plans.map((plan) => takeoffPreparationSourceSchema.parse({ document_id: plan.document_id, document_name: plan.document_id,
       kind: "plan", revision: null, source_version: "", pages: plan.pages, active: true, confirmed: false,
       plan_set_id: plan.plan_set_id, content_hash: plan.content_hash })),
+    // Read-only hint. Admission derives these again from the sealed preparation.
+    scopeDigests: new Map(plans.map(plan => [plan.document_id, plan.scope_digest])),
     hashPlans: (unhashed) => withSealedPlanHashes(context, list.projectId, unhashed),
   });
   const usable = list.sources.kind === "dpgf" && !list.canProposeFromPlans;
@@ -131,12 +135,13 @@ export async function loadPreparationItemList(projectId: string, plans: Preparat
     ready,
     current: list.current ? { origin: originOf(list), revision: list.current.revision, itemCount: list.current.items.length }
       : proposed !== null ? { origin: originOf(list), revision: null, itemCount: proposed } : null,
-    dpgf: list.sources.kind === "dpgf" ? (usable ? { state: "usable", filename: list.sources.filename } : { state: "none" })
+    dpgf: list.sources.kind === "dpgf" ? (usable ? { state: "usable", filename: list.sources.filename } : { state: "empty" })
       : list.sources.kind === "prepare" ? { state: "prepare", reason: list.sources.reason }
       : list.sources.kind === "choose" ? { state: "choose" } : { state: "none" },
     canWrite: list.canWrite,
     canProposeFromPlans: list.canProposeFromPlans && list.canWrite && withFiles.length > 0,
     revision: list.current?.revision ?? 0,
+    ...(!list.current && usable && list.proposal && { proposalDigest: list.proposal.digest }),
     planSets: withFiles,
     ...(list.templateOptions !== undefined && { templateOptions: list.templateOptions }),
     ...(list.templateOptionsUnavailable && { templateOptionsUnavailable: list.templateOptionsUnavailable }),

@@ -14,7 +14,8 @@ import { readAffaireTakeoffLaunchState, sealedPlanSetId } from "./launch-request
 import { loadTakeoffLevelStack } from "./level-stack-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
 import { manifestReadingFiles, tracedReadingFiles, type ReadingFile } from "./plan-reading-provenance";
-import { planReadingChoicesSchema } from "./plan-reading-choices";
+import { compareAutomaticPlans } from "./automatic-marks";
+import { planReadingChoicesSchema, recoveryChoices } from "./plan-reading-choices";
 import {
   comparePlanOrder,
   planReadingState,
@@ -28,7 +29,9 @@ import type { TakeoffPreparationSnapshot } from "./preparation";
 import { currentPlanCopies, recordedCopySources } from "./relaunch-plan-copies-server";
 import { readItemListWriter } from "./request-activity-server";
 import { resolveTakeoffRequestUnitState } from "./request-activity";
-import { describeTakeoffJobFailure } from "./visible-status";
+import { savedReadings } from "./reading-recovery-server";
+import { describeTakeoffJobFailure, storedTakeoffFailureMessage } from "./visible-status";
+import { describeStage, readingLine } from "./reading-progress";
 
 const READ_ERROR = "Impossible de charger les plans du métré.";
 export async function readPlanSheet(
@@ -57,7 +60,7 @@ export async function readPlanSheet(
       supabase
         .from("takeoff_jobs")
         .select(
-          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,choices:preparation_snapshot->plan_reading_choices",
+          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,error_message,next_retry_at,started_at,reading_progress,provider_batch_state,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,method:preparation_snapshot->preparation->measurement_method->>kind,choices:preparation_snapshot->plan_reading_choices",
           { count: "exact" },
         )
         .eq("tenant_id", tenantId)
@@ -80,6 +83,9 @@ export async function readPlanSheet(
     (a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
   );
   const held = launch?.request;
+  const automatic = snapshot?.preparation?.measurement_method?.kind === "automatic";
+  const launchList = automatic ? null : lists;
+  const predecessor = sortedJobs.find((job) => job.execution_provider !== "hand");
   const result: PlanSheet = {
     ...(held && !held.admittedAt && held.actionLabel && { held: { requestId: held.id,
       reason: held.reason && held.message ? { code: held.reason, message: held.message } : null,
@@ -89,10 +95,11 @@ export async function readPlanSheet(
     planSetId,
     revision: record.data?.revision ?? null,
     objective: snapshot?.preparation?.objective ?? null,
-    predecessor: sortedJobs.find((job) => job.execution_provider !== "hand")?.id ?? null,
+    predecessor: predecessor?.id ?? null,
+    ...(predecessor?.launch_request_id && { outlineRequestId: predecessor.launch_request_id }),
     tokenCeiling: config.maxTotalTokens,
-    listRevisionId: lists?.row.id ?? null,
-    items: lists?.entries.map((item) => ({ id: item.item_id, label: item.label })) ?? [],
+    listRevisionId: launchList?.row.id ?? null,
+    items: launchList?.entries.map((item) => ({ id: item.item_id, label: item.label })) ?? [],
     rows: [],
     canPrepare: stack.can_write,
     handOffered: hand.offered,
@@ -115,7 +122,7 @@ export async function readPlanSheet(
   const requests = await readAllRowsInChunks(
     sortedJobs.flatMap((job) => job.launch_request_id ? [job.launch_request_id] : []),
     (chunk) => service.from("takeoff_launch_requests")
-      .select("id,item_list_revision_id,plans:manifest->plans", { count: "exact" })
+      .select("id,item_list_revision_id,plans:manifest->plans,asked:manifest->order->list->asked_item_ids", { count: "exact" })
       .eq("tenant_id", tenantId)
       .eq("project_id", projectId)
       .in("id", chunk),
@@ -216,7 +223,7 @@ export async function readPlanSheet(
     }
     scoped.forEach((p) => ids.add(p.id));
   }
-  const [copies, origins] = await Promise.all([
+  const [copies, origins, recoveries] = await Promise.all([
     currentPlanCopies(
       service,
       context,
@@ -226,6 +233,7 @@ export async function readPlanSheet(
       "exact",
     ),
     recordedCopySources(service, tenantId, projectId, [...ids]),
+    savedReadings(tenantId, context.userId, sortedJobs.filter(job => job.status === "failed").map(job => job.id)),
   ]);
   const maySend =
     requests.data?.some((request) => request.item_list_revision_id) &&
@@ -233,13 +241,20 @@ export async function readPlanSheet(
   const logical = (id: string) => origins.get(id)?.id ?? id;
   for (const { job, request, scoped, incomplete } of jobFiles) {
     const state = resolveTakeoffRequestUnitState(job);
-    const failed = state === "failed" || state === "not_started" || (job.status === "failed" && !job.next_retry_at);
+    const failed = state === "failed" || state === "not_started" || (job.status === "failed" && !job.launch_request_id && !job.next_retry_at);
     const choices = planReadingChoicesSchema.safeParse(job.choices);
     for (const plan of scoped) {
       const key = logical(plan.id);
       const entries = attempts.get(key) ?? [];
       if (entries.at(-1)?.id === job.id) continue;
+      const saved = recoveries.saved.get(job.id);
+      const restored = saved && request && recoveryChoices(job.choices, request.asked, request.item_list_revision_id);
+      const stop = recoveries.stops.get(job.id);
       entries.push({
+        ...(failed && stop && { stage: describeStage(stop) }),
+        ...(failed && !entries.length && saved && restored && (job.method === "automatic") === automatic &&
+          (request?.item_list_revision_id ?? null) === result.listRevisionId && saved.planId === plan.id && saved.revision === result.revision &&
+          files.some(file => file.id === plan.id) && { recovery: { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total } }),
         anchor:
           scoped.length > 1 || incomplete
             ? {
@@ -261,6 +276,7 @@ export async function readPlanSheet(
                 : null
             : null,
         itemLabels: [],
+        ...(!failed && (state === "queued" || state === "running") && { stage: readingLine(job, "", null).label }),
         id: job.id,
         requestId: job.launch_request_id,
         versionId: job.estimate_version_id,
@@ -275,10 +291,10 @@ export async function readPlanSheet(
               : state === "succeeded" || state === "canceled"
                 ? state
                 : "running",
-        reason: failed ? describeTakeoffJobFailure(job.error_code) : null,
+        reason: failed ? storedTakeoffFailureMessage(job.error_code, job.error_message) ?? describeTakeoffJobFailure(job.error_code) : null,
         revision: typeof job.revision === "number" ? job.revision : null,
         objective: job.objective as PlanAttempt["objective"],
-        choices: choices.success ? choices.data : null,
+        choices: choices.success ? choices.data : restored?.itemIds ? restored : null,
         pages: plan.pages,
       });
       attempts.set(key, entries);
@@ -352,14 +368,29 @@ export async function readPlanSheet(
   result.rows = placed.map(({ row }) => row);
   // The launch dialog must not offer items without list ordering. Read only the member's
   // existing list for the summary and resume label, as in the list of postes.
-  if (!listActive && result.rows.some((row) => row.attempts.some((a) => a.listRevisionId && a.state === "succeeded"))) {
-    const stored = await readStoredItemList(supabase, scope);
+  if ((!listActive || automatic) && result.rows.some((row) => row.attempts.some((a) => a.listRevisionId && a.state === "succeeded"))) {
+    const stored = lists ?? await readStoredItemList(supabase, scope);
     if (stored) result.reviewList = { revisionId: stored.row.id, items: stored.entries.map(({ item_id, label }) => ({ id: item_id, label })) };
   }
   const effective = result.rows.flatMap((row) => {
     const { effective: job } = planReadingState(row.attempts);
     return job ? [{ row, job }] : [];
   });
+  // Proof belongs to the successful job, even after a new draft has invalidated the launch snapshot.
+  // Attempts follow a logical plan across revisions, but marks belong only to the file actually read.
+  const automaticFiles = new Map(sortedJobs.filter(job => job.method === "automatic").map(job => [job.id, job.launch_unit_key]));
+  const jobs = new Map(effective.flatMap(({ row, job }) => job.requestId && !job.listRevisionId && automaticFiles.get(job.id) === "plan:" + row.id
+    ? [[job.id, { request: job.requestId, fileId: row.id, file: row.name }] as const] : []));
+  if (jobs.size) {
+    const marks = await readAllRowsInChunks([...jobs.keys()], chunk => supabase.from("takeoff_results")
+      .select("job_id,pages:provider_meta->automatic_marks", { count: "exact" })
+      .eq("tenant_id", tenantId).in("job_id", chunk), { primaryKey: "job_id" });
+    if (marks.error) throw mapSupabaseError(marks.error, READ_ERROR);
+    result.automaticChecks = compareAutomaticPlans((marks.data ?? []).flatMap(({ job_id, pages }) => {
+      const plan = jobs.get(job_id);
+      return plan ? [{ ...plan, pages }] : [];
+    }));
+  }
   const proposals = await readAllRowsInChunks(
     effective.flatMap(({ row }) =>
       row.attempts.filter((a) => a.listRevisionId && a.state === "succeeded").map((a) => a.id),
@@ -418,7 +449,7 @@ export async function readPlanSheet(
     for (const key of uncertain) absent.add(key);
     for (const { value } of present.data ?? []) absent.delete(value.toLowerCase());
   }
-  const labels = new Map(result.items.map((item) => [item.id, item.label]));
+  const labels = new Map((result.reviewList?.items ?? result.items).map((item) => [item.id, item.label]));
   await readCounters(effective, async ({ row, job }) => {
     for (const attempt of row.attempts) {
       if (byJob.has(attempt.id)) attempt.sendAction = null;

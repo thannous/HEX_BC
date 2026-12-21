@@ -181,6 +181,12 @@ export function applyEstimateTermsPolicy(
 
 type SearchParamValue = string | string[] | undefined;
 
+/** No options means "reuse the prepared layout", distinct from a deliberate detailed preset. */
+export function requestedEstimatePdfLayout(params: Record<string, SearchParamValue>) {
+  return ["preset", "detail_level", "max_level", "price_mode", "density", "numbering", "subtotals", "conditions", "terms"]
+    .some(key => params[key] !== undefined) ? parseEstimatePdfLayoutSearchParams(params) : undefined;
+}
+
 export function parseEstimatePdfLayoutSearchParams(
   searchParams: Record<string, SearchParamValue>
 ): EstimatePdfLayoutOptions {
@@ -223,6 +229,17 @@ export function writeEstimatePdfLayoutSearchParams(
   target.set("terms", layout.includeTerms ? "1" : "0");
   target.delete("max_level");
   return target;
+}
+
+/** The address of the PDF route for a version at this content revision, with the layout's options when one is given. */
+export function nativePdfUrl({ versionId, revision, layout }: Readonly<{
+  versionId: string;
+  revision: number;
+  layout?: EstimatePdfLayoutOptions;
+}>) {
+  const query = layout ? writeEstimatePdfLayoutSearchParams(layout) : new URLSearchParams();
+  query.set("revision", String(revision));
+  return `/dashboard/estimates/${versionId}/print/pdf?${query.toString()}`;
 }
 
 /**

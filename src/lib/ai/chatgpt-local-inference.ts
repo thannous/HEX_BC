@@ -8,7 +8,7 @@ import { LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-e
 export { LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-errors";
 
 import { getLocalChatGptCredential } from "@/lib/ai/chatgpt-local-auth";
-import { ownerKey, readChatGptStore, saveChatGptStore, withChatGptLock, type ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
+import { ownerKey, readChatGptStore, saveChatGptStore, withChatGptLock, type ChatGptOwner, type ChatGptConnection } from "@/lib/ai/chatgpt-local-store";
 import { CHATGPT_TEXT_BASE64_MAX_LENGTH } from "@/lib/ai/structured-call";
 import type { StructuredCallOptions, StructuredCallResult, TokenUsage } from "@/lib/ai/structured-call";
 import { isRecord } from "@/lib/value-guards";
@@ -82,9 +82,10 @@ export async function readCachedLocalChatGptModelOptions(owner: ChatGptOwner) {
   const store = await readChatGptStore(owner);
   const profile = store.profiles.find((entry) => entry.id === store.selectedId);
   if (!profile) return modelOptions([], null, null);
+  const grant = profile.authorizationId ? { profileId: profile.id, authorizationId: profile.authorizationId } : undefined;
   const cached = modelCatalogues.get(ownerKey(owner));
   if (cached && cached.authorizationId === (profile.authorizationId ?? null)) {
-    return modelOptions(cached.models, profile.model, profile.reasoningEffort);
+    return { ...modelOptions(cached.models, profile.model, profile.reasoningEffort), grant };
   }
   const model = profile.model;
   if (!model || model === RETIRED_OPENAI_MODEL) return modelOptions([], null, null);
@@ -93,18 +94,20 @@ export async function readCachedLocalChatGptModelOptions(owner: ChatGptOwner) {
   if (effort !== null && !capabilities.reasoningEfforts.includes(effort)) {
     capabilities.reasoningEfforts.push(effort);
   }
-  return modelOptions([{
+  return { ...modelOptions([{
     id: model, name: model === DEFAULT_CHATGPT_MODEL ? DEFAULT_CHATGPT_MODEL_NAME : model, ...capabilities,
-  }], model, effort);
+  }], model, effort), grant };
 }
 
 /** The account catalog and starting settings for a single analysis. User preferences are not saved here. */
-export async function readLocalChatGptModelOptions(owner: ChatGptOwner) {
+export async function readLocalChatGptModelOptions(owner: ChatGptOwner): Promise<ReturnType<typeof modelOptions> & { grant?: ChatGptConnection }> {
   const credential = await getLocalChatGptCredential(owner);
   if (!credential) throw new Error("Connectez d’abord votre compte ChatGPT.");
   const models = await fetchSelectableLocalChatGptModels(credential);
   modelCatalogues.set(ownerKey(owner), { authorizationId: credential.authorizationId, models });
-  return modelOptions(models, credential.model, credential.reasoningEffort);
+  if (!credential.authorizationId) throw new LocalChatGptConnectionWithdrawnError();
+  return { ...modelOptions(models, credential.model, credential.reasoningEffort),
+    grant: { profileId: credential.profileId, authorizationId: credential.authorizationId } };
 }
 
 export async function listLocalChatGptModels(owner: ChatGptOwner): Promise<ChatGptAvailableModel[]> {

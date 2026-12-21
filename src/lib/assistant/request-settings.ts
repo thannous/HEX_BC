@@ -9,5 +9,6 @@ export const ASSISTANT_CEILING_MESSAGE =
 export type AssistantAiOptions = {
   defaultSource: (typeof ASSISTANT_AI_SOURCES)[number] | null;
   sources: AiRequestSourceOptions;
+  planConnectionId?: string;
   keyConnectionId: string | null;
 };

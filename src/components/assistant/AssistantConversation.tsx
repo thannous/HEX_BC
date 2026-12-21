@@ -128,6 +128,7 @@ export default function AssistantConversation({ business, context, userId, tenan
   const defaultSelection = options ? defaultAiRequestSettings(options.defaultSource, options.sources) : undefined;
   const aiChoice = shared?.choice ?? defaultSelection;
   const textSettings = assistantTurnSettings(aiChoice, options);
+  const priorTurn = useRef<{ id: string; settings: VoiceStart["aiSettings"] } | null>(null);
   const ready = Boolean(textSettings && !shared?.pending);
   const threads = useAssistantThreads({ userId, tenantId, context });
   const saved = threads.projectId ? { projectId: threads.projectId, threadId: threads.threadId } : null;
@@ -218,7 +219,7 @@ export default function AssistantConversation({ business, context, userId, tenan
   useHomeAssistantTool(onHome, userId, tenantId, openHome, (question, settings, signal) => runTurn(question, settings, { toolSignal: signal }));
   // The composer never belongs to the voice session: a new key connection, page, label or conversation ends the session, not the draft.
   const voice = useAssistantVoice({
-    enabled: shown, sessionKey: JSON.stringify([pathname, contextKey, options?.keyConnectionId, conversation]), options,
+    enabled: shown, selection: textSettings, sessionKey: JSON.stringify([pathname, contextKey, options?.keyConnectionId, conversation]), options,
     // Held as the field is: while the page's affaire, its conversations or the conversation shown are read, or failed.
     blocked: Boolean(shared?.pending || draft || held() !== null), writtenError: failure?.code,
     input: { userId, tenantId, scope: { context: turnContext, ...(saved ? { conversation: saved } : {}) },
@@ -226,6 +227,13 @@ export default function AssistantConversation({ business, context, userId, tenan
     follows: level === "selection" ? "selection" : level === "screen" ? "screen" : "nothing",
     root, returnFocus: () => inputRef.current, onAnswer: addVoiceAnswer,
   });
+  const clearChoice = useEffectEvent(() => shared?.choose());
+  const wasSpeaking = useRef(false);
+  useEffect(() => {
+    if (!shown || (wasSpeaking.current && !voice.active)) clearChoice();
+    wasSpeaking.current = voice.active;
+  }, [shown, voice.active]);
+  useEffect(() => { clearChoice(); }, [conversation, pathname]);
   const cards = useConversationCards({ userId, tenantId, pathname, conversation, contextVersion: assistantWorkflowScope(context, routePage).versionId,
     lastMessageId: messages.at(-1)?.id ?? null });
 
@@ -365,6 +373,8 @@ export default function AssistantConversation({ business, context, userId, tenan
     const known = new Set(messages.map(({ id }) => id));
     const listed = threads.threads;
     let questionId = retry?.id ?? crypto.randomUUID();
+    priorTurn.current = { id: questionId, settings: aiSettings };
+    if (!toolSignal) shared?.choose();
     const fileNames = attachments.length ? attachments.map((file) => assistantFileName(file.name)) : undefined;
     if (!retry) messagesStore.update(home, (current) => [...current, { id: questionId, role: "user", text: question, contextKey: askedKey, ...(fileNames ? { fileNames } : {}) }]);
     if (fromComposer) {
@@ -461,6 +471,7 @@ export default function AssistantConversation({ business, context, userId, tenan
           // The question as saved: its own identity, for a retry; what this session showed of it, kept beside it.
           const local = questionId;
           questionId = part.question.id;
+          priorTurn.current = { id: questionId, settings: aiSettings };
           messagesStore.remember(questionId, { fileNames });
           messagesStore.update(home, (current) => current.map((message) => message.id === local
             ? { ...savedMessage(part.question, target.projectId), fileNames: message.fileNames } : message));
@@ -611,8 +622,13 @@ export default function AssistantConversation({ business, context, userId, tenan
   const canRetry = !pending && !checkingHere && !loading && !voice.active && lastQuestion !== null && (failure
     ? failure.retryable
     : lastMessage?.role === "user" || lastMessage?.status === "failed" || lastMessage?.status === "interrupted");
+  const previous = priorTurn.current;
+  const retrySettings = previous && previous.id === lastQuestion?.id ? previous.settings : null;
+  const sameSettings = !retrySettings || (retrySettings.source === textSettings?.source &&
+    retrySettings.model === textSettings.model && retrySettings.effort === textSettings.effort &&
+    retrySettings.connectionId === textSettings.connectionId);
   function retry() {
-    if (lastQuestion && textSettings) void runTurn(lastQuestion.text, textSettings, { retry: lastQuestion });
+    if (lastQuestion && textSettings && sameSettings) void runTurn(lastQuestion.text, retrySettings ?? textSettings, { retry: lastQuestion });
   }
 
   function startNew() {
@@ -790,7 +806,11 @@ export default function AssistantConversation({ business, context, userId, tenan
             {lastQuestion?.fileNames?.length ? <p className="m-0 px-2 text-xs text-(--workbook-composer-muted)" data-testid="assistant-retry-files">
               {RETRY_WITHOUT_FILES}
             </p> : null}
-            <Button type="button" variant="outline" size="sm" disabled={!ready || held({ retry: true }) !== null} onClick={retry} data-testid="assistant-retry" className="self-start max-lg:h-11">
+            {!sameSettings && retrySettings && <p role="status" className="text-xs">
+              Pour réessayer, reprenez les réglages initiaux ({AI_REQUEST_SOURCE_LABELS[retrySettings.source]}, {retrySettings.model}, {retrySettings.effort ?? "automatique"}) ou posez une nouvelle question.
+            </p>}
+            {sameSettings && !retrySettings && textSettings && <p className="text-xs">Nouvel envoi avec les réglages actuels ({AI_REQUEST_SOURCE_LABELS[textSettings.source]}, {textSettings.model}).</p>}
+            <Button type="button" variant="outline" size="sm" disabled={!sameSettings || !ready || held({ retry: true }) !== null} onClick={retry} data-testid="assistant-retry" className="self-start max-lg:h-11">
               Réessayer
             </Button>
           </> : null}

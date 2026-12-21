@@ -1,8 +1,14 @@
-import { commercialBlocks, offerSections } from "@/lib/estimates/commercial-document-text";
+import { commercialBlocks, formatOfferDate, offerSections } from "@/lib/estimates/commercial-document-text";
 import { offerTextFor, estimateAccordInstruction, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_SERVICE_LIMITS_TITLE } from "@/lib/estimates/document-copy";
 import { BASIS_TITLE } from "@/lib/estimates/offer-basis";
 
 const band = "bg-brand-blue py-1 text-center text-xs font-bold text-white print-color-adjust";
+
+export const ESTABLISHMENT_DATE_LABEL = "Date d'établissement";
+
+export function OfferEstablishmentDate({ dateDevis }: { dateDevis: string }) {
+  return <p>{ESTABLISHMENT_DATE_LABEL} <strong>{formatOfferDate(dateDevis)}</strong></p>;
+}
 
 export function OfferSummary({ templateA, limits, references, version, date, lots = [] }: {
   templateA?: boolean; limits: string; references: string[]; version: number; date: string | null; lots?: string[];
@@ -38,6 +44,12 @@ export function OfferConditions({ templateA, limits, preliminary, newPage }: { t
       return <p key={i}>{block.kind === "bullet" && "• "}{offerText(block.text)}</p>;
     })}
   </section>;
+}
+
+export function OfferDelay({ templateA, limits }: { templateA?: boolean; limits: string }) {
+  const offerText = offerTextFor(templateA);
+  const { delay } = offerSections(limits);
+  return delay ? <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d’exécution")}</strong><br />{offerText(delay)}</p> : null;
 }
 
 export function OfferAgreement({ templateA }: { templateA?: boolean }) {

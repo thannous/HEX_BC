@@ -35,6 +35,10 @@ export function usdCentsForEuros(euroCents: number) {
   return Math.floor(euroCents * AI_EXCHANGE_RATE.usdPerTenThousandEur / 10_000);
 }
 
+export function euroCentsForUsd(usdCents: number) {
+  return Math.ceil(usdCents * 10_000 / AI_EXCHANGE_RATE.usdPerTenThousandEur);
+}
+
 export function aiCeiling(kind: AiCeilingKind, source?: CeilingSource | null): number {
   return usdCentsForEuros(source?.ceilings?.[kind] ?? DEFAULT_AI_CEILINGS[kind]) * NANO_USD_PER_CENT;
 }
@@ -45,7 +49,7 @@ const amount = (cents: number) => money.format(cents / 100).replace(/\s/g, " ");
 /** For launch notices only. Receipts keep the original USD amount. */
 export function formatAiCeiling(nanoUsd: number, multiplier = 1) {
   const usdCents = Math.floor(nanoUsd / NANO_USD_PER_CENT);
-  const euroCents = Math.ceil(usdCents * 10_000 / AI_EXCHANGE_RATE.usdPerTenThousandEur);
+  const euroCents = euroCentsForUsd(usdCents);
   return `${amount(euroCents * multiplier)} € (${amount(usdCents * multiplier)} $ US)`;
 }
 

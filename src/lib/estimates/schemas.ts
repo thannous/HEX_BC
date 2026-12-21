@@ -1184,7 +1184,7 @@ const estimateDraftModelSettings = {
 };
 
 export const estimateDraftAiRequestSchema = z.discriminatedUnion("source", [
-  z.object({ source: z.literal("chatgpt_plan"), ...estimateDraftModelSettings }),
+  z.object({ source: z.literal("chatgpt_plan"), expectedConnectionId: z.uuid().optional(), ...estimateDraftModelSettings }),
   z.object({
     source: z.literal("personal_api_key"),
     ...estimateDraftModelSettings,

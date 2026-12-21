@@ -4,9 +4,19 @@
   letter-spacing: var(--tracking-heading);
 }
 
+.heading {
+  field-sizing: content;
+  flex-basis: min(32rem, 100%);
+  max-height: 3.6em;
+  line-height: var(--line-height-tight);
+}
+.heading:hover,
+.heading:focus {
+  background: var(--surface-subtle);
+}
 .overview {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(23rem, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(23rem, 1fr);
   gap: var(--space-4);
 }
 .strip,
@@ -45,7 +55,7 @@
   height: auto;
   position: relative;
   display: flex;
-  flex: 1 0 7rem;
+  flex: 1 0 5.5rem;
   flex-direction: column;
   justify-content: center;
   align-items: center;
@@ -56,6 +66,9 @@
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   cursor: pointer;
+}
+.piece.kitPiece {
+  padding-inline: var(--space-1);
 }
 .piece::before {
   content: "";
@@ -80,9 +93,6 @@
   content: "";
   position: absolute;
   inset: 0;
-}
-.piece a {
-  position: relative;
 }
 .piece:focus-visible,
 .piece:has(> button:focus-visible),
@@ -266,6 +276,20 @@
   font-size: var(--font-size-2xs);
   white-space: nowrap;
 }
+.row .factor[data-neutral="true"] {
+  color: var(--muted-foreground);
+}
+@media (hover: hover) and (pointer: fine) {
+  .row:not(:hover, :focus-within, [data-selected="true"]) .factor[data-neutral="true"] {
+    opacity: 0;
+  }
+  .row:not(:hover, :focus-within, [data-selected="true"]) .number:not(.factor *),
+  .factor[data-neutral="true"] .number:not(:hover, :focus) {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+}
 .factor .number {
   width: 4rem;
   color: inherit;
@@ -400,9 +424,6 @@
   .piece {
     flex-basis: 5rem;
   }
-  .stripQuantity {
-    display: none;
-  }
 }
 @container (max-width:30rem) {
   .stripRail {
@@ -410,7 +431,7 @@
     padding: var(--space-1);
   }
   .piece {
-    flex-basis: 3.05rem;
+    flex-basis: 4.5rem;
     padding: var(--space-1);
   }
   .drawing {
@@ -437,4 +458,14 @@
 }
 .kitRow {
   border-inline-start: 3px solid var(--info);
+}
+
+.kitRow > button > span:last-child {
+  margin-inline-start: auto;
+}
+
+.articleDrawing {
+  height: clamp(7rem, 17dvh, 12rem);
+  background-image: radial-gradient(var(--border) 0.8px, transparent 1px);
+  background-size: var(--space-4) var(--space-4);
 }

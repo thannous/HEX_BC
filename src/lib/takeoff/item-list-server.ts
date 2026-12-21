@@ -266,7 +266,7 @@ function appliedTemplate(sources: Json | undefined): AppliedTemplate | null {
 function proposalDrafts(sources: ItemListSourceState, stored: StoredItemList | null) {
   const recorded = stored?.row.sources;
   // A validated plan list or explicit template application stays put unless a usable DPGF offers a revision.
-  if (!hasUsableDpgf(sources) && (asRecord(recorded)?.kind === "dossier" || appliedTemplate(recorded))) return null;
+  if (!hasUsableDpgf(sources) && (asRecord(recorded)?.kind === "dossier" || asRecord(recorded)?.kind === "manual" || appliedTemplate(recorded))) return null;
   return sourceDrafts(sources);
 }
 
@@ -540,7 +540,7 @@ function acceptanceGesture(input: { expectedRevision: number; proposalDigest: st
 }
 
 function additionGesture(input: ItemListAdditionInput) {
-  return itemListGestureDigest({ kind: "add", expectedRevision: input.expectedRevision, label: input.label.trim(),
+  return itemListGestureDigest({ kind: "add", ...(input.withoutTemplate && { withoutTemplate: true }), expectedRevision: input.expectedRevision, label: input.label.trim(),
     expectedUnit: input.expectedUnit, measurementBasis: input.measurementBasis, qualifiers: input.qualifiers,
     sectionOfItemId: input.sectionOfItemId });
 }
@@ -699,6 +699,7 @@ export async function acceptItemListProposal(projectId: string, input: {
 }
 
 export type ItemListAdditionInput = {
+  withoutTemplate?: boolean;
   expectedRevision: number;
   intentKey: string;
   label: string;
@@ -740,10 +741,13 @@ export async function addItemListPoste(projectId: string, input: ItemListAdditio
   }
   if (!stored) {
     const sources = await resolveItemListSources(scope, service);
-    const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sourceDrafts(sources) ?? [] });
+    // The list form extends its visible template. The standalone review adds only the requested item.
+    const manual = sources.kind === "template" && input.withoutTemplate;
+    const first = proposeItemListRevision({ scope, current: null, sourceDrafts: manual ? [] : sourceDrafts(sources) ?? [] });
     const recorded = await readOrReceipt(() => recordFirstList(service, scope, { actor: context.userId,
       intentKey: derivedIntent(input.intentKey, "initial"),
-      sources: sources.kind === "template" ? { ...asRecord(sourcesSummary(sources)), fallback: false } as Json : sourcesSummary(sources),
+      sources: manual ? { kind: "manual" } : sources.kind === "template"
+        ? { ...asRecord(sourcesSummary(sources)), fallback: false } as Json : sourcesSummary(sources),
       revision: first.candidate }),
     replayedAddition);
     if (recorded.receipt) return recorded.receipt;
@@ -775,11 +779,16 @@ export async function addItemListPoste(projectId: string, input: ItemListAdditio
   }
 }
 
-function approvedDossierPlans(source: Record<string, unknown>, sources: readonly TakeoffPreparationSource[], limitToApproved: boolean) {
+type PlanScopeDigests = ReadonlyMap<string, string | undefined>;
+
+function approvedDossierPlans(source: Record<string, unknown>, sources: readonly TakeoffPreparationSource[],
+  limitToApproved: boolean, scopeDigests?: PlanScopeDigests) {
   const active = sources.filter(({ kind, active }) => kind === "plan" && active);
   const approved = Array.isArray(source.plans) ? source.plans.map(asRecord) : [];
   const covered = active.filter((plan) => approved.some((entry) => {
     if (entry?.id !== plan.document_id || entry.sha256 !== plan.content_hash || plan.plan_set_id !== source.planSetId) return false;
+    // Earlier revisions approved pages only. A new approval also binds the contour, instruction and reading role.
+    if (entry.scopeDigest !== undefined && entry.scopeDigest !== scopeDigests?.get(plan.document_id)) return false;
     const pages = Array.isArray(entry.pages) ? entry.pages : [];
     return plan.pages.length ? plan.pages.every((page) => pages.includes(page)) : entry.allPages === true;
   }));
@@ -816,7 +825,7 @@ export type SealablePlanHasher = (plans: readonly TakeoffPreparationSource[]) =>
  */
 export async function resolveSealableItemList(service: Client, input: {
   tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[];
-  limitToApprovedPlans?: boolean; readOnly?: boolean;
+  limitToApprovedPlans?: boolean; readOnly?: boolean; scopeDigests?: PlanScopeDigests; expectedFirstDigest?: string;
   /**
    * The plans with the hashes their launch's sealing reads, for plans the caller holds without one (a preparation not
    * launched yet): called only when an approval from the plans is compared. A launch passes its sealed plans instead.
@@ -832,10 +841,13 @@ export async function resolveSealableItemList(service: Client, input: {
     if (sources.kind !== "dpgf" || !hasUsableDpgf(sources)) return blocked;
     if (input.readOnly) return { fromDpgf: true as const, order: null };
     const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sources.drafts });
+    if (input.expectedFirstDigest && input.expectedFirstDigest !== first.candidate.digest) return blocked;
     stored = await recordFirstList(service, scope, { actor: input.payerId,
       intentKey: derivedIntent(input.projectId, "sealed-initial"), sources: sourcesSummary(sources), revision: first.candidate });
     recordedSource = asRecord(stored.row.sources);
   }
+  // Another session may have won the creation race. Check the persisted facts as well.
+  if (input.expectedFirstDigest && (stored.row.revision !== 1 || stored.revision.digest !== input.expectedFirstDigest)) return blocked;
   let approvedPlanIds: string[] | null = null;
   let dpgfGeneration: string | null = null;
   const explicitCopy = appliedTemplate(stored.row.sources);
@@ -844,7 +856,7 @@ export async function resolveSealableItemList(service: Client, input: {
   if (dossierApproval) {
     const unhashed = input.plans.some(({ kind, active, content_hash }) => kind === "plan" && active && !content_hash);
     const plans = unhashed && input.hashPlans ? await input.hashPlans(input.plans) : input.plans;
-    approvedPlanIds = approvedDossierPlans(dossierApproval, plans, input.limitToApprovedPlans === true);
+    approvedPlanIds = approvedDossierPlans(dossierApproval, plans, input.limitToApprovedPlans === true, input.scopeDigests);
     if (!approvedPlanIds) return blocked;
   }
   if (recordedSource?.fallback === false) return blocked;
@@ -873,6 +885,7 @@ export async function resolveSealableItemList(service: Client, input: {
 /** Whether a launch of these plans would find a list to seal, by the very rule of the seal, without recording anything. */
 export async function isItemListSealable(service: Client, input: {
   tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[]; hashPlans?: SealablePlanHasher;
+  scopeDigests?: PlanScopeDigests;
 }) {
   const sealed = await resolveSealableItemList(service, { ...input, readOnly: true });
   return sealed.order !== null || "fromDpgf" in sealed;

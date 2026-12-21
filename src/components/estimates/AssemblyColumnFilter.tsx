@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { reviewLabels } from "@/lib/estimates/assembly-review";
+import { localDay } from "@/lib/estimates/kit-price-sources";
 import type { AssemblyLibraryBrowse } from "@/lib/estimates/schemas";
 
 export type ColumnFilters = Omit<AssemblyLibraryBrowse, "mode" | "offset">;
@@ -36,7 +37,7 @@ function without(filters: ColumnFilters, column: Column) {
 function day(instant: string, inclusive: boolean) {
   const date = new Date(instant);
   if (inclusive) date.setDate(date.getDate() - 1);
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  return localDay(date);
 }
 
 function summary(column: Column, filters: ColumnFilters) {

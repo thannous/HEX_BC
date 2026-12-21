@@ -21,6 +21,8 @@ export const itemListAcceptRequestSchema = z.object({
 }).strict();
 
 export const itemListAddRequestSchema = z.object({
+  /** First addition from the review, outside the suggested template. */
+  without_template: z.literal(true).optional(),
   expected_revision: z.number().int().min(0),
   intent_key: uuid,
   label: z.string().trim().min(1, "Désignation obligatoire.").max(300, "Désignation : 300 caractères au plus."),

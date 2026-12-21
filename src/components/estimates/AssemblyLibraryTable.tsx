@@ -36,12 +36,11 @@ import type {
   EstimateAssemblySupplyType,
 } from "@/lib/estimates/assemblies-client";
 import { AssemblyIllustration } from "./AssemblyIllustration";
-import { formatHourlyRate } from "./assembly-editor-draft";
 import { isArticleToChooseLine } from "@/lib/estimates/assembly-article-link";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
 import { formatEUR, quantityAmountCents } from "@/lib/money";
-import { ComponentKind, KitContents } from "./AssemblyKitContents";
-import { awaitingReview, reviewLabels } from "@/lib/estimates/assembly-review";
+import { ComponentKind, KitContents, LaborRate } from "./AssemblyKitContents";
+import { awaitingReview, pendingAssemblyControls, reviewLabels } from "@/lib/estimates/assembly-review";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AssemblyColumnFilter, columns, type ColumnFilters } from "./AssemblyColumnFilter";
@@ -156,12 +155,6 @@ function formatLegacyGeneratedText(value: string) {
     .replace(/^Materiel de pose - /, "Matériel de pose – ");
 }
 
-function LaborRate({ roles, id }: { roles: EstimateAssemblyLaborRole[]; id: string | null }) {
-  const role = roles.find((item) => item.id === id);
-  if (!role) return id ? "Métier indisponible" : "—";
-  return <>{role.name}<span className="block text-xs">{formatHourlyRate(role.hourly_rate_cents)}</span></>;
-}
-
 type AssemblyContentPreviewProps = {
   assembly: EstimateAssemblySummary;
   detail: EstimateAssemblyDetail | undefined;
@@ -249,7 +242,7 @@ function AssemblyContentPreview({
                   <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={member.id} role="row">
                     <td role="cell" className="font-semibold text-foreground">
                       <ComponentKind kit /> {member.child_assembly?.name ?? "Ouvrage indisponible"}
-                      <KitContents id={member.child_assembly_id} />
+                      <KitContents id={member.child_assembly_id} laborRoles={laborRoles} />
                     </td>
                     <td role="cell" data-label="Référence" className="font-mono">
                       {member.child_assembly?.reference_code ?? "-"}
@@ -549,6 +542,8 @@ export function AssemblyLibraryTable({
                           aria-label={"Fiabilité de " + assembly.name}>
                           {checks}/3 · Vérifier
                         </Button> : review.state === "legacy" ? "—" : checks + "/3")}
+                      {review?.state === "review" && checks > 0 && checks < 3 &&
+                        <p className="text-xs text-warning">À vérifier · {pendingAssemblyControls(review)}</p>}
                       {awaitingReview(review) && !!review?.issues.length &&
                         <p className="text-xs text-warning" title={review.issues.join("\n")}>
                           {review.issues.length} {review.issues.length === 1 ? "alerte" : "alertes"}

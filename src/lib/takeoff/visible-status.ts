@@ -108,13 +108,28 @@ export function isTakeoffKeyStopMessage(message: string | null | undefined): mes
  */
 export const TAKEOFF_KEY_STOP_PLAN_FACT = "Une limite de cette demande payée avec la clé API OpenAI est atteinte : le motif est indiqué sur ce plan dans le suivi du métré.";
 
+export const READING_RECOVERY_REFUSED = "La sauvegarde est indisponible ou les réglages ont changé. Vérifiez le plan avant de confirmer une nouvelle lecture.";
+export const INCOMPLETE_CONTROL = "Contrôle indépendant incomplet. Aucune quantité validée.";
+export function controlFailure(code?: string | null, message?: string | null) {
+  return code === "TAKEOFF_LEVEL_C_INVALID_SCHEMA" && message === INCOMPLETE_CONTROL ? INCOMPLETE_CONTROL : undefined;
+}
+
 /** The stored message of a failed analysis that its readers are shown as written; any other gets the text of its code. */
 export function storedTakeoffFailureMessage(code: string | null | undefined, storedMessage: string | null | undefined) {
-  const rejected = rejectedProviderAnswerMessage(code, storedMessage);
+  if (code === "TAKEOFF_JOB_NOT_RETRIABLE" && storedMessage === READING_RECOVERY_REFUSED) return READING_RECOVERY_REFUSED;
+  const rejected = controlFailure(code, storedMessage) ?? rejectedProviderAnswerMessage(code, storedMessage);
   if (rejected) return rejected;
   if (code === "AI_PROVIDER" && storedMessage === TAKEOFF_API_CONNECTION_CHANGED) return TAKEOFF_API_KEY_LOST_MESSAGE;
   if (code === "AI_PROVIDER" && storedMessage === apiKeyErrorMessage("AI_KEY_RESPONSE_LOST")) return TAKEOFF_API_RESPONSE_LOST_MESSAGE;
   return code === "TAKEOFF_REQUEST_BUDGET_EXHAUSTED" && isTakeoffKeyStopMessage(storedMessage) ? storedMessage : undefined;
+}
+
+/** Leave the specific API limit in the plan's activity, outside dashboard summaries. */
+export function progressFailureMessage(code: string | null, message?: string | null) {
+  if (code === "TAKEOFF_REQUEST_BUDGET_EXHAUSTED" && isTakeoffKeyStopMessage(message)) {
+    return TAKEOFF_KEY_STOP_PLAN_FACT;
+  }
+  return storedTakeoffFailureMessage(code, message) ?? describeTakeoffJobFailure(code);
 }
 
 // What happened, wherever a stopped analysis is shown only by its code (the affaire's overview, the notifications, the

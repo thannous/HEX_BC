@@ -1,4 +1,5 @@
 import type { PDFDocumentLoadingTask, PDFPageProxy, PDFWorker } from "pdfjs-dist";
+import { drawingTitleKind } from "../affaires/drawing-evidence";
 import { SegmentIndex } from "./vectors/geometry";
 import { createGlyphIndexReader, type GlyphIndexReader } from "./vectors/glyph-index-reader";
 import { holdsControl } from "./vectors/glyph-index-text";
@@ -152,6 +153,7 @@ export async function inspectPlanPage(page: PDFPageProxy, source: PDFDocumentLoa
       !multiple && !needsDimensions && (scale.status === "verified" || scale.status === "format")
         ? scale.denominator
         : null,
+    viewKind: drawingTitleKind(texts.map(item => item.str)),
     candidates: scale.candidates ?? [],
     multiple,
     kind,

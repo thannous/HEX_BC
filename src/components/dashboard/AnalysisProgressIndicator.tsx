@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { useToast } from "@/components/feedback/toast-provider";
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
@@ -12,12 +13,32 @@ import {
   type Seen,
   startAnalysisProgressFeed,
   unreadAffaires,
+  pastTakeoff,
+  progressCadence,
   WAITING_INTERVAL_MS,
 } from "./analysis-progress-feed";
 
 import AnalysisProgressPopover from "./AnalysisProgressPopover";
 
 const HISTORY_WINDOW_MS = 24 * 60 * 60_000;
+
+// The notification list is server rendered. Reuse the global feed when an analysis
+// finishes or a reviewer settles a hold while that page is open.
+function RefreshNotifications({ data }: { data: AnalysisProgress }) {
+  const router = useRouter();
+  const signature = JSON.stringify([
+    data.affaires.flatMap(group => group.lines.filter(line => line.kind === "takeoff" && line.state === "finished")
+      .flatMap(line => line.completionKeys)).sort(),
+    data.controls?.map(item => item.answerId ?? item.itemId).sort(),
+  ]);
+  const previous = useRef(signature);
+  useEffect(() => {
+    if (previous.current === signature) return;
+    previous.current = signature;
+    router.refresh();
+  }, [router, signature]);
+  return null;
+}
 
 function storedCompletions(key: string): Map<string, number> {
   if (typeof window === "undefined") return new Map();
@@ -65,6 +86,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
   const read = useMemo(() => createProgressReader({ tenantId, userId }), [tenantId, userId]);
   const [feed, setFeed] = useState<FeedState>({ head: null, shown: null });
   const [open, setOpen] = useState(false);
+  const [showRecent, setShowRecent] = useState(false);
   // While open, the page the member keeps in view (null: the first page) and its last read.
   const [pinned, setPinned] = useState<{ cursor: string | null; page: ProgressPage | null } | null>(null);
   const [seen, setSeen] = useState(() => storedCompletions(storageKey));
@@ -111,7 +133,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
     };
   }, [pollingEnabled, read, storageKey, tenantId, toast, userId]);
 
-  // An older page kept in view is read by its own tab, at the waiting cadence, while the panel is open.
+  // A pinned page follows the same live cadence while the panel is open.
   const pinnedCursor = open ? pinned?.cursor ?? null : null;
   useEffect(() => {
     if (pinnedCursor === null) return;
@@ -133,7 +155,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
         reading = false;
       }
       setPinned((current) => current?.cursor === cursor ? { cursor, page } : current);
-      timer = setTimeout(refresh, WAITING_INTERVAL_MS);
+      timer = setTimeout(refresh, page ? Math.min(progressCadence(page.data), WAITING_INTERVAL_MS) : WAITING_INTERVAL_MS);
     }
     function onVisibilityChange() {
       clearTimeout(timer);
@@ -171,28 +193,38 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
       setPinned({ cursor: feed.shown?.cursor ?? null, page: feed.shown });
       return;
     }
+    setShowRecent(false);
     setSeen(new Map(seenRef.current));
     // Closing an older page looks for unread results again with the new acknowledgements.
     if (progress?.cursor || pinned?.cursor) feedRef.current?.wake();
     setPinned(null);
   }
 
-  const affaires = unreadAffaires(progress?.data, seen);
+  const recent = progress?.data.affaires.some(({ lines }) => lines.some(line => pastTakeoff(line, seen)));
+  const affaires = unreadAffaires(progress?.data, seen, showRecent);
   const hasUnread = affaires.some(({ lines }) => lines.some(({ completionKeys }) => completionKeys.some(key => !seen.has(key))));
   const isReading = feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false;
 
-  return <AnalysisProgressPopover
-    side={side}
-    affaires={affaires}
-    hasUnread={hasUnread}
-    active={active}
-    isReading={isReading}
-    open={open}
-    unavailable={!progress}
-    pageCursor={progress?.cursor ?? null}
-    nextCursor={progress?.data.nextCursor ?? null}
-    onPageChange={(cursor) => setPinned({ cursor, page: progress })}
-    onOpenChange={changeOpen}
-    onSeen={acknowledge}
-  />;
+  return <>
+    {active && feed.head && <RefreshNotifications data={feed.head.data} />}
+    <AnalysisProgressPopover
+      viewerKey={tenantId + ":" + userId}
+      questions={feed.head?.data.questions}
+      controls={feed.head?.data.controls}
+      moreControls={feed.head?.data.moreControls}
+      side={side}
+      affaires={affaires}
+      recent={recent ? { shown: showRecent, toggle: () => setShowRecent(value => !value) } : undefined}
+      hasUnread={hasUnread}
+      active={active}
+      isReading={isReading}
+      open={open}
+      unavailable={!progress}
+      pageCursor={progress?.cursor ?? null}
+      nextCursor={progress?.data.nextCursor ?? null}
+      onPageChange={(cursor) => setPinned({ cursor, page: progress })}
+      onOpenChange={changeOpen}
+      onSeen={acknowledge}
+    />
+  </>;
 }

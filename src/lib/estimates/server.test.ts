@@ -27,12 +27,10 @@ vi.mock("next/headers", () => ({
 
 import { bulkUpdateEstimateItems } from "@/lib/estimates/item-bulk-server";
 import { createEstimateItem } from "@/lib/estimates/item-create-server";
-import {
-  computeAssemblyMetrics,
-  getEstimateLinePriceSources,
-  insertAssemblyIntoVersion,
-  insertTemplateIntoVersion,
-} from "@/lib/estimates/assemblies-server";
+import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
+import { getEstimateLinePriceSources } from "@/lib/estimates/kit-price-sources-server";
+import { insertAssemblyIntoVersion } from "@/lib/estimates/assembly-insertion-server";
+import { insertTemplateIntoVersion } from "@/lib/estimates/template-insertion-server";
 import { patchEstimateVersion } from "@/lib/estimates/version-settings-server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";

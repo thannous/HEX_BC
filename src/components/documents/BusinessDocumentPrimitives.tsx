@@ -65,7 +65,7 @@ export function BusinessDocumentFrame({
   );
 }
 
-export function EstimateCompanyMark({ company, templateA }: { company: BusinessDocumentCompany; templateA?: boolean }) {
+function EstimateCompanyMark({ company, templateA }: { company: BusinessDocumentCompany; templateA?: boolean }) {
   return company.logo
     ? <Image src={company.logo} alt={offerTextFor(templateA)(company.name ?? "Logo de l’entreprise")} unoptimized width={200} height={80}
         className="h-16 w-40 max-w-full object-contain object-left sm:h-20 sm:w-52" />

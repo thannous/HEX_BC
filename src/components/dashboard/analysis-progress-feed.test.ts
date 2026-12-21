@@ -5,7 +5,7 @@ import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 import { channels, FakeChannel, FakeLocks } from "@/test/tab-coordination-fakes";
 
-import { createProgressReader, type FeedState, startAnalysisProgressFeed } from "./analysis-progress-feed";
+import { createProgressReader, type FeedState, startAnalysisProgressFeed, unreadAffaires } from "./analysis-progress-feed";
 
 // The browser side of the poll over virtual time: which tab reads, when, and with which entity tag.
 // The server is a fake that answers 304 to the tag of its current version. Fictional identifiers only.
@@ -124,6 +124,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("garde une reprise consultée jusqu’au remplacement et classe l’ancienne tentative dans l’historique", () => {
+  const stopped = { ...line("finished", "stop", ["vu"]), kind: "takeoff" as const };
+  const seen = new Map([["vu", 1]]);
+  const recovery = { jobId: "job", mode: "automatic" as const, calls: 1, total: 2 };
+  const data = progress([{ ...stopped, readings: [{ name: "R+8", state: "failed", label: "Interrompu", recovery }] }]);
+  expect(unreadAffaires(data, seen)).toHaveLength(1);
+  const resumed = progress([{ ...stopped, readings: [{ name: "R+8", state: "stopped", label: "Relancé", replaced: true }] }]);
+  expect(unreadAffaires(resumed, new Map())).toEqual([]);
+  expect(unreadAffaires(resumed, seen, true)).toHaveLength(1);
+});
+
 it("reads an idle tab every 110 s, conditionally after the first read", async () => {
   openTab("A");
   await vi.advanceTimersByTimeAsync(30 * MINUTE);
@@ -142,6 +153,29 @@ it("reads every 5 s while a piece is read and every 30 s while work waits", asyn
   server.sent.length = 0;
   await vi.advanceTimersByTimeAsync(2 * MINUTE);
   expect(server.reads()).toBe(4);
+});
+
+it("suit la file puis le contrôle local chaque seconde avec un seul lecteur pour deux onglets", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+  try {
+    server.set(progress([{ ...line("waiting"), kind: "takeoff",
+      readings: [{ name: "Plan", state: "waiting", label: "En file d’attente" }] }]));
+    openTab("A");
+    openTab("B");
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(server.reads()).toBe(2);
+    server.set(progress([{ ...line("reading"), kind: "takeoff",
+      readings: [{ name: "Plan", state: "running", label: "Contrôle indépendant" }] }]));
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    expect(server.reads()).toBe(4);
+    expect(server.sent.at(-1)?.status).toBe(304);
+    server.set(progress([]));
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(server.reads()).toBe(5);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it("shows another member's change at the next read: within 110 s on an idle tab", async () => {

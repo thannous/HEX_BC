@@ -1,8 +1,9 @@
 import "server-only";
 
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
-import { takeoffPaymentChoiceRequired, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
-import { resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
+import type { ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
+import { takeoffPaymentChoiceRequired, takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
+import { assertImplicitTakeoffPlan, resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
 import { databaseError, gestureResult, payerNoticeDigest, readPayerSubscription, sealOfferedGesturePayment, selectionParameters,
   takeoffRequestMoved, type GestureRow } from "./launch-payer-server";
 import { attestBriefPlanChoice } from "./brief-plan-choice-server";
@@ -107,6 +108,9 @@ export async function confirmAffaireBriefWithTakeoff(input: {
       else if (calibrationChanged) framingError = "Le PDF a changé. Repointez la référence sur la copie actuelle.";
     }
   }
+  // Opening the brief reads an initial notice before the picker can quote the key.
+  // Only confirming a payable, implicit plan must still match Mon profil.
+  if (!replayOnly && input.notice && !payment && subscription?.selection) await assertImplicitTakeoffPlan(context);
   if (!replayOnly) await sealTakeoffPayment(payer, await payment, service);
   const parameters = {
     p_tenant_id: context.tenantId, p_project_id: input.projectId, p_actor: context.userId,
@@ -164,11 +168,13 @@ export async function confirmAffaireBriefWithTakeoff(input: {
 export async function assumeTakeoffLaunchRequest(input: {
   context: Context; projectId: string; requestId: string; seenRevision: number; action: "take_on" | "resume"; host: string | null; protocol?: string | null;
   paymentChoice?: TakeoffPaymentChoice;
+  expectedPlan?: ChatGptPreferences & { authorizationId: string };
 }) {
   const { context, projectId } = input;
   await assertPreparationProjectAccess(context, projectId, true);
   const service = createServiceRoleClient();
   if (!input.paymentChoice) {
+    await assertImplicitTakeoffPlan(context);
     const { data: mandate, error } = await service.from("takeoff_launch_requests").select("mandate_selection")
       .eq("tenant_id", context.tenantId).eq("project_id", projectId).eq("id", input.requestId).maybeSingle();
     if (error) databaseError(error, "Impossible de vérifier le mandat du métré.");
@@ -182,6 +188,11 @@ export async function assumeTakeoffLaunchRequest(input: {
   if (subscription.issue) {
     throw new TakeoffError({ status: 422, code: TakeoffErrorCode.AI_PROVIDER, retryable: false,
       message: describeTakeoffLaunchReason(subscription.issue) });
+  }
+  const expected = input.expectedPlan;
+  if (expected && (payment || subscription.selection.authorizationId !== expected.authorizationId ||
+    subscription.selection.model !== expected.model || subscription.selection.reasoningEffort !== expected.reasoningEffort)) {
+    throw takeoffPaymentSettingsChanged("Le compte ou les réglages du forfait ont changé. Rechargez les réglages avant de reprendre.");
   }
   const offered = await sealOfferedGesturePayment(service, { ...context, projectId }, payment, input);
   if (offered === "not_found") launchError({ message: "TAKEOFF_LAUNCH_REQUEST_NOT_FOUND" }, "");

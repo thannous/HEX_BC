@@ -25,6 +25,8 @@ import type { TakeoffDpgfComparisonSummary } from "@/lib/takeoff/types";
 import { CircleCheckIcon } from "lucide-react";
 
 import { PRIORITY_ISSUES, ValidationItemsTable } from "./ValidationItemsTable";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
+import { CONTROL_PENDING, interruptedControl, isControlPending } from "@/lib/takeoff/control-hold";
 import "./takeoff-review-register.css";
 
 type ValidationReviewPanelProps = {
@@ -220,7 +222,9 @@ export function ValidationReviewPanel({
   const [chosenFilter, setChosenFilter] = useState<ValidationFilter | null>(null);
 
   const includedItems = useMemo(() => items.filter((item) => !item.is_excluded), [items]);
-  const excludedItems = useMemo(() => items.filter((item) => item.is_excluded), [items]);
+  const pendingItems = useMemo(() => items.filter(isControlPending), [items]);
+  const awaiting = items.filter(item => takeoffArrivalReview(item) && !isControlPending(item));
+  const excludedItems = items.filter(item => item.is_excluded && !takeoffArrivalReview(item) && !isControlPending(item));
   const flaggedItems = useMemo(
     () =>
       [...flagItems(items, requiresLocalizedProof)].sort((left, right) => {
@@ -302,7 +306,9 @@ export function ValidationReviewPanel({
     };
   }, [flaggedItems, includedItems, requiresLocalizedProof]);
 
-  const isApplyReady = readiness?.state === "ready";
+  const controlRequired = pendingItems.length > 0 ||
+    includedItems.some(item => !item.is_verified && interruptedControl(item.metadata));
+  const isApplyReady = !controlRequired && readiness?.state === "ready";
   const adminMayForce = readiness?.state === "admin_may_force";
   const comparisonDeferred = readiness?.comparisonDeferred === true
     || includedItems.some(item => item.rule_results?.some(result => result.details?.cross_job_comparison === "deferred"));
@@ -326,12 +332,13 @@ export function ValidationReviewPanel({
   return (
     <div className="review-band">
       <div className="review-main">
+        {(flaggedItems.length > 0 || hasDirtyOrSaving || hasSaveErrors || onOpenDpgfExceptions || !awaiting.length) && (
         <section className="review-card" data-flush aria-labelledby="validation-exceptions-heading">
           <div className="review-card-heading">
             <h2 id="validation-exceptions-heading">Traitez d&apos;abord les exceptions qui peuvent biaiser le chiffrage</h2>
             <span className="review-card-fact typo-data">{plural(filteredItems.length, "ligne")}</span>
           </div>
-          <p className="review-note">{readiness?.guidance ?? statusMessage}</p>
+          <p className="review-note">{controlRequired ? CONTROL_PENDING : readiness?.guidance ?? statusMessage}</p>
           {/* At the head of the exceptions, as the gaps are one of them: reached before the tables at every width. */}
           {onOpenDpgfExceptions ? (
             <div className="review-actions">
@@ -365,8 +372,28 @@ export function ValidationReviewPanel({
           ) : flaggedItems.length > 0 ? (
             <p className="review-note">Aucun item ne correspond au filtre sélectionné.</p>
           ) : null}
-        </section>
+        </section>)}
 
+        {pendingItems.length > 0 && (
+          <section className="review-card" data-flush aria-labelledby="validation-control-heading">
+            <div className="review-card-heading">
+              <h2 id="validation-control-heading">En attente de contrôle</h2>
+              <span className="review-card-fact typo-data">{plural(pendingItems.length, "ouvrage")}</span>
+            </div>
+            <p className="review-note">Ouvrez « Suivi des analyses » pour vérifier ces ouvrages. Leurs quantités restent hors du chiffrage.</p>
+            <ValidationItemsTable label="En attente de contrôle" rows={pendingItems.map(item => ({ item, issues: [] }))}
+              onOpenEvidencePanel={onOpenEvidencePanel} requiresLocalizedProof={requiresLocalizedProof} />
+          </section>
+        )}
+        {awaiting.length > 0 && (
+          <section className="review-card" data-flush aria-labelledby="validation-waiting-heading">
+            <div className="review-card-heading">
+              <h2 id="validation-waiting-heading">Ouvrages à confirmer</h2>
+              <span className="review-card-fact typo-data">{awaiting.length}</span>
+            </div>
+            <ValidationItemsTable label="Ouvrages à confirmer" rows={awaiting.map(item => ({ item, issues: [] }))} {...handlers} />
+          </section>
+        )}
         {excludedItems.length > 0 && (
           <section className="review-card" data-flush aria-labelledby="validation-excluded-heading">
             <div className="review-card-heading">
@@ -386,15 +413,17 @@ export function ValidationReviewPanel({
           <div className="review-card-heading">
             <h2 id="validation-summary-heading">Résumé de validation</h2>
           </div>
-          <KeyFigure label="À traiter d'abord" value={summary.priorityCount}
-            unit={`sur ${plural(summary.total, "ligne")} incluse${summary.total > 1 ? "s" : ""}`} />
+          <KeyFigure label="À traiter" value={summary.unverified + awaiting.length + pendingItems.length}
+            unit={`sur ${plural(items.length, "ouvrage")}`} />
           <StackedBar label="Lignes incluses par état" segments={[
             { value: summary.cleanCount, tone: "success", label: "Conformes" },
             { value: summary.flaggedCount - summary.priorityCount, tone: "warning", label: "À vérifier" },
             { value: summary.priorityCount, tone: "danger", label: "Prioritaires" },
           ]} />
           <DefinitionList items={[
-            { term: "Items inclus", value: summary.total },
+            { term: "Retenus", value: summary.total },
+            { term: "À décider", value: awaiting.length + pendingItems.length },
+            { term: "Écartés", value: excludedItems.length },
             { term: requiresLocalizedProof ? "Preuves localisées" : "Couverture preuve", value: `${summary.coveragePct} %`,
               tone: summary.coveragePct >= 80 ? "default" : summary.coveragePct >= 50 ? "warning" : "danger" },
             { term: "Confiance faible", value: summary.lowConfidence, tone: summary.lowConfidence > 0 ? "danger" : "default" },
@@ -404,9 +433,9 @@ export function ValidationReviewPanel({
             { term: "Anomalies", value: summary.withAnomalies, tone: summary.withAnomalies > 0 ? "danger" : "default" },
             { term: "Confiance à confirmer", value: summary.confidenceToConfirm,
               tone: summary.confidenceToConfirm > 0 ? "warning" : "default" },
-            { term: "Validés", value: `${summary.verified} / ${summary.total}` },
+            { term: "Validés", value: `${summary.verified} / ${items.length - excludedItems.length}` },
           ]} />
-          {summary.total === 0 ? (
+          {controlRequired || awaiting.length || readiness?.blockers.includes("pending_review") ? null : summary.total === 0 ? (
             <p className="review-note" role="status">{TAKEOFF_NO_INCLUDED_LINE_MESSAGE}</p>
           ) : adminMayForce ? (
             <p className="review-note" role="status">Des lignes bloquées demandent une décision.</p>
@@ -428,7 +457,8 @@ export function ValidationReviewPanel({
           <p id="validation-next-step" className="border-t border-border-subtle pt-4 text-sm text-muted-foreground">
             Prochaine étape :{" "}
             <span className="font-medium text-foreground">
-              {isApplyReady
+              {controlRequired ? (pendingItems.length ? "Ouvrez « Suivi des analyses » pour reprendre les contrôles."
+                : "Validez les quantités corrigées dans la revue.") : isApplyReady
                 ? "Prêt pour l'envoi au tableau de chiffrage : vérifiez l'aperçu d'impact puis confirmez."
                 : (readiness?.message ?? statusMessage)}
             </span>
@@ -436,7 +466,7 @@ export function ValidationReviewPanel({
           <div className="review-actions">
             {onOpenApplyWizard ? (
               <Button variant="primary" size="lg" className="w-full" onClick={onOpenApplyWizard}
-                disabled={!readiness?.canOpen} aria-describedby="validation-next-step">
+                disabled={controlRequired || !readiness?.canOpen} aria-describedby="validation-next-step">
                 Envoyer au tableau de chiffrage
               </Button>
             ) : null}

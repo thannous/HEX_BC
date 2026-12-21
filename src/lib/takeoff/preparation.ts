@@ -1,6 +1,7 @@
+import { scaleBook, zoneBookSchema } from "./sheet-zones";
 import { z } from "zod";
 import { incompatibleCopies } from "./plan-inventory";
-import { drawingViewSchema } from "./drawing-view";
+import { drawingKindSchema, drawingViewSchema, readingView, isSupportingView } from "./drawing-view";
 
 import { takeoffPageTriageSchema } from "@/lib/takeoff/page-triage";
 import { isTakeoffAreaUnit, isTakeoffCountUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
@@ -9,7 +10,7 @@ import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
 import { calibrationLineSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
 import { scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
-import { scopeConflict } from "./scope-restrictions";
+import { canOutlinePage, incompatiblePlanCopies, measurementPages, scopeConflict } from "./scope-restrictions";
 import { areasForPlan, takeoffPlanAreasSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 export const TAKEOFF_PREPARATION_OBJECTIVES = {
@@ -91,6 +92,7 @@ export const takeoffPreparationSourceSchema = z.object({
   sealed_page_count: z.number().int().positive().optional(),
   logical_document_id: optionalTextSchema.default(null),
   content_hash: z.string().regex(/^[a-f0-9]{64}$/i).nullable().default(null),
+  view_scales: zoneBookSchema.optional(),
   sheet_scales: z.strictObject({
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
     pages: z.array(z.strictObject({page:z.int().positive(),denominator:z.number().positive().max(100000),
@@ -101,6 +103,13 @@ export const takeoffPreparationSourceSchema = z.object({
   // Decisions page triage proposal (TI-663). Only an acceptance writes pages/active.
   page_triage: takeoffPageTriageSchema.nullable().default(null),
   drawing_view: drawingViewSchema.optional(),
+  // Member choices apply to original PDF pages in this preparation. The dossier's metadata stays intact.
+  reviewed_page_count: z.int().positive().optional(),
+  reviewed_views: z.array(z.strictObject({ page: z.int().positive(), kind: drawingKindSchema.exclude(["autre"]) }))
+    .max(2000).refine(rows => new Set(rows.map(row => row.page)).size === rows.length).optional(),
+  // The reader's choice is independent of the detected drawing type. Only scope.plan_areas is measured.
+  plan_scope: z.enum(["whole", "zone", "reference"]).optional(),
+  saved_plan_areas: takeoffPlanAreasSchema.optional(),
   plan_identity: planIdentitySchema.nullable().optional(),
   declared_logical_document_id: optionalTextSchema.optional(),
   inferred_logical_reference: z.boolean().optional(),
@@ -157,6 +166,9 @@ const conventionsSchema = z.object({
 }).strict();
 
 export const takeoffPreparationUnknownSchema = z.object({
+  register_sources: z.array(z.object({
+    document_id: textSchema, source_version: textSchema, revision: optionalTextSchema, measure: z.boolean(),
+  }).strict()).min(1).max(200).optional(),
   id: textSchema,
   question: textSchema,
   impact: z.enum(["blocking", "reservation"]),
@@ -196,6 +208,12 @@ export const takeoffPreparationSchema = z.object({
   provenance: z.object({
     kind: z.literal("dossier"), rule_version: z.literal(1), converted_from_legacy: z.boolean(), plan_set_id: textSchema,
     brief_context: z.object({ buildings: listSchema, lots: listSchema, zones: listSchema }).strict(),
+  }).strict().optional(),
+  // Absent for historical preparations. The recap pins the choice, never a background refresh.
+  measurement_method: z.object({
+    kind: z.enum(["automatic", "item_list"]),
+    list_revision: z.number().int().nonnegative(),
+    proposal_digest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   }).strict().optional(),
   plan_revision_decisions: z.array(planRevisionDecisionSchema).max(500).optional(),
   objective: takeoffObjectiveSchema,
@@ -248,6 +266,12 @@ export type TakeoffPreparationReadiness = {
   blockers: TakeoffPreparationIssue[];
   reservations: TakeoffPreparationIssue[];
 };
+
+/** The first blocker that also holds the proposal of postes: a scope or source conflict, never the confirmation alone. */
+export function takeoffProposalBlocker(blockers: readonly TakeoffPreparationIssue[]) {
+  return blockers.find(({ code }) => (code.startsWith("scope_") && code !== "scope_confirmation_required")
+    || code === "source_duplicate" || code === "source_revision_conflict");
+}
 
 export function createEmptyTakeoffPreparation(input: {
   estimateVersionId?: string | null;
@@ -328,20 +352,42 @@ export function evaluateTakeoffPreparation(
     block("objective_confirmation_required", "objective", "Confirmez le résultat attendu.");
   }
   const { scope } = preparation;
-  if (!(dispatchedUnit && scope.instruction?.mode === "areas")
+  if (scope.instruction?.mode !== "areas"
     && ![scope.buildings ?? [], scope.lots, scope.networks, scope.levels, scope.zones, scope.inclusions].some((values) => values.length > 0)
     && !scope.plan_areas?.some((area) => area.mode === "include")) {
     block("scope_required", "scope", "Précisez les lots, réseaux ou zones à analyser, ou indiquez explicitement tout le dossier.");
   }
   const conflict = scopeConflict(preparation, dispatchedUnit);
-  if (typeof conflict === "string") block("scope_instruction_conflict", "scope", conflict);
-  else if (conflict) blockers.push({ code: "scope_instruction_conflict", path: "scope", message: conflict.message,
-    source_document_id: conflict.documentId, outline_page: conflict.page });
+  if (conflict) block("scope_instruction_conflict", "scope", conflict);
   if ((!implicitDossierConfirmation || scope.instruction) && !scope.confirmed) {
     block("scope_confirmation_required", "scope", "Confirmez le périmètre et ses exclusions.");
   }
 
   const activeSources = preparation.sources.filter((source) => source.active);
+  const plans = activeSources.filter(source => source.kind === "plan");
+  // Historical sealed jobs may contain only a supporting view. New measurements need a measurable page.
+  const requiresPlan = objectives.some(value => ["measure_all", "count", "measure_length", "measure_area", "compare_dpgf"].includes(value));
+  if (!dispatchedUnit && plans.length && !conflict && (requiresPlan || plans.some(plan => plan.plan_scope === "reference"))
+    && (!sealed || plans.some(plan => plan.plan_scope)) && !plans.some(plan => measurementPages(plan).length)) {
+    block("scope_reference_only", "sources", "Gardez au moins un plan à mesurer. Les références servent au recoupement.");
+  }
+  if (!dispatchedUnit && preparation.measurement_method?.kind === "automatic" && !conflict
+    && plans.some(plan => measurementPages(plan).length) && !plans.some(plan =>
+      measurementPages(plan).some(page => !isSupportingView(readingView(plan, page))
+        || scaleBook(plan)?.sheets.some(sheet => sheet.page === page && sheet.zones.some(zone => zone.include))))) {
+    block("scope_mixed_only", "conventions.measurement_basis",
+      "Aucune vue à mesurer. Délimitez une vue avec son échelle ou retenez un plan d’implantation.");
+  }
+  for (const plan of plans) {
+    if (plan.plan_scope !== "zone" || dispatchedUnit) continue;
+    const [page] = measurementPages(plan);
+    if (!page) {
+      block("scope_plan_view", "sources", "Vérifiez le rôle de « " + plan.document_name + " ». Cette vue ne peut pas être délimitée.", plan.document_id);
+    } else if (!scope.plan_areas?.some(area => area.document_id === plan.document_id && area.mode === "include")) {
+      blockers.push({ code: "scope_zone_required", path: "scope.plan_areas", source_document_id: plan.document_id, outline_page: page,
+        message: "Tracez la zone choisie sur « " + plan.document_name + " » ou choisissez « Plan entier »." });
+    }
+  }
   for (const area of scope.plan_areas ?? []) {
     const source = preparation.sources.find((entry) => entry.kind === "plan" && entry.document_id === area.document_id);
     // A selected launch may leave a plan out while keeping it in the affair's preparation for the next launch.
@@ -349,7 +395,11 @@ export function evaluateTakeoffPreparation(
     const lastPage = source?.sealed_page_count ?? source?.page_count;
     if (!source?.active || (source.pages.length > 0 && !source.pages.includes(area.page)) || (lastPage != null && area.page > lastPage)) {
       block("scope_plan_area_source", "scope.plan_areas", `La zone « ${area.label} » se trouve sur une page qui n’est plus retenue.`, area.document_id);
-    } else if (sealed && area.source_sha256 !== source.content_hash?.toLowerCase()) {
+    } else if (source.plan_scope === "whole" || source.plan_scope === "reference") {
+      block("scope_plan_area_choice", "scope.plan_areas", "Le contour « " + area.label + " » contredit le périmètre choisi. Vérifiez le plan.", area.document_id);
+    } else if (!canOutlinePage(source, area.page)) {
+      block("scope_plan_area_view", "scope.plan_areas", `« ${area.label} » est sur une vue de recoupement (${source.document_name}, p. ${area.page}). Vérifiez le rôle ou retirez ce contour.`, area.document_id);
+    } else if ((sealed || source.content_hash) && area.source_sha256 !== source.content_hash?.toLowerCase()) {
       block("scope_plan_area_revision", "scope.plan_areas", `Redessinez la zone « ${area.label} » sur la version retenue du plan.`, area.document_id);
     }
   }
@@ -357,6 +407,7 @@ export function evaluateTakeoffPreparation(
     block("sources_required", "sources", "Sélectionnez au moins une pièce de référence.");
   }
   const seenIds = new Set<string>();
+  const conflictingCopies = incompatiblePlanCopies(plans, scope.plan_areas);
   const selectedPlanCopies = new Map<string, TakeoffPreparationSource>();
   const logicalSources = new Map<string, TakeoffPreparationSource>();
   for (const source of activeSources) {
@@ -365,11 +416,11 @@ export function evaluateTakeoffPreparation(
       block("source_duplicate", path, "Une même pièce est sélectionnée plusieurs fois.", source.document_id);
     }
     seenIds.add(source.document_id);
-    if ((deduced || requireExplicitConfirmations) && source.kind === "plan" && source.content_hash) {
+    if (source.kind === "plan" && source.content_hash) {
       const earlierCopy = selectedPlanCopies.get(source.content_hash);
-      if (earlierCopy && incompatibleCopies(earlierCopy, source, preparation.conventions.calibration?.document_id)) {
+      if (earlierCopy && (deduced || requireExplicitConfirmations) && incompatibleCopies(earlierCopy, source, preparation.conventions.calibration?.document_id)) {
         block("source_revision_conflict", path, `« ${earlierCopy.document_name} » et « ${source.document_name} » ont le même contenu mais des choix de lecture différents. Gardez une seule copie après vérification des vues et des pages.`, source.document_id);
-      } else if (earlierCopy && requireExplicitConfirmations) {
+      } else if (earlierCopy && (requireExplicitConfirmations || conflictingCopies.has(source.content_hash))) {
         block("source_duplicate", path, `« ${earlierCopy.document_name} » et « ${source.document_name} » ont le même contenu. Gardez une seule copie et choisissez les pages à lire.`, source.document_id);
       } else {
         selectedPlanCopies.set(source.content_hash, source);
@@ -418,7 +469,7 @@ export function evaluateTakeoffPreparation(
   }
 
   const objective = preparation.objective;
-  if (objectives.some((value) => ["measure_all", "count", "measure_length", "measure_area", "compare_dpgf"].includes(value)) && !activeSources.some((source) => source.kind === "plan")) {
+  if (requiresPlan && !plans.length) {
     block("plan_required", "sources", "Ajoutez un plan actif pour ce résultat.");
   }
   // The plan is read without the DPGF: the comparison follows the reading, so a missing DPGF only defers it.
@@ -462,7 +513,8 @@ export function evaluateTakeoffPreparation(
         block("calibration_required", "conventions.calibration", "Renseignez une référence et une distance de calibration strictement positives.");
       } else {
         const calibratedSource = activeSources.find((source) => source.document_id === calibration.document_id && source.kind === "plan");
-        if (!calibratedSource || (calibratedSource.pages.length > 0 && !calibratedSource.pages.includes(calibration.page)) || (calibratedSource.page_count !== null && calibration.page > calibratedSource.page_count)) {
+        if (!calibratedSource || scaleBook(calibratedSource)?.sheets.some(sheet => sheet.page === calibration.page)
+          || !canOutlinePage(calibratedSource, calibration.page) || (calibratedSource.pages.length > 0 && !calibratedSource.pages.includes(calibration.page)) || (calibratedSource.page_count !== null && calibration.page > calibratedSource.page_count)) {
           block("calibration_source_invalid", "conventions.calibration", "La calibration doit viser une page retenue d'un plan actif.", calibration.document_id);
         } else if (calibration.reference_line && (((sealed || calibratedSource.content_hash !== null) &&
             calibratedSource.content_hash !== calibration.reference_line.source_sha256) ||
@@ -470,12 +522,21 @@ export function evaluateTakeoffPreparation(
           block("calibration_source_invalid", "conventions.calibration", "Repointez la première cote sur la révision retenue.", calibration.document_id);
         }
         // A calibration belongs to one page. It cannot silently establish other scales.
-        const uncovered = activeSources.filter((source) => source.kind === "plan").some((source) =>
-          source.document_id !== calibration.document_id ||
-          (source.pages.length > 0 ? source.pages.some((page) => page !== calibration.page) : source.page_count !== 1)
-        );
+        const uncovered = plans.some(source => {
+          const pages = measurementPages(source);
+          if (!pages.length) return false;
+          if (!source.pages.length && !(source.sealed_page_count ?? source.page_count)) return true;
+          const book = scaleBook(source);
+          const ratios = source.sheet_scales;
+          const matches = (sha256: string) => source.content_hash ? sha256 === source.content_hash : !sealed;
+          return pages.some(page => {
+            if (source.document_id === calibration.document_id && page === calibration.page) return false;
+            if (book?.sheets.some(sheet => sheet.page === page)) return !matches(book.sha256);
+            return !ratios || !matches(ratios.sha256) || !ratios.pages.some(entry => entry.page === page);
+          });
+        });
         if (uncovered) {
-          block("calibration_coverage_required", "conventions.calibration", "Cette calibration couvre une seule page : retenez cette page ou utilisez des cotes fiables pour l'ensemble du périmètre.");
+          block("calibration_coverage_required", "conventions.calibration", "La cote ne couvre qu’une page. Vérifiez les échelles des autres feuilles ou limitez la sélection.");
         }
       }
     }

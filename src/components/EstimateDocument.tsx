@@ -1,5 +1,4 @@
-import { OfferAgreement, OfferConditions, OfferSummary } from "@/components/estimate-document/OfferSections";
-import { offerSections } from "@/lib/estimates/commercial-document-text";
+import { OfferAgreement, OfferConditions, OfferDelay, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { PreliminaryNotice } from "./estimate-document/PreliminaryNotice";
 import { estimateDocumentTitle, preliminaryOffer } from "@/lib/estimates/preliminary";
 
@@ -11,6 +10,7 @@ import {
   type BusinessDocumentCompany,
 } from "@/components/documents/BusinessDocumentPrimitives";
 import { prepareDocumentTable } from "@/components/estimate-document/EstimateDocumentTableRows";
+import { fullyIncludedKitIds } from "@/lib/estimates/kit-presentation";
 import styles from "@/components/estimate-document/document-rows.module.css";
 import { EstimateDocumentTotalsV3 } from "@/components/estimate-document/EstimateDocumentTotalsV3";
 import {
@@ -328,6 +328,7 @@ export function EstimateDocument({
     currency: resolvedCurrency,
     layout: resolvedLayout,
     v3LinesById: v3Prepared?.v3.linesById,
+    includedKits: v3Prepared ? fullyIncludedKitIds(items) : undefined,
   }, deferOffscreenRows);
   const tableMinWidth =
     resolvedLayout.priceMode === "fo_mo_and_total"
@@ -372,7 +373,7 @@ export function EstimateDocument({
               {formattedEstimateReference ? (
                 <p className="mb-1 text-sm font-semibold">{offerText(formattedEstimateReference)}</p>
               ) : null}
-              {!compactPreliminary && <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>}
+              {!templateA && <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>}
               <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
                 Version :{" "}
                 <span className="font-bold text-brand-orange">
@@ -442,6 +443,7 @@ export function EstimateDocument({
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               {offerText("Informations de l’offre")}
             </h3>
+            {templateA && <OfferEstablishmentDate dateDevis={dateDevis} />}
             {templateA && projectReference?.trim() && <p>Référence interne : {offerText(projectReference)}</p>}
             {previewPreliminary
               ? <p>Montant HT : <strong>{formatCurrency(v3Prepared?.v3.totals.netHtCents ?? totalHtCents, resolvedCurrency)}</strong></p>
@@ -452,7 +454,7 @@ export function EstimateDocument({
         </div>
 
 
-        <OfferSummary templateA={templateA} limits={conditionsText} references={references} version={versionNumber} date={compactPreliminary ? null : formatDate(dateDevis)}
+        <OfferSummary templateA={templateA} limits={conditionsText} references={references} version={versionNumber} date={templateA ? null : formatDate(dateDevis)}
           lots={rows.flatMap(({ item, depth }) => depth === 0 && item.item_type === "section" && item.title ? [item.title] : [])} />
       {!preliminary && <h2 className="mb-2 text-lg font-bold text-brand-blue">Devis</h2>}
         <div
@@ -572,7 +574,7 @@ export function EstimateDocument({
         </div>
         )}
 
-          {offerSections(conditionsText).delay && <p className="text-center text-sm wrap-anywhere"><strong>{offerText("Délai d’exécution")}</strong><br />{offerText(offerSections(conditionsText).delay ?? "")}</p>}
+          <OfferDelay templateA={templateA} limits={conditionsText} />
         </div>
         {!preliminary && <OfferAgreement templateA={templateA} />}
       </div>

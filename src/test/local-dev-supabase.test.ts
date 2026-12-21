@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runLocalDevSupabase } from "./local-dev-supabase";
+import { localTakeoffAdmissionSql } from "./local-dev-takeoff";
 import { hashSupabaseMigrationContents } from "./supabase-migrations";
 
 const stackId = "a".repeat(64);
@@ -154,9 +155,21 @@ describe("persistent local development Supabase", () => {
   it("refuses a remote URL in CLI status before passing any credential to the backend or checkout", async () => {
     const remote = statusOutput.replace(`http://127.0.0.1:${apiPort}`, "https://remote.example");
     await expect(run(["start"], {}, remote)).rejects.toThrow(/loopback/);
+    expect(commands.some(([command]) => command === "db")).toBe(false);
     expect(account).not.toHaveBeenCalled();
     expect(fetchLocal).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(checkout, ".env.supabase.local"))).toBe(false);
+  });
+
+  it("only configures takeoff volumes on a verified development start, after checking the applied migrations", async () => {
+    expect(() => localTakeoffAdmissionSql("unknown")).toThrow(/identity/);
+    await run(["start"]);
+    const query = ["db", "query", localTakeoffAdmissionSql(stackId)];
+    expect(commands.at(-2)?.slice(0, 3)).toEqual(["migration", "list", "--local"]);
+    expect(commands.at(-1)).toEqual(query);
+    commands.length = 0;
+    await run(["status"]);
+    expect(commands).toEqual([["status", "--env", "--stack-id", stackId]]);
   });
 
   it("enables hand measurement for missing companies on each start and preserves an existing false flag", async () => {
@@ -320,7 +333,10 @@ describe("persistent local development Supabase", () => {
     fs.writeFileSync(path.join(checkout, "supabase", "migrations", "20260102120000_second.sql"), "select 2;");
     await run(["start"]);
     expect(commands).toEqual(expect.arrayContaining([["migration", "up"]]));
-    expect(commands.some(([command]) => ["start", "db", "stop", "stack"].includes(command))).toBe(false);
+    expect(commands.some(([command]) => ["start", "stop", "stack"].includes(command))).toBe(false);
+    expect(commands.filter(([command]) => command === "db")).toEqual([
+      ["db", "query", expect.stringContaining(`/.supabase/stacks/${stackId}/`)],
+    ]);
     expect(account).toHaveBeenCalledTimes(1);
   });
 

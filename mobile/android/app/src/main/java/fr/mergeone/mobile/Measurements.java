@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.PersistableBundle;
 import android.text.Editable;
@@ -19,7 +20,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Temporary scratchpad. Only an explicit copy transfers a value out of the app. */
+/** Temporary reading. Only an explicit copy transfers a value out of the app, and it follows no page by itself. */
 final class Measurements {
     private final Activity activity;
     private final View panel;
@@ -27,23 +28,30 @@ final class Measurements {
     private final EditText length;
     private final TextView total;
     private final TextView heading;
+    private final TextView origin;
     private final View pending;
     private final Button copy;
     private final View error;
     private final LinearLayout segments;
     private final View erase;
     private final Runnable onChange;
+    private final Reading reading;
     private final Lengths draft;
+    private Origin shown = Origin.FREE;
+    /** The text typed was refused as a length, and has not changed since. */
+    private boolean refused;
 
     Measurements(Activity activity, Runnable onChange) {
         this.activity = activity;
         this.onChange = onChange;
-        draft = ((MergeOneApp) activity.getApplication()).draft;
+        reading = ((MergeOneApp) activity.getApplication()).reading;
+        draft = reading.lengths;
         panel = activity.findViewById(R.id.measurements);
         workspace = activity.findViewById(R.id.workspace);
         length = panel.findViewById(R.id.length);
         total = panel.findViewById(R.id.total);
         heading = panel.findViewById(R.id.heading_total);
+        origin = panel.findViewById(R.id.origin);
         pending = panel.findViewById(R.id.pending);
         copy = panel.findViewById(R.id.copy);
         error = panel.findViewById(R.id.error);
@@ -58,9 +66,11 @@ final class Measurements {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
-                draft.pending = s.toString();
-                error.setVisibility(View.GONE);
-                pending.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+                String typed = s.toString();
+                // A keyboard that closes reports the text again, unchanged: a refusal stands until it changes.
+                if (!typed.equals(draft.pending)) refused = false;
+                draft.pending = typed;
+                hint();
                 copy.setText(R.string.copy);
             }
         });
@@ -78,17 +88,12 @@ final class Measurements {
             return true;
         });
         panel.findViewById(R.id.add).setOnClickListener(v -> add());
-        panel.findViewById(R.id.close).setOnClickListener(v -> show(false));
+        panel.findViewById(R.id.close).setOnClickListener(v -> close());
         copy.setOnClickListener(v -> copyTotal());
-        erase.setOnClickListener(v -> new AlertDialog.Builder(activity)
+        erase.setOnClickListener(v -> ask(new AlertDialog.Builder(activity)
             .setTitle(R.string.confirm_erase)
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.erase_action, (dialog, button) -> {
-                draft.clear();
-                length.setText("");
-                error.setVisibility(View.GONE);
-                refresh();
-            }).show());
+            .setPositiveButton(R.string.erase_action, (dialog, button) -> restart()), AlertDialog.BUTTON_POSITIVE));
         refresh();
     }
 
@@ -102,8 +107,98 @@ final class Measurements {
         return panel.getVisibility() == View.VISIBLE;
     }
 
-    void show(boolean open) {
+    /** Opens the reading from the page shown. One started elsewhere is never taken over without a choice. */
+    void open(Origin page) {
+        shown = page;
+        Reading.Opening opening = reading.open(page);
+        if (opening == Reading.Opening.READY) {
+            show(true);
+            return;
+        }
+        String kept = draft.size() == 0 ? activity.getString(R.string.pending_only)
+            : activity.getString(R.string.metres, draft.total());
+        String from = opening == Reading.Opening.ELSEWHERE ? kept + " · " + place() : kept;
+        ask(new AlertDialog.Builder(activity)
+            .setTitle(opening == Reading.Opening.ELSEWHERE ? R.string.elsewhere_title : R.string.earlier_title)
+            .setMessage(activity.getString(R.string.reading_kept, from))
+            .setNeutralButton(R.string.cancel, null)
+            .setNegativeButton(R.string.new_reading, (dialog, button) -> {
+                restart();
+                show(true);
+            })
+            .setPositiveButton(R.string.resume_reading, (dialog, button) -> {
+                reading.keep(page);
+                show(true);
+            }), AlertDialog.BUTTON_NEGATIVE);
+    }
+
+    /** Leaves the reading. A length typed but not added is never added or dropped silently. */
+    void close() {
+        String typed = draft.pending.trim();
+        if (typed.isEmpty()) {
+            length.setText("");
+            show(false);
+            return;
+        }
+        boolean valid = Lengths.parse(typed) != 0;
+        AlertDialog.Builder choice = new AlertDialog.Builder(activity)
+            .setTitle(activity.getString(R.string.pending_title, typed))
+            .setNeutralButton(valid ? R.string.resume_entry : R.string.fix_entry, null)
+            .setNegativeButton(R.string.discard, (dialog, button) -> {
+                length.setText("");
+                show(false);
+            });
+        if (valid) choice.setPositiveButton(R.string.add, (dialog, button) -> {
+            add();
+            show(false);
+        });
+        else choice.setMessage(R.string.pending_invalid);
+        ask(choice, AlertDialog.BUTTON_NEGATIVE);
+    }
+
+    /** Shows a choice. `losing`: its button that drops lengths or a typed entry. */
+    private void ask(AlertDialog.Builder choice, int losing) {
+        choice.show().getButton(losing).setTextColor(activity.getColor(R.color.danger));
+    }
+
+    private void hint() {
+        error.setVisibility(refused ? View.VISIBLE : View.GONE);
+        pending.setVisibility(!refused && !draft.pending.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    /** The sign-in page was shown: what names the affaire leaves the screen at once. */
+    void signedOut() {
+        // The page it was opened from goes with them: erasing the reading afterwards starts a free one.
+        shown = Origin.FREE;
+        reading.signedOut();
+        refresh();
+    }
+
+    private void restart() {
+        reading.restart(shown);
+        refused = false;
+        length.setText("");
+        hint();
+        refresh();
+    }
+
+    private String place() {
+        Origin from = reading.origin();
+        if (from.earlier) return activity.getString(R.string.origin_earlier);
+        if (from.affaireId == null) return activity.getString(R.string.origin_free);
+        StringBuilder text = new StringBuilder(from.affaire.isEmpty() ? activity.getString(R.string.origin_affaire) : from.affaire);
+        if (!from.poste.isEmpty()) text.append(" · ").append(from.poste);
+        if (!from.zone.isEmpty()) text.append(" · ").append(from.zone);
+        return text.toString();
+    }
+
+    private void show(boolean open) {
         hideKeyboard();
+        if (open) {
+            if (!length.getText().toString().equals(draft.pending)) length.setText(draft.pending);
+            length.setSelection(length.length());
+            refresh();
+        }
         workspace.setVisibility(open ? View.GONE : View.VISIBLE);
         panel.setVisibility(open ? View.VISIBLE : View.GONE);
         onChange.run();
@@ -115,13 +210,12 @@ final class Measurements {
     }
 
     private void add() {
-        if (!draft.addPending()) {
-            pending.setVisibility(View.GONE);
-            error.setVisibility(View.VISIBLE);
+        refused = !draft.addPending();
+        hint();
+        if (refused) {
             hideKeyboard();
             return;
         }
-        error.setVisibility(View.GONE);
         length.setText("");
         refresh();
     }
@@ -139,6 +233,12 @@ final class Measurements {
     }
 
     private void refresh() {
+        origin.setText(place());
+        // Same size as the icon under it (the bar draws the ruler larger), so both lines start together.
+        Drawable mark = activity.getDrawable(reading.origin().affaireId == null ? R.drawable.ruler : R.drawable.folder);
+        int side = activity.getResources().getDimensionPixelSize(R.dimen.mark);
+        mark.setBounds(0, 0, side, side);
+        origin.setCompoundDrawablesRelative(mark, null, null, null);
         heading.setText(draft.size() == 0 ? activity.getString(R.string.total)
             : activity.getString(R.string.total_last, draft.at(draft.size() - 1)));
         total.setText(activity.getString(R.string.metres, draft.total()));

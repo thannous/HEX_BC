@@ -13,7 +13,6 @@ import { RegisterSubmissionBlockers } from "./register/RegisterSubmissionBlocker
 import { RegisterSummaryCards } from "./register/RegisterSummaryCards";
 import { RegisterTimeline } from "./register/RegisterTimeline";
 import { RegisterTransitionDialog } from "./register/RegisterTransitionDialog";
-import { getRegisterBlockingCount } from "./register/registerViewModel";
 import type { AffaireRegisterCardProps } from "./register/registerTypes";
 import { useAffaireRegisterCardController } from "./register/useAffaireRegisterCardController";
 import "./register/RegisterList.css";
@@ -24,11 +23,6 @@ const EMPTY_TIMELINE_EVENTS: NonNullable<AffaireRegisterCardProps["timelineEvent
 
 const READ_ONLY_TAG = <Badge variant="neutral">Consultation uniquement</Badge>;
 
-/**
- * The affaire's « Points à traiter » section, in the synthèse register: its heading with the open points as its fact,
- * one card holding the views, the filters, what blocks the remise and the points, with their recent history folded at its
- * end. The hub's title already says « Points à traiter »: the section's own title is read out, not shown.
- */
 export function AffaireRegisterCard({
   isReadOnly = false,
   errorMessage,
@@ -56,6 +50,7 @@ export function AffaireRegisterCard({
   }
 
   const page = controller.registerPage;
+  const summary = controller.effectiveSummary;
   const hasPages = Boolean(page?.filters.cursor || page?.nextCursor);
   const canAdd = !isReadOnly && !controller.isFormExpanded;
 
@@ -66,56 +61,23 @@ export function AffaireRegisterCard({
         title="Points à traiter"
         titleHidden
         tag={isReadOnly ? READ_ONLY_TAG : null}
-        context={<RegisterSummaryCards summary={controller.effectiveSummary} />}
-        actions={<RegisterExportActions projectId={props.projectId} versionId={versionId} />}
+        context={!controller.isLoading && summary ? <RegisterSummaryCards projectId={props.projectId} summary={summary} /> : null}
+        actions={<>
+          {canAdd && <RegisterAddPointButton onOpen={() => controller.setIsFormExpanded(true)} />}
+          <RegisterExportActions projectId={props.projectId} versionId={versionId} />
+        </>}
       />
       <RegisterCard
         flush
-        footer={canAdd || (page && hasPages) ? (
-          <>
-            {canAdd ? <RegisterAddPointButton onOpen={() => controller.setIsFormExpanded(true)} /> : null}
-            {page && hasPages ? (
-              <RegisterPagination
-                cursor={page.filters.cursor}
-                nextCursor={page.nextCursor}
-                isFilterPending={controller.isFilterPending}
-                onApplyCursor={(cursor) => controller.applyFilters({ cursor })}
-              />
-            ) : null}
-          </>
+        footer={page && hasPages ? (
+          <RegisterPagination
+            cursor={page.filters.cursor}
+            nextCursor={page.nextCursor}
+            isFilterPending={controller.isFilterPending}
+            onApplyCursor={(cursor) => controller.applyFilters({ cursor })}
+          />
         ) : undefined}
       >
-        <RegisterFiltersBar
-          filterStatus={controller.filterStatus}
-          filterSeverity={controller.filterSeverity}
-          filterKind={controller.filterKind}
-          filterRevalidationRequired={controller.filterRevalidationRequired}
-          filterBlockingOnly={controller.filterBlockingOnly}
-          blockingCount={getRegisterBlockingCount(controller.effectiveSummary)}
-          hasActiveFilters={controller.hasActiveFilters}
-          onApplyFilters={controller.applyFilters}
-          onResetFilters={controller.resetFilters}
-        />
-        <RegisterSubmissionBlockers summary={controller.effectiveSummary} />
-        <div className="sr-only" aria-live="polite">
-          {controller.isFilterPending ? "Mise à jour des filtres…" : controller.items.length + " résultats"}
-        </div>
-        {controller.isLoading ? (
-          <RegisterCardNote aria-live="polite">Chargement du registre…</RegisterCardNote>
-        ) : (
-          <RegisterEntryList
-            projectId={props.projectId}
-            briefContext={props.briefContext}
-            key={page?.filters.focusEntryId ?? "register"}
-            items={controller.items}
-            hasActiveFilters={controller.hasActiveFilters}
-            isReadOnly={isReadOnly}
-            isMutationPending={controller.isMutationPending}
-            pendingEntryId={controller.pendingEntryId}
-            focusedEntryId={page?.filters.focusEntryId}
-            onOpenTransitionDialog={controller.openTransitionDialog}
-          />
-        )}
         {!isReadOnly && controller.isFormExpanded ? (
           <RegisterEntryForm
             form={controller.form}
@@ -132,6 +94,41 @@ export function AffaireRegisterCard({
             onCreateEntry={() => void controller.handleCreateEntry()}
           />
         ) : null}
+        <RegisterFiltersBar
+          search={controller.search}
+          closedOnly={controller.closedOnly}
+          summary={summary}
+          filterStatus={controller.filterStatus}
+          filterSeverity={controller.filterSeverity}
+          filterKind={controller.filterKind}
+          filterRevalidationRequired={controller.filterRevalidationRequired}
+          filterBlockingOnly={controller.filterBlockingOnly}
+          hasActiveFilters={controller.hasActiveFilters}
+          onApplyFilters={controller.applyFilters}
+          onResetFilters={controller.resetFilters}
+        />
+        {summary && <RegisterSubmissionBlockers summary={summary} />}
+        <div className="sr-only" aria-live="polite">
+          {controller.isFilterPending ? "Mise à jour des filtres…" : controller.items.length + " résultats"}
+        </div>
+        {controller.isLoading ? (
+          <RegisterCardNote aria-live="polite">Chargement du registre…</RegisterCardNote>
+        ) : (
+          <RegisterEntryList
+            projectId={props.projectId}
+            briefContext={props.briefContext}
+            key={page?.filters.focusEntryId ?? "register"}
+            items={controller.items}
+            hasActiveFilters={controller.hasActiveFilters}
+            isReadOnly={isReadOnly}
+            isMutationPending={controller.isMutationPending}
+            versionId={versionId}
+            onAddDocuments={props.onAddDocuments}
+            onOpenDocuments={props.onOpenDocuments}
+            focusedEntryId={page?.filters.focusEntryId}
+            onOpenTransitionDialog={controller.openTransitionDialog}
+          />
+        )}
         {controller.inlineFeedback ? (
           <RegisterCardNote role="status" className="text-foreground-secondary">{controller.inlineFeedback.message}</RegisterCardNote>
         ) : null}

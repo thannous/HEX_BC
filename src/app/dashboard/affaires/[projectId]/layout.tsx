@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { AffairePageNavigation } from "@/components/affaires/affaire-page-navigation";
 import { RememberAffaire } from "@/components/affaires/RememberAffaire";
+import { SurveyOrigin } from "@/components/mobile/SurveyOrigin";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
 import { affaireConsultations, findReadableAffaireProject } from "@/lib/affaires/server";
 import { getUserContext } from "@/lib/auth/server";
@@ -21,6 +22,7 @@ async function RememberReadableAffaire({ params }: { params: Promise<{ projectId
   return (
     <>
       <RememberAffaire userId={context.userId} tenantId={context.tenantId} projectId={projectId} />
+      <SurveyOrigin affaireId={project.id} affaire={project.name} />
       <AffairePageNavigation projectId={project.id} readable estimating={(await affaireConsultations(projectId))?.estimating} />
     </>
   );

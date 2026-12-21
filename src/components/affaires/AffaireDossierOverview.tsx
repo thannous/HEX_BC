@@ -20,7 +20,7 @@ import { formatFileSize } from "@/lib/file-validation";
 import { canClassifyDossierDocument, classificationChoice, depositHint, dossierDocumentAiConfidence, dossierDocumentState,
   dossierLabels, savedCategory, suggestedCategory, type DossierCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
-import { AFFAIRE_REGISTER_KIND_LABELS, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
+import { buildAffaireRegisterSectionHref, registerKindLabel, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
 import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
 import { plural } from "@/lib/text/plural";
 
@@ -86,7 +86,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const briefLabel = workspace?.briefOutdated ? "À actualiser" : brief?.status === "confirme" ? "Confirmé" : brief ? "À confirmer" : "À préparer";
   const briefAction = isReadOnly || brief?.status === "confirme" ? uiText("Consulter le brief") : uiText("Vérifier le brief");
   const scope = brief?.scope.filter(text => !/^Le projet semble porté pour /i.test(text));
-  const scopeSummary = brief?.scopeInstruction?.text || scope?.[0];
+  const scopeSummary = brief?.scopeInstruction?.text || scope?.[0] || brief?.projectObject;
   const limits = scope?.find(text => text !== scopeSummary && /\b(hors|exclu|sauf|limite)/i.test(text));
   function classify(items: DossierDocument[]) {
     if (!workspace || !canManage || pending || running.current || items.length === 0 || items.some((document) =>
@@ -114,43 +114,49 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   }
   const briefStatus = <Badge variant={!workspace?.briefOutdated && brief?.status === "confirme" ? "success" : brief ? "warning" : "neutral"}>{briefLabel}</Badge>;
   const briefBody = (
-    <div className="journey-panel-body affaire-dossier-brief">
-      <DefinitionList items={[
-        { term: "Périmètre et lots", value: <>
-          {brief?.lots.length ? <strong className="block">{brief.lots.join(", ")}</strong> : null}
-          {scopeSummary ?? (brief?.lots.length ? null : "À préciser à partir des pièces reçues")}
-          {limits && <span className="block">{limits}</span>}
-        </>, mono: false },
-        { term: "Client", value: clientName || "À confirmer", mono: false, tone: clientName ? "default" : "muted" },
-        ...(customerLinked ? [{
-          term: "Interlocuteur",
-          value: customerContact ? <>
-            <span className="block">{customerContactLabel(customerContact)}</span>
-            {customerContactReach(customerContact) ? <span className="block text-muted-foreground">{customerContactReach(customerContact)}</span> : null}
-          </> : "Aucun",
-          mono: false,
-          tone: customerContact ? "default" as const : "muted" as const,
-        }] : []),
-      ]} />
-      {criticalCount > 0 ? <div className="affaire-dossier-blockers">
-        <h3>À arbitrer avant remise</h3>
-        <NumberedItems label="À arbitrer avant remise" items={critical.slice(0, 3).map((entry) => ({
-          id: entry.id,
-          title: AFFAIRE_REGISTER_KIND_LABELS[entry.kind],
-          tag: <Badge variant="danger">Bloquant</Badge>,
-          sentence: entry.text,
-        }))} />
-        <p className="affaire-dossier-note"><UiText value={criticalCount === 1 ? "{count} point critique à traiter avant la remise." : "{count} points critiques à traiter avant la remise."} values={{ count: criticalCount }} /></p>
-      </div> : null}
-      {!brief && briefPreparation}
-      <div className="affaire-dossier-brief-actions">
-        {brief && <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{briefAction}<ArrowRight aria-hidden="true" /></Button>}
-        <Button variant="link" size="sm" type="button" onClick={onOpenRegister}>
-          Ouvrir le registre <ArrowRight aria-hidden="true" />
-        </Button>
-        <span className="typo-data text-muted-foreground">{registerSummary ? plural(registerSummary.openQuestionsCount, "point ouvert", "points ouverts") : "Registre indisponible"}</span>
-      </div>
+  <div className="journey-panel-body affaire-dossier-brief">
+    <DefinitionList items={[
+      { term: "Périmètre et lots", value: <>
+        {brief?.lots.length ? <strong className="block">{brief.lots.join(", ")}</strong> : null}
+        {scopeSummary ?? (brief?.lots.length ? null : "À préciser à partir des pièces reçues")}
+        {limits && <span className="block">{limits}</span>}
+      </>, mono: false },
+      { term: "Client", value: clientName || "À confirmer", mono: false, tone: clientName ? "default" : "muted" },
+      ...(customerLinked ? [{
+        term: "Interlocuteur",
+        value: customerContact ? <>
+          <span className="block">{customerContactLabel(customerContact)}</span>
+          {customerContactReach(customerContact) ? <span className="block text-muted-foreground">{customerContactReach(customerContact)}</span> : null}
+        </> : "Aucun",
+        mono: false,
+        tone: customerContact ? "default" as const : "muted" as const,
+      }] : []),
+    ]} />
+    {workspace && registerSummary?.briefPoints?.filter(point => point.documentDecision).map(point => (
+      <a key={point.id} className="block text-sm text-primary underline wrap-anywhere"
+        href={buildAffaireRegisterSectionHref({ projectId: workspace.projectId, focusEntryId: point.reviewId ?? point.id })}>
+        {point.text} · {point.label}
+      </a>
+    ))}
+    {criticalCount > 0 ? <div className="affaire-dossier-blockers">
+      <h3>À arbitrer avant remise</h3>
+      <NumberedItems label="À arbitrer avant remise" items={critical.slice(0, 3).map((entry) => ({
+        id: entry.id,
+        title: registerKindLabel(entry),
+        tag: <Badge variant="danger">Bloquant</Badge>,
+        sentence: entry.text,
+      }))} />
+      <p className="affaire-dossier-note"><UiText value={criticalCount === 1 ? "{count} point critique à traiter avant la remise." : "{count} points critiques à traiter avant la remise."} values={{ count: criticalCount }} /></p>
+    </div> : null}
+    {!brief && briefPreparation}
+    <div className="affaire-dossier-brief-actions">
+      {brief && <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{briefAction}<ArrowRight aria-hidden="true" /></Button>}
+      <Button variant="link" size="sm" type="button" onClick={onOpenRegister}>
+        Ouvrir le registre <ArrowRight aria-hidden="true" />
+      </Button>
+      <span className="typo-data text-muted-foreground">{registerSummary ? plural(registerSummary.openQuestionsCount, "point ouvert", "points ouverts") : "Registre indisponible"}</span>
     </div>
+  </div>
   );
   if (sharedDesk) {
     return (
