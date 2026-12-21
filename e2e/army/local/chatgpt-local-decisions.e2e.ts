@@ -152,15 +152,14 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
-    // The conflict may only be known when the server reads the confirmed files.
+    // The choice is available on opening, without a tentative launch or a race with autosave.
     const revisionChoice = dialog.getByText("Quelle version retenir ?", { exact: true });
-    await validateTakeoffPreparation(dialog);
-    if (await launch.isEnabled()) await launch.click();
-    else await openPreparationStep(dialog, "Mes documents");
+    await openPreparationStep(dialog, "Mes documents");
     await expect(revisionChoice).toBeVisible(DEV_SERVER_WORK);
+    await dialog.getByRole("button", "Ce sont deux plans distincts", { exact: true }).scrollIntoView();
     const screenshot = await app.screenshot("localrev01-plan-choice");
     // Until a version is kept, nothing can be launched.
-    await openPreparationStep(dialog, "Vérifier et lancer");
+    await validateTakeoffPreparation(dialog);
     await expect(launch).toBeDisabled();
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);

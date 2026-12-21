@@ -21,6 +21,7 @@ import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
 import { categoryFromName } from "@/lib/affaires/document-triage";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
+import type { RelaunchPlanState } from "@/lib/takeoff/relaunch-plan-choice-server";
 import { describePlanPages } from "@/lib/takeoff/plan-inventory";
 import { describePlanRole, planViews } from "./preparation-scope";
 import { drawingMethod } from "@/lib/takeoff/drawing-view";
@@ -45,6 +46,7 @@ const BRIEF_READING: Record<BriefPlanOption["state"], { label: string; sign: Sta
 
 export type PreparationPlanChoice = {
   relaunch: boolean;
+  states?: Readonly<Record<string, RelaunchPlanState>>;
   planIds: readonly string[];
   chosen: readonly string[];
   describe: (id: string) => string | null;
@@ -117,7 +119,8 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
   function reading(source: Source, checked: boolean): { label: string; sign: StateSignKind } {
     if (planChoice?.planIds.includes(source.document_id)) {
       const label = planChoice.describe(source.document_id);
-      if (label) return { label, sign: label.startsWith("Échec") ? "blocking" : checked ? "validated" : "manual" };
+      const state = planChoice.states?.[source.document_id] ?? "not_analysed";
+      if (label) return { label, sign: state === "failed" ? "blocking" : BRIEF_READING[state].sign };
     }
     const brief = briefPlans?.find(({ id }) => id === source.document_id);
     if (brief) return BRIEF_READING[brief.state];
@@ -243,7 +246,7 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
               {source.kind === "plan" && !suggestedRevision && ((!pending && !canReview) || source.revision) &&
                 <span>{source.revision ? `Indice ${source.revision}` : "Indice à vérifier"}</span>}
               {(!canReview || state.label !== "Retenu") && <span className="inline-flex items-center gap-1">
-                {state.sign !== "manual" && <StateSign kind={state.sign} />}<span>{state.label === "Échec" ? "Dernière lecture en échec" : state.label}</span>
+                {(choice?.relaunch || state.sign !== "manual") && <StateSign kind={state.sign} />}<span>{state.label === "Échec" ? "Dernière lecture en échec" : state.label}</span>
               </span>}
             </div>
             {editable && <div role="radiogroup" aria-label={`Périmètre de ${source.document_name}`} className="takeoff-source-scope">

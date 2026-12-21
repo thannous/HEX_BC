@@ -37,7 +37,7 @@ import {
   buildDeducedTakeoffPreparation, DETAILED_TAKEOFF_PROCESSING, getDeducedPlanCandidates, isDossierDefaultSource, reopenDeducedPlanCandidates,
   resolveDeducedPlanVersions, restorePlanSetOptions,
 } from "@/lib/takeoff/preparation-from-dossier";
-import { hasCyclicPlanRevisionDecisions, readPlanTitleBlock } from "@/lib/takeoff/plan-revision-identity";
+import { hasCyclicPlanRevisionDecisions, isSamePlanIdentity, readPlanTitleBlock, validPlanRevisionDecisions } from "@/lib/takeoff/plan-revision-identity";
 import { getPreparationSourcesFingerprint, reconcilePreparationSources } from "@/lib/takeoff/preparation-sources";
 import {
   assertPreparationProjectAccess, persistPreparationRecord, preparationConflict,
@@ -184,7 +184,32 @@ export async function loadTakeoffPreparation(projectId: string, planSetId?: stri
   projectIdSchema.optional().parse(planSetId);
   const context = await getAuthenticatedContext();
   await assertPreparationProjectAccess(context, projectId);
-  return loadPreparation(context, projectId, planSetId);
+  const state = await loadPreparation(context, projectId, planSetId);
+  const { draft, availableSources } = state;
+  if (!draft.provenance || state.confirmedAt) return state;
+
+  // Only preview likely revisions when the member opens the options. Use the
+  // dossier's object keys and real bytes. Confirmation still verifies both PDFs.
+  const available = new Map(availableSources.map(source => [source.document_id, source]));
+  const candidates = getDeducedPlanCandidates(draft.sources).filter(source => {
+    const current = available.get(source.document_id);
+    return current?.kind === "plan" && current.file_path && current.plan_set_id === draft.provenance?.plan_set_id
+      && current.plan_set_id === source.plan_set_id && current.source_version === source.source_version;
+  });
+  for (const plan of candidates) {
+    if (plan.content_hash || !candidates.some(other => other !== plan && isSamePlanIdentity(plan, other))) continue;
+    const path = available.get(plan.document_id)!.file_path!;
+    const storage = context.supabase.storage.from(PLAN_FILES_BUCKET);
+    // Keep an unreadable plan removable. Sealing reports any remaining failure.
+    const { data: stored, error: infoError } = await storage.info(path);
+    if (infoError || !stored?.size || stored.size <= 0 || stored.size > PLAN_FILE_MAX_SIZE_BYTES) continue;
+    const { data: blob, error } = await storage.download(path);
+    if (error || !blob || blob.size !== stored.size) continue;
+    plan.content_hash = sha256Hex(new Uint8Array(await blob.arrayBuffer()));
+    state.needsSave = true;
+  }
+  state.readiness = evaluateTakeoffPreparation(draft);
+  return state;
 }
 
 async function readPreparationRevision(context: AuthenticatedTenantContext, projectId: string, revision: number, confirmed: boolean) {
@@ -660,6 +685,23 @@ export async function confirmTakeoffPreparationForHandMeasure(input: {
   return confirmTakeoffPreparation({ ...input, requireExplicitConfirmations: true }, { withoutExecution: true });
 }
 
+// A named relaunch sends the retained ids. Its revision choices also depend on
+// the versions set aside, even before alternate_of has been saved for them.
+function planFilesToCheck(draft: TakeoffPreparation, ids: Set<string>) {
+  if (!draft.plan_revision_decisions?.length) return ids;
+  const choices = validPlanRevisionDecisions(getDeducedPlanCandidates(draft.sources), draft.plan_revision_decisions);
+  const displaced = new Map<string, string[]>();
+  for (const { left, right, choice } of choices) {
+    if (choice === "distinct") continue;
+    const [keep, omit] = choice === "left" ? [left, right] : [right, left];
+    displaced.set(keep.document_id, [...displaced.get(keep.document_id) ?? [], omit.document_id]);
+  }
+  // Follow A → B → C even when a separate pair still needs a decision.
+  const checked = new Set(ids);
+  for (const id of checked) for (const other of displaced.get(id) ?? []) checked.add(other);
+  return checked;
+}
+
 export async function confirmTakeoffPreparation(input: {
   projectId: string; expectedRevision: number; expectedExecutionFingerprint?: string; planFileIds?: string[]; paymentChoice?: TakeoffPaymentChoice;
   requireExplicitConfirmations?: true; combineIdenticalPlans?: true;
@@ -714,7 +756,8 @@ export async function confirmTakeoffPreparation(input: {
     }
     const retainedPlanFileIds = confirmed.sources.filter((source) => source.kind === "plan" && source.active).map((source) => source.document_id);
     const candidates = getDeducedPlanCandidates(confirmed.sources);
-    const matches = ids ? candidates.length === ids.size && candidates.every((source) => ids.has(source.document_id))
+    const checked = ids && planFilesToCheck(confirmed, ids);
+    const matches = checked ? candidates.length === checked.size && candidates.every((source) => checked.has(source.document_id))
       : !confirmed.sources.some((source) => source.plan_set_id === confirmed.provenance?.plan_set_id && source.selected_in_plan_set !== undefined);
     if (reusable && matches) {
       assertExplicitConfirmation(confirmed);
@@ -728,7 +771,8 @@ export async function confirmTakeoffPreparation(input: {
   let draft = restorePlanSetOptions(takeoffPreparationSchema.parse(record.draft));
   checkInstruction(draft, brief.instruction);
   assertTakeoffPreparationProcessing(draft);
-  if (ids) {
+  const checked = ids && planFilesToCheck(draft, ids);
+  if (ids && checked) {
     const available = new Set(draft.sources.filter((source) => source.active && source.kind === "plan"
       && source.plan_set_id === draft.provenance?.plan_set_id).map((source) => source.document_id));
     if (!draft.provenance || [...ids].some(id => !available.has(id))) {
@@ -736,7 +780,7 @@ export async function confirmTakeoffPreparation(input: {
     }
     // Keep the member’s plan-set options on the rows. Only active sources are opened, attested and admitted.
     for (const source of draft.sources) {
-      if (source.kind === "plan" && source.plan_set_id === draft.provenance.plan_set_id && !ids.has(source.document_id)) {
+      if (source.kind === "plan" && source.plan_set_id === draft.provenance.plan_set_id && !checked.has(source.document_id)) {
         source.selected_in_plan_set = source.active;
         source.active = false;
       }
@@ -764,12 +808,15 @@ export async function confirmTakeoffPreparation(input: {
     preparationConflict("Les pièces du dossier ont changé pendant la vérification. Rechargez la préparation.");
   }
   if (draft.provenance) {
-    const otherDecisions = ids ? (draft.plan_revision_decisions ?? []).filter(({ left, right }) =>
-      !ids.has(left.document_id) || !ids.has(right.document_id)) : [];
+    const otherDecisions = checked ? (draft.plan_revision_decisions ?? []).filter(({ left, right }) =>
+      !checked.has(left.document_id) || !checked.has(right.document_id)) : [];
     draft = resolveDeducedPlanVersions(draft, { combineIdenticalPlans });
     draft.plan_revision_decisions?.push(...otherDecisions);
     const readiness = evaluateTakeoffPreparation(draft, { requireExplicitConfirmations });
-    if (readiness.blockers.some(({ code }) => code === "source_revision_conflict" || code === "source_revision_mismatch"
+    // A changed file or title block may invalidate the choice. Never launch an
+    // additional plan merely because we checked its fingerprint.
+    const widened = ids && draft.sources.some(s => s.kind === "plan" && s.active && !ids.has(s.document_id));
+    if (widened || readiness.blockers.some(({ code }) => code === "source_revision_conflict" || code === "source_revision_mismatch"
         || (requireExplicitConfirmations && code === "source_duplicate"))) {
       await persistPreparationRecord({ context, projectId: input.projectId, expectedRevision: record.revision, revision,
         draft: draft as unknown as Json, snapshot: null, confirmedAt: null });

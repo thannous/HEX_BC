@@ -1,5 +1,5 @@
 import type { OutlineDraft } from "./estimate-outline-draft";
-import { outlineMatch, type OutlineObservation, type OutlineSection } from "./estimate-outline";
+import { outlineMatch, type OutlineLine, type OutlineObservation, type OutlineSection } from "./estimate-outline";
 import { promptLine } from "./prompt-text";
 import { sha256Hex } from "./sha256";
 import { decisionLines } from "./outline-decision-lines";
@@ -69,18 +69,19 @@ export function receivedFor(row: OutlineObservation, dialogue?: OutlineDialogue)
 }
 
 /** Project pending questions onto today's classification, and keep an answered arbitration if a result is corrected. */
-export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft, messages: OutlineDialogue[], files: Map<string, string>) {
+export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft, messages: OutlineDialogue[], files: Map<string, string>,
+  aliases?: ReadonlyMap<string, string>) {
   const delivered = new Set(messages.flatMap(m => m.delivered));
   const pending = new Map(messages.flatMap(m => m.questions.map(q => [q.key, q] as const)));
   const byId = new Map<string, OutlineSection>();
-  const byMatch = new Map<string, { node: OutlineSection; title: string }[]>();
+  const byMatch = new Map<string, { node: OutlineSection; line: OutlineLine }[]>();
   function visit(node: OutlineSection) {
     byId.set(node.key, node);
     node.dialogue = { pending: 0, questions: [] };
     node.lines = node.lines.filter(line => !line.provisional);
     for (const line of node.lines) {
       const group = byMatch.get(line.match) ?? [];
-      group.push({ node, title: line.title });
+      group.push({ node, line });
       byMatch.set(line.match, group);
     }
     node.children.forEach(visit);
@@ -106,10 +107,18 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
       if (prior.has(line.key) || line.origins.some(origin => !origin.received?.includes(entry.token))) line.recheck = true;
     }
   }
-  for (const { match, suggestion, ...q } of pending.values()) {
+  for (const { match, suggestion: original, ...q } of pending.values()) {
+    const suggestion = original && (aliases?.get(original) ?? original);
     const candidates = byMatch.get(match) ?? [];
-    const exact = candidates.length === 1 ? candidates[0] : candidates.find(c => c.node.key === suggestion);
-    let node = exact?.node ?? (suggestion && byId.get(suggestion));
+    // Homonyms from different trades can share a suggestion. The source page
+    // takes precedence, and an unresolved tie remains for the estimator.
+    const document = sha256Hex(q.file ?? q.job).slice(0, 24);
+    const located = candidates.filter(({ line }) => line.match === line.key || line.origins.some(origin =>
+      origin.document === document && (q.page === null || origin.page === q.page)
+      && (q.file || !q.source || !origin.name || origin.name === q.source)));
+    const [first, ...others] = located;
+    const exact = first && others.every(c => c.node === first.node) ? first : undefined;
+    let node = exact?.node ?? (!candidates.length && suggestion && byId.get(suggestion));
     if (!node) {
       // The control may remove an ouvrage. Its question remains actionable without resurrecting its quantity.
       const key = sha256Hex("outline-unplaced-questions").slice(0, 24);
@@ -120,7 +129,7 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
         visit(node);
       }
     }
-    node.dialogue!.questions.push({ ...q, match, work: exact?.title ?? q.work, source: q.file ? files.get(q.file) ?? null : q.source });
+    node.dialogue!.questions.push({ ...q, match, work: exact?.line.title ?? q.work, source: q.file ? files.get(q.file) ?? null : q.source });
   }
   function count(node: OutlineSection): number {
     node.count = node.lines.length + node.children.reduce((sum, child) => sum + count(child), 0);

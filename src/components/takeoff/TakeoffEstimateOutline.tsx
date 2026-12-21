@@ -141,11 +141,12 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
   }, [signal, check, refused, isValidating, data?.live, error, mutate]);
   const revealed = useRef<string | null>(null);
   useEffect(() => {
-    if (!data || !questionKey || refused || revealed.current === questionKey) return;
-    const path = questionPath(data.sections, questionKey);
-    if (!path) return;
-    revealed.current = questionKey;
-    changeAll([...new Set([...sectionKeys(data.sections).filter(folds.open), ...path])]);
+    if (!data || refused) return;
+    const open = Object.entries(data.aliases ?? {}).filter(([alias]) => folds.open(alias));
+    const path = questionKey && revealed.current !== questionKey ? questionPath(data.sections, questionKey) : null;
+    if (!path && !open.length) return;
+    if (path && questionKey) revealed.current = questionKey;
+    changeAll([...new Set([...sectionKeys(data.sections).filter(folds.open), ...open.map(([, key]) => key), ...path ?? []])]);
   }, [data, questionKey, refused, changeAll, folds]);
   const save: SaveOutline | undefined = data?.canEdit && !error ? async (command, expected) => {
     try {

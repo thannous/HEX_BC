@@ -1345,6 +1345,13 @@ describe("TakeoffPreparationPanel as a page, for a relaunch", () => {
     await user.click(step("Plans et périmètre"));
     expect(screen.getByRole("heading", { name: "Plans à relancer" })).toBeVisible();
     const second = screen.getByRole("checkbox", { name: /Plan plomberie R\+2\.pdf.*Non lu/ });
+    const sign = (label: string) => screen.getByText(label).previousElementSibling;
+    expect(sign("Dernière lecture en échec")).toHaveAttribute("data-kind", "blocking");
+    expect(sign("Non lu")).toHaveAttribute("data-kind", "manual");
+    await user.click(second);
+    expect(second).not.toBeChecked();
+    expect(sign("Non lu")).toHaveAttribute("data-kind", "manual");
+    await user.click(second);
     expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+1\.pdf.*Échec|Plan plomberie R\+1\.pdf.*échou/i })).toBeChecked();
     expect(second).toBeChecked();
     await validatePreparation(user);

@@ -579,6 +579,68 @@ describe("persisted preparation server boundary", () => {
     expect(confirmed.draft.sources[0].revision).toBe("B");
   });
 
+  it("compares only candidate revisions on opening, without saving, even if upload hashes agree", async () => {
+    const f = fixture();
+    f.file.file_name = "Réseau RDC - Indice A.pdf";
+    f.file.file_hash = "1".repeat(64);
+    const b = { ...f.file, id: "88888888-8888-4888-8888-888888888888", file_name: "RESEAU RDC - rev B.pdf",
+      file_path: `${M3_TENANT_ID}/plan-b.pdf`, metadata: { revision: "B" } };
+    const distinct = { ...b, id: "99999999-9999-4999-8999-999999999999", file_name: "Réseau R+1 - Indice B.pdf",
+      file_path: `${M3_TENANT_ID}/etage.pdf` };
+    f.files.push(b, distinct);
+    f.contents.set(b.file_path, fictionalPlanPdf("other revision"));
+    addOtherPlanSet(f).file_name = "Réseau RDC - Indice C.pdf";
+    const opened = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    expect(opened.readiness.blockers).toContainEqual(expect.objectContaining({ code: "source_revision_conflict" }));
+    expect(opened.draft.sources.filter(s => s.content_hash).map(s => s.document_id)).toEqual([f.file.id, b.id]);
+    expect(f.getRecord()).toBeNull();
+    f.contents.set(b.file_path, f.content);
+    // Same bytes under the same index are copies. Different indices still
+    // require the operator to resolve incompatible reading choices.
+    b.metadata.revision = "A";
+    b.file_name = "RESEAU RDC - rev A.pdf";
+    const copies = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    expect(copies.readiness.blockers.map(b => b.code)).not.toContain("source_revision_conflict");
+    expect(copies.draft.sources[0].content_hash).toBe(copies.draft.sources[1].content_hash);
+  });
+
+  it.each(["A", "B", null])("checks both versions for a named relaunch of B (changed bytes: %s)", async changed => {
+    const f = fixture();
+    f.file.file_name = "Distribution rev A.pdf";
+    const b = { ...f.file, id: "88888888-8888-4888-8888-888888888888", file_name: "Distribution rev B.pdf",
+      file_path: `${M3_TENANT_ID}/plan-b.pdf`, metadata: { revision: "B" } };
+    f.files.push(b);
+    f.contents.set(b.file_path, fictionalPlanPdf("second revision"));
+    // A separate unresolved pair outside this selection must neither hide A
+    // from the verification nor expand the relaunch to the other drawing.
+    const c = { ...f.file, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", file_name: "Etage rev A.pdf",
+      file_path: `${M3_TENANT_ID}/etage-a.pdf` };
+    const d = { ...b, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", file_name: "Etage rev B.pdf",
+      file_path: `${M3_TENANT_ID}/etage-b.pdf` };
+    f.files.push(c, d);
+    f.contents.set(c.file_path, fictionalPlanPdf("upper floor"));
+    f.contents.set(d.file_path, fictionalPlanPdf("upper floor updated"));
+    const { draft } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    const [left, right] = draft.sources;
+    draft.plan_revision_decisions = [{ left: { document_id: left.document_id, content_hash: left.content_hash! },
+      right: { document_id: right.document_id, content_hash: right.content_hash! }, choice: "right" }];
+    await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft, expectedRevision: null });
+    if (changed) f.contents.set(changed === "A" ? f.file.file_path : b.file_path, fictionalPlanPdf("new bytes"));
+    const request = { ...confirmation, planFileIds: [b.id] };
+    const before = f.user.storageCalls.length;
+    const result = await confirmTakeoffPreparation(request);
+    expect(new Set(f.user.storageCalls.slice(before).flatMap(call => call.paths))).toEqual(new Set([f.file.file_path, b.file_path]));
+    if (changed) {
+      expect(result.retainedPlanFileIds).toEqual([]);
+      expect(result.readiness.blockers).toContainEqual(expect.objectContaining({ code: "source_revision_conflict" }));
+      expect(f.getRecord()?.confirmed_snapshot).toBeNull();
+    } else {
+      expect(result.retainedPlanFileIds).toEqual([b.id]);
+      expect(result.draft.sources[0].alternate_of).toBe(b.id);
+      expect((await confirmTakeoffPreparation(request)).revision).toBe(result.revision);
+    }
+  });
+
   it("refuses launch when the discarded revision's bytes change after confirmation", async () => {
     const f = fixture();
     f.file.file_name = "Distribution rev A.pdf";

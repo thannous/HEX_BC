@@ -44,6 +44,7 @@ export type InterruptedControl = {
   measurement?: { quantity: number; unit: string };
 };
 export type EstimateOutline = {
+  aliases?: Record<string, string>;
   controls?: InterruptedControl[];
   plans?: { file: string; name: string; status: string; launched: boolean }[];
   revision: number;
@@ -92,7 +93,11 @@ function inferredPath(category: string | null, unit: string | null) {
 
 /** Reuse an existing category for an excluded work without adding a quantity or a new estimate line. */
 export function inferredSectionKey(category: string, unit: string | null) {
-  return inferredPath(category, unit).reduce((parent, section) => keyOf(JSON.stringify([parent, section.id])), "");
+  return inferredPath(category, unit).reduce((parent, section) => categoryKey(parent, section.title), "");
+}
+
+export function categoryKey(parent: string | null, title: string) {
+  return keyOf(JSON.stringify([parent ?? "", "category:" + normalized(title)]));
 }
 
 /** Rebuild from the current attempts only. Different plans are evidence for comparison, never additive by default. */
