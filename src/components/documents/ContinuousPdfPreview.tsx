@@ -10,6 +10,7 @@ import { openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
 import { pdfBaseCanvasPixels, pdfCanvasPixels, pdfCanvasScale, PLAN_MAX_ZOOM } from "@/lib/takeoff/pdf-page-geometry";
 
 const gap = 12;
+const padding = 16;
 
 // Only nearby pages own a canvas. Keep the dimensions of pages already visited
 // so that scrolling back through a mix of portrait and landscape pages is stable.
@@ -77,7 +78,7 @@ function Sheet({ pdf, number, name, width, frame, measure }: {
   </>;
 }
 
-export default function QuotePdfPreview({ url, name }: { url: string; name: string }) {
+export default function ContinuousPdfPreview({ url, name }: { url: string; name: string }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -88,7 +89,7 @@ export default function QuotePdfPreview({ url, name }: { url: string; name: stri
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; void task.then(reader => reader.destroy()).catch(() => undefined); };
   }, [url]);
-  if (failed) return <p role="alert">Impossible d’afficher ce devis. Vous pouvez télécharger l’original.</p>;
+  if (failed) return <p role="alert">Impossible d’afficher ce PDF. Vous pouvez télécharger l’original.</p>;
   return pdf ? <Pages pdf={pdf} name={name} /> : <p role="status">Ouverture du PDF…</p>;
 }
 
@@ -111,7 +112,7 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
     resize.observe(el);
     return () => resize.disconnect();
   }, []);
-  const width = Math.max(1, viewport.width - 32) * zoom;
+  const width = Math.max(1, viewport.width - 2 * padding) * zoom;
   const offsets = useMemo(() => {
     const tops = [0];
     for (let n = 1; n <= pdf.numPages; n++)
@@ -119,17 +120,34 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
     return tops;
   }, [pdf, ratios, width]);
 
-  const previous = useRef({ width, offsets, page });
+  // Fullscreen resizes the panel in place. Keep the same point on the current
+  // page, even if the browser clamps scrollTop as it shrinks the document.
+  // Pointer zoom has its own anchor in usePlanNavigation.
+  const previous = useRef({ width, offsets, page, zoom, height: viewport.height });
+  const position = useRef({ top: 0, byArrow: false });
   useLayoutEffect(() => {
     const old = previous.current;
-    if (old.width === width && old.page === page && old.offsets !== offsets)
-      frame.current!.scrollTop += offsets[page - 1] - old.offsets[page - 1];
-    previous.current = { width, offsets, page };
-  }, [offsets, width, page]);
+    const el = frame.current!;
+    if (old.page === page && old.zoom === zoom && old.height > 0) {
+      if (old.width !== width || old.height !== viewport.height) {
+        const centre = position.current.top + old.height / 2 - padding - old.offsets[page - 1];
+        el.scrollTop = position.current.top < 1 ? 0
+          : offsets[page - 1] + centre * width / old.width + padding - viewport.height / 2;
+      } else if (old.offsets !== offsets) {
+        // The browser may already have clamped the offset for a shorter page.
+        el.scrollTop = position.current.top + offsets[page - 1] - old.offsets[page - 1];
+      }
+    }
+    previous.current = { width, offsets, page, zoom, height: viewport.height };
+  }, [offsets, width, page, zoom, viewport.height]);
   const nav = usePlanNavigation({ frame, sheet, zoom, setZoom, max: PLAN_MAX_ZOOM });
   const trackPage = useCallback(() => {
     const el = frame.current!;
-    const y = el.scrollTop + el.clientHeight / 2 - 16;
+    // Several short pages can share the same scroll limit. Keep the explicit
+    // selection until the user actually moves away from that position.
+    if (position.current.byArrow && position.current.top === el.scrollTop) return;
+    position.current = { top: el.scrollTop, byArrow: false };
+    const y = el.scrollTop + el.clientHeight / 2 - padding;
     let low = 1, high = pdf.numPages;
     while (low < high) {
       const middle = Math.floor((low + high) / 2);
@@ -140,15 +158,23 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
   }, [offsets, pdf]);
   useLayoutEffect(trackPage, [trackPage, viewport.height]);
   function go(n: number) {
-    frame.current!.scrollTop = offsets[n - 1];
+    // A short landscape page aligned at the top might leave the next page
+    // under the centre of the viewport, immediately advancing the counter.
+    const el = frame.current!;
+    const height = offsets[n] - offsets[n - 1] - gap;
+    el.scrollTop = offsets[n - 1] - Math.max(0, (el.clientHeight - 2 * padding - height) / 2);
+    position.current = { top: el.scrollTop, byArrow: true };
     setPage(n);
+  }
+  function fitWidth() {
+    nav.change(1 / zoom);
   }
   // Include both neighbours before a boundary crosses the middle of the viewport.
   let first = page, last = page;
   while (first > 1 && offsets[page - 1] - offsets[first - 1] < viewport.height) first--;
   while (last < pdf.numPages && offsets[last] - offsets[page] < viewport.height) last++;
 
-  return <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+  return <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
     <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border bg-surface-subtle px-2 py-1">
       <div className="flex items-center gap-1">
         <Button type="button" size="icon-sm" variant="ghost" aria-label="Page PDF précédente" disabled={page === 1}
@@ -157,20 +183,27 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
         <Button type="button" size="icon-sm" variant="ghost" aria-label="Page PDF suivante" disabled={page === pdf.numPages}
           onClick={() => go(page + 1)}><ChevronRight /></Button>
       </div>
-      <span className="hidden text-xs text-muted-foreground md:block">Molette pour défiler · Ctrl ou ⌘ + molette pour zoomer</span>
+      <span className="hidden text-xs text-muted-foreground @min-[720px]:block">Molette pour défiler · Ctrl ou ⌘ + molette pour zoomer</span>
       <div className="flex items-center gap-1">
         <Button type="button" size="icon-sm" variant="ghost" aria-pressed={nav.hand} aria-label="Déplacer le PDF"
           title="Déplacer le PDF · Espace + glisser" onClick={() => nav.setHand(!nav.hand)}><Hand /></Button>
         <Button type="button" size="icon-sm" variant="ghost" aria-label="Réduire le PDF" disabled={zoom <= nav.min}
           onClick={() => nav.change(pdfZoomStep(zoom, -1) / zoom)}><Minus /></Button>
         <Button type="button" size="xs" variant="ghost" className="min-w-12 tabular-nums" title="Ajuster à la largeur"
-          onClick={() => nav.change(1 / zoom)}>{Math.round(zoom * 100)} %</Button>
+          onClick={fitWidth}>{Math.round(zoom * 100)} %</Button>
         <Button type="button" size="icon-sm" variant="ghost" aria-label="Agrandir le PDF" disabled={zoom >= nav.max}
           onClick={() => nav.change(pdfZoomStep(zoom, 1) / zoom)}><Plus /></Button>
       </div>
     </div>
     <div ref={frame} {...nav.viewport} role="region" aria-label="Aperçu PDF" onScroll={trackPage}
-      className={planViewportClass + " min-h-0 flex-1 bg-[var(--slate-200)] p-4 [overflow-anchor:none] [scrollbar-gutter:stable]"}>
+      className={planViewportClass + " min-h-0 flex-1 bg-[var(--slate-200)] [overflow-anchor:none] [scrollbar-gutter:stable]"}
+      onKeyDownCapture={event => {
+        // The single-sheet shortcut also scrolls to the top of the document.
+        if (event.key !== "0" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+        event.preventDefault();
+        fitWidth();
+      }}
+      style={{ padding }}>
       <div className="relative mx-auto" style={{ width, height: offsets[pdf.numPages] - gap }}>
         {viewport.width > 0 && Array.from({ length: last - first + 1 }, (_, i) => {
           const n = first + i;

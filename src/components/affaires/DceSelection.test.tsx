@@ -12,7 +12,7 @@ import { DceSelection } from "./DceSelection";
 import { DceWorkspace } from "./DceWorkspace";
 import * as client from "@/lib/affaires/dce-client";
 
-vi.mock("./IntakePdfPreview", () => ({ IntakePdfPreview: () => null }));
+vi.mock("@/components/documents/ContinuousPdfPreview", () => ({ default: () => null }));
 
 const paths = [
   "Lot 21 Plomberie/CCTP.txt",

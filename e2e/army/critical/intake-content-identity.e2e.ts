@@ -78,7 +78,11 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     x: firstSheet.getWidth() / 2 - 60, y: firstSheet.getHeight() / 2 - 60,
     width: 120, height: 120, color: cmyk(0, 1, 0, 0),
   });
-  plan.addPage().drawText("Suite");
+  plan.addPage([842, 595]).drawText("Suite");
+  plan.addPage([1200, 120]).drawText("Bandeau");
+  for (let n = 4; n <= 162; n++) plan.addPage().drawText("Feuille " + n);
+  plan.addPage([1200, 100]).drawText("Annexe A");
+  plan.addPage([1200, 100]).drawText("Annexe B");
   await mkdir(path.join(source, "Plans généraux"));
   await mkdir(path.join(source, "Détails"));
   await writeFile(path.join(source,"Plans généraux","Dessin.pdf"), await plan.save());
@@ -156,11 +160,61 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   const pdf=await preview("Dessin.pdf");
   await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
   await expect.poll(magentaPatch).toBe(true);
-  await pdf.getByRole("button",{name:"Page PDF suivante"}).click();
-  await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 2/})).toBeVisible();
+  const counter = (n: number) => pdf.getByText(n + " / 164", { exact: true });
+  const next = pdf.getByRole("button", { name: "Page PDF suivante" });
+  await expect(pdf.getByRole("img", { name: "Dessin.pdf — page 2", exact: true })).toBeVisible();
+  const view = await page.browser.evaluate(() => {
+    const frame = document.querySelector('[aria-label="Aperçu PDF"]')!;
+    const box = frame.getBoundingClientRect();
+    const first = frame.querySelector('[aria-label="Dessin.pdf — page 1"]')!.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2,
+      delta: Math.round(first.bottom - box.top - box.height / 2), height: box.height };
+  });
+  await page.browser.mouse.move(view.x, view.y);
+  await page.browser.mouse.wheel(0, view.delta);
+  // Both sheets must be on screen at once, not just mounted outside the viewport.
+  await expect.poll(() => page.browser.evaluate(() => {
+    const frame = document.querySelector('[aria-label="Aperçu PDF"]')!;
+    const box = frame.getBoundingClientRect();
+    const end = frame.querySelector('[aria-label="Dessin.pdf — page 1"]')?.getBoundingClientRect().bottom;
+    const start = frame.querySelector('[aria-label="Dessin.pdf — page 2"]')?.getBoundingClientRect().top;
+    return !!end && !!start && box.top < end && end <= start && start < box.bottom;
+  })).toBe(true);
+  await page.browser.mouse.wheel(0, Math.round(view.height / 3));
+  await expect(counter(2)).toBeVisible();
+  await page.browser.mouse.wheel(0, -Math.round(view.height / 2));
+  await expect(counter(1)).toBeVisible();
+  await next.click();
+  await expect(counter(2)).toBeVisible();
   await pdf.getByRole("button",{name:"Plein écran",exact:true}).click();
+  await expect(counter(2)).toBeVisible();
   await pdf.getByRole("button",{name:"Quitter le plein écran"}).click();
-  await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 2/})).toBeVisible();
+  await expect(counter(2)).toBeVisible();
+  await expect(pdf.getByRole("img", { name: "Dessin.pdf — page 3", exact: true })).toBeVisible();
+  await next.click();
+  await expect(counter(3)).toBeVisible();
+  await pdf.getByRole("button", { name: "Agrandir le PDF" }).click();
+  await expect(pdf.getByRole("button", { name: "125 %", exact: true })).toBeVisible();
+  await pdf.getByRole("region", { name: "Aperçu PDF" }).click();
+  await page.browser.keyboard.press("0");
+  await expect(pdf.getByRole("button", { name: "100 %", exact: true })).toBeVisible();
+  await expect(counter(3)).toBeVisible();
+  await page.browser.mouse.move(view.x, view.y);
+  await page.browser.mouse.wheel(0, 1_000_000);
+  await expect(counter(164)).toBeVisible();
+  await expect(pdf.getByRole("img", { name: "Dessin.pdf — page 164", exact: true })).toBeVisible();
+  await expect(next).toBeDisabled();
+  await expect(pdf.getByRole("img", { name: "Dessin.pdf — page 1", exact: true })).toHaveCount(0);
+  // The last two strips can share the same bottom scroll position.
+  const previous = pdf.getByRole("button", { name: "Page PDF précédente" });
+  await previous.click();
+  await expect(counter(163)).toBeVisible();
+  await previous.click();
+  await expect(counter(162)).toBeVisible();
+  await next.click();
+  await expect(counter(163)).toBeVisible();
+  await next.click();
+  await expect(counter(164)).toBeVisible();
   await close();
   const image=await preview("Photo.png");
   await expect(image.getByRole("img",{name:"Photo.png"})).toBeVisible();
