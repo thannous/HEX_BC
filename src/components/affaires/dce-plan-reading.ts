@@ -35,7 +35,7 @@ const written =
 const level =
   /\b(?:niveau|level|etage|r|l)\s*\d+\b|\b(?:rdc|rez de chaussee|ground floor|first floor|sous sol)\b/;
 
-function readingStep(row: PresentedRow, inScope: boolean): Step | undefined {
+export function readingStep(row: PresentedRow, inScope: boolean): Step | undefined {
   const format = previewKind(row.name);
   if (!row.file.size || (format !== "pdf" && format !== "dwg" && format !== "image")) return;
   const title = words(row.heading?.title ?? "");

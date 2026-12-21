@@ -125,6 +125,11 @@ describe("Dossier de consultation", () => {
       navigate={vi.fn()} submit={vi.fn()} />);
     await user.click(button("Principales (3)"));
     expect(screen.getByText("2 lignes pour 3 fichiers")).toBeVisible();
+    const header = screen.getAllByText("Nature")[0];
+    const badge = screen.getAllByText("CCTP")[0];
+    expect(header.compareDocumentPosition(screen.getAllByText("Format")[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(badge.compareDocumentPosition(button("Aperçu de CCTP.pdf")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button("Aperçu de CCTP.docx")).toHaveAttribute("aria-description", "CCTP · Lu");
     expect(screen.getByText("1 / 2 lues")).toBeVisible();
     await user.click(button("Grouper les formats"));
     expect(screen.getByText("1 / 3 lues")).toBeVisible();
@@ -145,6 +150,60 @@ describe("Dossier de consultation", () => {
     expect(decision("pdf")).toHaveValue("keep");
     expect(client.saveDceDraft).toHaveBeenLastCalledWith("demo", source.id, null, 1,
       { lots: [lot], decisions: ["reference", "keep", "keep"], confirmed: [0] });
+  });
+
+  it("annule les repères dans l’ordre inverse, en gardant la révision courante de chaque dépôt", async () => {
+    const user = userEvent.setup();
+    const save = vi.spyOn(client, "saveDceMarks").mockImplementation(async (_project, _id, marks) => marks.revision + 1);
+    const part = (id: string, names: string[], revision: number): Dossier => ({
+      id: id.repeat(64),
+      files: names.map((path, i) => ({ path, size: 12, parts: [id + i.toString(16).padStart(63, "0")] })),
+      signals: names.map(name => identify(name)),
+      marks: { reader: id.repeat(64), revision, pinned: [], dismissed: [], read: [], favorites: [] },
+      draft: { lots: [lot], decisions: names.map(() => "keep"), confirmed: [], revision: 1 },
+    });
+    const a = part("a", ["Nord/CCTP.pdf", "Nord/DPGF.xlsx"], 8);
+    const b = part("b", ["Sud/CCTP.pdf"], 4);
+    render(<DceSelection project="demo" view="dossier" dossier={workingFolder([a, b])!}
+      disabled={false} navigate={vi.fn()} submit={vi.fn()} />);
+    await user.click(button("Principales (3)"));
+    await user.click(button(/Retirer des principales.*Nord\/CCTP/));
+    await user.click(button(/Ajouter aux favoris.*Sud/));
+    await user.click(button(/Retirer des principales.*DPGF/));
+    expect(button("Principales (1)")).toBeVisible();
+    expect(screen.getByText("3 annulations possibles", { exact: false })).toBeVisible();
+    await user.click(button("Annuler"));
+    expect(save).toHaveBeenLastCalledWith("demo", a.id, { ...a.marks, dismissed: [0], revision: 10 });
+    expect(button("Annuler")).toHaveAttribute("aria-description", expect.stringContaining("Sud/CCTP.pdf"));
+    await user.click(button("Annuler"));
+    expect(save).toHaveBeenLastCalledWith("demo", b.id, { ...b.marks, revision: 5 });
+    expect(button("Annuler")).toHaveAttribute("aria-description", expect.stringContaining("Nord/CCTP.pdf"));
+    await user.click(button("Annuler"));
+    expect(save).toHaveBeenLastCalledWith("demo", a.id, { ...a.marks, revision: 11 });
+    expect(button("Principales (3)")).toBeVisible();
+    expect(button("Mes favoris (0)")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+    expect(client.saveDceDraft).not.toHaveBeenCalled();
+  });
+
+  it("ne rejoue pas une annulation si une autre session a changé les repères", async () => {
+    const user = userEvent.setup();
+    const save = vi.spyOn(client, "saveDceMarks").mockResolvedValueOnce(1).mockRejectedValueOnce(new Error("conflit"));
+    const reload = vi.spyOn(client, "previewDce").mockResolvedValue({ marks: { ...dossier.marks, revision: 2, read: [0] } });
+    try {
+      render(<DceSelection project="demo" view="dossier" disabled={false} navigate={vi.fn()} submit={vi.fn()}
+        dossier={{ ...dossier, draft: { revision: 1, lots: [lot], decisions: ["keep","keep","skip","review"], confirmed: [] } }} />);
+      await user.click(button("Principales (1)"));
+      await user.click(button(/Retirer des principales.*CCTP/));
+      await user.click(button("Annuler"));
+      expect(button("Annuler")).toBeDisabled();
+      await user.click(button("Recharger mes priorités"));
+      expect(button("Principales (1)")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+      expect(save).toHaveBeenCalledTimes(2);
+    } finally {
+      reload.mockRestore();
+    }
   });
 
   it("garde les favoris personnels indépendants des principales et du tri après reclassement", async () => {

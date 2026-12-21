@@ -336,6 +336,10 @@ test("DCE regroupe les formats et ouvre chaque original sans lier les décisions
   await button("Valider les lots").click();
   await button("Principales (2)").click();
   await expect(page.getByText("1 ligne pour 2 fichiers", { exact: true })).toBeVisible();
+  await expect(page.getByText("Plan d’ensemble", { exact: true })).toBeVisible();
+  await button("Favoris (0/2), principales (2/2) · Plan général_RevB.pdf").click();
+  await expect(page.getByRole("button", { name: /Retirer des principales.*\.dwg/ })).toBeVisible();
+  await button("Masquer les deux fichiers · Plan général_RevB.pdf").click();
   for (const [file, bytes] of Object.entries(files)) {
     const name = file.split("/").at(-1)!;
     await button("Aperçu de " + name).click();
@@ -408,6 +412,8 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await button("Valider les lots").click();
   await expect(button("À vérifier (2)")).toBeVisible();
   await button("Principales (12)").click();
+  await expect(page.getByText("DPGF", { exact: true })).toBeVisible();
+  await expect(page.getByText("CCTP", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /Aperçu de Besoins DPGF.*Cadre de prix · Onglet « Lot 21 Circulateurs »/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /CCTP des réseaux intérieurs.*En-tête.*Nom d’origine.*CCTP-zone-11/ })).toBeVisible();
   await button("Commencer la lecture").click();
@@ -416,7 +422,20 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await button("Fermer l’aperçu").click();
   await page.getByRole("button", { name: /Ajouter aux favoris.*CCTP-zone-1\.txt/ }).click();
   await expect(button("Mes favoris (1)")).toBeVisible();
-  await page.getByRole("button", { name: /Retirer des principales.*CCTP-zone-1\.txt/ }).click();
+  const firstMark = page.getByRole("button", { name: /Retirer des principales.*CCTP-zone-1\.txt/ });
+  const secondMark = page.getByRole("button", { name: /Retirer des principales.*CCTP-zone-2\.txt/ });
+  await firstMark.hover();
+  await expect(page.getByRole("tooltip").filter({ hasText: "Retirer des principales" })).toBeVisible();
+  await firstMark.click();
+  await secondMark.click();
+  await expect(button("Principales (10)")).toBeVisible();
+  await button("Annuler").click();
+  await expect(secondMark).toBeVisible();
+  await expect(button("Principales (11)")).toBeVisible();
+  await button("Annuler").click();
+  await expect(firstMark).toBeVisible();
+  await expect(button("Principales (12)")).toBeVisible();
+  await firstMark.click();
   await expect(button("Principales (11)")).toBeVisible();
   await page.browser.reload();
   await waitForHydration(page.browser);
