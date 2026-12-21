@@ -35,7 +35,7 @@ const REQUEST_COLUMNS = "id, state, reason_code, reason_details, outcome, mandat
  */
 const MOVING_JOB_COLUMNS = "id, status, launch_request_id, launch_unit_key, estimate_version_id, created_at, started_at, next_retry_at, "
   + "analysis_queued_at, retry_count, error_code, analysis_outcome, processing_strategy, provider_batch_state, execution_host_id, "
-  + "dispatch_status";
+  + "dispatch_status, reading_progress";
 const MOVING_JOB_FILTER = "status.in.(pending,processing),and(status.eq.failed,next_retry_at.not.is.null)";
 /** The final states an analysis moves between (a failure stopped, a result reported to the estimate): one count each. */
 const FINAL_JOB_STATES = ["completed", "applied", "failed", "canceled"] as const;

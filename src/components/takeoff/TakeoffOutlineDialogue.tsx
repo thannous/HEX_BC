@@ -1,9 +1,10 @@
 "use client";
 
-import { MessageCircleQuestion, MessageSquarePlus } from "lucide-react";
+import { MessageSquarePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Textarea } from "@/components/ui/textarea";
 import { TakeoffActionError } from "@/lib/takeoff/action-result";
 import type { OutlineSection } from "@/lib/takeoff/estimate-outline";
@@ -64,17 +65,23 @@ function Message({ branch, question, initial, revision, save, focus }: Controls 
 
 export function TakeoffOutlineDialogue({ node, ...controls }: Controls & { node: OutlineSection }) {
   const note = node.dialogue?.instruction;
-  const state = (sent: boolean) => sent ? "Transmise à l’IA · lecture reçue" : "Enregistrée · en attente d’une prochaine lecture";
+  const state = (sent: boolean) => sent ? "Transmise à l’IA" : "Enregistrée pour la prochaine lecture";
+  const first = node.dialogue?.questions.find(q => !q.answer)?.key;
   return <div className="space-y-2 py-1 text-sm wrap-anywhere">
-    {node.dialogue?.questions.map(q => <div key={q.key} className="space-y-2 rounded-control border border-border bg-muted p-4">
-      <p className="flex items-center gap-2 font-semibold"><MessageCircleQuestion aria-hidden="true" className="size-4 shrink-0" />
-        {q.answer ? "Arbitrage du chiffreur" : "Question de l’IA"}</p>
-      <p className="text-xs text-muted-foreground">{[q.work, q.source, q.page && "p. " + q.page, q.zone].filter(Boolean).join(" · ")}</p>
-      <p>{q.question}</p>
-      {q.answer ? <><p className="font-medium">{q.answer.text}</p>
-        <p className="text-xs text-muted-foreground">{state(q.answer.delivered)} · Relevé initial à revoir</p></>
-        : <Message {...controls} branch={node.key} question={q.key} initial="" focus={q.key === controls.questionKey} />}
-    </div>)}
+    {node.dialogue?.questions.map(q => <Disclosure key={q.key + (q.answer ? "-answered" : "")}
+      defaultOpen={!q.answer && (controls.questionKey ?? first) === q.key}
+      className="rounded-control border border-border bg-muted px-4 [&>button>span:first-of-type]:flex-1"
+      label={<span className="font-semibold text-foreground">{q.work}</span>}
+      count={<span className="text-xs text-primary">{q.answer ? "Répondu" : "À trancher"}</span>}
+      contentClassName="border-t-0 pt-0 pb-4">
+      <div className="space-y-2 sm:pl-6">
+        <p>{q.question}</p>
+        <p className="text-xs text-muted-foreground">{[q.source, q.page && "p. " + q.page, q.zone].filter(Boolean).join(" · ")}</p>
+        {q.answer ? <><p className="font-medium">{q.answer.text}</p>
+          <p className="text-xs text-muted-foreground">{state(q.answer.delivered)} · Relevé à revoir</p></>
+          : <Message {...controls} branch={node.key} question={q.key} initial="" focus={q.key === controls.questionKey} />}
+      </div>
+    </Disclosure>)}
     {note && <div className="space-y-1 border-l-2 border-primary pl-2">
       <p className="font-medium">Consigne à l’IA</p>
       <p>{note.text}</p>

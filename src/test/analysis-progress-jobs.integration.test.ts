@@ -40,7 +40,7 @@ vi.mock("@/lib/affaires/analysis-progress-jobs", async (importOriginal) => {
 const PROJECT_PREFILTER_LIMIT = 32;
 const RETRY_FILTER = "status.eq.failed,execution_provider.eq.chatgpt_local,next_retry_at.not.is.null";
 const ENDED_FILTER = "status.neq.failed,execution_provider.neq.chatgpt_local,next_retry_at.is.null";
-const JOB_COLUMNS = "id, status, estimate_version_id, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, analysis_completion_event_id, execution_provider, next_retry_at, plan_set_id, launch_unit_key, exceptions:takeoff_dpgf_review_decisions!takeoff_dpgf_review_decisions_takeoff_job_id_fkey(id)";
+const JOB_COLUMNS = "id, status, estimate_version_id, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, analysis_completion_event_id, execution_provider, next_retry_at, plan_set_id, launch_unit_key, started_at, analysis_outcome, reading_progress, exceptions:takeoff_dpgf_review_decisions!takeoff_dpgf_review_decisions_takeoff_job_id_fkey(id)";
 
 /** The five-read path of PR #546, verbatim apart from its scope parameter. */
 async function oracleLanes(scope: StandaloneJobScope): Promise<Record<StandaloneJobLane, StandaloneJob[]>> {

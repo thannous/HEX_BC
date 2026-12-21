@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { affaireOwnerFilter } from "@/lib/affaires/access-server";
-import { JOB_COLUMNS, readStandaloneJobLanes, type Job } from "@/lib/affaires/analysis-progress-jobs";
+import { REQUEST_JOB_COLUMNS, readStandaloneJobLanes, type Job } from "@/lib/affaires/analysis-progress-jobs";
 import {
   ANALYSIS_PROGRESS_HISTORY_WINDOW_MS,
   analysisProgressWindows,
@@ -38,15 +38,18 @@ import {
   describeAffaireTakeoffRequest,
   type AffaireTakeoffZoneJob,
 } from "@/lib/takeoff/affaire-takeoff-zone";
-import { hasScheduledLocalTakeoffRetry, TAKEOFF_COMPLETION_LABELS, toTakeoffNoticeOutcome } from "@/lib/takeoff/completion-outcome";
+import { TAKEOFF_COMPLETION_LABELS, toTakeoffNoticeOutcome } from "@/lib/takeoff/completion-outcome";
 import { TAKEOFF_MODULE_ENABLED_FLAG_KEY } from "@/lib/takeoff/constants";
 import { readOutlineAlerts } from "@/lib/takeoff/estimate-outline-alerts";
 import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
 import { isTakeoffLaunchReason, TAKEOFF_LAUNCH_REQUEST_STATES, type TakeoffLaunchRequestState } from "@/lib/takeoff/launch-request";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { describeTakeoffRequestOrigin } from "@/lib/takeoff/request-activity";
+import { readingLine, readingOrder } from "@/lib/takeoff/reading-progress";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
-import { describeTakeoffJobFailure, resolveTakeoffVisibleJobStatus } from "@/lib/takeoff/visible-status";
+import { savedReadings } from "@/lib/takeoff/reading-recovery-server";
+import { readingSteps } from "@/lib/takeoff/reading-steps";
+import { progressFailureMessage, resolveTakeoffVisibleJobStatus } from "@/lib/takeoff/visible-status";
 
 const HISTORY_WINDOW_MS = ANALYSIS_PROGRESS_HISTORY_WINDOW_MS;
 type AuthenticatedContext = Awaited<ReturnType<typeof getAuthenticatedContext>>;
@@ -54,7 +57,7 @@ type Project = { id: string; name: string };
 type ProgressGroup = { project: Project; lines: Array<{ line: AnalysisProgressLine; own: boolean; updatedAt: string }> };
 
 function zoneJob(projectId: string, job: Job): AffaireTakeoffZoneJob {
-  const retries = job.status === "failed" && hasScheduledLocalTakeoffRetry(job);
+  const retries = job.status === "failed" && readingLine(job, "", null).state === "waiting";
   const visible = resolveTakeoffVisibleJobStatus({
     status: retries ? "pending" : job.status,
     processingStrategy: job.processing_strategy,
@@ -67,7 +70,7 @@ function zoneJob(projectId: string, job: Job): AffaireTakeoffZoneJob {
     name: null,
     status: visible.status,
     statusLabel: visible.label,
-    failure: job.status === "failed" && !retries ? describeTakeoffJobFailure(job.error_code) : null,
+    failure: job.status === "failed" && !retries ? progressFailureMessage(job.error_code, job.error_message) : null,
     reviewHref: reviewable ? takeoffReviewHref({ projectId, jobId: job.id, versionId: job.estimate_version_id }) : null,
     createdAt: job.created_at,
     finishedAt: job.analysis_finished_at ?? job.completed_at,
@@ -146,7 +149,8 @@ export async function readAffaireAnalysisProgressConditional(
 }
 
 export async function readAffaireAnalysisProgress(cursor: string | undefined): Promise<AnalysisProgress> {
-  return (await readAnalysisProgressSnapshot(await getAuthenticatedContext(), cursor)).progress;
+  const context = await getAuthenticatedContext();
+  return (await readAnalysisProgressSnapshot(context, cursor)).progress;
 }
 
 /** The payload, and the first instant at which the clock alone could change it. */
@@ -172,11 +176,11 @@ async function readAnalysisProgressSnapshot(
 
   const readRequests = (live: boolean) => {
     const query = supabase.from("takeoff_launch_requests").select(
-      `${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${JOB_COLUMNS}), project:estimate_projects!takeoff_launch_requests_project_fkey!inner(id,name)`,
+      `${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${REQUEST_JOB_COLUMNS}, metrics:takeoff_run_metrics!takeoff_run_metrics_job_id_fkey(chunk_index,created_at,duration_ms,status:metadata->>status)), project:estimate_projects!takeoff_launch_requests_project_fkey!inner(id,name)`,
     ).eq("tenant_id", tenantId).eq("project.tenant_id", tenantId).eq("project.is_archived", false)
       .or(REQUEST_REASON_FILTER)
       // The dispatcher admits at most 20 jobs per request. Each review needs only an existence witness.
-      .limit(20, { referencedTable: "jobs" }).limit(1, { referencedTable: "jobs.exceptions" })
+      .order("id", { referencedTable: "jobs" }).limit(20, { referencedTable: "jobs" }).limit(1, { referencedTable: "jobs.exceptions" })
       .or(requestLaneFilter(live ? "live" : "ended", windows));
     return owner ? query.eq("project.user_id", owner) : query;
   };
@@ -205,6 +209,8 @@ async function readAnalysisProgressSnapshot(
   const questions = !cursor && takeoff && pending ? await readOutlineAlerts(tenantId, userId) : [];
   const [liveRequests, endedRequests, standaloneJobs] = takeoff ?? [[], [], { live: [], ended: [] }];
   const requests = latestRows(liveRequests, endedRequests);
+  const recoveries = await savedReadings(tenantId, userId, requests.flatMap(row =>
+    row.jobs.filter(job => job.status === "failed" && job.analysis_outcome === "failure").map(job => job.id)));
   const singleUnit = requests.filter((row) => row.units_expected === 1);
   const groupedJobs = singleUnit.flatMap(({ jobs }) => jobs[0]?.launch_unit_key === "grouped" ? [jobs[0].id] : []);
   const groupedPlans = new Map<string, string | null>();
@@ -221,10 +227,14 @@ async function readAnalysisProgressSnapshot(
   });
   const planIdByRequest = new Map(targeted);
   const planNames = new Map<string, { name: string; setId: string }>();
-  if (targeted.length) {
+  const planIds = [...new Set(requests.flatMap((row) => row.jobs.flatMap((job) => {
+    const id = unitPlanId(job) ?? groupedPlans.get(job.id);
+    return id ? [id] : [];
+  })))];
+  for (let offset = 0; offset < planIds.length; offset += 32) {
     // Only the member's readable plan file can supply the label, never a job's copy of its name.
     const { data, error } = await supabase.from("plan_files").select("id, plan_set_id, file_name, metadata")
-      .eq("tenant_id", tenantId).in("id", [...new Set(targeted.map(([, plan]) => plan.id))]).limit(32);
+      .eq("tenant_id", tenantId).in("id", planIds.slice(offset, offset + 32)).limit(32);
     if (error) throw mapSupabaseError(error, "Impossible de vérifier l’accès aux plans de l’affaire.");
     for (const file of data ?? []) {
       const metadata = file.metadata && typeof file.metadata === "object" && !Array.isArray(file.metadata) ? file.metadata : null;
@@ -306,7 +316,7 @@ async function readAnalysisProgressSnapshot(
       outcome: toTakeoffNoticeOutcome(row.outcome), units, jobs,
     });
     const state = row.state === "closed" || row.state === "superseded" ? "finished" :
-      jobs.some((job) => jobState(job) === "reading") ? "reading" : "waiting";
+      row.state === "evaluating" || jobs.some((job) => jobState(job) === "reading") ? "reading" : "waiting";
     const reviews = jobs.filter((job) => job.reviewHref);
     const reviewRequired = row.state === "closed" && row.outcome === "success" &&
       jobs.find((job) => job.status === "review_required");
@@ -316,9 +326,24 @@ async function readAnalysisProgressSnapshot(
       ? `${describeTakeoffRequestOrigin(row)} — ${name?.setId === plan.setId && name ? name.name : "plan sélectionné"}`
       : row.origin === "manual" ? describeTakeoffRequestOrigin(row) : null;
     const planProgress = describeAffaireTakeoffPlanProgress(units);
+    // The marker and payload both embed only jobs this member may read. Never take names from the private manifest.
+    const readings = row.intent === "hand_measure" ? [] : readingOrder(row.jobs).map((job, index) => {
+      const fileId = unitPlanId(job) ?? groupedPlans.get(job.id);
+      const file = fileId && planNames.get(fileId);
+      const label = file && file.setId === job.plan_set_id ? file.name
+        : job.launch_unit_key === "grouped" && !fileId ? "Analyse groupée" : `Plan ${index + 1}`;
+      const line = readingLine(job, label, job.status === "failed" ? progressFailureMessage(job.error_code, job.error_message) : null);
+      const saved = recoveries.saved.get(job.id);
+      const canReadAgain = line.state === "failed" && file && file.setId === job.plan_set_id &&
+        job.launch_unit_key?.startsWith("plan:") && (tenantRole === "admin" || (tenantRole === "engineer" && row.payer_id === userId));
+      return { ...line, steps: readingSteps(job, line, row, saved, recoveries.stops.get(job.id)),
+        ...(canReadAgain && (saved ? { recovery: { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total } }
+          : { rereadJobId: job.id })) };
+    });
     const updatedAt = new Date(row.closed_at ?? row.updated_at).toISOString();
     add(project, {
       id: row.id, kind: "takeoff", state,
+      ...(readings.length && { readings }),
       status: reviewRequired ? describeAffaireTakeoffJob(reviewRequired).status : presentation.status,
       detail: [scope, planProgress, presentation.message].filter(Boolean).join(" · ") || null,
       updatedAt,
@@ -333,9 +358,11 @@ async function readAnalysisProgressSnapshot(
     const project = row.project;
     const job = zoneJob(project.id, row);
     const state = jobState(job);
+    const reading = readingLine(row, "Analyse", job.failure);
     const updatedAt = new Date(job.finishedAt ?? row.updated_at).toISOString();
     add(project, {
       id: job.id, kind: "takeoff", state,
+      ...(state !== "finished" && { readings: [{ ...reading, steps: readingSteps(row, reading) }] }),
       status: row.status === "canceled" ? TAKEOFF_COMPLETION_LABELS.canceled :
         job.status === "provider_pending" ? job.statusLabel : describeAffaireTakeoffJob(job).status,
       detail: job.failure,

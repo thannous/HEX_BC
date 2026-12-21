@@ -12,6 +12,7 @@ import {
   type TakeoffLaunchPiece,
 } from "@/lib/takeoff/launch-request";
 import {
+  resolveTakeoffRequestUnitState,
   describeTakeoffCoverage,
   summarizeTakeoffCoverage,
   type TakeoffLaunchRequestUnits,
@@ -30,6 +31,7 @@ import type {
   TakeoffRequestActivityResponse,
 } from "@/lib/takeoff/request-activity-contracts";
 import { storedTakeoffFailureMessage } from "@/lib/takeoff/visible-status";
+import { readingStage } from "./reading-progress";
 import { isRecord, UUID_PATTERN as UUID } from "@/lib/value-guards";
 
 /**
@@ -57,6 +59,9 @@ export type TakeoffRequestRow = {
 
 /** A job of a request as the member reads it: what the resume policy reads, and the count of its lines. */
 export type TakeoffRequestJobRow = TakeoffOperatorStateRow & {
+  reading_progress?: unknown;
+  recovery?: import("./reading-recovery").ReadingRecovery;
+  stoppedStage?: string;
   id: string;
   launch_request_id: string | null;
   plan_set_id: string | null;
@@ -164,23 +169,7 @@ export function parseTakeoffRequestManifest(raw: unknown): TakeoffRequestManifes
   };
 }
 
-/** A failure whose analysis never began on the Mac: its unit did not start. */
-const NOT_STARTED_CODES = new Set(["TAKEOFF_WORKER_NOT_STARTED", "TAKEOFF_WORKER_QUEUE_EXPIRED", "TAKEOFF_WORKER_HOST_SILENT"]);
-
-/**
- * The state of a unit from its job, until the dispatcher's reading contract (readTakeoffLaunchRequestUnits) is on main:
- * the same rule as its SQL (private.takeoff_unit_state, migration A of lot 3), so that the swap changes no state. The
- * recorded end decides first; a failure that never began is « not started »; a job still pending, or failed with its
- * technical retry still to decide or to run, waits in the queue. Never a success from the presence of a result row.
- */
-export function resolveTakeoffRequestUnitState(job: Pick<TakeoffRequestUnitJobRow, "analysis_outcome" | "status" | "started_at" | "error_code">): TakeoffUnitState {
-  const outcome = job.analysis_outcome;
-  if (outcome === "success" || (!outcome && (job.status === "completed" || job.status === "applied"))) return "succeeded";
-  if (outcome === "canceled" || (!outcome && job.status === "canceled")) return "canceled";
-  if (outcome === "failure") return !job.started_at || NOT_STARTED_CODES.has(job.error_code ?? "") ? "not_started" : "failed";
-  if (job.status === "processing") return "running";
-  return "queued";
-}
+export { resolveTakeoffRequestUnitState };
 
 /**
  * The units of an admitted request in the shape of the dispatcher's reading contract (TakeoffLaunchRequestUnits), from
@@ -271,8 +260,11 @@ function toActivityJob(job: TakeoffRequestJobRow, viewer: TakeoffResumeViewer, n
   const decision = resolveTakeoffOperatorState(toTakeoffOperatorStateInput(job, viewer, now));
   const transition = latestOf([job.created_at, job.analysis_queued_at, job.started_at, job.completed_at, job.analysis_finished_at]);
   const failureMessage = storedTakeoffFailureMessage(job.error_code, job.error_message);
+  const stage = readingStage(job) ?? (job.status === "failed" ? job.stoppedStage : null);
   return {
     jobId: job.id,
+    ...(stage && { stage }),
+    ...(job.recovery && decision.resume.action === "new_analysis" && { recovery: job.recovery }),
     planSetId: job.plan_set_id,
     estimateVersionId: job.estimate_version_id,
     lastTransitionAt: transition,

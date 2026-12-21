@@ -11,6 +11,7 @@ import { briefLaunchHold } from "@/components/affaires/brief-launch-notice";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
 import { TakeoffLaunchCancelControl } from "@/components/takeoff/TakeoffLaunchCancelControl";
 import { TakeoffLaunchStopControl } from "@/components/takeoff/TakeoffLaunchStopControl";
+import { TakeoffReadingProgress } from "@/components/takeoff/TakeoffReadingProgress";
 import { TakeoffReasonText, uiTakeoffReason, useTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
 import { useToast } from "@/components/feedback/toast-provider";
 import { UiText, uiString } from "@/components/i18n/ui-copy";
@@ -90,6 +91,7 @@ type AffaireTakeoffZoneProps = {
   reviewedBriefSections?: BriefReviewSection[];
   onOpenOptions: () => void;
   onOptionsClose?: () => void;
+  onFollowLaunch?: () => void;
   onRegisterPreparationExit?: (exit: ((navigate: () => void) => Promise<void>) | null) => void;
   /**
    * The zone is on view (the hub keeps it mounted in sections that hide it): while it is not, it reads nothing and reads
@@ -140,6 +142,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const toast = useToast();
   const takeoffReason = useTakeoffReason();
   const optionsOpen = Boolean(props.initialOptionsOpen && canOperate);
+  const [launchedJob, setLaunchedJob] = useState<string | null>(null);
   const preparationTitle = useRef<HTMLHeadingElement>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const savePreparation = useRef<(() => Promise<number | null>) | null>(null);
@@ -183,9 +186,17 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   // options, the zone keeps what they opened them on (a new answer would replace the plans they are choosing from): it
   // reads itself when they close them, and a launch on a stale choice is answered by the server (« La sélection a été
   // actualisée »). Everything below renders from this answer alone, validated for this member.
-  const { shown, error, mutate } = useAffaireTakeoffZoneRead({ projectId, initialData: props.initialData,
-    hold: optionsOpen || props.onView === false });
+  const { shown, error, mutate, isValidating } = useAffaireTakeoffZoneRead({ projectId, initialData: props.initialData,
+    hold: (optionsOpen && !launchedJob) || props.onView === false });
   const model: AffaireTakeoffZoneModel | null = useMemo(() => zoneOf(shown), [shown, zoneOf]);
+  // A launch may be replayed. Never present an earlier request as the one that has just been accepted.
+  const request = shown?.request;
+  const tracksRequest = request && (!launchedJob || request.jobs.some(job => job.id === launchedJob));
+  const latest = shown?.latestJob;
+  const tracked = tracksRequest && (!shown.unrequestedRunning || launchedJob) ? request.jobs
+    : latest && (!launchedJob || latest.id === launchedJob) ? [latest] : [];
+  const readings = tracked.flatMap(job => job.reading ? [job.reading] : []);
+  const progress = readings.length > 0 ? <TakeoffReadingProgress readings={readings} projectId={projectId} /> : null;
 
   const refresh = useCallback(() => {
     void mutate();
@@ -276,7 +287,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         onReviewBrief={() => void leavePreparation(props.onReviewBrief)}
         onConfirmed={(withAnalysis) => {
           refresh();
-          if (withAnalysis) props.onOptionsClose?.();
+          if (withAnalysis) (props.onFollowLaunch ?? props.onOptionsClose)?.();
           else props.onReviewBrief();
         }}
       /> : dialogMode ? <LaunchMetreDialog
@@ -303,6 +314,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         open
         onOpenChange={(open) => {
           if (!open) {
+            setLaunchedJob(null);
             props.onOptionsClose?.();
             void mutate();
           }
@@ -313,7 +325,19 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         plansContext={props.plansContext}
         availableVersions={props.availableVersions}
         initialPlanSetId={props.initialPlanSetId ?? null}
-        onLaunched={refresh}
+        onLaunched={(jobId) => { setLaunchedJob(jobId); refresh(); }}
+        launchTracking={launchedJob && <div className="w-full space-y-4">
+          {progress}
+          {error ? <Button type="button" variant="outline" onClick={() => void mutate()}>Actualiser le suivi</Button>
+            : !progress && <p role="status" className="text-sm">{isValidating ? "Lecture de l’état du métré…"
+              : "Cette analyse ne figure pas dans le dernier lancement. Ouvrez son suivi pour consulter son état."}</p>}
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-primary">
+            <Link href={`/dashboard/affaires/${projectId}/takeoff?job=${launchedJob}`}>Voir le suivi et les actions</Link>
+            <Link href={`/dashboard/affaires/${projectId}/takeoff?job=${launchedJob}&structureDevis=1`}>
+              Voir la structure du devis
+            </Link>
+          </div>
+        </div>}
       /> : <p role="status" className="text-sm text-muted-foreground">
         {error ? "Impossible de charger l’état du métré." : shown ? "Ajoutez des plans au dossier pour préparer le métré." : "Chargement de la préparation…"}
       </p>}
@@ -323,7 +347,6 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   if (!model) return null;
   const waitingReason = model.gesture && model.message && shown?.request?.reason && model.links.some(link => link.key === "profile")
     ? { code: shown.request.reason, message: model.message } : undefined;
-  const request = shown?.request;
   const coverage = shown?.request?.coverage ?? null;
   const omitted = coverage ? [
     ...coverage.plansOmitted.map((piece) => `${piece.name} (${OMITTED_PLAN[piece.reason]})`),
@@ -363,11 +386,15 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message} /></p>
         ) : null}
         {factLine.length ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
+        {progress}
         {request && !shown?.unrequestedRunning && (request.state === "admitted" || request.state === "evaluating") &&
           <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
             href={`/dashboard/affaires/${projectId}/takeoff?request=${request.id}&structureDevis=1`}>
             Voir la structure du devis
           </Link>}
+        {error && shown && <p className="text-sm text-warning">Dernier état connu. Actualisation interrompue.{" "}
+          <Button type="button" variant="link" onClick={() => void mutate()}>Réessayer</Button>
+        </p>}
         {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
         {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
         {withheldPassages.length > 0 ? (

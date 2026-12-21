@@ -3,6 +3,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/types/database";
+import { localInstanceHeaders } from "./local-instance";
 
 let cached: SupabaseClient<Database> | null = null;
 
@@ -39,6 +40,7 @@ export function createServiceRoleClient(): SupabaseClient<Database> {
   }
 
   cached = createClient<Database>(supabaseUrl, serviceRoleKey, {
+    global: { headers: localInstanceHeaders() },
     auth: {
       autoRefreshToken: false,
       persistSession: false,

@@ -207,7 +207,7 @@ async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded
   const sheet = await readPlanSheet(projectId,defaultSet,dossierOrder);
   if (!sheet) return <div className="journey-page">{header}<p>Le métré est désactivé pour votre entreprise.</p></div>;
   return <div className="journey-page">{header}
-    <TakeoffPlanSheet key={viewerKey} projectId={projectId} viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={emptyAction}/>
+    <TakeoffPlanSheet key={viewerKey + (new URLSearchParams(query).get("relirePlan") ?? "")} projectId={projectId} viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={emptyAction}/>
     {(!embedded || listAsked) && <>
       <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.marker ?? sheet.predecessor ?? ""}/>
       <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey}/>

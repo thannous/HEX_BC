@@ -89,6 +89,7 @@ type LaunchMetreDialogProps = {
   launchMode?: LaunchMetreDialogMode;
   /** Existing request that can be resumed from the preparation. */
   launchRecovery?: ReactNode;
+  launchTracking?: ReactNode;
   onOpenChange: (open: boolean) => void;
   /** The version is null for a request: it has none until its send. */
   onLaunched?: (jobId: string, versionId: string | null) => void;
@@ -207,6 +208,7 @@ function LaunchMetreDialogContent({
   onBusyChange,
   onOpenChange,
   onLaunched,
+  launchTracking,
   projectId,
   currentVersion,
   plansContext,
@@ -605,7 +607,8 @@ function LaunchMetreDialogContent({
                     ? " La demande est conservée et sera reprise automatiquement."
                     : " Le traitement a accepté la demande."}
               </p>
-              {launchedJob && <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+              {asPage && launchTracking}
+              {launchedJob && !(asPage && launchTracking) && <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
                 href={`/dashboard/affaires/${projectId}/takeoff?job=${launchedJob}&structureDevis=1`}>
                 Voir la structure du devis
               </Link>}

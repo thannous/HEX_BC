@@ -55,5 +55,5 @@ export function useAffaireTakeoffZoneRead(input: {
   // An answer read for another member (or kept from another key) is never shown: the zone then says it cannot read it.
   const shown = useMemo(() => (data === undefined ? (error ? null : initialData) : ownData(data)),
     [data, error, initialData, ownData]);
-  return { shown, error, mutate };
+  return { shown, error, mutate, isValidating };
 }

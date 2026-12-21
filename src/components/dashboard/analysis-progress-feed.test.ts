@@ -144,6 +144,29 @@ it("reads every 5 s while a piece is read and every 30 s while work waits", asyn
   expect(server.reads()).toBe(4);
 });
 
+it("suit la file puis le contrôle local chaque seconde avec un seul lecteur pour deux onglets", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+  try {
+    server.set(progress([{ ...line("waiting"), kind: "takeoff",
+      readings: [{ name: "Plan", state: "waiting", label: "En file d’attente" }] }]));
+    openTab("A");
+    openTab("B");
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(server.reads()).toBe(2);
+    server.set(progress([{ ...line("reading"), kind: "takeoff",
+      readings: [{ name: "Plan", state: "running", label: "Contrôle indépendant" }] }]));
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    expect(server.reads()).toBe(4);
+    expect(server.sent.at(-1)?.status).toBe(304);
+    server.set(progress([]));
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(server.reads()).toBe(5);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("shows another member's change at the next read: within 110 s on an idle tab", async () => {
   const tab = openTab("A");
   await vi.advanceTimersByTimeAsync(SECOND);

@@ -23,7 +23,7 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   readTakeoffPaymentOptionsAction: payment,
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode;
+  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode; launchTracking?: ReactNode;
     onRegisterSave?: (callback: typeof save | null) => void }) => {
     dialog(props);
     const { onRegisterSave } = props;
@@ -32,7 +32,7 @@ vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
       return () => onRegisterSave?.(null);
     }, [onRegisterSave]);
     return props.open && props.asPage ? <><p>Choisissez les documents</p>
-      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchMode.waiting?.cancel}</section></> : null;
+      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchTracking}{props.launchMode.waiting?.cancel}</section></> : null;
   },
 }));
 vi.mock("@/components/affaires/BriefTakeoffPreparation", () => ({ BriefTakeoffPreparation: () => null }));
@@ -103,6 +103,16 @@ describe("AffaireTakeoffZone", () => {
     saveRegistration.mockReturnValue(save);
   });
   afterEach(() => cleanup());
+
+  it("offers a targeted follow-up when a replay belongs to a previous launch", async () => {
+    show(blocked());
+    const region = await openPreparation();
+    const id = "77777777-7777-4777-8777-777777777777";
+    await act(async () => { dialog.mock.lastCall![0].onLaunched(id); });
+    expect(await region.findByText(/ne figure pas dans le dernier lancement/)).toBeVisible();
+    expect(region.getByRole("link", { name: "Voir le suivi et les actions" }))
+      .toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff?job=${id}`);
+  });
 
   it.each([
     ["personal_api_key", "Reprendre avec ma clé API"],
@@ -392,6 +402,32 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     visibility = null;
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it("follows the plan stages and a blocked plan as the marker changes", async () => {
+    const data = (label: string) => {
+      const current = running();
+      const task = { name: "Étage", status: "processing" as const, statusLabel: "En cours", failure: null,
+        reviewHref: null, createdAt: "2026-11-21T08:01:00.000Z", finishedAt: null };
+      current.request!.jobs = [
+        { ...task, id: "a", reading: { name: "Étage", state: "running", label } },
+        { ...task, id: "b", name: "Toiture", status: "action_required", reading: {
+          name: "Toiture", state: "failed", label: "Lecture non démarrée", reason: "Poste indisponible." } },
+      ];
+      return current;
+    };
+    showAs(OPERATOR, data("Identification et mesure IA"), new Map());
+    await advance(100);
+    const list = within(screen.getByRole("list", { name: "Avancement par plan" }));
+    expect(list.getByText("Étage")).toBeVisible();
+    expect(list.getByText("Identification et mesure IA")).toBeVisible();
+    expect(list.getByText("Toiture")).toBeVisible();
+    expect(list.getByText("Poste indisponible.")).toBeVisible();
+    marker.value = "m2";
+    read.mockImplementation(async () => ({ ok: true, data: data("Contrôle indépendant") }));
+    await advance(8_000);
+    expect(list.getByText("Contrôle indépendant")).toBeVisible();
+    expect(list.queryByText("Identification et mesure IA")).toBeNull();
   });
 
   it("reads nothing more while nothing runs", async () => {

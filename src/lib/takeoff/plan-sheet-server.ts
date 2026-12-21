@@ -15,7 +15,7 @@ import { loadTakeoffLevelStack } from "./level-stack-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
 import { manifestReadingFiles, tracedReadingFiles, type ReadingFile } from "./plan-reading-provenance";
 import { compareAutomaticPlans } from "./automatic-marks";
-import { planReadingChoicesSchema } from "./plan-reading-choices";
+import { planReadingChoicesSchema, recoveryChoices } from "./plan-reading-choices";
 import {
   comparePlanOrder,
   planReadingState,
@@ -29,7 +29,9 @@ import type { TakeoffPreparationSnapshot } from "./preparation";
 import { currentPlanCopies, recordedCopySources } from "./relaunch-plan-copies-server";
 import { readItemListWriter } from "./request-activity-server";
 import { resolveTakeoffRequestUnitState } from "./request-activity";
-import { describeTakeoffJobFailure } from "./visible-status";
+import { savedReadings } from "./reading-recovery-server";
+import { describeTakeoffJobFailure, storedTakeoffFailureMessage } from "./visible-status";
+import { describeStage, readingLine } from "./reading-progress";
 
 const READ_ERROR = "Impossible de charger les plans du métré.";
 export async function readPlanSheet(
@@ -58,7 +60,7 @@ export async function readPlanSheet(
       supabase
         .from("takeoff_jobs")
         .select(
-          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,method:preparation_snapshot->preparation->measurement_method->>kind,choices:preparation_snapshot->plan_reading_choices",
+          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,error_message,next_retry_at,started_at,reading_progress,provider_batch_state,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,method:preparation_snapshot->preparation->measurement_method->>kind,choices:preparation_snapshot->plan_reading_choices",
           { count: "exact" },
         )
         .eq("tenant_id", tenantId)
@@ -120,7 +122,7 @@ export async function readPlanSheet(
   const requests = await readAllRowsInChunks(
     sortedJobs.flatMap((job) => job.launch_request_id ? [job.launch_request_id] : []),
     (chunk) => service.from("takeoff_launch_requests")
-      .select("id,item_list_revision_id,plans:manifest->plans", { count: "exact" })
+      .select("id,item_list_revision_id,plans:manifest->plans,asked:manifest->order->list->asked_item_ids", { count: "exact" })
       .eq("tenant_id", tenantId)
       .eq("project_id", projectId)
       .in("id", chunk),
@@ -221,7 +223,7 @@ export async function readPlanSheet(
     }
     scoped.forEach((p) => ids.add(p.id));
   }
-  const [copies, origins] = await Promise.all([
+  const [copies, origins, recoveries] = await Promise.all([
     currentPlanCopies(
       service,
       context,
@@ -231,6 +233,7 @@ export async function readPlanSheet(
       "exact",
     ),
     recordedCopySources(service, tenantId, projectId, [...ids]),
+    savedReadings(tenantId, context.userId, sortedJobs.filter(job => job.status === "failed").map(job => job.id)),
   ]);
   const maySend =
     requests.data?.some((request) => request.item_list_revision_id) &&
@@ -238,13 +241,20 @@ export async function readPlanSheet(
   const logical = (id: string) => origins.get(id)?.id ?? id;
   for (const { job, request, scoped, incomplete } of jobFiles) {
     const state = resolveTakeoffRequestUnitState(job);
-    const failed = state === "failed" || state === "not_started" || (job.status === "failed" && !job.next_retry_at);
+    const failed = state === "failed" || state === "not_started" || (job.status === "failed" && !job.launch_request_id && !job.next_retry_at);
     const choices = planReadingChoicesSchema.safeParse(job.choices);
     for (const plan of scoped) {
       const key = logical(plan.id);
       const entries = attempts.get(key) ?? [];
       if (entries.at(-1)?.id === job.id) continue;
+      const saved = recoveries.saved.get(job.id);
+      const restored = saved && request && recoveryChoices(job.choices, request.asked, request.item_list_revision_id);
+      const stop = recoveries.stops.get(job.id);
       entries.push({
+        ...(failed && stop && { stage: describeStage(stop) }),
+        ...(failed && !entries.length && saved && restored && (job.method === "automatic") === automatic &&
+          (request?.item_list_revision_id ?? null) === result.listRevisionId && saved.planId === plan.id && saved.revision === result.revision &&
+          files.some(file => file.id === plan.id) && { recovery: { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total } }),
         anchor:
           scoped.length > 1 || incomplete
             ? {
@@ -266,6 +276,7 @@ export async function readPlanSheet(
                 : null
             : null,
         itemLabels: [],
+        ...(!failed && (state === "queued" || state === "running") && { stage: readingLine(job, "", null).label }),
         id: job.id,
         requestId: job.launch_request_id,
         versionId: job.estimate_version_id,
@@ -280,10 +291,10 @@ export async function readPlanSheet(
               : state === "succeeded" || state === "canceled"
                 ? state
                 : "running",
-        reason: failed ? describeTakeoffJobFailure(job.error_code) : null,
+        reason: failed ? storedTakeoffFailureMessage(job.error_code, job.error_message) ?? describeTakeoffJobFailure(job.error_code) : null,
         revision: typeof job.revision === "number" ? job.revision : null,
         objective: job.objective as PlanAttempt["objective"],
-        choices: choices.success ? choices.data : null,
+        choices: choices.success ? choices.data : restored?.itemIds ? restored : null,
         pages: plan.pages,
       });
       attempts.set(key, entries);

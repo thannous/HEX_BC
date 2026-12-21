@@ -20,6 +20,7 @@ import { assertTakeoffEnabledForPolledRead } from "./feature-flags";
 import { readSealedItemListItems } from "./item-list-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
 import { postesAskedBy } from "./poste-reading-bounds";
+import { savedReadings } from "./reading-recovery-server";
 import { checkUnit } from "./written-quantity";
 
 type Client = Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"];
@@ -129,7 +130,7 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     .in(scope, chunk).order("created_at"));
   const jobs = await readJobs(target.kind === "job" ? "id" : "launch_request_id", [target.id]);
   if (jobs.error) throw mapSupabaseError(jobs.error, FAILURE);
-  const visible = (jobs.data ?? []).filter(job => job.execution_provider !== "hand");
+  let visible = (jobs.data ?? []).filter(job => job.execution_provider !== "hand");
   const requestId = target.kind === "request" ? target.id : visible[0]?.launch_request_id;
   if (target.kind === "job" && !visible.length) throw notFound("Analyse introuvable.");
   if (target.kind === "job" && requestId) return readEstimateOutline(projectId, { kind: "request", id: requestId }, viewerKey, edit);
@@ -144,6 +145,8 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     if (linked.error) throw mapSupabaseError(linked.error, FAILURE);
     visible.push(...(linked.data ?? []).filter(job => job.execution_provider !== "hand"));
   }
+  const replaced = new Set(family.replaced);
+  visible = visible.filter(job => !replaced.has(job.id));
   const revision = request?.data?.item_list_revision_id;
   const completed = visible.filter(job => job.status === "completed" || job.status === "applied").map(job => job.id);
   const active = visible.filter(job => job.status === "processing");
@@ -166,9 +169,31 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
   if (marks.error) throw mapSupabaseError(marks.error, FAILURE);
   if (edit && !canEdit) throw forbidden("Modification de la structure non autorisée.");
   // Only a member who may read all the plans can see unpublished fragments.
-  const previews = access?.data === true && !access.error ? await Promise.all(active.map(job =>
+  const allowed = access?.data === true && !access.error;
+  const previews = allowed ? await Promise.all(active.map(job =>
     readOutlinePreview(service, tenantId, projectId, job.id))) : [];
-  const messages = access?.data === true && !access.error ? family.messages ?? {} : {};
+  const stopped = allowed ? visible.filter(job => family.stops?.[job.id] && !previews[active.indexOf(job)]) : [];
+  const failures = stopped.filter(job => job.status === "failed").map(job => job.id);
+  const [{ saved: recoveries }, diagnostics] = await Promise.all([
+    savedReadings(tenantId, userId, failures),
+    selectInChunks(failures, chunk => supabase.from("takeoff_results").select("job_id,control:raw_response->control")
+      .eq("tenant_id", tenantId).in("job_id", chunk)),
+  ]);
+  if (diagnostics.error) throw mapSupabaseError(diagnostics.error, FAILURE);
+  const controls = stopped.filter(job => job.status === "failed").map(job => {
+    const preview = family.stops![job.id];
+    const control = diagnostics.data.find(d => d.job_id === job.id)?.control;
+    const issue = asRecord(Array.isArray(control) ? control[0] : null);
+    const saved = recoveries.get(job.id);
+    return { job: job.id, name: preview.rows[0]?.name ?? "Plan", work: toNonEmptyString(issue?.designation) ?? undefined,
+      reason: toNonEmptyString(issue?.reason) ?? undefined, page: typeof issue?.page === "number" ? issue.page : undefined,
+      canResume: canEdit && saved?.mode === "automatic" && saved.calls % 2 === 1 };
+  });
+  for (const job of stopped) {
+    const snapshot = family.stops![job.id];
+    previews.push({ ...snapshot, rows: snapshot.rows.map(row => row.stage === "first" ? { ...row, note: "Non contrôlé" } : row) });
+  }
+  const messages = allowed ? family.messages ?? {} : {};
   const conversations = visible.flatMap(job => messages[job.id] ? [messages[job.id]] : []);
   for (const row of published) {
     if (!row.jobId) continue;
@@ -215,7 +240,7 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     draftRevision = edit.expected + 1;
   }
   return {
-    ...structure, canEdit, revision: draftRevision, checks,
+    ...structure, canEdit, revision: draftRevision, checks, controls,
     plans: outline.plans?.filter(plan => labels.has(plan.file)).map(({ file }) => {
       const job = visible.find(item => item.launch_unit_key === "plan:" + file);
       const status = !job ? "Rattaché · lecture à confirmer" : done.has(job.id) ? "Lu · à vérifier"
@@ -228,6 +253,6 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
       || visible.some(job => job.status === "pending" || job.status === "processing" ||
         (job.status === "failed" && job.next_retry_at && !job.analysis_outcome)),
     interrupted: request?.data?.state === "superseded" || visible.some(job => job.status === "failed" || job.status === "canceled")
-      || ["partial", "failure", "canceled"].includes(request?.data?.outcome ?? ""),
+      || (!replaced.size && ["partial", "failure", "canceled"].includes(request?.data?.outcome ?? "")),
   };
 }

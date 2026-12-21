@@ -1,4 +1,5 @@
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { readingReporter } from "./report-reading-progress";
 import { assertLocalTakeoffExecutionHost, resolveLocalTakeoffProvider, type LocalTakeoffProvider } from "@/lib/ai/chatgpt-takeoff";
 import type { StructuredCall, StructuredCallOptions } from "@/lib/ai/structured-call";
 import {
@@ -303,6 +304,8 @@ async function processTakeoffLevel(
       job,
     });
 
+    const report = readingReporter(context.supabase, job);
+    await report({ stage: "preparing" });
     const sourceFile = await loadTakeoffSource({
       supabase: context.supabase,
       job,
@@ -350,9 +353,10 @@ async function processTakeoffLevel(
       // that its failure is recorded below under the lease).
       if (itemList.order) {
         return await processItemListLevelC({ supabase: context.supabase, job, sourceFile, call, model, order: itemList.order,
-          userId: actorUserId, processingStartedAt, now, renewLease: renewProcessingLease, readVectors });
+          userId: actorUserId, processingStartedAt, now, renewLease: renewProcessingLease, readVectors, report });
       }
       const levelCResult = await processLevelCChunks({
+        report,
         supabase: context.supabase,
         job,
         sourceFile,
@@ -374,6 +378,7 @@ async function processTakeoffLevel(
         providerMeta: levelCResult.providerMeta,
       });
 
+      await report({ stage: "consolidating" });
       const vectorOutcomes = await readVectors();
       await renewProcessingLease();
       const completedAt = now();
@@ -436,6 +441,7 @@ async function processTakeoffLevel(
     }
 
     if (level === TAKEOFF_LEVEL_B) {
+      await report({ stage: "measuring" });
       const levelBResult = await processLevelBChunks({
         supabase: context.supabase,
         job,
@@ -456,6 +462,7 @@ async function processTakeoffLevel(
         providerMeta: levelBResult.providerMeta,
       });
 
+      await report({ stage: "consolidating" });
       await renewProcessingLease();
       const completedAt = now();
       const totalDurationMs = Math.max(
@@ -508,6 +515,7 @@ async function processTakeoffLevel(
       };
     }
 
+    await report({ stage: "measuring" });
     const levelAResult = await executeStructuredTakeoffRun({
       level: TAKEOFF_LEVEL_A,
       job,
@@ -518,6 +526,7 @@ async function processTakeoffLevel(
       promptVersion,
     });
 
+    await report({ stage: "consolidating" });
     await renewProcessingLease();
     return await finalizeCompletedLevelAJob({
       supabase: context.supabase,
