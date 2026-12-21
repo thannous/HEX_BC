@@ -636,8 +636,9 @@ armyTest("Analysis progress discovers new work while an older result is unread",
   await expect(panel).toBeHidden();
 
   await querySql(`INSERT INTO public.affaire_intake_documents
-    (upload_id, created_by, file_name, size_bytes, storage_path, upload_status, classification_status)
-    SELECT id, created_by, 'nouvelle-pièce-fictive.txt', 14, project_id || '/nouvelle-pièce.txt', 'uploaded', 'processing'
+    (upload_id, created_by, file_name, size_bytes, storage_path, upload_status, classification_status, issues)
+    SELECT id, created_by, 'nouvelle-pièce-fictive.txt', 14, project_id || '/nouvelle-pièce.txt', 'uploaded', 'processing',
+      ARRAY['Analyse IA en cours.', '[Sélection] Pièce 15 sur 28']
     FROM public.affaire_intake_uploads WHERE project_id = '${active}';`);
 
   const [next] = await Promise.all([browser.waitForResponse(new RegExp(path), { timeout: 40_000 }), regainFocus(browser)]);
@@ -646,7 +647,7 @@ armyTest("Analysis progress discovers new work while an older result is unread",
   await expect(panel).toBeHidden();
   await button.tap();
   await expect(panel.getByText("Affaire avec une nouvelle lecture", { exact: true })).toBeVisible();
-  await expect(panel.getByText("1 pièce en cours", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Pièce 15 sur 28", { exact: true })).toBeVisible();
   await expectNoAbandonedDeposit(member.tenantId);
 });
 

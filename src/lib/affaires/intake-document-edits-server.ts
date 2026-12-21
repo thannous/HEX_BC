@@ -9,7 +9,7 @@ import {
   deriveAffaireIntakeClassificationStatus,
   isAffaireIntakePrimaryEligibleKind,
   isAffaireIntakeAnalysisStale,
-  AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
+  withoutIntakeReservation,
   type AffaireIntakeDocumentKind,
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -85,7 +85,7 @@ export async function reclassifyAffaireDocument(input: {
     confidence: document.confidence,
   };
 
-  const previousIssues = document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE);
+  const previousIssues = withoutIntakeReservation(document.issues);
   const confirmsExistingClassification =
     input.category === document.document_kind &&
     document.classification_status === "classified" &&

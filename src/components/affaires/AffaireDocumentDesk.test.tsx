@@ -6,6 +6,7 @@ import type { IntakeAiOptions } from "@/lib/affaires/intake-ai-settings";
 import { deleteAffaireIntakeDocument, readAffaireIntakeAiOptions, retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
 import { AffaireDocumentsDrawer } from "./AffaireDocumentsDrawer";
 import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
+import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import { AffaireDocumentDesk } from "./AffaireDocumentDesk";
 import { OverviewPiecesCard } from "./AffaireOverviewCards";
 import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
@@ -292,6 +293,31 @@ it("keeps details available without a trash action in read-only mode", async () 
 });
 
 const retryFile = (id: string) => ({ ...row(id, id + ".pdf"), analysisLaunched: true });
+
+it.each([2_000, 8_000])("wakes the idle progress feed during a %i ms selection and cancels pending wakes", async duration => {
+  const request = Promise.withResolvers<Awaited<ReturnType<typeof retryAffaireDocumentAnalysis>>>();
+  vi.mocked(retryAffaireDocumentAnalysis).mockReturnValueOnce(request.promise);
+  showSharedList([retryFile("a"), retryFile("b")]);
+  for (const id of ["a", "b"]) fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner " + id + ".pdf" }));
+  const wake = vi.fn();
+  window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wake);
+  vi.useFakeTimers();
+  try {
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Réanalyser" })); });
+    expect(wake).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(duration); });
+    const intermediate = duration === 2_000 ? 1 : 2;
+    expect(wake).toHaveBeenCalledTimes(intermediate);
+    await act(async () => {
+      request.resolve({ message: "Terminé.", failures: [], analyzedDocumentIds: ["a", "b"], batchId: null });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(wake).toHaveBeenCalledTimes(intermediate + 1);
+  } finally {
+    vi.useRealTimers();
+    window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wake);
+  }
+});
 
 it.each(["personal_api_key", "chatgpt_plan"] as const)("retries checked files in one click with the current %s preset", async source => {
   if (source === "personal_api_key") {

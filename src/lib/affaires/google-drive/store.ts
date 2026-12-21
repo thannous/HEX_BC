@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AffaireAccess } from "@/lib/affaires/access-server";
 import { intakeCurrentBriefActive, readIntakeBriefState } from "@/lib/affaires/intake-current-brief-server";
-import { AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE, createEmptyAffaireIntakeExtractedMetadata, isAffaireIntakeAnalysisStale, isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
+import { withoutIntakeReservation, createEmptyAffaireIntakeExtractedMetadata, isAffaireIntakeAnalysisStale, isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { driveFileUrl, driveFolderUrl, type DriveFile, type DriveFolderLink, type DriveLinkResult,
   type DriveLinkedFile, type DriveProvenance } from "./contracts";
@@ -112,7 +112,7 @@ type RetryRow = { issues: string[]; updated_at: string };
 function driveAttachmentValues(row: RetryRow) {
   if (!isAffaireIntakeReanalysisPending(row)) return {};
   if (!isAffaireIntakeAnalysisStale({ issues: row.issues, classificationUpdatedAt: row.updated_at })) return null;
-  return { issues: row.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE) };
+  return { issues: withoutIntakeReservation(row.issues) };
 }
 
 /**

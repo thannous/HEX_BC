@@ -295,6 +295,7 @@ export async function retryAffaireDocumentAnalysis(input: {
     try {
       const result = await retryAffaireDocumentAnalysisServer({
         projectId, documentId: document.id, firstAnalysis: firstAnalysisIds.has(document.id),
+        position: { current: index + 1, total: documents.length },
         ai, readAi: readBatch, defer: (effect) => deferred.push(effect),
       });
       if (result.analyzed) {

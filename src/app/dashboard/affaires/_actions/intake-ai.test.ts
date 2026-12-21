@@ -114,7 +114,9 @@ it("replaces a demoted primary only after all reading reservations are released"
       preservedManualClassification: false, failure: undefined, warning: null };
   });
   vi.mocked(syncAffaireIntakeDocumentPriorities).mockImplementation(async () => { order.push("priority"); });
-  await retryAffaireDocumentAnalysis({ projectId, choice, documentIds: [second, third] });
+  await retryAffaireDocumentAnalysis({ projectId, choice, documentIds: [second, second, third] });
+  expect(vi.mocked(retryDocument).mock.calls.map(([input]) => input.position))
+    .toEqual([{ current: 1, total: 2 }, { current: 2, total: 2 }]);
   expect(order).toEqual([]);
   await after.mock.calls[0][0]();
   expect(order).toEqual([second, third, "priority"]);

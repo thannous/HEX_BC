@@ -24,6 +24,7 @@ vi.mock("./AnalysisProgressPopover", () => ({
       <button type="button" onClick={() => onOpenChange(true)}>Ouvrir</button>
       <button type="button" onClick={() => onPageChange("page-2")}>Page suivante</button>
       <output>{affaires.flatMap(({ lines }) => lines.map(({ status }) => status)).join(", ")}</output>
+      {affaires.flatMap(({ lines }) => lines.map(line => line.detail && <span key={line.id}>{line.detail}</span>))}
       {affaires.flatMap(({ lines }) => lines.map(line => line.readings &&
         <TakeoffReadingProgress key={line.id} readings={line.readings} compact />))}
     </div>;
@@ -117,6 +118,26 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it("updates the selected piece in the open panel, then clears its position when classification ends", async () => {
+  const data = page("Classement des documents en cours");
+  const line = data.affaires[0].lines[0];
+  line.detail = "Pièce 15 sur 28";
+  vi.stubGlobal("fetch", async () => answer(data));
+  const view = render(<ToastProvider><AnalysisProgressIndicator tenantId={TENANT} userId={USER} /></ToastProvider>);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(screen.getByRole("button", { name: "Ouvrir" }));
+  expect(screen.getByText("Pièce 15 sur 28")).toBeVisible();
+  line.detail = "Pièce 16 sur 28";
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(screen.getByText("Pièce 16 sur 28")).toBeVisible();
+  line.detail = null;
+  line.state = "finished";
+  line.status = "28 pièces classées";
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(screen.queryByText(/Pièce \d+ sur 28/)).toBeNull();
+  view.unmount();
 });
 
 it("reads the older page in view one read at a time, so an earlier answer never replaces a later one", async () => {

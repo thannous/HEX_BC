@@ -26,6 +26,7 @@ import type { AnalysisProgress, AnalysisProgressLine, ControlAddress } from "@/l
 import {
   AFFAIRE_INTAKE_ANALYSIS_STALE_MS,
   AFFAIRE_INTAKE_PROCESSING_LABEL,
+  intakeSelectionPosition,
   isAffaireIntakeAnalysisStale,
   isAffaireIntakeReanalysisPending,
 } from "@/lib/affaires/intake";
@@ -277,6 +278,7 @@ async function readAnalysisProgressSnapshot(
   }
 
   type Dossier = {
+    positions: string[];
     project: Project; reading: number; waiting: number; classified: number; failed: number; review: number;
     updatedAt: string; own: boolean; completionKeys: string[];
   };
@@ -304,10 +306,12 @@ async function readAnalysisProgressSnapshot(
     if (clockChange > now && clockChange < changesAt) changesAt = clockChange;
     const id = `${row.project.id}:${finished ? "finished" : "live"}`;
     const dossier = dossiers.get(id) ?? {
-      project: row.project, reading: 0, waiting: 0, classified: 0, failed: 0, review: 0, updatedAt, own: false,
+      project: row.project, positions: [], reading: 0, waiting: 0, classified: 0, failed: 0, review: 0, updatedAt, own: false,
       completionKeys: [],
     };
     dossier[bucket]++;
+    const position = bucket === "reading" && intakeSelectionPosition(row.issues);
+    if (position) dossier.positions.push(position);
     if (finished) dossier.completionKeys.push(completionKey("dossier", row.id, bucket, classifiedAt, stale ? row.updated_at : null, row.issues));
     if (updatedAt > dossier.updatedAt) dossier.updatedAt = updatedAt;
     dossier.own ||= row.created_by === userId;
@@ -326,7 +330,7 @@ async function readAnalysisProgressSnapshot(
     add(project, {
       id, kind: "dossier", state: reading ? "reading" : waiting ? "waiting" : "finished",
       status: reading || waiting ? AFFAIRE_INTAKE_PROCESSING_LABEL : counts.join(" · "),
-      detail: reading || waiting ? counts.join(" · ") : null,
+      detail: dossier.positions.length ? dossier.positions.join(" · ") : reading || waiting ? counts.join(" · ") : null,
       attention: failed ? "documents" : review ? "classification" : undefined,
       updatedAt, href: `/dashboard/affaires/${project.id}?view=dossier`, completionKeys,
     }, own);

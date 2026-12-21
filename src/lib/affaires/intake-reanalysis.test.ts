@@ -94,9 +94,10 @@ describe("first analysis of selected deposits", () => {
   });
 
   it("reserves the piece against a concurrent launch and prefills a reviewable category", async () => {
-    const analyze = () => retryAffaireDocumentAnalysis({ projectId, documentId, firstAnalysis: true });
+    const analyze = () => retryAffaireDocumentAnalysis({ projectId, documentId, firstAnalysis: true, position: { current: 15, total: 28 } });
     vi.mocked(callStructuredAi).mockImplementationOnce(async () => {
       expect(document.classification_status).toBe("processing");
+      expect(document.issues).toEqual(["Analyse IA en cours.", "[Sélection] Pièce 15 sur 28"]);
       await expect(analyze()).rejects.toThrow(/en cours/);
       return { data: { documentKind: "plans", confidence: 0.96, issues: [],
         extractedMetadata: createEmptyAffaireIntakeExtractedMetadata() } } as never;
@@ -111,8 +112,9 @@ describe("first analysis of selected deposits", () => {
 
   it("keeps the original selection across an unreadable source and a successful retry", async () => {
     downloadFails = true;
-    await expect(retryAffaireDocumentAnalysis({ projectId, documentId, firstAnalysis: true }))
+    await expect(retryAffaireDocumentAnalysis({ projectId, documentId, firstAnalysis: true, position: { current: 2, total: 4 } }))
       .resolves.toMatchObject({ analyzed: false, failure: { code: "DOCUMENT_UNREADABLE" } });
+    expect(document.issues).not.toContain("[Sélection] Pièce 2 sur 4");
     expect(document.classification_status).toBe("failed");
     downloadFails = false;
     await expect(retry()).resolves.toMatchObject({ analyzed: true });
@@ -248,11 +250,17 @@ describe("reanalysis lease preserves the validated source while AI runs", () => 
     expect(events[0].after_payload).toMatchObject({ analysis_source: "ai" });
   });
   it("refuses an active analysis marker and allows an expired reservation", async () => {
-    document.issues = ["Analyse IA en cours."]; document.updated_at = new Date().toISOString();
+    document.issues = ["Analyse IA en cours.", "[Sélection] Pièce 5 sur 8", "Vérifier la cote."];
+    document.updated_at = new Date().toISOString();
     await expect(retry()).rejects.toThrow(/en cours/);
     expect(callStructuredAi).not.toHaveBeenCalled();
     document.updated_at = manualDate;
+    vi.mocked(callStructuredAi).mockImplementationOnce(async () => {
+      expect(document.issues).toEqual(["Analyse IA en cours.", "Vérifier la cote."]);
+      return { data: { documentKind: "plans", confidence: 0.9, issues: [], extractedMetadata: createEmptyAffaireIntakeExtractedMetadata() } } as never;
+    });
     await expect(retry()).resolves.toMatchObject({ analyzed: true });
+    expect(document.issues).not.toContain("[Sélection] Pièce 5 sur 8");
   });
 });
 

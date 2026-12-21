@@ -681,6 +681,22 @@ export const AFFAIRE_INTAKE_ANALYSIS_STALE_MS = 10 * 60_000;
 
 export const AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE = "Analyse IA en cours.";
 
+// Only the reservation being classified has a position. A deferred transcription
+// keeps the pending marker alone. Never infer the selection size from a page.
+export function intakeSelectionPosition(issues?: string[] | null) {
+  if (issues?.[0] !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE) return null;
+  const match = /^\[Sélection\] (Pièce ([1-9]\d{0,8}) sur ([1-9]\d{0,8}))$/.exec(issues[1] ?? "");
+  return match && Number(match[2]) <= Number(match[3]) ? match[1] : null;
+}
+
+// Manual edits, stale retries and Drive recovery all release the same reservation.
+// An ordinary warning ("Pièce 2 sur 4") must survive even during transcription.
+export function withoutIntakeReservation(issues: string[]) {
+  const hasPosition = intakeSelectionPosition(issues) !== null;
+  return issues.filter((issue, index) =>
+    issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE && !(hasPosition && index === 1));
+}
+
 export function isAffaireIntakeReanalysisPending(document: { issues?: string[] | null }) {
   return document.issues?.includes(AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE) === true;
 }
