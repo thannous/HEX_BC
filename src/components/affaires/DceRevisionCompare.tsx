@@ -6,7 +6,7 @@ import type { Triage } from "@/lib/affaires/dce-client";
 import { labels } from "@/lib/affaires/dce-triage";
 import { drawingReference } from "@/lib/affaires/dce-plan-stamp";
 import { revisionName } from "@/lib/affaires/dce-revision-name";
-import { canRetainAlso } from "@/lib/affaires/dce-revision-selection";
+import { canRetainAlso } from "@/lib/affaires/dce-selection";
 import type { PresentedRow } from "./dce-presentation";
 
 type Props = {

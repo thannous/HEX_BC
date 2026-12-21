@@ -186,8 +186,10 @@ function Grid({ data, sheet, header }: { data: SheetPreview; sheet: number; head
   );
 }
 
-export function OfficeView({ url, tables = [] }: { url: string; tables?: TableSource[] }) {
-  const [sheet, setSheet] = useState(0);
+export function OfficeView({ url, tables = [], initialSheet = 0 }: {
+  url: string; tables?: TableSource[]; initialSheet?: number;
+}) {
+  const [sheet, setSheet] = useState(initialSheet);
   const [focus, setFocus] = useState<number | null>(null);
   function show(next: number, table: number | null) {
     setFocus(table);

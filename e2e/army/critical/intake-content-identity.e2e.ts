@@ -287,12 +287,13 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
     if (rev === "B") selection.set(name, "plans");
   }
   const book = XLSX.utils.book_new();
-  for (let i = 1; i <= 4; i++) XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Garde"]]), "Notes " + i);
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Autre lot"]]), "Lot 22");
+  for (let i = 2; i <= 4; i++) XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Garde"]]), "Notes " + i);
   const sheet = XLSX.utils.aoa_to_sheet(Array.from({ length: 75 }, (_, i) => ["Observation " + i]));
   XLSX.utils.sheet_add_aoa(sheet, [["Matériel", "Qty"], ["Pompe fictive", 2]], { origin: "B76" });
-  XLSX.utils.book_append_sheet(book, sheet, "Circulateurs");
-  pieces[root + "Besoins.xlsx"] = XLSX.write(book, { type: "buffer", bookType: "xlsx" });
-  selection.set("Besoins.xlsx", "annexes");
+  XLSX.utils.book_append_sheet(book, sheet, "Lot 21 Circulateurs");
+  pieces["Besoins DPGF.xlsx"] = XLSX.write(book, { type: "buffer", bookType: "xlsx" });
+  selection.set("Besoins DPGF.xlsx", "dpgf");
   pieces["Lot 22 Ventilation/Exclu.txt"] = Buffer.from("Lot distinct");
   await page.app.open(path);
   await waitForHydration(page.browser);
@@ -305,6 +306,7 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await button("Valider les lots").click();
   await expect(button("À vérifier (2)")).toBeVisible();
   await button("Principales (12)").click();
+  await expect(page.getByRole("button", { name: /Aperçu de Besoins DPGF.*Cadre de prix · Onglet « Lot 21 Circulateurs »/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /CCTP des réseaux intérieurs.*En-tête.*Nom d’origine.*CCTP-zone-11/ })).toBeVisible();
   await button("Commencer la lecture").click();
   await button("Marquer comme lue").click();
@@ -368,8 +370,12 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await search.fill("Circulateurs");
   await button("Classeurs (1)").click();
   await page.getByRole("button", { name: /Aperçu de Besoins.*À recouper/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Besoins", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Besoins DPGF", exact: true });
   await expect(dialog.getByText(/5 \/ 5 feuilles lues/)).toBeVisible();
+  const tab = dialog.getByRole("combobox", { name: /^Feuille/ });
+  await expect(tab).toHaveValue("4");
+  await tab.selectOption({ value: "0" });
+  await expect(dialog.getByText("Autre lot", { exact: true })).toBeVisible();
   await dialog.getByRole("combobox", { name: "Aller au tableau" }).selectOption({ value: "0" });
   await expect(dialog.getByText("Pompe fictive", { exact: true })).toBeVisible();
   await button("Fermer l’aperçu").click();

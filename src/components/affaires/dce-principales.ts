@@ -1,4 +1,4 @@
-import { identify, type Decision } from "@/lib/affaires/dce-triage";
+import { identify, isPriceSchedule, type Decision } from "@/lib/affaires/dce-triage";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { searchText, type PresentedRow } from "./dce-presentation";
 
@@ -25,11 +25,12 @@ function family(title: string) {
   const name = searchText(title).replace(/[^a-z0-9]+/g, " ");
   if (/\b(additifs?|addend(?:a|um)|modificatifs?|avenants?|design changes)\b/.test(name)) return 1;
   if (/\b(cctp|c c t p|cahier des clauses techniques|(?:technical|particular) specifications?)\b/.test(name)) return 0;
-  if (/\b(dpgf|d p g f|dqe|d q e|bpu|b p u|boq|decomposition du prix|bordereau des prix unitaires|detail quantitatif estimatif|bill of quantities)\b/.test(name)) return 2;
+  if (isPriceSchedule(name)) return 2;
   if (/\b(matrice des interfaces|limites? de prestations?|interface matrix|responsibility matrix)\b/.test(name)) return 3;
 }
 
 function category(row: PresentedRow, plan?: string) {
+  if (row.selectedSheets.length) return 2;
   const title = row.heading?.title ?? "";
   const fromTitle = family(title);
   if (fromTitle !== undefined) return fromTitle;
@@ -86,7 +87,8 @@ export function principalPieces(rows: PresentedRow[], plans: Map<number, string>
   const reasons = new Map<number, string>();
   const items = candidates.map(({ row, kind }) => {
     const pinned = choices.pinned.has(row.index);
-    const [group, reason] = categories[kind];
+    const [group, purpose] = categories[kind];
+    const reason = row.selectedSheets.length ? row.reason : purpose;
     reasons.set(row.index, pinned && kind !== 8 ? "Ajout manuel · " + reason : reason);
     return { ...row, group };
   });
