@@ -8,7 +8,7 @@ import { PDFDocument } from "pdf-lib";
 
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
-import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
+import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadPlansUnderNames, uploadSamplePlan } from "./plans-support";
 import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
@@ -173,6 +173,37 @@ armyTest("HUB04 the takeoff's zone opens its options on the retained plan set, w
   await validateTakeoffPreparation(dialog);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
   await recordEvidence(ui.army, "HUB04-hero", { estimate, planSetId: set.id, fileId: file.id, fileCount: 1, deducedPreparationReady: true });
+});
+
+armyTest("HUB-ORDRE compact plans follow levels without losing the selected scope", options, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  requireLocalPlansBackend();
+  const estimate = await createEstimateViaWizard(ui, { projectName: army.runPrefix + "-ordre", title: "Atelier fictif" }, army);
+  const set = await createPlanSet(ui, army, estimate, "Réseaux fictifs");
+  const names = ["Plan R+2 Z2.pdf", "Plan SS1 Z1.pdf", "Plan R+2 Z1.pdf", "Synoptique.pdf"];
+  await screen.getByRole("heading", set.name, { exact: true }).click();
+  await uploadPlansUnderNames(ui, army, set, names);
+  await app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  const preparation = await openTakeoffPreparation(ui);
+  await openPreparationStep(preparation, "Mes documents");
+  const rows = preparation.getByRole("list", "Plans à lire", { exact: true }).getByRole("listitem");
+  const reading = (position: number, index: number) => rows.nth(position).getByRole("combobox", "Lecture de " + names[index], { exact: true });
+  const checkOrder = async (indices: number[]) => {
+    for (const [position, index] of indices.entries()) await expect(reading(position, index)).toBeVisible();
+  };
+  await checkOrder([1, 2, 0, 3]);
+  const dimensions = await browser.evaluate(() => {
+    const row = document.querySelector(".takeoff-source")!;
+    const head = document.querySelector(".plan-register-head")!;
+    return { width: row.clientWidth, height: row.clientHeight, fits: row.scrollWidth <= row.clientWidth && head.scrollWidth <= head.clientWidth };
+  });
+  await recordEvidence(army, "compact-plan-row", dimensions);
+  expect(dimensions.fits).toBe(true);
+  await app.screenshot("plans-par-niveau");
+  await reading(0, 1).selectOption({ value: "reference" });
+  await preparation.getByRole("button", "Niveau · Trier du toit au sous-sol", { exact: true }).click();
+  await checkOrder([2, 0, 1, 3]);
+  await expect(reading(2, 1)).toHaveValue("reference");
 });
 
 armyTest("HUB05 carried-over exceptions target the currently linked estimate version", options, async ({ app, screen, browser, army }) => {

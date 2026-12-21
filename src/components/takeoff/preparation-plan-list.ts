@@ -6,7 +6,9 @@ import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { canDrawPlan, measurablePlan, planScopeChoice } from "@/lib/takeoff/plan-scope";
 import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
 import { getUnresolvedRevisionReading, type TakeoffPreparation, type TakeoffPreparationSource as Plan } from "@/lib/takeoff/preparation";
-import { takeoffLevelTokens } from "@/lib/takeoff/page-triage";
+import { takeoffSourceRetainedPages } from "@/lib/takeoff/page-triage";
+import { readLevelLabels } from "@/lib/takeoff/level-altitudes";
+import { comparePlanOrder, planSheetOrder } from "@/lib/takeoff/plan-sheet";
 import { planReviewCount } from "@/lib/takeoff/scope-restrictions";
 import { scaleBook, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import type { SheetScales } from "@/lib/takeoff/sheet-scale-retained";
@@ -58,13 +60,37 @@ export type SourcesProps = {
 const briefLabels = { analysed: "Déjà analysé", in_progress: "Analyse en cours", not_analysed: "Non analysé",
   unverified: "Comparé aux lectures précédentes au lancement" };
 
+// File codes only help display and order this list. They never assign a level to a measurement.
+function levelLabels(text: string) {
+  const name = text.replaceAll("_", " ").replace(/\bTOI\b/giu, "TOITURE").replace(/\bN(\d{1,2})\b/giu,
+    (_, n: string) => Number(n) ? "R+" + Number(n) : "RDC");
+  return readLevelLabels(name).map(match => match.level);
+}
+
+function planLocation(plan: Plan) {
+  const triage = plan.page_triage;
+  const retained = triage?.accepted && triage.source_version === plan.source_version
+    ? takeoffSourceRetainedPages(plan) : null;
+  const pages = triage && retained ? triage.pages.filter(page => retained.has(page.page)) : [];
+  const levels = new Set(pages.flatMap(page => levelLabels(page.level ?? "")));
+  const identity = plan.plan_identity?.level?.trim();
+  if (!levels.size) {
+    for (const label of levelLabels(identity || plan.document_name)) levels.add(label);
+  }
+  const level = [...levels].join(", ") || identity || "";
+  if (levels.size !== 1) return { level, rank: null, zone: null };
+
+  const zones = new Set(pages.map(page => page.zone).filter(Boolean));
+  const order = planSheetOrder(plan.document_name, level, [...zones][0]);
+  return { level, rank: order.rank, zone: zones.size > 1 ? null : order.zone };
+}
+
 export function planLabel(plan: Plan) {
   const name = plan.document_name.replace(/\.pdf$/i, "");
   const parts = /^([\w.]+_(\d{4,})_[A-Z0-9]+)\s*-\s*(.+)$/i.exec(name);
   const title = parts?.[3]?.replace(/\s+-\s+\d{4}-\d\d-\d\d$/, "") || name;
-  const level = plan.plan_identity?.level ?? takeoffLevelTokens(title.replaceAll("_", " ")).join(", ");
   const number = plan.plan_identity?.number || parts?.[2];
-  return { title, level, number: [number, plan.revision && (number ? plan.revision : "Ind. " + plan.revision)].filter(Boolean).join(" · ") };
+  return { title, ...planLocation(plan), number: [number, plan.revision && (number ? plan.revision : "Ind. " + plan.revision)].filter(Boolean).join(" · ") };
 }
 
 export function planScale(plan: Plan, page: number, props: SourcesProps) {
@@ -85,7 +111,7 @@ export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, stri
   const effective = new Map(effectiveSources.map(plan => [plan.document_id, plan]));
   const availableIds = new Set(availableSources.map(s => s.document_id));
   const unresolved = getUnresolvedPlanRevisionIds(draft);
-  return draft.sources.map(source => {
+  return draft.sources.map((source, index) => {
     const id = source.document_id;
     const isPlan = source.kind === "plan";
     const choice = planChoice?.planIds.includes(id) ? planChoice : null;
@@ -127,9 +153,22 @@ export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, stri
     const verified = checked && !issue && reviewed.get(id) === stamp;
     const scale = scope === "excluded" || scope === "reference" ? "" :
       pages.length === 1 ? planScale(plan, first, props) : plan.sheet_scales || scaleBook(plan) ? "Par page" : "";
-    return { id, isPlan, source, plan, checked, choice, disabled, missing, conflict, suggested, retained, editable, pdf, scope, contours,
+    return { id, index, isPlan, source, plan, checked, choice, disabled, missing, conflict, suggested, retained, editable, pdf, scope, contours,
       pages, pending, state, history, issue: issue && { ...issue, tool: issue.tool as ReviewTool }, stamp, verified, scale,
       canDraw: canDrawPlan(plan), canMeasure: measurablePlan(plan), ...planLabel(plan) };
   });
 }
 export type PlanRow = ReturnType<typeof planRows>[number];
+
+export type PlanOrder = "ascending" | "descending" | "name" | "original";
+
+export function comparePlans(order: PlanOrder) {
+  return (a: PlanRow, b: PlanRow) => {
+    if (order === "original") return a.index - b.index;
+    if (order === "name") return a.title.localeCompare(b.title, "fr", { numeric: true });
+    if (a.rank === null || b.rank === null) return Number(a.rank === null) - Number(b.rank === null);
+    const direction = order === "ascending" ? 1 : -1;
+    return comparePlanOrder({ rank: direction * a.rank, zone: a.zone, index: a.index },
+      { rank: direction * b.rank, zone: b.zone, index: b.index });
+  };
+}

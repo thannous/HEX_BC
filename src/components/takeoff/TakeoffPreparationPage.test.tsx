@@ -9,6 +9,7 @@ import { TakeoffPreparationPanel } from "@/components/takeoff/TakeoffPreparation
 import { UserProvider, useUserContext, type UserProfile } from "@/lib/auth/user-context";
 import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation, takeoffPreparationSchema, takeoffPreparationSourceSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
+import { planLabel } from "./preparation-plan-list";
 import type { TakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance";
 import type { RelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
 import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
@@ -182,6 +183,80 @@ const toList = () => screen.getByRole("button", { name: "Liste des plans" });
 const reviewPage = () => screen.getByRole("combobox", { name: "Page du plan" });
 
 describe("TakeoffPreparationPanel as a page", () => {
+  it("orders the list and review by floor, then zone, without editing the preparation", async () => {
+    const names = ["Schéma", "R+10", "Bat_SS1_Z10", "Bat_SS1_Z2", "A_SS1_Z2", "Bat_TOI_Z1", "RDC", "N2", "SS4", "R+2 à R+6"];
+    stored.sources = names.map((name, i) => ({ ...SOURCE, document_id: "id-" + i, document_name: name + ".pdf" }));
+    stored.sources[3].plan_scope = "reference";
+    availableSources = stored.sources;
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    const user = userEvent.setup();
+    await steps();
+    const list = within(screen.getByRole("list", { name: "Plans à lire" }));
+    const order = () => list.getAllByRole("combobox", { name: /^Lecture de / }).map(control => control.getAttribute("aria-label"));
+    const labels = (indices: number[]) => indices.map(i => "Lecture de " + names[i] + ".pdf");
+    expect(order()).toEqual(labels([8, 3, 4, 2, 6, 7, 1, 5, 0, 9]));
+    await user.click(screen.getByRole("button", { name: "Trier par nom de plan" }));
+    expect(order()[0]).toBe(labels([4])[0]);
+    await user.click(screen.getByRole("button", { name: "Trier par nom de plan" }));
+    expect(order()).toEqual(labels(names.map((_, i) => i)));
+    await user.click(screen.getByRole("button", { name: "Niveau · Trier du sous-sol au toit" }));
+    await user.click(screen.getByRole("button", { name: "Niveau · Trier du toit au sous-sol" }));
+    const descending = [5, 1, 7, 6, 3, 4, 2, 8, 0, 9];
+    expect(order()).toEqual(labels(descending));
+    expect(reading("Bat_SS1_Z2.pdf")).toHaveValue("reference");
+    expect(actions.save).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Passer en revue" }));
+    const review = within(await screen.findByRole("dialog"));
+    const options = review.getByLabelText("Plan").querySelectorAll("option");
+    expect(Array.from(options, option => option.value)).toEqual(descending.map(i => "id-" + i));
+  });
+
+  it("uses only the pages kept by the reader, including overrides and pages to review", () => {
+    const entry = { request_fingerprint: null, type: "reseau" as const, confidence: 1, reason: null, status: "corrected" as const };
+    const plan = { ...SOURCE, page_count: 3, pages: [2, 3], page_triage: {
+      source_version: SOURCE.source_version, page_count: 3, questions_fingerprint: "a".repeat(64), model: "test",
+      prompt_version: "test", usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 }, generated_at: "2026-01-01T10:00:00.000Z",
+      accepted: true, pages: [
+        { ...entry, page: 1, level: "R+1", zone: "Z1", proposal: "keep" as const },
+        { ...entry, page: 2, level: "R+2", zone: "Z2", proposal: "exclude" as const },
+        { ...entry, page: 3, level: "R+2", zone: "Z2", proposal: "review" as const, status: "to_review" as const },
+      ],
+    } };
+    expect(planLabel(plan)).toMatchObject({ level: "R+2", rank: 2, zone: "2" });
+    expect(planLabel({ ...plan, pages: [2] })).toMatchObject({ rank: 2, zone: "2" });
+    expect(planLabel({ ...plan, pages: [3] })).toMatchObject({ rank: 2, zone: "2" });
+    expect(planLabel({ ...plan, pages: [] }).rank).toBeNull();
+    expect(planLabel({ ...plan, active: false }).level).toBe("R+1");
+  });
+
+  it("reads normalized floor and roof codes in the title block", () => {
+    const label = (level: string) => planLabel({ ...SOURCE,
+      plan_identity: { level, building: null, discipline: null, number: null, revision: null } });
+    expect(label("n0")).toMatchObject({ level: "RDC", rank: 0 });
+    expect(label("n2")).toMatchObject({ level: "R+2", rank: 2 });
+    expect(label("toi").level).toBe("TOITURE");
+    expect(label("toi").rank).toBeGreaterThan(label("n10").rank!);
+  });
+
+  it("prefers accepted page data of the current file, then the title block, then the filename", async () => {
+    const triage = { source_version: "version-a", page_count: 1, questions_fingerprint: "a".repeat(64), model: "test",
+      prompt_version: "test", usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 }, generated_at: "2026-01-01T10:00:00.000Z",
+      accepted: true, pages: [{ page: 1, request_fingerprint: null, type: "reseau" as const, level: "R+2", zone: "Z3",
+        confidence: 1, proposal: "keep" as const, status: "corrected" as const, reason: null }] };
+    const plan_identity = { level: "SS2", building: null, discipline: null, number: null, revision: null };
+    stored.sources = [
+      { ...SOURCE, document_name: "Plan Z1.pdf", plan_identity, page_triage: triage },
+      { ...SOURCE, document_id: "alt", document_name: "Bat_N2_Z2 - R+2 Z2.pdf" },
+      { ...SECOND_PLAN, document_name: "Plan R+5.pdf", plan_identity, page_triage: triage },
+    ];
+    availableSources = stored.sources;
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    const list = within(screen.getByRole("list", { name: "Plans à lire" }));
+    expect(list.getAllByRole("combobox", { name: /^Lecture de / }).map(el => el.getAttribute("aria-label")))
+      .toEqual(["Lecture de Plan R+5.pdf", "Lecture de Bat_N2_Z2 - R+2 Z2.pdf", "Lecture de Plan Z1.pdf"]);
+  });
+
   it("filters and edits only visible retained plans, then restores the selection without opening a PDF", async () => {
     stored.sources = [SOURCE, SECOND_PLAN, { ...SECOND_PLAN, document_id: "autre", document_name: "Atelier SS1.pdf", active: false }];
     availableSources = stored.sources;
@@ -990,7 +1065,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await waitFor(() => expect(actions.confirm).toHaveBeenCalled());
     // Until the launch settles, every step still opens and reads, and none of its fields can change what it confirms;
     // what only reads (a plan's preview) stays usable, as before the steps.
-    const reads = /^(Retour|Continuer|Voir le plan .*|Préparer .*|Échelle de .*|Plan|.* à vérifier|.* vérifiés?|Passer en revue|Recherche et filtres des plans|Choisir le parcours de revue|Trier par nom de plan|Ignoré|Non revu|Type à valider|Modifier .*|Choisir les pages.*|Plan · Méthode de lecture de .*|Tout déplier)$/;
+    const reads = /^(Retour|Continuer|Voir le plan .*|Préparer .*|Échelle de .*|Plan|.* à vérifier|.* vérifiés?|Passer en revue|Recherche et filtres des plans|Choisir le parcours de revue|Trier par nom de plan|Niveau · Trier du toit au sous-sol|Niveau · Trier du sous-sol au toit|Ignoré|Non revu|Type à valider|Modifier .*|Choisir les pages.*|Plan · Méthode de lecture de .*|Tout déplier)$/;
     for (const title of ["Plans et périmètre", "Postes et mesures", "Vérifier et lancer"]) {
       await user.click(step(title));
       const shown = openStep();
