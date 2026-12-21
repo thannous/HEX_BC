@@ -1,11 +1,15 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { Activity, type ReactNode } from "react";
+import { DossierDownloadButton } from "./DossierDownloadButton";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { downloadDossierSelection } from "@/lib/affaires/download-dossier-selection";
+vi.mock("@/lib/affaires/download-dossier-selection", () => ({ downloadDossierSelection: vi.fn() }));
+
 import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 import { saveDocumentClassifications } from "./saveDocumentClassifications";
-import { AffaireDossierOverview } from "@/components/affaires/AffaireDossierOverview";
+import { AffaireDossierOverview, canShowSharedDesk } from "@/components/affaires/AffaireDossierOverview";
 import { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
 import { affaireOverviewTabFromParam, affaireSectionShowsPanel } from "@/lib/affaires/hub-panels";
 import { affairePageNavigation, AffaireSectionsUnderHead } from "@/components/affaires/affaire-page-navigation";
@@ -40,15 +44,62 @@ function document(id: string, overrides: Partial<DossierDocument> = {}): Dossier
   };
 }
 
-function show(documents: DossierDocument[], isReadOnly = false, briefDraft: AffaireIntakeBriefDraft | null = null, onReviewBrief = vi.fn(), briefPreparation?: ReactNode, onOpenDocument = vi.fn()) {
+function show(documents: DossierDocument[], isReadOnly = false, briefDraft: AffaireIntakeBriefDraft | null = null, onReviewBrief = vi.fn(), briefPreparation?: ReactNode, onOpenDocument = vi.fn(), sharedDesk?: ReactNode) {
   const workspace: AffaireIntakeWorkspace = {
     projectId: "project", uploadId: null, canManageDocuments: true,
     documents, missingPieces: [], briefDraft,
   };
-  return render(<AffaireDossierOverview workspace={workspace} clientName={null} registerSummary={null}
+  return render(<AffaireDossierOverview workspace={workspace} sharedDesk={sharedDesk} clientName={null} registerSummary={null}
     registerEntries={[]} isReadOnly={isReadOnly} briefPreparation={briefPreparation} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
     onOpenDocument={onOpenDocument} onReviewBrief={onReviewBrief} onOpenRegister={vi.fn()} />);
 }
+
+it("can retry a download after hiding the desk, even when the previous abort resolves late", async () => {
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const download = vi.mocked(downloadDossierSelection).mockReset()
+    .mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const user = userEvent.setup();
+  const view = (mode: "visible" | "hidden") => <Activity mode={mode}>
+    <DossierDownloadButton projectId="project" pieces={[document("plan")]} disabled={false} />
+  </Activity>;
+  const page = render(view("visible"));
+  const button = screen.getByRole("button", { name: "Télécharger la sélection" });
+  await user.click(button);
+  expect(button).toBeDisabled();
+  page.rerender(view("hidden"));
+  expect(download.mock.calls[0][2].aborted).toBe(true);
+  page.rerender(view("visible"));
+  const retry = await screen.findByRole("button", { name: "Télécharger la sélection" });
+  expect(retry).toBeEnabled();
+  await user.click(retry);
+  expect(download).toHaveBeenCalledTimes(2);
+  await act(async () => { first.resolve(); });
+  expect(retry).toBeDisabled();
+  await act(async () => { second.resolve(); });
+  expect(retry).toBeEnabled();
+  download.mockReset();
+});
+
+it("offers one document list and keeps the register accessible in the expandable brief", async () => {
+  const files = Array.from({ length: 11 }, (_, i) => document(String(i)));
+  show(files, true, null, vi.fn(), undefined, vi.fn(), <div>Les pièces et leur aperçu</div>);
+  expect(screen.getByText("Les pièces et leur aperçu")).toBeVisible();
+  expect(screen.queryByText(/Voir les 11 pièces/)).toBeNull();
+  const brief = screen.getByRole("button", { name: /Brief de l’affaire/ });
+  expect(brief).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(brief);
+  expect(screen.getByRole("button", { name: /Ouvrir le registre/ })).toBeVisible();
+  expect(screen.getByText("Les pièces et leur aperçu")).toBeVisible();
+});
+
+it("keeps ordinary mail eligible for the shared preview and recognises only supplier requests", () => {
+  const ordinary = document("client", { fileName: "Brouillon - Client - Réunion.eml" });
+  const supplier = document("request", { fileName: "Demande de prix vannes.EML" });
+  expect(canShowSharedDesk([])).toBe(false);
+  expect(canShowSharedDesk([ordinary, document("plan")])).toBe(true);
+  expect(canShowSharedDesk([ordinary, supplier])).toBe(false);
+});
 
 it("names an exported consultation register and keeps mixed documents distinct", () => {
   const mail = document("mail", { fileName: "Brouillon - Fournisseur exemple - Robinets.eml" });
@@ -139,6 +190,24 @@ describe("dossier selection validation", () => {
     await waitFor(() => expect(reclassify).toHaveBeenCalledExactlyOnceWith({ projectId: "project", documents: [
       { documentId: "lot", category: "plans" }, { documentId: "titre", category: "cctp" },
     ] }));
+  });
+
+  it("downloads only checked pieces without validating a category and keeps the selection on failure", async () => {
+    const user = userEvent.setup();
+    const unknown = document("inconnu", { detectedCategory: "a_classer", classificationStatus: "ambiguous" });
+    show([unknown, document("autre")]);
+    const checkbox = screen.getByRole("checkbox", { name: "Sélectionner inconnu.pdf" });
+    await user.click(checkbox);
+    expect(screen.getByRole("button", { name: "Valider la sélection" })).toBeDisabled();
+    const download = screen.getByRole("button", { name: "Télécharger la sélection" });
+    vi.mocked(downloadDossierSelection).mockRejectedValueOnce(new Error("Indisponible"));
+    await user.click(download);
+    expect(downloadDossierSelection).toHaveBeenCalledExactlyOnceWith("project", [unknown], expect.anything(), expect.any(Function));
+    expect(await screen.findByRole("alert")).toHaveTextContent("inconnu.pdf");
+    expect(checkbox).toBeChecked();
+    await user.click(download);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(reclassify).not.toHaveBeenCalled();
   });
 
   it("requires an explicit click and a category for every selected eligible document", async () => {

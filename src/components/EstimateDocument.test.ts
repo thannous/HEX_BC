@@ -6,6 +6,7 @@ import {
   EstimateDocument,
   type EstimateDocumentProps,
 } from "@/components/EstimateDocument";
+import { EstimateDocumentTotalsV3 } from "@/components/estimate-document/EstimateDocumentTotalsV3";
 import { EstimateDocumentRows } from "@/components/estimate-document/EstimateDocumentRows";
 import { documentColumns, prepareDocumentTable, type DocumentRowText } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
@@ -188,11 +189,12 @@ describe("EstimateDocument - interlocuteur du devis (TI-768)", () => {
   });
 });
 
-it("keeps the commercial title and only requests a signature on a firm quote", () => {
+it("identifie le préchiffrage de la trame A et réserve la signature au devis ferme", () => {
   const firm = renderEstimateDocument([]);
   const options = {
     templateA: true,
     exclusions: togglePreliminary(""),
+    projectReference: "Dossier B", vatReverseCharge: true,
     layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, includeTerms: true },
     terms: { templateId: "fixture", title: "CGV fictives", body: "Clause témoin", version: 1,
       capturedAt: "2026-01-01", legalReviewedAt: "2025-12-01" },
@@ -204,7 +206,14 @@ it("keeps the commercial title and only requests a signature on a firm quote", (
   expect(firm).toContain("Proposition commerciale");
   expect(firm).toContain("Bon pour accord du client");
   expect(firm).not.toContain("Établissement principal");
-  expect(preliminary).toContain("Proposition commerciale");
+  expect(preliminary).not.toContain("Proposition commerciale");
+  expect(preliminary).toMatch(/Informations de l.*offre.*Référence interne : Dossier B/u);
+  expect(preliminary).not.toContain("Référence projet");
+  expect(preliminary).toContain("Montant HT :");
+  expect(preliminary).toContain("TVA : Autoliquidation");
+  expect(preliminary).not.toContain("TVA due par le preneur");
+  expect(standard).toContain("TVA due par le preneur");
+  expect(standard).toContain("Référence projet : Dossier B");
   expect(preliminary).toContain("Préchiffrage");
   expect(preliminary).toContain("Document non contractuel");
   expect(preliminary).not.toMatch(/annexe|CGV|Clause témoin|Validité|PRÉCHIFFRAGE SANS VALEUR/u);
@@ -212,6 +221,16 @@ it("keeps the commercial title and only requests a signature on a firm quote", (
   expect(preliminary).toContain("Cette estimation ne nous engage pas");
   expect(preliminary).toContain("une étude plus complète");
   expect(preliminary).not.toMatch(/Bon pour accord|Cachet et signature/iu);
+});
+
+it("reprend les montants du PDF dans l’aperçu du préchiffrage en autoliquidation", () => {
+  const render = (compactPreliminary: boolean) => renderToStaticMarkup(createElement(EstimateDocumentTotalsV3, {
+    currency: "EUR", compactPreliminary,
+    footer: { netHtCents: 12300, grossHtCents: 12300, payableTtcCents: 12300, taxCents: 0, taxByRate: [],
+      reverseCharge: true, discountCents: 0, discountRateBp: null, commercialRoundingCents: 0 },
+  })).replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ");
+  expect(render(true)).toContain("Total HT 123,00 € TVA : Autoliquidation Total TTC 123,00 €");
+  expect(render(false)).not.toContain("Total TTC");
 });
 
 it.each([false, true])("prints the version date only in the offer information on template A (preliminary %s)", preliminary => {

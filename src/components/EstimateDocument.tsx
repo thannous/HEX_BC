@@ -1,6 +1,6 @@
 import { OfferAgreement, OfferConditions, OfferDelay, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
 import { PreliminaryNotice } from "./estimate-document/PreliminaryNotice";
-import { COMMERCIAL_TITLE, estimateDocumentTitle, preliminaryOffer } from "@/lib/estimates/preliminary";
+import { estimateDocumentTitle, preliminaryOffer } from "@/lib/estimates/preliminary";
 
 import {
   BusinessDocumentBrandHeader,
@@ -28,7 +28,7 @@ import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 import {
   offerTextFor,
   ESTIMATE_FINANCIAL_SUMMARY_TITLE,
-  ESTIMATE_VAT_REVERSE_CHARGE_NOTICE,
+  estimateReverseChargeNotice,
 } from "@/lib/estimates/document-copy";
 import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 import {
@@ -309,6 +309,7 @@ export function EstimateDocument({
   });
   const { limits: conditionsText, references, preliminary } = preliminaryOffer(exclusions);
   const compactPreliminary = templateA && preliminary;
+  const previewPreliminary = compactPreliminary && issuedEstimateReference === undefined;
   const showTerms =
     !compactPreliminary && resolvedLayout.includeTerms && terms !== null && terms !== undefined;
   const issuerDisplay = normalizeDocumentIssuerDisplay({
@@ -367,7 +368,7 @@ export function EstimateDocument({
 
             <div className="min-w-0 justify-self-center pt-3 text-center print:pt-2">
               <h2 className="mb-2 text-[22px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
-                {templateA ? COMMERCIAL_TITLE : estimateDocumentTitle(preliminary)}
+                {estimateDocumentTitle(preliminary, templateA)}
               </h2>
               {formattedEstimateReference ? (
                 <p className="mb-1 text-sm font-semibold">{offerText(formattedEstimateReference)}</p>
@@ -431,7 +432,7 @@ export function EstimateDocument({
             {offerClientContactLines(projectClientContact).map((line, index) => (
               <p key={`${index}:${line}`} className="mt-1 text-sm text-muted-foreground">{offerText(line)}</p>
             ))}
-            {projectReference?.trim() ? (
+            {!templateA && projectReference?.trim() ? (
               <p className="mt-2 text-sm text-muted-foreground">
                 Référence projet : {offerText(projectReference)}
               </p>
@@ -443,7 +444,10 @@ export function EstimateDocument({
               {offerText("Informations de l’offre")}
             </h3>
             {templateA && <OfferEstablishmentDate dateDevis={dateDevis} />}
-            <p>Montant et conditions en fin de chiffrage.</p>
+            {templateA && projectReference?.trim() && <p>Référence interne : {offerText(projectReference)}</p>}
+            {previewPreliminary
+              ? <p>Montant HT : <strong>{formatCurrency(v3Prepared?.v3.totals.netHtCents ?? totalHtCents, resolvedCurrency)}</strong></p>
+              : <p>Montant et conditions en fin de chiffrage.</p>}
             {showTerms && <p>Conditions générales de vente en annexe.</p>}
             <p data-offer-site="address" className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">{offerText(projectSiteAddress?.trim() || "Adresse du chantier non renseignée")}</p>
           </section>
@@ -504,7 +508,7 @@ export function EstimateDocument({
         <div>
           <h3 className="bg-brand-blue py-1 text-center text-xs font-bold text-white">{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</h3>
         {v3Prepared ? (
-          <EstimateDocumentTotalsV3 footer={footerFromStoredV3Document(v3Prepared.v3.totals)} currency={resolvedCurrency} />
+          <EstimateDocumentTotalsV3 compactPreliminary={previewPreliminary} footer={footerFromStoredV3Document(v3Prepared.v3.totals)} currency={resolvedCurrency} />
         ) : (
         <div className="mb-8 flex justify-end print:mb-4">
           <div className="w-full max-w-[320px] overflow-hidden rounded-card border border-border">
@@ -528,7 +532,7 @@ export function EstimateDocument({
             ) : null}
             {isVatReverseCharge ? (
               <div className="border-b border-border bg-surface-subtle px-5 py-2 text-xs font-medium text-slate-600">
-                {ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}
+                {estimateReverseChargeNotice(previewPreliminary)}
               </div>
             ) : null}
             {!isVatReverseCharge && roundingAdjustmentCents !== 0 ? (

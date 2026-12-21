@@ -44,7 +44,7 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   const url = `/dashboard/affaires/${fixture.projectId}?view=dossier`;
   await app.open(url);
   const table = page.getByRole("table", { name: "Documents reçus", exact: true });
-  await expect(table.getByText(previous, { exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: previous, exact: true })).toBeVisible();
   for (const [name, buffer] of [[reexport, await sheet("A", 2, "Reexport du plan")], [revised, await sheet("B", 3)]] as const) {
     const upload = await page.request.post(`/api/affaires/${fixture.projectId}/intake/files`, { multipart: { files: {
       name, mimeType: "application/pdf", buffer,

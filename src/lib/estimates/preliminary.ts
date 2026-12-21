@@ -13,7 +13,8 @@ export const PRELIMINARY_STATUS = "Document non contractuel";
 export const PRELIMINARY_DOCUMENT_TEXT =
   "Cette estimation ne nous engage pas.\nNous réaliserons une étude plus complète avant de vous remettre un devis ferme.";
 
-export function estimateDocumentTitle(preliminary: boolean) {
+export function estimateDocumentTitle(preliminary: boolean, templateA = false) {
+  if (templateA && preliminary) return PRELIMINARY_LABEL;
   return preliminary ? `${COMMERCIAL_TITLE} - ${PRELIMINARY_LABEL}` : COMMERCIAL_TITLE;
 }
 

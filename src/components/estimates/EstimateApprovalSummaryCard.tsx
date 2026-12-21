@@ -148,6 +148,10 @@ export function EstimateApprovalSummaryCard({
   children?: ReactNode;
 }>) {
   const status = APPROVAL_STATUS_STYLES[summary.approvalStatus];
+  const [reason] = summary.reasons;
+  const threshold = summary.approvalStatus === "required" && summary.reasons.length === 1 &&
+    reason.signalKey === "total_ht_cents" && reason.sourceState === "ready" && reason.approvalStatus === "missing" &&
+    reason.actualValue !== null && reason.actualValue > reason.thresholdValue ? reason : null;
 
   return (
     <Card className="p-card">
@@ -160,6 +164,12 @@ export function EstimateApprovalSummaryCard({
         </div>
         <Badge variant={status.variant}>{status.label}</Badge>
       </div>
+
+      {summary.approvalStatus === "required" && !summary.permissions.canPrepareRequest && !summary.activeCycle && (
+        <p className="mt-2 text-sm text-foreground-secondary">
+          Votre profil ne permet pas de préparer cette demande. Contactez le responsable du chiffrage.
+        </p>
+      )}
 
       {summary.latestDecision ? (
         <div className="mt-4 rounded-control border border-border-subtle bg-surface-subtle px-4 py-4 text-sm text-foreground-secondary">
@@ -183,7 +193,12 @@ export function EstimateApprovalSummaryCard({
         </div>
       ) : null}
 
-      {summary.reasons.length === 0 ? (
+      {threshold ? (
+        <p className="mt-2 rounded-control border border-warning-border bg-warning-subtle p-2 text-sm text-foreground">
+          Le montant de <strong>{formatActualValue(threshold)} HT</strong> dépasse le seuil de validation
+          de <strong>{formatThresholdValue(threshold)}</strong>. Aucun prix à corriger pour ce seuil.
+        </p>
+      ) : summary.reasons.length === 0 ? (
         <p className="mt-4 text-sm text-foreground-secondary">
           Aucun seuil d&apos;approbation n&apos;est actuellement déclenché sur cette
           version.

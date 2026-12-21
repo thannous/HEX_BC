@@ -268,20 +268,6 @@ export function EstimateEditorCommandBar({
     </Button>
   );
 
-  const viewPicker = (toolbar: boolean) => control && (
-    <div role="group" aria-label="Vue du chiffrage"
-      className={cn("gap-1 rounded-control bg-surface-subtle p-1", toolbar ? "hidden shrink-0 2xl:flex" : "grid grid-cols-3")}>
-      {gridViews.map(({ id, label, help }) => (
-        <Button key={id} type="button" size="xs" variant={view === id ? "primary" : "ghost"}
-          aria-label={toolbar ? "Vue " + label : undefined}
-          aria-pressed={view === id} title={help} onClick={() => control.select(id)}
-          className={toolbar ? "h-8 px-2" : "min-h-9 px-1"}>
-          {label}
-        </Button>
-      ))}
-    </div>
-  );
-
   const searchInput = (
     <Input
       type="search"
@@ -460,7 +446,6 @@ export function EstimateEditorCommandBar({
         </div>
 
         {searchInput}
-        {viewPicker(true)}
 
         {hasControlsPanel ? (
           <div className="relative shrink-0" ref={controlsContainerRef}>
@@ -848,11 +833,27 @@ export function EstimateEditorCommandBar({
                 </div>
                 {control && (
                   <div className="mt-2">
-                    {viewPicker(false)}
+                    <div role="group" aria-label="Vue du chiffrage"
+                      className="grid grid-cols-3 gap-1 rounded-control bg-surface-subtle p-1">
+                      {gridViews.map(({ id, label, help }) => (
+                        <Button key={id} type="button" size="xs" variant={view === id ? "primary" : "ghost"}
+                          aria-pressed={view === id} title={help} onClick={() => control.select(id)}
+                          className="min-h-9 px-1">
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
                     {view && <p className="mt-2 text-xs text-muted-foreground">
                       {gridViews.find(entry => entry.id === view)?.help}
                     </p>}
                   </div>
+                )}
+                {control?.setShowTax && (
+                  <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox" className="size-4 accent-primary" checked={control.showTax}
+                      onChange={(event) => control.setShowTax?.(event.target.checked)} />
+                    Afficher la TVA par ligne
+                  </label>
                 )}
                 {isLaborSplitEnabled && onWorkshopHiddenChange ? (
                   <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">

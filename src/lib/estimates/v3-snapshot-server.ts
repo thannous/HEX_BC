@@ -1,5 +1,6 @@
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
+import { isV3TaxRateAllowed } from "@/lib/estimates/v3-tax-policy";
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
@@ -110,7 +111,9 @@ export async function prepareEstimateV3FreezeArguments(
   const policy = await readTenantCalcPolicy(input.supabase, input.tenantId);
   // Lignes chiffrées seulement, comme le SQL : une ligne non chiffrée n'a ni montant ni TVA (revue 2.5, V3P-16).
   const refusedRates = breakdown.lines
-    .filter((line) => line.pricing_status === "priced" && !policy.allowedTaxRatesBp.includes(line.tax_rate_bp))
+    .filter((line) => line.pricing_status === "priced" && !isV3TaxRateAllowed(
+      line.tax_rate_bp, policy.allowedTaxRatesBp, version.contractor_role === "subcontractor"
+    ))
     .map((line) => line.id);
   if (refusedRates.length > 0) {
     throw badRequest("Un taux de TVA de ligne n'est pas autorisé par l'entreprise.", { item_ids: refusedRates },

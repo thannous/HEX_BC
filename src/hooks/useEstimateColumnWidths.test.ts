@@ -15,6 +15,7 @@ describe("useEstimateColumnWidths", () => {
           designation: 410.4,
           quantity: 8,
           obsolete: 200,
+          h_mo_majoration: 96,
           unit: "90",
         }),
       ),

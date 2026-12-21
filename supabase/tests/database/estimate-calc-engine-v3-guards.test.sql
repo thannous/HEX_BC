@@ -617,6 +617,43 @@ select 'a3210000-0000-4000-8000-000000000409', version.tenant_id, version.projec
 from public.estimate_versions version
 where version.id = 'a3210000-0000-4000-8000-000000000101';
 
+-- Le client de validation directe ne peut ni remplacer une revue, ni approuver
+-- une autre révision. Chaque sonde annule ses écritures sur la fixture 105.
+create function pg_temp.direct_review_probe(
+  actor uuid default 'a3210000-0000-4000-8000-000000000003',
+  revision_delta int default 0
+) returns text language sql as $probe$
+  select format(
+    'select public.open_estimate_review_cycle(%L, %L, %L, null, array[%L::uuid], null, %L::jsonb)',
+    v.id, v.tenant_id, actor, 'a3210000-0000-4000-8000-000000000410',
+    jsonb_build_object('source', 'admin_direct', 'expectedRevision', (v.content_revision + revision_delta)::text,
+                       'previousCycleId', null, 'notificationChannels', jsonb_build_object('email', false)))
+  from public.estimate_versions v where id = 'a3210000-0000-4000-8000-000000000105'
+$probe$;
+
+select is(pg_temp.v3_probe(array[
+    'set local role service_role', pg_temp.direct_review_probe(),
+    'set local role authenticated',
+    $s$select set_config('request.jwt.claim.sub', 'a3210000-0000-4000-8000-000000000003', true)$s$,
+    $s$select public.decide_estimate_review_cycle(
+      (select id from public.estimate_review_cycles where version_id = 'a3210000-0000-4000-8000-000000000105'),
+      'approved', '[{"scope_type":"project","scope_id":null,"scope_label":"Test","comment":"Validation directe"}]'::jsonb
+    )$s$,
+    'reset role'
+  ], $s$select concat_ws('|', c.decision, c.decided_by = c.requested_by, c.decided_by = c.assigned_reviewer_id,
+           c.decided_at is not null, a.status, note.comment)
+      from public.estimate_review_cycles c join public.estimate_approvals a on a.review_cycle_id = c.id
+      join public.estimate_review_comments note on note.cycle_id = c.id
+      where c.version_id = 'a3210000-0000-4000-8000-000000000105'$s$),
+  'ok:approved|t|t|t|approved|Validation directe', 'Direct review records the admin, time, approval and decision comment');
+
+select is(pg_temp.v3_probe(array['set local role service_role', pg_temp.direct_review_probe(revision_delta => 1)]),
+  '40001 ESTIMATE_DIRECT_REVIEW_CONFLICT', 'A changed draft refuses the direct review');
+
+select is(pg_temp.v3_probe(array['set local role service_role',
+  pg_temp.direct_review_probe('a3210000-0000-4000-8000-000000000001')]),
+  'P0001 ESTIMATE_REVIEW_ASSIGNED_REVIEWER_INVALID', 'An engineer cannot self-review');
+
 -- La v3 105 entre en revue par le chemin applicatif (gel frais exigé, M1 compris).
 set local role service_role;
 select public.open_estimate_review_cycle(
@@ -631,6 +668,9 @@ select public.open_estimate_review_cycle(
 reset role;
 
 -- ---------------------------------------------------------------------------
+select is(pg_temp.v3_probe(array['set local role service_role', pg_temp.direct_review_probe()]),
+  '40001 ESTIMATE_DIRECT_REVIEW_CONFLICT', 'A direct approval cannot supersede a concurrent request');
+
 -- F-SQL-04 à F-SQL-07 : gouvernance v2 héritée par la v3.
 -- ---------------------------------------------------------------------------
 select is(

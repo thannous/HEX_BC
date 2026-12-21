@@ -20,10 +20,9 @@ import {
 import {
   reclassifyAffaireDocument,
   setAffaireDocumentAsPrimary,
-  deleteAffaireIntakeDocument,
 } from "@/app/dashboard/affaires/_actions/intake";
 import { CircleAlertIcon, CircleIcon, HardDriveIcon, Trash2Icon } from "lucide-react";
-import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { IntakeDeleteDialog } from "./IntakeDeleteDialog";
 import type { DriveProvenance } from "@/lib/affaires/google-drive/contracts";
 import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -400,14 +399,10 @@ export function IntakeDocumentCard({
         {!doc.driveSource.connectionAvailable && <p className="mt-2 text-warning">Le compte Google qui a lié ce fichier a été retiré : sélectionnez de nouveau ce fichier dans Google Drive pour le rattacher à votre compte.</p>}
       </details>}
       {canManage && <button type="button" className="mt-4 inline-flex items-center gap-2 rounded-control px-2 py-1 text-xs text-danger hover:bg-danger/5" disabled={isPending || isProcessing} onClick={() => setConfirmDelete(true)}><Trash2Icon size={14} aria-hidden="true" />{doc.driveSource ? "Retirer le lien" : "Supprimer la copie"}</button>}
-      <AlertDialog open={confirmDelete} onOpenChange={(open) => { if (!isPending) setConfirmDelete(open); }}>
-        <AlertDialogContent><AlertDialogTitle>{doc.driveSource ? "Retirer ce lien Google Drive de l’affaire ?" : "Supprimer cette copie de l’affaire ?"}</AlertDialogTitle><AlertDialogDescription>{doc.driveSource
-            ? <>Le lien vers « {doc.fileName} » sera retiré du dossier de l’affaire{doc.detectedCategory === "plans" ? ", avec la copie de travail du plan pour le métré" : ""}. Le fichier reste dans Google Drive. Les lignes de chiffrage et les références historiques existantes restent conservées.</>
-            : <>Le fichier « {doc.fileName} » et ses copies dans les plans seront retirés du stockage de l’affaire. Les lignes de chiffrage et les références historiques existantes restent conservées.</>}</AlertDialogDescription>
-          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-          <AlertDialogFooter><Button type="button" variant="outline" size="lg" disabled={isPending} onClick={() => setConfirmDelete(false)}>Annuler</Button><Button type="button" variant="primary" size="lg" disabled={isPending} onClick={() => { setError(null); startTransition(async () => { try { await deleteAffaireIntakeDocument({ projectId, documentId: doc.documentId }); setConfirmDelete(false); onReclassified(); } catch (err) { setError(err instanceof Error ? err.message : "Suppression interrompue. Réessayez."); } }); }}>{isPending ? (doc.driveSource ? "Retrait…" : "Suppression…") : doc.driveSource ? "Confirmer le retrait" : "Confirmer la suppression"}</Button></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmDelete && canManage && (
+        <IntakeDeleteDialog document={doc} projectId={projectId} disabled={isPending}
+          onClose={() => setConfirmDelete(false)} onRemoved={onReclassified} onPendingChange={onPendingChange} />
+      )}
     </div>
   );
 }

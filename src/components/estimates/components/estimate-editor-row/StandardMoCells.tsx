@@ -24,7 +24,6 @@ import {
   getMissingLaborRateMessage,
   parseCoefficientDraft,
   parseLineHoursDraft,
-  parseMajorationPercentToCoefficient,
   toCellClassName,
   toCellKeyDownHandler,
 } from "@/components/estimates/components/estimate-editor-row/shared";
@@ -37,14 +36,10 @@ type StandardMoCellsProps = {
   visibleColumns?: ColumnVisibilitySet;
   isReadOnly: boolean;
   hMoValue: number;
-  hMoMajorationPercent: string;
   kMoValue: number;
   hMoCell: SpreadsheetCell;
   hMoCellProps: SpreadsheetCellProps;
   hMoEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
-  hMoMajorationCell: SpreadsheetCell;
-  hMoMajorationCellProps?: SpreadsheetCellProps;
-  hMoMajorationEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   laborRoleCell: SpreadsheetCell;
   laborRoleCellProps?: SpreadsheetCellProps;
   laborRoleEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
@@ -66,14 +61,10 @@ export function StandardMoCells({
   visibleColumns,
   isReadOnly,
   hMoValue,
-  hMoMajorationPercent,
   kMoValue,
   hMoCell,
   hMoCellProps,
   hMoEditorProps,
-  hMoMajorationCell,
-  hMoMajorationCellProps,
-  hMoMajorationEditorProps,
   laborRoleCell,
   laborRoleCellProps,
   laborRoleEditorProps,
@@ -102,7 +93,6 @@ export function StandardMoCells({
   );
   // Lot 2, sous-lot 2.6 : sur une v3, heures par unité saisies et heures totales en lecture seule (D4).
   const isV3 = useEstimateV3IsActive();
-  const showHMoMajoration = (!visibleColumns || visibleColumns.has("h_mo_majoration")) && Boolean(hMoMajorationCellProps && hMoMajorationEditorProps);
   const showLaborRole = (!visibleColumns || visibleColumns.has("labor_role")) && Boolean(laborRoleCellProps && laborRoleEditorProps);
   const showKMo = (!visibleColumns || visibleColumns.has("k_mo")) && Boolean(kMoCellProps && kMoEditorProps);
 
@@ -129,6 +119,7 @@ export function StandardMoCells({
           className="estimate-input estimate-input--compact-number"
           ref={hMoEditorProps.ref}
           tabIndex={hMoEditorProps.tabIndex}
+          formulaCell={{ item, field: "h_mo" }}
           value={hMoValue}
           parseValue={parseLineHoursDraft}
           aria-label={`Heures de main-d’œuvre pour ${item.title || "sans titre"}`}
@@ -146,38 +137,6 @@ export function StandardMoCells({
           disabled={isReadOnly}
         />}
       </div>
-      {showHMoMajoration && hMoMajorationCellProps && hMoMajorationEditorProps ? (
-        <div
-          {...hMoMajorationCellProps}
-        data-estimate-column="h_mo_majoration"
-          role="gridcell"
-          onKeyDown={toCellKeyDownHandler(hMoMajorationCellProps.onKeyDown)}
-          className={toCellClassName(
-            navigation,
-            hMoMajorationCell,
-            "estimate-cell estimate-col--mo"
-          )}
-        >
-          <DecimalDraftInput
-            className="estimate-input"
-            ref={hMoMajorationEditorProps.ref}
-            tabIndex={hMoMajorationEditorProps.tabIndex}
-            step="0.1"
-            min={0}
-            value={Number(hMoMajorationPercent)}
-            // P-11 : « % » saisi (100 = neutre) → coefficient borné à [0 ; 10] ; vidé → ×1, jamais ×0.
-            parseValue={parseMajorationPercentToCoefficient}
-            emptyValue={1}
-            aria-label={`Majoration de main-d’œuvre en pourcentage pour ${item.title || "sans titre"}`}
-            onFocus={hMoMajorationEditorProps.onFocus}
-            onKeyDown={hMoMajorationEditorProps.onKeyDown}
-            onValueCommit={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: true })}
-            onBlur={hMoMajorationEditorProps.onBlur}
-            placeholder="100"
-            disabled={isReadOnly}
-          />
-        </div>
-      ) : null}
       {showLaborRole && laborRoleCellProps && laborRoleEditorProps ? (
         <div
           {...laborRoleCellProps}

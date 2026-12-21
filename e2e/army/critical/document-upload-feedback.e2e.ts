@@ -54,18 +54,19 @@ test("Document upload keeps a nonblocking loader through response, integration a
   });
   const addDialog = page.getByRole("dialog", { name: "Ajouter des documents", exact: true });
   await addDialog.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
-  const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
-  const pendingRow = drawer.getByRole("row", { name: `Ajout de ${fileName}`, exact: true });
+  const desk = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
+  const pendingRow = desk.getByRole("row", { name: `Ajout de ${fileName}`, exact: true });
   await expect(pendingRow.getByText("Chargement en cours…", { exact: true })).toBeVisible();
   await expect(addDialog).not.toBeVisible();
-  await drawer.getByLabel("Rechercher un document", { exact: true }).fill("aucun résultat");
+  await desk.getByLabel("Rechercher un document", { exact: true }).fill("aucun résultat");
   await expect(pendingRow).toBeVisible();
-  await drawer.getByLabel("Rechercher un document", { exact: true }).fill("");
-  await expect(drawer.getByRole("button", { name: fileName, exact: true })).toBeEnabled();
-  await drawer.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true }).selectOption({ value: "cctp" });
-  await drawer.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true }).check();
-  await drawer.getByLabel("Rechercher un document", { exact: true }).fill("sample-plan");
-  await drawer.getByRole("button", { name: /^Validés/ }).click();
+  await desk.getByLabel("Rechercher un document", { exact: true }).fill("");
+  await expect(desk.getByRole("button", { name: fileName, exact: true })).toBeEnabled();
+  await desk.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true }).selectOption({ value: "cctp" });
+  await desk.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true }).check();
+  await desk.getByLabel("Rechercher un document", { exact: true }).fill("sample-plan");
+  const filter = desk.getByRole("combobox", { name: "Filtrer les pièces", exact: true });
+  await filter.selectOption({ value: "valid" });
   await expect(pendingRow).toBeVisible();
   await page.keyboard.press("Escape");
   const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
@@ -77,11 +78,11 @@ test("Document upload keeps a nonblocking loader through response, integration a
   await expect(addDialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(pendingRow).toBeVisible();
-  await expect(drawer.getByLabel("Rechercher un document", { exact: true })).toHaveValue("sample-plan");
-  await expect(drawer.getByRole("button", { name: /^Validés/ })).toHaveAttribute("aria-pressed", "true");
-  await drawer.getByRole("button", { name: /^Tous/ }).click();
-  await expect(drawer.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true })).toHaveValue("cctp");
-  await expect(drawer.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true })).toBeChecked();
+  await expect(desk.getByLabel("Rechercher un document", { exact: true })).toHaveValue("sample-plan");
+  await expect(filter).toHaveValue("valid");
+  await filter.selectOption({ value: "all" });
+  await expect(desk.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true })).toHaveValue("cctp");
+  await expect(desk.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true })).toBeChecked();
   // The dossier is read again two seconds after each answer while a document integrates
   // (TI-722: a read, no longer a refresh of the router). Behind a server that takes longer than
   // that, the row must still leave « Intégration au dossier… »: a refresh asked before the
@@ -111,8 +112,8 @@ test("Document upload keeps a nonblocking loader through response, integration a
   await page.browser.unroute(dossierRead);
   expect((await client.from("affaire_intake_documents").update({ classification_status: "classified", classified_at: new Date().toISOString() }).eq("id", documentId)).error).toBeNull();
   await expect(pendingRow).toHaveCount(0, { timeout: 20_000 });
-  await drawer.getByRole("button", { name: /^Tous/ }).click();
-  await expect(drawer.getByRole("button", { name: fileName, exact: true })).toHaveCount(2);
+  await filter.selectOption({ value: "all" });
+  await expect(desk.getByRole("button", { name: fileName, exact: true })).toHaveCount(2);
   await recordEvidence(page.army, "document-upload-integration", { projectId, uploadId, documentId, duplicateNames: true, nonblocking: true,
     scope: "Owned local RLS/storage; controlled upload response and real server dossier reads. No AI call." });
 });
@@ -162,15 +163,14 @@ test("Document upload preserves partial rejection and concurrent network failure
   await addDialog.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles([
     path.resolve("e2e/fixtures/sample-plan.pdf"), path.resolve("e2e/fixtures/dpgf-minimal.csv"),
   ]);
-  const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
-  // The picker closes inside the drawer and shows the same refusal meanwhile: read the drawer's own row.
+  const drawer = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
+  // The picker closes over the integrated desk and shows the same refusal meanwhile: read the drawer's own row.
   const refused = drawer.getByRole("row", { name: "Ajout de dpgf-minimal.csv", exact: true }).getByText("Fichier refusé (fixture).", { exact: true });
   await expect(refused).toBeVisible();
   holdingRead = false;
   releaseRead();
   await page.browser.unroute(anyDossierRead);
-  await drawer.getByRole("button", { name: "Ajouter des fichiers", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Fichiers locaux", exact: true }).click();
+  await drawer.getByRole("button", { name: "Ajouter des pièces", exact: true }).click();
   await addDialog.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/word/intake-word.docx"));
   const secondRow = drawer.getByRole("row", { name: "Ajout de intake-word.docx", exact: true });
   await expect(secondRow.getByText("Chargement en cours…", { exact: true })).toBeVisible();
@@ -179,7 +179,7 @@ test("Document upload preserves partial rejection and concurrent network failure
   await expect(secondRow).toBeVisible();
   release();
   await expect(secondRow.getByText("Transfert interrompu (fixture).", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Ajouter des fichiers", exact: true })).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: "Ajouter des pièces", exact: true })).toBeEnabled();
   await secondRow.getByRole("button", { name: "Masquer", exact: true }).click();
   await expect(secondRow).toHaveCount(0);
   await expect(refused).toBeVisible();
@@ -216,7 +216,7 @@ test("Document upload accepts mixed selections above 100 MiB with 50 MiB files a
     const picker = page.getByRole("dialog", { name: "Ajouter des documents", exact: true })
       .getByLabel("Ajouter des pièces à l'affaire", { exact: true });
     await picker.setInputFiles([...largeNames, oversized, ...notes].map(name => path.join(directory, name)).concat([pdf, workbook]));
-    const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+    const drawer = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
     await expect(drawer.getByRole("row", { name: `Ajout de ${oversized}`, exact: true }).getByText(`"${oversized}" depasse 50 Mo.`, { exact: true })).toBeVisible();
     const documents = async () => {
       const result = await client.from("affaire_intake_documents").select("id,file_name,size_bytes,upload_status,classification_status,upload_id,storage_path")
@@ -265,7 +265,7 @@ test("Document upload continues remaining batches after an earlier batch fails",
     for (const name of names) await writeFile(path.join(directory, name), `Annexe fictive ${name}`);
     await page.getByRole("dialog", { name: "Ajouter des documents", exact: true })
       .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(names.map(name => path.join(directory, name)));
-    const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+    const drawer = page.getByRole("region", { name: "Pièces et aperçu", exact: true });
     for (const name of names.slice(0, 20)) {
       await expect(drawer.getByRole("row", { name: `Ajout de ${name}`, exact: true })
         .getByText("Premier lot interrompu (fixture).", { exact: true })).toBeVisible();
@@ -278,7 +278,7 @@ test("Document upload continues remaining batches after an earlier batch fails",
     }, { timeout: 30_000 }).toEqual([{ file_name: names[20], upload_status: "uploaded", storage_path: expect.any(String) }]);
     expect(requests).toBe(2);
     await expect(drawer.getByRole("button", { name: `Détails de ${names[20]}`, exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(drawer.getByRole("button", { name: "Ajouter des fichiers", exact: true })).toBeEnabled();
+    await expect(drawer.getByRole("button", { name: "Ajouter des pièces", exact: true })).toBeEnabled();
     await recordEvidence(page.army, "mixed-upload-partial-batch-failure", { projectId, requests, failedFiles: names.slice(0, 20), successfulFile: names[20],
       boundary: "First response simulated 503; second batch uses real route and Storage." });
   } finally { await rm(directory, { recursive: true, force: true }); }

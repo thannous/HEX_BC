@@ -1833,13 +1833,14 @@ export function useEstimateEditorState({
     handleOpenSettingsDrawer,
   });
 
+  const reverseCharge = v3Breakdown?.params.reverse_charge ?? (v3Settings?.draft?.contractor_role === "subcontractor");
   const v3Grid = useMemo<EstimateV3GridModel | null>(
     () => (v3Breakdown === undefined ? null : {
-      lines: v3Lines, allowedTaxRatesBp,
+      lines: v3Lines, allowedTaxRatesBp, reverseCharge,
       saleCoefficientFo: v3Breakdown?.params.sale_coefficient_fo ?? null,
       offerReserve: { canDeclare: canDeclareOfferReserve, save: saveOfferChoice, suggestEstablishedOn },
     }),
-    [v3Breakdown, v3Lines, allowedTaxRatesBp, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
+    [v3Breakdown, v3Lines, allowedTaxRatesBp, reverseCharge, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
   );
   const closeEstimateStructureDraftDialog = useCallback(
     (result?: { createdItemIds?: string[]; mergedItemIds?: string[] }) => {
@@ -1856,6 +1857,40 @@ export function useEstimateEditorState({
     },
     [closeEstimateStructureDraftDialogAction, highlightAiMutationItems]
   );
+  const openingSummary = useRef(false);
+  const openSummary = useCallback(async () => {
+    if (!resolvedVersionId || !canSend || isStatusActionsDisabled || openingSummary.current) return;
+    // A refused cell keeps its draft without enqueueing a save. Do not lose
+    // it by opening a summary based on the previous amount.
+    const focusInvalidCell = () => {
+      const field = document.querySelector<HTMLInputElement>(
+        '.estimate-editor-workspace [role="grid"] input[aria-invalid="true"]',
+      );
+      if (!field) return false;
+      field.focus();
+      setActionError("Corrigez ou annulez la saisie en erreur avant d’ouvrir la synthèse.");
+      return true;
+    };
+    if (focusInvalidCell()) return;
+    openingSummary.current = true;
+    try {
+      const saved = await flushBeforeExternalAction();
+      if (!editorDocument.isCurrent(documentScope)) return;
+      if (!saved) {
+        setActionError("Terminez l’enregistrement des modifications avant d’ouvrir la synthèse.");
+        return;
+      }
+      if (focusInvalidCell()) return;
+      router.push(`/dashboard/estimates/${resolvedVersionId}/synthese`);
+    } catch {
+      if (editorDocument.isCurrent(documentScope)) {
+        setActionError("Impossible d’ouvrir la synthèse. Vérifiez l’enregistrement du brouillon.");
+      }
+    } finally {
+      openingSummary.current = false;
+    }
+  }, [canSend, documentScope, editorDocument, flushBeforeExternalAction, isStatusActionsDisabled, resolvedVersionId, router]);
+
   const toolbarProps = useMemo<EstimateEditorToolbarProps | null>(
     () =>
       version
@@ -1894,7 +1929,8 @@ export function useEstimateEditorState({
             isDraftLockedByOther,
             isDraftLockAcquiring,
             isForcingDraftUnlock,
-            onSend: () => void handleStatusChange("sent"),
+            onSend: openSummary,
+            onAdvancedSend: () => void handleStatusChange("sent"),
             onAccept: () => void handleStatusChange("accepted"),
             onOpenExclusions: () => handleOpenSettingsDrawer("exclusions"),
             onArchive: () => void handleStatusChange("archived"),
@@ -1934,6 +1970,7 @@ export function useEstimateEditorState({
       canSend,
       exportLoadingLabel,
       dpgfClientExportHint,
+      openSummary,
       flushBeforeExternalAction,
       handleExportBdc,
       handleExportCSV,
@@ -1995,6 +2032,10 @@ export function useEstimateEditorState({
       isAdmin,
       isForcingDraftUnlock,
       onForceUnlockDraftLock: handleForceUnlockDraftLock,
+      isRecoveringDraftLock: isDraftLockAcquiring,
+      onRecoverDraftLock: (isDraftLockPending || isDraftLockedByOther) && !isViewerReadOnly
+        ? () => { void recoverDraftLock(); }
+        : undefined,
       draftLockError,
       conflictMessage: conflictState?.message ?? null,
       isReloadingVersion,
@@ -2027,6 +2068,9 @@ export function useEstimateEditorState({
       canSend,
       conflictState?.message,
       draftLockError,
+      isDraftLockPending,
+      isDraftLockAcquiring,
+      recoverDraftLock,
       handleForceUnlockDraftLock,
       handleReloadAfterConflict,
       handleRestoreConflictDraft,

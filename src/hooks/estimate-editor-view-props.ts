@@ -91,6 +91,7 @@ export type EstimateEditorToolbarProps = {
   isDraftLockAcquiring: boolean;
   isForcingDraftUnlock: boolean;
   onSend: () => void;
+  onAdvancedSend?: () => void;
   onAccept: () => void;
   onOpenExclusions: () => void;
   onArchive: () => void;
@@ -139,6 +140,8 @@ export type EstimateEditorAlertsProps = {
   isAdmin: boolean;
   isForcingDraftUnlock: boolean;
   onForceUnlockDraftLock: () => void;
+  onRecoverDraftLock?: () => void;
+  isRecoveringDraftLock?: boolean;
   draftLockError: string | null;
   conflictMessage: string | null;
   isReloadingVersion: boolean;

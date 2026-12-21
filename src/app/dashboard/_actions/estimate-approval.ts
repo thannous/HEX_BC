@@ -1,19 +1,42 @@
 "use server";
 
 import { updateEstimateReviewCorrectionItemStatus } from "@/lib/estimates/approval-review-server";
-import { submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
+import { approveEstimateDirectly, submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
 import type {
   EstimateApprovalDecisionCommentInput,
   SubmitEstimateReviewRequestResult,
   EstimateReviewDecision,
   EstimateReviewCorrectionStatus,
 } from "@/lib/estimates/approval-types";
+import { ApiError } from "@/lib/http/api-error";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
 function revalidateApprovalPaths(versionId: string, projectId: string) {
   revalidatePath(`/dashboard/estimates/${versionId}`);
+  revalidatePath(`/dashboard/estimates/${versionId}/synthese`);
   revalidatePath(`/dashboard/affaires/${projectId}`);
   revalidatePath("/dashboard/approvals");
+}
+
+// Next masks exceptions in production. Only return known, fixed wording.
+function approvalFailure(error: unknown) {
+  if (!(error instanceof ApiError)) throw error;
+  switch (error.code) {
+    case "ESTIMATE_V3_TAX_RATE_NOT_ALLOWED":
+      return { refusal: "TVA non autorisée. Vérifiez les taux des lignes dans la synthèse avant envoi." };
+    case "ESTIMATE_V3_UNIT_REQUIRED":
+      return { refusal: "Renseignez l’unité sur chaque ligne chiffrée." };
+    case "ESTIMATE_LABOR_ROLE_REQUIRED":
+    case "ESTIMATE_V3_LABOR_ROLE_REQUIRED":
+      return { refusal: "Renseignez le rôle de main-d’œuvre des lignes qui comportent des heures." };
+    case "VERSION_CONFLICT":
+    case "CONTEXT_CHANGED":
+    case "CONFLICT":
+      return { refusal: "Le devis ou les conditions de validation ont changé. Vérifiez la page actualisée." };
+    default:
+      throw error;
+  }
 }
 
 export async function submitEstimateForReviewAction(input: {
@@ -22,14 +45,15 @@ export async function submitEstimateForReviewAction(input: {
   ruleIds: string[];
   submissionMessage?: string | null;
   assignedReviewerUserId?: string | null;
-}): Promise<SubmitEstimateReviewRequestResult> {
+}): Promise<SubmitEstimateReviewRequestResult | { refusal: string }> {
   const result = await submitEstimateApproval({
     versionId: input.versionId,
     action: "submit_for_review",
     ruleIds: input.ruleIds,
     submissionMessage: input.submissionMessage ?? null,
     assignedReviewerUserId: input.assignedReviewerUserId ?? null,
-  });
+  }).catch(approvalFailure);
+  if ("refusal" in result) return result;
 
   revalidateApprovalPaths(input.versionId, input.projectId);
 
@@ -42,6 +66,18 @@ export async function submitEstimateForReviewAction(input: {
     requestedApprovalCount: result.requestedApprovalCount,
     requestedRuleIds: result.requestedRuleIds,
   };
+}
+
+const directApprovalInput = z.object({
+  versionId: z.uuid(),
+  expectedKey: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+
+export async function approveEstimateDirectlyAction(input: z.infer<typeof directApprovalInput>) {
+  const request = directApprovalInput.parse(input);
+  const result = await approveEstimateDirectly(request).catch(approvalFailure);
+  if ("refusal" in result) return result;
+  revalidateApprovalPaths(request.versionId, result.projectId);
 }
 
 export async function decideEstimateApprovalAction(input: {

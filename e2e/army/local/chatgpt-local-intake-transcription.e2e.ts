@@ -576,7 +576,7 @@ test("INTOCR03 a historical Drive reconnection during an individual transcriptio
     await signInAs({ app, screen, browser }, caller.email);
     await ui.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${piece}#intake`);
     await screen.getByRole("button", "Relancer l’analyse de photo.png", { exact: true }).click();
-    await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
+    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     const expected = [{ page: null, fixtureProfile: "second" }];
     await expect.poll(async () => (await pages()).slice(before), DEV_SERVER_WORK).toEqual(expected);
     expect((await sibling.attach()).resumed).toEqual([lot]);
@@ -661,7 +661,7 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
     const retry = screen.getByRole("button", "Relancer l’analyse de bon-relance-ARMY.png", { exact: true });
     await expect(retry).toBeEnabled(DEV_SERVER_WORK);
     await retry.click();
-    await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
+    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 pièce analysée\./)).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(readings, DEV_SERVER_WORK).toBe(readingsAtArrival + 1);
     expect(await transcription()).toMatchObject({ status: "failed", error_code: "MODEL_UNAVAILABLE" });
@@ -688,7 +688,7 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
     await ui.app.open(desk);
     await expect(retry).toBeEnabled(DEV_SERVER_WORK);
     await retry.click();
-    await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
+    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 pièce analysée\./)).toBeVisible(DEV_SERVER_WORK);
 
     // The assistant reads the image with its stored text, and cites the piece's page.
@@ -778,7 +778,7 @@ test("INTWORD01 Word analysis reports per-file failures and preserves manual cho
     }
     await screen.getByRole("checkbox", "Sélectionner les documents de cette page", { exact: true }).check();
     await screen.getByRole("button", "Réanalyser (4)", { exact: true }).click();
-    await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
+    await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/3 pièces analysées. 1 pièce non analysée./)).toBeVisible(DEV_SERVER_WORK);
     await expect(screen.getByText("01-corrompu.docx : Le fichier Word est invalide ou corrompu. Réenregistrez-le en DOCX ou exportez-le en PDF.", { exact: true })).toBeVisible();
     await expect(screen.getByText(/sélection restante/)).toHaveCount(0);

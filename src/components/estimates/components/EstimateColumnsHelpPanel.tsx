@@ -133,11 +133,6 @@ const HELP_SECTIONS: HelpSection[] = [
         description: COLUMN_HEADER_TOOLTIPS["K MO"],
         kind: "Saisie",
       },
-      {
-        label: "Majoration MO (%)",
-        description: COLUMN_HEADER_TOOLTIPS["Majoration MO (%)"],
-        kind: "Saisie",
-      },
     ],
     note:
       "Lorsque la main d’œuvre est séparée, les mêmes principes s’appliquent aux colonnes atelier et chantier.",
@@ -218,7 +213,6 @@ const HELP_SECTIONS_V3: HelpSection[] = [
       { label: "h MO total", description: "Qté × h MO / u, arrondi à 3 décimales : jamais saisi.", kind: "Calculé" },
       { label: "Type MO", description: V3_TIP["Type MO"], kind: "Saisie" },
       { label: "K MO", description: V3_TIP["K MO"], kind: "Saisie" },
-      { label: "Majoration MO (%)", description: V3_TIP["Majoration MO (%)"], kind: "Saisie" },
     ],
     note:
       "Lorsque la main d’œuvre est séparée, l’atelier et le chantier se saisissent aussi en heures par unité.",
@@ -353,11 +347,11 @@ export function EstimateColumnsHelpPanel() {
               {isV3 ? (
                 <>
                   <p className="mt-4 font-mono text-sm leading-normal text-primary-foreground">
-                    100 € × 1,017 × 1,30 + 1 h × 100 % × 1,10 × 50 € × 1,20 = 198,21 €
+                    100 € × 1,017 × 1,30 + 1 h × 1,10 × 50 € × 1,20 = 198,21 €
                   </p>
                   <p className="mt-2 text-xs leading-reading text-primary-foreground">
                     Ici : un tube à PR FO 100 €, K FO 1,017 (base 1,13 × volume 0,90), coefficient de vente
-                    FO 1,30, 1 h MO / u à 50 €/h, majoration 100 %, K MO 1,10 et coefficient de
+                    FO 1,30, 1 h MO / u à 50 €/h, K MO 1,10 et coefficient de
                     vente MO 1,20 : le PU est arrondi au centime une seule fois.
                   </p>
                   <p className="mt-2 text-xs leading-reading text-primary-foreground">
@@ -372,7 +366,7 @@ export function EstimateColumnsHelpPanel() {
               </p>
               <p className="mt-2 text-xs leading-reading text-primary-foreground">
                 Ici : Qté 1, PR FO 100 €, K FO 1,20, une heure de MO pour la
-                ligne à 50 €, majoration 100 %, K MO 1,10 et coefficient de
+                ligne à 50 €, K MO 1,10 et coefficient de
                 marge 1,10.
               </p>
               <p className="mt-2 text-xs leading-reading text-primary-foreground">

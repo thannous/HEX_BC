@@ -21,9 +21,8 @@ export function LinePricingDetails({ item, isV3, split, disabled, save }: {
   disabled: boolean;
   save: (patch: ItemPatch) => void;
 }) {
-  const { hideK, hideMajoration, control } = useGridView();
+  const { hideK, control } = useGridView();
   const hideWorkshop = useWorkshopColumnsHidden();
-  if (!hideMajoration && !hideWorkshop) return null;
 
   const labor = readLaborSplitFields(item);
   const hours = (isV3 ? item.h_mo_atelier_per_unit : labor.h_mo_atelier) ?? 0;
@@ -43,17 +42,17 @@ export function LinePricingDetails({ item, isV3, split, disabled, save }: {
             onValueCommit={value => save(split ? { k_mo_chantier: value } : { k_mo: value })} />
         </label>
       </>}
-      {hideMajoration && <label className={field}>Majoration MO (%)
+      <label className={field}>Majoration MO (%)
         <DecimalDraftInput className={input} aria-label="Majoration MO de la ligne" disabled={disabled}
           value={Number(formatMajorationPercentInput(item.h_mo_majoration))}
           parseValue={parseMajorationPercentToCoefficient} emptyValue={1} commitOnUnchangedBlur={false}
           onValueCommit={value => save({ h_mo_majoration: value })} />
-      </label>}
+      </label>
       {hideWorkshop && <div className="text-xs tabular-nums">
         Atelier · {hours.toLocaleString("fr-FR", { maximumFractionDigits: 6 })} {isV3 ? "h/u" : "h"} · K {(labor.k_mo_atelier ?? 1).toLocaleString("fr-FR", { maximumFractionDigits: 6 })}
       </div>}
-      <Button type="button" variant="link" size="xs" className="justify-start"
-        onClick={() => control?.select("detailed")}>Passer en vue détaillée</Button>
+      {control && control.view !== "detailed" && <Button type="button" variant="link" size="xs" className="justify-start"
+        onClick={() => control.select("detailed")}>Passer en vue détaillée</Button>}
     </fieldset>
   );
 }

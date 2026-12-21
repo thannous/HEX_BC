@@ -839,7 +839,9 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       const extra = screen.getByTestId("estimate-column-resize-h_mo_majoration");
       await screen.getByRole("button", "Détaillée", { exact: true }).click();
       await expect(workshop).toHaveCount(1);
-      await expect(extra).toHaveCount(1);
+      // The surcharge is now edited in line details in every view. Check the
+      // stored value below and keep both independent export assertions.
+      await expect(extra).toHaveCount(0);
       await screen.getByRole("button", "Compacte", { exact: true }).click();
       await expect(workshop).toHaveCount(0);
       await expect(extra).toHaveCount(0);

@@ -8,7 +8,6 @@ export type ColumnKey =
   | "supplier"
   | "supply_type"
   | "k_fo"
-  | "h_mo_majoration"
   | "labor_role"
   | "k_mo"
   // EST-E15 increment 1 : le sous-detail de prix, en lecture seule. Le
@@ -25,10 +24,6 @@ const PRESET_COLUMNS: Record<ColumnPreset, ColumnKey[]> = {
   standard: ["supply_type", "k_fo", "labor_role", "k_mo"],
   // Volontairement absentes de « Standard » : les y ajouter elargirait sans
   // prevenir la grille des utilisateurs qui ont choisi cette densite.
-  // `h_mo_majoration` est absente de TOUS les presets : la majoration chantier
-  // n'est pas utilisee pour le moment (laisser a 100%, neutre) et le champ
-  // n'est conserve que pour la fidelite des imports/exports OPTIMA. La colonne
-  // reste activable individuellement via « Personnalise ».
   full: [
     "supply_type",
     "k_fo",
@@ -53,7 +48,6 @@ const ALL_ADVANCED_COLUMNS: ColumnKey[] = [
   "supplier",
   "supply_type",
   "k_fo",
-  "h_mo_majoration",
   "labor_role",
   "k_mo",
   "ds",
@@ -65,7 +59,6 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   supplier: "Fournisseur",
   supply_type: "Famille FO",
   k_fo: "K FO",
-  h_mo_majoration: "Majoration MO (%)",
   labor_role: "Type MO",
   k_mo: "K MO",
   ds: "Deboursé sec",

@@ -3,13 +3,15 @@
 import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 
 import { useRef, useState, useTransition, type ReactNode } from "react";
-import { ArrowRight, Check, Plus } from "lucide-react";
+import { ArrowRight, Check, ClipboardList, Plus } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 
 import { saveDocumentClassifications } from "./saveDocumentClassifications";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { DefinitionList } from "@/components/ui/definition-list";
 import { NativeSelect } from "@/components/ui/native-select";
 import { NumberedItems } from "@/components/ui/numbered-items";
@@ -23,7 +25,19 @@ import { buildAffaireRegisterSectionHref, registerKindLabel, type AffaireRegiste
 import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
 import { plural } from "@/lib/text/plural";
 
+import { DossierDownloadButton } from "./DossierDownloadButton";
 import { IntakePlanRevision } from "./IntakePlanRevision";
+
+export const EmbeddedDocumentDesk = dynamic(
+  () => import("./AffaireDocumentDesk").then(module => module.AffaireDocumentDesk),
+  { ssr: false, loading: () => <p role="status">Chargement des pièces…</p> },
+);
+
+// Keep the mail register and supplier tracking links for consultation exports,
+// including mixed folders. Ordinary mail still belongs in the shared preview.
+export function canShowSharedDesk(documents: readonly DossierDocument[]) {
+  return documents.length > 0 && !documents.some(isSupplierConsultationMail);
+}
 
 /** The dossier shows its first pieces; the drawer holds them all. */
 const VISIBLE_PIECES = 8;
@@ -39,7 +53,7 @@ export const PIECE_STATES: Record<ReturnType<typeof dossierDocumentState>, { sig
 
 // Older imported supplier drafts have no dedicated classification. Recognize
 // their export name without treating every email as a price request.
-function supplierMail(document: DossierDocument) {
+function isSupplierConsultationMail(document: DossierDocument) {
   const name = document.fileName.trim().normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'");
   if (!/\.eml$/i.test(name)) return false;
   if (/\b(?:consultation fournisseurs?|demande de (?:prix|devis))\b/i.test(name)) return true;
@@ -51,7 +65,7 @@ function supplierMail(document: DossierDocument) {
  * The dossier section of the hub: the pieces received as a register table, their classification and state, and
  * beside them the affaire's brief with what remains to decide before the send.
  */
-export function AffaireDossierOverview({ workspace, clientName, customerLinked = false, customerContact = null, registerSummary, registerEntries, isReadOnly, briefPreparation, plansHref, onOpenConsultations, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
+export function AffaireDossierOverview({ workspace, clientName, customerLinked = false, customerContact = null, registerSummary, registerEntries, isReadOnly, sharedDesk, briefPreparation, plansHref, onOpenConsultations, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
   workspace: AffaireIntakeWorkspace | null | undefined;
   clientName: string | null;
   /** TI-768: the client is a fiche client, whose interlocutor (or none) the brief names under it. */
@@ -60,6 +74,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   registerSummary: AffaireRegisterSummary | null | undefined;
   registerEntries: AffaireRegisterEntry[];
   isReadOnly: boolean;
+  sharedDesk?: ReactNode;
   briefPreparation?: ReactNode;
   plansHref?: string;
   onOpenConsultations?: () => void;
@@ -79,7 +94,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const running = useRef(false);
   const { text: uiText } = useUiLanguage();
   const documents = workspace?.documents ?? [];
-  const onlyConsultations = documents.length > 0 && documents.every(supplierMail);
+  const onlyConsultations = documents.length > 0 && documents.every(isSupplierConsultationMail);
   const visibleDocuments = documents.slice(0, VISIBLE_PIECES);
   const canManage = !isReadOnly && Boolean(workspace?.canManageDocuments);
   const selectableDocuments = canManage ? visibleDocuments.filter(canClassifyDossierDocument) : [];
@@ -120,6 +135,73 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
         setProgress("");
       }
     });
+  }
+  const briefStatus = <Badge variant={!workspace?.briefOutdated && brief?.status === "confirme" ? "success" : brief ? "warning" : "neutral"}>{briefLabel}</Badge>;
+  const briefBody = (
+  <div className="journey-panel-body affaire-dossier-brief">
+    <DefinitionList items={[
+      { term: "Périmètre et lots", value: <>
+        {brief?.lots.length ? <strong className="block">{brief.lots.join(", ")}</strong> : null}
+        {scopeSummary ?? (brief?.lots.length ? null : "À préciser à partir des pièces reçues")}
+        {limits && <span className="block">{limits}</span>}
+      </>, mono: false },
+      { term: "Client", value: clientName || "À confirmer", mono: false, tone: clientName ? "default" : "muted" },
+      ...(customerLinked ? [{
+        term: "Interlocuteur",
+        value: customerContact ? <>
+          <span className="block">{customerContactLabel(customerContact)}</span>
+          {customerContactReach(customerContact) ? <span className="block text-muted-foreground">{customerContactReach(customerContact)}</span> : null}
+        </> : "Aucun",
+        mono: false,
+        tone: customerContact ? "default" as const : "muted" as const,
+      }] : []),
+    ]} />
+    {workspace && registerSummary?.briefPoints?.filter(point => point.documentDecision).map(point => (
+      <a key={point.id} className="block text-sm text-primary underline wrap-anywhere"
+        href={buildAffaireRegisterSectionHref({ projectId: workspace.projectId, focusEntryId: point.reviewId ?? point.id })}>
+        {point.text} · {point.label}
+      </a>
+    ))}
+    {criticalCount > 0 ? <div className="affaire-dossier-blockers">
+      <h3>À arbitrer avant remise</h3>
+      <NumberedItems label="À arbitrer avant remise" items={critical.slice(0, 3).map((entry) => ({
+        id: entry.id,
+        title: registerKindLabel(entry),
+        tag: <Badge variant="danger">Bloquant</Badge>,
+        sentence: entry.text,
+      }))} />
+      <p className="affaire-dossier-note"><UiText value={criticalCount === 1 ? "{count} point critique à traiter avant la remise." : "{count} points critiques à traiter avant la remise."} values={{ count: criticalCount }} /></p>
+    </div> : null}
+    {!brief && briefPreparation}
+    <div className="affaire-dossier-brief-actions">
+      {brief && <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{briefAction}<ArrowRight aria-hidden="true" /></Button>}
+      <Button variant="link" size="sm" type="button" onClick={onOpenRegister}>
+        Ouvrir le registre <ArrowRight aria-hidden="true" />
+      </Button>
+      <span className="typo-data text-muted-foreground">{registerSummary ? plural(registerSummary.openQuestionsCount, "point ouvert", "points ouverts") : "Registre indisponible"}</span>
+    </div>
+  </div>
+  );
+  if (sharedDesk) {
+    return (
+      <section aria-label="Dossier de l'affaire" className="affaire-shared-dossier">
+        <Disclosure className="dossier-brief-summary" label={
+          <span className="dossier-brief-line">
+            <ClipboardList size={16} aria-hidden="true" />
+            <strong>Brief de l’affaire</strong>
+            {briefStatus}
+            <span className="dossier-client">{[clientName, customerContact && customerContactLabel(customerContact)].filter(Boolean).join(" · ")}</span>
+            {criticalCount > 0 && <Badge variant="danger">{plural(criticalCount, "point critique", "points critiques")}</Badge>}
+          </span>
+        }>
+          {briefBody}
+        </Disclosure>
+        {sharedDesk}
+        {workspace?.missingPieces.some(piece => piece.code === "missing_plans") && (
+          <p className="affaire-dossier-note">Des pièces sont reçues. Vérifiez leur classement si des plans restent signalés manquants.</p>
+        )}
+      </section>
+    );
   }
   const readOnlyPieces = isReadOnly || !workspace?.canManageDocuments;
   const status = pending || message ? <p className="affaire-dossier-note" role="status">{pending ? progress || "Enregistrement de la classification…" : message}</p> : null;
@@ -186,7 +268,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                         <Button type="button" variant="link" className="affaire-piece-open" onClick={() => onOpenDocument(document.documentId)} disabled={document.isBeingDeleted}>
                           <OneLine>{document.fileName}</OneLine>
                         </Button>
-                        {!onlyConsultations && supplierMail(document) && <span className="typo-meta">Consultation fournisseur</span>}
+                        {!onlyConsultations && isSupplierConsultationMail(document) && <span className="typo-meta">Consultation fournisseur</span>}
                         {typeof document.sizeBytes === "number" && <span className="affaire-piece-size">{formatFileSize(document.sizeBytes)}</span>}
                       </th>
                       <td>
@@ -250,6 +332,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
           <footer className="affaire-dossier-foot">
             {selectedDocuments.length > 0 ? <div className="affaire-piece-selection" role="group" aria-label="Actions sur les pièces sélectionnées">
               <strong>{plural(selectedDocuments.length, "pièce sélectionnée", "pièces sélectionnées")}</strong>
+              {workspace && <DossierDownloadButton projectId={workspace.projectId} pieces={selectedDocuments} disabled={pending} />}
               <Button type="button" variant="outline" size="lg" disabled={pending || selectionNeedsCategory} loading={pending} onClick={() => classify(selectedDocuments)}>
                 <Check aria-hidden="true" />Valider la sélection
               </Button>
@@ -265,51 +348,9 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
       <JourneyPanel
         headingId="affaire-dossier-brief-title"
         title="Brief de l’affaire"
-        actions={<Badge variant={!workspace?.briefOutdated && brief?.status === "confirme" ? "success" : brief ? "warning" : "neutral"}>{briefLabel}</Badge>}
+        actions={briefStatus}
       >
-        <div className="journey-panel-body affaire-dossier-brief">
-          <DefinitionList items={[
-            { term: "Périmètre et lots", value: <>
-              {brief?.lots.length ? <strong className="block">{brief.lots.join(", ")}</strong> : null}
-              {scopeSummary ?? (brief?.lots.length ? null : "À préciser à partir des pièces reçues")}
-              {limits && <span className="block">{limits}</span>}
-            </>, mono: false },
-            { term: "Client", value: clientName || "À confirmer", mono: false, tone: clientName ? "default" : "muted" },
-            ...(customerLinked ? [{
-              term: "Interlocuteur",
-              value: customerContact ? <>
-                <span className="block">{customerContactLabel(customerContact)}</span>
-                {customerContactReach(customerContact) ? <span className="block text-muted-foreground">{customerContactReach(customerContact)}</span> : null}
-              </> : "Aucun",
-              mono: false,
-              tone: customerContact ? "default" as const : "muted" as const,
-            }] : []),
-          ]} />
-          {workspace && registerSummary?.briefPoints?.filter(point => point.documentDecision).map(point => (
-            <a key={point.id} className="block text-sm text-primary underline wrap-anywhere"
-              href={buildAffaireRegisterSectionHref({ projectId: workspace.projectId, focusEntryId: point.reviewId ?? point.id })}>
-              {point.text} · {point.label}
-            </a>
-          ))}
-          {criticalCount > 0 ? <div className="affaire-dossier-blockers">
-            <h3>À arbitrer avant remise</h3>
-            <NumberedItems label="À arbitrer avant remise" items={critical.slice(0, 3).map((entry) => ({
-              id: entry.id,
-              title: registerKindLabel(entry),
-              tag: <Badge variant="danger">Bloquant</Badge>,
-              sentence: entry.text,
-            }))} />
-            <p className="affaire-dossier-note"><UiText value={criticalCount === 1 ? "{count} point critique à traiter avant la remise." : "{count} points critiques à traiter avant la remise."} values={{ count: criticalCount }} /></p>
-          </div> : null}
-          {!brief && briefPreparation}
-          <div className="affaire-dossier-brief-actions">
-            {brief && <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{briefAction}<ArrowRight aria-hidden="true" /></Button>}
-            <Button variant="link" size="sm" type="button" onClick={onOpenRegister}>
-              Ouvrir le registre <ArrowRight aria-hidden="true" />
-            </Button>
-            <span className="typo-data text-muted-foreground">{registerSummary ? plural(registerSummary.openQuestionsCount, "point ouvert", "points ouverts") : "Registre indisponible"}</span>
-          </div>
-        </div>
+        {briefBody}
       </JourneyPanel>
     </section>
   );

@@ -563,6 +563,8 @@
     "20261221025000_takeoff_hold_interrupted_control.sql": "fcb8beba0adf4566c0018f0cdbfcf3735f6ec9e2da941efe0f13a4a2771937a1",
     "20261221025215_assembly_included_estimate_lines.sql": "05355424a42d065c88acadef2f203f3cd0b8f8aff3d009e91123d35ad91f98d4",
     "20261221050148_assembly_company_kfo.sql": "f804c866800510e93e9a7ac5cca920ce5f21652e71a5166e583079e765a78faf",
-    "20261221064056_takeoff_review_outline.sql": "2224f995c2d91a2eee2469f6636d794356a7f8b6307fdc152b5aa02468f6d3f1"
+    "20261221064056_takeoff_review_outline.sql": "2224f995c2d91a2eee2469f6636d794356a7f8b6307fdc152b5aa02468f6d3f1",
+    "20261221080201_guard_direct_estimate_review.sql": "498a4f44bd73d95822eb692fc2df74882c3be7ef489d2a235999b716cf9687d2",
+    "20261221080202_estimate_v3_reverse_charge_zero_rate.sql": "74351af5c86c6e3f0f5ebf90e83acef0c998c43ba9349e33420e0c992bb91aee"
   }
 }

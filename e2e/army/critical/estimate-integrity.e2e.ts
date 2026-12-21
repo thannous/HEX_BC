@@ -429,7 +429,8 @@ armyTest("LIF01 an empty estimate exposes blocking checks and remains a draft", 
   const ids = await createEstimateViaWizard({ app, screen, browser }, {
     projectName: army.projectName, title: "ARMY empty estimate send gate",
   }, army);
-  const send = screen.getByRole("button", "Envoyer", { exact: true });
+  await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+  const send = screen.getByRole("menuitem", "Options avancées d’envoi…", { exact: true });
   await expect(send).toBeEnabled({ timeout: 30_000 });
   await send.tap();
   const dialog = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });

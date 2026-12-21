@@ -9,6 +9,7 @@ import type {
 } from "@/components/estimates/components/estimate-editor-row/shared";
 import type { GridNavigationResult, GridSelection } from "@/hooks/useGridNavigation";
 
+import { createFormulaStore } from "../context/EstimateFormulas";
 import { useEstimateGridCellActions, useEstimateGridClipboardEvents } from "./useEstimateGridCellActions";
 
 const LINE_COLUMNS = ["title", "quantity", "unit_price", "unit", "k_fo", "pu_ht"];
@@ -85,10 +86,12 @@ function createHarness({
   const legacyUnitByItemId = {};
   const getItem = (rowId: string) => byId.get(rowId);
 
+  const formulas = createFormulaStore(null, "EUR", vi.fn());
   const view = renderHook(
     (props: { isReadOnly: boolean; hasSelectedLines: boolean }) =>
       useEstimateGridCellActions({
         isReadOnly: props.isReadOnly,
+        formulas,
         isV3,
         currency: "EUR",
         supplyTypes,
@@ -107,6 +110,7 @@ function createHarness({
   );
 
   return {
+    formulas,
     view,
     onPatchItem,
     onApplyCellPatches,
@@ -117,6 +121,21 @@ function createHarness({
 }
 
 describe("useEstimateGridCellActions", () => {
+  it.each([true, false])("ne garde les calculs collés qu’en cas de succès du lot (%s)", async (bulkAnswer) => {
+    const { view, formulas, onApplyCellPatches } = createHarness({ items: [line("a"), line("b")], bulkAnswer });
+    view.result.current.pasteText("=3+1\n=3*2", single("a", "quantity"));
+    await onApplyCellPatches.mock.results[0].value;
+    expect(formulas.lookup(line("a", { quantity: 4 }), "quantity")).toBe(bulkAnswer ? "=3+1" : null);
+    expect(formulas.lookup(line("b", { quantity: 6 }), "quantity")).toBe(bulkAnswer ? "=3*2" : null);
+  });
+
+  it("efface aussi une formule devenue obsolète quand on colle une valeur manuelle identique", () => {
+    const { view, formulas } = createHarness({ items: [line("a", { quantity: 8 })] });
+    formulas.write([{ id: "a", field: "quantity", text: "=2*3" }]);
+    view.result.current.pasteText("6", single("a", "quantity"));
+    expect(formulas.lookup(line("a", { quantity: 6 }), "quantity")).toBeNull();
+  });
+
   it("sends the cells of several stored lines as one grouped write", () => {
     const harness = createHarness({ items: [line("a", { k_fo: 1.02 }), line("b"), line("c")] });
 

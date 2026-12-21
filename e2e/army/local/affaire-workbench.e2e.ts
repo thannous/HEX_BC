@@ -82,15 +82,11 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   const documentButton = screen.getByRole("button", "ARMY-CCTP-reference.txt", { exact: true });
   await expect(documentButton).toBeVisible();
   await documentButton.click();
-  const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("button", "ARMY-CCTP-reference.txt", { exact: true })).toBeVisible();
-  await drawer.getByRole("button", "Fermer", { exact: true }).click();
-  await expect(drawer).not.toBeVisible();
-  // Opening a document leaves its deep link in the history. Start this separate
-  // dossier/brief history check from an explicit dossier navigation.
-  await navigation.getByRole("link", "Dossier", { exact: true }).click();
-  await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier$`));
+  // The selected file is now previewed next to the list. Deep links still open the drawer.
+  const preview = screen.getByRole("complementary", "Aperçu de la pièce sélectionnée", { exact: true });
+  await expect(preview).toBeVisible();
+  await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).not.toBeVisible();
+  await screen.getByRole("button", /Brief de l’affaire/).click();
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief).not.toBeVisible();
   await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
@@ -133,6 +129,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await browser.setViewport({ width: 390, height: 844 });
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
+  await screen.getByRole("button", /Brief de l’affaire/).click();
   await expect(screen.getByRole("button", "Consulter le brief", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect.poll(() => browser.evaluate(() => {

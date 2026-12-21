@@ -243,10 +243,6 @@ export function EstimateTimeline({
                               </span>
                             ) : null}
                           </div>
-                          <p className="mt-1 text-xs text-muted-foreground">Total TTC</p>
-                          <p className={cn("text-sm font-semibold text-foreground", reading.money)}>
-                            {money(version.total_ttc_cents)}
-                          </p>
                         </div>
                       </div>
                     </Link>

@@ -414,7 +414,7 @@ as $$
   where scenario.scenario = p_scenario
 $$;
 
-create function pg_temp.v3_freeze_sql(p_version uuid, p_context jsonb, p_items jsonb, p_totals jsonb)
+create function pg_temp.v3_freeze_sql(p_version uuid, p_context jsonb, p_items jsonb, p_totals jsonb, p_purpose text default 'approval')
 returns text
 language sql
 stable
@@ -427,7 +427,7 @@ as $$
     p_version,
     pg_temp.fx('tenant_a'),
     'a3250000-0000-4000-8000-000000000001',
-    'approval',
+    p_purpose,
     p_context,
     p_items,
     p_totals
@@ -1423,6 +1423,43 @@ select is(
   '22023 ESTIMATE_V3_TAX_RATE_NOT_ALLOWED',
   'F25-12 freeze: a VAT rate outside the tenant policy (19.6 %) is refused'
 );
+
+-- Each probe creates and freezes a draft, then rolls it back. A line at a
+-- forbidden non-zero rate still has zero tax in reverse charge.
+create function pg_temp.v3_tax_freeze(p_role text, p_rate integer, p_purpose text)
+returns text
+language plpgsql
+as $$
+declare
+  v uuid := 'a3250000-0000-4000-8000-000000000910';
+  draft jsonb := pg_temp.v3_base_version(v, 'TVA de ligne') ||
+    jsonb_build_object('contractor_role', p_role, 'tax_rate_bp', 0, 'gross_ht_cents', 1300,
+      'total_ht_cents', 1300, 'total_ttc_cents', 1300);
+  items jsonb := pg_temp.v3_line_items(v,
+    '{"quantity":1,"unit_price_ht_cents":1000,"h_mo_per_unit":0,"unit_code":"u","pu_ht_cents":1300,"line_total_ht_cents":1300,"line_tax_cents":0,"line_total_ttc_cents":1300}'::jsonb
+      || jsonb_build_object('tax_rate_bp', p_rate));
+  freeze_sql text := pg_temp.v3_freeze_sql(v,
+    '{"engine":3,"labor_split_enabled":false,"labor_roles":[],"sale_coefficients":{"fo":1.3,"mo":1.2},"discount":{"kind":"none","requested_cents":null,"rate_bp":null,"base_cents":1300,"applied_cents":0},"commercial_rounding":{"mode":"none","step_cents":1,"applied_cents":0},"cost_subtotal_cents":1000,"realized_sale_coefficient":1.3}'::jsonb
+      || jsonb_build_object('tax_breakdown', jsonb_build_array(jsonb_build_object('rate_bp', p_rate, 'base_cents', 1300, 'tax_cents', 0))),
+    pg_temp.v3_line_snapshot(v,
+      '{"snapshot_pu_ht_cents":1300,"snapshot_gross_ht_cents":1300,"snapshot_gross_fo_ht_cents":1300,"snapshot_fo_ht_cents":1300,"snapshot_mo_ht_cents":0,"snapshot_mo_atelier_ht_cents":0,"snapshot_mo_chantier_ht_cents":0,"line_total_ht_cents":1300,"line_tax_cents":0,"line_total_ttc_cents":1300}'::jsonb),
+    '{"gross_ht_cents":1300,"discount_applied_cents":0,"commercial_rounding_cents":0,"total_ht_cents":1300,"total_tax_cents":0,"total_ttc_cents":1300,"rounding_adjustment_cents":0}'::jsonb, p_purpose);
+begin
+  return pg_temp.v3_probe(array[
+    'set local role service_role', pg_temp.v3_create_sql(draft, items),
+    format('insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, session_id)
+      values (%L, %L, %L, statement_timestamp() + interval ''30 minutes'', %L)',
+      v, 'a3250000-0000-4000-8000-000000000001', pg_temp.fx('tenant_a'), 'a3250000-0000-4000-8000-000000000911'),
+    freeze_sql
+  ]);
+end;
+$$;
+
+select is(pg_temp.v3_tax_freeze('subcontractor', 0, 'approval'), 'ok', 'Reverse charge accepts zero at approval');
+select is(pg_temp.v3_tax_freeze('subcontractor', 0, 'send'), 'ok', 'Reverse charge accepts zero at document freeze');
+select is(pg_temp.v3_tax_freeze('subcontractor', 2000, 'approval'), 'ok', 'Reverse charge preserves authorized stored rates');
+select is(pg_temp.v3_tax_freeze('subcontractor', 1960, 'approval'), '22023 ESTIMATE_V3_TAX_RATE_NOT_ALLOWED', 'Reverse charge still checks non-zero rates');
+select is(pg_temp.v3_tax_freeze('principal', 0, 'approval'), '22023 ESTIMATE_V3_TAX_RATE_NOT_ALLOWED', 'Ordinary zero requires explicit authorization');
 
 -- ---------------------------------------------------------------------------
 -- F25-13 : chaque nouvelle colonne de version incrémente content_revision et périme le gel.

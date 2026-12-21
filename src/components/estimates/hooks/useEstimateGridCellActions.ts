@@ -23,6 +23,7 @@ import {
 import type { GridNavigationResult, GridSelection } from "@/hooks/useGridNavigation";
 import type { SpreadsheetNavigationRow } from "@/hooks/useSpreadsheetNavigation";
 import { isPendingCreateEstimateItem, isTempEstimateItemId } from "@/lib/estimates/editor-items";
+import type { FormulaStore } from "../context/EstimateFormulas";
 import type { SupportedEstimateCurrency } from "@/lib/money";
 
 // Cell-level « Suppr », Ctrl+D, Ctrl+C, Ctrl+X and Ctrl+V of the estimate grid:
@@ -33,6 +34,7 @@ type UseEstimateGridCellActionsParams = {
   isReadOnly: boolean;
   isV3: boolean;
   hideWorkshop?: boolean;
+  formulas?: FormulaStore;
   currency: SupportedEstimateCurrency;
   supplyTypes: readonly SupplyType[];
   laborRoles: readonly LaborRole[];
@@ -69,11 +71,11 @@ export type EstimateGridCellActions = {
 export function useEstimateGridCellActions(
   params: UseEstimateGridCellActionsParams,
 ): EstimateGridCellActions {
-  const { isV3, hideWorkshop, currency, supplyTypes, laborRoles, legacyUnitByItemId } = params;
+  const { isV3, hideWorkshop, formulas, currency, supplyTypes, laborRoles, legacyUnitByItemId } = params;
 
   const context = useMemo<EstimateGridCellContext>(
     () => ({
-      isV3, hideWorkshop,
+      isV3, hideWorkshop, formulas,
       currency,
       supplyTypeOptions: supplyTypes.map((type) => ({ id: type.id, code: type.code, label: type.name })),
       laborRoleOptions: laborRoles.map((role) => ({
@@ -83,7 +85,7 @@ export function useEstimateGridCellActions(
       })),
       legacyUnitByItemId,
     }),
-    [currency, isV3, hideWorkshop, laborRoles, legacyUnitByItemId, supplyTypes],
+    [currency, formulas, isV3, hideWorkshop, laborRoles, legacyUnitByItemId, supplyTypes],
   );
 
   // The grid calls these from key handlers long after the render that built
@@ -124,6 +126,7 @@ export function useEstimateGridCellActions(
       }
     };
     const reportLeftovers = () => {
+      if (plan.formulas) latest.formulas?.write(plan.formulas);
       const leftovers = describeEstimateGridPlanLeftovers(plan);
       if (leftovers) latest.onLeftovers({ title, description: leftovers });
     };

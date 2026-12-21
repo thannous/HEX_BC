@@ -99,6 +99,22 @@ describe("V3PuCell", () => {
     expect(save).toHaveBeenCalledExactlyOnceWith(computedLine.id, { imposed_pu_ht_cents: 5666 }, { persist: true });
   });
 
+  it("accepte un calcul explicite même si le PU est égal au calcul automatique", () => {
+    const { save, input } = renderCell(computedLine);
+    type(input, "=70+1,35");
+    fireEvent.blur(input);
+    expect(save).toHaveBeenCalledExactlyOnceWith(computedLine.id, { imposed_pu_ht_cents: 7135 }, { persist: true });
+  });
+
+  it.each(["=0", "=1-2", "=1/0", "=0,004", "=21474836,475", "=A1"])("conserve le PU si %s est refusé", (value) => {
+    const { input, save } = renderCell(imposedLine, imposedGrid);
+    type(input, value);
+    fireEvent.blur(input);
+    expect(save).not.toHaveBeenCalled();
+    expect(input).toHaveValue("56,66");
+    expect(screen.getByRole("alert")).toHaveTextContent(value);
+  });
+
   it("imposes nothing when the cell is only visited, or keeps the computed PU", () => {
     const { save, input } = renderCell(computedLine);
     fireEvent.focus(input);
@@ -121,14 +137,20 @@ describe("V3PuCell", () => {
 
   it("returns a refused draft to the stored PU and announces why", () => {
     const { save, input } = renderCell(computedLine);
-    for (const value of ["0", "12,345", "-3"]) {
+    for (const value of ["0", "12,345", "-3", "=1/0"]) {
       type(input, value);
       expect(input).toHaveAttribute("aria-invalid", "true");
       fireEvent.blur(input);
       expect(input).toHaveValue("71,35");
-      expect(input).not.toHaveAttribute("aria-invalid");
+      expect(input).toHaveAttribute("aria-invalid", "true");
       expect(screen.getByRole("alert")).toHaveTextContent(`« ${value} » n'est pas un PU accepté`);
       expect(input).toHaveAccessibleDescription(/Le PU de la ligne est gardé/u);
+      fireEvent.focus(input);
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      fireEvent.keyDown(input, { key: "Escape" });
+      fireEvent.blur(input);
+      expect(input).not.toHaveAttribute("aria-invalid");
+      expect(screen.queryByRole("alert")).toBeNull();
     }
     expect(save).not.toHaveBeenCalled();
   });
@@ -149,6 +171,16 @@ describe("V3ImposedPuField (mobile editor)", () => {
     render(<EstimateV3GridProvider value={grid}><V3ImposedPuField item={item} isReadOnly={false} onPatchItem={save} /></EstimateV3GridProvider>);
     return { save, input: screen.getByLabelText(`PU de vente imposé HT pour ${item.title}`) };
   }
+
+  it("sur mobile, distingue un PU identique d’un calcul volontaire et arrondit au centime", () => {
+    const { save, input } = renderField(computedLine);
+    type(input, "71,35");
+    fireEvent.blur(input);
+    expect(save).not.toHaveBeenCalled();
+    type(input, "=64,995+6,35");
+    fireEvent.blur(input);
+    expect(save).toHaveBeenCalledExactlyOnceWith(computedLine.id, { imposed_pu_ht_cents: 7135 }, { persist: true });
+  });
 
   it("is empty on a computed PU and imposes a typed PU", () => {
     const { save, input } = renderField(computedLine);

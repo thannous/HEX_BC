@@ -171,13 +171,13 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
     const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     for (const text of [html, pages[0]!]) {
-      const header = text.split(/proposition commerciale/iu)[0]!;
+      const header = text.split(preliminary ? /préchiffrage/iu : /proposition commerciale/iu)[0]!;
       expect(header).toContain("CAPTURED STREET B 11111 CAPTURED CITY B");
       expect(header).toContain("Tél. CAPTURED LANDLINE B · Mob. CAPTURED MOBILE B");
       expect(header).not.toContain("Établissement principal");
     }
     expect(pages.slice(1).join(" ")).not.toContain("Tél. CAPTURED LANDLINE B");
-    expect(pages[0]!.includes("Préchiffrage")).toBe(preliminary);
+    expect(pages[0]!.match(/préchiffrage/giu) ?? []).toHaveLength(preliminary ? 1 : 0);
   }, 20_000);
 
   it("uses the registered address if the company has no site or landline", async () => {
@@ -213,7 +213,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     contract.project.estimateReference = "ABC-DEV-2604-31_V2";
     contract.project.reference = null;
     const old = renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { contract, layout: layout(), terms: terms() }));
-    expect(old).not.toContain("Référence projet");
+    expect(old).not.toMatch(/Référence projet|Référence interne/u);
     contract.project.reference = "ABC-DEV-2604-31";
     contract.exclusions = togglePreliminary(withBasis(["Plan A · réf. aabbccddeeff"], "Hors terrassement"));
     const input: Props = { contract, layout: layout(), terms: terms() };
@@ -221,7 +221,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input), true);
     expect(pages).toHaveLength(3);
     for (const text of [html, ...pages]) {
-      expect(text).toContain("Préchiffrage");
+      expect(text).toMatch(/préchiffrage/iu);
       expect(text).toContain("Document non contractuel");
       expect(text).not.toMatch(/signature|validité|valable jusqu'au|émission|27\/11\/2026|annexe|CGV|CAPTURED CLAUSE A|CAPTURED SYNTHETIC TERMS/iu);
     }
@@ -233,20 +233,22 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(text).not.toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
       expect(text).toContain("ne nous engage pas");
       expect(text).toContain("ABC-DEV-2604-31_V2");
-      expect(text).toContain("Référence projet : ABC-DEV-2604-31");
-      expect(text).not.toContain("Référence projet : ABC-DEV-2604-31_V2");
+      expect(text).not.toContain("Référence projet");
       expect(text).toContain("Hors terrassement");
       expect(text).not.toContain("Bon pour accord du client");
     }
-    expect(html).toContain("Proposition commerciale");
-    expect(pages[0]).toContain("PROPOSITION COMMERCIALE");
-    expect(pages[0]).not.toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
+    expect(htmlText(html)).toContain("Informations de l'offre Date d'établissement 13/10/2026 Référence interne : ABC-DEV-2604-31 ");
+    expect(html).not.toContain("Proposition commerciale");
+    expect(pages[0]).toContain("PRÉCHIFFRAGE CAPTURED PROJECT A");
+    expect(pages[0]).not.toContain("PROPOSITION COMMERCIALE");
+    expect(pages[0]).toContain("Référence ABC-DEV-2604-31_V2 Référence interne ABC-DEV-2604-31 Version 2");
     const other = { ...input, templateA: false };
     const standardPages = await pdfText(await renderer.renderCommercialEstimatePdf(other));
     expect(standardPages[0]).toContain("PROPOSITION COMMERCIALE - PRÉCHIFFRAGE");
     expect(standardPages[0]).toContain("Date d’émission 13/10/2026");
     expect(standardPages[0]).not.toContain("Date d'établissement");
     expect(standardPages[0]).toContain("PRÉCHIFFRAGE SANS VALEUR CONTRACTUELLE");
+    expect(standardPages[0]).toContain("Référence projet : ABC-DEV-2604-31");
     expect(standardPages.at(-1)).toContain("CAPTURED CLAUSE A");
     expect(standardPages.join(" ")).not.toContain("Bon pour accord");
     expect(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, other))).toContain("CAPTURED CLAUSE A");
@@ -398,7 +400,15 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(pages).toHaveLength(3);
     expect(pages[0]).toContain("TVA Autoliquidation");
     expect(pages[0]).toContain("Conditions Voir « Conditions, précisions & accord »");
-    expect(pages[2]).toContain("Autoliquidation");
+    expect(pages[2]).toContain("Autoliquidation - TVA due par le preneur");
+    const indicative = { ...input, contract: { ...contract, exclusions: togglePreliminary("Quantités transmises") } };
+    const updated = await pdfText(await renderer.renderCommercialEstimatePdf(indicative));
+    expect(updated).toHaveLength(3);
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, indicative)));
+    for (const summary of [updated[2], html]) {
+      expect(summary).toContain("TVA : Autoliquidation");
+      expect(summary).not.toContain("TVA due par le preneur");
+    }
     expect(pages[2]).not.toContain("Précisions et limites de prestation");
   }, 20_000);
 
@@ -736,6 +746,47 @@ describe("captured commercial company — real HTML/PDF integration before rende
     });
   }
 
+  it("présente les deux montants et la mention d’autoliquidation du préchiffrage A sans déduction", async () => {
+    const contract = manyRates(1);
+    contract.exclusions = togglePreliminary("Limites");
+    contract.version.contractorRole = "subcontractor";
+    const totals = contract.totals;
+    totals.reverseCharge = true;
+    totals.taxByRate[0]!.taxCents = totals.taxCents = 0;
+    totals.payableTtcCents = totals.netHtCents;
+    const input = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input), true);
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toMatch(/Montant HT 100,00\s*€/u);
+    for (const text of [pages[2]!, htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)))]) {
+      expect(text).toMatch(/Total HT 100,00\s*€ TVA : Autoliquidation Total TTC 100,00\s*€/u);
+      expect(text).not.toMatch(/Total HT brut|Total HT net|TVA 0 %/u);
+      expect(text.match(/TVA : Autoliquidation/gu)).toHaveLength(1);
+    }
+    const issued = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { ...input, issuedCopy: true })));
+    expect(issued).toContain("Total HT brut");
+    expect(issued).toContain("Autoliquidation - TVA due par le preneur");
+    expect(issued).not.toContain("Total TTC");
+    const other = await pdfText(await renderer.renderCommercialEstimatePdf({ ...input, templateA: false }));
+    expect(other.at(-1)).toContain("Total HT brut");
+    expect(other.at(-1)).not.toContain("Total TTC");
+    for (const deduction of ["commercialDiscountCents", "commercialRoundingCents"] as const) {
+      totals.commercialDiscountCents = totals.commercialRoundingCents = 0;
+      totals[deduction] = 100;
+      totals.discountIntent = { kind: deduction === "commercialDiscountCents" ? "amount" : "none" };
+      totals.payableTtcCents = totals.netHtCents = totals.taxByRate[0]!.baseHtCents = 9900;
+      const adjusted = await pdfText(await renderer.renderCommercialEstimatePdf(input));
+      expect(adjusted[0]).toMatch(/Montant HT 99,00\s*€/u);
+      expect(adjusted.at(-1)).toContain(deduction === "commercialDiscountCents" ? "Remise commerciale" : "Arrondi commercial");
+      expect(adjusted.at(-1)).toContain("Total HT net");
+    }
+    const ordinary = manyRates(1);
+    ordinary.exclusions = contract.exclusions;
+    const standard = await pdfText(await renderer.renderCommercialEstimatePdf({ ...input, contract: ordinary }));
+    expect(standard.at(-1)).toContain("TVA 1 %");
+    expect(standard.at(-1)).toMatch(/Total TTC 101,00\s*€/u);
+  }, 20_000);
+
   for (const count of [15, 64, 150]) {
     it(`prints every row of a ${count}-rate financial summary, the totals and the accord`, async () => {
       const contract = manyRates(count);
@@ -860,7 +911,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     partial.project.clientContact = { name: "Camille Fictive", jobTitle: null, phone: null, email: null };
     const partialHtml = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
       { contract: partial, layout: layout(), terms: terms() }))).replace(/&#x27;/g, "'");
-    expect(partialHtml).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Référence projet");
+    expect(partialHtml).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Informations de l'offre Date d'établissement 13/10/2026 Référence interne : CAPTURED REFERENCE A");
     expect(partialHtml).toContain("Tél. CAPTURED LANDLINE B");
     expect(partialHtml.slice(partialHtml.indexOf("CAPTURED CLIENT A"))).not.toContain("Tél.");
 

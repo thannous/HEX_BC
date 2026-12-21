@@ -44,6 +44,8 @@ import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3Draf
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
 import { requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
+import { findV3TaxRateIssues } from "@/lib/estimates/v3-tax-policy";
 import { readStoredEstimateV3DraftSummary } from "@/lib/estimates/v3-editor";
 import {
   loadMarginTiersForTotals,
@@ -193,6 +195,7 @@ async function readInitialBlockers(versionId: string, updatedAt: string) {
 }
 
 function EstimateDeliveryPanel({
+  approvalSummary,
   initialBlockers,
   version,
   projectName,
@@ -201,6 +204,7 @@ function EstimateDeliveryPanel({
   clientEmail,
 }: Readonly<{
   version: EstimateVersion;
+  approvalSummary: Awaited<ReturnType<typeof getEstimateApprovalSummary>> | null;
   projectName: string | null | undefined;
   canEditVersion: boolean;
   emailDispatch: EstimateEmailDispatchState;
@@ -208,6 +212,10 @@ function EstimateDeliveryPanel({
   /** TI-768: the recipient the send proposes: the affaire's interlocutor for a draft, the one its issued copy froze otherwise. */
   clientEmail: string | null;
 }>) {
+  // A rule violation alone can also be a margin or discount block. Only use confirmed workflow reasons.
+  const approvalReason = approvalSummary?.reasons.find((reason) =>
+    reason.approvalStatus === "missing" || reason.approvalStatus === "rejected" || reason.approvalStatus === "pending"
+  );
   const hasActions = canEditVersion && (version.status !== "archived" || Boolean(emailDispatch.problem));
   if (!hasActions && !emailDispatch.lastSend) return null;
 
@@ -216,6 +224,7 @@ function EstimateDeliveryPanel({
       <h2 className={reading.panelTitle}>Envoi du devis</h2>
       {hasActions ? (
         <EstimateStatusActions
+          approvalReason={approvalReason?.message}
           preliminary={preliminaryOffer(version.exclusions).preliminary}
           initialBlockers={initialBlockers}
           versionId={version.id}
@@ -279,7 +288,7 @@ async function renderEstimateV3Detail(input: {
 }) {
   const { version, versionId, items } = input;
   const project = resolveEmbeddedOne(version.estimate_projects);
-  const [versionTimeline, plansSummary, registerSummary, emailDispatch, clientEmail] = await Promise.all([
+  const [versionTimeline, plansSummary, registerSummary, emailDispatch, clientEmail, policy] = await Promise.all([
     listEstimateProjectVersions({
       projectId: version.project_id,
       page: input.timelinePage,
@@ -291,6 +300,8 @@ async function renderEstimateV3Detail(input: {
     loadEmailDispatchState(input.supabase, versionId, version.tenant_id),
     readProposedRecipientEmail({ supabase: input.supabase, tenantId: version.tenant_id },
       { projectId: version.project_id, version: { id: versionId, status: version.status } }),
+    version.status === "draft" && input.canEditVersion && input.approvalSummary?.permissions.canPrepareRequest
+      ? readTenantCalcPolicy(input.supabase, version.tenant_id).catch(() => null) : null,
   ]);
   const seal = await resolveSealIntegrity(version, versionId);
   await assertEstimateVersionUnchanged({ supabase: input.supabase, version });
@@ -369,7 +380,7 @@ async function renderEstimateV3Detail(input: {
       <div className={reading.detailColumns}>
         <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} initialBlockers={input.initialBlockers} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateDeliveryPanel version={version} approvalSummary={input.approvalSummary} initialBlockers={input.initialBlockers} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           <EstimateApprovalSection>
@@ -379,6 +390,7 @@ async function renderEstimateV3Detail(input: {
                   versionId={versionId}
                   projectId={version.project_id}
                   summary={input.approvalSummary}
+                  taxIssues={policy ? findV3TaxRateIssues(version, items, policy.allowedTaxRatesBp) : []}
                   isEmpty={!items.some((item) => item.item_type === "line")}
                   submissionOverview={{
                     coveragePercent: plansSummary?.coveragePercent ?? null,
@@ -758,7 +770,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
           />
         </div>
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateDeliveryPanel version={version} approvalSummary={approvalSummary} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           <EstimateApprovalSection>
             {approvalSummary ? (
               <EstimateApprovalSummaryCard summary={approvalSummary}>

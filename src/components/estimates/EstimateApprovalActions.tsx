@@ -2,6 +2,9 @@
 
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 
+import type { TaxRateIssue } from "@/lib/estimates/v3-tax-policy";
+import { EstimateTaxRateIssues } from "./EstimateTaxRateIssues";
+import { useApprovalTarget } from "./EstimateApprovalSection";
 import { EstimateApprovalActiveCycleSection } from "./estimate-approval/EstimateApprovalActiveCycleSection";
 import { EstimateApprovalCorrectionChecklistSection } from "./estimate-approval/EstimateApprovalCorrectionChecklistSection";
 import { EstimateApprovalDecisionComposerSection } from "./estimate-approval/EstimateApprovalDecisionComposerSection";
@@ -18,14 +21,23 @@ export function EstimateApprovalActions({
   summary,
   submissionOverview,
   isEmpty = false,
+  taxIssues = [],
 }: Readonly<{
   versionId: string;
   projectId: string;
   summary: EstimateApprovalSummary;
   submissionOverview: EstimateApprovalSubmissionOverview;
   isEmpty?: boolean;
+  taxIssues?: TaxRateIssue[];
 }>) {
+  const targeted = useApprovalTarget();
+  const canApproveDirectly = Boolean(summary.permissions.directApprovalKey) &&
+    summary.permissions.canRequest && !isEmpty && !summary.activeCycle &&
+    !summary.correctionChecklist && summary.approvalStatus === "required" &&
+    summary.submissionReadiness.blockers.length === 0;
   const approval = useEstimateApprovalActions({
+    openFromBlocker: targeted && !canApproveDirectly && !isEmpty && summary.permissions.canPrepareRequest &&
+      !summary.activeCycle && (!summary.correctionChecklist || summary.correctionChecklist.canResubmit),
     versionId,
     projectId,
     summary,
@@ -52,6 +64,7 @@ export function EstimateApprovalActions({
       />
 
       {summary.permissions.canPrepareRequest && (approval.isResubmission || approval.requestableReasons.length > 0) ? (
+        taxIssues.length ? <EstimateTaxRateIssues versionId={versionId} issues={taxIssues}/> :
         <EstimateApprovalSubmissionPanel
           versionId={versionId}
           projectId={projectId}
@@ -69,6 +82,7 @@ export function EstimateApprovalActions({
           onAssignedReviewerUserIdChange={approval.setAssignedReviewerUserId}
           onSubmissionMessageChange={approval.handleSubmissionMessageChange}
           onTogglePanel={approval.toggleSubmitPanel}
+          onApproveDirectly={canApproveDirectly ? approval.runDirectApproval : undefined}
           onSubmit={approval.runSubmitAction}
         />
       ) : null}

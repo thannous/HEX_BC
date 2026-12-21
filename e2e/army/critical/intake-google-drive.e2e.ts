@@ -139,6 +139,13 @@ driveTest("DRV03 links 45 Drive files, retries three failures and refreshes the 
       return;
     }
     const request = JSON.parse(route.request.postData ?? "{}");
+    if (request.action === "check_version") {
+      // The integrated preview verifies the selected linked document immediately.
+      const linked = await store.readDriveLinks(access);
+      expect(linked.some(entry => entry.documentId === request.documentId)).toBe(true);
+      await route.fulfill({ json: { ok: true, data: { versionStatus: "unchanged" } } });
+      return;
+    }
     if (request.action === "list") {
       const id = request.location.folderId as string;
       const locationFolder = foldersById.get(id);

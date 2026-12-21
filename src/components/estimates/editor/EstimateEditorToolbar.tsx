@@ -90,6 +90,7 @@ type MoreActionsDropdownProps = ReviewAction & {
   canAccept: boolean;
   isStatusActionsDisabled: boolean;
   onSend: () => void;
+  onAdvancedSend?: () => void;
   onAccept: () => void;
   onExportExcel: () => void;
   onExportCSV: () => void;
@@ -157,6 +158,7 @@ function MoreActionsDropdown({
   canAccept,
   isStatusActionsDisabled,
   onSend,
+  onAdvancedSend,
   onAccept,
   onExportExcel,
   onExportCSV,
@@ -383,7 +385,7 @@ function MoreActionsDropdown({
                 }}
                 disabled={isStatusActionsDisabled}
               >
-                Envoyer le chiffrage
+                Finaliser
               </button>
             ) : null}
             {canAccept ? (
@@ -536,6 +538,12 @@ function MoreActionsDropdown({
           <div role="none" className="my-1">
             <SaveAsTemplateButton versionId={versionId} />
           </div>
+          {canSend && onAdvancedSend && (
+            <Button type="button" variant="ghost" role="menuitem" className={menuItemClass}
+              disabled={isStatusActionsDisabled} onClick={() => { close(); onAdvancedSend(); }}>
+              Options avancées d’envoi…
+            </Button>
+          )}
           {canArchive ? (
             <>
               <div className="my-1 border-t border-border" role="separator" />
@@ -578,6 +586,7 @@ export function EstimateEditorToolbar({
   projectName,
   versionNumber,
   preliminary = false,
+  sendBlockers,
   status,
   autoSaveStatus,
   autoSaveStatusLabel,
@@ -594,6 +603,7 @@ export function EstimateEditorToolbar({
   canArchive,
   isStatusActionsDisabled,
   onSend,
+  onAdvancedSend,
   onAccept,
   onOpenExclusions,
   onStudy, onReview, reviewDisabled,
@@ -620,7 +630,7 @@ export function EstimateEditorToolbar({
   isImportingDpgfSource,
   isImportDpgfSourceDisabled,
   versionId,
-}: EstimateEditorToolbarProps & ReviewAction) {
+}: EstimateEditorToolbarProps & ReviewAction & { sendBlockers?: React.ReactNode }) {
   const profile = useOptionalUserContext()?.profile;
   const canSend = canSendEstimate && (!profile || allows(profile, "send"));
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
@@ -710,6 +720,7 @@ export function EstimateEditorToolbar({
             canAccept={canAccept}
             isStatusActionsDisabled={isStatusActionsDisabled}
             onSend={onSend}
+            onAdvancedSend={onAdvancedSend}
             onAccept={onAccept}
             onExportExcel={onExportExcel}
             onExportCSV={onExportCSV}
@@ -750,6 +761,7 @@ export function EstimateEditorToolbar({
             loading={isExporting}
             loadingLabel={exportLoadingLabel}
           />
+          {canSend ? sendBlockers : null}
           {canSend ? (
             <Button
               type="button"
@@ -759,7 +771,7 @@ export function EstimateEditorToolbar({
               disabled={isStatusActionsDisabled}
               data-testid="estimate-page-toolbar-send-button"
             >
-              Envoyer
+              Finaliser
             </Button>
           ) : null}
           {canAccept ? (

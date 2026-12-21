@@ -1172,6 +1172,8 @@ body {
   }
 
   [data-testid="estimate-page-toolbar-actions"]
+    > [data-testid="estimate-editor-alert-send-blocked"],
+  [data-testid="estimate-page-toolbar-actions"]
     > [data-testid="estimate-page-toolbar-autosave-status"],
   [data-testid="estimate-page-toolbar-actions"]
     > [data-testid="estimate-page-toolbar-more-actions"] {

@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { TriangleAlert, ChevronDown } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger, PopoverTitle } from "@/components/ui/popover";
 
 import { EstimateSendBlockerActions, type SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
 import { EstimateSendBlockerLineScope, EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
@@ -26,10 +29,7 @@ type EstimateSendBlockersProps = SendBlockerNavigation & {
   onShowLine?: (itemId: string) => boolean;
   /** Shown after the list: whether an administrator may force the send, and for which blockers not. */
   showForceNote?: boolean;
-  /**
-   * The list opens on demand: the editor's alert keeps one line whatever its blockers, so the grid under it never moves
-   * when a write adds or lifts one (V3E20, V3E21, bulk-edit undo).
-   */
+  /** Compact access from the editor toolbar. */
   collapsible?: boolean;
   /**
    * Each blocker as one row, its name beside what lifts it, without title or sentence: the finalisation panel already
@@ -72,10 +72,14 @@ export function EstimateSendBlockers({ flags, lines, ...props }: Readonly<Estima
   return <EstimateSendBlockerList {...props} flags={display} />;
 }
 
-type DisplayProps = Omit<EstimateSendBlockersProps, "flags" | "lines"> & { flags: readonly DisplaySendBlocker[] };
+type DisplayProps = Omit<EstimateSendBlockersProps, "flags" | "lines"> & {
+  flags: readonly DisplaySendBlocker[];
+  approvalReason?: string;
+};
 
 export function EstimateSendBlockerList({
   flags,
+  approvalReason,
   versionId,
   versionStatus,
   projectId = null,
@@ -90,6 +94,7 @@ export function EstimateSendBlockerList({
   onPdfPrepared,
   onPdfReady,
 }: Readonly<DisplayProps>) {
+  const [open, setOpen] = useState(false);
   if (dense) {
     return (
       <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi" data-testid="estimate-finalization-blockers">
@@ -168,30 +173,45 @@ export function EstimateSendBlockerList({
                   ) : null}
                 </div>
               ) : target?.kind === "lines" ? (
-                <EstimateSendBlockerLines target={target} versionId={versionId} onShowLine={onShowLine} />
+                <EstimateSendBlockerLines target={target} versionId={versionId} onShowLine={onShowLine && ((id) => { setOpen(false); return onShowLine(id); })} />
               ) : (
                 <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
                   <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
-                    onOpenSettings={onOpenSettings} onOpenVersionZero={onOpenVersionZero} />
+                    onOpenSettings={onOpenSettings && ((section) => { setOpen(false); onOpenSettings(section); })}
+                    onOpenVersionZero={onOpenVersionZero && (() => { setOpen(false); onOpenVersionZero(); })} />
                 </div>
               )}
             </li>
           );
         })}
       </ul>
+      {approvalReason && flags.some(flag => flag.key === "rule_violation") && (
+        <div className="space-y-1 text-xs">
+          <p>{approvalReason}</p>
+          <a href="#approval" className={LINK_CLASS}>Voir la validation interne</a>
+        </div>
+      )}
       {showForceNote ? <p className="text-xs">{forceNote(flags)}</p> : null}
     </>
   );
   if (collapsible) {
     return (
-      <details className="group" data-testid="estimate-send-blockers">
-        <summary className="cursor-pointer list-none">
-          <span className="font-medium">{title}</span>{" "}
-          <span className="text-xs font-medium underline underline-offset-2 group-open:hidden">Voir le détail</span>
-          <span className="hidden text-xs font-medium underline underline-offset-2 group-open:inline">Masquer le détail</span>
-        </summary>
-        <div className="mt-2 space-y-2">{list}</div>
-      </details>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          data-testid="estimate-editor-alert-send-blocked"
+          aria-label={count ? title : "Envoi bloqué"}
+          title="Voir les points bloquants"
+          className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-control border border-warning/30 bg-warning/10 px-2 font-semibold tabular-nums text-warning hover:bg-warning/20"
+        >
+          <TriangleAlert size={16} aria-hidden="true" />
+          {count || "?"}
+          <ChevronDown size={14} aria-hidden="true" className={open ? "rotate-180" : undefined} />
+        </PopoverTrigger>
+        <PopoverContent align="end" className="max-h-[70dvh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto p-4" data-testid="estimate-send-blockers">
+          <PopoverTitle>{count ? title : "Envoi bloqué"}</PopoverTitle>
+          {count ? list : <p>Ouvrez « Finaliser » pour vérifier les points bloquants.</p>}
+        </PopoverContent>
+      </Popover>
     );
   }
   return (
