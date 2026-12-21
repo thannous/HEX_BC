@@ -11,7 +11,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Json } from "@/types/database.generated";
 import { asRecord } from "@/lib/value-guards";
 import { automaticChunk } from "./automatic-chunk-server";
-import { independentReading } from "./automatic-control";
+import { checkedReading, independentReading } from "./automatic-control";
 import { createPdfChunkBytes } from "./chunking";
 import { CONTROL_HOLD } from "./control-hold";
 import { fragmentViews, viewInstructions } from "./drawing-reading";
@@ -90,7 +90,8 @@ async function controlInput(scope: Scope, job: Awaited<ReturnType<typeof prepare
   const bytes = fragment.bytes ?? await createPdfChunkBytes({ bytes: source.bytes, chunk });
   const prompt = singleControlPrompt(item, [viewInstructions(fragment.views), fragment.instructions,
     JSON.stringify(itemReadingPreparation(snapshot)), ...estimatorInstruction(snapshot)].join("\n"));
-  return { revision: method.list_revision, prompt, files: [{ mimeType: "application/pdf", data: Buffer.from(bytes).toString("base64") }] };
+  return { revision: method.list_revision, view: fragment.views[0], prompt,
+    files: [{ mimeType: "application/pdf", data: Buffer.from(bytes).toString("base64") }] };
 }
 
 export async function runItemCheck(scope: Scope, revision: string, requested: z.input<typeof offerSchema>) {
@@ -109,7 +110,7 @@ export async function runItemCheck(scope: Scope, revision: string, requested: z.
   // Preparation consumes the same claim as transport. Reserve the tail for persisting the result.
   const deadline = check.started + checkDurationMs - 20_000;
   try {
-    const { revision: listRevision, ...input } = await controlInput(scope, job);
+    const { revision: listRevision, view, ...input } = await controlInput(scope, job);
     failure = "La préparation a pris trop de temps. Aucun contrôle envoyé. Réessayez sur cet ouvrage.";
     const timeoutMs = Math.min(90_000, deadline - Date.now());
     if (timeoutMs <= 0) throw stale();
@@ -132,7 +133,7 @@ export async function runItemCheck(scope: Scope, revision: string, requested: z.
         connection: { id: key.connectionId, version: key.connectionVersion },
         ceilingNanoUsd: offer.ceiling, outputCap: 4096, minOutputTokens: 256 })
       : await (await resolveLocalTakeoffProvider(supabase, job)).call(options);
-    result = { ...check, ...checkResult(item, independentReading.parse(answer.data)) };
+    result = { ...check, ...checkResult(item, checkedReading(independentReading.parse(answer.data), view)) };
   } catch {
     result = { ...check, state: "failed", evidence: !sent ? failure : key ? unconfirmedCharge
       : "Aucune réponse exploitable. Réessayez sur cet ouvrage ou vérifiez le plan vous-même." };

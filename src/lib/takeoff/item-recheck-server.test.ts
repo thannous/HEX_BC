@@ -80,6 +80,18 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe("runItemCheck", () => {
+  it("ne confirme pas à la relance un relevé fondé sur la seule échelle du détail", async () => {
+    const pipe = { ...scope, item: { ...scope.item, designation: "Tube", unit: "m" } };
+    fixture.chunk.mockResolvedValue({ views: ["combined"], instructions: "Vues complémentaires", bytes: Buffer.from("p2") });
+    fixture.call.mockImplementation(async options => {
+      await options.beforeSend();
+      return { data: { measure: { quantity: 1, unit: "m" }, evidence: "Mesuré au 1:2" } };
+    });
+    await expect(runItemCheck(pipe, "initial", plan)).resolves.toBe("uncertain");
+    expect(checks[1].evidence).toContain("Échelle non vérifiée");
+    expect(checks[1].quantity).toBeUndefined();
+  });
+
   it("claims once across two tabs and checks only the retained page, without writing any quantity or decision", async () => {
     const results = await Promise.allSettled([runItemCheck(scope, "initial", plan), runItemCheck(scope, "initial", plan)]);
     expect(results.map(r => r.status).sort()).toEqual(["fulfilled", "rejected"]);
