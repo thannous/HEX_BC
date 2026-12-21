@@ -47,16 +47,24 @@
 .takeoff-scope-preview small { position: absolute; color: var(--muted-foreground); }
 .takeoff-prep-progress { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .takeoff-prep-progress .takeoff-prep-foot { padding: 0; gap: var(--space-2); margin-inline-start: auto; }
-.takeoff-prep-card .takeoff-prep-nav {
-  flex: 1 1 38rem; min-width: 0; gap: var(--space-2);
-}
+.takeoff-prep-progress > nav { flex: 1 1 32rem; min-width: 0; }
+.takeoff-prep-card .takeoff-prep-nav { min-width: 0; gap: var(--space-2); }
 @container (min-width: 39rem) {
   .takeoff-prep-card .takeoff-prep-nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .takeoff-prep-nav li { min-width: 0; }
   .takeoff-prep-nav button { height: 100%; gap: var(--space-2); }
   .takeoff-prep-nav button[aria-current] { color: var(--primary); background: var(--dashboard-context-action); }
 }
-@container (min-width: 39rem) and (max-width: 57rem) {
+@container (width < 39rem) {
+  .takeoff-prep-card .takeoff-prep-nav { flex-direction: row; gap: var(--space-1); }
+  .takeoff-prep-nav li[data-state=current] { flex: 1; min-width: 0; }
+  .takeoff-prep-nav button { width: 100%; margin-inline: 0; gap: var(--space-2); }
+  .takeoff-prep-nav button:not([aria-current]) { min-width: 2.75rem; justify-content: center; }
+  .takeoff-prep-nav button:not([aria-current]) > span:has(> [id$="-title"]) {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+}
+@container (max-width: 57rem) {
   .takeoff-prep-nav [id$="-end"] { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 

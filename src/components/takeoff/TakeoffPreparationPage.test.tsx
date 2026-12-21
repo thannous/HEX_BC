@@ -990,7 +990,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await waitFor(() => expect(actions.confirm).toHaveBeenCalled());
     // Until the launch settles, every step still opens and reads, and none of its fields can change what it confirms;
     // what only reads (a plan's preview) stays usable, as before the steps.
-    const reads = /^(Retour|Continuer|Voir le plan .*|Préparer .*|Échelle de .*|Plan|.* à vérifier|.* vérifiés?|Passer en revue|Choisir le parcours de revue|Trier par nom de plan|Ignoré|Non revu|Type à valider|Modifier .*|Choisir les pages.*|Plan · Méthode de lecture de .*|Tout déplier)$/;
+    const reads = /^(Retour|Continuer|Voir le plan .*|Préparer .*|Échelle de .*|Plan|.* à vérifier|.* vérifiés?|Passer en revue|Recherche et filtres des plans|Choisir le parcours de revue|Trier par nom de plan|Ignoré|Non revu|Type à valider|Modifier .*|Choisir les pages.*|Plan · Méthode de lecture de .*|Tout déplier)$/;
     for (const title of ["Plans et périmètre", "Postes et mesures", "Vérifier et lancer"]) {
       await user.click(step(title));
       const shown = openStep();

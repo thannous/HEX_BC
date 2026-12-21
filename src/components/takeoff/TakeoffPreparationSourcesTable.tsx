@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownAZ, ChevronDown, ChevronRight, CircleAlert, CircleCheck, FileText, Search, Undo2 } from "lucide-react";
+import { ArrowDownAZ, ChevronDown, ChevronRight, CircleAlert, CircleCheck, FileText, Search, SlidersHorizontal, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -27,6 +27,7 @@ type Session = { position: ReviewPosition; ids: string[]; issuesOnly: boolean };
 export function TakeoffPreparationSourcesTable(props: SourcesProps) {
   const { projectId, draft, onChange, planChoice, locked } = props;
   const [query, search] = useState("");
+  const [filtersOpen, showFilters] = useState(false);
   const [filter, setFilter] = useState<Filter>("Tous les plans");
   const [sort, sortByName] = useState(false);
   const [session, review] = useState<Session | null>(null);
@@ -99,8 +100,12 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
   const quickFilter = (value: Filter) => { setFilter(filter === value ? "Tous les plans" : value); search(""); };
   return <div className="plan-register">
     {!!plans.length && <>
-      <div className="plan-register-toolbar">
+      <div className="plan-register-toolbar" data-filters={filtersOpen}>
         <strong>{plural(retained.length, "plan retenu", "plans retenus")} <small>/ {PLAN_SELECTION_LIMIT}</small></strong>
+        <Button type="button" className="plan-filter-toggle" variant="outline" size="sm" aria-expanded={filtersOpen}
+          aria-label="Recherche et filtres des plans" onClick={() => showFilters(!filtersOpen)}>
+          <SlidersHorizontal />{query || filter !== "Tous les plans" ? "Filtré" : "Filtres"}
+        </Button>
         <Button type="button" size="sm" variant="ghost" className="text-success" title="Plans vérifiés pendant cette session" aria-pressed={filter === "Vérifiés"}
           onClick={() => quickFilter("Vérifiés")}><CircleCheck />{plural(verified.length, "vérifié", "vérifiés")}</Button>
         <Button type="button" size="sm" variant="ghost" className="text-warning" aria-pressed={filter === "À vérifier"}

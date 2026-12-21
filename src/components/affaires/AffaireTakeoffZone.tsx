@@ -271,13 +271,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   if (optionsOpen) return (
     <section id={AFFAIRE_TAKEOFF_ZONE_ID} aria-labelledby="affaire-takeoff-preparation-title" className="w-full min-w-0 space-y-2">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Button type="button" variant="link" className="h-auto! min-h-11 px-0 text-muted-foreground hover:text-foreground sm:min-h-0" disabled={preparing || resuming} loading={leaving}
+        <Button type="button" variant="link" className="h-auto! min-h-11 min-w-11 px-0 text-muted-foreground hover:text-foreground sm:min-h-0 sm:min-w-0" disabled={preparing || resuming} loading={leaving}
           onClick={() => void leavePreparation(props.onOptionsClose)}>
-          <ArrowLeftIcon aria-hidden="true" />Retour aux métrés
+          <ArrowLeftIcon aria-hidden="true" /><span className="sr-only sm:not-sr-only">Retour aux métrés</span>
         </Button>
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <h2 id="affaire-takeoff-preparation-title" ref={preparationTitle} tabIndex={-1}
-            className="scroll-mt-24 font-display text-2xl font-semibold tracking-tight outline-none">Préparer le métré</h2>
+            className="scroll-mt-24 font-display text-lg font-semibold tracking-tight outline-none sm:text-2xl">Préparer le métré</h2>
           {/* The preparation below portals its save state here. */}
           <span ref={setHeaderSlot} className="min-w-0" />
         </div>
