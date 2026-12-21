@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProductFormModal, type ProductRecord } from "@/components/products/ProductFormModal";
@@ -33,6 +34,7 @@ const ALPHA = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
 const BETA = "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2";
 const GAMMA = "f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3";
 const ITEMS_URL = `/api/products/${PRODUCT_ID}/supplier-items`;
+const PRICES_URL = `/api/catalogue/reference-price?product_id=${PRODUCT_ID}`;
 const PREFERRED_URL = `/api/products/${PRODUCT_ID}/preferred-supplier`;
 
 const PRODUCT: ProductRecord = {
@@ -98,6 +100,16 @@ const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
 const ok = (data: unknown): Reply => ({ status: 200, body: { ok: true, data } });
 const refused = (message: string): Reply => ({ status: 403, body: { ok: false, error: { code: "FORBIDDEN", message } } });
 
+const price = {
+  supplier_id: ALPHA, unit_price_cents: 470, currency: "EUR", unit: "ml", min_quantity: 1,
+  valid_from: "2026-10-10", valid_to: "2027-04-10", updated_at: "2026-10-10T12:00:00Z",
+  exclusion: "missing_transport",
+};
+
+function tariffs(...offers: Array<typeof price>) {
+  return ok({ proposal: { product_id: PRODUCT_ID, as_of: "2026-11-18", offers } });
+}
+
 function writes() {
   return fetchMock.mock.calls
     .filter(([, init]) => init?.method && init.method !== "GET")
@@ -107,15 +119,17 @@ function writes() {
 function renderForm(product: ProductRecord | null = PRODUCT) {
   const onSubmit = vi.fn();
   render(
-    <ProductFormModal
-      open
-      product={product}
-      isSaving={false}
-      error={null}
-      supplyTypes={[]}
-      onOpenChange={vi.fn()}
-      onSubmit={onSubmit}
-    />,
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <ProductFormModal
+        open
+        product={product}
+        isSaving={false}
+        error={null}
+        supplyTypes={[]}
+        onOpenChange={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    </SWRConfig>,
   );
   return { onSubmit };
 }
@@ -131,8 +145,17 @@ describe("ProductFormModal, suppliers of the article", () => {
     vi.unstubAllGlobals();
   });
 
-  it("lists the article's suppliers with their reference, link and price mark, without the withdrawn ones (1)", async () => {
-    routes = { [`GET ${ITEMS_URL}`]: ok({ items: [ITEM_ALPHA, ITEM_BETA, ITEM_GAMMA_WITHDRAWN], preferred_supplier_id: null }) };
+  it("shows each supplier's latest current unit price next to its name, independently of reference-price eligibility (1)", async () => {
+    routes = {
+      [`GET ${ITEMS_URL}`]: ok({ items: [ITEM_ALPHA, ITEM_BETA, ITEM_GAMMA_WITHDRAWN], preferred_supplier_id: null }),
+      [`GET ${PRICES_URL}`]: tariffs(
+        { ...price, valid_from: "2026-12-01", unit_price_cents: 499, exclusion: "future" },
+        { ...price, valid_from: "2026-11-01", unit_price_cents: 490, exclusion: "inactive" },
+        { ...price, min_quantity: 50, unit_price_cents: 420 },
+        price,
+        { ...price, valid_from: "2026-09-01", unit_price_cents: 450 },
+      ),
+    };
     renderForm();
 
     const list = await screen.findByRole("list", { name: "Fournisseurs de l’article" });
@@ -140,14 +163,86 @@ describe("ProductFormModal, suppliers of the article", () => {
     expect(entries).toHaveLength(2);
     expect(within(entries[0]).getByText("Négoce Alpha")).toBeVisible();
     expect(within(entries[0]).getByText("Réf. NA-4471")).toBeVisible();
-    expect(within(entries[0]).getByText("avec prix")).toBeVisible();
+    const name = within(entries[0]).getByText("Négoce Alpha");
+    const amount = await within(entries[0]).findByText("4,70 € HT / ml");
+    expect(amount).toBeVisible();
+    expect(name.nextElementSibling).toBe(amount);
     expect(within(entries[0]).getByRole("link", { name: "Fiche chez Négoce Alpha" })).toHaveAttribute(
       "href",
       "https://fournisseur.example/na-4471",
     );
     expect(within(entries[1]).getByText("Comptoir Bêta")).toBeVisible();
-    expect(within(entries[1]).queryByText("avec prix")).not.toBeInTheDocument();
+    expect(within(entries[1]).getByText("Sans tarif")).toBeVisible();
     expect(within(list).queryByText("Dépôt Gamma")).not.toBeInTheDocument();
+  });
+
+  it("distinguishes a zero tariff from a missing one", async () => {
+    routes = {
+      [`GET ${ITEMS_URL}`]: ok({ items: [ITEM_ALPHA, ITEM_BETA], preferred_supplier_id: null }),
+      [`GET ${PRICES_URL}`]: tariffs({ ...price, unit_price_cents: 0, exclusion: "zero_price" }),
+    };
+    renderForm();
+    expect(await screen.findByText("0,00 € HT / ml · À vérifier")).toBeVisible();
+    expect(screen.getByText("Sans tarif")).toBeVisible();
+  });
+
+  it("keeps outdated and upcoming prices distinct and shows the minimum quantity for the right supplier", async () => {
+    routes = {
+      [`GET ${ITEMS_URL}`]: ok({ items: [ITEM_ALPHA, { ...ITEM_BETA, has_price: true }], preferred_supplier_id: null }),
+      [`GET ${PRICES_URL}`]: tariffs(
+        { ...price, supplier_id: BETA, unit_price_cents: 675, unit: "u", min_quantity: 10, valid_from: "2026-12-10" },
+        { ...price, valid_to: "2026-11-17", exclusion: "missing_supplier_reference" },
+      ),
+    };
+    renderForm();
+    const list = await screen.findByRole("list", { name: "Fournisseurs de l’article" });
+    const entries = within(list).getAllByRole("listitem");
+    expect(await within(entries[0]).findByText("4,70 € HT / ml · Expiré")).toBeVisible();
+    expect(within(entries[1]).getByText("6,75 € HT / u · dès 10 u · À venir")).toBeVisible();
+    expect(fetchMock.mock.calls.filter(([url]) => url === PRICES_URL)).toHaveLength(1);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("keeps the supplier and its controls available if prices cannot be read", async () => {
+    routes = {
+      [`GET ${ITEMS_URL}`]: ok({ items: [ITEM_ALPHA], preferred_supplier_id: null }),
+      [`GET ${PRICES_URL}`]: refused("Accès refusé."),
+    };
+    renderForm();
+    expect(await screen.findByText("Tarif indisponible")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Modifier Négoce Alpha" })).toBeEnabled();
+    expect(screen.queryByText("Sans tarif")).not.toBeInTheDocument();
+  });
+
+  it.each(["success", "denied", "wrong product"])("reloads prices when a supplier returns (%s)", async outcome => {
+    const user = userEvent.setup({ delay: null });
+    const gamma = { ...ITEM_GAMMA_WITHDRAWN, has_price: true };
+    routes = {
+      [`GET ${ITEMS_URL}`]: ok({ items: [ITEM_ALPHA, gamma], preferred_supplier_id: null }),
+      [`GET ${PRICES_URL}`]: tariffs(price),
+      "GET /api/suppliers": ok({ items: [{ id: GAMMA, name: "Dépôt Gamma" }] }),
+      [`PUT ${ITEMS_URL}`]: ok({ item: { ...gamma, is_active: true }, preferred_supplier_id: null }),
+    };
+    renderForm();
+    expect(await screen.findByText("4,70 € HT / ml")).toBeVisible();
+    routes[`GET ${PRICES_URL}`] = outcome === "success"
+      ? tariffs(price, { ...price, supplier_id: GAMMA, unit_price_cents: 510 })
+      : outcome === "denied" ? refused("Accès refusé.")
+      : ok({ proposal: { product_id: "other", as_of: "2026-11-18", offers: [price] } });
+
+    await user.click(screen.getByRole("button", { name: "Ajouter un fournisseur" }));
+    const supplier = await screen.findByLabelText("Fournisseur à ajouter");
+    await within(supplier).findByRole("option", { name: "Dépôt Gamma" });
+    await user.selectOptions(supplier, GAMMA);
+    await user.type(screen.getByLabelText("Référence chez ce fournisseur"), "DG-1{Enter}");
+    if (outcome === "success") {
+      expect(await screen.findByText("5,10 € HT / ml")).toBeVisible();
+    } else {
+      await waitFor(() => expect(screen.getAllByText("Tarif indisponible")).toHaveLength(2));
+      expect(screen.queryByText("4,70 € HT / ml")).toBeNull();
+    }
+    expect(screen.getByRole("button", { name: "Modifier Dépôt Gamma" })).toBeEnabled();
+    expect(writes()).toHaveLength(1);
   });
 
   it("adds a supplier and its reference without a price; Enter adds it and never submits the article (2)", async () => {
@@ -365,6 +460,7 @@ describe("ProductFormModal, suppliers of the article", () => {
 
     expect(screen.queryByRole("heading", { name: "Fournisseurs de l’article" })).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/supplier-items"))).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/reference-price"))).toBe(false);
   });
 
   it("says the suppliers could not be read instead of showing none (7)", async () => {

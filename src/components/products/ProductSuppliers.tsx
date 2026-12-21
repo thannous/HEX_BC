@@ -2,12 +2,17 @@
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ExternalLink, PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import useSWR from "swr";
 
+import { fetchApi } from "@/components/catalogue/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
+import type { ReferencePriceResponse } from "@/lib/catalogue/reference-price-schemas";
+import { supplierOfferValidityState, type SupplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
 import {
   catalogueErrorMessage,
   fetchArticleSuppliers,
@@ -17,6 +22,8 @@ import {
   saveArticleSupplierItem,
   type SupplierDirectoryEntry,
 } from "@/lib/catalogue/supplier-items-client";
+import { frenchDateOnly, isValidDateOnly } from "@/lib/date-only";
+import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import {
   SUPPLIER_PRODUCT_URL_MAX,
   SUPPLIER_SKU_MAX,
@@ -32,6 +39,56 @@ type SuppliersState =
 type Draft = { supplierId: string; sku: string; url: string };
 
 const EMPTY_DRAFT: Draft = { supplierId: "", sku: "", url: "" };
+
+type Proposal = ReferencePriceResponse["proposal"];
+type Offer = Proposal["offers"][number];
+type Tariff = { offer: Offer; state: SupplierOfferValidityState };
+
+// Current first, then the next scheduled tariff, otherwise the most recent past price.
+function compareTariffs(a: Tariff, b: Tariff) {
+  const priority = { current: 0, watch: 0, upcoming: 1, expired: 2 };
+  const byDate = a.offer.valid_from.localeCompare(b.offer.valid_from);
+  return priority[a.state] - priority[b.state]
+    || (a.state === "upcoming" ? byDate : -byDate)
+    || a.offer.min_quantity - b.offer.min_quantity
+    || b.offer.updated_at.localeCompare(a.offer.updated_at);
+}
+
+// Show the supplier's own tariff even when it cannot enter the article's reference-price calculation.
+function supplierTariffs({ offers, as_of }: Proposal) {
+  const tariffs = new Map<string, Tariff>();
+  for (const offer of offers) {
+    if (offer.exclusion === "inactive" || !isValidDateOnly(offer.valid_from)) continue;
+    const state = supplierOfferValidityState(offer.valid_from, offer.valid_to ?? maxPriceValidTo(offer.valid_from), as_of);
+    if (!state) continue;
+    const previous = tariffs.get(offer.supplier_id);
+    if (!previous || compareTariffs({ offer, state }, previous) < 0) {
+      tariffs.set(offer.supplier_id, { offer, state });
+    }
+  }
+  return tariffs;
+}
+
+function TariffBadge({ offer, state }: Tariff) {
+  const currency = normalizeEstimateCurrency(offer.currency);
+  const price = currency
+    ? formatCurrency(offer.unit_price_cents, currency)
+    : `${(offer.unit_price_cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2 })} ${offer.currency}`;
+  const status = state === "expired" ? "Expiré" : state === "upcoming" ? "À venir"
+    : offer.unit_price_cents === 0 ? "À vérifier" : null;
+  return (
+    <Badge
+      variant={status ? "warning" : "info"}
+      size="md"
+      className="tabular-nums"
+      title={`Tarif du ${frenchDateOnly(offer.valid_from)}`}
+    >
+      {price} HT / {offer.unit}
+      {offer.min_quantity > 1 ? ` · dès ${offer.min_quantity.toLocaleString("fr-FR")} ${offer.unit}` : null}
+      {status ? ` · ${status}` : null}
+    </Badge>
+  );
+}
 
 function text(value: string): string | null {
   const trimmed = value.trim();
@@ -101,8 +158,8 @@ function SupplierFields({
 }
 
 /**
- * The suppliers of an article (TI-691, lot 2): its reference at each one, without any price (prices live
- * in the price book), and the article's preferred supplier, proposed on request lines before the one of
+ * The suppliers of an article (TI-691, lot 2): its reference and read-only tariff at each one,
+ * and the article's preferred supplier, proposed on request lines before the one of
  * its supply type. Each change is saved at once; the server decides who may make it and says so.
  */
 export function ProductSuppliers({
@@ -162,6 +219,16 @@ export function ProductSuppliers({
     () => (current?.status === "ready" ? current.items.filter((item) => item.is_active || item.reference_needs_review) : []),
     [current],
   );
+  const { data: prices, error: priceError, isLoading: loadingPrices, mutate: reloadPrices } = useSWR<ReferencePriceResponse>(
+    visible.some((item) => item.has_price)
+      ? `/api/catalogue/reference-price?product_id=${encodeURIComponent(productId)}`
+      : null,
+    fetchApi,
+    { shouldRetryOnError: false, revalidateOnFocus: true },
+  );
+  // A failed revalidation leaves the last response in SWR. Never display that price.
+  const tariffs = useMemo(() => !priceError && prices?.proposal.product_id === productId
+    ? supplierTariffs(prices.proposal) : undefined, [priceError, prices, productId]);
   const addable = useMemo(
     () =>
       Array.isArray(directory)
@@ -182,6 +249,8 @@ export function ProductSuppliers({
           ? { ...previous, items: upsert(previous.items, stored.item), preferred: stored.preferred_supplier_id }
           : previous,
       );
+      // Activating a link can make its previous offers available again.
+      void reloadPrices().catch(() => undefined);
       onChanged?.();
       return true;
     } catch (failure) {
@@ -259,8 +328,7 @@ export function ProductSuppliers({
         Fournisseurs de l’article
       </h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        Sa référence chez chaque fournisseur, sans prix : les prix restent dans les tarifs. Chaque changement est
-        enregistré aussitôt.
+        Les tarifs se modifient dans « Tarifs fournisseurs ». Les changements de référence sont enregistrés aussitôt.
       </p>
       {current === null ? <p className="mt-2 text-sm text-muted-foreground">Chargement…</p> : null}
       {current?.status === "error" ? (
@@ -273,6 +341,7 @@ export function ProductSuppliers({
         <ul aria-label="Fournisseurs de l’article" className="mt-2 divide-y divide-border rounded-control border border-border">
           {visible.map((item) => {
             const url = safeProductUrl(item.product_url);
+            const tariff = item.has_price && tariffs?.get(item.supplier_id);
             const isEditing = editing === item.supplier_id;
             const editPrefix = `${ids}-edit-${item.supplier_id}`;
             return (
@@ -281,12 +350,12 @@ export function ProductSuppliers({
                   <div className="min-w-0 space-y-1">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
                       <span className="min-w-0 break-words">{item.supplier_name}</span>
+                      {tariff ? <TariffBadge {...tariff} /> : (
+                        <span className="text-xs text-muted-foreground">
+                          {!item.has_price ? "Sans tarif" : loadingPrices ? "Chargement du tarif…" : "Tarif indisponible"}
+                        </span>
+                      )}
                       {item.reference_needs_review ? <Badge variant="warning" size="sm">à vérifier</Badge> : null}
-                      {item.has_price ? (
-                        <Badge variant="success" size="sm">
-                          avec prix
-                        </Badge>
-                      ) : null}
                       {preferred === item.supplier_id ? (
                         <Badge variant="info" size="sm">
                           privilégié
