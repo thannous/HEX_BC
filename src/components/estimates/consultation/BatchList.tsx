@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Folder } from "lucide-react";
+import { ChevronDown, Folders } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { offerCents, type Batch } from "@/lib/estimates/consultation/drafts";
+import { plural } from "@/lib/text/plural";
 
 export const batchTitle = (b: Batch) => b.title || b.recipients[0]?.articles[0]?.family || b.lines[0]?.title || "Consultation";
 export const sameGroup = (a: Batch, b: Batch) => a.group === b.group;
@@ -21,12 +22,19 @@ type ListProps = { batches: Batch[]; index: number; select: (n: number) => void 
 export function BatchPicker({ batches, index, select, pending }: ListProps & { pending: boolean }) {
   const [open, setOpen] = useState(false);
   const current = batches[index];
+  const title = current ? batchTitle(current) : "Nouvelle préparation";
+  const count = new Set(batches.map(batch => batch.group)).size;
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger disabled={pending} render={<Button type="button" variant="outline" />} className="max-w-full">
-      <Folder aria-hidden="true" />
-      <span className="sr-only">Choisir une consultation </span>
-      <span className="min-w-0 truncate">{current ? batchTitle(current) : "Mes consultations"}</span>
-      <ChevronDown aria-hidden="true" />
+    <PopoverTrigger disabled={pending} render={<Button type="button" variant="accent" />}
+      aria-label={`Choisir une consultation, ${title}, ${plural(count, "consultation disponible", "consultations disponibles")}`}
+      className="h-auto w-full max-w-full py-2 text-left sm:w-80">
+      <Folders aria-hidden="true" className="size-5" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs font-medium whitespace-normal">Choisir une consultation</span>
+        <span className="block truncate">{title}</span>
+      </span>
+      <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand-canvas/20 px-1 text-xs tabular-nums">{count}</span>
+      <ChevronDown aria-hidden="true" className={open ? "rotate-180" : undefined} />
     </PopoverTrigger>
     <PopoverContent align="start" className="max-h-[80dvh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto">
       <PopoverTitle>Mes consultations</PopoverTitle>
