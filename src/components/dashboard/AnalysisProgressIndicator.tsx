@@ -12,6 +12,7 @@ import {
   type Seen,
   startAnalysisProgressFeed,
   unreadAffaires,
+  pastTakeoff,
   progressCadence,
   WAITING_INTERVAL_MS,
 } from "./analysis-progress-feed";
@@ -180,8 +181,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
     setPinned(null);
   }
 
-  const recent = progress?.data.affaires.some(({ lines }) => lines.some(line =>
-    line.kind === "takeoff" && line.state === "finished" && line.readings?.length && line.completionKeys.every(key => seen.has(key))));
+  const recent = progress?.data.affaires.some(({ lines }) => lines.some(line => pastTakeoff(line, seen)));
   const affaires = unreadAffaires(progress?.data, seen, showRecent);
   const hasUnread = affaires.some(({ lines }) => lines.some(({ completionKeys }) => completionKeys.some(key => !seen.has(key))));
   const isReading = feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false;

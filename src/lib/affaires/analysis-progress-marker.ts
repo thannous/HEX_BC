@@ -118,7 +118,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   if (affaires.length > REQUEST_AFFAIRE_LIMIT
     || affaires.some(({ launches }) => (launches?.length ?? 0) > LAUNCHES_PER_AFFAIRE_LIMIT)) return null;
   return createHash("sha256")
-    .update(JSON.stringify([VERSION, "reading-steps-v2", tenantId, userId, owner, cursor ?? null, takeoffDefault, canonical(row)]))
+    .update(JSON.stringify([VERSION, "reading-recovery-v3", tenantId, userId, owner, cursor ?? null, takeoffDefault, canonical(row)]))
     .digest("base64url");
 }
 

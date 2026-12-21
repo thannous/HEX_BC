@@ -72,7 +72,7 @@ const JOB_LANES: ReadonlyArray<{ lane: StandaloneJobLane; date: DateColumn; filt
   { lane: "jobLegacyEnd", date: "updated_at", filter: (filter, { cutoff }) => ended(filter)
     .is("analysis_finished_at", null).is("completed_at", null).gt("updated_at", cutoff) },
 ];
-const JOB_LANE_COLUMNS = `${JOB_COLUMNS}, created_by, analysis_requested_by, updated_at, project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)`;
+const JOB_LANE_COLUMNS = `${JOB_COLUMNS}, error_message, created_by, analysis_requested_by, updated_at, project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)`;
 
 /** The filters of the lane embedded as `alias` in a request on the member's tenant. */
 function embeddedLane(request: EmbedRequest, alias: string): LaneFilter {

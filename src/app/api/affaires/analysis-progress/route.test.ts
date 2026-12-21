@@ -24,6 +24,10 @@ vi.mock("@/lib/auth/tenant-context", () => ({
 
 const pendingQuestions = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 vi.mock("@/lib/takeoff/estimate-outline-alerts", () => ({ readOutlineAlerts: pendingQuestions }));
+const checkpoints = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [], error: null }));
+vi.mock("@/lib/supabase/service-role", () => ({
+  createServiceRoleClient: () => ({ rpc: () => ({ abortSignal: checkpoints }) }),
+}));
 
 const { GET } = await import("./route");
 
@@ -72,6 +76,45 @@ it("follows a change of stage alone, with stable masked plans and only public fa
   const changed = await poll(tag);
   expect(changed.status).toBe(200);
   expect((await changed.json()).data.affaires[0].lines[0].readings[1].label).toBe("Contrôle indépendant");
+});
+
+it("rechecks an unreadable checkpoint and retires only the replaced failure after recovery", async () => {
+  const project = { id: PROJECT, name: "Chantier fictif" };
+  const time = T0.toISOString();
+  const failure = { id: uuid(44), plan_set_id: uuid(7), launch_unit_key: `plan:${uuid(21)}`,
+    status: "failed", error_code: "AI_TIMEOUT", error_message: "secret brut", analysis_outcome: "failure",
+    execution_provider: "chatgpt_local", processing_strategy: "sync", created_at: time, started_at: time, exceptions: [] };
+  const row = { project, id: uuid(42), origin: "automatic", intent: "initial", state: "closed", outcome: "failure",
+    payer_id: USER, confirmed_by: USER, units_expected: 1, units_succeeded: 0, units_failed: 1, units_canceled: 0,
+    jobs: [failure], updated_at: time, created_at: time, admitted_at: time, closed_at: time };
+  state.requests = [row];
+  state.markerRow.requests = [{ ...project, launches: [row] }];
+  state.files = [{ id: uuid(21), plan_set_id: uuid(7), file_name: "Façade.pdf" }];
+  const reading = { job_id: failure.id, stopped: { stage: "checking" },
+    recovery: { requestId: row.id, planId: uuid(21), revision: 1, mode: "automatic", calls: 1, total: 2 } };
+  checkpoints.mockResolvedValueOnce({ data: [{ ...reading, recovery: { calls: -1 } }], error: null })
+    .mockResolvedValueOnce({ data: [reading], error: null });
+  const first = await poll();
+  const unsafe = (await first.json()).data.affaires[0].lines[0].readings[0];
+  expect(unsafe.issue).toBe("unavailable");
+  expect(unsafe.rereadJobId).toBeUndefined();
+  const second = await poll(first.headers.get("etag"));
+  expect(second.status).toBe(200);
+  const data = (await second.json()).data;
+  expect(data.affaires[0].lines[0].readings[0]).toMatchObject({
+    name: "Façade.pdf", issue: "retry", recovery: { jobId: failure.id, calls: 1, total: 2 },
+  });
+  expect(JSON.stringify(data)).not.toContain("secret brut");
+  const newer = { ...row, id: uuid(43), outcome: "success", units_succeeded: 1, units_failed: 0,
+    jobs: [{ ...failure, id: uuid(45), status: "completed", analysis_outcome: "success", error_message: null, error_code: null }] };
+  state.requests = [row, newer];
+  state.markerRow.requests = [{ ...project, launches: [row, newer] }];
+  const next = await poll(second.headers.get("etag"));
+  const lines = (await next.json()).data.affaires[0].lines;
+  expect(lines).toContainEqual(expect.objectContaining({ id: row.id,
+    readings: [{ name: "Façade.pdf", state: "stopped", label: "Plan déjà relancé", replaced: true }] }));
+  expect(lines).toContainEqual(expect.objectContaining({ id: newer.id,
+    readings: [expect.objectContaining({ state: "review", reviewHref: expect.stringContaining(newer.jobs[0].id) })] }));
 });
 
 function poll(etag?: string | null) {

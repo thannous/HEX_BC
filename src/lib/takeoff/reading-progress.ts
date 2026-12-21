@@ -36,6 +36,9 @@ export function describeStage({ stage, part, total }: ReadingProgress) {
 
 export type ReadingStep = { title: string; state: "done" | "current" | "stopped" | "next"; time?: string };
 export type ReadingLine = {
+  issue?: import("./reading-interruption").ReadingIssue;
+  reviewHref?: string;
+  replaced?: boolean;
   steps?: ReadingStep[];
   recovery?: import("./reading-recovery").ReadingRecovery;
   rereadJobId?: string;

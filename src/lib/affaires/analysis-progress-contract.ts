@@ -1,4 +1,5 @@
 import { recoverySchema } from "@/lib/takeoff/reading-recovery";
+import { readingIssues } from "@/lib/takeoff/reading-interruption";
 import { z } from "zod";
 
 export { AFFAIRE_ANALYSIS_PROGRESS_PATH } from "@/lib/affaires/analysis-progress-path";
@@ -12,11 +13,15 @@ const analysisProgressLineSchema = z.object({
   state: z.enum(["reading", "waiting", "finished"]),
   status: z.string(),
   detail: z.string().nullable(),
+  attention: z.enum(["documents", "classification", "request", "review"]).optional(),
   readings: z.array(z.object({
     name: z.string(),
     state: z.enum(["waiting", "running", "failed", "stopped", "review", "sent"]),
     label: z.string(),
     reason: z.string().optional(),
+    issue: z.enum(readingIssues).optional(),
+    replaced: z.boolean().optional(),
+    reviewHref: z.string().startsWith("/dashboard/affaires/").optional(),
     recovery: recoverySchema.optional(),
     rereadJobId: z.uuid().optional(),
     steps: z.array(z.object({

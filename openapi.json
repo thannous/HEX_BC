@@ -81976,6 +81976,15 @@
                               "null"
                             ]
                           },
+                          "attention": {
+                            "type": "string",
+                            "enum": [
+                              "documents",
+                              "classification",
+                              "request",
+                              "review"
+                            ]
+                          },
                           "readings": {
                             "description": "Étape réelle de chaque lecture visible, ou une seule ligne pour une analyse groupée.",
                             "type": "array",
@@ -82001,6 +82010,28 @@
                                 },
                                 "reason": {
                                   "type": "string"
+                                },
+                                "issue": {
+                                  "type": "string",
+                                  "enum": [
+                                    "control",
+                                    "document",
+                                    "changed",
+                                    "access",
+                                    "budget",
+                                    "uncertain",
+                                    "host",
+                                    "wait",
+                                    "retry",
+                                    "unavailable"
+                                  ]
+                                },
+                                "replaced": {
+                                  "type": "boolean"
+                                },
+                                "reviewHref": {
+                                  "type": "string",
+                                  "pattern": "^\\/dashboard\\/affaires\\/.*"
                                 },
                                 "recovery": {
                                   "type": "object",
