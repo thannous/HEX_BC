@@ -3776,7 +3776,7 @@ describe("what the free extraction hands its reader", () => {
       }
       if (input.automatic && options.prompt.startsWith("CONTRÔLE INDÉPENDANT")) {
         return { ...buildProviderResult(buildTakeoffExchange([])), data: {
-          p1: { marks: [], issues: [{ kind: "omission", evidence: "Vanne V1 à contrôler" }] },
+          ...(input.automatic !== "incomplete" && { p1: { marks: [], issues: [{ kind: "omission", evidence: "Vanne V1 à contrôler" }] } }),
           ...(input.automatic !== "incomplete" && { p1_i1: { measure: { quantity: 14, unit: "ml" }, evidence: "Cote 14 ml" } }),
         } };
       }
@@ -3883,7 +3883,7 @@ describe("what the free extraction hands its reader", () => {
     });
   });
 
-  it("ne publie pas un relevé dont le contrôle a oublié un poste", async () => {
+  it("ne publie pas un relevé dont le contrôle a oublié la page entière", async () => {
     const { read, mock } = await dossierJob({ level: "C", automatic: "incomplete" });
     await expect(read()).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
     expect(mock.state.job.status).toBe("failed");
@@ -3891,7 +3891,7 @@ describe("what the free extraction hands its reader", () => {
     expect(mock.state.takeoffItems).toEqual([]);
     // A failed reading retains its diagnostic, never a usable extraction.
     expect(mock.state.takeoffResults).toMatchObject([{ extracted_json: {}, raw_response: { control: [
-      { designation: "Tube PVC", part: 1, page: 1, id: 1, field: "p1_i1", reason: "Ouvrage absent du contrôle" },
+      { part: 1, page: 1, field: "p1" },
     ] } }]);
   });
 

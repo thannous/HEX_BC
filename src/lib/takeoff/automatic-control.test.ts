@@ -67,6 +67,31 @@ describe("Métré sans liste", () => {
     expect(controlled.warnings[1].message).toContain("non vérifiable");
   });
 
+  it("isole un contrôle inexploitable sans changer le schéma fournisseur ni la mesure des autres lignes", () => {
+    const pair = { ...exchange, items: [item, { ...item, source_page: 2 }] };
+    const form = controlForm(pair, 2);
+    expect(strictOpenAiSchema(form.partialSchema)).toEqual(strictOpenAiSchema(form.schema));
+    const page = { issues: [], marks: [] };
+    const valid = { measure: { quantity: 37, unit: "u" }, evidence: "Repère P12" };
+    const partial = { p1: page, p2: page, p2_i2: valid };
+    for (const value of [partial, { ...partial, p1_i1: { measure: { quantity: 0 }, evidence: "" } }]) {
+      const saved = form.partialSchema.parse(value);
+      expect(form.partialSchema.parse(saved)).toEqual(saved);
+      const checked = form.decode(saved);
+      expect(checked.readings[0]).toMatchObject({ id: 1, page: 1, quantity: null, unit: null });
+      expect(checked.readings[1]).toMatchObject({ id: 2, page: 2, quantity: 37, evidence: valid.evidence });
+      const result = applyAutomaticControl(pair, checked, 2);
+      expect(result.items.map(row => row.quantity)).toEqual([37, 37]);
+      expect(result.items.map(row => row.confidence)).toEqual([0.79, 0.99]);
+    }
+    const single = controlForm(exchange, 1);
+    expect(single.decode(single.partialSchema.parse({ p1: page })).readings[0].quantity).toBeNull();
+    for (const bad of [{}, { ...partial, p3_i1: valid }, { ...partial, p1: undefined },
+      { ...partial, p1: { ...page, issues: "illisible" } }]) {
+      expect(form.partialSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
   it("refuse une couverture incomplète ou un contrôle dupliqué", () => {
     expect(() => applyAutomaticControl(exchange, { pages, readings: [reading] }, 2)).toThrow();
     expect(() => applyAutomaticControl(exchange, { pages, readings: [reading, reading] }, 1)).toThrow();

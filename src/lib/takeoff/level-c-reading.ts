@@ -227,6 +227,7 @@ export async function processLevelCChunks(input: {
   let durationMs = 0;
   let locatedUnmeasuredQuantities = 0;
   let hasDrawingChecks = false;
+  const interrupted = Symbol("interruptedControl");
 
   for (const chunk of chunks) {
     let metricIndex = automatic ? chunk.index * 2 : chunk.index;
@@ -384,9 +385,15 @@ export async function processLevelCChunks(input: {
           ...estimatorInstruction(snapshot)].join("\n");
         checking = parsedExchange;
         const form = controlForm(parsedExchange, views.length);
-        const answer = await read("checking", controlPrompt(context, parsedExchange), form.schema);
+        const answer = await read("checking", controlPrompt(context, parsedExchange), form.partialSchema);
         const check = form.decode(answer);
         parsedExchange = applyAutomaticControl(parsedExchange, check, views.length);
+        // Follow the exact candidate through page remapping and duplicate selection.
+        // A private symbol cannot come from the provider or enter a JSON checkpoint.
+        for (const { id, quantity, evidence } of check.readings) {
+          if (quantity !== null) continue;
+          Object.assign(parsedExchange.items[id - 1], { [interrupted]: evidence });
+        }
         if (journal) await journal(metricIndex, fingerprint, answer);
         await preview(part, () => observations(check), received, metricIndex + 1 < (resume?.calls ?? 0));
         for (const { page, marks } of check.pages) {
@@ -471,6 +478,8 @@ export async function processLevelCChunks(input: {
   const tablesCount = normalized.exchange.tables?.length ?? 0;
   normalized.itemsForInsert.forEach((item, index) => {
     if (suggestions[index] !== undefined) item.metadata.outline_section = suggestions[index];
+    const candidate = merged.exchange.items[index];
+    if (interrupted in candidate) item.metadata.interrupted_control = candidate[interrupted];
   });
 
   return {

@@ -544,6 +544,19 @@ describe("mergePosteReadings", () => {
       unit, method: "scaled_measure", basis, evidence });
     const codes = (answer: PostePlanAnswer) => answer.reasons.map((reason) => reason.code);
 
+    it("keeps the item hold and refuses a partial figure with an unproven scale in a written comparison", () => {
+      const items = [poste(WC.id, "Réseau", "ml")];
+      const fragments = read((call, key, local) => fragmentOf(call) === 1
+        ? measured(key, local.pages, [scaled(2, "Échelle absente")]) : notFound(key, local.pages), { items, pageScales });
+      Object.assign(fragments[0].answers[0], { outcome: "uncertain", searchedPages: [22], incompletePages: [21, 23, 24],
+        reasonCode: "AMBIGUOUS_INDICATION", reasonText: "Lecture partielle de cet ouvrage." });
+      const { answers: [answer] } = mergePosteReadings({ items, planPages: PLAN_PAGES, fragments,
+        objective: ["extract_quantities", "measure_length"] });
+      expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+      expect(answer.reasons).toContainEqual(expect.objectContaining({ code: "AMBIGUOUS_INDICATION", by: "worker",
+        text: "Lecture partielle de cet ouvrage." }));
+    });
+
     it("stays measured with a remark when nothing corroborates it, and cites its scale or is SCALE_UNKNOWN", () => {
       const readings: Reading[] = [
         scaled(2, "Tracé EU mesuré au 1/50 le long de l'axe dessiné"),

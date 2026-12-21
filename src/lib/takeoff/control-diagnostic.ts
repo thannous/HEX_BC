@@ -4,6 +4,7 @@ import { TakeoffError, TakeoffErrorCode } from "./errors";
 import { promptLine } from "./prompt-text";
 import type { TakeoffExchange } from "./types";
 import { INCOMPLETE_CONTROL } from "./visible-status";
+import type { OutlineObservation } from "./estimate-outline";
 
 const paths = /^p([1-9]\d{0,5})(?:_i([1-9]\d{0,6}))?((?:\.(?:measure|unit|quantity|evidence|issues|kind|marks|tag|dn|\d{1,6}))*)$/u;
 const reasons = {
@@ -16,6 +17,21 @@ const reasons = {
   entry: "Donnée de contrôle invalide",
 };
 type Reason = keyof typeof reasons;
+
+/** Match the exact observation emitted by outlineChunk, never a similar title on another page or plan. */
+export function interruptedControl(job: string, rows: OutlineObservation[], value: unknown) {
+  const issue = asRecord(Array.isArray(value) ? value[0] : null);
+  if (!issue || !Object.values(reasons).includes(String(issue.reason))) return {};
+  const page = typeof issue.page === "number" && Number.isSafeInteger(issue.page) && issue.page > 0 ? issue.page : undefined;
+  const work = typeof issue.designation === "string" ? promptLine(issue.designation, 120) : undefined;
+  const { part, id } = issue;
+  const measured = page && work && typeof part === "number" && typeof id === "number"
+    ? rows.find(row => row.id === [job, part - 1, id - 1].join(":") && row.stage === "first" &&
+      row.page === page && promptLine(row.label, 120) === work) : undefined;
+  return { page, work, reason: String(issue.reason),
+    ...(measured && typeof measured.quantity === "number" && Number.isFinite(measured.quantity) && measured.unit &&
+      { measurement: { quantity: measured.quantity, unit: measured.unit } }) };
+}
 type Problem = { page?: number; id?: number; field?: string; reason: Reason; code?: string };
 
 // Provider errors can contain arbitrary input. Only schema-owned paths and error codes are allowed.

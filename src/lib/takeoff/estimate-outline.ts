@@ -37,8 +37,12 @@ export type OutlineSection = {
   dialogue?: BranchDialogue;
   key: string; title: string; count: number; children: OutlineSection[]; lines: OutlineLine[];
 };
+export type InterruptedControl = {
+  name: string; job: string; reason?: string; work?: string; page?: number; canResume: boolean;
+  measurement?: { quantity: number; unit: string };
+};
 export type EstimateOutline = {
-  controls?: { name: string; job: string; reason?: string; work?: string; page?: number; canResume: boolean }[];
+  controls?: InterruptedControl[];
   plans?: { file: string; name: string; status: string; launched: boolean }[];
   revision: number;
   canEdit: boolean;

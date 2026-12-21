@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { controlForm } from "./automatic-control";
-import { controlIssues, rejectedControl } from "./control-diagnostic";
+import { controlIssues, interruptedControl, rejectedControl } from "./control-diagnostic";
 import { TakeoffError, TakeoffErrorCode } from "./errors";
 import type { TakeoffExchange } from "./types";
 
@@ -10,6 +10,18 @@ const exchange: TakeoffExchange = { items: [
 ], warnings: [], metadata: { level: "C", prompt_version: "test", file_type: "application/pdf", schema_version: "test" } };
 const page = { marks: [], issues: [] };
 const count = { measure: { quantity: 1, unit: "u" }, evidence: "preuve privée" };
+
+it("associe uniquement la première mesure du bon plan, lot, ouvrage et de la bonne page", () => {
+  const row = { id: "job:1:0", stage: "first" as const, label: "Canalisation", page: 3, quantity: 12, unit: "m",
+    itemId: null, category: null, fileId: null, name: null, note: null };
+  const issue = { reason: "Ouvrage absent du contrôle", part: 2, id: 1, designation: row.label, page: 3 };
+  expect(interruptedControl("job", [row], [issue])).toMatchObject({ measurement: { quantity: 12, unit: "m" } });
+  for (const change of [{ id: "autre:1:0" }, { id: "job:0:0" }, { page: 1 }, { label: "Autre" },
+    { stage: "controlled" as const }, { quantity: null }, { unit: null }]) {
+    expect(interruptedControl("job", [{ ...row, ...change }], [issue])).not.toHaveProperty("measurement");
+  }
+  expect(interruptedControl("job", [row], [{ ...issue, reason: "texte fournisseur" }])).toEqual({});
+});
 
 it("désigne le poste et la page PDF d’origine sans recopier la réponse, quelle que soit la source IA", () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});

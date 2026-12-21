@@ -1,7 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
+import { TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { readingFingerprint } from "./reading-recovery-server";
 import { extractLevelCChunkMetricsFromError } from "@/lib/takeoff/level-c-chunk-metrics";
 import type { Poste } from "@/lib/takeoff/poste-list";
@@ -257,16 +257,23 @@ describe("readPlanAgainstItemList", () => {
     expect(finishPlanReading(reading, items, []).answers).toHaveLength(41);
   });
 
-  it("stops the plan at the first answer that misses an item, before any other call and before anything is published", async () => {
+  it("continues after one missing answer and assigns unsearched pages to this item only", async () => {
     const call = controlledPosteCall((entry) => entry.chunkId === "f2-b1" && entry.label === "WC suspendu" ? "omit" : posteNotFound(entry));
-    const failure = await read(call).catch((error: unknown) => error);
+    const reading = await read(call);
+    expect(call.received.map(entry => entry.chunkId)).toEqual(["f1-b1", "f2-b1", "f3-b1"]);
+    const answers = finishPlanReading(reading, ITEMS, []).answers;
+    expect(answers.map(answer => answer.outcome)).toEqual(["not_found", "uncertain", "not_found"]);
+    expect(answers[1]).toMatchObject({ quantity: null, candidate: null, unreadablePages: reading.fragments[1].ownedPages });
+    expect(answers[1].searchedPages.some(page => reading.fragments[1].ownedPages.includes(page))).toBe(false);
+    expect(answers[1].reasons).toContainEqual(expect.objectContaining({ by: "worker", text: "Aucune réponse exploitable pour cet ouvrage." }));
+    expect(answers[0].unreadablePages).toEqual([]);
+    expect(answers[2].unreadablePages).toEqual([]);
+  });
 
-    expect(failure).toBeInstanceOf(TakeoffError);
-    expect(failure).toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA, retryable: false,
-      details: { reason: "MISSING_ANSWER", chunk_id: "f2-b1", keys: ["P0002"] } });
-    expect((failure as TakeoffError).message).toMatch(/1 poste demandé sans réponse/);
-    expect(call.received.map((entry) => entry.chunkId)).toEqual(["f1-b1", "f2-b1"]);
-    expect(extractLevelCChunkMetricsFromError(failure).map((metric) => [metric.index, metric.status])).toEqual([[0, "success"], [1, "failed"]]);
+  it("refuses an out-of-scope page even when its item is also malformed", async () => {
+    const call = controlledPosteCall(posteNotFound, { alter: output => ({ ...output, responses: output.responses.map((row, i) =>
+      i === 1 ? { ...row, searched_pages: [999], observations: [{ page: 999, quantity: -2 }] } : row) }) });
+    await expect(read(call)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
   });
 
   it("refuses an answer of the first format or of another version as an invalid answer", async () => {

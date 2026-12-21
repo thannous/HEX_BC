@@ -5,7 +5,7 @@ import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 import { channels, FakeChannel, FakeLocks } from "@/test/tab-coordination-fakes";
 
-import { createProgressReader, type FeedState, startAnalysisProgressFeed } from "./analysis-progress-feed";
+import { createProgressReader, type FeedState, startAnalysisProgressFeed, unreadAffaires } from "./analysis-progress-feed";
 
 // The browser side of the poll over virtual time: which tab reads, when, and with which entity tag.
 // The server is a fake that answers 304 to the tag of its current version. Fictional identifiers only.
@@ -122,6 +122,17 @@ afterEach(() => {
   tabs = [];
   channels.clear();
   vi.useRealTimers();
+});
+
+it("garde une reprise consultée jusqu’au remplacement et classe l’ancienne tentative dans l’historique", () => {
+  const stopped = { ...line("finished", "stop", ["vu"]), kind: "takeoff" as const };
+  const seen = new Map([["vu", 1]]);
+  const recovery = { jobId: "job", mode: "automatic" as const, calls: 1, total: 2 };
+  const data = progress([{ ...stopped, readings: [{ name: "R+8", state: "failed", label: "Interrompu", recovery }] }]);
+  expect(unreadAffaires(data, seen)).toHaveLength(1);
+  const resumed = progress([{ ...stopped, readings: [{ name: "R+8", state: "stopped", label: "Relancé", replaced: true }] }]);
+  expect(unreadAffaires(resumed, new Map())).toEqual([]);
+  expect(unreadAffaires(resumed, seen, true)).toHaveLength(1);
 });
 
 it("reads an idle tab every 110 s, conditionally after the first read", async () => {

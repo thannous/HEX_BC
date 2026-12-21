@@ -9,6 +9,15 @@ import { outlineCommand, planChange, type OutlineEditCommand } from "@/lib/takeo
 
 const address = z.object({ kind: z.enum(["request", "job"]), id: z.uuid() });
 
+/** Same viewer and plan access as the outline. Keep unpublished quantities out of the global poll. */
+export async function readInterruptedControlsAction(projectId: string, target: TakeoffAnalysisTarget, viewerKey: string) {
+  return runSafeTakeoffAction(async () => {
+    const outline = await readEstimateOutline(z.uuid().parse(projectId), address.parse(target),
+      z.string().min(1).max(128).parse(viewerKey));
+    return outline.controls ?? [];
+  }, "Précisions du contrôle momentanément indisponibles.");
+}
+
 export async function readEstimateOutlineAction(projectId: string, target: TakeoffAnalysisTarget, viewerKey: string) {
   return runSafeTakeoffAction(() => readEstimateOutline(z.uuid().parse(projectId),
     address.parse(target), z.string().min(1).max(128).parse(viewerKey)),

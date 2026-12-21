@@ -54,7 +54,7 @@ async function oracleLanes(scope: StandaloneJobScope): Promise<Record<Standalone
   }
   const readJobs = (projectIds: string[] | null) => {
     const query = supabase.from("takeoff_jobs").select(
-      `${JOB_COLUMNS}, created_by, analysis_requested_by, updated_at, project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)`,
+      `${JOB_COLUMNS}, error_message, created_by, analysis_requested_by, updated_at, project:estimate_projects!takeoff_jobs_project_tenant_fkey!inner(id,name)`,
     ).eq("tenant_id", tenantId).eq("project.tenant_id", tenantId).is("project.is_archived", false)
       .is("launch_request_id", null).limit(1, { referencedTable: "exceptions" });
     if (projectIds) query.in("project_id", projectIds);

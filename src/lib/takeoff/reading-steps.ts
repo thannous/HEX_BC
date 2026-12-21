@@ -30,7 +30,7 @@ function duration(metrics: Metric[]) {
 }
 
 /** The live lease, recorded calls and outcome are authoritative. Never advance on elapsed time. */
-export function readingSteps(job: Job, line: ReadingLine, request?: Request, saved?: ReadingRecovery, stop?: ReadingProgress): ReadingStep[] {
+export function readingSteps(job: Job, line: ReadingLine, request?: Request, saved?: ReadingRecovery, stop?: ReadingProgress, held = false): ReadingStep[] {
   const steps: ReadingStep[] = [];
   if (request) {
     steps.push({ title: "Demande enregistrée", state: "done", time: time(request.created_at) });
@@ -78,8 +78,8 @@ export function readingSteps(job: Job, line: ReadingLine, request?: Request, sav
     steps.push({ title: "Identification et mesure IA" + part, time: duration(measures),
       state: failedMeasure ? "stopped" : live?.stage === "measuring" ? "current"
         : inControl || consolidated || measured || controlStopped ? "done" : "next" });
-    if (automatic && (!interrupted || checks.length || controlStopped || (saved && saved.calls === saved.total))) steps.push({ title: "Contrôle indépendant" + part, time: duration(checks),
-      state: controlStopped || checks.some(call => call.status === "failed") ? "stopped" : inControl ? "current"
+    if (automatic && (!interrupted || checks.length || controlStopped || (saved && saved.calls === saved.total))) steps.push({ title: "Contrôle indépendant" + part + (held ? " · partiel" : ""), time: duration(checks),
+      state: held ? "partial" : controlStopped || checks.some(call => call.status === "failed") ? "stopped" : inControl ? "current"
         : consolidated || (saved && saved.calls === saved.total) || checks.some(call => call.status === "success") ? "done" : "next" });
     if (interrupted && saved && saved.calls === saved.total && failedCall == null) {
       steps.push({ title: "Consolidation des résultats", state: "stopped", time: end });

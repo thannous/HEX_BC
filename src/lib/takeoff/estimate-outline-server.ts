@@ -21,6 +21,7 @@ import { readSealedItemListItems } from "./item-list-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
 import { postesAskedBy } from "./poste-reading-bounds";
 import { savedReadings } from "./reading-recovery-server";
+import { interruptedControl } from "./control-diagnostic";
 import { checkUnit } from "./written-quantity";
 
 type Client = Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"];
@@ -183,10 +184,8 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
   const controls = stopped.filter(job => job.status === "failed").map(job => {
     const preview = family.stops![job.id];
     const control = diagnostics.data.find(d => d.job_id === job.id)?.control;
-    const issue = asRecord(Array.isArray(control) ? control[0] : null);
     const saved = recoveries.get(job.id);
-    return { job: job.id, name: preview.rows[0]?.name ?? "Plan", work: toNonEmptyString(issue?.designation) ?? undefined,
-      reason: toNonEmptyString(issue?.reason) ?? undefined, page: typeof issue?.page === "number" ? issue.page : undefined,
+    return { job: job.id, name: preview.rows[0]?.name ?? "Plan", ...interruptedControl(job.id, preview.rows, control),
       canResume: canEdit && saved?.mode === "automatic" && saved.calls % 2 === 1 };
   });
   for (const job of stopped) {

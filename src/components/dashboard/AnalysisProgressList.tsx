@@ -2,21 +2,48 @@
 
 import { ArrowUpRight, ListTree } from "lucide-react";
 import { useEffect, useRef } from "react";
+import useSWR from "swr";
+import { readInterruptedControlsAction } from "@/app/dashboard/affaires/_actions/takeoff-estimate-outline";
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { TakeoffReadingProgress } from "@/components/takeoff/TakeoffReadingProgress";
 import { Button } from "@/components/ui/button";
-import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
+import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
+import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
+import type { ReadingRecovery } from "@/lib/takeoff/reading-recovery";
 import type { TakeoffAnalysisTarget } from "@/lib/takeoff/analysis-settings-contract";
 
 // A one-plan success links straight to its review. Its line id still identifies the original request,
 // except for standalone jobs whose own id appears in both the line and the review address.
-function outlineTarget(line: AnalysisProgress["affaires"][number]["lines"][number]): TakeoffAnalysisTarget {
+function outlineTarget(line: AnalysisProgressLine): TakeoffAnalysisTarget {
   const job = line.href.includes("?job=") || line.href.includes("/takeoff/" + line.id + "/review");
   return { kind: job ? "job" : "request", id: line.id };
 }
 
-export default function AnalysisProgressList({ affaires, onSeen, close, showOutline }: {
+const attention = {
+  documents: "Vérifier les documents en échec",
+  classification: "Vérifier le classement",
+  request: "Vérifier les prérequis du métré",
+  review: "Vérifier les quantités",
+};
+
+function PlanProgress({ viewerKey, projectId, line, close, onResume }: {
+  viewerKey: string; projectId: string; line: AnalysisProgressLine; close: () => void;
+  onResume: (saved: ReadingRecovery) => void;
+}) {
+  const target = outlineTarget(line);
+  const failures = line.readings?.filter(r => r.issue === "control").map(r => r.recovery?.jobId ?? r.rereadJobId).filter(Boolean);
+  const { data, error } = useSWR(failures?.length
+    ? ["interrupted-controls", viewerKey, projectId, target, failures, line.updatedAt] : null,
+    async () => unwrapTakeoffActionResult(await readInterruptedControlsAction(projectId, target, viewerKey)),
+    { shouldRetryOnError: false });
+  return <TakeoffReadingProgress readings={line.readings ?? []} compact projectId={projectId}
+    activityHref={line.href} controls={error ? undefined : data} onResume={onResume} onNavigate={close} />;
+}
+
+export default function AnalysisProgressList({ affaires, onSeen, close, showOutline, viewerKey, resume }: {
   affaires: AnalysisProgress["affaires"];
+  viewerKey: string;
+  resume: (projectId: string, name: string, href: string, reading: ReadingRecovery) => void;
   onSeen: (keys: string[]) => void;
   close: () => void;
   showOutline: (outline: { projectId: string; name: string; target: TakeoffAnalysisTarget }) => void;
@@ -75,14 +102,16 @@ export default function AnalysisProgressList({ affaires, onSeen, close, showOutl
                   data-completion-keys={line.completionKeys.length ? line.completionKeys.join(",") : undefined}
                   className="flex items-start justify-between gap-2 rounded-tag px-2 py-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                   <span className="min-w-0 break-words">
-                    <span className="block text-xs font-medium text-muted-foreground">{line.kind === "dossier" ? "Dossier" : "Métré"}</span>
-                    <span className="block">{line.status}</span>
-                    {line.detail && !(line.readings?.length === 1 && line.readings[0].reason && line.detail.includes(line.readings[0].reason)) && <span className="block text-xs text-muted-foreground">{line.detail}</span>}
+                    <span className="text-xs font-medium text-muted-foreground">{line.kind === "dossier" ? "Dossier" : "Métré"} · </span>
+                    <span>{line.status}</span>
+                    {line.detail && !(line.readings?.length === 1 && line.readings[0].state === "failed") && <span className="block text-xs text-muted-foreground">{line.detail}</span>}
+                    {line.attention && <span className="mt-1 block font-medium text-primary underline">{attention[line.attention]}</span>}
                   </span>
                   <ArrowUpRight size={15} className="mt-1 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </NavigationLink>
-                {line.readings?.length ? <TakeoffReadingProgress readings={line.readings} compact projectId={affaire.id}
-                  onNavigate={() => { onSeen(line.completionKeys); close(); }} /> : null}
+                {line.readings?.length ? <PlanProgress viewerKey={viewerKey} projectId={affaire.id} line={line}
+                  onResume={reading => resume(affaire.id, affaire.name, line.href, reading)}
+                  close={() => { onSeen(line.completionKeys); close(); }} /> : null}
                 {line.kind === "takeoff" &&
                   <Button variant="link" size="sm" className="min-h-11 px-2"
                     onClick={() => {

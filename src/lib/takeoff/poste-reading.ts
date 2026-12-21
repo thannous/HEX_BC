@@ -15,7 +15,6 @@ import {
 } from "@/lib/takeoff/level-c-chunk-metrics";
 import {
   planPosteExchangeCalls,
-  PosteExchangeOutputSchema,
   PosteExchangeRefusal,
   POSTE_EXCHANGE_PROMPT_VERSION,
   validatePosteExchangeOutput,
@@ -36,6 +35,7 @@ import { viewInstructions } from "./drawing-reading";
 import { readingView, isSupportingView, type ReadingView } from "./drawing-view";
 import { posteViewScales } from "./poste-view-scales";
 import { restoreMeasurement } from "./reading-recovery-server";
+import { markPosteGaps, posteReadingSchema } from "./poste-reading-gaps";
 import { getTakeoffItemReadingPrompt } from "@/lib/takeoff/prompts";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
 import { isAirNetwork } from "@/lib/takeoff/trade-keys";
@@ -161,13 +161,14 @@ export async function readPlanAgainstItemList(input: {
         planPages, input.listRevision, input.items.map(item => item.id), prompt, referenceFiles];
       const saved = await checkpoint?.(index, identity);
       const received: string[] = [];
+      const schema = posteReadingSchema(call);
       let data: unknown;
       if (saved == null) {
         const outline = await input.outlineContext?.(received) ?? "";
         await input.report?.({ stage: "measuring", part: index + 1, total: calls.length });
         const result = await input.call({
           prompt: outline + prompt,
-          schema: PosteExchangeOutputSchema,
+          schema,
           files: [...referenceFiles, { data: fragmentBytes.data, mimeType: "application/pdf" }],
           timeoutMs: input.config.timeoutMs,
           context: { jobId: input.job.id, tenantId: input.job.tenant_id, level: TAKEOFF_LEVEL_C, promptVersion: POSTE_EXCHANGE_PROMPT_VERSION,
@@ -197,8 +198,10 @@ export async function readPlanAgainstItemList(input: {
         reusedCalls++;
       }
       // Restored answers must satisfy this exact batch and its page ownership again.
-      const output = PosteExchangeOutputSchema.parse(data);
-      validatePosteExchangeOutput(call, output);
+      const output = schema.parse(data);
+      const gaps = new Map<string, number[]>();
+      validatePosteExchangeOutput(call, output, gaps);
+      if (saved == null) await checkpoint?.(index, identity, { measurement: output, included: [], received });
       if (input.preparation?.preparation.conventions.uncertainty_policy === "report_missing") {
         for (const response of output.responses) {
           if (response.reason_code === "ESTIMATE") {
@@ -210,6 +213,7 @@ export async function readPlanAgainstItemList(input: {
         }
       }
       const fragment = remapPosteFragmentReading(call, output, (pdfPage) => planPages[pdfPage - 1]);
+      markPosteGaps(call, fragment, gaps, page => planPages[call.fragment.startPage + page - 2]);
       const scoped = new Set(regions.map(({ page }) => planPages[call.fragment.startPage + page - 2]));
       if (fragment.ownedPages.some((page) => scoped.has(page))) {
         // The provider has no per-object geometry to attest its use of the contour. A scoped figure stays a candidate.
@@ -221,7 +225,6 @@ export async function readPlanAgainstItemList(input: {
         }
         fragment.unlistedFindings = fragment.unlistedFindings.filter(({ page }) => !scoped.has(page));
       }
-      if (saved == null) await checkpoint?.(index, identity, { measurement: data, included: [], received });
       fragments.push(fragment);
       await input.onFragment?.(fragment, views, received);
     } catch (error) {
