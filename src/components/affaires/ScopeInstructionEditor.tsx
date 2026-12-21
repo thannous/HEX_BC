@@ -46,7 +46,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
       {staleProposal && <p role="alert" className="text-sm text-danger">
         Le dossier a changé. Votre texte est conservé ici. Actualisez le brief avant de reprendre la synthèse.
       </p>}
-      {proposal && !separation && <div className="grid gap-2 rounded-control border border-border p-3">
+      {proposal && !separation && <div className="grid gap-2 rounded-control border border-border p-4">
         <p className="font-medium">Synthèse IA des notes de chiffrage à valider</p>
         {text !== proposal && <>
           <p className="whitespace-pre-wrap wrap-anywhere">{proposal}</p>

@@ -84,7 +84,7 @@ function NotesPanel(props: PanelProps) {
   }, [projectId, viewerId, kind, attempt]);
 
   return (
-    <div className="grid min-w-0 gap-3 pt-1">
+    <div className="grid min-w-0 gap-4 pt-1">
       <p className="text-sm leading-relaxed text-muted-foreground" id={descriptionId}>
         {kind === "pricing" ? (
           <><strong className="font-medium text-foreground">Informations prises en compte dans le brief</strong><br />
