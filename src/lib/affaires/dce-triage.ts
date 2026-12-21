@@ -1,6 +1,7 @@
 import type { DocumentStudy } from "./document-study";
 import type { DocumentHeading } from "./dce-heading";
 import { usable, type DceFile } from "./dce";
+import { matchRevisions, type RevisionMatch } from "./dce-revisions";
 
 const trades: [string, RegExp][] = [
   ["Plomberie", /\b(plomberie|plumbing|water services|sanitaires?|public health|eau froide|eau chaude|ph)\b/],
@@ -71,7 +72,7 @@ function workbookLots(s: Signal) {
   return !s.number && s.study?.kind === "excel" ? s.study.lots : [];
 }
 
-export function buildTriage(files: DceFile[], signals: Signal[], priorNames: string[] = []) {
+export function buildTriage(files: DceFile[], signals: Signal[], priorNames: string[] = [], mode: "active" | "receipt" = "active") {
   const numbered = new Map<string, { name: string; trades: string[] }>();
   const direct = new Set<string>();
   function remember(number: string, found: string[], label?: string) {
@@ -154,6 +155,7 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
       lots: [...new Set(lots)],
       copy,
       revision: false,
+      match: undefined as RevisionMatch | undefined,
       file: files[i],
       index: i,
     };
@@ -161,9 +163,11 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
   // Visit each association once. Keep the first source at each priority
   // instead of scanning the entire dossier again for every lot.
   const groups = new Map<string, { first: string; count: number; explicit?: string; written?: string; cited?: string }>();
+  const matches = mode === "active" ? matchRevisions(rows) : undefined;
   for (const row of rows) {
     // Two indices with identical bytes do not need a revision comparison.
-    row.revision = revisions.get(keys[row.index])!.size > 1;
+    row.match = matches?.get(row.index);
+    row.revision = row.match ? row.match.kind === "check" : revisions.get(keys[row.index])!.size > 1;
     let written: boolean | undefined;
     for (const name of row.lots) {
       let group = groups.get(name);
@@ -216,12 +220,26 @@ export function prioritizeCopies(
     const current = leaders.get(row.copy) ?? row.copy;
     leaders.set(row.copy, rank(row) > rank(rows[current]) ? row.index : current);
   }
-  if (!leaders.size) return rows;
-  return rows.map(row => {
+  if (![...leaders].some(([first, best]) => first !== best)) return rows;
+  const ranked = rows.map(row => {
     const first = row.copy ?? row.index;
     const best = leaders.get(first);
     if (best === undefined || best === first) return row;
     return { ...row, copy: best === row.index ? undefined : best };
+  });
+  // Redirect every link once when a different copy has become the source.
+  const redirects = new Map<number[], number[]>();
+  return ranked.map(row => {
+    const original = rows[rows[row.index].copy ?? row.index];
+    const match = original.match;
+    if (!match) return row;
+    let members = redirects.get(match.members);
+    if (!members) {
+      members = match.members.map(i => leaders.get(i) ?? i);
+      redirects.set(match.members, members);
+    }
+    const latest = match.latest === undefined ? undefined : leaders.get(match.latest) ?? match.latest;
+    return { ...row, revision: original.revision, match: { ...match, members, latest } };
   });
 }
 
@@ -241,7 +259,10 @@ export function propose(
       "Original seul · pièce vide, format non pris en charge ou plus de 50 Mo",
       "Originaux seuls",
     ];
-  if (row.revision) return ["review", "Indices à comparer", "Indices à comparer"];
+  if (row.match?.kind === "previous")
+    return ["reference", row.match.reason, "Anciennes révisions"];
+  if (row.revision && !(row.match && row.lots.length === 1 && !selected.includes(row.lots[0]) && !row.common))
+    return ["review", row.match?.reason ?? "Indices à comparer", "Indices à comparer"];
   if (row.heading?.conflict) return ["review", "Le titre et le chemin indiquent des lots différents", "Lot à confirmer"];
   if (row.common || (row.passage && !row.lots.some((name) => selected.includes(name))))
     return ["review", "Interface ou pièce commune", "Pièces communes"];

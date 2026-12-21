@@ -411,9 +411,14 @@ function previousSignalKey(files: DceFile[], start: number) {
   return (studyPage(files, start) ? "study-" : "") + start;
 }
 
-function signalKey(files: DceFile[], start: number) {
+function headingKey(files: DceFile[], start: number) {
   return files.slice(start, start + 5).some(f => needsExcerpt(f) && !/\.eml$/i.test(f.path))
     ? "heading-" + start : previousSignalKey(files, start);
+}
+
+function signalKey(files: DceFile[], start: number) {
+  return files.slice(start, start + 5).some(f => needsExcerpt(f) && /\.pdf$/i.test(f.path))
+    ? "indices-" + start : headingKey(files, start);
 }
 
 async function inspect(store: Archive, id: string, file: DceFile, signal: AbortSignal): Promise<Signal> {
@@ -591,7 +596,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     const cached: string[] = [], legacy: string[] = [];
     for (let start = 0; start < files.length; start += 5) {
       if (known.has(signalKey(files, start))) cached.push(String(start));
-      else if (known.has(previousSignalKey(files, start)) || known.has(String(start))) {
+      else if (known.has(headingKey(files, start)) || known.has(previousSignalKey(files, start)) || known.has(String(start))) {
         cached.push(String(start));
         legacy.push(String(start));
       }
@@ -624,7 +629,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
           const start = cmd.index + page * 5;
           const prefix = id + "/signals/";
           // Fall back only for absent generations, never on a cancelled or invalid read.
-          const generations = new Set([signalKey(files, start), previousSignalKey(files, start)]);
+          const generations = new Set([signalKey(files, start), headingKey(files, start), previousSignalKey(files, start)]);
           generations.delete(String(start));
           for (const key of generations) {
             try {
@@ -649,7 +654,21 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     }
     const signals: Signal[] = [];
     const request = preview ?? new AbortController().signal;
-    for (const file of batch) signals.push(await inspect(store, id, file, request));
+    // On an explicit upgrade only PDF signals changed since the heading
+    // generation. Reuse adjacent workbook/office results in the same page.
+    let headings: Signal[] | undefined;
+    if (cmd.expectedReader && signalKey(files, cmd.index) !== headingKey(files, cmd.index) &&
+        batch.slice(0, 5).some(f => needsExcerpt(f) && !/\.pdf$/i.test(f.path))) {
+      try {
+        headings = await store.read<Signal[]>(id + "/signals/" + headingKey(files, cmd.index), request);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      }
+    }
+    for (const [i, file] of batch.entries()) {
+      const cached = i < 5 && !/\.pdf$/i.test(file.path) ? headings?.[i] : undefined;
+      signals.push(cached ?? await inspect(store, id, file, request));
+    }
     request.throwIfAborted();
     for (let page = 0; page < signals.length; page += 5)
       await store.save(id + "/signals/" + signalKey(files, cmd.index + page), Buffer.from(JSON.stringify(signals.slice(page, page + 5))));

@@ -334,7 +334,14 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
     await expect(a).toHaveValue("review");
     await expect(b).toHaveValue("review");
   }
+  const compare = page.getByRole("button", { name: /Comparer les indices \(2\)/ }).first();
+  await compare.click();
+  await expect(page.getByText(/Le nom du fichier, la date ou le numéro court/)).toBeVisible();
+  await compare.click();
   await b.selectOption({ value: "keep" });
+  await a.selectOption({ value: "keep" });
+  await expect(page.getByText(/Plusieurs versions de la même feuille seraient retenues/)).toBeVisible();
+  await expect(a).toHaveValue("review");
   await button("Sélectionner ce groupe (2)").click();
   await button("Garder pour information").click();
   await expect(b).toHaveValue("reference");

@@ -51,6 +51,29 @@ describe("Dossier de consultation", () => {
     if (vi.isMockFunction(client.saveDceMarks)) vi.mocked(client.saveDceMarks).mockRestore();
   });
 
+  it("compare les indices dans la liste, même hors filtre, et annule le choix sans toucher aux originaux", async () => {
+    const user = userEvent.setup();
+    const docs = ["P01", "P02"].map((rev, i) => ({
+      ...files[i], path: "Lot 21 Plomberie/FR-TEST-B1-L1-ARC-DR-P-81023_" + rev + "_Niveau.pdf",
+    }));
+    const signals = docs.map(({path}, i) => ({ ...identify(path), heading: { source: "Cartouche" as const, page: 1,
+      number: "FR-TEST-B1-L1-ARC-DR-P-81023", revision: i ? "P02" : "P01", singleSheet: true, datedIndex: true,
+      issueDate: i ? "2026-03-18" : "2025-12-01" } }));
+    const source: Dossier = { ...dossier, files: docs, signals,
+      draft: { lots: [lot], decisions: ["keep","keep"], confirmed: [], revision: 1 } };
+    render(<DceSelection project="demo" view="dossier" dossier={source} disabled={false} submit={vi.fn()} navigate={vi.fn()} />);
+    expect(client.saveDceDraft).not.toHaveBeenCalled();
+    await user.click(button("Pour information (1)"));
+    await user.click(button(/Remplacé par l’indice P02/));
+    expect(screen.getByText(/Indice P02 · 18\/03\/2026/)).toBeVisible();
+    await user.click(button("Retenir uniquement la pièce 1"));
+    expect(client.saveDceDraft).toHaveBeenLastCalledWith("demo",dossier.id,null,1,
+      { lots:[lot], decisions:["keep","reference"], confirmed:[0,1] });
+    await user.click(button("Annuler le dernier tri"));
+    expect(client.saveDceDraft).toHaveBeenLastCalledWith("demo",dossier.id,null,2,
+      { lots:[lot], decisions:["reference","keep"], confirmed:[] });
+  });
+
   it("ouvre les principales des grands dossiers et reprend la lecture sans valider le tri", async () => {
     const user = userEvent.setup();
     const submit = vi.fn();

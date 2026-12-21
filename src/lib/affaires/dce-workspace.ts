@@ -20,7 +20,9 @@ export function restoreSelection(dossier: Dossier): Triage | undefined {
   }
   const { choice } = dossier;
   if (!choice) return;
-  const { rows } = buildTriage(dossier.files, dossier.signals, choice.lots);
+  // Never infer an explicit click merely because a newer revision rule
+  // disagrees with a decision made before that rule existed.
+  const { rows } = buildTriage(dossier.files, dossier.signals, choice.lots, "receipt");
   // Historical receipts have no explicit click history. Protect overrides and
   // every member of a duplicate family when recalculating a new scope.
   const originals = new Set(rows.flatMap((row) => (row.copy === undefined ? [] : [row.copy])));

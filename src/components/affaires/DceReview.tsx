@@ -1,6 +1,8 @@
 import { validatedBase } from "@/lib/affaires/dce-basis";
 import { DceBasis } from "./DceBasis";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { conflictingRetention, selectRevision } from "@/lib/affaires/dce-revision-selection";
+import { DceRevisionCompare } from "./DceRevisionCompare";
 import dynamic from "next/dynamic";
 import { Bookmark, BookOpen, ChevronRight, Download, Eye, Star, Undo2 } from "lucide-react";
 import { previewKind } from "@/lib/affaires/dce-preview";
@@ -42,6 +44,7 @@ type Props = {
   selection: Triage;
   saving: boolean;
   recorded: boolean;
+  pendingRevisions?: boolean;
   error: React.ReactNode;
   stats: ReturnType<typeof counts>;
   onEdit: () => void;
@@ -215,6 +218,7 @@ function Details({ row, url }: { row: PresentedRow; url: (index: number) => stri
 }
 
 type GroupProps = {
+  compare: (row: PresentedRow) => React.ReactNode;
   guide: ReadingGuide;
   baseIndices: Set<number>;
   step?: number;
@@ -229,6 +233,7 @@ type GroupProps = {
   change: (indices: Set<number>, state: Decision) => void;
 };
 function Group({
+  compare,
   guide,
   baseIndices,
   name,
@@ -288,10 +293,10 @@ function Group({
             </Button>
           </div>}
           {rows.slice(start, start + 20).map((row) => (
+            <Fragment key={row.index}>
             <Piece
               guide={guide}
               inBasis={baseIndices.has(row.index)}
-              key={row.index}
               row={row}
               preview={() => preview(row)}
               url={url}
@@ -304,6 +309,8 @@ function Group({
               }}
               decide={(state) => change(new Set([row.index]), state)}
             />
+            {row.match && compare(row)}
+            </Fragment>
           ))}
           {rows.length > 20 && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4">
@@ -348,6 +355,7 @@ export function DceReview({
   selection,
   saving,
   recorded,
+  pendingRevisions,
   error,
   stats,
   onEdit,
@@ -367,6 +375,10 @@ export function DceReview({
   const baseIndices = new Set(basis.map(item => item.index));
   const [search, setSearch] = useState("");
   const [checked, select] = useState(new Set<number>());
+  const [conflict, setConflict] = useState(false);
+  const conflictMessage = conflict && <p role="alert" className="text-sm text-warning">
+    Plusieurs versions de la même feuille seraient retenues. Utilisez « Comparer les indices » dans la liste pour en choisir une.
+  </p>;
   const { decisions: values, lots } = selection;
   const query = searchText(search.trim());
   const { rows, plans, books } = useMemo(() => {
@@ -439,6 +451,13 @@ export function DceReview({
   const actionable = new Set(relevant
     .filter(row => checked.has(row.index) && usable(row.file) && row.retainedBy === undefined)
     .map(row => row.copy ?? row.index)).size;
+  async function choose(index: number) {
+    const next = selectRevision(rows, selection, index);
+    if (next && await onChange(next)) {
+      select(new Set());
+      setConflict(false);
+    }
+  }
   async function change(indices: Set<number>, state: Decision) {
     const confirmed = new Set(selection.confirmed);
     // A group action retains at most one new copy per identity. An explicit
@@ -461,6 +480,11 @@ export function DceReview({
       confirmed.add(i);
       return state;
     });
+    if (state === "keep" && conflictingRetention(rows, values, next)) {
+      setConflict(true);
+      return false;
+    }
+    setConflict(false);
     // Explicitly accepting the proposed value is a manual choice too.
     if (confirmed.size !== selection.confirmed.length || next.some((v, i) => v !== values[i])) {
       if (!await onChange({ lots, decisions: next, confirmed: [...confirmed].sort((a, b) => a - b) }))
@@ -481,7 +505,7 @@ export function DceReview({
             Revoir les lots
           </Button>
           <span role="status" className="ml-2 text-xs text-muted-foreground">
-            {saving || reading.busy ? "Enregistrement…" : recorded && !error ? "Tri enregistré" : null}
+            {saving || reading.busy ? "Enregistrement…" : pendingRevisions ? "Indices actualisés · classement proposé" : recorded && !error ? "Tri enregistré" : null}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -681,8 +705,10 @@ export function DceReview({
           </Button>
         )}
       </div>
+      {!reader && conflictMessage}
       {Array.from(groups, ([name, items], index) => (
         <Group
+          compare={row => <DceRevisionCompare row={row} inventory={rows} selection={selection} url={url} choose={choose} disabled={partial} />}
           guide={guide}
           baseIndices={baseIndices}
           key={JSON.stringify([filter, query, name])}
@@ -731,7 +757,7 @@ export function DceReview({
           values={values}
           confirmedIndices={selection.confirmed}
           saving={saving || reading.busy}
-          error={error}
+          error={<>{error}{conflictMessage}</>}
           decide={(i, value) => change(new Set([i]), value)}
           close={() => setReader(null)}
         />
