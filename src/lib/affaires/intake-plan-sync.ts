@@ -535,6 +535,21 @@ export async function syncTakeoffPlanSetFromAffaireIntake(input: {
       ? "Une copie de plan est incomplète. Retirez le lien Google Drive du dossier puis liez de nouveau le fichier."
       : "Une copie de plan est incomplète. Supprimez sa pièce source du dossier puis importez-la à nouveau.");
   }
+  const limits = failures.map(({ error }) => {
+    if (!isRecord(error) || error.code !== "23514") return null;
+    switch (error.message) {
+      case "PLAN_SET_FILE_COUNT_BUDGET_EXCEEDED": return "nombre de plans";
+      case "PLAN_SET_TOTAL_SIZE_BUDGET_EXCEEDED": return "taille totale des plans";
+      case "PLAN_FILE_SIZE_BUDGET_EXCEEDED": return "taille par fichier";
+      default: return null;
+    }
+  });
+  if (limits.length > 0 && limits.every(Boolean)) {
+    throw conflict(
+      `Synchronisation incomplète. Limite atteinte (${[...new Set(limits)].join(", ")}). Les originaux restent dans le dossier. Vérifiez le classement des plans avant de réessayer.`,
+      undefined, "INTAKE_PLAN_COPY_BUDGET"
+    );
+  }
   if (failures.length > 0) {
     throw new Error(
       `Intake plan sync failed for ${failures.length} document(s): ${failures

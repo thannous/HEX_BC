@@ -14,17 +14,19 @@ function groupIndex(rows: Row[], i: number) {
 
 // A read projects the new evidence onto the draft without persisting it. Do
 // not re-triage unrelated decisions, validated originals or personal marks.
-export function applyRevisionAdvice(rows: Row[], saved: Triage, protectedIndices: ReadonlySet<number>) {
+export function applyTriageAdvice(rows: Row[], saved: Triage, protectedIndices: ReadonlySet<number>) {
   const locked = new Set([...protectedIndices, ...saved.confirmed]);
   const retained = new Set([...locked].flatMap(i =>
     saved.decisions[i] === "keep" && rows[i] ? [groupIndex(rows, i)] : []));
   const decisions = saved.decisions.map((value, i): Decision => {
     const row = rows[i];
-    if (!row?.match || row.copy !== undefined || locked.has(i) || value === "skip" || !usable(row.file)) return value;
-    const kind = row.match.kind;
+    if (!row || row.copy !== undefined || locked.has(i) || value === "skip" || !usable(row.file)) return value;
+    const kind = row.match?.kind;
+    if (!kind && !row.priceSheets.length) return value;
     let next = value;
     if (kind === "check" && value === "keep") next = "review";
-    if ((kind === "current" || kind === "companion") && value === "review" && propose(row, saved.lots)[0] === "keep")
+    const updated = kind === "current" || kind === "companion" || row.priceSheets.length > 0;
+    if (updated && value === "review" && propose(row, saved.lots)[0] === "keep")
       next = "keep";
     if (next === "keep" && competing(row) && retained.has(groupIndex(rows, i))) next = "review";
     return next;

@@ -47,8 +47,9 @@ function advise(row: PresentedRow, decision: Decision, group: string | undefined
     return suggest("consult", message, "Consulter l’original.", []);
   }
   if (study?.kind === "excel") {
-    const tables = study.tables;
-    const label = tables.length ? tableKind(tables[0]) + " · " + tables[0].name : workbookCoverage(study);
+    const tabs = row.selectedSheets;
+    const tables = tabs.length ? study.tables.filter(t => tabs.some(tab => tab.sheet === t.sheet)) : study.tables;
+    const label = tabs.length ? row.reason : tables.length ? tableKind(tables[0]) + " · " + tables[0].name : workbookCoverage(study);
     return suggest(
       tables.some((t) => t.ambiguous) ? "review" : tables.length ? "cross_check" : "consult",
       label,
@@ -56,11 +57,11 @@ function advise(row: PresentedRow, decision: Decision, group: string | undefined
         ? "Quelle colonne de quantités fait foi ? Aucune quantité ajoutée."
         : tables.length
           ? "Comparer aux relevés sur plan, sans addition automatique."
-          : "Aucun tableau reconnu dans les valeurs lues.",
+          : tabs.length ? "Vérifier les postes et les options du cadre de prix." : "Aucun tableau reconnu dans les valeurs lues.",
       [
         workbookCoverage(study),
         ...study.lots.map((l) => "Lot " + l.number + " · " + l.source),
-        ...tables.map((t) => tableKind(t) + " · " + tablePosition(t)),
+        ...study.tables.map((t) => tableKind(t) + " · " + tablePosition(t)),
       ],
     );
   }
