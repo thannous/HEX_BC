@@ -662,13 +662,41 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the previous run visible when the options cannot be refreshed, then opens on retry", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    read.mockRejectedValueOnce(new Error("réseau")).mockResolvedValueOnce({ ok: true, data: ended() });
+    const open = () => screen.getByRole("button", { name: "Options du métré" }).click();
+    await act(async () => { open(); });
+    expect(toast.error).toHaveBeenCalledWith({ title: "État du métré indisponible. Réessayez." });
+    expect(screen.queryByRole("region", { name: "Préparer le métré" })).toBeNull();
+    await act(async () => { open(); await vi.dynamicImportSettled(); });
+    expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeVisible();
+  });
+
+  it("opens the retry selection when the cached run finished just before the click", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    const closed = ended();
+    const id = "77777777-7777-4777-8777-777777777777";
+    read.mockResolvedValue({ ok: true, data: { ...closed, planDispatch: true,
+      request: { ...closed.request, outcome: "failure", jobs: [{ id, status: "failed" }] } } });
+    await act(async () => { screen.getByRole("button", { name: "Options du métré" }).click(); });
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(dialog.mock.lastCall![0].launchMode).toMatchObject({ kind: "request", predecessorJobId: id });
+  });
+
   // CI, RELANCE04 and RELANCE06: a new answer would replace the plans the member is choosing from in the options; the
   // zone keeps the answer they opened them on, and reads itself once they close them.
   it("keeps the answer the options were opened on, and reads itself when they close", async () => {
     showAs(OPERATOR, running(), new Map());
     await advance(1_000);
+    read.mockResolvedValueOnce({ ok: true, data: running() });
     act(() => screen.getByRole("button", { name: "Options du métré" }).click());
     await act(async () => { await vi.dynamicImportSettled(); });
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockClear();
     expect(screen.getByRole("region", { name: "Vérifier et lancer" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
     marker.value = "m2";

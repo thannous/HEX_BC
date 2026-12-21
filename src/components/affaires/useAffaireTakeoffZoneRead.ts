@@ -55,5 +55,8 @@ export function useAffaireTakeoffZoneRead(input: {
   // An answer read for another member (or kept from another key) is never shown: the zone then says it cannot read it.
   const shown = useMemo(() => (data === undefined ? (error ? null : initialData) : ownData(data)),
     [data, error, initialData, ownData]);
-  return { shown, error, mutate, isValidating };
+  // A plain revalidation may resolve with cached data on failure. Opening the retry
+  // selection requires a successful read in this viewer's scope.
+  const refreshForOptions = async () => ownData(await mutate(() => readZone(projectId), { revalidate: false }));
+  return { shown, error, mutate, isValidating, refreshForOptions };
 }

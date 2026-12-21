@@ -369,8 +369,10 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
     const coverage = screen.getByRole("table", "Plans du métré");
     const planRow = (name: string) => coverage.getByRole("row").filter({hasText:name});
-    await expect(planRow("N01.pdf")).toContainText("En cours", DEV_SERVER_WORK);
-    if (!untickSecond) await expect(planRow("N02.pdf")).toContainText("En cours", DEV_SERVER_WORK);
+    // The fixture holds the first read. The second plan must still be waiting for its own turn.
+    await expect(planRow("N01.pdf")).toContainText("Identification et mesure IA", DEV_SERVER_WORK);
+    if (!untickSecond) await expect(planRow("N02.pdf")).toContainText("En file d’attente", DEV_SERVER_WORK);
+    await expect.poll(planReads, DEV_SERVER_WORK).toBe(readsBefore + 1);
     await setDecisionsControl({});
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], { timeout: 180_000 }).toMatchObject({
       state: "closed", outcome: "success", payer_id: owner.userId, units_expected: selected.length, manifest_plans: selected,
