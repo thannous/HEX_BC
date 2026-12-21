@@ -239,6 +239,7 @@ armyTest("Analysis progress opens a question without a quantity from another pag
   await screen.getByRole("button", /Atelier fictif.*Répondre/).tap();
   await expect(screen.getByText("Conserver le lavabo ?", { exact: true })).toBeVisible();
   await expect(screen.getByText("RDC.pdf · p. 1", { exact: true })).toBeVisible();
+  await expect(screen.getByLabel("Votre réponse")).toBeFocused();
   await screen.getByLabel("Votre réponse").fill("Conserver le lavabo existant.");
   await screen.getByRole("button", "Répondre", { exact: true }).tap();
   await expect(screen.getByText("Répondu", { exact: true })).toBeVisible();

@@ -3,7 +3,7 @@ import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildEstimateOutline, type EstimateOutline, type OutlineObservation } from "@/lib/takeoff/estimate-outline";
-import { TakeoffEstimateOutline } from "./TakeoffEstimateOutline";
+import { OutlineDialog, TakeoffEstimateOutline } from "./TakeoffEstimateOutline";
 
 const { read, edit, feed } = vi.hoisted(() => ({ read: vi.fn(), edit: vi.fn(), feed: { check: 1, marker: "same", refused: false } }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-estimate-outline", () => ({
@@ -43,7 +43,7 @@ describe("Structure consultable en cours d’analyse", () => {
       file: "plan", source: "RDC.pdf", zone: "Vestiaires" };
     section.dialogue = { pending: 1, questions: [q] };
     const inbox = () => <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <TakeoffEstimateOutline projectId="p" viewerKey="tenant:member" target={target} initiallyOpen questionKey={q.key} />
+      <OutlineDialog name="Affaire fictive" close={() => {}} projectId="p" viewerKey="tenant:member" target={target} questionKey={q.key} />
     </SWRConfig>;
     const page = render(inbox());
     const field = await screen.findByLabelText("Votre réponse");

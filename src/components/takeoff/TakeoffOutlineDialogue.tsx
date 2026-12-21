@@ -47,7 +47,7 @@ function Message({ branch, question, initial, revision, save, focus }: Controls 
   }}>
     <label className="block space-y-1">
       <span className="text-xs font-medium">{question ? "Votre réponse" : "Consigne pour cette rubrique"}</span>
-      <Textarea ref={input} maxLength={600} required disabled={busy} className="min-h-16 p-2 text-sm" value={value}
+      <Textarea ref={input} data-outline-reply={focus || undefined} maxLength={600} required disabled={busy} className="min-h-16 p-2 text-sm" value={value}
         onChange={event => setForm({ value: event.target.value, expected: form?.expected ?? revision })} />
     </label>
     {error && <p role="alert">{error}</p>}

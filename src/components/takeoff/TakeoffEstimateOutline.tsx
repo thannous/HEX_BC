@@ -273,7 +273,7 @@ export function TakeoffEstimateOutline(props: Props) {
 
 export function OutlineDialog({ name, close, ...props }: Props & { name: string; close: () => void }) {
   return <Dialog open onOpenChange={next => { if (!next) close(); }}>
-    <DialogContent size="xl" className="p-4 sm:p-6">
+    <DialogContent size="xl" className="p-4 sm:p-6" initialFocus={props.questionKey ? "[data-outline-reply]" : undefined}>
       <DialogTitle className="pr-6 wrap-anywhere">{name}</DialogTitle>
       <TakeoffEstimateOutline {...props} initiallyOpen />
     </DialogContent>

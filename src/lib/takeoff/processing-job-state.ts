@@ -13,6 +13,7 @@ import {
   parseTakeoffJobRow,
   type TakeoffJobProcessingRow,
 } from "@/lib/takeoff/job-lifecycle";
+import { readTakeoffLaunchUnit } from "@/lib/takeoff/launch-request";
 import type { buildLevelCRunMetricRows } from "@/lib/takeoff/level-c-chunk-metrics";
 import type { ProcessableTakeoffLevel, Supabase } from "@/lib/takeoff/processing-context";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
@@ -21,6 +22,30 @@ const TAKEOFF_PROCESSING_LEASE_TTL_MS = TAKEOFF_PROCESSING_LEASE_TTL_SECONDS * 1
 const ATOMIC_PERSISTENCE_ROLLBACK_MARKER = "atomic_persistence_rollback_applied";
 
 export type TakeoffClaimObservation = { status: string; retryCount: number };
+
+/** Only a claimed, individually dispatched plan can fail definitively on a changed source.
+ * A grouped request or a job we did not claim must keep its original conflict. */
+export function mapProcessingError(error: unknown, input: {
+  jobId: string;
+  level: ProcessableTakeoffLevel;
+  claimedJob: TakeoffJobProcessingRow | null;
+}) {
+  const { jobId, level, claimedJob } = input;
+  const raised = toTakeoffError(error, { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, jobId, level });
+  if (!claimedJob || raised.code !== TakeoffErrorCode.CONFLICT ||
+    (raised.details as { reason?: unknown } | undefined)?.reason !== "PREPARATION_SOURCE_CHANGED" ||
+    !readTakeoffLaunchUnit(claimedJob.preparation_snapshot)?.key.startsWith("plan:")) return raised;
+
+  return new TakeoffError({
+    status: 409,
+    code: TakeoffErrorCode.TAKEOFF_PREPARATION_SOURCE_CHANGED,
+    message: raised.message,
+    details: raised.details,
+    retryable: false,
+    jobId,
+    level,
+  });
+}
 
 export async function fetchCurrentTakeoffJobStatus(input: {
   supabase: Supabase;
