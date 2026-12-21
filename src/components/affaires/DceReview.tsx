@@ -2,7 +2,7 @@ import { validatedBase } from "@/lib/affaires/dce-basis";
 import { DceBasis } from "./DceBasis";
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { BookOpen, Download, Eye, Undo2 } from "lucide-react";
+import { Bookmark, BookOpen, ChevronRight, Download, Eye, Star, Undo2 } from "lucide-react";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -11,9 +11,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { usable } from "@/lib/affaires/dce";
 import { endpoint, type Triage } from "@/lib/affaires/dce-client";
 import { labels, type Decision } from "@/lib/affaires/dce-triage";
-import { counts, decisions, formats, searchText, type PresentedRow } from "./dce-presentation";
+import { counts, decisions, formats, headingLabel, searchText, type PresentedRow } from "./dce-presentation";
 import { adviseReading, roleName } from "./dce-study-advice";
 import { planHints, planReadingOrder } from "./dce-plan-reading";
+import { principalPieces } from "./dce-principales";
+import { ReadingError, ReadingButtons, ReadingToggle, type ReadingGuide } from "./DceReadingTools";
 
 const DcePreview = dynamic(() => import("./DcePreview"), { ssr: false });
 const readings = { empty: "Lecture impossible", path: "Chemin seul", excerpt: "Extrait lu" };
@@ -27,6 +29,8 @@ const hints: Record<string, string> = {
 };
 
 type Props = {
+  reviewRequest: number;
+  reading: ReadingGuide["reading"];
   active: boolean;
   project: string;
   id: string;
@@ -47,9 +51,9 @@ type Props = {
 };
 
 function Piece({
+  guide,
   inBasis,
   row,
-  priority,
   preview,
   url,
   value,
@@ -57,9 +61,9 @@ function Piece({
   toggle,
   decide,
 }: {
+  guide: ReadingGuide;
   inBasis: boolean;
   row: PresentedRow;
-  priority?: string;
   preview: () => void;
   url: (index: number) => string;
   value: Decision;
@@ -68,6 +72,8 @@ function Piece({
   decide: (state: Decision) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const reason = guide.main ? guide.reasons.get(row.index) : undefined;
+  const explanation = reason && <span className="block text-xs font-normal text-muted-foreground">{reason}</span>;
   const ext = row.name.match(/\.([a-z0-9]{1,6})$/i)?.[1].toUpperCase();
   const tone =
     ext === "PDF"
@@ -82,13 +88,14 @@ function Piece({
         (checked ? "bg-primary/5" : "")
       }
     >
-      <input
+      {!guide.main && !guide.personal && <input
         type="checkbox"
         className="mt-4 size-4 shrink-0 accent-primary"
         checked={checked}
         aria-label={"Sélectionner " + row.file.path}
         onChange={toggle}
-      />
+      />}
+      <div className="mt-2"><ReadingButtons guide={guide} row={row} retained={value === "keep"} /></div>
       <span className={"mt-2 min-w-11 rounded-tag px-1 py-1 text-center text-xs font-semibold " + tone}>
         {ext ?? "Fichier"}
       </span>
@@ -100,16 +107,17 @@ function Piece({
           aria-haspopup="dialog"
           className="group h-auto min-h-12 min-w-0 flex-1 shrink basis-36 justify-start px-0 py-0 text-left whitespace-normal @lg:basis-48"
         >
-          <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+          {!guide.main && <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />}
           <span className="sr-only">Aperçu de </span>
-          <span className="min-w-0">
-            <PieceTitle row={row} open={false} priority={priority} value={value} />
-            {row.advice && (
+          <span className="min-w-0 flex-1">
+            <PieceTitle row={row} open={false} value={value} />
+            {explanation || (row.advice && (
               <span className="block wrap-anywhere pb-1 text-xs font-normal text-muted-foreground">
                 <strong>{roleName[row.advice.role]}</strong> · {row.advice.label}
               </span>
-            )}
+            ))}
           </span>
+          {guide.main && <ChevronRight aria-hidden className="shrink-0 text-muted-foreground group-hover:text-primary" />}
         </Button>
       ) : (
         <Disclosure
@@ -117,17 +125,21 @@ function Piece({
           open={open}
           onOpenChange={setOpen}
           contentClassName="space-y-2 py-2 text-sm text-muted-foreground"
-          label={<PieceTitle row={row} open={open} value={value} />}
+          label={<span className="min-w-0"><PieceTitle row={row} open={open} value={value} />{explanation}</span>}
         >
           <Details row={row} url={url} />
         </Disclosure>
       )}
-      {value === "keep" && (
+      {guide.main ? (
+        (!previewKind(row.name) || guide.reading.choices.read.has(row.index)) && (
+          <div className="mt-2"><ReadingToggle compact row={row} reading={guide.reading} /></div>
+        )
+      ) : value === "keep" && (
         <span className={"mt-2 text-xs " + (inBasis ? "text-success" : "text-muted-foreground")}>
           {inBasis ? "Validée" : "Proposition"}
         </span>
       )}
-      <div className="flex w-full pl-6 @lg:w-40 @lg:shrink-0 @lg:pt-1 @lg:pl-0">
+      {(!guide.main || !previewKind(row.name)) && <div className="flex w-full pl-6 @lg:w-40 @lg:shrink-0 @lg:pt-1 @lg:pl-0">
         <NativeSelect
           wrapperClassName="max-w-40"
           aria-label={"Décision pour " + row.file.path}
@@ -141,18 +153,19 @@ function Piece({
             </option>
           ))}
         </NativeSelect>
-      </div>
+      </div>}
     </div>
   );
 }
 
-function PieceTitle({ row, open, priority, value }: {
-  row: PresentedRow; open: boolean; priority?: string; value: Decision;
+function PieceTitle({ row, open, value }: {
+  row: PresentedRow; open: boolean; value: Decision;
 }) {
   return (
     <span className="block min-w-0 py-1 @3xl:flex @3xl:items-baseline @3xl:gap-2">
       <span className="block wrap-anywhere font-semibold text-foreground @3xl:max-w-[52%] @3xl:shrink-0">
         {row.title}
+        {row.heading && <span className="block text-xs font-normal text-muted-foreground">{headingLabel(row)}</span>}
         {value === "skip" && row.copy !== undefined && (
           <span className="ml-2 text-xs font-normal text-muted-foreground">Écartée (doublon exact) · pièce {row.copy + 1}</span>
         )}
@@ -170,11 +183,6 @@ function PieceTitle({ row, open, priority, value }: {
         <span className={open ? "" : "truncate"}>{row.stem}</span>
         <span className="shrink-0 whitespace-nowrap pr-1">{row.suffix}</span>
       </span>
-      {priority && (
-        <span className="shrink-0 text-xs font-medium text-primary" title={priority}>
-          À lire en premier
-        </span>
-      )}
     </span>
   );
 }
@@ -207,8 +215,8 @@ function Details({ row, url }: { row: PresentedRow; url: (index: number) => stri
 }
 
 type GroupProps = {
+  guide: ReadingGuide;
   baseIndices: Set<number>;
-  priorities?: Map<number, string>;
   step?: number;
   preview: (row: PresentedRow) => void;
   name: string;
@@ -221,10 +229,10 @@ type GroupProps = {
   change: (indices: Set<number>, state: Decision) => void;
 };
 function Group({
+  guide,
   baseIndices,
   name,
   step,
-  priorities,
   rows,
   initial,
   url,
@@ -269,7 +277,7 @@ function Group({
     >
       {open && (
         <>
-          <div className="px-4 py-1">
+          {!guide.main && !guide.personal && <div className="px-4 py-1">
             <Button
               type="button"
               variant="link"
@@ -278,13 +286,13 @@ function Group({
             >
               Sélectionner ce groupe ({rows.length})
             </Button>
-          </div>
+          </div>}
           {rows.slice(start, start + 20).map((row) => (
             <Piece
+              guide={guide}
               inBasis={baseIndices.has(row.index)}
               key={row.index}
               row={row}
-              priority={priorities?.get(row.index)}
               preview={() => preview(row)}
               url={url}
               value={values[row.index]}
@@ -327,6 +335,8 @@ function Group({
 }
 
 export function DceReview({
+  reviewRequest,
+  reading,
   active,
   project,
   id,
@@ -355,9 +365,6 @@ export function DceReview({
   };
   const basis = useMemo(() => validatedBase(inputRows.map(row => row.file), selection), [inputRows, selection]);
   const baseIndices = new Set(basis.map(item => item.index));
-  const [filter, setFilter] = useState<Decision | "all" | "plans" | "books" | "basis">(
-    basis.length && version ? "basis" : stats.review ? "review" : "all",
-  );
   const [search, setSearch] = useState("");
   const [checked, select] = useState(new Set<number>());
   const { decisions: values, lots } = selection;
@@ -382,18 +389,36 @@ export function DceReview({
   }, [inputRows, lots, values]);
   const priorities = useMemo(
     () =>
-      new Map(
-        plans
-          .filter((row) => row.group === "Plans d’ensemble" || row.group === "Schémas de principe")
-          .map((row) => [row.index, row.group]),
-      ),
+      new Map(plans.map(row => [row.index, row.group])),
     [plans],
   );
+  const principal = useMemo(() => principalPieces(rows, priorities, lots, values, reading.choices, selection.confirmed),
+    [rows, priorities, lots, values, reading.choices, selection.confirmed]);
+  const favorites = rows.filter(row => reading.choices.favorites.has(row.index));
+  // Start with the essential documents if the retained documents exceed one page.
+  const [filter, setFilter] = useState<Decision | "all" | "plans" | "books" | "basis" | "main" | "favorites">(
+    stats.keep > 20 && principal.items.length ? "main"
+      : basis.length && version ? "basis" : stats.review ? "review" : stats.keep && rows.length > 20 ? "keep" : "all",
+  );
+  // The explicit overview action "Vérifier les pièces" takes precedence
+  // over the normal landing filter. Browser history preserves the current view.
+  const [handledRequest, setHandledRequest] = useState(0);
+  if (handledRequest !== reviewRequest) {
+    setHandledRequest(reviewRequest);
+    if (!reader?.draft) {
+      setFilter("review");
+      setSearch("");
+      select(new Set());
+    }
+  }
+  const main = filter === "main";
+  const personal = filter === "favorites";
+  const guide = { reading, main, personal, reasons: principal.reasons };
   const study = filter === "plans";
   const excel = filter === "books";
-  const relevant = (study ? plans : excel ? books : rows).filter(
+  const relevant = (main ? principal.items : personal ? favorites : study ? plans : excel ? books : rows).filter(
     (row) =>
-      (study || excel || filter === "all" || (filter === "basis" ? baseIndices.has(row.index) : values[row.index] === filter)) && row.search.includes(query),
+      (main || personal || study || excel || filter === "all" || (filter === "basis" ? baseIndices.has(row.index) : values[row.index] === filter)) && row.search.includes(query),
   );
   const groups = new Map<string, PresentedRow[]>();
   for (const row of relevant) {
@@ -402,11 +427,13 @@ export function DceReview({
     else groups.set(row.group, [row]);
   }
   const first = groups.has("Lecture impossible") ? "Lecture impossible" : relevant[0]?.group;
+  const readable = () => Array.from(groups.values()).flat().filter(item => previewKind(item.name));
+  const next = main ? readable().find(item => !reading.choices.read.has(item.index)) : undefined;
+  const start = next ?? (main ? readable()[0] : undefined);
+  const done = main ? relevant.filter(item => reading.choices.read.has(item.index)).length : 0;
   function preview(row: PresentedRow) {
     // Keep this order even when a decision removes a piece from the current view.
-    const items = Array.from(groups.values())
-      .flat()
-      .filter((item) => previewKind(item.name));
+    const items = readable();
     setReader({ items, position: items.indexOf(row), draft: null });
   }
   const actionable = new Set(relevant
@@ -454,13 +481,16 @@ export function DceReview({
             Revoir les lots
           </Button>
           <span role="status" className="ml-2 text-xs text-muted-foreground">
-            {saving ? "Enregistrement…" : recorded && !error ? "Tri enregistré" : null}
+            {saving || reading.busy ? "Enregistrement…" : recorded && !error ? "Tri enregistré" : null}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground" role="status">
             {stats.review
-              ? stats.review + " à vérifier avant validation"
+              ? <Button type="button" size="sm" variant="link"
+                  onClick={() => { setFilter("review"); setSearch(""); select(new Set()); }}>
+                  {stats.review} à vérifier avant validation
+                </Button>
               : stats.keep
                 ? "Tri terminé"
                 : "Retenez au moins une pièce"}
@@ -471,7 +501,15 @@ export function DceReview({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Filtrer les pièces" className="flex flex-wrap gap-1">
+        <div role="group" aria-label="Filtrer les pièces" className="flex w-full flex-wrap items-center gap-1">
+          <Button type="button" size="sm" variant={main ? "primary" : "outline"}
+            aria-pressed={main} onClick={() => { setFilter("main"); setSearch(""); select(new Set()); }}>
+            <Bookmark aria-hidden className="fill-current" /> Principales ({principal.items.length})
+          </Button>
+          <Button type="button" size="sm" variant={personal ? "primary" : "outline"}
+            aria-pressed={personal} onClick={() => { setFilter("favorites"); setSearch(""); select(new Set()); }}>
+            <Star aria-hidden className="fill-current" /> Mes favoris ({favorites.length})
+          </Button>
           <Button type="button" size="sm" variant={filter === "basis" ? "primary" : "outline"}
             aria-pressed={filter === "basis"} onClick={() => { setFilter("basis"); setSearch(""); select(new Set()); }}>
             Base du chiffrage ({basis.length})
@@ -521,34 +559,59 @@ export function DceReview({
               Plans à étudier ({plans.length})
             </Button>
           )}
-        </div>
-        <div className="w-full @3xl:w-64">
-          <Input
-            aria-label="Rechercher une pièce"
-            placeholder="Titre, fichier, feuille ou dossier…"
-            type="search"
-            value={search}
-            onChange={(e) => {
-              if (e.target.value.trim() && !search.trim() && !study && !excel && positions && positions[0]?.id !== positions.at(-1)?.id)
-                setFilter("all");
-              setSearch(e.target.value);
-              select(new Set());
-            }}
-          />
+          <div className="w-full @3xl:ml-auto @3xl:w-64">
+            <Input
+              aria-label="Rechercher une pièce"
+              placeholder={main ? "Dans les principales…" : personal ? "Dans mes favoris…" : "Titre, fichier, feuille ou dossier…"}
+              type="search"
+              value={search}
+              onChange={(e) => {
+                if (e.target.value.trim() && !search.trim() && !main && !personal && !study && !excel && positions && positions[0]?.id !== positions.at(-1)?.id)
+                  setFilter("all");
+                setSearch(e.target.value);
+                select(new Set());
+              }}
+            />
+          </div>
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-prose text-sm text-muted-foreground">
+        {reading.lastIndex !== undefined && reading.lastAction ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm" role="status">
+            <span className="max-w-60 truncate font-medium">{rows[reading.lastIndex].title}</span>
+            {reading.lastAction === "favorite" ? " ajoutée aux favoris." : reading.lastAction === "unfavorite"
+              ? " retirée des favoris." : reading.lastAction === "pin" ? " ajoutée aux principales." : " retirée des principales."}
+            <Button type="button" size="sm" variant="link" onClick={reading.undoStar}>Annuler</Button>
+          </div>
+        ) : main ? (
+          <p className="max-w-prose text-sm text-muted-foreground">
+            Le signet ajuste les principales parmi les pièces retenues. L’étoile ajoute une pièce à vos favoris.
+          </p>
+        ) : personal ? (
+          <p className="text-sm text-muted-foreground">Vos étoiles restent visibles ici, même après un changement de classement.</p>
+        ) : <p className="max-w-prose text-sm text-muted-foreground">
           Validez les pièces retenues pour constituer la base du chiffrage.
           {version && " Ouvrez « Références du devis » pour vérifier et figer la liste."}
           {" "}Les pièces pour information restent hors devis.
-        </p>
+        </p>}
         {version && positions && onBusy && (
           <DceBasis key={JSON.stringify([version.id,basis])} project={project} positions={positions}
             version={version} selection={selection} basis={basis} onBusy={onBusy}/>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <ReadingError reading={reading} />
+        {main && relevant.length > 0 && (
+          <>
+            {start && <Button type="button" size="sm" onClick={() => preview(start)}>
+              <BookOpen aria-hidden />
+              {!next ? "Relire les principales" : done ? "Reprendre la lecture" : "Commencer la lecture"}
+            </Button>}
+            <span className="text-sm text-muted-foreground" role="status">
+              {done} / {relevant.length} {relevant.length === 1 ? "lue" : "lues"}
+            </span>
+          </>
+        )}
         {excel && !checked.size && (
           <span className="text-sm text-muted-foreground">
             Ouvrez un classeur pour retrouver les feuilles et les lignes repérées. Aucune quantité ajoutée au
@@ -589,6 +652,8 @@ export function DceReview({
             </Button>
           </>
         ) : (
+          !main &&
+          !personal &&
           !study &&
           !excel &&
           relevant.length > 0 && (
@@ -618,13 +683,13 @@ export function DceReview({
       </div>
       {Array.from(groups, ([name, items], index) => (
         <Group
+          guide={guide}
           baseIndices={baseIndices}
           key={JSON.stringify([filter, query, name])}
           step={study ? index + 1 : undefined}
-          priorities={study ? undefined : priorities}
           name={name}
           rows={items}
-          initial={!!query || filter === "basis" || first === name}
+          initial={main || personal || !!query || filter === "basis" || first === name}
           url={url}
           preview={preview}
           values={values}
@@ -635,7 +700,15 @@ export function DceReview({
       ))}
       {!relevant.length && (
         <p className="py-4 text-muted-foreground" role="status">
-          {!query && filter === "review" && !stats.review
+          {personal && !query ? (
+            <>Aucun favori. <Button type="button" variant="link" onClick={() => setFilter("all")}>
+              Voir toutes les pièces pour ajouter une étoile
+            </Button></>
+          ) : main && !query ? (
+            <>Aucune pièce principale. <Button type="button" variant="link" onClick={() => setFilter("keep")}>
+              Voir les retenues pour ajouter un signet
+            </Button></>
+          ) : !query && filter === "review" && !stats.review
             ? "Toutes les pièces ont été vérifiées."
             : filter === "basis" && !query ? "Dans Retenues, sélectionnez les pièces à citer puis cliquez sur Retenir pour les valider."
               : query && filter !== "all" && rows.some(row => row.search.includes(query))
@@ -648,6 +721,7 @@ export function DceReview({
       </p>
       {active && reader && (
         <DcePreview
+          guide={guide}
           inventory={rows}
           items={reader.items}
           position={reader.position}
@@ -656,7 +730,7 @@ export function DceReview({
           url={url}
           values={values}
           confirmedIndices={selection.confirmed}
-          saving={saving}
+          saving={saving || reading.busy}
           error={error}
           decide={(i, value) => change(new Set([i]), value)}
           close={() => setReader(null)}

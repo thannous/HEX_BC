@@ -1359,6 +1359,7 @@ export function AffaireHub({
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace version={summary.currentVersion?.status === "draft" && !isReadOnlyReview
               ? { id: summary.currentVersion.id, number: summary.currentVersion.versionNumber } : undefined}
+            projectName={summary.project.name}
             inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}
         {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
@@ -1383,6 +1384,10 @@ export function AffaireHub({
         {!showImportFlow && !isFreshStartState ? <div hidden={activeSection !== "dossier" || detailsOpen}>
           <AffaireDossierOverview
             workspace={intakeWorkspace}
+            onOpenConsultations={estimating ? () => throughPreparationExit(
+              importExit.current ?? preparationExit.current ?? notesExit.current,
+              () => router.push(affairePurchasingHref(projectId, true) + "&suivi=1"),
+            ) : undefined}
             clientName={summary.project.clientName}
             customerLinked={Boolean(summary.project.customerId)}
             customerContact={summary.project.customerContact ?? null}

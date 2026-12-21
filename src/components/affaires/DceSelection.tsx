@@ -9,6 +9,7 @@ import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
 import { originalPositions, restoreSelection, sources, splitSelection, type WorkFolder } from "@/lib/affaires/dce-workspace";
 import { DceReview } from "./DceReview";
+import { useDceReading } from "./useDceReading";
 import type { DceNavigation } from "./DceWorkspace";
 
 // Preserve native find-in-page in the collapsed disclosure. Its thousands
@@ -56,6 +57,7 @@ export function DceSelection({
 }) {
   const { files, signals, choice, id } = dossier;
   const positions = useMemo(() => originalPositions(dossier), [dossier]);
+  const reading = useDceReading(project, dossier, onBusy);
   const [parts] = useState(() => sources(dossier).map(deposit => ({
     revision: deposit.draft?.revision ?? 0, previous: restoreSelection(deposit),
   })));
@@ -86,6 +88,7 @@ export function DceSelection({
 
   const [selection, setSelection] = useState<Triage | undefined>(() => restoreSelection(dossier));
   const [editing, setEditing] = useState(!restored || !!dossier.deposits?.some(d => !d.draft && !d.choice));
+  const [reviewRequest, setReviewRequest] = useState(0);
   const [revision, setRevision] = useState(dossier.draft?.revision ?? 0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -210,7 +213,7 @@ export function DceSelection({
     <fieldset
       ref={panel}
       tabIndex={-1}
-      disabled={disabled || saving}
+      disabled={disabled || saving || reading.busy}
       className="mb-4 min-w-0 scroll-mt-24 rounded-card border border-border bg-surface px-4 py-2 text-sm sm:px-6 sm:pt-4"
     >
       <legend className="sr-only">Dossier de consultation</legend>
@@ -224,6 +227,7 @@ export function DceSelection({
           saved={saved ? (saved.finished ? "added" : "interrupted") : undefined}
           open={() => {
             if (selection) setEditing(false);
+            if (selection && stats.review) setReviewRequest(n => n + 1);
             navigate("dossier");
           }}
         />
@@ -305,6 +309,8 @@ export function DceSelection({
       {selection && !editing && (
         <fieldset disabled={interrupted} hidden={overview} className="min-w-0">
           <DceReview
+            reviewRequest={reviewRequest}
+            reading={reading}
             active={!overview}
             project={project}
             id={id}
@@ -319,6 +325,7 @@ export function DceSelection({
             stats={stats}
             onEdit={() => {
               setError("");
+              setReviewRequest(0);
               setEditing(true);
             }}
             onChange={async (next) => {

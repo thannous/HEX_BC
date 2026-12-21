@@ -50,6 +50,18 @@ function show(documents: DossierDocument[], isReadOnly = false, briefDraft: Affa
     onOpenDocument={onOpenDocument} onReviewBrief={onReviewBrief} onOpenRegister={vi.fn()} />);
 }
 
+it("names an exported consultation register and keeps mixed documents distinct", () => {
+  const mail = document("mail", { fileName: "Brouillon - Fournisseur exemple - Robinets.eml" });
+  const view = show([mail, document("offer", { fileName: "Demande de prix vannes.EML" }),
+    document("water", { fileName: "Brouillon - Exemple - Traitement d’eau.eml" })]);
+  expect(screen.getByRole("heading", { name: "Consultations fournisseurs" })).toBeVisible();
+  expect(screen.getByRole("table", { name: "Courriels de consultation" })).toBeVisible();
+  view.unmount();
+  show([mail, document("other", { fileName: "Brouillon - Client - Réunion.eml" }), document("plan")]);
+  expect(screen.getByRole("heading", { name: "Pièces du dossier" })).toBeVisible();
+  expect(screen.getByText("Consultation fournisseur")).toBeVisible();
+});
+
 it("opens a workbook from the file name without classifying it or opening the import", async () => {
   const open = vi.fn();
   const file = document("classeur", { fileName: "04-DPGF-Tilleuls.xlsx", detectedCategory: "dpgf" });

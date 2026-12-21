@@ -37,11 +37,21 @@ export const PIECE_STATES: Record<ReturnType<typeof dossierDocumentState>, { sig
   unavailable: { sign: "blocking", label: "Indisponible" },
 };
 
+// Older imported supplier drafts have no dedicated classification. Recognize
+// their export name without treating every email as a price request.
+function supplierMail(document: DossierDocument) {
+  const name = document.fileName.trim().normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'");
+  if (!/\.eml$/i.test(name)) return false;
+  if (/\b(?:consultation fournisseurs?|demande de (?:prix|devis))\b/i.test(name)) return true;
+  const subject = /^brouillon\s+[-–—]\s+.+?\s+[-–—]\s+(.+)\.eml$/i.exec(name)?.[1];
+  return !!subject && /\b(?:fourniture|materiel|pompe|surpresseur|surpression|vannes?|robinet|panoplie|tracage|compteur|comptage|adouciss|osmose|traitement d[' ]eau)/i.test(subject);
+}
+
 /**
  * The dossier section of the hub: the pieces received as a register table, their classification and state, and
  * beside them the affaire's brief with what remains to decide before the send.
  */
-export function AffaireDossierOverview({ workspace, clientName, customerLinked = false, customerContact = null, registerSummary, registerEntries, isReadOnly, briefPreparation, plansHref, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
+export function AffaireDossierOverview({ workspace, clientName, customerLinked = false, customerContact = null, registerSummary, registerEntries, isReadOnly, briefPreparation, plansHref, onOpenConsultations, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
   workspace: AffaireIntakeWorkspace | null | undefined;
   clientName: string | null;
   /** TI-768: the client is a fiche client, whose interlocutor (or none) the brief names under it. */
@@ -52,6 +62,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   isReadOnly: boolean;
   briefPreparation?: ReactNode;
   plansHref?: string;
+  onOpenConsultations?: () => void;
   onOpenDocuments: () => void;
   onAddDocuments: () => void;
   onOpenDocument: (documentId: string) => void;
@@ -68,6 +79,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const running = useRef(false);
   const { text: uiText } = useUiLanguage();
   const documents = workspace?.documents ?? [];
+  const onlyConsultations = documents.length > 0 && documents.every(supplierMail);
   const visibleDocuments = documents.slice(0, VISIBLE_PIECES);
   const canManage = !isReadOnly && Boolean(workspace?.canManageDocuments);
   const selectableDocuments = canManage ? visibleDocuments.filter(canClassifyDossierDocument) : [];
@@ -111,15 +123,18 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   }
   const readOnlyPieces = isReadOnly || !workspace?.canManageDocuments;
   const status = pending || message ? <p className="affaire-dossier-note" role="status">{pending ? progress || "Enregistrement de la classification…" : message}</p> : null;
-  const missingPlans = workspace?.missingPieces.some((piece) => piece.code === "missing_plans");
+  const missingPlans = !onlyConsultations && workspace?.missingPieces.some((piece) => piece.code === "missing_plans");
   return (
     <section aria-label="Dossier de l'affaire" className="affaire-dossier">
       <JourneyPanel
         headingId="affaire-dossier-pieces-title"
-        title="Pièces du dossier"
+        title={onlyConsultations ? "Consultations fournisseurs" : "Pièces du dossier"}
         actions={<>
           {workspace ? <>
-            <span className="typo-meta">{plural(documents.length, "pièce", "pièces")}</span>
+            <span className="typo-meta">{onlyConsultations
+              ? plural(documents.length, "courriel", "courriels") : plural(documents.length, "pièce", "pièces")}</span>
+            {onlyConsultations && onOpenConsultations &&
+              <Button variant="outline" size="lg" onClick={onOpenConsultations}>Voir le suivi</Button>}
             <Button variant="outline" size="lg" onClick={readOnlyPieces ? onOpenDocuments : onAddDocuments}>
               {readOnlyPieces ? null : <Plus aria-hidden="true" />}{readOnlyPieces ? "Consulter les pièces" : "Ajouter des pièces"}
             </Button>
@@ -129,7 +144,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
       >
         {documents.length > 0 ? (
           <div className="table-scroll affaire-piece-scroll">
-            <table className="register-table affaire-pieces-table" data-register="synthese" aria-label="Documents reçus">
+            <table className="register-table affaire-pieces-table" data-register="synthese" aria-label={onlyConsultations ? "Courriels de consultation" : "Documents reçus"}>
               <thead>
                 <tr>
                   {canManage ? <th scope="col" className="affaire-piece-check">
@@ -140,7 +155,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                       onChange={(event) => setSelection(event.target.checked ? selectableDocuments.map((document) => document.documentId) : [])}
                     />
                   </th> : null}
-                  <th scope="col">Pièce</th>
+                  <th scope="col">{onlyConsultations ? "Courriel" : "Pièce"}</th>
                   <th scope="col">Classification</th>
                   <th scope="col">État</th>
                   <th scope="col" data-figure>Taille</th>
@@ -171,6 +186,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                         <Button type="button" variant="link" className="affaire-piece-open" onClick={() => onOpenDocument(document.documentId)} disabled={document.isBeingDeleted}>
                           <OneLine>{document.fileName}</OneLine>
                         </Button>
+                        {!onlyConsultations && supplierMail(document) && <span className="typo-meta">Consultation fournisseur</span>}
                         {typeof document.sizeBytes === "number" && <span className="affaire-piece-size">{formatFileSize(document.sizeBytes)}</span>}
                       </th>
                       <td>
