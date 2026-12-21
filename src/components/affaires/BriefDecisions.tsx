@@ -38,7 +38,7 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
   const manual = review.method === "manual";
   const count = review.items.length;
   return (
-    <Disclosure className="brief-section-card my-3" defaultOpen={!saved} label={
+    <Disclosure className="brief-section-card my-4" defaultOpen={!saved} label={
       <span className="text-sm font-semibold">
         {manual ? "Décisions à relire sans synthèse IA" : "Ce que l’IA a compris de vos décisions"}
         {" · "}{count} {count > 1 ? "points" : "point"}
@@ -58,7 +58,7 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
       </p>}
       <ul className="divide-y text-sm">
         {review.items.map(item => (
-          <li className="grid gap-1 py-3" key={item.id}>
+          <li className="grid gap-1 py-2" key={item.id}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <strong>{item.status === "rejected" ? "Écarté" : item.conflict ? "À clarifier" : labels[item.target]}</strong>
               <Link prefetch={false} className="text-primary underline"
@@ -83,7 +83,7 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
       )}
       {revising && current?.text && <p className="text-sm">Les textes déjà enregistrés restent dans la consigne. Modifiez la consigne pour les retirer.</p>}
       {!saved && current?.text && <p className="whitespace-pre-wrap text-sm"><strong>Consigne actuelle</strong>{"\n"}{current.text}</p>}
-      {!saved && !readOnly && <div className="mt-3 grid justify-items-start gap-2">
+      {!saved && !readOnly && <div className="mt-4 grid justify-items-start gap-2">
         {technical && <>
           <label className="grid w-full gap-1 text-sm font-medium">
             Consigne après validation · {instruction.trim().length} / 900
@@ -115,7 +115,7 @@ export function DecisionGuidance({ review, section }: { review: DecisionReview; 
     item.target === section && (section === "submission" || section === "estimate"));
   if (!applicable?.length) return null;
   return (
-    <section className="brief-section-card mb-3 text-sm">
+    <section className="brief-section-card mb-4 text-sm">
       <strong>Décisions du brief · {section === "estimate" ? "Chiffrage" : "Remise"}</strong>
       <ul className="list-disc ps-4">{applicable.map(item => <li key={item.id}>{item.effect}</li>)}</ul>
     </section>
