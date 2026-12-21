@@ -3,7 +3,7 @@ import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildEstimateOutline, type EstimateOutline, type OutlineObservation } from "@/lib/takeoff/estimate-outline";
-import { TakeoffEstimateOutline } from "./TakeoffEstimateOutline";
+import { OutlineDialog, TakeoffEstimateOutline } from "./TakeoffEstimateOutline";
 
 const { read, edit, feed } = vi.hoisted(() => ({ read: vi.fn(), edit: vi.fn(), feed: { check: 1, marker: "same", refused: false } }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-estimate-outline", () => ({
@@ -36,6 +36,60 @@ afterEach(() => {
 });
 
 describe("Structure consultable en cours d’analyse", () => {
+  it("ouvre la question ciblée, conserve le texte pendant le contrôle et replie la réponse enregistrée", async () => {
+    const data = answer([origin]);
+    const section = data.sections[0].children[0];
+    const q = { job: "job", key: "question", work: "Lavabo LV-A2", question: "Le conserver ?", page: 2,
+      file: "plan", source: "RDC.pdf", zone: "Vestiaires" };
+    section.dialogue = { pending: 1, questions: [q] };
+    const inbox = () => <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <OutlineDialog name="Affaire fictive" close={() => {}} projectId="p" viewerKey="tenant:member" target={target} questionKey={q.key} />
+    </SWRConfig>;
+    const page = render(inbox());
+    const field = await screen.findByLabelText("Votre réponse");
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.getByText("RDC.pdf · p. 2 · Vestiaires")).toBeVisible();
+    const text = "Conserver l’existant";
+    fireEvent.change(field, { target: { value: text } });
+    const after = structuredClone(data);
+    after.live = false;
+    after.sections[0].children[0].lines[0].origins[0].stage = "published";
+    read.mockResolvedValue({ ok: true, data: after });
+    feed.check++;
+    page.rerender(inbox());
+    expect(await screen.findByText("Relevé publié")).toBeVisible();
+    expect(field).toHaveValue(text);
+    const done = structuredClone(after);
+    done.sections[0].children[0].dialogue = { pending: 0, questions: [{ ...q, answer: { text, delivered: false } }] };
+    edit.mockResolvedValue({ ok: true, data: done });
+    await click(/^Répondre$/);
+    expect(await screen.findByText("Répondu")).toBeVisible();
+    expect(edit).toHaveBeenCalledExactlyOnceWith("p", target, "tenant:member", 0,
+      { kind: "answer", key: section.key, question: q.key, text });
+    await click(/^Lavabo LV-A2/);
+    expect(screen.getByText(text)).toBeVisible();
+    expect(screen.getByText(/Enregistrée pour la prochaine lecture/)).toBeVisible();
+    expect(screen.queryByText("À mesurer")).toBeNull();
+  });
+
+  it("affiche le point de blocage et ne propose la reprise que sur une mesure disponible", async () => {
+    const stop = { job: "failed", name: "RDC.pdf", work: "Vanne V1", page: 2, reason: "Unité absente ou invalide", canResume: true };
+    answer([{ ...origin, note: "Non contrôlé" }], { live: false, interrupted: true, controls: [stop] });
+    const page = render(view());
+    await click(/^Structure du devis/);
+    await click(/^Tout déplier/);
+    expect(screen.getByText("Contrôle interrompu · RDC.pdf · p. 2")).toBeVisible();
+    expect(screen.getByText("Vanne V1 · Unité absente ou invalide")).toBeVisible();
+    expect(screen.getByText("Non contrôlé")).toBeVisible();
+    expect(screen.queryByText(/plans interrompus/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Reprendre le contrôle" })).toHaveAttribute("href",
+      "/dashboard/affaires/p/takeoff?relirePlan=failed&reprendre=1");
+    answer([origin], { live: false, interrupted: true, controls: [{ ...stop, canResume: false }] });
+    feed.marker = "unavailable";
+    page.rerender(view());
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Reprendre le contrôle" })).toBeNull());
+  });
+
   it("suit le flux existant, conserve le sous-chapitre à la navigation et remplace les relevés intermédiaires", async () => {
     answer([origin]);
     const page = render(view());

@@ -203,6 +203,7 @@ export function buildTakeoffItemAnswersPublication(input: {
       provider_meta: {
         provider: "chatgpt", model: input.model, prompt_version: POSTE_EXCHANGE_PROMPT_VERSION, schema_version: POSTE_EXCHANGE_SCHEMA_VERSION,
         file_type: input.mimeType, source_file_name: input.fileName, processing_mode: "pdf_item_list", page_count: input.reading.pageCount,
+        ...(input.reading.reusedCalls && { reused_calls: input.reading.reusedCalls }),
         chunks_count: input.reading.chunksCount, calls: input.reading.calls, unattached_vector_readings: input.plan.unattachedVectorReadings.length,
         token_usage: { input_tokens: tokenUsage.inputTokens, reasoning_tokens: tokenUsage.reasoningTokens, output_tokens: tokenUsage.outputTokens,
           total_tokens: tokenUsage.totalTokens },

@@ -2,6 +2,7 @@ import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
+import { readingFingerprint } from "./reading-recovery-server";
 import { extractLevelCChunkMetricsFromError } from "@/lib/takeoff/level-c-chunk-metrics";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
@@ -352,4 +353,38 @@ describe("posteVectorReadings and finishPlanReading", () => {
       .toThrow(expect.objectContaining({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA,
         details: expect.objectContaining({ reason: "UNPROCESSED_PAGES", chunk_id: "plan" }) }));
   });
+});
+
+it("reprend au lot en échec et applique les nouvelles consignes uniquement aux lots restants", async () => {
+  const saved = new Map<number, { fingerprint: string; answer: unknown }>();
+  const checkpoint = () => async (index: number, inputs: unknown[], data?: unknown) => {
+    const fingerprint = readingFingerprint(inputs);
+    if (data !== undefined) saved.set(index, { fingerprint, answer: structuredClone(data) });
+    const prior = saved.get(index);
+    if (prior && prior.fingerprint !== fingerprint) throw new Error("Lot modifié");
+    return prior?.answer ?? null;
+  };
+  let instruction = "ancienne";
+  const outlineContext = async (received: string[]) => {
+    received.push(instruction);
+    return `Consigne ${instruction}\n`;
+  };
+  const pdf = { fileName: "Plan test.pdf", bytes: await plan(20) };
+  const input = { job: JOB, items: ITEMS, listRevision: 5, model: "controlled", config: CONFIG, checkpoint, pdf, outlineContext };
+  const first = controlledPosteCall(entry => entry.chunkId === "f2-b1" ? "omit" : posteNotFound(entry));
+  await expect(readPlanAgainstItemList({ ...input, call: first })).rejects.toMatchObject({
+    code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA,
+  });
+  expect([...saved.keys()]).toEqual([0]);
+  instruction = "nouvelle";
+  const call = controlledPosteCall();
+  const delivered: string[][] = [];
+  const result = await readPlanAgainstItemList({ ...input, call,
+    onFragment: async (_fragment, _views, received) => { delivered.push(received); },
+  });
+  expect(call.received.map(entry => entry.chunkId)).toEqual(["f2-b1", "f3-b1"]);
+  for (const entry of call.received) expect(entry.prompt).toContain("Consigne nouvelle");
+  expect(delivered).toEqual([["ancienne"], ["nouvelle"], ["nouvelle"]]);
+  expect(result.fragments).toHaveLength(3);
+  expect(result).toMatchObject({ calls: 2, reusedCalls: 1, tokenUsage: { totalTokens: 2000 } });
 });

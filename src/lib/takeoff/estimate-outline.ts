@@ -15,6 +15,7 @@ export type OutlineObservation = {
   jobId?: string;
   received?: string[];
   question?: string;
+  questionOnly?: boolean;
   zone?: string;
   itemId: string | null;
   label: string;
@@ -37,6 +38,7 @@ export type OutlineSection = {
   key: string; title: string; count: number; children: OutlineSection[]; lines: OutlineLine[];
 };
 export type EstimateOutline = {
+  controls?: { name: string; job: string; reason?: string; work?: string; page?: number; canResume: boolean }[];
   plans?: { file: string; name: string; status: string; launched: boolean }[];
   revision: number;
   canEdit: boolean;
@@ -82,6 +84,11 @@ function inferredPath(category: string | null, unit: string | null) {
   return parts.slice(0, 5).map(title => ({ id: "category:" + normalized(title), title }));
 }
 
+/** Reuse an existing category for an excluded work without adding a quantity or a new estimate line. */
+export function inferredSectionKey(category: string, unit: string | null) {
+  return inferredPath(category, unit).reduce((parent, section) => keyOf(JSON.stringify([parent, section.id])), "");
+}
+
 /** Rebuild from the current attempts only. Different plans are evidence for comparison, never additive by default. */
 export function buildEstimateOutline(input: {
   postes: readonly OutlinePoste[]; estimate: OutlineEstimateRow[]; observations: OutlineObservation[];
@@ -125,6 +132,7 @@ export function buildEstimateOutline(input: {
     line("item:" + item.id, item.label, item.expectedUnit, path);
   }
   for (const row of input.observations) {
+    if (row.questionOnly) continue;
     if (seen.has(row.id)) continue;
     seen.add(row.id);
     // An answer to a list item must belong to this exact sealed revision. Ignore unmatched answers.

@@ -3,8 +3,8 @@
  * which is analysed by its own job (one per plan in format 2, one grouped unit holding every plan in format 1). The
  * database decides the state of every unit in one place (private.takeoff_unit_state, migration
  * 20261121231238_takeoff_plan_dispatcher.sql): the reading contract of the affaire's activity
- * (`readTakeoffLaunchRequestUnits` in launch-request-units-server.ts) returns those states; this module only counts and
- * words them, for the server and the screens alike. It never infers a success from the presence of a result row.
+ * (`readTakeoffLaunchRequestUnits` in launch-request-units-server.ts) returns those states. Readers of job rows use
+ * the same rules below. A result row alone never establishes success.
  */
 
 /**
@@ -15,6 +15,21 @@
  */
 export const TAKEOFF_UNIT_STATES = ["queued", "running", "succeeded", "failed", "canceled", "not_started"] as const;
 export type TakeoffUnitState = (typeof TAKEOFF_UNIT_STATES)[number];
+
+/** A failure whose analysis never began on the Mac: its unit did not start. */
+const NOT_STARTED_CODES = new Set(["TAKEOFF_WORKER_NOT_STARTED", "TAKEOFF_WORKER_QUEUE_EXPIRED", "TAKEOFF_WORKER_HOST_SILENT"]);
+
+/** Mirror private.takeoff_unit_state. A failed attempt can still await a retry decision. */
+export function resolveTakeoffRequestUnitState(job: {
+  status: string; analysis_outcome?: string | null; started_at?: string | null; error_code?: string | null;
+}): TakeoffUnitState {
+  const outcome = job.analysis_outcome;
+  if (outcome === "success" || (!outcome && (job.status === "completed" || job.status === "applied"))) return "succeeded";
+  if (outcome === "canceled" || (!outcome && job.status === "canceled")) return "canceled";
+  if (outcome === "failure") return !job.started_at || NOT_STARTED_CODES.has(job.error_code ?? "") ? "not_started" : "failed";
+  if (job.status === "processing") return "running";
+  return "queued";
+}
 
 export type TakeoffRequestCoverage = { expected: number } & Record<TakeoffUnitState, number>;
 

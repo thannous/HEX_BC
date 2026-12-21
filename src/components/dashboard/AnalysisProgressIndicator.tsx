@@ -12,6 +12,7 @@ import {
   type Seen,
   startAnalysisProgressFeed,
   unreadAffaires,
+  progressCadence,
   WAITING_INTERVAL_MS,
 } from "./analysis-progress-feed";
 
@@ -65,6 +66,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
   const read = useMemo(() => createProgressReader({ tenantId, userId }), [tenantId, userId]);
   const [feed, setFeed] = useState<FeedState>({ head: null, shown: null });
   const [open, setOpen] = useState(false);
+  const [showRecent, setShowRecent] = useState(false);
   // While open, the page the member keeps in view (null: the first page) and its last read.
   const [pinned, setPinned] = useState<{ cursor: string | null; page: ProgressPage | null } | null>(null);
   const [seen, setSeen] = useState(() => storedCompletions(storageKey));
@@ -111,7 +113,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
     };
   }, [pollingEnabled, read, storageKey, tenantId, toast, userId]);
 
-  // An older page kept in view is read by its own tab, at the waiting cadence, while the panel is open.
+  // A pinned page follows the same live cadence while the panel is open.
   const pinnedCursor = open ? pinned?.cursor ?? null : null;
   useEffect(() => {
     if (pinnedCursor === null) return;
@@ -133,7 +135,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
         reading = false;
       }
       setPinned((current) => current?.cursor === cursor ? { cursor, page } : current);
-      timer = setTimeout(refresh, WAITING_INTERVAL_MS);
+      timer = setTimeout(refresh, page ? Math.min(progressCadence(page.data), WAITING_INTERVAL_MS) : WAITING_INTERVAL_MS);
     }
     function onVisibilityChange() {
       clearTimeout(timer);
@@ -171,13 +173,16 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
       setPinned({ cursor: feed.shown?.cursor ?? null, page: feed.shown });
       return;
     }
+    setShowRecent(false);
     setSeen(new Map(seenRef.current));
     // Closing an older page looks for unread results again with the new acknowledgements.
     if (progress?.cursor || pinned?.cursor) feedRef.current?.wake();
     setPinned(null);
   }
 
-  const affaires = unreadAffaires(progress?.data, seen);
+  const recent = progress?.data.affaires.some(({ lines }) => lines.some(line =>
+    line.kind === "takeoff" && line.state === "finished" && line.readings?.length && line.completionKeys.every(key => seen.has(key))));
+  const affaires = unreadAffaires(progress?.data, seen, showRecent);
   const hasUnread = affaires.some(({ lines }) => lines.some(({ completionKeys }) => completionKeys.some(key => !seen.has(key))));
   const isReading = feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false;
 
@@ -186,6 +191,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
     questions={feed.head?.data.questions}
     side={side}
     affaires={affaires}
+    recent={recent ? { shown: showRecent, toggle: () => setShowRecent(value => !value) } : undefined}
     hasUnread={hasUnread}
     active={active}
     isReading={isReading}

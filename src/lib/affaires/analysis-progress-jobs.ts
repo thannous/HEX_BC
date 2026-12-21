@@ -8,11 +8,12 @@ import type { Database } from "@/types/database";
 const PROJECT_PREFILTER_LIMIT = 32;
 const RETRY_FILTER = "status.eq.failed,execution_provider.eq.chatgpt_local,next_retry_at.not.is.null";
 const ENDED_FILTER = "status.neq.failed,execution_provider.neq.chatgpt_local,next_retry_at.is.null";
-export const JOB_COLUMNS = "id, status, estimate_version_id, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, analysis_completion_event_id, execution_provider, next_retry_at, plan_set_id, launch_unit_key, exceptions:takeoff_dpgf_review_decisions!takeoff_dpgf_review_decisions_takeoff_job_id_fkey(id)";
+export const JOB_COLUMNS = "id, status, estimate_version_id, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, analysis_completion_event_id, execution_provider, next_retry_at, plan_set_id, launch_unit_key, started_at, analysis_outcome, reading_progress, exceptions:takeoff_dpgf_review_decisions!takeoff_dpgf_review_decisions_takeoff_job_id_fkey(id)";
+export const REQUEST_JOB_COLUMNS = `${JOB_COLUMNS}, error_message, method:preparation_snapshot->preparation->measurement_method->>kind, unit_ordinal:preparation_snapshot->launch_unit->ordinal`;
 export type Job = Pick<Database["public"]["Tables"]["takeoff_jobs"]["Row"],
   "id" | "status" | "estimate_version_id" | "processing_strategy" | "provider_batch_state" | "error_code" |
   "created_at" | "completed_at" | "analysis_finished_at" | "execution_provider" | "next_retry_at" |
-  "plan_set_id" | "launch_unit_key"> & { exceptions: Array<{ id: string }> };
+  "plan_set_id" | "launch_unit_key" | "started_at" | "analysis_outcome" | "reading_progress"> & { error_message?: string | null; exceptions: Array<{ id: string }> };
 export type StandaloneJob = Job & Pick<Database["public"]["Tables"]["takeoff_jobs"]["Row"],
   "analysis_completion_event_id" | "created_by" | "analysis_requested_by" | "updated_at"> & {
   project: { id: string; name: string };

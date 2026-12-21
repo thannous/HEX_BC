@@ -81976,6 +81976,109 @@
                               "null"
                             ]
                           },
+                          "readings": {
+                            "description": "Étape réelle de chaque lecture visible, ou une seule ligne pour une analyse groupée.",
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "waiting",
+                                    "running",
+                                    "failed",
+                                    "stopped",
+                                    "review",
+                                    "sent"
+                                  ]
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "recovery": {
+                                  "type": "object",
+                                  "properties": {
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "automatic",
+                                        "direct",
+                                        "list"
+                                      ]
+                                    },
+                                    "jobId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "calls": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 4000
+                                    },
+                                    "total": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 4000
+                                    }
+                                  },
+                                  "required": [
+                                    "mode",
+                                    "jobId",
+                                    "calls",
+                                    "total"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "rereadJobId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "done",
+                                          "current",
+                                          "stopped",
+                                          "next"
+                                        ]
+                                      },
+                                      "time": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "title",
+                                      "state"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "state",
+                                "label"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "href": {
                             "type": "string"
                           },
@@ -143230,6 +143333,45 @@
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                             },
+                            "stage": {
+                              "description": "Étape en cours ou interrompue, si le poste l’a transmise.",
+                              "type": "string"
+                            },
+                            "recovery": {
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "automatic",
+                                    "direct",
+                                    "list"
+                                  ]
+                                },
+                                "jobId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "calls": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 4000
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 4000
+                                }
+                              },
+                              "required": [
+                                "mode",
+                                "jobId",
+                                "calls",
+                                "total"
+                              ],
+                              "additionalProperties": false
+                            },
                             "planSetId": {
                               "anyOf": [
                                 {
@@ -143917,6 +144059,45 @@
                             "type": "string",
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "stage": {
+                            "description": "Étape en cours ou interrompue, si le poste l’a transmise.",
+                            "type": "string"
+                          },
+                          "recovery": {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "automatic",
+                                  "direct",
+                                  "list"
+                                ]
+                              },
+                              "jobId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "calls": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 4000
+                              },
+                              "total": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 4000
+                              }
+                            },
+                            "required": [
+                              "mode",
+                              "jobId",
+                              "calls",
+                              "total"
+                            ],
+                            "additionalProperties": false
                           },
                           "planSetId": {
                             "anyOf": [

@@ -213,8 +213,8 @@ commit;`);
   await expect(row("a")).toContainText("Réglages modifiés depuis cette analyse");
   await expect(row("a")).toContainText("Analysé le");
   await expect(open("a")).toHaveAttribute("href",new RegExp(jobs.a));
-  for (const plan of ["b","c"] as const) {
-    await expect(row(plan)).toContainText("En cours");
+  for (const [plan, stage] of [["b", "Traitement en cours"], ["c", "En file d’attente"]] as const) {
+    await expect(row(plan).getByText(stage, { exact: true })).toBeVisible();
     await expect(open(plan)).toHaveAttribute("href",new RegExp(jobs.grouped + ".*planLu=" + ids[plan]));
   }
   const history = await planHistory(ui.screen, NAMES.a);
@@ -234,7 +234,10 @@ set local session_replication_role = replica;
 update public.takeoff_jobs set status='failed',error_code='AI_PROVIDER',analysis_outcome='failure',analysis_completion_event_id=gen_random_uuid(),
   analysis_finished_at=clock_timestamp(),updated_at=clock_timestamp() where id='${jobs.b}';
 commit;`);
-  await expect(row("b")).toContainText("Échoué 1 fois",{timeout:40000});
+  await expect(row("b").getByText("Le service d’analyse n’a pas pu terminer le métré.", { exact: true }))
+    .toBeVisible({ timeout: 40000 });
+  await expect(row("b")).not.toContainText("Traitement en cours");
+  await expect(row("c")).toContainText("En file d’attente");
   await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped));
   const actions = await planActions(ui.screen, NAMES.b);
   await expect(actions.getByText("Mesurer ce plan à la main",{exact:true})).toHaveCount(0);

@@ -59,6 +59,7 @@ export async function prepareCountMarkReading(input: {
   planFileId: string;
   pages: number[];
   pdfCalls: number;
+  restoredPdfCalls?: number;
   classifierCalls: number;
   remainingTokens: number;
 }) {
@@ -99,7 +100,9 @@ export async function prepareCountMarkReading(input: {
     sealed.total_calls !== sealed.tile_calls + sealed.other_calls
   )
     throw changed(input.jobId);
-  if (current.total_calls * TAKEOFF_PAID_CALL_ESTIMATE_TOKENS > input.remainingTokens) {
+  const restored = input.restoredPdfCalls ?? 0;
+  if (!Number.isInteger(restored) || restored < 0 || restored > input.pdfCalls) throw changed(input.jobId);
+  if ((current.total_calls - restored) * TAKEOFF_PAID_CALL_ESTIMATE_TOKENS > input.remainingTokens) {
     throw new TakeoffError({
       code: TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED,
       retryable: false,

@@ -13,18 +13,23 @@ import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
 import { isTakeoffSourceVisible, type TakeoffVisibleSources } from "@/lib/takeoff/request-activity";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { savedReadings } from "./reading-recovery-server";
+import { readingSteps } from "./reading-steps";
+import { readingLine } from "./reading-progress";
 import { readTakeoffVisibleSources } from "@/lib/takeoff/source-visibility-server";
 import {
-  describeTakeoffJobFailure, resolveTakeoffVisibleJobStatus, takeoffCompletionFailureReason,
+  progressFailureMessage, resolveTakeoffVisibleJobStatus, takeoffCompletionFailureReason,
 } from "@/lib/takeoff/visible-status";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
 
-const JOB_SELECT = "id, status, estimate_version_id, plan_set_id, launch_request_id, launch_unit_key, source_file_name, source_file_path, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at";
+const JOB_SELECT = "id, status, estimate_version_id, plan_set_id, launch_request_id, launch_unit_key, source_file_name, source_file_path, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at, started_at, next_retry_at, analysis_outcome, reading_progress, execution_provider";
 // The request's own jobs also read their stored message, under the member's rights, only for the note of its end: it
 // never leaves this server (toZoneJob copies none of it).
-const REQUEST_JOB_SELECT = `${JOB_SELECT}, error_message` as const;
+const REQUEST_JOB_SELECT = `${JOB_SELECT}, error_message, method:preparation_snapshot->preparation->measurement_method->>kind, metrics:takeoff_run_metrics!takeoff_run_metrics_job_id_fkey(chunk_index,created_at,duration_ms,status:metadata->>status)` as const;
 
 type JobRow = {
+  reading_progress?: unknown; next_retry_at?: string | null; analysis_outcome?: string | null; started_at?: string | null;
+  execution_provider?: string | null;
   id: string; status: string; estimate_version_id: string | null; plan_set_id: string | null; launch_request_id?: string | null;
   launch_unit_key?: string | null;
   source_file_name: string | null; source_file_path: string | null;
@@ -64,18 +69,23 @@ function unitPlansOf(manifest: unknown) {
 }
 
 function toZoneJob(projectId: string, row: JobRow, sources: TakeoffVisibleSources,
-  unitPlan?: { id: string; name: string }): AffaireTakeoffZoneJob {
-  const visible = resolveTakeoffVisibleJobStatus({ status: row.status,
+  unitPlan?: { id: string; name: string }, fallback = "Analyse"): AffaireTakeoffZoneJob {
+  const name = unitPlan && isTakeoffSourceVisible(sources, unitPlan.id) ? unitPlan.name
+    : isTakeoffSourceVisible(sources, namedPlanFileOf(row)) ? row.source_file_name : null;
+  const failure = row.status === "failed" ? progressFailureMessage(row.error_code, row.error_message) : null;
+  const reading = readingLine(row, name ?? (row.launch_unit_key === "grouped" ? "Analyse groupée" : fallback), failure);
+  const retry = row.status === "failed" && reading.state === "waiting";
+  const visible = resolveTakeoffVisibleJobStatus({ status: retry ? "pending" : row.status,
     processingStrategy: row.processing_strategy === "batch" ? "batch" : row.processing_strategy === "sync" ? "sync" : null,
     providerBatchState: row.provider_batch_state as Parameters<typeof resolveTakeoffVisibleJobStatus>[0]["providerBatchState"] });
   const readable = row.status === "completed" || row.status === "applied";
   return {
     // Named after its plan only for a member who may read that plan's copy; anyone else reads no name. A request's
     // analysis is named after the plan its unit reads.
-    id: row.id, name: isTakeoffSourceVisible(sources, namedPlanFileOf(row)) ? row.source_file_name
-      : unitPlan && isTakeoffSourceVisible(sources, unitPlan.id) ? unitPlan.name : null,
+    id: row.id, name,
+    ...(row.execution_provider !== "hand" && { reading }),
     status: visible.status, statusLabel: visible.label,
-    failure: row.status === "canceled" ? "Analyse annulée." : row.status === "failed" ? describeTakeoffJobFailure(row.error_code) : null,
+    failure: row.status === "canceled" ? "Analyse annulée." : retry ? null : failure,
     // A job read without a version opens its review without one: never « ?versionId=null ».
     reviewHref: readable ? takeoffReviewHref({ projectId, jobId: row.id, versionId: row.estimate_version_id }) : null,
     createdAt: row.created_at, finishedAt: row.analysis_finished_at ?? row.completed_at,
@@ -217,7 +227,8 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
   // The member's own read rights on every plan and piece the answer would name: its coverage's, and the plan each listed
   // analysis is named after (no read when there is none). Whether the automatic start can still begin, for this member.
   const waits = request !== null && ["evaluating", "not_eligible", "blocked"].includes(request.state);
-  const [visible, canStart, canCancel] = await Promise.all([
+  const [visible, canStart, canCancel, recoveries] = await Promise.all([
+
     readTakeoffVisibleSources({ supabase: context.supabase, tenantId: context.tenantId, projectId,
       ids: [...coverageSourceIds(manifest), ...listedJobs.map(namedPlanFileOf), ...[...unitPlans.values()].map((plan) => plan.id)] }),
     waits && request.origin === "automatic"
@@ -228,14 +239,28 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
     waits && canOperate
       ? createServiceRoleClient().rpc("takeoff_launch_request_can_cancel", { p_request_id: request.id, p_actor: context.userId })
       : Promise.resolve({ data: false, error: null }),
+    savedReadings(context.tenantId, context.userId, listedJobs.filter(job => job.status === "failed").map(job => job.id)),
   ]);
   if (canStart.error) readError(canStart.error);
   if (canCancel.error) readError(canCancel.error);
   // Only an analysis of this request is named after its manifest's units: an older one never borrows a plan's name.
+  const orderedJobs = inManifestOrder((requestJobs.data ?? []) as JobRow[], manifest);
+  const neutralNames = new Map(orderedJobs.map((job, index) => [job.id, `Plan ${index + 1}`]));
   const toJob = (row: unknown) => {
     const job = row as JobRow;
     const own = request !== null && job.launch_request_id === request.id;
-    return toZoneJob(projectId, job, visible, own ? unitPlans.get(job.launch_unit_key ?? "") : undefined);
+    const unit = own ? unitPlans.get(job.launch_unit_key ?? "") : undefined;
+    const view = toZoneJob(projectId, job, visible, unit, neutralNames.get(job.id));
+    if (own && view.reading && request) {
+      const saved = recoveries.saved.get(job.id);
+      view.reading.steps = readingSteps({ ...job, started_at: job.started_at ?? null, reading_progress: job.reading_progress },
+        view.reading, { created_at: request.createdAt, admitted_at: request.admittedAt }, saved, recoveries.stops.get(job.id));
+      if (view.reading.state === "failed" && unit && view.name && canOperate && planDispatch) {
+        if (saved) view.reading.recovery = { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total };
+        else view.reading.rereadJobId = job.id;
+      }
+    }
+    return view;
   };
   return {
     active: launch.active, planDispatch,
@@ -248,7 +273,7 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
       createdAt: request.createdAt, admittedAt: request.admittedAt, closedAt: request.closedAt, outcome: request.outcome,
       units: request.units, action: request.action, canStart: canStart.data === true, canCancel: canCancel.data === true,
       canceledBy: request.canceledBy,
-      jobs: inManifestOrder((requestJobs.data ?? []) as JobRow[], manifest).map(toJob),
+      jobs: orderedJobs.map(toJob),
       coverage: toAffaireTakeoffCoverage(manifest, visible),
       completionEventId,
       keyLimitReached: takeoffRequestStoppedAtKeyLimit(request.reason, (requestJobs.data ?? []) as JobRow[]),

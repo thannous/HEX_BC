@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect } from "e2e";
+import { createClient } from "@supabase/supabase-js";
+import { readingReporter } from "../../../src/lib/takeoff/report-reading-progress";
+import { dialogueSnapshot } from "../../../src/lib/takeoff/estimate-outline-dialogue";
+import { outlineQuestions } from "../../../src/lib/takeoff/outline-questions";
+import type { Database } from "@/types/database";
 
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
 
@@ -110,12 +115,55 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
   await app.screenshot("analysis-progress-desktop");
   await browser.setViewport({ width: 390, height: 844 });
   await expect(panel.getByText("En attente du Mac", { exact: true })).toBeVisible();
+  // A text node can still be visible while half of the open panel is outside the viewport.
+  await expect.poll(() => browser.evaluate(() => {
+    const popup = Array.from(document.querySelectorAll('[role="dialog"]'))
+      .find(element => element.textContent?.includes("Suivi des analyses"));
+    const rect = popup?.getBoundingClientRect();
+    return !!rect && rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
   await app.screenshot("analysis-progress-mobile");
+
+  // Publish through the worker's real PostgREST client on a disposable lease, without an AI call.
+  const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
+  if (backend.protocol !== "http:" || backend.hostname !== "127.0.0.1" ||
+      backend.hostname !== process.env.E2E_ALLOWED_SUPABASE_HOST || !backend.port ||
+      ["45585", "33485"].includes(backend.port) || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("The campaign's owned local database is required.");
+  }
+  const worker = createClient<Database>(backend.origin, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const lease = randomUUID();
+  const report = readingReporter(worker, { id: job, tenant_id: member.tenantId, processing_lease_token: lease });
+  await querySql(`BEGIN;
+    SET LOCAL ROLE service_role;
+    UPDATE public.takeoff_jobs SET status = 'processing', started_at = now(),
+      processing_lease_token = '${lease}', processing_lease_expires_at = now() + interval '10 minutes'
+      WHERE id = '${job}';
+    COMMIT;`);
+  await report({ stage: "measuring", part: 1, total: 2 });
+  const measuring = "Identification et mesure IA · partie 1 sur 2";
+  await expect(panel.getByText(measuring, { exact: true })).toBeVisible({ timeout: 20_000 });
+  await browser.setViewport({ width: 1366, height: 900 });
+  await app.open("/dashboard/notifications");
+  await button.tap();
+  await expect(panel.getByText(measuring, { exact: true })).toBeVisible({ timeout: 15_000 });
+  // Only the live stage changes. The next poll must invalidate the old entity tag after navigation.
+  await report({ stage: "checking", part: 1, total: 2 });
+  await expect(panel.getByText("Contrôle indépendant · partie 1 sur 2", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(panel.getByRole("list", "Étapes du plan")).toBeVisible();
+  await app.screenshot("independent-check");
+  await report({ stage: "consolidating" });
+  await expect(panel.getByText("Consolidation des résultats", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(panel.getByText(measuring, { exact: true })).toBeHidden();
+  await app.screenshot("analysis-progress-after-navigation");
 
   await querySql(`BEGIN;
     UPDATE public.affaire_intake_documents SET classification_status = 'classified', document_kind = 'annexes', confidence = 0.9
       WHERE project_id = '${own}';
-    UPDATE public.takeoff_jobs SET status = 'canceled', completed_at = clock_timestamp() WHERE id = '${job}';
+    UPDATE public.takeoff_jobs SET status = 'canceled', completed_at = clock_timestamp(),
+      processing_lease_token = null, processing_lease_expires_at = null WHERE id = '${job}';
     COMMIT;`);
   await expect(panel.getByText("1 pièce classée", { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(panel.getByText("Analyse annulée", { exact: true })).toBeVisible();
@@ -159,6 +207,47 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
     own, denied, foreign, archived, reachedWithoutNavigation: true, completedWhileOpen: true,
     dismissedAcrossNavigation: true, directorOrder: [own, denied],
   });
+});
+
+armyTest("Analysis progress opens a question without a quantity from another page and clears its badge", {
+  session: "army", tags: ["critical", "affaires"], timeout: 90_000,
+}, async ({ app, browser, screen, army }) => {
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "ASKPLAN" });
+  const project = randomUUID(), version = randomUUID(), job = randomUUID(), lease = randomUUID();
+  await querySql(`BEGIN;
+    UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${owner.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
+    INSERT INTO public.estimate_projects (id,tenant_id,user_id,name)
+      VALUES ('${project}','${owner.tenantId}','${owner.userId}','Atelier fictif');
+    INSERT INTO public.estimate_versions (id,project_id,version_number,calc_engine_version) VALUES ('${version}','${project}',1,1);
+    INSERT INTO public.takeoff_jobs (id,tenant_id,project_id,estimate_version_id,created_by,level,execution_provider,execution_host_id)
+      VALUES ('${job}','${owner.tenantId}','${project}','${version}','${owner.userId}','C','chatgpt_local','urn:uuid:${job}');
+    SELECT count(*) FROM public.claim_observed_local_takeoff_job('${job}','${owner.tenantId}',
+      'urn:uuid:${job}',now(),'${lease}',now()+interval '10 minutes','fixture','fixture','pending',0);
+    COMMIT;`);
+  const bell = screen.getByRole("button", "Suivi des analyses", { exact: true });
+  await app.open("/dashboard/notifications");
+  await expect(bell).toHaveAttribute("aria-description", "Analyse en cours", { timeout: 20_000 });
+  const rows = outlineQuestions({ jobId: job, part: 0, pages: 1, rows: [], explicit: [],
+    raw: { items: [], metadata: { level: "C", file_type: "application/pdf", schema_version: "test", prompt_version: "test" },
+      warnings: [{ severity: "warning", code: "QUANTITE_A_VERIFIER", message: "Page 1 : Lavabo LV-A2. Question au chiffreur : Conserver le lavabo ?" }] },
+    source: () => ({ fileId: null, name: "RDC.pdf", page: 1 }) });
+  const dialogue = dialogueSnapshot(job, rows, []);
+  await querySql(`SELECT public.takeoff_outline_preview('${owner.tenantId}','${project}','${job}','${lease}',
+    '${JSON.stringify({ rows, dialogue })}'::jsonb);`);
+  await expect(bell).toHaveAttribute("aria-description", "1 question de l’IA en attente", { timeout: 25_000 });
+  await bell.tap();
+  await screen.getByRole("button", /Atelier fictif.*Répondre/).tap();
+  await expect(screen.getByText("Conserver le lavabo ?", { exact: true })).toBeVisible();
+  await expect(screen.getByText("RDC.pdf · p. 1", { exact: true })).toBeVisible();
+  await expect(screen.getByLabel("Votre réponse")).toBeFocused();
+  await screen.getByLabel("Votre réponse").fill("Conserver le lavabo existant.");
+  await screen.getByRole("button", "Répondre", { exact: true }).tap();
+  await expect(screen.getByText("Répondu", { exact: true })).toBeVisible();
+  await browser.keyboard.press("Escape");
+  await expect(bell).toHaveAttribute("aria-description", "Analyse en cours", { timeout: 20_000 });
+  expect((await querySql(`select count(*) from public.estimate_items where version_id='${version}'`))[0]?.trim()).toBe("0");
+  await querySql(`update public.takeoff_jobs set status='canceled',completed_at=now(),
+    processing_lease_token=null,processing_lease_expires_at=null where id='${job}'`);
 });
 
 armyTest("Analysis progress round 2 keeps a late completion visible after reloading", {

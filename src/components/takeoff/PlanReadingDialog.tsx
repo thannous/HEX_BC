@@ -1,4 +1,5 @@
 "use client";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { readPlanReadingReceiptAction, relaunchTakeoffAction } from "@/app/dashboard/affaires/_actions/takeoff";
@@ -25,6 +26,7 @@ import {
   settleTakeoffLaunch,
   sha256Hex,
 } from "@/lib/takeoff/launch-intent-key";
+import { recoveryLabel } from "@/lib/takeoff/reading-recovery";
 import { readingObjectives, type PlanReadingChoices } from "@/lib/takeoff/plan-reading-choices";
 import type { PlanSheet, PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 import { formatTakeoffObjectives, TAKEOFF_PREPARATION_OBJECTIVES } from "@/lib/takeoff/preparation";
@@ -67,11 +69,14 @@ export function PlanReadingDialog({
     sheet.revision !== liveSheet.revision ||
     sheet.listRevisionId !== liveSheet.listRevisionId ||
     sheet.planSetId !== liveSheet.planSetId;
-  const prior = (!all && rows[0]?.attempts.find((a) => a.state !== "hand")?.choices) || null;
+  const latest = all ? undefined : rows[0]?.attempts.find(a => a.state !== "hand");
+  const saved = latest?.recovery;
+  const [resume, setResume] = useState(Boolean(saved));
+  const prior = latest?.choices ?? null;
   const [objective, setObjective] = useState(prior?.objective ?? null);
   const [items, setItems] = useState<string[] | null>(prior?.itemIds ?? null);
   const [pages, setPages] = useState<Record<string, string>>(() =>
-    Object.fromEntries(rows.map((r) => [r.id, (prior?.pages[r.id] ?? r.pages).join(", ")])),
+    Object.fromEntries(rows.map((r) => [r.id, (prior?.pages[r.id] ?? (saved ? latest?.pages : null) ?? r.pages).join(", ")])),
   );
   const [instruction, setInstruction] = useState(prior?.instruction ?? "");
   const [error, setError] = useState("");
@@ -95,6 +100,7 @@ export function PlanReadingDialog({
   );
   const canLaunch =
     !stale &&
+    (!resume || !!saved && liveRows[0]?.attempts.some(attempt => attempt.recovery?.jobId === saved.jobId)) &&
     !planChanged &&
     sheet.revision &&
     sheet.planSetId &&
@@ -114,6 +120,7 @@ export function PlanReadingDialog({
     settleTakeoffLaunch(scope, key);
     setUnanswered(null);
     if (outcome === "admitted" || outcome === "replayed") {
+      wakeAnalysisProgress();
       onDone(recovered ? "Reçu retrouvé. Votre demande de lecture a déjà été enregistrée." : "Demande de lecture enregistrée.");
     } else if (outcome === "stale") {
       setPlanChanged(true);
@@ -145,6 +152,7 @@ export function PlanReadingDialog({
     }
   }
   const choices: PlanReadingChoices = {
+    ...(resume && saved && { resumeFrom: saved }),
     objective,
     itemIds: items?.toSorted() ?? null,
     listRevisionId: sheet.listRevisionId,
@@ -230,14 +238,34 @@ export function PlanReadingDialog({
     >
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>{resume && saved ? recoveryLabel(saved) : title}</DialogTitle>
           <DialogDescription>
-            {all ? `Les ${rows.length} plans du dossier seront relus.` : rows[0].name} Ces réglages s’appliquent à cette
-            demande.
+            {all ? `Les ${rows.length} plans du dossier seront relus.` : rows[0].name}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
           <fieldset disabled={busy} className="space-y-4">
+            {saved && <div className="space-y-2 rounded-control border border-border p-4">
+              <label className="flex items-center gap-2 font-semibold">
+                <input type="checkbox" checked={resume} onChange={event => {
+                  setResume(event.target.checked);
+                  if (event.target.checked) {
+                    setObjective(prior?.objective ?? null);
+                    setPages({ [rows[0].id]: (prior?.pages[rows[0].id] ?? latest?.pages ?? rows[0].pages).join(", ") });
+                    setInstruction(prior?.instruction ?? "");
+                    setItems(prior?.itemIds ?? null);
+                  }
+                }} />
+                Réutiliser le relevé enregistré
+              </label>
+              <p className="text-sm">{resume
+                ? "La reprise s’arrête si le plan ou ses réglages ont changé."
+                : "Le plan sera relu et facturé depuis le début."}</p>
+              {resume && <p className="text-sm text-muted-foreground">
+                Les contrôles et repérages restants peuvent être facturés dans la limite confirmée.
+              </p>}
+            </div>}
+            <fieldset disabled={resume} hidden={resume} className="space-y-4">
             <label className="grid gap-1">
               Que mesurer ?
               <NativeSelect
@@ -318,6 +346,7 @@ export function PlanReadingDialog({
             <Button type="button" variant="link" onClick={reset}>
               Repartir des réglages de l’affaire
             </Button>
+            </fieldset>
             <TakeoffPaymentFields settings={payment} disabled={busy} />
             {payment.value.source === "chatgpt_plan" && (
               <p>
@@ -359,7 +388,7 @@ export function PlanReadingDialog({
             Annuler
           </Button>
           <Button disabled={busy || (unanswered ? !unanswered.originalReading : !canLaunch)} onClick={() => void submit(differs)}>
-            {differs ? "Réessayer la demande initiale" : "Confirmer la lecture"}
+            {differs ? "Réessayer la demande initiale" : resume ? "Confirmer la reprise" : "Confirmer la lecture"}
           </Button>
         </DialogFooter>
       </DialogContent>

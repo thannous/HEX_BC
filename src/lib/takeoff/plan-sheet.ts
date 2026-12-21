@@ -9,6 +9,8 @@ import type { TakeoffRequestActivity } from "./request-activity-contracts";
 export type HeldReading = { reason: TakeoffRequestActivity["reason"]; action: NonNullable<TakeoffRequestActivity["action"]> };
 
 export type PlanAttempt = {
+  stage?: string;
+  recovery?: import("./reading-recovery").ReadingRecovery;
   id: string;
   anchor?: PlanAnchor | null;
   versionId: string | null;

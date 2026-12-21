@@ -85,7 +85,7 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
       const key = sha256Hex("outline-unplaced-questions").slice(0, 24);
       node = byId.get(key);
       if (!node) {
-        node = { key, title: "Questions à rattacher", count: 0, lines: [], children: [] };
+        node = { key, title: "Questions à classer", count: 0, lines: [], children: [] };
         sections.push(node);
         visit(node);
       }

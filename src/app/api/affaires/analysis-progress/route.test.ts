@@ -41,6 +41,39 @@ it("invalide le suivi dès une question puis sa réponse, sans changement du pla
   expect((await cleared.json()).data.questions).toBeUndefined();
 });
 
+it("follows a change of stage alone, with stable masked plans and only public failure reasons", async () => {
+  const project = { id: PROJECT, name: "Chantier fictif" };
+  const time = T0.toISOString();
+  const common = { plan_set_id: uuid(7), status: "processing", execution_provider: "chatgpt_local", processing_strategy: "sync",
+    started_at: time, created_at: time, analysis_outcome: null, exceptions: [] };
+  const running = { ...common, unit_ordinal: 2, id: uuid(11), launch_unit_key: `plan:${uuid(21)}`, reading_progress: { stage: "measuring" } };
+  const blocked = { ...common, unit_ordinal: 1, id: uuid(12), launch_unit_key: `plan:${uuid(22)}`, status: "failed", error_message: "brut interdit",
+    error_code: "TAKEOFF_WORKER_HOST_SILENT", analysis_outcome: "failure" };
+  const row = { project, id: uuid(8), origin: "automatic", intent: "initial", state: "admitted", reason_code: null, payer_id: USER,
+    confirmed_by: USER, units_expected: 2, units_succeeded: 0, units_failed: 1, units_canceled: 0, jobs: [running, blocked],
+    created_at: time, updated_at: time, admitted_at: time, closed_at: null };
+  state.requests = [row];
+  state.markerRow.requests = [{ ...project, launches: [row] }];
+  state.files = [{ id: uuid(21), plan_set_id: uuid(7), file_name: "Façade.pdf" },
+    { id: uuid(22), plan_set_id: uuid(9), file_name: "nom interdit" }];
+  const first = await poll();
+  expect(first.status).toBe(200);
+  expect(sent[0].params.get("select")).toContain("reading_progress");
+  const tag = first.headers.get("etag");
+  const body = await first.json();
+  expect(body.data.affaires[0].lines[0]).toMatchObject({
+    href: `/dashboard/affaires/${PROJECT}/takeoff?request=${row.id}`, state: "reading",
+    readings: [{ name: "Plan 1", state: "failed", label: "Lecture non démarrée", reason: expect.stringContaining("poste autorisé") },
+      { name: "Façade.pdf", state: "running", label: "Identification et mesure IA" }],
+  });
+  expect(JSON.stringify(body)).not.toContain("interdit");
+  expect((await poll(tag)).status).toBe(304);
+  running.reading_progress.stage = "checking";
+  const changed = await poll(tag);
+  expect(changed.status).toBe(200);
+  expect((await changed.json()).data.affaires[0].lines[0].readings[1].label).toBe("Contrôle indépendant");
+});
+
 function poll(etag?: string | null) {
   return GET(new Request("http://localhost/api/affaires/analysis-progress", { headers: etag ? { "if-none-match": etag } : {} }));
 }

@@ -302,3 +302,19 @@ it("ne commande que le complément après rattachement et confirmation explicite
     paymentChoice: { source: "chatgpt_plan" } });
   expect(reserve).toHaveBeenLastCalledWith(launch.mock.calls[0][0].intentKey, plan, sheet.revision);
 });
+
+it("demande confirmation avant de reprendre au contrôle et verrouille les pages de la mesure", async () => {
+  const recovery = { mode: "automatic" as const, jobId: item, calls: 1, total: 2 };
+  const failed: PlanSheetRow = { ...row, attempts: [{ ...row.attempts[0], id: item, state: "failed",
+    recovery, pages: [2], choices: null }] };
+  launch.mockResolvedValue({ ok: true, data: { outcome: "admitted" } });
+  render(<PlanReadingDialog projectId={plan} rows={[failed]} sheet={{ ...sheet, rows: [failed], listRevisionId: null, items: [] }}
+    all={false} title="Relancer ce plan" onClose={vi.fn()} onDone={vi.fn()} />);
+  expect(screen.getByLabelText(/Feuille A/)).toHaveValue("2");
+  expect(screen.getByLabelText(/Feuille A/)).toBeDisabled();
+  expect(launch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmer la reprise" }));
+  await waitFor(() => expect(launch).toHaveBeenCalledWith(expect.objectContaining({
+    planFileIds: [plan], choices: expect.objectContaining({ resumeFrom: recovery, pages: { [plan]: [2] } }),
+  })));
+});

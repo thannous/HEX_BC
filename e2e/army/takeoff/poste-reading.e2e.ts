@@ -184,7 +184,7 @@ armyTest("TKPR02 B failed, an answer omitted, a reading cut short: B publishes n
         await app.open(`/dashboard/affaires/${dossier.projectId}/takeoff?request=${jobB.launch_request_id}`);
         const plan = screen.getByRole("table", "Plans de l’analyse", { exact: true }).getByRole("row")
           .filter({ hasText: "plan-b.pdf" });
-        await expect(plan.getByText(message, { exact: true })).toBeVisible();
+        await expect(plan.getByText(`Identification et mesure IA · ${message}`, { exact: true })).toBeVisible();
         await recordEvidence(army, `takeoff-poste-rejected-${failure}`, receipt);
       }
       // A's measure stays a partial quantity, and an item A did not find is never « not found » while B gave no answer.

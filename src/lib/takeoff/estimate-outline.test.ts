@@ -135,7 +135,7 @@ describe("Structure provisoire du devis", () => {
       question: message.questions[0].key }, () => "c".repeat(24));
     const db = { rpc: (fn: string, args: { p_target_id: string }) => ({
       abortSignal() {
-        if (fn === "takeoff_outline_family") return { data: { id: "parent", kind: "request" } };
+        if (fn === "takeoff_outline_family") return { data: { id: "parent", kind: "request", replaced: [source.id] } };
         expect(args.p_target_id).toBe("parent");
         return { data: { revision: 5, outline: draft } };
       },
@@ -154,6 +154,10 @@ describe("Structure provisoire du devis", () => {
     expect(extra).toContain("Séparer les départs");
     expect(extra).toContain("Distribution");
     expect(extra).not.toContain("Hors lot au nord");
+    const resumed = (files: string[]) => currentOutlinePrompt(db, { ...source, id: "new" }, false, new Set(), [], files);
+    expect(await resumed(["fileA"])).toContain("Hors lot au nord");
+    expect(await resumed(["fileB"])).not.toContain("Hors lot au nord");
+    expect(await resumed(["fileA", "fileB"])).not.toContain("Hors lot au nord");
     const grouped = (files: string[]) => currentOutlinePrompt(db, source, false, new Set(), [], files);
     expect(await grouped(["fileA", "fileA"])).toContain("Hors lot au nord");
     expect(await grouped(["fileB"])).not.toContain("Hors lot au nord");

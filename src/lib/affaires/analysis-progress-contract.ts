@@ -1,3 +1,4 @@
+import { recoverySchema } from "@/lib/takeoff/reading-recovery";
 import { z } from "zod";
 
 export { AFFAIRE_ANALYSIS_PROGRESS_PATH } from "@/lib/affaires/analysis-progress-path";
@@ -11,6 +12,17 @@ const analysisProgressLineSchema = z.object({
   state: z.enum(["reading", "waiting", "finished"]),
   status: z.string(),
   detail: z.string().nullable(),
+  readings: z.array(z.object({
+    name: z.string(),
+    state: z.enum(["waiting", "running", "failed", "stopped", "review", "sent"]),
+    label: z.string(),
+    reason: z.string().optional(),
+    recovery: recoverySchema.optional(),
+    rereadJobId: z.uuid().optional(),
+    steps: z.array(z.object({
+      title: z.string(), state: z.enum(["done", "current", "stopped", "next"]), time: z.string().optional(),
+    })).optional(),
+  })).optional().describe("Étape réelle de chaque lecture visible, ou une seule ligne pour une analyse groupée."),
   href: z.string(),
   updatedAt: timestamp,
   completionKeys: z.array(z.string()),

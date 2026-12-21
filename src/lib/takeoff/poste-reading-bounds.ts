@@ -131,6 +131,8 @@ export type PosteReadingUnitInput = {
   maxPage?: number;
   /** The most paid calls its vector classifier may make (none when it does not run). */
   vectorCalls?: number;
+  /** Only a worker replaying a sealed prefix. Full size and call-count limits still apply. */
+  restoredPdfCalls?: number;
 };
 
 export type PosteReadingBounds = PosteReadingBoundsFacts & {
@@ -175,7 +177,9 @@ export function boundPosteReadingRequest(input: {
     const readingCalls = fragments.length * batchSizes.length;
     const classifierCalls = unit.vectorCalls ?? 0;
     const calls = readingCalls + classifierCalls;
-    const tokens = calls * input.estimateTokensPerCall;
+    const restored = unit.restoredPdfCalls ?? 0;
+    if (!Number.isInteger(restored) || restored < 0 || restored > readingCalls) throw new Error("Nombre de lectures sauvegardées invalide.");
+    const tokens = (calls - restored) * input.estimateTokensPerCall;
     const answerBytes = fragments.reduce((total, fragment) => total + batchSizes.reduce((sum, size) =>
       sum + posteExchangeOutputMaxBytes(size, fragment.endPage - fragment.startPage + 1), 0), 0);
     const publicationBytes = posteAnswersMaxBytes({ batches: batchSizes, fragments: fragments.length, pages: unit.pages,
@@ -183,7 +187,7 @@ export function boundPosteReadingRequest(input: {
     const exceeded: PosteReadingLimit[] = [];
     if (readingCalls > POSTE_READING_LIMITS.callsPerUnit) exceeded.push("calls");
     if (fragments.length > POSTE_READING_MAX_FRAGMENTS) exceeded.push("fragments");
-    if (cannotStart(calls, unit.budgetTokens)) exceeded.push("budget");
+    if (cannotStart(calls - restored, unit.budgetTokens)) exceeded.push("budget");
     if (answerBytes > POSTE_READING_LIMITS.unitAnswerBytes) exceeded.push("answer_bytes");
     if (publicationBytes > TAKEOFF_ITEM_ANSWER_LIMITS.answersBytes) exceeded.push("publication_bytes");
     return { key: unit.key, fragments: fragments.length, batches: batchSizes.length, readingCalls, classifierCalls, calls, tokens,
@@ -195,7 +199,8 @@ export function boundPosteReadingRequest(input: {
     (["readingCalls", "classifierCalls", "calls", "tokens", "answerBytes"] as const).map(total);
   const exceeded: PosteReadingLimit[] = [];
   if (readingCalls > POSTE_READING_LIMITS.callsPerRequest) exceeded.push("calls");
-  if (cannotStart(calls, input.requestBudgetTokens)) exceeded.push("budget");
+  const restored = input.units.reduce((sum, unit) => sum + (unit.restoredPdfCalls ?? 0), 0);
+  if (cannotStart(calls - restored, input.requestBudgetTokens)) exceeded.push("budget");
   if (answerBytes > POSTE_READING_LIMITS.requestAnswerBytes) exceeded.push("answer_bytes");
   const ownExceeded = input.units.filter((_, index) => units[index].exceeded.length > 0);
   const named = ownExceeded.length ? ownExceeded : exceeded.length ? input.units : [];
