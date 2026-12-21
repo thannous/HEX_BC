@@ -16,7 +16,7 @@ export type OutlineObservation = {
   received?: string[];
   question?: string;
   questionOnly?: boolean;
-  zone?: string;
+  zone?: string | null; // null when publication combines multiple possible zones
   itemId: string | null;
   label: string;
   category: string | null;
@@ -30,8 +30,10 @@ export type OutlineObservation = {
   stage: "first" | "controlled" | "fragment" | "published" | "verified";
 };
 
-type Origin = Pick<OutlineObservation, "received" | "name" | "page" | "quantity" | "unit" | "note" | "stage"> & { key: string };
-export type OutlineLine = { key: string; match: string; title: string; unit: string | null; origins: Origin[];
+type Origin = Pick<OutlineObservation, "received" | "name" | "page" | "quantity" | "unit" | "note" | "stage" | "zone"> & {
+  key: string; document: string;
+};
+export type OutlineLine = { key: string; match: string; title: string; unit: string | null; origins: Origin[]; provisional?: boolean;
   recheck?: boolean; overlap: boolean; manual?: boolean; ambiguous?: boolean; suggestion?: string | null };
 export type OutlineSection = {
   dialogue?: BranchDialogue;
@@ -157,7 +159,8 @@ export function buildEstimateOutline(input: {
     const plans = sources.get(group) ?? new Set<string>();
     plans.add(row.fileId ?? row.name ?? row.id);
     sources.set(group, plans);
-    entry.origins.push({ key: keyOf(row.id), received: row.received, name: row.name, page: row.page, quantity: row.quantity,
+    entry.origins.push({ key: keyOf(row.id), document: keyOf(row.fileId ?? row.jobId ?? row.id.split(":")[0]),
+      zone: row.zone, received: row.received, name: row.name, page: row.page, quantity: row.quantity,
       unit: row.unit, note: row.note, stage: row.stage });
   }
   for (const entry of lines.values()) entry.overlap = (sources.get(groups.get(entry.key) ?? "")?.size ?? 0) > 1;

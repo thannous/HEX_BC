@@ -13,7 +13,7 @@ import { compareAutomaticPlans } from "./automatic-marks";
 import { buildEstimateOutline, type EstimateOutline, type OutlineObservation } from "./estimate-outline";
 import { readOutlinePreview } from "./estimate-outline-preview-server";
 import { editOutlinePlan } from "./estimate-outline-plans-server";
-import { annotateDialogue, receivedFor } from "./estimate-outline-dialogue";
+import { annotateDialogue, publishedZone, receivedFor } from "./estimate-outline-dialogue";
 import { readOutlineDraft, outlineFamily } from "./estimate-outline-context";
 import { applyOutlineDraft, editOutline, type OutlineEditCommand } from "./estimate-outline-draft";
 import { assertTakeoffEnabledForPolledRead } from "./feature-flags";
@@ -197,6 +197,7 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
   for (const row of published) {
     if (!row.jobId) continue;
     row.received = receivedFor(row, messages[row.jobId]);
+    row.zone = publishedZone(row, messages[row.jobId]);
   }
   const observations = [...published, ...previews.flatMap(preview => preview?.rows ?? [])];
   const ids = [...new Set([...plans.values(), ...(saved.outline.plans ?? []).map(plan => plan.file),
@@ -218,8 +219,12 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
   }
   const base = buildEstimateOutline({ postes, estimate, observations });
   let outline = saved.outline;
-  let structure = applyOutlineDraft(base, outline);
-  if (access.data) annotateDialogue(structure.sections, outline, conversations, labels);
+  function project() {
+    const result = applyOutlineDraft(base, outline);
+    if (allowed) result.count = annotateDialogue(result.sections, outline, conversations, labels);
+    return result;
+  }
+  let structure = project();
   let draftRevision = saved.revision;
   if (edit) {
     const changed = () => conflict("Une autre modification a été enregistrée. Vérifiez le classement puis réessayez.");
@@ -228,8 +233,7 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     outline = command.kind === "attach" || command.kind === "reserve"
       ? await editOutlinePlan(projectId, viewerKey, target, revision ?? null, saved.outline, command)
       : editOutline(structure.sections, saved.outline, command, () => randomBytes(12).toString("hex"));
-    structure = applyOutlineDraft(base, outline);
-    if (access.data) annotateDialogue(structure.sections, outline, conversations, labels);
+    structure = project();
     const result = await service.rpc("takeoff_outline_draft", {
       p_tenant_id: tenantId, p_project_id: projectId, p_kind: target.kind, p_target_id: target.id,
       p_editor: userId, p_expected: edit.expected, p_outline: outline,
