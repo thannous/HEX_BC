@@ -132,7 +132,7 @@ function BriefReceivedPieces({ projectId, pieces, onOpenDocuments }: {
 }
 
 export function BriefReviewPanel({
-  documents, onOpenDocuments, briefPoints,
+  documents, onOpenDocuments, briefPoints, lotProposal,
   projectId, briefDraft, briefOutdated = false, sourceLookup, hasPlans, onResolvePlanGap, canPrepare,
   reviewedSections, onToggleReview, reviewPending, onEdit, editingSection, editor,
 }: {
@@ -141,6 +141,7 @@ export function BriefReviewPanel({
   briefPoints?: BriefRegisterPoint[];
   briefOutdated?: boolean;
   documents?: readonly DossierDocument[];
+  lotProposal?: { name: string; apply: () => void };
   onOpenDocuments?: () => void;
   reviewedSections: readonly BriefReviewSection[];
   onToggleReview?: (keys: readonly BriefReviewSection[], approved: boolean) => boolean;
@@ -256,7 +257,9 @@ export function BriefReviewPanel({
     );
   }
 
-  const scope = briefScopeDisplay(briefDraft, sourceLookup);
+  const lots = lotProposal ? [lotProposal.name] : briefDraft.lots;
+  const lotTitle = lots.length > 1 ? "Lots à chiffrer" : "Lot à chiffrer";
+  const scope = briefScopeDisplay({ ...briefDraft, lots }, sourceLookup);
   function scopeObservations() {
     if (editingSection === "scope") return editor;
     return <>
@@ -277,6 +280,18 @@ export function BriefReviewPanel({
 
   return (
     <div className="brief-review-body">
+      <section aria-label={lotTitle} className="mb-4 grid min-w-0 gap-2 rounded-control border border-border bg-surface-subtle p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold">{lotTitle}</h3>
+          {editingSection !== "lots" && <>
+            <strong className="min-w-0 flex-auto wrap-anywhere text-primary">{lots.join(" · ") || "À préciser"}</strong>
+            {lotProposal && <Button size="sm" disabled={reviewPending} onClick={lotProposal.apply}>Appliquer au brief</Button>}
+            {editButton("lots", "Lots concernés")}
+          </>}
+        </div>
+        {editingSection === "lots" ? editor : lotProposal &&
+          <p className="brief-empty-text">Aperçu du lot de la fiche. Appliquez-le au brief pour conserver les autres lots en coordination uniquement.</p>}
+      </section>
       <Tabs orientation="vertical" className="brief-review-tabs" value={activeSection}
         onValueChange={value => {
           const group = reviewGroups.find(group => group.key === value);
@@ -331,11 +346,9 @@ export function BriefReviewPanel({
                     </div>
                   )}
                   {scopeObservations()}
-                  {editingSection === "lots"
-                    ? <><h4 className="font-semibold">Lots concernés</h4>{editor}</>
-                    : <BriefDocuments projectId={projectId} draft={briefDraft} documents={documents} scopeDetails={scope.details}
-                        inventory={<BriefReceivedPieces projectId={projectId} pieces={briefDraft.receivedPieces} onOpenDocuments={onOpenDocuments} />}
-                        editAction={editButton("lots", "Lots concernés")} />}
+                  <BriefDocuments projectId={projectId} draft={briefDraft} documents={documents} scopeDetails={scope.details}
+                    proposedLot={lotProposal?.name}
+                    inventory={<BriefReceivedPieces projectId={projectId} pieces={briefDraft.receivedPieces} onOpenDocuments={onOpenDocuments} />} />
                 </>}
                 {group.key === "assumptions" && (editingSection === "assumptions" ? editor
                   : group.count ? renderEntries("assumptions", briefDraft.assumptions)
@@ -368,7 +381,7 @@ export function BriefReviewPanel({
                       </Link>
                     )}
                     {group.key !== "vigilance_points" && editButton(group.key, group.label)}
-                    {onToggleReview && needsReview(group) && (
+                    {onToggleReview && needsReview(group) && !(lotProposal && group.key === "scope") && (
                       <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending} onClick={() => toggleSection(group.key)}
                         aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
                         {validated ? "Annuler la validation" : "Valider la rubrique"}

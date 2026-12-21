@@ -25,7 +25,8 @@ const brief: AffaireIntakeBriefDraft = {
   updatedAt: UPDATED_AT, sources: [], uploadId: null, lastGeneratedAt: null, confirmedAt: null,
 };
 
-function ReviewedBriefCard({ draft, briefPoints, documents, viewerProfileId, onPrepareTakeoff, briefOutdated, onBackToDossier }: {
+function ReviewedBriefCard({ draft, briefPoints, documents, viewerProfileId, onPrepareTakeoff, briefOutdated, onBackToDossier, projectLot }: {
+  projectLot?: string;
   draft: AffaireIntakeBriefDraft;
   briefPoints?: import("@/lib/affaires/register").BriefRegisterPoint[];
   documents?: DossierDocument[];
@@ -34,8 +35,8 @@ function ReviewedBriefCard({ draft, briefPoints, documents, viewerProfileId, onP
   briefOutdated?: boolean;
   onBackToDossier?: () => void;
 }) {
-  const review = useBriefSectionReview(viewerProfileId, PROJECT, draft, documents);
-  return <BriefDraftCard briefPoints={briefPoints} documents={documents} review={review} projectId={PROJECT} briefDraft={draft} onPrepareTakeoff={onPrepareTakeoff}
+  const review = useBriefSectionReview(viewerProfileId, PROJECT, draft, documents, projectLot);
+  return <BriefDraftCard projectLot={projectLot} briefPoints={briefPoints} documents={documents} review={review} projectId={PROJECT} briefDraft={draft} onPrepareTakeoff={onPrepareTakeoff}
     briefOutdated={briefOutdated} onBackToDossier={onBackToDossier} />;
 }
 
@@ -131,6 +132,55 @@ it("retains an earlier team note and the original object evidence in scope", asy
   const sources = within(await screen.findByRole("dialog", { name: "Pièces associées" }));
   expect(sources.getByRole("link", { name: "Programme.pdf" })).toHaveAttribute("href",
     "/dashboard/affaires/" + PROJECT + "?intakeDocument=doc1&briefBlock=project_object&briefEntry=0#intake");
+});
+
+it("shows the fiche lot first and lets the user align a previous automatic brief without rewriting it on open", async () => {
+  const draft = { ...brief, lots: ["PLB – Plomberie", "Plomberie", "PLB", "Architecture", "CVC"] };
+  const documents: DossierDocument[] = [{
+    documentId: "plan", fileName: "RDC.pdf", detectedCategory: "plans", confidence: 1, issues: [],
+    extractedMetadata: { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["PLB", "Architecture", "CVC"] },
+  }];
+  render(<ToastProvider><ReviewedBriefCard projectLot="Plomberie" draft={draft} documents={documents} /></ToastProvider>);
+  const scope = screen.getByRole("region", { name: "Lot à chiffrer" });
+  expect(within(scope).getByText("Plomberie")).toBeVisible();
+  expect(scope.compareDocumentPosition(screen.getByText("Objet de l’étude")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: "RDC.pdf" })).toHaveLength(1);
+  expect(screen.queryByRole("list", { name: "Architecture" })).toBeNull();
+  expect(screen.getByText("Coordination uniquement")).toBeVisible();
+  expect(updateAffaireBrief).not.toHaveBeenCalled();
+  await userEvent.setup().click(within(scope).getByRole("button", { name: "Appliquer au brief" }));
+  expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, lots: ["Plomberie"] });
+});
+
+it.each([{ status: "confirme" as const }, { lotsEdited: true }])("preserves confirmed or edited scopes %j", (flags) => {
+  const draft = { ...brief, lots: ["Électricité", "Ventilation"], ...flags };
+  render(<ToastProvider><ReviewedBriefCard projectLot="Plomberie" draft={draft} /></ToastProvider>);
+  expect(screen.getByRole("region", { name: "Lots à chiffrer" })).toHaveTextContent("Électricité · Ventilation");
+  expect(screen.queryByText("Appliquer au brief")).toBeNull();
+});
+
+it("does not ask to apply the same lot again after normalization", () => {
+  render(<ToastProvider><ReviewedBriefCard projectLot=" Plomberie. " draft={brief} /></ToastProvider>);
+  expect(screen.queryByText("Appliquer au brief")).toBeNull();
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();
+});
+
+it("keeps a past scope approval out of the takeoff until the lot is decided", async () => {
+  const view = (projectLot?: string) => <ToastProvider><ReviewedBriefCard projectLot={projectLot} draft={withChecks} /></ToastProvider>;
+  const { rerender } = render(view());
+  await userEvent.setup().click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
+  rerender(view("Électricité"));
+  expect(screen.getByRole("tab", { name: /Périmètre/ })).toHaveAttribute("data-validated", "false");
+  await userEvent.setup().click(screen.getByRole("tab", { name: /Périmètre/ }));
+  expect(screen.queryByRole("button", { name: "Valider la rubrique – Périmètre" })).toBeNull();
+});
+
+it("can retain the previous lots explicitly when the fiche differs", async () => {
+  const user = userEvent.setup();
+  render(<ToastProvider><ReviewedBriefCard projectLot="Peinture" draft={brief} /></ToastProvider>);
+  await user.click(screen.getByRole("button", { name: "Modifier – Lots concernés" }));
+  await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+  expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, lots: ["Plomberie"] });
 });
 
 it("edits lots directly under the scope instead of silently editing the summary", async () => {

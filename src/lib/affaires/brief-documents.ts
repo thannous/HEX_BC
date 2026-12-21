@@ -49,15 +49,15 @@ export type BriefDocumentRow = {
 
 // Project the evidence into the brief only. It never sets a measurement role,
 // selects a plan or creates a new lot for a manually restricted scope.
-export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: readonly DossierDocument[]) {
-  const labels = briefLotLabels(draft.lots);
+export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: readonly DossierDocument[], proposedLot?: string) {
+  const labels = proposedLot ? [proposedLot] : briefLotLabels(draft.lots);
   const inventory = draft.sources.filter(source => source.blockKey === "received_pieces")
     .sort((left, right) => left.entryIndex - right.entryIndex);
   const ids = new Set(inventory.map(source => source.sourceDocumentId));
   const cited = new Set(draft.sources.map(source => source.sourceDocumentId));
   const files = new Map(documents?.filter(file => ids.size ? cited.has(file.documentId)
     : file.classificationStatus !== "awaiting_launch").map(file => [file.documentId, file]));
-  const keyFor = briefLotKeyFor([...labels, ...[...files.values()].flatMap(file => file.extractedMetadata.detectedLots)]);
+  const keyFor = briefLotKeyFor([...labels, ...draft.lots, ...[...files.values()].flatMap(file => file.extractedMetadata.detectedLots)]);
   const retained = new Map(labels.map(label => [keyFor(label), label]));
   const rows = new Map<string, BriefDocumentRow>();
   const rowFor = (id: string, name: string) => {
@@ -87,8 +87,11 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
   for (const source of draft.sources) {
     if (source.blockKey !== "lots" || (ids.size && !ids.has(source.sourceDocumentId))) continue;
     const row = rowFor(source.sourceDocumentId, source.sourceFileName);
-    const label = retained.get(keyFor(draft.lots[source.entryIndex] ?? ""));
-    if (label && !row.lots.has(label)) row.lots.set(label, { origin: "brief", source });
+    const candidate = draft.lots[source.entryIndex];
+    if (!candidate) continue;
+    const label = retained.get(keyFor(candidate));
+    if (!label) row.otherLots.push(candidate);
+    else if (!row.lots.has(label)) row.lots.set(label, { origin: "brief", source });
   }
 
   // A legacy edit may have removed the direct link. Show the surviving
@@ -117,5 +120,7 @@ export function briefDocumentRows(draft: AffaireIntakeBriefDraft, documents?: re
       row.available = false;
     });
   }
-  return { labels, rows: [...rows.values()] };
+  const coordination = briefLotLabels([...draft.lots, ...[...rows.values()].flatMap(row => row.otherLots)]
+    .filter(label => !retained.has(keyFor(label))));
+  return { labels, rows: [...rows.values()], coordination };
 }

@@ -156,6 +156,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
     try {
       draft = snapshot.documents.length ? await generateAffaireBriefDraft({
         project, uploadId: input.uploadId, documents: snapshot.documents, missingPieces,
+        editedLots: existing?.brief.generation_metadata.lots_edited === true ? existing.draft.lots : undefined,
         pricingNotes: snapshot.pricing_notes,
         onPricingNotesAnalyzed: () => { notesAnalyzed = true; },
         renewLease: mayGenerate, aiOwner: input.claim ? input.aiOwner : actor,

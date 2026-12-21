@@ -6,29 +6,38 @@ function cleanLabel(value: string) {
   return value.trim().slice(0, 160).replace(/\s+/g, " ").replace(/[.,;:…\s]+$/u, "");
 }
 
-// A code alone may identify a lot only when it has a single expansion. Keep
-// subdivisions, numbers, qualifiers and conflicting expansions distinct.
+// Only explicit abbreviations have a meaning without their long form. An
+// arbitrary prefix may instead identify a subdivision (« CVC – Bâtiment A »).
+const disciplines = new Map([["plb", "plomberie"]]);
+
 function lotParts(value: string) {
   const text = cleanLabel(value).normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/^lot\s+(?:n[°º]\s*)?/i, "").replace(/[–—]/g, "-").replace(/’/g, "'");
   const suffix = /^(.+?)\s*\(\s*([A-Z0-9]{2,6})\s*\)$/.exec(text);
-  const prefix = /^([A-Za-z0-9]{2,6})\s+(?:-|·|:)\s+(.+)$/.exec(text);
-  const code = suffix?.[2] ?? prefix?.[1];
-  const name = suffix?.[1] ?? prefix?.[2];
-  return code && name
-    ? { key: (name + " (" + code + ")").toLowerCase(),
-        // Only a parenthesized code or an explicit number is a reliable
-        // abbreviation. A prefix can also name a trade split by building.
-        code: suffix || /^\d+$/.test(code) ? code.toLowerCase() : undefined }
-    : { key: text.toLowerCase() };
+  const prefix = /^([A-Za-z0-9]{2,6})\s*(?:-|·|:)\s+(.+)$/.exec(text) ?? /^(\d{1,4})\s+(.+)$/.exec(text);
+  const code = (suffix?.[2] ?? prefix?.[1])?.toLowerCase();
+  const name = (suffix?.[1] ?? prefix?.[2])?.trim().toLowerCase();
+  if (!code || !name) return { key: text.toLowerCase() };
+  if (disciplines.get(code) === name) return { key: name };
+  const key = name + " (" + code + ")";
+  // A location in parentheses qualifies the work. It never names the trade.
+  if (/^(?:rdc|toi|ss\d+|[rnz]\d+)$/.test(code)) return { key };
+  return suffix || /^\d+$/.test(code) ? { key, code, name } : { key };
 }
 
 export function briefLotKeyFor(labels: readonly string[]) {
   const aliases = new Map<string, string | null>();
-  for (const label of labels) {
-    const { key, code } = lotParts(label);
-    if (code) aliases.set(code, aliases.has(code) && aliases.get(code) !== key ? null : key);
+  function bind(label: string, key: string) {
+    aliases.set(label, aliases.has(label) && aliases.get(label) !== key ? null : key);
   }
+  for (const label of labels) {
+    const { key, code, name } = lotParts(label);
+    if (!code || !name) continue;
+    bind(code, key);
+    if (/^\d+$/.test(code)) bind(name, key);
+  }
+  // An unnumbered discipline can identify one numbered lot, never two.
+  for (const [code, name] of disciplines) bind(code, aliases.get(name) ?? name);
   return (label: string) => {
     const { key } = lotParts(label);
     return aliases.get(key) ?? key;

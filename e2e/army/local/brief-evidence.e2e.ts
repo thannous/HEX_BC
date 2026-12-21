@@ -1,3 +1,4 @@
+import { editAffaireFiche, saveAffaireFiche } from "./customer-fiche-support";
 import { reviewBriefSections } from "../critical/brief-review-support";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
@@ -96,6 +97,24 @@ test("brief document associations remain distinct from proof after edit and relo
   await expect(editedRow.getByRole("button")).toHaveCount(0);
   await expect(unsourcedRow).toContainText(NO_SOURCE_LABEL);
   await expect(brief.getByText("À confirmer", { exact: true })).toBeVisible();
+  // Older drafts should offer the fiche lot once, with no automatic edit on open.
+  const ui = { app, screen, browser };
+  await editAffaireFiche(ui, projectId);
+  await screen.getByRole("textbox", "Lot à chiffrer", { exact: true }).fill("Plomberie");
+  await saveAffaireFiche(ui);
+  await screen.getByRole("button", "Ouvrir le brief", { exact: true }).click();
+  const lot = brief.getByRole("region", "Lot à chiffrer", { exact: true });
+  await expect(lot).toContainText("Plomberie");
+  await lot.getByRole("button", "Appliquer au brief", { exact: true }).click();
+  await expect(lot.getByRole("button", "Appliquer au brief", { exact: true })).toHaveCount(0);
+  await expect(brief.getByRole("button", "Modifier – Lots concernés", { exact: true })).toBeEnabled();
+  await app.open(`/dashboard/affaires/${projectId}?view=dossier#brief`);
+  await browser.reload();
+  await expect(lot).toContainText("Plomberie");
+  await expect(lot.getByRole("button", "Appliquer au brief", { exact: true })).toHaveCount(0);
+  await expect(editedRow).toContainText(NO_SOURCE_LABEL);
+  await app.screenshot("brief-lot-fiche");
+
   await browser.evaluate(() => {
     const originalGet = Storage.prototype.getItem;
     const originalSet = Storage.prototype.setItem;

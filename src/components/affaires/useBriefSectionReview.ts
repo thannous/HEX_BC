@@ -5,6 +5,7 @@ import {
   BRIEF_REVIEW_FIELDS, BRIEF_REVIEW_SECTIONS, reviewedBriefSectionsSchema,
   type AffaireIntakeBriefDraft, type BriefReviewSection,
 } from "@/lib/affaires/intake";
+import { briefLotLabels } from "@/lib/affaires/brief-lots";
 import { briefDocumentRows } from "@/lib/affaires/brief-documents";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { sha256Hex } from "@/lib/takeoff/launch-intent-key";
@@ -25,10 +26,17 @@ function storeApproval(key: string, approval: Approval) {
 }
 
 export function useBriefSectionReview(profileId: string | null | undefined, projectId: string, draft: AffaireIntakeBriefDraft | null,
-  documents?: readonly DossierDocument[]) {
+  documents?: readonly DossierDocument[], projectLot?: string | null) {
   const key = `brief-review:${profileId ?? ""}:${projectId}`;
   const revision = draft?.updatedAt ?? "";
   const confirmed = draft?.status === "confirme";
+  // Existing automatic drafts predate the fiche default. Preview it without changing
+  // a saved decision on read or letting confirmation use a different scope.
+  const [ficheLot] = briefLotLabels(projectLot ? [projectLot] : []);
+  const proposedLot = ficheLot && draft?.status === "a_confirmer" && draft.updatedAt &&
+    !draft.lotsEdited &&
+    !documents?.some(file => file.extractedMetadata.dceScopes?.length) &&
+    (draft.lots.length !== 1 || draft.lots[0] !== ficheLot) ? ficheLot : undefined;
   const digests = useMemo(() => {
     if (!draft) return null;
     const result = {} as Record<BriefReviewSection, string>;
@@ -93,10 +101,10 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
   }, [key, profileId, digests, revision, confirmed]);
 
   const reviewedSections = BRIEF_REVIEW_SECTIONS.filter(section =>
-    state.key === key && digests && state.approvals[section]?.digest === digests[section]);
+    !(section === "scope" && proposedLot) && state.key === key && digests && state.approvals[section]?.digest === digests[section]);
 
   function setReviewed(sections: readonly BriefReviewSection[], approved: boolean) {
-    if (!digests || confirmed || !revision) return false;
+    if (!digests || confirmed || !revision || (approved && proposedLot && sections.includes("scope"))) return false;
     const previous = memory.current.key === key ? memory.current.approvals : {};
     const approvals = { ...previous };
     // Check the entire group before writing either half of a combined review.
@@ -113,5 +121,5 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
     setState(memory.current);
     return true;
   }
-  return { reviewedSections, setReviewed };
+  return { reviewedSections, setReviewed, proposedLot };
 }
