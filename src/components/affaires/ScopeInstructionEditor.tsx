@@ -7,8 +7,9 @@ import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
 import { scopeInstructionPassage, scopeWarningTerms } from "@/lib/takeoff/plan-reading-passages";
 
-export function ScopeInstructionEditor({ draft, pending, error, onSave, onSaveNote, onCancel }: {
+export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, onSave, onSaveNote, onCancel }: {
   draft: AffaireIntakeBriefDraft;
+  briefOutdated?: boolean;
   pending: boolean;
   error: string | null;
   onSave: (instruction?: ScopeInstruction, teamNote?: string) => void;
@@ -17,7 +18,9 @@ export function ScopeInstructionEditor({ draft, pending, error, onSave, onSaveNo
 }) {
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(draft.scopeInstruction?.text ?? "");
+  const proposal = !briefOutdated && draft.pricingScopeProposal !== draft.scopeInstruction?.text
+    ? draft.pricingScopeProposal : undefined;
+  const [text, setText] = useState(draft.scopeInstruction?.text ?? proposal ?? "");
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const [separation, setSeparation] = useState<{ original: string; note: string } | null>(null);
   const [mode, setMode] = useState<ScopeInstruction["mode"]>(draft.scopeInstruction?.mode ?? "areas");
@@ -27,7 +30,8 @@ export function ScopeInstructionEditor({ draft, pending, error, onSave, onSaveNo
   const remaining = selection && (text.slice(0, selection.start) + text.slice(selection.end)).trim();
   const hasRoom = draft.vigilancePoints.length < 12;
   const note = separation?.note.trim();
-  const canSave = !pending && !blocked && Boolean(text.trim()) &&
+  const staleProposal = Boolean(briefOutdated && draft.pricingScopeProposal);
+  const canSave = !staleProposal && !pending && !blocked && Boolean(text.trim()) &&
     (!separation || Boolean(hasRoom && note && note.length <= 280));
   const candidates = draft.scope.filter((_, index) =>
     !draft.sources.some(source => source.blockKey === "scope" && source.entryIndex === index));
@@ -39,6 +43,24 @@ export function ScopeInstructionEditor({ draft, pending, error, onSave, onSaveNo
       <legend className="sr-only">Périmètre prioritaire</legend>
       <label className="font-semibold" htmlFor={id}>Ma consigne de chiffrage</label>
       <p className="text-muted-foreground" id={id + "-help"}>Elle prime sur les constats du dossier. Décrivez le périmètre sans prix ni quantité.</p>
+      {staleProposal && <p role="alert" className="text-sm text-danger">
+        Le dossier a changé. Votre texte est conservé ici. Actualisez le brief avant de reprendre la synthèse.
+      </p>}
+      {proposal && !separation && <div className="grid gap-2 rounded-control border border-border p-4">
+        <p className="font-medium">Synthèse IA des notes de chiffrage à valider</p>
+        {text !== proposal && <>
+          <p className="whitespace-pre-wrap wrap-anywhere">{proposal}</p>
+          <Button type="button" className="h-auto justify-self-start whitespace-normal" variant="outline" size="sm"
+            onClick={() => { setText(proposal); setSelection(null); field.current?.focus(); }}>
+            Remplacer le texte par la synthèse
+          </Button>
+        </>}
+        {draft.scopeInstruction && text !== draft.scopeInstruction.text &&
+          <Button type="button" className="justify-self-start" variant="ghost" size="sm"
+            onClick={() => { setText(draft.scopeInstruction!.text); setSelection(null); field.current?.focus(); }}>
+            Rétablir la consigne enregistrée
+          </Button>}
+      </div>}
       <Textarea id={id} ref={field} aria-invalid={blocked} aria-describedby={id + (blocked ? "-warning" : "-help")} maxLength={900} required value={text}
         placeholder="Ex. Local technique uniquement"
         onSelect={event => {

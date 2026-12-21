@@ -15,6 +15,8 @@ vi.mock("@/lib/affaires/register-sync-server", () => ({
   syncAffaireRegisterMissingPieces: vi.fn(),
 }));
 
+vi.mock("./intake-current-brief-server", () => ({ readIntakeBriefState: vi.fn() }));
+import { readIntakeBriefState } from "./intake-current-brief-server";
 import { normalizeAffaireBriefDraftFromRows, persistAffaireBriefDraft } from "./intake-brief-store";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import {
@@ -314,12 +316,20 @@ describe("affaire intake server brief regressions", () => {
     const result = await persistAffaireBriefDraft({
       supabase: createSupabaseContext().context.supabase as never, service: { rpc } as never, project: createProjectRow(),
       uploadId: UPLOAD_ID, expectedRevision: "test", expectedBriefUpdatedAt: NOW, leaseToken: null,
+      briefNotes: { revision: PROJECT_ID, analyzed: true },
       existing: { brief, sources: [], draft },
-      draft: { ...draft, scope: ["Ensemble des locaux"], scopeInstruction: { mode: "filters", text: "Tous les lots" } },
+      draft: { ...draft, pricingScopeProposal: "Atelier hors annexes", scope: ["Ensemble des locaux"], scopeInstruction: { mode: "filters", text: "Tous les lots" } },
     });
     expect(result?.scopeInstruction).toEqual(rule);
+    const reloaded = normalizeAffaireBriefDraftFromRows({
+      brief: { ...brief, generation_metadata: rpc.mock.calls[0][1].p_draft.generation_metadata }, sources: [],
+    });
+    expect(reloaded.scopeInstruction).toEqual(rule);
+    expect(reloaded.pricingScopeProposal).toBe("Atelier hors annexes");
     expect(rpc).toHaveBeenCalledWith("publish_affaire_intake_brief", expect.objectContaining({
-      p_draft: expect.objectContaining({ generation_metadata: expect.objectContaining({ scope_instruction: rule }) }),
+      p_draft: expect.objectContaining({ generation_metadata: expect.objectContaining({
+        scope_instruction: rule, pricing_scope_proposal: "Atelier hors annexes", pricing_notes_receipt: { revision: PROJECT_ID, analyzed: true },
+      }) }),
     }));
   });
 
@@ -382,6 +392,21 @@ describe("affaire intake server brief regressions", () => {
     });
     expect(result?.vigilancePoints).toEqual(["Point A"]);
     expect(rpc.mock.calls[0][1].p_draft.generation_metadata.member_edits).toEqual({ vigilance_points: [0] });
+  });
+
+  it("checks freshness again when saving a pricing suggestion even if the brief timestamp is unchanged", async () => {
+    const row = { ...createBriefRow(), generation_metadata: { pricing_scope_proposal: "Atelier" } };
+    const { context, rpc } = createSupabaseContext(row);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    vi.mocked(readIntakeBriefState).mockResolvedValueOnce("required").mockResolvedValueOnce("current");
+    const save = () => updateAffaireBrief({ projectId: PROJECT_ID, expectedUpdatedAt: row.updated_at,
+      scopeInstruction: { mode: "areas", text: "Atelier" } });
+    await expect(save()).rejects.toThrow(/Actualisez le brief/);
+    expect(rpc).not.toHaveBeenCalled();
+    await save();
+    expect(rpc).toHaveBeenCalledWith("save_affaire_brief_edit", expect.objectContaining({
+      p_changes: expect.objectContaining({ generation_metadata: expect.objectContaining({ pricing_scope_proposal: null }) }),
+    }));
   });
 
   it("saves the human instruction separately from the generated observations", async () => {

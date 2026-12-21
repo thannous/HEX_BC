@@ -58,6 +58,7 @@ export type AffaireIntakeWorkspace = {
   launchRunning?: boolean;
   briefPreparationDue?: boolean;
   briefOutdated?: boolean;
+  briefNotes?: { revision: string; analyzed: boolean };
   launchConnectionUnavailable?: boolean;
   launchBudgetNotice?: string;
   canManageDocuments?: boolean;
@@ -242,6 +243,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   ]);
   if (publicationDebt.error) throw internalError("Impossible de vérifier si le brief doit être actualisé.", publicationDebt.error);
 
+  const receipt = brief?.brief.generation_metadata.pricing_notes_receipt;
   const stopped = publicationDebt.data[0];
   const connectionUnavailable = stopped?.last_error === "ai_connection_unavailable" ||
     (stopped?.last_error === "connection_unavailable" && (active || Boolean(await readLaunchConnection(stopped.id))));
@@ -253,6 +255,9 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     ...(connectionUnavailable ? { launchConnectionUnavailable: true } : {}),
     ...(stopped?.last_error === INTAKE_AI_BUDGET_STOP || stopped?.last_error === INTAKE_AI_LEGACY_BUDGET_STOP || stopped?.last_error === INTAKE_AI_COST_ABOVE_HOLD
       ? { launchBudgetNotice: stopped.last_error } : {}),
+    ...(receipt && typeof receipt === "object" && "revision" in receipt && typeof receipt.revision === "string" &&
+      "analyzed" in receipt && typeof receipt.analyzed === "boolean"
+      ? { briefNotes: { revision: receipt.revision, analyzed: receipt.analyzed } } : {}),
     ...(brief && (briefState === "required" || !documentsValidated) ? { briefOutdated: true } : {}),
     // Historical uploads keep polling, but the reservation only excludes another explicit launch.
     briefPreparationDue: !pendingUploads.launchRunning && documentsValidated && (hasUploadedDocuments || Boolean(brief)) &&

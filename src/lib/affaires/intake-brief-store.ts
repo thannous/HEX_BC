@@ -218,6 +218,7 @@ export function normalizeAffaireBriefDraftFromRows(input: {
     projectObject: studyObjectOverride(input.brief.generation_metadata) ?? input.brief.project_object,
     scope: input.brief.scope,
     scopeInstruction: readScopeInstruction(input.brief.generation_metadata),
+    pricingScopeProposal: input.brief.generation_metadata.pricing_scope_proposal ?? undefined,
     lots,
     receivedPieces: input.brief.received_pieces,
     assumptions: input.brief.assumptions,
@@ -350,6 +351,7 @@ export async function persistAffaireBriefDraft(input: {
   project: AffaireAccessProject;
   uploadId: string;
   draft: AffaireIntakeBriefDraft | null;
+  briefNotes?: { revision: string; analyzed: boolean };
   expectedRevision: string;
   expectedBriefUpdatedAt: string | null;
   leaseToken: string | null;
@@ -381,6 +383,10 @@ export async function persistAffaireBriefDraft(input: {
     received_pieces: draft.receivedPieces, assumptions: draft.assumptions,
     vigilance_points: draft.vigilancePoints, missing_elements: draft.missingElements,
     generation_metadata: { prompt_version: AFFAIRE_BRIEF_PROMPT_VERSION, generated_from_upload_id: input.uploadId,
+      ...(input.briefNotes && { pricing_notes_receipt: input.briefNotes }),
+      ...(input.briefNotes?.analyzed && draft.pricingScopeProposal && {
+        pricing_scope_proposal: draft.pricingScopeProposal,
+      }),
       ...(scopeInstruction && { scope_instruction: scopeInstruction }),
       ...(studyObject && { study_object: studyObject }),
       ...(lotsEdited && { lots_edited: true }),
@@ -397,7 +403,7 @@ export async function persistAffaireBriefDraft(input: {
     if (error.message === "INTAKE_LEASE_LOST") throw new AffaireIntakeLeaseUnavailableError(input.uploadId);
     if (error.message === "INTAKE_PUBLICATION_FORBIDDEN") throw new IntakePayerAccessLost();
     if (error.message === "INTAKE_BRIEF_VALIDATION_REQUIRED") throw new IntakeBriefValidationRequired();
-    if (error.message === "INTAKE_BRIEF_INPUT_CHANGED") throw conflict("Les pièces ou le brief ont changé pendant la préparation. Actualisez le dossier.");
+    if (error.message === "INTAKE_BRIEF_INPUT_CHANGED") throw conflict("Les pièces, les notes de chiffrage ou le brief ont changé pendant la préparation. Actualisez le dossier.");
     throw internalError("Impossible de publier le brief et ses sources.", error);
   }
   if (draft && (!existing || existing.brief.upload_id !== input.uploadId || getComparableBriefPayload(existing.draft) !== getComparableBriefPayload(draft))) {

@@ -378,3 +378,69 @@ describe.each(["édition", "suppression", "reprise historique", "reconnexion Dri
     }));
   });
 });
+
+describe("pricing notes in a brief", () => {
+  const pricingRevision = "8d6eaab5-6866-4efb-8184-a15dafd32426";
+  const pricing = "Limite du lot au niveau 2.\nExclure les locaux annexes.";
+  const internal = "Rappel réservé à l’équipe";
+  const project = createProjectRow();
+  const document = createDocumentRow({ id: "aaaa0000-9999-4000-8000-000000000001", uploadId: FIRST_UPLOAD_ID,
+    fileName: "Atelier.pdf", documentKind: "plans", documentPriority: "primary" });
+  const input = {
+    project, supabase: createSupabaseMock([document]) as never, documents: [], uploadId: FIRST_UPLOAD_ID,
+    actorUserId: USER_ID, briefOnly: true, renewLease: async () => undefined,
+  };
+  const launch = { uploadId: FIRST_UPLOAD_ID, tenantId: TENANT_ID, projectId: PROJECT_ID, leaseToken: "test",
+    attemptCount: 1, launch: { payerId: USER_ID, readScans: false } };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: async (name: string) => {
+      expect(name).toBe("read_affaire_intake_brief_inputs");
+      return { data: { project, documents: [document], missing_piece_codes: [], revision: "new", brief_updated_at: null,
+        pricing_notes: pricing, pricing_notes_revision: pricingRevision, internal_notes: internal } };
+    } } as never);
+  });
+
+  it("only sends pricing notes on explicit generation, leaving a reviewable proposal and a receipt", async () => {
+    const entry = { text: "Atelier", sourceDocumentIds: [] };
+    const run = vi.fn<(stage: string, options: { prompt: string }) => Promise<unknown>>(async () => ({ data: { summary: entry, projectObject: entry,
+      pricingScopeProposal: "Niveau 2 hors annexes", scope: [],
+      lots: [], receivedPieces: [], assumptions: [], vigilancePoints: [], missingElements: [] } }));
+    await refreshAffaireBriefFromDocuments({ ...input, claim: launch, ai: { source: "chatgpt_plan", run } as never });
+    expect(run).toHaveBeenCalledOnce();
+    const [stage, options] = run.mock.calls[0];
+    expect(stage).toBe("brief");
+    expect(options.prompt).toContain(JSON.stringify(pricing));
+    expect(options.prompt).toContain("pricingScopeProposal");
+    expect(options.prompt).not.toContain(internal);
+    expect(persistAffaireBriefDraft).toHaveBeenCalledWith(expect.objectContaining({
+      briefNotes: { revision: pricingRevision, analyzed: true }, expectedRevision: "new",
+      draft: expect.objectContaining({ pricingScopeProposal: "Niveau 2 hors annexes", scope: [], status: "a_confirmer" }),
+    }));
+  });
+
+  it("accepts notes without technical scope without suggesting a made-up instruction", async () => {
+    const entry = { text: "Atelier", sourceDocumentIds: [] };
+    const run = vi.fn(async () => ({ data: { summary: entry, projectObject: entry, pricingScopeProposal: null,
+      scope: [], lots: [], receivedPieces: [], assumptions: [], vigilancePoints: [entry], missingElements: [] } }));
+    await refreshAffaireBriefFromDocuments({ ...input, claim: launch, ai: { source: "chatgpt_plan", run } as never });
+    expect(vi.mocked(persistAffaireBriefDraft).mock.calls[0][0].draft?.pricingScopeProposal).toBeUndefined();
+    expect(vi.mocked(persistAffaireBriefDraft).mock.calls[0][0].draft?.scopeInstruction).toBeUndefined();
+  });
+
+  it("never runs a background generation after a pricing edit, even for an old dossier", async () => {
+    await refreshAffaireBriefFromDocuments(input);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(persistAffaireBriefDraft).not.toHaveBeenCalled();
+  });
+
+  it("flags a manual check and records no AI analysis in rules-only mode", async () => {
+    const run = vi.fn();
+    await refreshAffaireBriefFromDocuments({ ...input, claim: launch, ai: { source: "rules_only", run } });
+    expect(run).not.toHaveBeenCalled();
+    expect(persistAffaireBriefDraft).toHaveBeenCalledWith(expect.objectContaining({
+      briefNotes: { revision: pricingRevision, analyzed: false },
+      draft: expect.objectContaining({ vigilancePoints: expect.arrayContaining([expect.stringContaining("Relire les notes")]) }),
+    }));
+  });
+});

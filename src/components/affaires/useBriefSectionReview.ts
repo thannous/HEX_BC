@@ -44,7 +44,9 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
       result[section] = sha256Hex(JSON.stringify([draft[BRIEF_REVIEW_FIELDS[section]], sources,
         section === "missing_elements" ? [...(draft.resolvedPlanGapIndexes ?? [])].sort() : [],
         ...(section === "scope" ? [draft.projectObject, draft.summaryEdited ? draft.summary : null, draft.lots, inventory] : []),
-        ...(section === "scope" && draft.scopeInstruction ? [draft.scopeInstruction] : [])]));
+        ...(section === "scope" && draft.scopeInstruction ? [draft.scopeInstruction] : []),
+        ...(section === "scope" && draft.pricingScopeProposal && draft.pricingScopeProposal !== draft.scopeInstruction?.text
+          ? [draft.pricingScopeProposal] : [])]));
     }
     return result;
   }, [draft, documents]);

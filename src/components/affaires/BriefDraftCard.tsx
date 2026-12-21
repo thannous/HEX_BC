@@ -291,7 +291,7 @@ export function BriefDraftCard({
           reviewPending={isPending || isEditing} hasPlans={hasPlans} canPrepare={Boolean(onPrepareTakeoff && !isReadOnly && !briefOutdated)}
           onEdit={!isReadOnly ? startEdit : undefined} editingSection={activeEditor?.section}
           editor={activeEditor?.section === "instruction"
-            ? <ScopeInstructionEditor draft={briefDraft} pending={isPending} error={error}
+            ? <ScopeInstructionEditor draft={briefDraft} briefOutdated={briefOutdated} pending={isPending} error={error}
               onSave={(instruction, note) => saveSection([], instruction, note)}
               onSaveNote={note => saveSection([], undefined, note)}
               onCancel={() => { setError(null); closeEditor("instruction"); }} />

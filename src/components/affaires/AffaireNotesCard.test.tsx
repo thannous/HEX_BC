@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 const scope = { projectId: "project", viewerId: "member" };
 const result = (body: string, revision: string) => ({ status: "ok", notes: { body, revision } });
 const show = () => render(<AffaireNotesCard {...scope} canEdit />);
-const field = () => screen.findByRole("textbox", { name: "Notes de l’affaire" });
+const field = () => screen.findByRole("textbox", { name: "Notes internes" });
 beforeEach(() => {
   read.mockReset().mockResolvedValue(result("Visite", "first"));
   save.mockReset();
@@ -31,7 +31,7 @@ it("saves after typing and restores the saved text when reopened", async () => {
   fireEvent.change(box, { target: { value: "Visite\nLundi" } });
   expect(save).not.toHaveBeenCalled();
   expect(await screen.findByText("Enregistré", {}, { timeout: 3000 })).toBeVisible();
-  expect(save).toHaveBeenCalledWith({ ...scope, body: "Visite\nLundi", revision: "first" });
+  expect(save).toHaveBeenCalledWith({ ...scope, kind: "internal", body: "Visite\nLundi", revision: "first" });
   view.unmount();
   read.mockResolvedValue(result("Visite\nLundi", "second"));
   show();
@@ -50,7 +50,7 @@ it("keeps edits made in flight and saves the next text against the new revision"
   await act(async () => pending.resolve(result("AB", "second")));
   expect(box).toHaveValue("ABC");
   fireEvent.blur(box);
-  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ ...scope, body: "ABC", revision: "second" }));
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ ...scope, kind: "internal", body: "ABC", revision: "second" }));
 });
 
 it("keeps the draft beside a concurrent edit until the user makes a choice", async () => {
@@ -125,6 +125,88 @@ it("saves changes typed during a pending write before switching tabs on the firs
     pending.resolve(result("AB", "second"));
     await exiting;
   });
-  expect(save).toHaveBeenLastCalledWith({ ...scope, body: "ABC", revision: "second" });
+  expect(save).toHaveBeenLastCalledWith({ ...scope, kind: "internal", body: "ABC", revision: "second" });
   expect(leave).toHaveBeenCalledOnce();
+});
+
+const pricingTab = () => screen.getByRole("tab", { name: "Notes de chiffrage" });
+const pricingField = () => screen.findByRole("textbox", { name: "Notes de chiffrage" });
+
+it("keeps historical notes internal and reloads a separate pricing field without copying on tab change", async () => {
+  read.mockResolvedValueOnce(result("Interne uniquement", "a")).mockResolvedValueOnce(result("", "b"));
+  show();
+  expect(await field()).toHaveValue("Interne uniquement");
+  expect(screen.getByText("Informations non prises en compte dans le parcours")).toBeVisible();
+  fireEvent.click(pricingTab());
+  expect(await pricingField()).toHaveValue("");
+  expect(screen.getByText(/Ma consigne de chiffrage/)).toBeVisible();
+  expect(read).toHaveBeenLastCalledWith({ ...scope, kind: "pricing" });
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("copies only an explicit selection, appends it to pricing notes and refreshes the status after saving", async () => {
+  const onPricingSaved = vi.fn();
+  const body = "Lot A\n\nZone B";
+  read.mockResolvedValueOnce(result("Privé. Zone B", "a")).mockResolvedValueOnce(result("Lot A", "b"));
+  save.mockResolvedValueOnce(result(body, "c"));
+  render(<AffaireNotesCard {...scope} canEdit onPricingSaved={onPricingSaved}
+    generatedAt="2026-03-10T12:00:00Z" briefNotes={{ revision: "b", analyzed: true }} />);
+  const box = await field() as HTMLTextAreaElement;
+  box.focus();
+  box.setSelectionRange(7, 13);
+  fireEvent.select(box);
+  fireEvent.click(screen.getByRole("button", { name: /Copier la sélection/ }));
+  const pricing = await pricingField();
+  expect(pricing).toHaveValue(body);
+  fireEvent.blur(pricing);
+  expect(await screen.findByText("Brief à actualiser")).toBeVisible();
+  expect(save).toHaveBeenCalledExactlyOnceWith({ ...scope, kind: "pricing", body, revision: "b" });
+  expect(onPricingSaved).toHaveBeenCalledOnce();
+});
+
+it("does not leave an unsaved internal note behind or load pricing notes on failed autosave", async () => {
+  show();
+  const box = await field();
+  save.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.change(box, { target: { value: "Mon texte" } });
+  fireEvent.click(pricingTab());
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(box).toHaveValue("Mon texte");
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it("never substitutes internal notes when the pricing field cannot load", async () => {
+  read.mockResolvedValueOnce(result("Interne uniquement", "a")).mockRejectedValueOnce(new Error("offline"));
+  show();
+  await field();
+  fireEvent.click(pricingTab());
+  expect(await screen.findByText("Impossible de charger les notes.")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("shows a dated analysis only for the matching revision and identifies a rules-only brief", async () => {
+  const shared = { ...scope, canEdit: false, generatedAt: "2026-03-10T12:00:00Z" };
+  const view = render(<AffaireNotesCard {...shared} briefNotes={{ revision: "first", analyzed: true }} />);
+  await screen.findByText("Visite");
+  fireEvent.click(pricingTab());
+  expect(await screen.findByText(/Notes analysées pour le brief le 10\/03\/2026/)).toBeVisible();
+  view.rerender(<AffaireNotesCard {...shared} briefNotes={{ revision: "first", analyzed: false }} />);
+  expect(screen.getByText(/sans analyse IA des notes/)).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("never silently truncates a selection or overwrites a full pricing note", async () => {
+  const full = "A".repeat(20000);
+  read.mockResolvedValueOnce(result("Zone A", "a")).mockResolvedValueOnce(result(full, "b"));
+  show();
+  const box = await field() as HTMLTextAreaElement;
+  box.focus();
+  box.setSelectionRange(0, 6);
+  fireEvent.select(box);
+  fireEvent.click(screen.getByRole("button", { name: /Copier la sélection/ }));
+  expect(await pricingField()).toHaveValue(full);
+  expect(screen.getByRole("alert")).toHaveTextContent("Sélection non copiée");
+  expect(save).not.toHaveBeenCalled();
 });

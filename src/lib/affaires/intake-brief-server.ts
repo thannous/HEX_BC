@@ -1,4 +1,5 @@
 import { briefLotLabels, remapLotSources } from "./brief-lots";
+import { readIntakeBriefState } from "./intake-current-brief-server";
 import { trackBriefEdits } from "./intake-brief-edits";
 import type { BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
@@ -151,6 +152,12 @@ export async function updateAffaireBrief(input: {
   if (input.projectObject !== undefined && !input.expectedUpdatedAt) throw conflict(staleMessage);
   if (input.expectedUpdatedAt && input.expectedUpdatedAt !== existing.draft.updatedAt) throw conflict(staleMessage);
 
+  // A note edited on another device changes the input digest, not the brief's updated_at.
+  if (input.scopeInstruction && existing.draft.pricingScopeProposal &&
+      await readIntakeBriefState(project.id) !== "current") {
+    throw conflict("Le dossier a changé. Actualisez le brief avant de reprendre la synthèse.");
+  }
+
   function editedList(value: string[] | undefined, previous: string[]) {
     return value === undefined ? previous : normalizeAffaireIntakeTextList(value, { maxItems: 12, maxLength: 280 });
   }
@@ -206,7 +213,8 @@ export async function updateAffaireBrief(input: {
         member_edits: trackBriefEdits(existing.draft, nextDraft, existing.brief.generation_metadata),
         ...(nextDraft.projectObject !== existing.draft.projectObject && { study_object: nextDraft.projectObject }),
         ...(input.lots !== undefined && { lots_edited: true }),
-        ...(input.scopeInstruction !== undefined && { scope_instruction: nextDraft.scopeInstruction ?? null }) } as Json,
+        ...(input.scopeInstruction !== undefined && { scope_instruction: nextDraft.scopeInstruction ?? null,
+          ...(existing.draft.pricingScopeProposal && { pricing_scope_proposal: null }) }) } as Json,
     },
     p_sources: nextSources,
   });

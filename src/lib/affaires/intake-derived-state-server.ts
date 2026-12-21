@@ -29,6 +29,8 @@ class IntakeBriefNeedsLaunch extends Error {}
 const briefInputsSchema = z.object({
   revision: z.string().min(1),
   brief_updated_at: z.string().nullable(),
+  pricing_notes: z.string().max(20_000).optional(),
+  pricing_notes_revision: z.string().uuid().optional(),
   project: z.object({ id: z.string(), name: z.string(), reference: z.string().nullable(), client_name: z.string().nullable(), user_id: z.string() }),
   missing_piece_codes: z.array(z.string()),
   documents: z.array(z.object({
@@ -113,7 +115,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
   // On an enrolled affaire only an explicit launch publishes.
   const guardedEdit = !input.claim?.launch;
   const needsLaunch = async () => guardedEdit && await readIntakeBriefState(project.id, service) !== "legacy";
-  if (await needsLaunch()) return syncGaps();
+  if ((guardedEdit && snapshot.pricing_notes) || await needsLaunch()) return syncGaps();
 
   if (input.reuseBriefForConfirmation && planSync?.syncedDocumentCount === 0 && planSync.removedDocumentCount === 0 &&
       !missingPieces.some((piece) => piece.code === "missing_plans")) {
@@ -149,10 +151,13 @@ export async function refreshAffaireBriefFromDocuments(input: {
       if (await needsLaunch()) throw new IntakeBriefNeedsLaunch();
     } : checkRight;
     let draft;
+    let notesAnalyzed = false;
     let aiReceipt: IntakeAiReceipt | undefined;
     try {
       draft = snapshot.documents.length ? await generateAffaireBriefDraft({
         project, uploadId: input.uploadId, documents: snapshot.documents, missingPieces,
+        pricingNotes: snapshot.pricing_notes,
+        onPricingNotesAnalyzed: () => { notesAnalyzed = true; },
         renewLease: mayGenerate, aiOwner: input.claim ? input.aiOwner : actor,
         ai: input.ai, onReceipt: (receipt) => { aiReceipt = receipt; },
       }) : null;
@@ -163,6 +168,9 @@ export async function refreshAffaireBriefFromDocuments(input: {
     }
     published = await persistAffaireBriefDraft({
       ...input, service, project, draft, existing, aiReceipt, expectedRevision: snapshot.revision,
+      ...(snapshot.pricing_notes && snapshot.pricing_notes_revision && {
+        briefNotes: { revision: snapshot.pricing_notes_revision, analyzed: notesAnalyzed },
+      }),
       expectedBriefUpdatedAt: snapshot.brief_updated_at, leaseToken: input.claim?.leaseToken ?? null,
     });
   }
