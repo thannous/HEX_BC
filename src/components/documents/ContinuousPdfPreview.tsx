@@ -124,17 +124,18 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
   // page, even if the browser clamps scrollTop as it shrinks the document.
   // Pointer zoom has its own anchor in usePlanNavigation.
   const previous = useRef({ width, offsets, page, zoom, height: viewport.height });
-  const scrollTop = useRef(0);
+  const position = useRef({ top: 0, byArrow: false });
   useLayoutEffect(() => {
     const old = previous.current;
     const el = frame.current!;
     if (old.page === page && old.zoom === zoom && old.height > 0) {
       if (old.width !== width || old.height !== viewport.height) {
-        const centre = scrollTop.current + old.height / 2 - padding - old.offsets[page - 1];
-        el.scrollTop = scrollTop.current < 1 ? 0
+        const centre = position.current.top + old.height / 2 - padding - old.offsets[page - 1];
+        el.scrollTop = position.current.top < 1 ? 0
           : offsets[page - 1] + centre * width / old.width + padding - viewport.height / 2;
       } else if (old.offsets !== offsets) {
-        el.scrollTop += offsets[page - 1] - old.offsets[page - 1];
+        // The browser may already have clamped the offset for a shorter page.
+        el.scrollTop = position.current.top + offsets[page - 1] - old.offsets[page - 1];
       }
     }
     previous.current = { width, offsets, page, zoom, height: viewport.height };
@@ -142,7 +143,10 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
   const nav = usePlanNavigation({ frame, sheet, zoom, setZoom, max: PLAN_MAX_ZOOM });
   const trackPage = useCallback(() => {
     const el = frame.current!;
-    scrollTop.current = el.scrollTop;
+    // Several short pages can share the same scroll limit. Keep the explicit
+    // selection until the user actually moves away from that position.
+    if (position.current.byArrow && position.current.top === el.scrollTop) return;
+    position.current = { top: el.scrollTop, byArrow: false };
     const y = el.scrollTop + el.clientHeight / 2 - padding;
     let low = 1, high = pdf.numPages;
     while (low < high) {
@@ -159,6 +163,7 @@ function Pages({ pdf, name }: { pdf: PDFDocumentProxy; name: string }) {
     const el = frame.current!;
     const height = offsets[n] - offsets[n - 1] - gap;
     el.scrollTop = offsets[n - 1] - Math.max(0, (el.clientHeight - 2 * padding - height) / 2);
+    position.current = { top: el.scrollTop, byArrow: true };
     setPage(n);
   }
   function fitWidth() {

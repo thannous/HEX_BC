@@ -80,7 +80,9 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   });
   plan.addPage([842, 595]).drawText("Suite");
   plan.addPage([1200, 120]).drawText("Bandeau");
-  for (let n = 4; n <= 164; n++) plan.addPage().drawText("Feuille " + n);
+  for (let n = 4; n <= 162; n++) plan.addPage().drawText("Feuille " + n);
+  plan.addPage([1200, 100]).drawText("Annexe A");
+  plan.addPage([1200, 100]).drawText("Annexe B");
   await mkdir(path.join(source, "Plans généraux"));
   await mkdir(path.join(source, "Détails"));
   await writeFile(path.join(source,"Plans généraux","Dessin.pdf"), await plan.save());
@@ -203,6 +205,16 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await expect(pdf.getByRole("img", { name: "Dessin.pdf — page 164", exact: true })).toBeVisible();
   await expect(next).toBeDisabled();
   await expect(pdf.getByRole("img", { name: "Dessin.pdf — page 1", exact: true })).toHaveCount(0);
+  // The last two strips can share the same bottom scroll position.
+  const previous = pdf.getByRole("button", { name: "Page PDF précédente" });
+  await previous.click();
+  await expect(counter(163)).toBeVisible();
+  await previous.click();
+  await expect(counter(162)).toBeVisible();
+  await next.click();
+  await expect(counter(163)).toBeVisible();
+  await next.click();
+  await expect(counter(164)).toBeVisible();
   await close();
   const image=await preview("Photo.png");
   await expect(image.getByRole("img",{name:"Photo.png"})).toBeVisible();
