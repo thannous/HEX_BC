@@ -32,7 +32,7 @@ export function PlanDossierSyncNotice({
   if (!failure) return null;
   return (
     <div role="alert" className="mb-4 rounded-control border border-warning-border bg-warning-subtle p-4 text-sm text-warning">
-      {failure} Vérifiez les pièces manquantes avant de poursuivre.{" "}
+      {failure}{" "}
       <button type="button" className="font-semibold underline" disabled={busy} onClick={() => void synchronize()}>
         {busy ? "Actualisation…" : "Réessayer"}
       </button>

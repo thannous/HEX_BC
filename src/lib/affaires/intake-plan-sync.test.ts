@@ -43,6 +43,7 @@ function createHarness(input?: {
   planFiles?: PlanFileRow[];
   intakeFiles?: Record<string, Blob>;
   planStorageFiles?: Record<string, Blob>;
+  insertError?: { code: string; message: string };
 }) {
   const planSets = [...(input?.planSets ?? [])];
   const planFiles = [...(input?.planFiles ?? [])];
@@ -108,6 +109,7 @@ function createHarness(input?: {
           return builder;
         }),
         insert: vi.fn(async (values: Record<string, unknown>) => {
+          if (input?.insertError) return { error: input.insertError };
           if (planFiles.some((row) => row.id === values.id)) return { error: { code: "23505" } };
           planFiles.push(values as unknown as PlanFileRow);
           return { error: null };
@@ -193,6 +195,43 @@ describe("syncTakeoffPlanSetFromAffaireIntake", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(isTakeoffEnabled).mockResolvedValue(true);
+  });
+
+  it("adds the remaining four dossier copies once without replacing the first twenty", async () => {
+    const documents: SyncDocument[] = Array.from({ length: 24 }, (_, i) => ({
+      id: `doc-${i}`, upload_id: i < 20 ? "upload-1" : "upload-2", created_by: USER_ID,
+      storage_path: `fixture/${i}.pdf`, file_name: `${i}.pdf`, mime_type: "application/pdf",
+      size_bytes: 3, upload_status: "uploaded", classification_status: "classified", document_kind: "plans",
+    }));
+    const harness = createHarness({
+      intakeFiles: Object.fromEntries(documents.map(doc => [doc.storage_path, new Blob(["pdf"])])),
+    });
+    const input = { supabase: harness.supabase, project: { id: PROJECT_ID, tenant_id: TENANT_ID }, documents };
+    await syncTakeoffPlanSetFromAffaireIntake({ ...input, documents: documents.slice(0, 20) });
+    const previous = harness.planFiles.map(file => file.id);
+    expect(previous).toHaveLength(20);
+    await expect(syncTakeoffPlanSetFromAffaireIntake(input)).resolves.toEqual({ syncedDocumentCount: 4, removedDocumentCount: 0 });
+    await expect(syncTakeoffPlanSetFromAffaireIntake(input)).resolves.toEqual({ syncedDocumentCount: 0, removedDocumentCount: 0 });
+    expect(harness.planSets).toHaveLength(1);
+    expect(harness.planFiles.map(file => file.id)).toEqual(expect.arrayContaining(previous));
+    expect(harness.uploadedPaths).toHaveLength(24);
+    expect(harness.removedPaths).toEqual([]);
+    expect(findIntakePlansWithoutWorkingCopy(documents, harness.planFiles)).toEqual([]);
+  });
+
+  it.each([
+    ["PLAN_SET_FILE_COUNT_BUDGET_EXCEEDED", "nombre de plans"],
+    ["PLAN_SET_TOTAL_SIZE_BUDGET_EXCEEDED", "taille totale"],
+    ["PLAN_FILE_SIZE_BUDGET_EXCEEDED", "taille par fichier"],
+  ])("returns an actionable error for %s without exposing source identifiers", async (message, label) => {
+    const harness = createHarness({ intakeFiles: { "fixture/plan.pdf": new Blob(["pdf"]) },
+      insertError: { code: "23514", message } });
+    const document = { id: "doc-private", upload_id: "upload-1", created_by: USER_ID, storage_path: "fixture/plan.pdf",
+      file_name: "plan.pdf", mime_type: "application/pdf", size_bytes: 3, upload_status: "uploaded", classification_status: "classified", document_kind: "plans" };
+    await expect(syncTakeoffPlanSetFromAffaireIntake({
+      supabase: harness.supabase, project: { id: PROJECT_ID, tenant_id: TENANT_ID }, documents: [document],
+    })).rejects.toMatchObject({ status: 409, code: "INTAKE_PLAN_COPY_BUDGET", message: expect.stringContaining(label) });
+    expect(harness.uploadedPaths).toEqual([]);
   });
 
   it("deduplicates concurrent producers and recovers a reserved copy with missing bytes", async () => {
