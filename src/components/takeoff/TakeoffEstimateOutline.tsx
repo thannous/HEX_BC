@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { TakeoffOutlineDialogue, type SaveOutline } from "./TakeoffOutlineDialogue";
+import { TakeoffOutlineDialogue, WorkDecision, type SaveOutline } from "./TakeoffOutlineDialogue";
 import { TakeoffOutlinePlans } from "./TakeoffOutlinePlans";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
@@ -39,7 +39,8 @@ const stageLabels = {
   verified: "Vérifié en revue",
 };
 
-function WorkLine({ line, live, parent, edit }: { line: OutlineLine; live: boolean; parent: string; edit?: OpenOutlineEditor }) {
+function WorkLine({ line, live, parent, edit }: { line: OutlineLine; live: boolean; parent: OutlineSection; edit?: OpenOutlineEditor }) {
+  const decisions = parent.dialogue?.questions.filter(question => question.answer?.lineKey === line.key);
   return <li className="space-y-2 border-t border-border-subtle py-2 text-sm wrap-anywhere">
     <div className="flex items-baseline justify-between gap-2">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -50,12 +51,13 @@ function WorkLine({ line, live, parent, edit }: { line: OutlineLine; live: boole
         {line.overlap ? <Badge variant="warning">Plans à recouper</Badge>
           : line.origins.length > 1 ? <span className="text-xs text-muted-foreground">Relevés à comparer</span>
           : !line.origins.length ? <span className="text-xs text-muted-foreground">
-            {live ? "En attente de relevé" : "Aucune quantité relevée"}{line.unit && " · " + line.unit}
+            {decisions?.length ? "À mesurer" : live ? "En attente de relevé" : "Aucune quantité relevée"}{line.unit && " · " + line.unit}
           </span> : null}
       </div>
       {edit && <Button variant="link" size="sm" aria-label={"Déplacer " + line.title}
-        onClick={() => edit({ kind: "line", key: line.key, title: line.title, parent })}>Déplacer</Button>}
+        onClick={() => edit({ kind: "line", key: line.key, title: line.title, parent: parent.key })}>Déplacer</Button>}
     </div>
+    {decisions?.map(q => <WorkDecision key={q.key} question={q} measured={!!line.origins.length} />)}
     {line.origins.map(origin => <div key={origin.key} className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1 text-xs sm:grid-cols-[1fr_auto_auto]">
       <span className="min-w-0 text-muted-foreground">
         {origin.name ?? "Document de l’analyse"}{origin.page !== null && " · p. " + origin.page}
@@ -95,7 +97,7 @@ function Chapter({ node, folds, live, depth = 0 }: { node: OutlineSection; folds
           <TakeoffOutlineDialogue node={node} revision={folds.revision ?? 0} save={folds.save} questionKey={folds.questionKey} />}
         {node.children.map(child => <Chapter key={child.key} node={child} folds={folds} live={live} depth={depth + 1} />)}
         {node.lines.length > 0 && <ul>{node.lines.map(line => <WorkLine key={line.key} line={line} live={live}
-          parent={node.key} edit={folds.edit} />)}</ul>}
+          parent={node} edit={folds.edit} />)}</ul>}
         {!node.count && !node.children.length && !node.dialogue?.questions.length &&
           <p className="text-xs text-muted-foreground">Aucun ouvrage classé ici.</p>}
       </>}

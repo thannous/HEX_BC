@@ -3,13 +3,15 @@ import { z } from "zod";
 import { foldText } from "@/lib/text/fold";
 import { badRequest, conflict } from "@/lib/http/api-error";
 import type { EstimateOutline, OutlineLine, OutlineSection } from "./estimate-outline";
+import { suggestDecision } from "./outline-decision";
 
 const key = z.string().regex(/^[a-f0-9]{24}$/);
 const message = z.string().trim().min(1).max(600);
+const decision = z.enum(["note", "include", "replace"]);
 const title = z.string().trim().min(1).max(100).regex(/^[^\p{C}›>→]+$/u);
 export const outlineCommand = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("instruction"), key, text: message }),
-  z.strictObject({ kind: z.literal("answer"), key, question: key, text: message }),
+  z.strictObject({ kind: z.literal("answer"), key, question: key, text: message, decision: decision.optional() }),
   z.strictObject({ kind: z.literal("create"), parent: key.nullable(), title }),
   z.strictObject({ kind: z.literal("rename"), key, title }),
   z.strictObject({ kind: z.literal("move"), key, parent: key.nullable() }),
@@ -30,9 +32,10 @@ export const draftSchema = z.object({
     intent: z.uuid().optional(), actor: z.uuid().optional() })).optional(),
   instructions: z.array(z.object({ branch: key, token: key, text: message, prior: z.array(key) })).optional(),
   answers: z.array(z.object({ branch: key, token: key, job: z.uuid(), key, text: message, question: z.string(), work: z.string(),
+    decision: decision.optional(), match: key.optional(),
     page: z.number().nullable(), zone: z.string().optional(), file: z.string().nullable(), source: z.string().nullable() })).optional(),
   sections: z.array(z.object({ key, parent: key.nullable(), title: z.string().min(1) })),
-  moves: z.array(z.object({ key, match: key, parent: key, title: z.string(), unit: z.string().nullable() })),
+  moves: z.array(z.object({ key, match: key, parent: key, title: z.string(), unit: z.string().nullable(), provisional: z.boolean().optional() })),
 });
 export type OutlineDraft = z.infer<typeof draftSchema>;
 type Branch = OutlineDraft["sections"][number];
@@ -131,21 +134,30 @@ export function editOutline(sections: OutlineSection[], draft: OutlineDraft, cha
     } else {
       const question = node.dialogue?.questions.find(q => q.key === change.question && !q.answer);
       if (!question) throw stale();
-      const { job, key, question: text, work, page, zone, file, source } = question;
-      draft = { ...draft, answers: [...(draft.answers ?? []), { ...entry, job, key, question: text, work, page, zone, file, source }] };
+      const { job, key, question: text, work, page, zone, file, source, match } = question;
+      draft = { ...draft, answers: [...(draft.answers ?? []), { ...entry, job, key, question: text, work, page, zone, file, source,
+        match, decision: change.decision ?? suggestDecision(change.text) }] };
     }
   } else if (change.kind === "assign") {
+    const linked = new Set<string>();
     const find = (list: OutlineSection[]): OutlineLine | undefined => {
       for (const node of list) {
-        const match = node.lines.find(line => line.key === change.key) ?? find(node.children);
-        if (match) return match;
+        const match = node.lines.find(line => line.key === change.key);
+        if (match) {
+          for (const q of node.dialogue?.questions ?? []) if (q.answer?.lineKey === match.key) linked.add(q.key);
+          return match;
+        }
+        const nested = find(node.children);
+        if (nested) return nested;
       }
     };
     const line = find(sections);
     if (!line) throw stale();
     focus = change.parent;
+    if (linked.size) draft = { ...draft, answers: draft.answers?.map(a => linked.has(a.key) ? { ...a, branch: focus } : a) };
     moves = moves.filter(move => move.key !== line.key);
-    moves.push({ key: line.key, match: line.match, title: line.title, unit: line.unit, parent: change.parent });
+    moves.push({ key: line.key, match: line.match, title: line.title, unit: line.unit, parent: change.parent,
+      ...(line.provisional && { provisional: true }) });
   } else {
     const node = change.kind === "create" ? { key: nextKey(), title: change.title, parent: change.parent }
       : branches.find(branch => branch.key === change.key);

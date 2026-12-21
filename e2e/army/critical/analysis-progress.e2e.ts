@@ -295,6 +295,49 @@ armyTest("Analysis progress opens a question without a quantity from another pag
     processing_lease_token=null,processing_lease_expires_at=null where id='${job}'`);
 });
 
+armyTest("Analysis progress adds a provisional replacement after completion without another reading", {
+  session: "army", tags: ["critical", "affaires"], timeout: 90_000,
+}, async ({ app, browser, screen, army }) => {
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "AFTERLV" });
+  const project = randomUUID(), version = randomUUID(), job = randomUUID();
+  const rows = outlineQuestions({ jobId: job, part: 0, pages: 1, rows: [],
+    explicit: [{ page: 1, work: "Lavabo avec mitigeur existant – LV-A2", zone: "Vestiaires",
+      question: "Faut-il remplacer le lavabo ?", category: null, outline_section: null }],
+    raw: { items: [], metadata: { level: "C", file_type: "application/pdf", schema_version: "test", prompt_version: "test" }, warnings: [] },
+    source: () => ({ fileId: null, name: "RDC.pdf", page: 1 }) });
+  await querySql(`BEGIN;
+    UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${owner.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
+    INSERT INTO public.estimate_projects (id,tenant_id,user_id,name)
+      VALUES ('${project}','${owner.tenantId}','${owner.userId}','Vestiaires fictifs');
+    INSERT INTO public.estimate_versions (id,project_id,version_number,calc_engine_version) VALUES ('${version}','${project}',1,1);
+    INSERT INTO public.takeoff_jobs (id,tenant_id,project_id,estimate_version_id,created_by,level,status,completed_at)
+      VALUES ('${job}','${owner.tenantId}','${project}','${version}','${owner.userId}','C','completed',now());
+    INSERT INTO private.takeoff_outline_dialogues (job_id,tenant_id,project_id,body)
+      VALUES ('${job}','${owner.tenantId}','${project}','${JSON.stringify(dialogueSnapshot(job, rows, []))}'::jsonb);
+    COMMIT;`);
+  await app.open("/dashboard/notifications");
+  const bell = screen.getByRole("button", "Suivi des analyses", { exact: true });
+  await expect(bell).toHaveAttribute("aria-description", "1 question de l’IA en attente", { timeout: 25_000 });
+  await bell.tap();
+  await screen.getByRole("button", /Vestiaires fictifs.*Répondre/).tap();
+  const answer = "Remplacer le lavabo existant par un lavabo neuf avec mitigeur.";
+  await screen.getByLabel("Votre réponse").fill(answer);
+  await expect(screen.getByLabel("Dans la structure")).toHaveValue("replace");
+  await screen.getByRole("button", "Répondre", { exact: true }).tap();
+  await expect(screen.getByText("Remplacement · Lavabo avec mitigeur – LV-A2", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/1 ouvrage · À valider en revue/)).toBeVisible();
+  await expect(screen.getByText("À mesurer", { exact: true })).toBeVisible();
+  await screen.getByRole("button", /RDC\.pdf.*Vestiaires.*Répondu/i).tap();
+  await expect(screen.getByText(answer, { exact: true })).toBeVisible();
+  const screenshot = await app.screenshot("structure-apres-reponse");
+  await browser.keyboard.press("Escape");
+  await expect(bell).not.toHaveAttribute("aria-description", /question de l’IA/, { timeout: 20_000 });
+  expect((await querySql(`select count(*) from public.takeoff_jobs where project_id='${project}'`))[0]?.trim()).toBe("1");
+  expect((await querySql(`select count(*) from public.takeoff_items where job_id='${job}'`))[0]?.trim()).toBe("0");
+  expect((await querySql(`select count(*) from public.estimate_items where version_id='${version}'`))[0]?.trim()).toBe("0");
+  await recordEvidence(army, "outline-replacement", { project, job, screenshot });
+});
+
 armyTest("Analysis progress round 2 keeps a late completion visible after reloading", {
   session: "army", tags: ["critical", "affaires"],
 }, async ({ app, browser, screen, army }) => {

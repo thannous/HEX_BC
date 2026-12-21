@@ -2,6 +2,8 @@ import type { OutlineDraft } from "./estimate-outline-draft";
 import { outlineMatch, type OutlineObservation, type OutlineSection } from "./estimate-outline";
 import { promptLine } from "./prompt-text";
 import { sha256Hex } from "./sha256";
+import { decisionLines } from "./outline-decision-lines";
+import type { OutlineDecision } from "./outline-decision";
 
 type Query = {
   job: string; key: string; question: string; zone?: string; work: string; page: number | null;
@@ -11,13 +13,35 @@ type Note = { text: string; delivered: boolean };
 export type BranchDialogue = {
   pending: number;
   instruction?: Note;
-  questions: (Query & { answer?: Note })[];
+  questions: (Query & { match?: string; answer?: Note & {
+    lineKey?: string; decision?: OutlineDecision; conflict?: boolean;
+  } })[];
 };
 export type OutlineDialogue = {
   questions: (Query & { match: string; suggestion?: string | null })[];
   delivered: string[];
+  zones?: Record<string, string>;
   receipts: { match: string; fileId?: string | null; page: number | null; tokens: string[] }[];
 };
+
+// Classification metadata stays in the private dialogue. A question alone cannot
+// supply a zone for a measurement, nor can two different zones be collapsed into one.
+const zoneKey = (row: OutlineObservation) => JSON.stringify([row.fileId, row.page, outlineMatch(row)]);
+export function publishedZone(row: OutlineObservation, dialogue?: OutlineDialogue) {
+  return dialogue?.zones?.[zoneKey(row)];
+}
+
+function measuredZones(rows: OutlineObservation[]) {
+  const zones = new Map<string, string>();
+  for (const row of rows) {
+    if (row.questionOnly) continue;
+    const key = zoneKey(row);
+    const zone = promptLine(row.zone, 140);
+    zones.set(key, zones.has(key) && zones.get(key) !== zone ? "" : zone);
+  }
+  const unique = [...zones].filter(([, zone]) => zone);
+  return unique.length ? Object.fromEntries(unique) : undefined;
+}
 
 // A control and a retry of the same evidence ask the same question only once. No measurement is copied.
 export function dialogueSnapshot(job: string, rows: OutlineObservation[], delivered: string[]): OutlineDialogue | undefined {
@@ -31,7 +55,7 @@ export function dialogueSnapshot(job: string, rows: OutlineObservation[], delive
     questions.set(key, { job, key, match, question, zone, work: promptLine(row.label, 150), page: row.page,
       file: row.fileId, source: row.fileId ? null : row.name, suggestion: row.suggestion });
   }
-  if (questions.size || delivered.length) return { questions: [...questions.values()], delivered,
+  if (questions.size || delivered.length) return { questions: [...questions.values()], delivered, zones: measuredZones(rows),
     receipts: rows.flatMap(row => row.received?.length
       ? [{ match: outlineMatch(row), fileId: row.fileId, page: row.page, tokens: row.received }] : []) };
 }
@@ -53,6 +77,7 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
   function visit(node: OutlineSection) {
     byId.set(node.key, node);
     node.dialogue = { pending: 0, questions: [] };
+    node.lines = node.lines.filter(line => !line.provisional);
     for (const line of node.lines) {
       const group = byMatch.get(line.match) ?? [];
       group.push({ node, title: line.title });
@@ -61,6 +86,17 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
     node.children.forEach(visit);
   }
   sections.forEach(visit);
+  const place = draft.answers?.length ? decisionLines(byId, draft) : null;
+  for (const answer of draft.answers ?? []) {
+    const match = answer.match ?? pending.get(answer.key)?.match;
+    pending.delete(answer.key);
+    const { branch, token, text, ...q } = answer;
+    const section = byId.get(branch);
+    if (!section || !place) continue;
+    const { node, ...effect } = place(answer, match, section);
+    node.dialogue!.questions.push({ ...q, source: q.file ? files.get(q.file) ?? null : q.source,
+      answer: { text, delivered: delivered.has(token), ...effect } });
+  }
   for (const entry of draft.instructions ?? []) {
     const node = byId.get(entry.branch);
     if (!node?.dialogue) continue;
@@ -69,12 +105,6 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
     for (const line of node.lines) {
       if (prior.has(line.key) || line.origins.some(origin => !origin.received?.includes(entry.token))) line.recheck = true;
     }
-  }
-  for (const answer of draft.answers ?? []) {
-    pending.delete(answer.key);
-    const { branch, token, text, ...q } = answer;
-    byId.get(branch)?.dialogue?.questions.push({ ...q, source: q.file ? files.get(q.file) ?? null : q.source,
-      answer: { text, delivered: delivered.has(token) } });
   }
   for (const { match, suggestion, ...q } of pending.values()) {
     const candidates = byMatch.get(match) ?? [];
@@ -90,11 +120,13 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
         visit(node);
       }
     }
-    node.dialogue!.questions.push({ ...q, work: exact?.title ?? q.work, source: q.file ? files.get(q.file) ?? null : q.source });
+    node.dialogue!.questions.push({ ...q, match, work: exact?.title ?? q.work, source: q.file ? files.get(q.file) ?? null : q.source });
   }
   function count(node: OutlineSection): number {
-    return node.dialogue!.pending = node.dialogue!.questions.filter(q => !q.answer).length +
-      node.children.reduce((sum, child) => sum + count(child), 0);
+    node.count = node.lines.length + node.children.reduce((sum, child) => sum + count(child), 0);
+    node.dialogue!.pending = node.dialogue!.questions.filter(q => !q.answer).length +
+      node.children.reduce((sum, child) => sum + child.dialogue!.pending, 0);
+    return node.count;
   }
-  sections.forEach(count);
+  return sections.reduce((sum, node) => sum + count(node), 0);
 }

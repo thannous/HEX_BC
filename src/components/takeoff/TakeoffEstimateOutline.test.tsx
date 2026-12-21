@@ -49,7 +49,13 @@ describe("Structure consultable en cours d’analyse", () => {
     const field = await screen.findByLabelText("Votre réponse");
     await waitFor(() => expect(field).toHaveFocus());
     expect(screen.getByText("RDC.pdf · p. 2 · Vestiaires")).toBeVisible();
-    const text = "Conserver l’existant";
+    const text = "Remplacer le joint du lavabo.";
+    fireEvent.change(field, { target: { value: "Conserver l’existant" } });
+    const choice = screen.getByRole("combobox", { name: "Dans la structure" });
+    expect(choice).toHaveValue("note");
+    fireEvent.change(field, { target: { value: "Remplacer le joint." } });
+    expect(choice).toHaveValue("replace");
+    fireEvent.change(choice, { target: { value: "note" } });
     fireEvent.change(field, { target: { value: text } });
     const after = structuredClone(data);
     after.live = false;
@@ -59,16 +65,17 @@ describe("Structure consultable en cours d’analyse", () => {
     page.rerender(inbox());
     expect(await screen.findByText("Relevé publié")).toBeVisible();
     expect(field).toHaveValue(text);
+    expect(choice).toHaveValue("note");
     const done = structuredClone(after);
     done.sections[0].children[0].dialogue = { pending: 0, questions: [{ ...q, answer: { text, delivered: false } }] };
     edit.mockResolvedValue({ ok: true, data: done });
     await click(/^Répondre$/);
     expect(await screen.findByText("Répondu")).toBeVisible();
     expect(edit).toHaveBeenCalledExactlyOnceWith("p", target, "tenant:member", 0,
-      { kind: "answer", key: section.key, question: q.key, text });
+      { kind: "answer", key: section.key, question: q.key, text, decision: "note" });
     await click(/^Lavabo LV-A2/);
     expect(screen.getByText(text)).toBeVisible();
-    expect(screen.getByText(/Enregistrée pour la prochaine lecture/)).toBeVisible();
+    expect(screen.getByText("Décision enregistrée")).toBeVisible();
     expect(screen.queryByText("À mesurer")).toBeNull();
   });
 
