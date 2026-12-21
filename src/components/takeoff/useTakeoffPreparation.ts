@@ -210,6 +210,14 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     };
   }, []);
 
+  const refreshExecution = useCallback(async () => {
+    const sequence = loadSequence.current;
+    const latest = await loadTakeoffExecutionPreviewAction().catch(() => null);
+    if (mounted.current && sequence === loadSequence.current) {
+      setSupport(previous => previous ? { ...previous, chatGpt: latest?.ok ? latest.data : null } : previous);
+    }
+  }, []);
+
   const confirm = useCallback(async (planFileIds: string[] | undefined, paymentChoice: TakeoffPaymentChoice | undefined, { combineIdenticalPlans }: { combineIdenticalPlans: boolean }) => {
     const execution = paymentChoice
       ? unwrapTakeoffActionResult(await loadTakeoffExecutionPreviewAction({ projectId, paymentChoice })) : support?.chatGpt;
@@ -223,13 +231,10 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
       ...(paymentChoice && { paymentChoice }),
     });
     if (!result.ok && result.error.code === "TAKEOFF_CHATGPT_SELECTION_CHANGED") {
-      const latest = await loadTakeoffExecutionPreviewAction().catch(() => null);
-      if (mounted.current) {
-        setSupport((previous) => previous ? { ...previous, chatGpt: latest?.ok ? latest.data : null } : previous);
-      }
+      await refreshExecution();
     }
     return adoptConfirmation(unwrapTakeoffActionResult(result));
-  }, [adoptConfirmation, projectId, record, renew, saveOptions, support?.chatGpt]);
+  }, [adoptConfirmation, projectId, record, refreshExecution, renew, saveOptions, support?.chatGpt]);
 
   /**
    * « Confirmer sans lancer », to measure plans by hand: the same confirmation without any subscription or payment, and no
@@ -261,6 +266,6 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     setSupport((previous) => previous ? { ...previous, profiles: [...previous.profiles, profile] } : previous);
   }, []);
 
-  return { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, confirmForHand, adopt,
+  return { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, refreshExecution, confirm, confirmForHand, adopt,
     addProfile };
 }

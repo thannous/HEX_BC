@@ -21,6 +21,7 @@ import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPre
 import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, type RecapRows, type RecapTarget } from "@/components/takeoff/TakeoffPreparationRecap";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
 import { drawingPurpose } from "@/lib/takeoff/drawing-view";
+import { viewKey, type ViewIssue, type PageHint } from "./TakeoffViewReview";
 import { scaleBook, zoneBookSchema, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { canOutlinePage, measurementPages } from "@/lib/takeoff/scope-restrictions";
@@ -370,20 +371,30 @@ export function TakeoffPreparationPage({
   const retainedIds = new Set(retained.map((source) => source.document_id));
   const retainedPlans = retained.filter((source) => source.kind === "plan");
   const measurePlans = retainedPlans.filter(plan => measurementPages(plan).length > 0);
-  const reviewPages = new Map<string, number[]>();
+  const [multipleScales, setMultipleScales] = useState("[]");
+  const [hints, setHints] = useState<Map<string, PageHint>>(() => new Map());
+  const scaleKeys = new Set<string>(JSON.parse(multipleScales));
+  const reviewPages = new Map<string, ViewIssue[]>();
   let reviewCount = 0;
   for (const plan of measurePlans) {
     if (plan.document_id.startsWith("upload:") || !availableSources.some(s => s.document_id === plan.document_id)
       || (plan.mime_type !== "application/pdf" && !/\.pdf$/i.test(plan.document_name))) continue;
-    const pending = measurementPages(plan).filter(page => {
+    const pending: ViewIssue[] = [];
+    for (const page of measurementPages(plan)) {
       const local = plan.view_scales?.sheets.find(sheet => sheet.page === page);
       const book = local ? plan.view_scales : plan.drawing_view?.scaleSheets;
       const sheet = local ?? book?.sheets.find(entry => entry.page === page);
       // A local confirmation is bound to the inspected PDF even before the dossier seals its hash.
-      if (sheet) return !sheet.zones.length || (plan.content_hash ? book?.sha256 !== plan.content_hash : !local);
-      const kind = drawingPurpose(plan, page);
-      return !kind || kind === "autre" || kind === "mixte";
-    });
+      if (sheet?.zones.length && (!plan.content_hash || book?.sha256 === plan.content_hash)) continue;
+      const key = viewKey(plan, page);
+      const hint = hints.get(key);
+      const mixed = drawingPurpose(plan, page) === "mixte" && (plan.reviewed_views?.some(p => p.page === page)
+        || plan.drawing_view?.pages?.some(p => p.page === page && p.kind === "mixte")
+        || (plan.sealed_page_count ?? plan.page_count) === 1);
+      const reason = sheet ? "La version des cadres a changé" : scaleKeys.has(key) || hint?.multiple ? "Plusieurs échelles repérées"
+        : mixed ? "Plusieurs vues à distinguer" : null;
+      if (reason) pending.push({ page, reason });
+    }
     if (pending.length) reviewPages.set(plan.document_id, pending);
     reviewCount += pending.length;
   }
@@ -611,6 +622,7 @@ export function TakeoffPreparationPage({
         {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
         {edits(<PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />)}
         {draft.sources.length > 0 ? <TakeoffPreparationSourcesTable projectId={projectId} draft={draft} onChange={onChange} availableSources={availableSources}
+          hints={hints} onPreview={(key, hint) => setHints(prev => new Map(prev).set(key, hint))}
           reviewPages={reviewPages} onReview={(id, hash, sheet) => retainViews(id, hash, sheet, true)}
           onDraw={(document_id, page, mode) => setDrawing({ document_id, page, mode, area: null })}
           onEditArea={editArea} pageField={source => unknownPages(source) ? null : pageField(source)}
@@ -667,7 +679,7 @@ export function TakeoffPreparationPage({
     <legend className="sr-only">Échelles des plans</legend>
     <BatchSheetScales
       projectId={projectId} sources={scalePlans} retainedSources={retained} areas={selectedAreas} target={scaleTarget}
-      onWarning={setScaleWarning} calibration={calibrated ? pointedScale : undefined} onCalibrate={applyCalibration}
+      onWarning={setScaleWarning} onMultipleScales={setMultipleScales} calibration={calibrated ? pointedScale : undefined} onCalibrate={applyCalibration}
       onApply={retainSheetScales} onRetainZones={retainViews} onRemoveZones={removeViews} />
     <Disclosure className="border-t border-border-subtle" contentClassName="space-y-4" defaultOpen={calibrated && !measuredScale}
       label={<span className="flex flex-wrap items-baseline gap-x-4"><span>Méthode de mesure</span>

@@ -173,9 +173,49 @@ const scopeCard = (name: string, label: string) =>
   within(screen.getByRole("radiogroup", { name: "Périmètre de " + name })).getByRole("radio", { name: label });
 
 describe("TakeoffPreparationPanel as a page", () => {
+  it("clears an empty zone request when its last measurement page becomes a section", async () => {
+    const plan = { ...SOURCE, document_name: "Atelier.pdf", plan_scope: "zone" as const };
+    stored.sources = [plan, SECOND_PLAN];
+    availableSources = stored.sources;
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    const user = userEvent.setup();
+    await steps();
+    expect(scopeCard(plan.document_name, "Par zone")).toBeChecked();
+    await user.selectOptions(screen.getByRole("combobox", { name: /^Type de plan de Atelier/ }), "coupe");
+    await user.click(screen.getByRole("button", { name: "Valider" }));
+    await waitFor(() => expect(stored.sources[0].reviewed_views).toEqual([{ page: 1, kind: "coupe" }]));
+    expect(stored.sources[0].plan_scope).toBeUndefined();
+    expect(scopeCard(plan.document_name, "Référence")).toBeChecked();
+    expect(scopeCard(SECOND_PLAN.document_name, "Plan entier")).toBeChecked();
+  });
+
+  it("proposes the plan type, leaves the dossier intact and applies a correction to just the reviewed page", async () => {
+    const plan = { ...SOURCE, document_name: "Atelier.pdf", page_count: 2, pages: [1, 2],
+      drawing_view: { kind: "autre" as const, suggestions: [{ page: 1, kind: "coupe" as const }] } };
+    stored.sources = [plan];
+    availableSources = stored.sources;
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    const user = userEvent.setup();
+    await steps();
+    expect(screen.getByText("Type proposé · Plan de coupe")).toBeVisible();
+    expect(screen.queryByText("Vérifier sur le plan")).toBeNull();
+    expect(scopeCard(plan.document_name, "Plan entier")).toBeChecked();
+    await user.click(screen.getByRole("button", { name: /^Valider le type/ }));
+    await waitFor(() => expect(stored.sources[0].reviewed_views).toEqual([{ page: 1, kind: "coupe" }]));
+    await user.click(screen.getByRole("button", { name: /^Corriger le type/ }));
+    await user.selectOptions(screen.getByRole("combobox", { name: /^Type de plan/ }), "implantation");
+    await user.click(screen.getByRole("button", { name: "Valider" }));
+    await waitFor(() => expect(stored.sources[0].reviewed_views).toEqual([{ page: 1, kind: "implantation" }]));
+    expect(stored.sources[0].drawing_view).toEqual(plan.drawing_view);
+    await user.selectOptions(screen.getByRole("combobox", { name: /^Page du type/ }), "2");
+    expect(screen.getByRole("combobox", { name: /^Type de plan/ })).toHaveValue("");
+    await user.click(step("Vérifier et lancer"));
+    expect(row("Plans")).not.toHaveTextContent("à vérifier");
+  });
+
   it("keeps the reminder until the selected PDF page has verified frames, without changing the requested measures", async () => {
     stored.sources = [{ ...SOURCE, document_name: "Atelier.pdf", pages: [1, 2, 3], page_count: 3,
-      drawing_view: { kind: "mixte", pages: [{ page: 3, kind: "coupe" }] } }];
+      drawing_view: { kind: "mixte", pages: [{ page: 1, kind: "mixte" }, { page: 2, kind: "mixte" }, { page: 3, kind: "coupe" }] } }];
     availableSources = stored.sources;
     const user = userEvent.setup();
     const objective = stored.objective;
@@ -194,7 +234,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(review());
     await user.click(await screen.findByText("Lire les deux vues"));
     await user.click(screen.getByText("Retenir les vues"));
-    expect(await screen.findByText("Page 1 · Type de vue à préciser")).toBeVisible();
+    expect(await screen.findByText("Page 1 · Plusieurs vues à distinguer")).toBeVisible();
     expect(row("Plans")).toHaveTextContent("1 page à vérifier");
     await waitFor(() => expect(stored.sources[0].view_scales?.sheets.map(sheet => sheet.page)).toEqual([2]));
     expect(stored.objective).toEqual(objective);
@@ -268,7 +308,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(scopeCard(SECOND_PLAN.document_name, "Plan entier")).toBeChecked();
     const reference = choice("Schéma de principe.pdf");
     const schema = within(reference.closest("li")!);
-    expect(schema.getByRole("button", { name: /^Synoptique · Méthode de lecture/ })).toHaveAttribute("aria-expanded", "false");
+    expect(schema.getByText("Synoptique")).toBeVisible();
+    expect(schema.getByRole("button", { name: /Méthode de lecture/ })).toHaveAttribute("aria-expanded", "false");
     expect(schema.getByText("Recoupement · sans comptage autonome")).toBeVisible();
     expect(within(reference).getByRole("radio", { name: "Référence" })).toBeChecked();
     expect(within(reference).getByRole("radio", { name: "Plan entier" })).toBeDisabled();
@@ -869,7 +910,7 @@ describe("TakeoffPreparationPanel as a page", () => {
       if (title === "Plans et périmètre") {
         const plan = within(shown).getByRole("radiogroup", { name: "Périmètre de Plan rev B.pdf" }).closest("li")!;
         expect(within(plan).getByRole("button", { name: /Voir le plan Plan rev B.pdf/ })).toBeEnabled();
-        expect(within(shown).getByRole("button", { name: "Vérifier sur le plan" })).toBeDisabled();
+        expect(within(plan).getByRole("combobox", { name: /^Type de plan/ })).toBeDisabled();
       }
       const fields = (["textbox", "radio", "checkbox", "combobox", "spinbutton"] as const).flatMap((role) => within(shown).queryAllByRole(role));
       const actionsOfStep = within(shown).queryAllByRole("button").filter((button) =>
@@ -1155,6 +1196,24 @@ describe("TakeoffPreparationPanel as a page", () => {
 });
 
 describe("TakeoffPreparationPanel as a page, paying with the member's API key", () => {
+  it("uses the refreshed fingerprint on the next confirmation after the profile effort changes", async () => {
+    const updated = fixtureTakeoffPaymentOptions("chatgpt_plan");
+    if (!updated.ok || !updated.data.planSetting) throw new Error("Missing test fixture");
+    updated.data.planSetting.reasoningEffort = "high";
+    readPayment.mockResolvedValueOnce(fixtureTakeoffPaymentOptions("chatgpt_plan")).mockResolvedValue(updated);
+    actions.chatGpt.mockResolvedValueOnce({ fingerprint: "old" }).mockResolvedValue(success({ fingerprint: "fresh" }));
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    fireEvent.click(step("Vérifier et lancer"));
+    const launch = () => screen.getByRole("button", { name: "Lancer le métré" });
+    fireEvent.click(launch());
+    expect(await screen.findByText(/Aucun métré n’a été lancé/)).toBeVisible();
+    expect(actions.confirm).not.toHaveBeenCalled();
+    await waitFor(() => expect(launch()).toBeEnabled());
+    fireEvent.click(launch());
+    await waitFor(() => expect(actions.confirm).toHaveBeenCalledWith(expect.objectContaining({ expectedExecutionFingerprint: "fresh" })));
+  });
+
   it("stops an old plan launch when another tab has switched Mon profil to the key", async () => {
     readPayment.mockResolvedValueOnce(fixtureTakeoffPaymentOptions("chatgpt_plan"))
       .mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));

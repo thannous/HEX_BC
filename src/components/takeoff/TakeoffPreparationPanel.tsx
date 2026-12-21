@@ -109,7 +109,7 @@ export function TakeoffPreparationPanel(props: TakeoffPreparationPanelProps) {
 
 function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, destinationSummary = null, itemListOrder = false, launchWaiting = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps & { viewerKey: string }) {
   const stepsId = useId();
-  const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, confirmForHand, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
+  const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, refreshExecution, confirm, confirmForHand, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
   const [planChoices, setPlanChoices] = useState<Record<string, boolean>>({});
   // A page entry its field refused never reaches the draft: it waits here, and holds the launch, until it is corrected.
   const [pageEntries, setPageEntries] = useState<Record<string, PreparationPageEntry>>({});
@@ -316,6 +316,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     setSelectionNotice(null);
     try {
       if (asPage && !await payment.checkProfilePlan()) {
+        if (!briefConfirmation) await refreshExecution();
         reloadPayment(false);
         setSelectionNotice("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n’a été lancé.");
         return;

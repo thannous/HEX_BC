@@ -38,6 +38,13 @@ export function readDrawingMark(text: string) {
   return { id, label: name?.[0] ?? family!, family, dn, circuit, quantity, to };
 }
 
+/** Only headings, never a reference in the body of a note. */
+export function drawingTitleKind(lines: string[]) {
+  const titles = lines.map(line => line.trim()).filter(line => line.length <= 130 &&
+    /^(?:(?:titre|objet|intitulé)\s*[:–-]\s*)?(?:synoptique|schéma|schema|d[ée]tail|agrandissement|plan |implantation|coupe |vue en plan)/i.test(line));
+  return detectDrawingKind(titles.join(" "));
+}
+
 export function inspectDrawing(input: {
   fileName: string; nature?: string | null; pages: Page[]; pageCount?: number | null;
   notes?: Note[]; manual?: DrawingView;
@@ -55,9 +62,7 @@ export function inspectDrawing(input: {
   }
   for (const page of input.pages) {
     const lines = page.text.split(/[\n\r]+/).map(line => line.trim()).filter(Boolean);
-    const titles = lines.filter(line => line.length <= 130 &&
-      /^(?:(?:titre|objet|intitulé)\s*[:–-]\s*)?(?:synoptique|schéma|schema|d[ée]tail|agrandissement|plan |implantation|coupe |vue en plan)/i.test(line));
-    const kind = detectDrawingKind(titles.join(" "));
+    const kind = drawingTitleKind(lines);
     if (kind) byPage.push({ page: page.page, kind });
     if (page.textTruncated || !lines.length) partial = true;
     for (const line of lines) if (line.length <= 180) collect(page.page, line);

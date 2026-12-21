@@ -10,9 +10,10 @@ import { BookOpen, Check, File, Scan, CircleMinus, TriangleAlert } from "lucide-
 import { RemovePlanArea } from "./TakeoffPlanAreas";
 import { canDrawPlan, changePlanAreas, changePlanScope, measurablePlan, planScopeChoice, planScopeLabels, type PlanScopeChoice } from "@/lib/takeoff/plan-scope";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
-import { measurementPages } from "@/lib/takeoff/scope-restrictions";
+import { measurementPages, planReviewCount } from "@/lib/takeoff/scope-restrictions";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { PlanTypeChoice, PreviewViewTools, viewKey, type ViewIssue, type ReportHint, type PageHint } from "./TakeoffViewReview";
 import { TakeoffScaleDialog } from "./TakeoffScaleDialog";
 import type { ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -56,21 +57,21 @@ type ReviewViews = (id: string, hash: string, sheet: ZoneSheet) => string | void
 function ViewWarning({ projectId, plan, pending, areas, disabled, onReview }: {
   projectId: string;
   plan: Source;
-  pending: readonly number[];
+  pending: readonly ViewIssue[];
   areas: readonly TakeoffPlanArea[];
   disabled: boolean;
   onReview: ReviewViews;
 }) {
-  const [selected, select] = useState(pending[0]);
+  const [selected, select] = useState(pending[0].page);
   const [open, setOpen] = useState(false);
-  const page = pending.includes(selected) ? selected : pending[0];
+  const { page, reason } = pending.find(item => item.page === selected) ?? pending[0];
   return <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
     <TriangleAlert className="size-4 text-warning" aria-hidden="true" />
     {pending.length > 1 && <NativeSelect size="sm" wrapperClassName="w-auto" disabled={disabled}
       aria-label={"Page à vérifier de " + plan.document_name} value={page} onChange={event => select(Number(event.target.value))}>
-      {pending.map(number => <option key={number} value={number}>Page {number}</option>)}
+      {pending.map(({ page: number }) => <option key={number} value={number}>Page {number}</option>)}
     </NativeSelect>}
-    <span className="font-medium text-warning">{pending.length === 1 && "Page " + page + " · "}Type de vue à préciser</span>
+    <span className="font-medium text-warning">{pending.length === 1 && "Page " + page + " · "}{reason}</span>
     <Button type="button" size="sm" variant="link" disabled={disabled} onClick={() => setOpen(true)}>
       Vérifier sur le plan
     </Button>
@@ -82,7 +83,7 @@ function ViewWarning({ projectId, plan, pending, areas, disabled, onReview }: {
 }
 
 /** One entry per source keeps its scope, reading method and evidence together at all widths. */
-export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, availableSources, retainedIds, retainedSources, areas, savedAreas, saveState, locked, planChoice, briefPlans, labelledBy, onDraw, onEditArea, pageField, reviewPages, onReview }: Readonly<{
+export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, availableSources, retainedIds, retainedSources, areas, savedAreas, saveState, locked, planChoice, briefPlans, labelledBy, onDraw, onEditArea, pageField, reviewPages, onReview, hints, onPreview }: Readonly<{
   projectId: string;
   draft: TakeoffPreparation;
   onChange: (draft: TakeoffPreparation) => void;
@@ -94,7 +95,9 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
   saveState: string;
   onDraw: (documentId: string, page: number, mode: TakeoffPlanArea["mode"]) => void;
   onEditArea: (area: TakeoffPlanArea) => void;
-  reviewPages: ReadonlyMap<string, number[]>;
+  reviewPages: ReadonlyMap<string, ViewIssue[]>;
+  hints: ReadonlyMap<string, PageHint>;
+  onPreview: ReportHint;
   onReview: ReviewViews;
   pageField: (source: Source) => ReactNode;
   locked: boolean;
@@ -103,6 +106,9 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
   labelledBy: string;
 }>) {
   const groupId = useId();
+  const [previewCheck, setPreviewCheck] = useState<string>();
+  const [opened, setOpened] = useState<Record<string, { page: number | null; count: number | null }>>({});
+  const [selectedPages, setSelectedPages] = useState<Record<string, number>>({});
   const availableIds = new Set(availableSources.map((source) => source.document_id));
   const unresolved = getUnresolvedPlanRevisionIds(draft);
   const changeSource = (documentId: string, patch: Partial<Source>) =>
@@ -148,6 +154,14 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
         const pages = source.pages.length ? `p. ${formatPageSelection(source.pages)}` : source.page_count ? `${source.page_count} p.` : null;
         const editable = plan.kind === "plan" && !outOfDossier && !briefUnavailable && (!checked || Boolean(retained)) && !source.alternate_of;
         const scopeChoice = checked ? planScopeChoice(plan, draft.scope) : "excluded";
+        const version = viewKey(plan, 0);
+        const firstPage = plan.pages[0] ?? 1;
+        const visible = opened[version]?.page;
+        const count = opened[version]?.count ?? planReviewCount(plan) ?? Math.max(1,
+          ...[...plan.reviewed_views ?? [], ...plan.drawing_view?.suggestions ?? [], ...plan.drawing_view?.pages ?? []].map(v => v.page));
+        const targets = plan.pages.length ? plan.pages : Array.from({ length: Math.min(count, 2000) }, (_, i) => i + 1);
+        const currentPage = visible ?? (targets.includes(selectedPages[version]) ? selectedPages[version] : firstPage);
+        const canReview = checked && editable && !plan.document_id.startsWith("upload:");
         const canMeasure = editable && measurablePlan(plan);
         const canDraw = editable && canDrawPlan(plan);
         const maxAreas = (draft.scope.plan_areas?.length ?? 0) + (source.saved_plan_areas?.length || 1) > MAX_TAKEOFF_PLAN_AREAS;
@@ -192,12 +206,32 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
               <span>{source.document_name}</span>
             </div>
             <div className="takeoff-source-meta">
+              {canReview && (visible && !targets.includes(visible) ? <span>Page {visible} hors sélection</span> : <>
+                {visible ? <span>Page {visible}</span> : targets.length > 1 && <NativeSelect size="sm" wrapperClassName="w-auto" disabled={disabled}
+                  aria-label={"Page du type de plan de " + plan.document_name} value={currentPage}
+                  onChange={event => setSelectedPages({ ...selectedPages, [version]: Number(event.target.value) })}>
+                  {targets.map(number => <option key={number} value={number}>Page {number}</option>)}
+                </NativeSelect>}
+                <PlanTypeChoice key={viewKey(plan, currentPage)} plan={plan} page={currentPage} disabled={disabled}
+                  hasMeasurement={Boolean(draft.scope.plan_areas?.some(a => a.document_id === plan.document_id && a.page === currentPage)
+                    || plan.view_scales?.sheets.some(s => s.page === currentPage)
+                    || (draft.conventions.calibration?.document_id === plan.document_id && draft.conventions.calibration.page === currentPage))}
+                  hint={hints.get(viewKey(plan, currentPage))} onAccept={entry => {
+                    const reviewed_views = [...(source.reviewed_views ?? []).filter(p => p.page !== entry.page), entry]
+                      .sort((a, b) => a.page - b.page);
+                    const seen = opened[version]?.count;
+                    const patch: Partial<Source> = { reviewed_views, ...(seen && { reviewed_page_count: seen }) };
+                    // An empty zone request no longer applies once every selected page is a supporting view.
+                    if (plan.plan_scope === "zone" && !measurablePlan({ ...plan, ...patch })) patch.plan_scope = undefined;
+                    changeSource(source.document_id, patch);
+                  }} />
+              </>)}
               {pending ? <ViewWarning key={source.source_version} projectId={projectId} plan={plan} pending={pending}
                 disabled={disabled} areas={contours} onReview={onReview} />
-              : pageRoles?.uncertain && plan.view_scales && !plan.content_hash ? <span>Vues vérifiées</span>
+              : canReview && pageRoles?.uncertain ? null
               : role && views.length ? (
                 <Disclosure className="takeoff-source-method" contentClassName="space-y-1 border-0 pt-1"
-                  label={<>{view} <span className="sr-only">· Méthode de lecture de {source.document_name}</span></>}>
+                  label={<>{canReview ? "Méthode" : view} <span className="sr-only">· Méthode de lecture de {source.document_name}</span></>}>
                   {pageRoles && (pageRoles.roles.length > 1 || pageRoles.uncertain || plan.drawing_view?.scaleSheets || plan.view_scales) &&
                     pageRoles.roles.map(text => <p key={text}>{text}</p>)}
                   {views.map(({ kind, label }) => <p key={kind}>
@@ -205,10 +239,10 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
                   </p>)}
                 </Disclosure>
               ) : <span>{view}</span>}
-              {!pending && pages && <span>{pages}</span>}
-              {source.kind === "plan" && !suggestedRevision && (!pending || source.revision) &&
+              {!pending && !canReview && pages && <span>{pages}</span>}
+              {source.kind === "plan" && !suggestedRevision && ((!pending && !canReview) || source.revision) &&
                 <span>{source.revision ? `Indice ${source.revision}` : "Indice à vérifier"}</span>}
-              {(!pending || state.label !== "Retenu") && <span className="inline-flex items-center gap-1">
+              {(!canReview || state.label !== "Retenu") && <span className="inline-flex items-center gap-1">
                 {state.sign !== "manual" && <StateSign kind={state.sign} />}<span>{state.label === "Échec" ? "Dernière lecture en échec" : state.label}</span>
               </span>}
             </div>
@@ -253,7 +287,22 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
                   onClick={() => onDraw(source.document_id, drawPage, "include")}>Tracer une zone</Button>)}
             </div>}
             {!outOfDossier && <TakeoffPreparationSourcePreview inList projectId={projectId} documentId={source.document_id}
-              key={source.source_version} areas={contours} name={source.document_name} page={first?.page ?? source.pages[0]} kind={source.kind} />}
+              key={source.source_version} areas={contours} name={source.document_name} page={targets.includes(selectedPages[version]) ? selectedPages[version] : first?.page ?? source.pages[0]} kind={source.kind}
+              pageTools={canReview ? (number, reader, pdfKey) => {
+                const key = viewKey(plan, number);
+                const allowed = !disabled && canDraw && (!plan.pages.length || targets.includes(number))
+                  && measurementPages({ ...plan, pages: [number] }).length > 0;
+                return <>
+                  <PreviewViewTools page={number} reader={reader} pdfKey={pdfKey}
+                    showPage={(page, count) => setOpened(previous => ({ ...previous, [version]: { page, count } }))}
+                    report={hint => onPreview(key, hint)}
+                    onCheck={allowed ? () => setPreviewCheck(key) : undefined} />
+                  {allowed && previewCheck === key && <TakeoffScaleDialog reviewViews projectId={projectId} source={plan}
+                    target={{ documentId: plan.document_id, name: plan.document_name, page: number, requireSinglePagePdf: false }}
+                    areas={contours.filter(area => area.page === number)} onRetainZones={(hash, sheet) => onReview(plan.document_id, hash, sheet)}
+                    close={() => setPreviewCheck(undefined)} />}
+                </>;
+              } : undefined} />}
             {hint && <p className="takeoff-source-hint">{hint}</p>}
             <div className="takeoff-source-detail">
               {editable && source.saved_plan_areas?.length ? <p className="text-xs text-muted-foreground">

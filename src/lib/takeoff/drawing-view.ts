@@ -25,6 +25,9 @@ export const drawingViewSchema = z.strictObject({
   kind: drawingKindSchema,
   scaleSheets: zoneBookSchema.optional(),
   manual: z.literal(true).optional(),
+  // Text-only hints on manually filed plans have no measurement effect until reviewed.
+  inspectedPages: z.int().positive().optional(),
+  suggestions: z.array(z.strictObject({ page: z.int().positive(), kind: drawingKindSchema })).max(12).optional(),
   pages: z.array(z.strictObject({ page: z.int().positive(), kind: drawingKindSchema })).max(12).optional(),
 });
 export type DrawingView = z.infer<typeof drawingViewSchema>;
@@ -44,6 +47,7 @@ export function detectDrawingKind(text: string): DrawingKind | undefined {
 type Plan = {
   document_name: string;
   drawing_view?: DrawingView;
+  reviewed_views?: readonly { page: number; kind: DrawingKind }[];
   view_scales?: ZoneBook;
   page_triage?: { accepted: boolean; pages: readonly { page: number; type: string | null; proposal: string }[] } | null;
 };
@@ -55,6 +59,8 @@ export function drawingPageKind(plan: Plan, page: number): DrawingKind | undefin
 }
 
 export function drawingPurpose(plan: Plan, page: number): DrawingKind | undefined {
+  const reviewed = plan.reviewed_views?.find(entry => entry.page === page);
+  if (reviewed) return reviewed.kind;
   const view = plan.drawing_view;
   if (view?.manual && view.kind !== "mixte" && view.kind !== "autre") return view.kind;
   const fallback = view?.kind && view.kind !== "autre" ? view.kind : detectDrawingKind(plan.document_name) ?? view?.kind;

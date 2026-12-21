@@ -1,7 +1,7 @@
 import { scaleBook, zoneBookSchema } from "./sheet-zones";
 import { z } from "zod";
 import { incompatibleCopies } from "./plan-inventory";
-import { drawingViewSchema, readingView, isSupportingView } from "./drawing-view";
+import { drawingKindSchema, drawingViewSchema, readingView, isSupportingView } from "./drawing-view";
 
 import { takeoffPageTriageSchema } from "@/lib/takeoff/page-triage";
 import { isTakeoffAreaUnit, isTakeoffCountUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
@@ -103,6 +103,10 @@ export const takeoffPreparationSourceSchema = z.object({
   // Decisions page triage proposal (TI-663). Only an acceptance writes pages/active.
   page_triage: takeoffPageTriageSchema.nullable().default(null),
   drawing_view: drawingViewSchema.optional(),
+  // Member choices apply to original PDF pages in this preparation. The dossier's metadata stays intact.
+  reviewed_page_count: z.int().positive().optional(),
+  reviewed_views: z.array(z.strictObject({ page: z.int().positive(), kind: drawingKindSchema.exclude(["autre"]) }))
+    .max(2000).refine(rows => new Set(rows.map(row => row.page)).size === rows.length).optional(),
   // The reader's choice is independent of the detected drawing type. Only scope.plan_areas is measured.
   plan_scope: z.enum(["whole", "zone", "reference"]).optional(),
   saved_plan_areas: takeoffPlanAreasSchema.optional(),

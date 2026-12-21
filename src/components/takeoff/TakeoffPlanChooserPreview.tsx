@@ -3,7 +3,7 @@
 import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
 import { ChevronLeft, ChevronRight, Scan } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { PdfDetailLayer } from "@/components/plan-traces/PdfDetailLayer";
@@ -14,7 +14,8 @@ import { areasForPlan, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { svgPointsOf } from "./plan-overlay-geometry";
 
 export type PreviewScope = { documentId: string; areas: readonly TakeoffPlanArea[] };
-type Props = { href: string | null; name: string; firstPage: number; scope?: PreviewScope };
+export type PageTools = (page: number, reader: ReturnType<typeof usePdfPage>, pdfKey: string) => ReactNode;
+type Props = { href: string | null; name: string; firstPage: number; scope?: PreviewScope; pageTools?: PageTools };
 
 /** Fit the actual polygon on a fitted sheet. The viewport can have generous margins around a landscape PDF. */
 function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: HTMLElement) {
@@ -25,12 +26,12 @@ function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: H
   return { zoom, x: (left + right) / 2, y: (top + bottom) / 2 };
 }
 
-export function TakeoffPlanChooserPreview({ href, name, firstPage, scope }: Props) {
+export function TakeoffPlanChooserPreview({ href, name, firstPage, scope, pageTools }: Props) {
   if (!href) return <p className="text-sm text-muted-foreground" role="status">Aperçu du plan indisponible.</p>;
-  return <PdfPreview key={JSON.stringify([href, firstPage])} href={href} name={name} firstPage={firstPage} scope={scope} />;
+  return <PdfPreview key={JSON.stringify([href, firstPage])} href={href} name={name} firstPage={firstPage} scope={scope} pageTools={pageTools} />;
 }
 
-function PdfPreview({ href, name, firstPage, scope }: Omit<Props, "href"> & { href: string }) {
+function PdfPreview({ href, name, firstPage, scope, pageTools }: Omit<Props, "href"> & { href: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [page, setPage] = useState(Number.isSafeInteger(firstPage) && firstPage > 0 ? firstPage : 1);
@@ -107,6 +108,7 @@ function PdfPreview({ href, name, firstPage, scope }: Omit<Props, "href"> & { hr
         </Button>)}
         {verified.length > 0 && !contours.length && <span role="status">Aucun tracé sur cette page.</span>}
       </div>}
+      {pageTools?.(page, reader, href)}
       <PlanNavigationControls navigation={navigation} adjust={hasScope ? "Plan complet" : "Ajuster"} />
       <div ref={frame} {...navigation.viewport} role="region" aria-label="Vue du plan"
         className={planViewportClass + " relative h-[clamp(12rem,50dvh,34rem)] min-w-0 rounded-control border border-border-subtle bg-surface-subtle md:h-[clamp(18rem,61dvh,44rem)]"}>
