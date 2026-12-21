@@ -237,7 +237,8 @@ armyTest("Analysis progress resolves only the held item, even after the plan lef
   await panel.getByLabel(/Quantité retenue/).fill("12,5");
   await panel.getByLabel("Source de la vérification").selectOption({ value: "documented_calculation" });
   await panel.getByLabel(/Preuve ou calcul/).fill("Deux cotes et retour de 0,50 m.");
-  await panel.getByRole("button", "Enregistrer cette quantité").tap();
+  await panel.getByRole("button", "Confirmer et valider cette quantité").tap();
+  await expect(panel.getByText(/Tube EU · Quantité validée · 12,5 ml/)).toBeVisible();
   await expect(panel.getByText("1 ouvrage à reprendre", { exact: true })).toBeVisible();
   await app.open("/dashboard");
   await bell.tap();
@@ -247,10 +248,11 @@ armyTest("Analysis progress resolves only the held item, even after the plan lef
   await panel.getByRole("button", "Confirmer la mise à l’écart").tap();
   await expect(panel.getByText("Tube EP · Ouvrage écarté.", { exact: true })).toBeVisible();
   await expect(panel.getByText("1 ouvrage à reprendre", { exact: true })).toBeHidden();
-  expect((await querySql(`SELECT count(*) FROM public.takeoff_items WHERE job_id='${job}' AND NOT is_verified AND (
-    (designation='Tube EF' AND quantity=12 AND NOT is_excluded AND quantity_entered_by IS NULL) OR
-    (designation='Tube EU' AND quantity=12.5 AND NOT is_excluded AND quantity_entered_by='${owner.userId}') OR
-    (designation='Tube EP' AND is_excluded AND exclusion_reason='Évacuation hors lot'))`))[0]?.trim()).toBe("3");
+  expect((await querySql(`SELECT count(*) FROM public.takeoff_items WHERE job_id='${job}' AND (
+    (designation='Tube EF' AND NOT is_verified AND quantity=12 AND NOT is_excluded AND quantity_entered_by IS NULL) OR
+    (designation='Tube EU' AND quantity=12.5 AND NOT is_excluded AND quantity_entered_by='${owner.userId}'
+      AND is_verified AND verified_by='${owner.userId}' AND verified_at IS NOT NULL AND quantity_entry_note='Deux cotes et retour de 0,50 m.') OR
+    (designation='Tube EP' AND NOT is_verified AND is_excluded AND exclusion_reason='Évacuation hors lot'))`))[0]?.trim()).toBe("3");
   expect((await querySql(`SELECT count(*) FROM public.estimate_items WHERE version_id='${version}'`))[0]?.trim()).toBe("0");
 });
 

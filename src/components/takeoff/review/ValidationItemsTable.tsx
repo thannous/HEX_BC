@@ -8,8 +8,8 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
-import { interruptedControl, isControlPending, ITEM_CHECK_LABEL } from "@/lib/takeoff/control-hold";
-import { currentItemCheck } from "@/lib/takeoff/item-recheck";
+import { isControlPending, ITEM_CHECK_LABEL } from "@/lib/takeoff/control-hold";
+import { currentControlProof, currentItemCheck } from "@/lib/takeoff/item-recheck";
 import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 
 import "./takeoff-review-register.css";
@@ -65,9 +65,8 @@ export type ValidationRow = { item: ReviewItem; issues: string[] };
 
 /** A line's source file and page, then what it rests on, on one line that ends in an ellipsis. */
 function ProofLine({ item }: { item: ReviewItem }) {
-  const proof = interruptedControl(item.metadata)
-    ? item.quantity_entry_note || currentItemCheck(item)?.evidence || item.evidence
-    : item.evidence;
+  const { source, decision } = currentControlProof(item);
+  const proof = decision || source;
   return (
     <span className="review-proof-line">
       {item.source_file_name ? (

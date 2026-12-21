@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowUpRight, CircleAlert, CircleCheck, LoaderCircle, ScanSearch } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useEffect, useId, useRef, useState } from "react";
 import useSWR from "swr";
 import { decideItemControlAction, prepareItemCheckAction, recheckItemAction, readItemControlAction } from "@/app/dashboard/affaires/_actions/takeoff-item-control";
@@ -10,15 +11,20 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { ControlAddress } from "@/lib/affaires/analysis-progress-contract";
-import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
+import { notifyControlUpdated, wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { QUANTITY_ENTRY_CATEGORIES, type QuantityEntryCategory } from "@/lib/takeoff/quantity-entry";
+import { validNote } from "@/lib/takeoff/rules/acceptance-note";
+
+const PlanPreview = dynamic(() => import("@/components/takeoff/TakeoffPlanChooserPreview").then(module => module.TakeoffPlanChooserPreview), {
+  loading: () => <p role="status">Chargement du plan…</p>,
+});
 
 type Props = {
   address: ControlAddress & { viewerKey: string };
   onBusyChange: (busy: boolean) => void;
   onClose: () => void;
-  onDone: (message: string, href?: string) => void;
+  onDone: (message: string, href: string | undefined, needsReview: boolean) => void;
 };
 type Source = Exclude<QuantityEntryCategory, "hypothesis">;
 type Read = Extract<Awaited<ReturnType<typeof readItemControlAction>>, { ok: true }>["data"];
@@ -51,12 +57,19 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
   const [unit, setUnit] = useState(original.unit ?? "");
   const [category, setCategory] = useState<Source | "">("");
   const [exclude, setExclude] = useState(!original.canEnter && original.canExclude);
-  const [manual, setManual] = useState(!original.canCheck && !original.check);
+  const [manual, setManual] = useState(original.check?.state === "matched" || (!original.canCheck && !original.check));
   const [offer, setOffer] = useState<Offer | null>(null);
   const [step, setStep] = useState<"prepare" | "checking" | null>(null);
   const check = item.check;
   const checking = step === "checking" || check?.state === "running";
   const matched = check?.state === "matched";
+  const preview = manual && !exclude && !checking && original.page && original.preview
+    ? { href: original.preview, firstPage: original.page } : null;
+  const changed = matched && Number(quantity.replace(",", ".")) !== original.quantity;
+  const checkLabel = matched ? "Contrôle concordant · à confirmer" : check?.state === "different"
+    ? "Écart détecté · " + String(check.quantity).replace(".", ",") + " " + check.unit
+    : check?.state === "uncertain" ? "Preuve insuffisante" : check?.state === "failed" ? "Contrôle IA interrompu"
+      : "Contrôle indépendant incomplet";
   const [notes, setNotes] = useState({ exclude: "", measure: "" });
   const kind = exclude ? "exclude" : "measure";
   const note = notes[kind].trim();
@@ -79,6 +92,7 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
       const { source, ceiling, model } = offer;
       window.setTimeout(wakeAnalysisProgress, 1000);
       unwrapTakeoffActionResult(await recheckItemAction(address, original.updatedAt, { source, ceiling, model }));
+      notifyControlUpdated(address.jobId);
       reload();
     } catch (reason) {
       setOffer(null);
@@ -91,15 +105,19 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
   }
 
   async function save() {
-    if (saving.current || !valid || note.length < 10 || (!exclude && !category)) return;
+    if (saving.current || !valid || !validNote(note) || (!exclude && !category)) return;
     saving.current = true;
     setBusy(true);
     onBusyChange(true);
     setError("");
     try {
-      const message = unwrapTakeoffActionResult(await decideItemControlAction(address, original.updatedAt,
-        category && !exclude ? { kind: "measure", quantity, category, note, ...(!original.unit && { unit }) } : { kind: "exclude", note }));
-      onDone(original.designation + " · " + message, exclude ? undefined : original.href);
+      const result = unwrapTakeoffActionResult(await decideItemControlAction(address, original.updatedAt,
+        !category || exclude ? { kind: "exclude", note }
+          : address.answerId ? { kind: "measure", quantity, category, note, ...(!original.unit && { unit }) }
+            : { kind: "confirm", quantity, category, note }));
+      if (!address.answerId) notifyControlUpdated(address.jobId);
+      onDone(original.designation + " · " + result.message,
+        exclude || result.status === "validated" ? undefined : original.href, result.status === "review");
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -109,7 +127,8 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
       wakeAnalysisProgress();
     }
   }
-  return <section aria-label="Reprendre cet ouvrage" className="max-h-[76dvh] space-y-2 overflow-y-auto px-2 pb-2 text-sm wrap-anywhere">
+  return <section aria-label="Reprendre cet ouvrage" data-plan-preview={preview ? "" : undefined}
+    className="max-h-[80dvh] space-y-2 overflow-y-auto px-2 pb-2 text-sm wrap-anywhere">
     <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}><ArrowLeft aria-hidden="true" />Retour au suivi</Button>
     <div className="space-y-1">
       <p className="text-xs text-muted-foreground">{address.name}</p>
@@ -118,12 +137,17 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
         {original.file || "Voir le plan"}{original.page && " · page " + original.page}<ArrowUpRight aria-hidden="true" className="size-4" />
       </a>
     </div>
-    <div className="space-y-2 rounded-control border border-border bg-muted p-2">
-      <p className="flex items-center gap-2 font-semibold">{matched
+    <div className={preview ? "grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : "min-w-0"}>
+    {preview && <div className="min-w-0 lg:sticky lg:top-0">
+      <PlanPreview fixedPage {...preview} name={original.file || original.designation} />
+    </div>}
+    <div className="min-w-0 space-y-4">
+    <div className="space-y-2 rounded-control border border-border bg-muted p-4">
+      <p className="flex items-center gap-2 font-semibold">{matched && !changed
         ? <CircleCheck aria-hidden className="size-4 text-success" />
         : <CircleAlert aria-hidden className="size-4 text-warning" />}
-        {address.answerId ? "Lecture du poste incomplète" : matched ? "Contrôle concordant · à confirmer" : "Contrôle indépendant incomplet"}</p>
-      {!matched && <p>{original.reason}</p>}
+        {address.answerId ? "Lecture du poste incomplète" : changed ? "Quantité modifiée · à justifier" : checkLabel}</p>
+      {!check && <p>{original.reason}</p>}
       {original.quantity === null ? <p>Aucune quantité retenue sur ce plan. Les autres ouvrages restent inchangés.</p> :
       <p><strong>Mesure conservée · {String(original.quantity).replace(".", ",")} {original.unit}</strong>
         {original.proof && original.proof !== original.reason && <span className="block text-xs text-muted-foreground">{original.proof}</span>}</p>}
@@ -133,9 +157,6 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
       <p>Seul cet ouvrage est contrôlé. Vous pouvez fermer le volet et revenir ici.</p>
     </div> : !manual ? <>
       {check && <div role="status" className="space-y-1 py-1">
-        <p className="font-semibold">{matched ? "L’IA retrouve la même quantité." : check.state === "different"
-          ? "Écart détecté · " + String(check.quantity).replace(".", ",") + " " + check.unit
-          : check.state === "uncertain" ? "Le doute persiste." : "Contrôle interrompu. Mesure inchangée."}</p>
         {check.evidence && <p>{check.evidence}</p>}
       </div>}
       {!matched && original.canCheck && <div className="space-y-2">
@@ -147,26 +168,29 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
         {offer && <Button variant="ghost" className="w-full" onClick={() => setOffer(null)}>Annuler</Button>}
       </div>}
       {!offer && !step && <>
-        <Button className="w-full" variant={matched ? "primary" : "outline"} onClick={() => {
+        <Button className="w-full" variant="outline" onClick={() => {
           setExclude(false);
           setManual(true);
           setError("");
-        }}>{matched ? "Vérifier le calcul et la quantité" : "Vérifier moi-même"}</Button>
+        }}>Vérifier moi-même</Button>
         <Button variant="ghost" className="w-full" onClick={() => { setExclude(true); setManual(true); setError(""); }}>Écarter cet ouvrage</Button>
       </>}
       {error && <div role="alert" className="text-danger">{error}
         <Button variant="link" size="sm" onClick={reload}>Actualiser l’ouvrage</Button>
       </div>}
     </> : <fieldset disabled={busy} className="min-w-0 space-y-2">
-      {(original.canCheck || check) && <Button variant="link" size="sm" onClick={() => {
+      {!matched && (original.canCheck || check) && <Button variant="link" size="sm" onClick={() => {
         setOffer(null);
         setManual(false);
         setError("");
       }}><ArrowLeft aria-hidden />Retour aux choix</Button>}
       {!exclude && <>
-        {matched && <p>Justificatif IA à vérifier · {check.evidence}</p>}
-        <p>{address.answerId ? "Relevez la quantité sur le plan et indiquez votre source."
-          : "Vérifiez la quantité et corrigez-la si nécessaire. Les autres ouvrages restent inchangés."}</p>
+        {check?.evidence && <div className="space-y-1">
+          <h4 className="font-semibold">{matched && !changed ? "Calcul à vérifier" : "Dernier contrôle IA"}</h4>
+          <p>{check.evidence}</p>
+        </div>}
+        {!address.answerId && !preview && <p className="text-muted-foreground">Aperçu du plan indisponible. Vérifiez la quantité avec votre source.</p>}
+        {address.answerId && <p>Relevez la quantité sur le plan et indiquez votre source.</p>}
         <Field><FieldLabel htmlFor={id + "-quantity"}>Quantité retenue{original.unit && " (" + original.unit + ")"}</FieldLabel>
           <Input id={id + "-quantity"} inputMode="decimal" value={quantity} aria-invalid={Boolean(quantity) && !validQuantity}
             onChange={event => setQuantity(event.target.value)} />
@@ -184,21 +208,25 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
         </Field>
       </>}
       <Field><FieldLabel htmlFor={id + "-note"}>{exclude ? "Motif de mise à l’écart" : "Preuve ou calcul"} · 10 caractères minimum</FieldLabel>
-        <Textarea id={id + "-note"} rows={2} maxLength={500} value={notes[kind]}
+        <Textarea id={id + "-note"} rows={3} maxLength={500} value={notes[kind]}
+          placeholder={exclude ? undefined : "Indiquez les repères, les cotes ou votre comptage."}
           onChange={event => setNotes({ ...notes, [kind]: event.target.value })} />
       </Field>
       {error && <div role="alert" className="text-danger">{error}
         <Button size="sm" variant="link" onClick={reload}>Actualiser l’ouvrage</Button>
       </div>}
-      <div className="sticky bottom-0 space-y-1 bg-popover pt-2">
+      <div className="bottom-0 space-y-1 bg-popover pt-2 lg:sticky">
         <p className="text-xs text-muted-foreground">Aucun appel IA ni envoi au devis.</p>
-        <Button className="w-full" disabled={!valid || note.length < 10} onClick={() => void save()}>
-          {busy ? "Enregistrement…" : exclude ? "Confirmer la mise à l’écart" : "Enregistrer cette quantité"}
+        <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={!valid || !validNote(note)} onClick={() => void save()}>
+          {busy ? "Enregistrement…" : exclude ? "Confirmer la mise à l’écart" : address.answerId
+            ? "Enregistrer cette quantité" : "Confirmer et valider cette quantité"}
         </Button>
         {original.canEnter && original.canExclude && <Button variant="ghost" className="w-full" onClick={() => { setExclude(!exclude); setError(""); }}>
           {exclude ? "Revenir à la quantité" : "Écarter cet ouvrage"}
         </Button>}
       </div>
     </fieldset>}
+    </div>
+    </div>
   </section>;
 }

@@ -36,6 +36,7 @@ vi.mock("@/lib/takeoff/client", async (importActual) => ({
 }));
 
 import TakeoffReviewPage from "@/components/takeoff/TakeoffReviewPage";
+import { notifyControlUpdated } from "@/lib/affaires/analysis-progress-wake";
 import { fetchAllTakeoffDpgfComparison, fetchTakeoffDpgfSummary, fetchTakeoffReview, patchTakeoffItems } from "@/lib/takeoff/client";
 import type { TakeoffDpgfComparisonResponse, TakeoffDpgfComparisonRow, TakeoffJobDetailResponse, TakeoffJobItem } from "@/lib/takeoff/types";
 
@@ -96,6 +97,20 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.mocked(fetchTakeoffDpgfSummary).mockReset();
   navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
+});
+
+it("refreshes the open plan after a decision in the analysis panel, not after a decision on another plan", async () => {
+  navigation.searchParams = new URLSearchParams("reviewMode=production&view=items");
+  const detail = (line: TakeoffJobItem) => ({ ...JOB, items: { data: [line], pagination: { limit: 200, offset: 0, total: 1 } } });
+  vi.mocked(fetchTakeoffReview).mockResolvedValueOnce(detail(excludedLine)).mockResolvedValueOnce(
+    detail({ ...excludedLine, is_excluded: false, exclusion_reason: null, is_verified: true }));
+  render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={null} />);
+  expect(await screen.findByRole("button", { name: "Inclure Ballon ECS" })).toBeVisible();
+  act(() => notifyControlUpdated("another-job"));
+  expect(fetchTakeoffReview).toHaveBeenCalledOnce();
+  act(() => notifyControlUpdated(JOB_ID));
+  expect(await screen.findByRole("button", { name: "Exclure Ballon ECS" })).toBeVisible();
+  expect(screen.getByText(/· Vérifié/)).toBeVisible();
 });
 
 it("does not keep a failed summary when the same review is reused without a destination", async () => {

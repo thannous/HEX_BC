@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { asRecord } from "@/lib/value-guards";
+import { interruptedControl, isControlPending } from "./control-hold";
 import { checkUnit } from "./written-quantity";
 import { promptLine } from "./prompt-text";
 import type { independentReading } from "./automatic-control";
@@ -28,6 +29,21 @@ export function currentItemCheck(item: Subject, now = Date.now()) {
       : "Le délai de réponse est dépassé. Vous pouvez relancer ce contrôle ou vérifier le plan vous-même." };
   }
   return check;
+}
+
+// Keep the first failure in the reading history. Once a newer control or a
+// human count exists it is no longer the evidence for the current decision.
+export function currentControlProof(item: Subject & {
+  evidence: string | null; is_excluded: boolean; exclusion_reason?: string | null; quantity_entry_note?: string | null;
+}) {
+  if (!interruptedControl(item.metadata)) return { source: item.evidence, decision: null };
+  const check = currentItemCheck(item);
+  const decision = !item.is_excluded && item.quantity_entry_note
+    ? item.quantity_entry_note : check?.evidence ?? null;
+  const source = decision || !isControlPending(item)
+    ? item.evidence?.split(/(?:^| · )Contrôle indépendant non vérifiable · /)[0] || null
+    : item.evidence;
+  return { source, decision };
 }
 
 export function checkResult(item: Pick<Subject, "quantity" | "unit">, answer: z.infer<typeof independentReading>) {

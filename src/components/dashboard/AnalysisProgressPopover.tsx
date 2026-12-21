@@ -77,7 +77,7 @@ export default function AnalysisProgressPopover(props: ProgressPanelProps) {
         </span>}
       </PopoverTrigger>
       <PopoverContent side={side} align="end" sideOffset={8}
-        className="no-print max-h-[calc(100dvh-1rem)] w-[min(27rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4 max-sm:left-[max(0.5rem,calc(50vw-13.5rem))]!">
+        className="no-print max-h-[calc(100dvh-1rem)] w-[min(27rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4 max-sm:left-[max(0.5rem,calc(50vw-13.5rem))]! lg:has-[[data-plan-preview]]:w-[min(62rem,calc(100vw-5rem))]">
         <PopoverTitle className="px-2 text-base font-semibold">{LABEL}</PopoverTitle>
         {open && <AnalysisProgressBody key={viewerKey} {...props} questionLabel={questionLabel} controlLabel={controlLabel}
           setSending={setSending} close={() => changeOpen(false)} showOutline={setOutline} />}
