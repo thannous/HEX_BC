@@ -3,10 +3,9 @@ import { previewKind } from "@/lib/affaires/dce-preview";
 import { revisionName } from "@/lib/affaires/dce-revision-name";
 import { drawingReference } from "@/lib/affaires/dce-plan-stamp";
 import type { Decision } from "@/lib/affaires/dce-triage";
-import { searchText, type PresentedRow } from "./dce-presentation";
+import { preserveLevelSign, searchText, type PresentedRow } from "./dce-presentation";
 
-const fold = (s: string) => searchText(s)
-  .replace(/(^|[\s_-])((?:rdc|r)?)-(?=\d)/g, "$1$2−").replace(/[\s_-]+/g, " ").trim();
+const fold = (s: string) => preserveLevelSign(searchText(s)).replace(/[\s_-]+/g, " ").trim();
 const formatFolder = /^(?:pdf|dwg|docs?|docx|word|excel|xlsx?|sources?|impressions?|prints?)$/;
 const source = / (?:version )?(?:source|original|editable|modifiable)$/;
 const print = / (?:version )?(?:impression|imprimee?|print|printed|export pdf)$/;

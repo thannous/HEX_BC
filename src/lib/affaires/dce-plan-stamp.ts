@@ -1,3 +1,20 @@
+// The same test applies to new candidates and to automatic titles saved by older readers.
+// Only discard a complete contact line. A plan title may itself include a URL or phone number.
+const contactLabel = /(?:^|\s)(?:web(?:site)?|site(?: web| internet)?|internet|url|(?:e-?)?mail|courriel|contact|t[eé]l(?:[eé]phone)?|phone|mobile|portable|fax)\.?[\s:=]+/i;
+const address = /^(?:https?:\/\/\S+|www\.\S+|[^@\s]+\s*@\s*[^@\s]+\.[a-z]{2,})$/i;
+const domain = /^(?:[a-z0-9-]+\.)+([a-z]{2,})(?:[/?#]\S*)?$/i;
+const phone = /^\+?(?:[().\s-]*\d){8,16}$/;
+
+export function isContactLine(title: string) {
+  return title.split(/[|;·•]|\s[-–—/]\s/).every(part =>
+    part.trim().split(contactLabel).every((value, index) => {
+      if (!value || address.test(value) || phone.test(value)) return true;
+      // Without a label, avoid treating technical references like N01.CVC as domains.
+      const suffix = domain.exec(value)?.[1];
+      return suffix && (index > 0 || /^(?:fr|be|ch|eu|uk|de|io|org|com|net|info)$/i.test(suffix));
+    }));
+}
+
 // Read only the bounded text already extracted for a DCE heading. Keep the
 // complete reference intact: the final sheet number is not an identity.
 const drawingCode = /\b([A-Z0-9]{2,10}-[A-Z0-9]{2,12})-([A-Z0-9]{1,10})-([A-Z0-9]{1,6})-([A-Z0-9]{2,10})-(DR|LA|SD|PL|DWG)-([A-Z]{1,4})-(\d{3,7})(?![A-Z0-9])/gi;

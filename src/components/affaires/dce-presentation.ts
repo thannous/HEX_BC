@@ -1,4 +1,5 @@
 import type { ReadingAdvice } from "./dce-study-advice";
+import { isContactLine } from "@/lib/affaires/dce-plan-stamp";
 import { type buildTriage, propose, type Decision } from "@/lib/affaires/dce-triage";
 
 export type Row = ReturnType<typeof buildTriage>["rows"][number];
@@ -17,6 +18,10 @@ export function counts(values: Decision[]) {
   return result;
 }
 
+export function preserveLevelSign(value: string) {
+  return value.replace(/(^|[\s_-])((?:rdc|r)?)-(?=\d)/gi, "$1$2−");
+}
+
 // Strip a drawing code only if a descriptive title follows it. Never change the download name.
 export function fileTitle(path: string) {
   const split = path.lastIndexOf("/");
@@ -25,9 +30,11 @@ export function fileTitle(path: string) {
   const suffix =
     name.match(/(?:[_ -](?:rev(?:ision)?|ind(?:ice)?|[pc])[-_ ]?[a-z0-9]{1,4})?\.[a-z0-9]{1,8}$/i)?.[0] ?? "";
   const stem = name.slice(0, name.length - suffix.length) || name;
-  const text = stem
-    .replace(/^(?:[a-z0-9]{1,10}[-_]){3,}\d{3,7}[-_ ]+(?:[pc]\d{1,3}[-_ ])?/i, "")
-    .replace(/^(?:[a-z]{2,6}[-_]){1,3}\d{2,6}[-_ ]+/i, "")
+  const stripCode = (prefix: string) => /(?:^|[-_])(?:niveau|level|zone|ss)[-_]/i.test(prefix) ? prefix : "";
+  const description = stem
+    .replace(/^(?:[a-z0-9]{1,10}[-_]){3,}\d{3,7}[-_ ]+(?:[pc]\d{1,3}[-_ ])?/i, stripCode)
+    .replace(/^(?:[a-z]{2,6}[-_]){1,3}\d{2,6}[-_ ]+/i, stripCode);
+  const text = preserveLevelSign(description)
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -61,8 +68,10 @@ export function presentRow(row: Row, lots: string[]) {
   const file = fileTitle(row.file.path);
   const sheets = row.study?.kind === "excel" ? row.study.tables.map(t => t.name).join(" ") : "";
   const selectedSheets = decision === "keep" ? row.priceSheets.filter(t => lots.includes(t.lot)) : [];
-  const title = row.heading?.title ?? file.title;
-  return { ...row, ...file, title, decision, reason, group, selectedSheets,
+  const heading = row.heading?.title && isContactLine(row.heading.title)
+    ? { ...row.heading, title: undefined } : row.heading;
+  const title = heading?.title ?? file.title;
+  return { ...row, ...file, heading, title, decision, reason, group, selectedSheets,
     search: searchText([title, file.title, row.file.path, headingLabel(row), sheets,
       ...row.priceSheets.map(t => t.name)].join(" ")) };
 }

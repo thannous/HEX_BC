@@ -8,6 +8,29 @@ function page(corner: string, top = "", n = 1): PdfRenderedPage {
     textTruncated: false, image: null, imageIssue: null, droppedImages: 0, renderMs: 1, failed: false };
 }
 
+it.each([
+  "web: www.example.org", "https://example.org/plans?a=1", "Site internet : example.org",
+  "example.org", "web: plans.example.io", "web: example.archi", "web: www.example.org |",
+  "web: www.example.org Tel : 01 00 00 00 00",
+  "contact@example.org", "Courriel : agence+plans@example.org", "Tél. : +33 (0)1 00 00 00 00",
+  "Fax : 01.00.00.00.00", "01 00 00 00 00", "Tel: 01 00 00 00 00 | mail: plans@example.org",
+])("ignore la coordonnée isolée « %s » avant de choisir le titre", contact => {
+  const field = "Titre du plan : " + contact;
+  expect(textHeading(field)).toBeUndefined();
+  const stamp = "N° plan : PLB-101\nIndice : B\n" + field;
+  expect(pdfHeading([page(stamp)], 1)).toMatchObject({ number: "PLB-101", revision: "B", title: undefined });
+  expect(pdfHeading([page(stamp + "\nPlan de distribution niveau 01")], 1)?.title)
+    .toBe("Plan de distribution niveau 01");
+  expect(pdfHeading([page(stamp, "Titre : Eau froide niveau 01")], 1)?.title).toBe("Eau froide niveau 01");
+});
+
+it.each([
+  "Plan de distribution niveau 01 · plans@example.org", "web: www.example.org | Plan général niveau 02",
+  "C.C.T.P.", "N01.CVC", "RDC.ECS", "R-1.VMC", "Plan réseau téléphonique",
+])("conserve le titre utile « %s » même avec une coordonnée", title => {
+  expect(pdfHeading([page("Titre : " + title)], 1)?.title).toBe(title);
+});
+
 it("retient la source, le titre et les repères explicites d’une seconde page", () => {
   const block = "Drawing title: Water Services Schematic\nDrawing No: WS-123\nRevision: P02\nLevel: 04\nBuilding: B";
   const result = pdfHeading([page(""), page(block, "", 2)], 3);
