@@ -16,6 +16,7 @@ import { editOutlinePlan } from "./estimate-outline-plans-server";
 import { annotateDialogue, publishedZone, receivedFor } from "./estimate-outline-dialogue";
 import { readOutlineDraft, outlineFamily } from "./estimate-outline-context";
 import { applyOutlineDraft, editOutline, type OutlineEditCommand } from "./estimate-outline-draft";
+import { groupOutline } from "./outline-families";
 import { assertTakeoffEnabledForPolledRead } from "./feature-flags";
 import { readSealedItemListItems } from "./item-list-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
@@ -120,7 +121,7 @@ async function freeResults(client: Client, tenantId: string, jobs: string[]): Pr
 /** Read the selected analysis only, under the same tenant, affaire and job policies as its review. */
 export async function readEstimateOutline(projectId: string, target: TakeoffAnalysisTarget, viewerKey: string,
   edit?: { expected: number; command: OutlineEditCommand }): Promise<EstimateOutline> {
-  const { context: { supabase, tenantId, userId } } = await requireAffaireAccess(projectId, edit ? "write" : "read");
+  const { context: { supabase, tenantId, userId }, project: affaire } = await requireAffaireAccess(projectId, edit ? "write" : "read");
   if (viewerKey !== tenantId + ":" + userId) throw forbidden("Votre session a changé. Rechargez la page.");
   await assertTakeoffEnabledForPolledRead(tenantId, { supabase, failedRead: () => new Error(FAILURE) });
   const service = createServiceRoleClient();
@@ -217,11 +218,11 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
   for (const row of observations) {
     if (row.fileId) row.name = labels.get(row.fileId) ?? null;
   }
-  const base = buildEstimateOutline({ postes, estimate, observations });
-  let outline = saved.outline;
+  const grouped = groupOutline(buildEstimateOutline({ postes, estimate, observations }), saved.outline, affaire.lot_name);
+  let outline = grouped.outline;
   function project() {
-    const result = applyOutlineDraft(base, outline);
-    if (allowed) result.count = annotateDialogue(result.sections, outline, conversations, labels);
+    const result = applyOutlineDraft(grouped.base, outline);
+    if (allowed) result.count = annotateDialogue(result.sections, outline, conversations, labels, grouped.aliases);
     return result;
   }
   let structure = project();
@@ -231,8 +232,8 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     if (edit.expected !== saved.revision) throw changed();
     const command = edit.command;
     outline = command.kind === "attach" || command.kind === "reserve"
-      ? await editOutlinePlan(projectId, viewerKey, target, revision ?? null, saved.outline, command)
-      : editOutline(structure.sections, saved.outline, command, () => randomBytes(12).toString("hex"));
+      ? await editOutlinePlan(projectId, viewerKey, target, revision ?? null, outline, command)
+      : editOutline(structure.sections, outline, command, () => randomBytes(12).toString("hex"));
     structure = project();
     const result = await service.rpc("takeoff_outline_draft", {
       p_tenant_id: tenantId, p_project_id: projectId, p_kind: target.kind, p_target_id: target.id,
@@ -243,7 +244,7 @@ export async function readEstimateOutline(projectId: string, target: TakeoffAnal
     draftRevision = edit.expected + 1;
   }
   return {
-    ...structure, canEdit, revision: draftRevision, checks, controls,
+    ...structure, aliases: Object.fromEntries(grouped.aliases), canEdit, revision: draftRevision, checks, controls,
     plans: outline.plans?.filter(plan => labels.has(plan.file)).map(({ file }) => {
       const job = visible.find(item => item.launch_unit_key === "plan:" + file);
       const status = !job ? "Rattaché · lecture à confirmer" : done.has(job.id) ? "Lu · à vérifier"

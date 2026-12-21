@@ -81,8 +81,11 @@ export function BriefTakeoffPreparation({
       // The reason says why and what to do; the title says once that the takeoff did not start, or waits.
       const takeoff = result?.takeoff;
       const held = takeoff ? takeoffRequestHold(takeoff.state, takeoff.reason) : null;
-      toast.success({ title: held === "waiting" ? uiString("Brief confirmé, métré en attente.") : held ? uiString("Brief confirmé, métré non démarré.") : uiString("Brief confirmé."),
-        ...(takeoff?.message && { description: uiTakeoffReason(takeoff.message) }) });
+      // The launch opens its own status. A second success notice covers the plan list on mobile.
+      if (!fields.plans.length || held || takeoff?.message) {
+        toast.success({ title: held === "waiting" ? uiString("Brief confirmé, métré en attente.") : held ? uiString("Brief confirmé, métré non démarré.") : uiString("Brief confirmé."),
+          ...(takeoff?.message && { description: uiTakeoffReason(takeoff.message) }) });
+      }
       onConfirmed(fields.plans.length > 0);
     } finally {
       submitting.current = false;

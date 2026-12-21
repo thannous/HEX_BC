@@ -334,10 +334,14 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     await openPreparationStep(dialog, "Mes documents");
     await expect(n01).toBeChecked(DEV_SERVER_WORK);
     await expect(n02).toBeChecked();
+    const unreadSign = browser.locator('li.takeoff-source:has(input[aria-label="N02.pdf Non lu"]) [data-slot="state-sign"]');
+    await expect(unreadSign).toHaveAttribute("data-kind", "manual");
+    await expect(screen.getByText("Brief confirmé.", { exact: true })).toBeHidden();
     await expectLaunch(2, true);
     const screenshots: string[] = [];
     if (untickSecond) {
       await n02.uncheck();
+      await expect(unreadSign).toHaveAttribute("data-kind", "manual");
       await n01.uncheck();
       await expect(dialog.getByText("Cochez au moins un plan à relancer.", { exact: true })).toBeVisible();
       await expectLaunch(0, false);
@@ -348,14 +352,24 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     } else {
       for (const width of [1440, 390]) {
         await browser.setViewport({ width, height: 844 });
-        // The page and the preparation's own frame fit the width: no horizontal scroll, nothing clipped inside the section.
-        expect(await browser.evaluate(() => {
+        await expect(unreadSign).toHaveAttribute("data-kind", "manual");
+        await expect(n01).toBeEnabled();
+        // Either PDF can be listed first. Check that the first checkbox can be
+        // reached before scrolling and that the frame fits on the screen.
+        await expect.poll(() => browser.evaluate(() => {
           const frame = document.getElementById("affaire-takeoff-preparation-title")?.closest("section");
           if (!frame) return false;
           const bounds = frame.getBoundingClientRect();
-          return document.documentElement.scrollWidth <= document.documentElement.clientWidth
+          const first = frame.querySelector('li.takeoff-source input[type="checkbox"]');
+          const box = first?.getBoundingClientRect();
+          return !!box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === first
+            && document.documentElement.scrollWidth <= document.documentElement.clientWidth
             && bounds.left >= 0 && bounds.right <= window.innerWidth && frame.scrollWidth <= frame.clientWidth;
         })).toBe(true);
+        if (width === 390) await browser.evaluate(() => {
+          document.querySelector("li.takeoff-source")?.scrollIntoView({ block: "center", behavior: "instant" });
+          return null;
+        });
         screenshots.push(await app.screenshot(`relance-plans-${width}`));
       }
     }

@@ -36,6 +36,21 @@ afterEach(() => {
 });
 
 describe("Structure consultable en cours d’analyse", () => {
+  it("garde les chapitres regroupés ouverts quand une notification ouvre un autre sous-chapitre", async () => {
+    const data = answer([origin, { ...origin, id: "b", label: "Interrupteur", category: "Électricité › Appareillage" }]);
+    const first = data.sections.find(s => s.title === "Plomberie")!;
+    const other = data.sections.find(s => s.title === "Électricité")!;
+    data.aliases = { oldRoot: first.key, oldChild: first.children[0].key };
+    sessionStorage.setItem("mergeone:outline:tenant:member:p:request:request", JSON.stringify({ shown: true, keys: ["oldRoot", "oldChild"] }));
+    other.children[0].dialogue = { pending: 1, questions: [{ job: "job", key: "question", work: "Interrupteur",
+      question: "Le conserver ?", page: 1, file: "plan", source: "RDC.pdf" }] };
+    render(<SWRConfig value={{ provider: () => new Map() }}>
+      <OutlineDialog name="Affaire fictive" close={() => {}} projectId="p" viewerKey="tenant:member" target={target} questionKey="question" />
+    </SWRConfig>);
+    expect(await screen.findByLabelText("Votre réponse")).toBeVisible();
+    expect(screen.getByText("Vanne V1")).toBeVisible();
+  });
+
   it("ouvre la question ciblée, conserve le texte pendant le contrôle et replie la réponse enregistrée", async () => {
     const data = answer([origin]);
     const section = data.sections[0].children[0];

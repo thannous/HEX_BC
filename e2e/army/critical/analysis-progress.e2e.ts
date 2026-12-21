@@ -295,6 +295,52 @@ armyTest("Analysis progress opens a question without a quantity from another pag
     processing_lease_token=null,processing_lease_expires_at=null where id='${job}'`);
 });
 
+armyTest("Analysis progress groups three plans and preserves the open renamed chapter during reading", {
+  session: "army", tags: ["critical", "affaires"], timeout: 90_000,
+}, async ({ app, browser, screen, army }) => {
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "FAMILIES" });
+  const project = randomUUID(), version = randomUUID(), job = randomUUID(), lease = randomUUID();
+  await querySql(`BEGIN;
+    UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${owner.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
+    INSERT INTO public.estimate_projects (id,tenant_id,user_id,name,lot_name)
+      VALUES ('${project}','${owner.tenantId}','${owner.userId}','École fictive','08 · Plomberie sanitaire');
+    INSERT INTO public.estimate_versions (id,project_id,version_number,calc_engine_version) VALUES ('${version}','${project}',1,1);
+    INSERT INTO public.takeoff_jobs (id,tenant_id,project_id,estimate_version_id,created_by,level,execution_provider,execution_host_id)
+      VALUES ('${job}','${owner.tenantId}','${project}','${version}','${owner.userId}','C','chatgpt_local','urn:uuid:${job}');
+    SELECT count(*) FROM public.claim_observed_local_takeoff_job('${job}','${owner.tenantId}',
+      'urn:uuid:${job}',now(),'${lease}',now()+interval '10 minutes','fixture','fixture','pending',0);
+    COMMIT;`);
+  const rows = ["Lot 08 – Appareils sanitaires", "Appareils sanitaires", "Lot 08 — Plomberie sanitaire — Appareils sanitaires"]
+    .map((category, i) => ({ id: randomUUID(), itemId: null, fileId: null, name: "N0" + i + ".pdf", page: 1,
+      label: "Lavabo", category, unit: "u", quantity: i + 1, note: null, stage: "first" }));
+  const publish = (count: number) => querySql(`SELECT public.takeoff_outline_preview('${owner.tenantId}','${project}','${job}','${lease}',
+    '${JSON.stringify({ rows: rows.slice(0, count), limited: false })}'::jsonb);`);
+  await publish(1);
+  await app.open("/dashboard/notifications");
+  const bell = screen.getByRole("button", "Suivi des analyses", { exact: true });
+  await expect(bell).toHaveAttribute("aria-description", "Analyse en cours", { timeout: 20_000 });
+  await bell.tap();
+  await screen.getByRole("button", "Structure du devis", { exact: true }).tap();
+  await screen.getByRole("button", /^Appareils sanitaires 1$/).tap();
+  await screen.getByRole("button", /^Comptages 1$/).tap();
+  await screen.getByRole("button", "Organiser Comptages", { exact: true }).tap();
+  await screen.getByLabel("Nom de la rubrique").fill("Équipements retenus");
+  await screen.getByRole("button", "Renommer", { exact: true }).tap();
+  await expect(screen.getByRole("button", /^Équipements retenus 1$/)).toHaveAttribute("aria-expanded", "true");
+  await publish(3);
+  await expect(screen.getByRole("button", /^Équipements retenus 3$/)).toHaveAttribute("aria-expanded", "true", { timeout: 25_000 });
+  await expect(screen.getByRole("button", /^Appareils sanitaires 3$/)).toHaveAttribute("aria-expanded", "true");
+  for (const row of rows) {
+    const line = screen.getByRole("listitem").filter({ hasText: row.name });
+    await expect(line).toContainText(row.quantity + " u");
+  }
+  const screenshot = await app.screenshot("structure-trois-plans");
+  expect((await querySql(`SELECT count(*) FROM public.estimate_items WHERE version_id='${version}'`))[0]?.trim()).toBe("0");
+  await querySql(`UPDATE public.takeoff_jobs SET status='canceled',completed_at=now(),
+    processing_lease_token=null,processing_lease_expires_at=null WHERE id='${job}'`);
+  await recordEvidence(army, "outline-families", { project, job, screenshot });
+});
+
 armyTest("Analysis progress adds a provisional replacement after completion without another reading", {
   session: "army", tags: ["critical", "affaires"], timeout: 90_000,
 }, async ({ app, browser, screen, army }) => {
