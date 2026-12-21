@@ -2275,6 +2275,21 @@
         "Le compte ARMY TesterArmy QA a vérifié la lecture de la bibliothèque et des contrôles dans son espace dédié. L’ouvrage pilote est absent de la base partagée. Aucun import, aucune validation métier et aucun déploiement applicatif n’ont été réalisés sur cette cible.",
         "Sur une base locale jetable, les 32 fonctions comparées correspondent à la cible après normalisation des espaces et des commentaires de ligne. Les 48 contrôles ciblés passent, dont la réouverture sélective, le blocage avant validation et la conservation des lignes du devis après modification des prix. La transaction a été annulée."
       ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Ouvrages et devis V3 · reprise des accessoires déjà inclus (PR #1593)",
+      "migrations": [
+        "20261221025215_assembly_included_estimate_lines"
+      ],
+      "checks": [
+        "Après revue et fusion de la PR #1593 dans main (d939ee632), application du seul bloc autorisé par le propriétaire. Projet, registre, définition de la fonction et prérequis vérifiés avant application. Aucune autre migration appliquée.",
+        "Le registre passe de 600 à 601 entrées. La version distante 20261221042113 contient un bloc de 1 968 octets. Son SHA-256 05355424a42d065c88acadef2f203f3cd0b8f8aff3d009e91123d35ad91f98d4 correspond au fichier fusionné et au manifeste.",
+        "La définition de public.materialize_estimate_assembly_tree correspond exactement à la transformation attendue. Identité, propriétaire, permissions, exécution avec les droits de l’appelant et chemin de recherche vide inchangés.",
+        "La RLS reste active sur les six tables suivies. Les avis de sécurité sont identiques avant et après application, avec 59 INFO, 173 WARN et 0 erreur.",
+        "Les empreintes des ouvrages, de leurs lignes et relations, des prix des produits, des statuts et des montants des devis concordent. Aucune réécriture de devis, aucun import ni envoi.",
+        "Vérifications fonctionnelles sur base locale isolée avec le moteur 3. Insertion et relecture des accessoires inclus, génération du PDF, contrôle avant envoi et annulation. Aucun test métier en écriture sur la base partagée."
+      ]
     }
   ]
 }
