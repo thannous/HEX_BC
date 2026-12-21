@@ -21,6 +21,7 @@ describe("ConfidenceHeader", () => {
       is_excluded: true, exclusion_reason: "À vérifier" };
     render(<ConfidenceHeader globalConfidence={0.9} items={[pending, line("y", 0.1, { outline_answer: "a" })]} />);
     expect(screen.getByText("1 relevé")).toBeVisible();
+    expect(screen.getByText(/1 ouvrage ajouté en revue/)).toBeVisible();
   });
 
   it("counts a vector line read before the rule, or with a retained doubt, at medium", () => {

@@ -17,7 +17,9 @@ const LABELS = { high: "Élevée", medium: "Moyenne", low: "Faible" } as const;
  * page. A level, never a percentage: it is not a measured accuracy.
  */
 export function ConfidenceHeader({ globalConfidence, items }: { globalConfidence: number | null; items: ReviewItem[] }) {
-  const included = items.filter(item => (!item.is_excluded || takeoffArrivalReview(item)) && !asRecord(item.metadata)?.outline_answer);
+  const retained = items.filter(item => !item.is_excluded || takeoffArrivalReview(item));
+  const included = retained.filter(item => !asRecord(item.metadata)?.outline_answer);
+  const added = retained.length - included.length;
   if (!included.length) return null;
   const counts = { high: 0, medium: 0, low: 0 };
   for (const item of included) counts[lineConfidence(item).level] += 1;
@@ -30,7 +32,8 @@ export function ConfidenceHeader({ globalConfidence, items }: { globalConfidence
           <span className="review-card-fact typo-data">{included.length} relevé{included.length > 1 ? "s" : ""}</span>
         </div>
         <p className="review-note">
-          Estimation de la lecture initiale. Vérifiez les valeurs clés sur le plan.
+          {added ? `La confiance porte sur la lecture initiale. ${added} ouvrage${added > 1 ? "s ajoutés" : " ajouté"} en revue.`
+            : "Estimation de la lecture initiale. Vérifiez les valeurs clés sur le plan."}
         </p>
       </div>
       <div className="review-confidence-figures">
