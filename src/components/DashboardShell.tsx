@@ -16,6 +16,7 @@ import {
 import { SignOutButton } from "@/components/SignOutButton";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { useUserContext } from "@/lib/auth/user-context";
+import { DceRefreshProvider } from "@/components/dashboard/DceRefreshProvider";
 import { APP_RAIL_ID, AppRail } from "@/components/shell/AppRail";
 import { ColumnsFold } from "@/components/shell/ColumnsFold";
 import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup } from "@/components/shell/AppSidebar";
@@ -415,6 +416,7 @@ export function DashboardShell({
   );
 
   return (
+    <DceRefreshProvider scope={tenantId && profile ? tenantId + "/" + profile.id : null}>
     <PageNavigationProvider value={pageNavigationHost.publish}>
       <div
         className={cn("bg-background", styles.root)}
@@ -501,5 +503,6 @@ export function DashboardShell({
         ) : null}
       </div>
     </PageNavigationProvider>
+    </DceRefreshProvider>
   );
 }

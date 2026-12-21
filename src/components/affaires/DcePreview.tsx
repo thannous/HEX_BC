@@ -10,10 +10,11 @@ import { usable } from "@/lib/affaires/dce";
 import { AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES } from "@/lib/affaires/intake";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { formatFileSize } from "@/lib/file-validation";
-import { decisions, matchingPdf, type PresentedRow } from "./dce-presentation";
+import { decisions, headingLabel, matchingPdf, type PresentedRow } from "./dce-presentation";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 import { roleName } from "./dce-study-advice";
 import { ImageView, OfficeView } from "./DcePreviewContent";
+import { ReadingError, ReadingButtons, ReadingToggle, type ReadingGuide } from "./DceReadingTools";
 import "./AffaireDocumentDesk.css";
 
 const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
@@ -22,6 +23,7 @@ const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
 });
 
 export default function DcePreview({
+  guide,
   inventory,
   items,
   position,
@@ -35,6 +37,7 @@ export default function DcePreview({
   decide,
   close,
 }: {
+  guide: ReadingGuide;
   inventory: PresentedRow[];
   items: PresentedRow[];
   position: number;
@@ -151,6 +154,12 @@ export default function DcePreview({
               <ChevronRight />
             </Button>
           </div>
+          {!compare && (
+            <fieldset disabled={saving} className="flex min-w-0 items-center gap-1">
+              <ReadingButtons guide={guide} row={selected} retained={current === "keep"} />
+              {guide.reasons.has(selected.index) && <ReadingToggle reading={guide.reading} row={selected} />}
+            </fieldset>
+          )}
           <div className="flex items-center gap-1">
             <a
               className="flex min-h-8 items-center gap-2 rounded-control px-2 hover:bg-surface-subtle"
@@ -188,7 +197,7 @@ export default function DcePreview({
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="min-w-0 wrap-anywhere text-xs text-muted-foreground">
-              {formatFileSize(row.file.size)} · {row.folder || "Racine du dépôt"}
+              {row.heading && headingLabel(row) + " · "}{formatFileSize(row.file.size)} · {row.folder || "Racine du dépôt"}
             </p>
             {pdf && pdf.file.size > 0 && pdf.file.size <= AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES && (
               <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setCompare(!compare)}>
@@ -246,6 +255,7 @@ export default function DcePreview({
           ) : null}
         </div>
         {!compare && <fieldset disabled={saving} className="min-w-0 max-h-[45dvh] shrink-0 space-y-2 overflow-auto border-t border-border px-2 py-2 sm:px-4">
+          <ReadingError reading={guide.reading} />
           {error}
           {selected.retainedBy !== undefined && (
             <p className="text-sm text-muted-foreground">

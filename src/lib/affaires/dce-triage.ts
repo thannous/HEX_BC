@@ -1,4 +1,5 @@
 import type { DocumentStudy } from "./document-study";
+import type { DocumentHeading } from "./dce-heading";
 import { usable, type DceFile } from "./dce";
 
 const trades: [string, RegExp][] = [
@@ -62,7 +63,7 @@ export function identify(path: string, text?: string) {
     reading: text === undefined ? "path" : text.trim() ? "excerpt" : "empty",
   } as const;
 }
-export type Signal = ReturnType<typeof identify> & { study?: DocumentStudy };
+export type Signal = ReturnType<typeof identify> & { study?: DocumentStudy; heading?: DocumentHeading };
 export type Decision = "keep" | "review" | "skip" | "reference";
 export const labels = { keep: "Retenir", review: "À vérifier", skip: "Écarter", reference: "Pour information" };
 
@@ -241,6 +242,7 @@ export function propose(
       "Originaux seuls",
     ];
   if (row.revision) return ["review", "Indices à comparer", "Indices à comparer"];
+  if (row.heading?.conflict) return ["review", "Le titre et le chemin indiquent des lots différents", "Lot à confirmer"];
   if (row.common || (row.passage && !row.lots.some((name) => selected.includes(name))))
     return ["review", "Interface ou pièce commune", "Pièces communes"];
   if (row.reading === "empty") return ["review", "Texte non lisible", "Lecture impossible"];

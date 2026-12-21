@@ -5,6 +5,8 @@ import { acquireWorkbookParseSlot } from "@/lib/spreadsheet-workbook-parse-pool"
 import { DCE_DXF_MAX_BYTES, previewKind, type OfficePreview } from "./dce-preview";
 import { readDceWorkbook, sampleWorkbook, WorkbookBusy, WorkbookTimeout, WORKBOOK_INPUT_LIMIT } from "./dce-workbook";
 import { studyWorkbook, workbookSnippet } from "./workbook-analysis";
+import { INTAKE_TITLE_BLOCK_ITEMS } from "./intake-title-block";
+import { pdfHeading, textHeading, workbookHeading, withHeading } from "./dce-heading";
 import { studyPdf } from "./document-study";
 import { readWordText, WordReadError, WORD_MAX_INPUT_BYTES } from "./intake-word-reader";
 import { createHash } from "node:crypto";
@@ -50,6 +52,20 @@ const draftSelection = selection.extend({
   confirmed: z.array(index).max(DCE_FILES),
 });
 const draftRevision = z.number().int().min(0).max(999_999_999);
+const marksSchema = z.object({
+  reader: dceHash,
+  revision: draftRevision,
+  pinned: z.array(index).max(DCE_FILES),
+  dismissed: z.array(index).max(DCE_FILES),
+  favorites: z.array(index).max(DCE_FILES).optional(),
+  read: z.array(index).max(DCE_FILES),
+}).strict();
+const readingFolder = (id: string, user: string) => id + "/reading/" + sha(user);
+function validMarks({ pinned, dismissed, read, favorites = [] }: z.infer<typeof marksSchema>, count: number) {
+  const pins = new Set(pinned);
+  return [pinned, dismissed, read, favorites].every(group => group.every((i, n) =>
+    i < count && (!n || i > group[n - 1]))) && !dismissed.some(i => pins.has(i));
+}
 const draftPath = (id: string, revision: number) => id + "/drafts/" + String(revision).padStart(10, "0");
 const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("list") }),
@@ -68,6 +84,7 @@ const commands = z.discriminatedUnion("action", [
     parts: z.array(z.object({ index, part: index }).strict()).min(2).max(MAX_PARTS_PER_REQUEST),
   }),
   z.object({ action: z.literal("open"), id: dceHash }),
+  z.object({ action: z.literal("reading"), id: dceHash, marks: marksSchema }).strict(),
   z.object({
     action: z.literal("read"),
     id: dceHash,
@@ -75,6 +92,7 @@ const commands = z.discriminatedUnion("action", [
     cached: z.boolean(),
     pages: z.number().int().min(1).max(10).optional(),
     namePages: z.number().int().min(1).max(10).optional(),
+    expectedReader: dceHash.optional(),
   }),
   z.object({
     action: z.literal("draft"), id: dceHash, revision: draftRevision,
@@ -193,6 +211,11 @@ async function archive(projectId: string, preview?: AbortSignal) {
     const { data, error } = await storage.download(root + path, {}, { signal });
     // The SDK may return an aborted fetch as a storage error, not a rejection.
     signal?.throwIfAborted();
+    // Never serve older signals after a storage outage. Some storage versions
+    // wrap a missing object in HTTP 400 with a 404 in the response body.
+    if (error && path.includes("/signals/") && error.status !== 404 &&
+        !(error.status === 400 && (error.statusCode === "404" || /not found|nosuchkey/i.test(error.message))))
+      throw internalError("Analyse momentanément indisponible.");
     return error ? null : data;
   }
   async function load(path: string, signal?: AbortSignal) {
@@ -233,9 +256,10 @@ async function archive(projectId: string, preview?: AbortSignal) {
   }
   // Immutable, zero-padded slots give us compare-and-set across workers without
   // enumerating every previous edit. A retry of the same bytes is idempotent.
-  async function lastRevision(id: string) {
+  async function lastRevision(id: string, kind: "draft" | "reading" = "draft") {
     preview?.throwIfAborted();
-    const { data, error } = await storage.list(root + id + "/drafts", {
+    const folder = kind === "draft" ? id + "/drafts" : readingFolder(id, context.userId);
+    const { data, error } = await storage.list(root + folder, {
       offset: 0, limit: 1, sortBy: { column: "name", order: "desc" },
     }, { signal: preview });
     preview?.throwIfAborted();
@@ -359,6 +383,7 @@ async function archive(projectId: string, preview?: AbortSignal) {
     chunk,
     inventory,
     user: context.userId,
+    reader: (id: string) => sha(root + readingFolder(id, context.userId)),
     access: { context, project },
   };
 }
@@ -382,8 +407,13 @@ function needsExcerpt(file: DceFile) {
 function studyPage(files: DceFile[], start: number) {
   return files.slice(start, start + 5).some(f => /\.(?:xls[xm]?|pdf)$/i.test(f.path));
 }
-function signalKey(files: DceFile[], start: number) {
+function previousSignalKey(files: DceFile[], start: number) {
   return (studyPage(files, start) ? "study-" : "") + start;
+}
+
+function signalKey(files: DceFile[], start: number) {
+  return files.slice(start, start + 5).some(f => needsExcerpt(f) && !/\.eml$/i.test(f.path))
+    ? "heading-" + start : previousSignalKey(files, start);
 }
 
 async function inspect(store: Archive, id: string, file: DceFile, signal: AbortSignal): Promise<Signal> {
@@ -402,7 +432,7 @@ async function inspect(store: Archive, id: string, file: DceFile, signal: AbortS
     const text = study.read > study.empty ? workbookSnippet(fileName, sheets, study) : "";
     const identified = identify(file.path, text);
     // A named directory is authoritative. Otherwise preserve every lot and its sheet.
-    return { ...identified, number: identify(file.path).number, study };
+    return withHeading(file.path, { ...identified, number: identify(file.path).number, study }, workbookHeading(sheets));
   }
   if (!needsExcerpt(file)) return identify(file.path);
   const mimeType = inferAffaireIntakeMimeType(fileName) ?? "";
@@ -412,7 +442,8 @@ async function inspect(store: Archive, id: string, file: DceFile, signal: AbortS
     for (const [i, hash] of file.parts.entries()) {
       snippet.write(await store.chunk(id, hash, partSize(file, i), signal));
     }
-    return identify(file.path, snippet.finish());
+    const text = snippet.finish();
+    return withHeading(file.path, identify(file.path, text), mimeType === "message/rfc822" ? undefined : textHeading(text));
   }
   const bytes = await store.original(id, file, signal);
   try {
@@ -420,11 +451,15 @@ async function inspect(store: Archive, id: string, file: DceFile, signal: AbortS
       const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
       const { pages, pageCount, timedOut } = await renderPdfPages(bytes.buffer, {
         pages: [1, 2], image: null, maxTextCharsPerPage: 12000, signal,
+        textRegion: { x0: 0.76, y0: 0.76, x1: 1, y1: 1, maxChars: 2000 },
+        alternateTextRegion: { x0: 0, y0: 0, x1: 1, y1: 0.25, maxChars: 2000 },
+        textItems: INTAKE_TITLE_BLOCK_ITEMS, textItemOverflow: "truncate",
       });
       signal.throwIfAborted();
       if (timedOut) throw conflict("Délai de lecture PDF dépassé. Reprenez le dépôt pour réessayer.");
       const text = pages.map(p => p.text).join("\n").trim().slice(0, 12000);
-      return { ...identify(file.path, text), study: studyPdf(fileName, pages, pageCount) };
+      return withHeading(file.path, { ...identify(file.path, text), study: studyPdf(fileName, pages, pageCount) },
+        pdfHeading(pages, pageCount));
     }
     const payload = await buildClassificationFilePayload({
       fileName,
@@ -432,10 +467,8 @@ async function inspect(store: Archive, id: string, file: DceFile, signal: AbortS
       bytes: bytes.buffer,
       readScans: false,
     });
-    return identify(
-      file.path,
-      payload?.mimeType.startsWith("text/") ? Buffer.from(payload.data, "base64").toString("utf8") : "",
-    );
+    const text = payload?.mimeType.startsWith("text/") ? Buffer.from(payload.data, "base64").toString("utf8") : "";
+    return withHeading(file.path, identify(file.path, text), mimeType === "message/rfc822" ? undefined : textHeading(text));
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof ApiError) throw error;
@@ -538,17 +571,35 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     await complete(store, id, files);
     const latest = await store.latestChoice(id);
     const draft = await store.latestDraft(id);
+    // Per-reader preferences are optional. A failed read must neither hide a
+    // deposit nor let a fresh empty selection replace a saved one.
+    let marks: z.infer<typeof marksSchema> | null = {
+      reader: store.reader(id), revision: 0, pinned: [], dismissed: [], read: [],
+    };
+    try {
+      const rev = await store.lastRevision(id, "reading");
+      if (rev) {
+        const path = readingFolder(id, store.user) + "/" + String(rev).padStart(10, "0");
+        marks = marksSchema.parse(await store.read(path, preview));
+        if (marks.revision !== rev || marks.reader !== store.reader(id) || !validMarks(marks, files.length)) marks = null;
+      }
+    } catch {
+      preview?.throwIfAborted();
+      marks = null;
+    }
     const known = new Set(await store.list(id + "/signals"));
     const cached: string[] = [], legacy: string[] = [];
     for (let start = 0; start < files.length; start += 5) {
       if (known.has(signalKey(files, start))) cached.push(String(start));
-      else if (known.has(String(start))) {
+      else if (known.has(previousSignalKey(files, start)) || known.has(String(start))) {
         cached.push(String(start));
         legacy.push(String(start));
       }
     }
     return {
       count: files.length,
+      reader: store.reader(id),
+      marks,
       ...(draft && { draft }),
       choice: latest
         ? {
@@ -562,6 +613,8 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     };
   }
   if (cmd.action === "read") {
+    if (cmd.expectedReader && cmd.expectedReader !== store.reader(id))
+      throw conflict("Le compte ou le dossier a changé. Rechargez la page.");
     at(files, cmd.index);
     if (cmd.cached) {
       // Only group previously stored signals. Extraction is still limited to five originals per request.
@@ -570,14 +623,17 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
         Array.from({ length: pages }, async (_, page) => {
           const start = cmd.index + page * 5;
           const prefix = id + "/signals/";
-          const key = signalKey(files, start);
-          try {
-            return await store.read<Signal[]>(prefix + key, preview);
-          } catch (error) {
-            // Earlier readers only know numeric keys. Never retry a cancelled or invalid read.
-            if (key === String(start) || !(error instanceof ApiError) || error.status !== 404) throw error;
-            return store.read<Signal[]>(prefix + start, preview);
+          // Fall back only for absent generations, never on a cancelled or invalid read.
+          const generations = new Set([signalKey(files, start), previousSignalKey(files, start)]);
+          generations.delete(String(start));
+          for (const key of generations) {
+            try {
+              return await store.read<Signal[]>(prefix + key, preview);
+            } catch (error) {
+              if (!(error instanceof ApiError) || error.status !== 404) throw error;
+            }
           }
+          return store.read<Signal[]>(prefix + start, preview);
         }),
       );
       return { files: files.slice(cmd.index, cmd.index + pages * 5), signals: signals.flat() };
@@ -598,6 +654,20 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     for (let page = 0; page < signals.length; page += 5)
       await store.save(id + "/signals/" + signalKey(files, cmd.index + page), Buffer.from(JSON.stringify(signals.slice(page, page + 5))));
     return { files: batch, signals };
+  }
+  if (cmd.action === "reading") {
+    if (cmd.marks.reader !== store.reader(id))
+      throw conflict("Le compte ou le dossier a changé. Rechargez la page.");
+    if (!validMarks(cmd.marks, files.length))
+      throw badRequest("Les repères ne correspondent pas aux pièces du dépôt.");
+    const current = await store.lastRevision(id, "reading");
+    const revision = cmd.marks.revision + 1;
+    if (current !== cmd.marks.revision && current !== revision)
+      throw conflict("Vos priorités ont changé. Rechargez-les avant de réessayer.");
+    if (!current) await complete(store, id, files);
+    const path = readingFolder(id, store.user) + "/" + String(revision).padStart(10, "0");
+    await store.save(path, Buffer.from(JSON.stringify({ ...cmd.marks, revision })));
+    return { revision };
   }
   if (cmd.action === "draft") {
     const { decisions, confirmed, lots } = cmd.selection;

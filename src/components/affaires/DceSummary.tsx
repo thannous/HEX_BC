@@ -31,6 +31,12 @@ export function DceMethod({ volume, extracts }: { volume: number; extracts: numb
         exploitable du lot choisi et écarte les copies. Vos classements manuels sont prioritaires.
       </p>
       <p>
+        « Principales » regroupe les pièces retenues jugées essentielles d’après les titres, les cartouches,
+        les vues et les tableaux repérés, sans limite de nombre. Les feuilles de détail restent dans les
+        retenues. Le signet permet de corriger cette sélection. L’étoile ajoute un
+        favori personnel, quel que soit le classement. Ces choix et la lecture ne valident aucune pièce pour le devis.
+      </p>
+      <p>
         « Pour information » regroupe les pièces à consulter pour comprendre le projet et les liens
         entre lots. Elles restent hors métré et chiffrage.
       </p>

@@ -92,7 +92,7 @@ import {
 import { XIcon } from "lucide-react";
 
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
-import { AffaireDossierOverview } from "./AffaireDossierOverview";
+import { AffaireDossierOverview, isSupplierConsultationMail } from "./AffaireDossierOverview";
 import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
 import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFeedback";
@@ -1211,7 +1211,7 @@ export function AffaireHub({
   // Keep the mail register and supplier tracking links for consultation exports,
   // including mixed folders. The side-by-side viewer handles document folders.
   const sharedDossier = liveDossier && intakeWorkspace && intakeWorkspace.documents.length > 0 &&
-    !intakeWorkspace.documents.some(doc => /\.eml$/i.test(doc.fileName.trim())) ? intakeWorkspace : null;
+    !intakeWorkspace.documents.some(isSupplierConsultationMail) ? intakeWorkspace : null;
   const intakeAnalysis = !showImportFlow && !documents.open && intakeWorkspace && activeSection === "dossier"
     ? <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />
     : null;
@@ -1368,6 +1368,7 @@ export function AffaireHub({
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace version={summary.currentVersion?.status === "draft" && !isReadOnlyReview
               ? { id: summary.currentVersion.id, number: summary.currentVersion.versionNumber } : undefined}
+            projectName={summary.project.name}
             inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}
         {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
@@ -1392,6 +1393,10 @@ export function AffaireHub({
         {!showImportFlow && !isFreshStartState ? <div hidden={activeSection !== "dossier" || detailsOpen}>
           <AffaireDossierOverview
             workspace={intakeWorkspace}
+            onOpenConsultations={estimating ? () => throughPreparationExit(
+              importExit.current ?? preparationExit.current ?? notesExit.current,
+              () => router.push(affairePurchasingHref(projectId, true) + "&suivi=1"),
+            ) : undefined}
             clientName={summary.project.clientName}
             customerLinked={Boolean(summary.project.customerId)}
             customerContact={summary.project.customerContact ?? null}

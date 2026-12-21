@@ -8,7 +8,7 @@ vi.mock("@/lib/affaires/download-dossier-selection", () => ({ downloadDossierSel
 
 import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 import { saveDocumentClassifications } from "./saveDocumentClassifications";
-import { AffaireDossierOverview } from "@/components/affaires/AffaireDossierOverview";
+import { AffaireDossierOverview, isSupplierConsultationMail } from "@/components/affaires/AffaireDossierOverview";
 import { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
 import { affaireOverviewTabFromParam, affaireSectionShowsPanel } from "@/lib/affaires/hub-panels";
 import { affairePageNavigation, AffaireSectionsUnderHead } from "@/components/affaires/affaire-page-navigation";
@@ -63,6 +63,25 @@ it("offers one document list and keeps the register accessible in the expandable
   await userEvent.click(brief);
   expect(screen.getByRole("button", { name: /Ouvrir le registre/ })).toBeVisible();
   expect(screen.getByText("Les pièces et leur aperçu")).toBeVisible();
+});
+
+it("keeps ordinary mail eligible for the shared preview and recognises only supplier requests", () => {
+  const ordinary = document("client", { fileName: "Brouillon - Client - Réunion.eml" });
+  const supplier = document("request", { fileName: "Demande de prix vannes.EML" });
+  expect([ordinary, document("plan")].some(isSupplierConsultationMail)).toBe(false);
+  expect([ordinary, supplier].some(isSupplierConsultationMail)).toBe(true);
+});
+
+it("names an exported consultation register and keeps mixed documents distinct", () => {
+  const mail = document("mail", { fileName: "Brouillon - Fournisseur exemple - Robinets.eml" });
+  const view = show([mail, document("offer", { fileName: "Demande de prix vannes.EML" }),
+    document("water", { fileName: "Brouillon - Exemple - Traitement d’eau.eml" })]);
+  expect(screen.getByRole("heading", { name: "Consultations fournisseurs" })).toBeVisible();
+  expect(screen.getByRole("table", { name: "Courriels de consultation" })).toBeVisible();
+  view.unmount();
+  show([mail, document("other", { fileName: "Brouillon - Client - Réunion.eml" }), document("plan")]);
+  expect(screen.getByRole("heading", { name: "Pièces du dossier" })).toBeVisible();
+  expect(screen.getByText("Consultation fournisseur")).toBeVisible();
 });
 
 it("opens a workbook from the file name without classifying it or opening the import", async () => {
