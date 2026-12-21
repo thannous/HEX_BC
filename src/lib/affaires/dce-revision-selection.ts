@@ -52,12 +52,27 @@ export function conflictingRetention(rows: Row[], before: Decision[], after: Dec
   return false;
 }
 
-export function selectRevision(rows: Row[], selection: Triage, index: number): Triage | undefined {
+export function canRetainAlso(rows: Row[], selection: Triage, row: Row) {
+  const match = row.match;
+  return match?.kind === "check" && match.members.some(i => selection.decisions[i] === "keep")
+    && !match.members.some(i => rows[i].match?.latest !== undefined);
+}
+
+export function selectRevision(rows: Row[], selection: Triage, index: number, mode: "only" | "also" = "only"): Triage | undefined {
   const chosen = rows[index];
   const members = competing(chosen);
   if (!members || !usable(chosen.file) || chosen.copy !== undefined) return;
   const confirmed = new Set(selection.confirmed);
   const decisions = selection.decisions.slice();
+  if (mode === "also") {
+    // A filename match may be a false positive. Confirm only the retained
+    // documents, leaving all other decisions untouched.
+    if (!canRetainAlso(rows, selection, chosen)) return;
+    for (const i of members) if (decisions[i] === "keep") confirmed.add(i);
+    decisions[index] = "keep";
+    confirmed.add(index);
+    return { ...selection, decisions, confirmed: [...confirmed].sort((a,b) => a - b) };
+  }
   for (const i of members) {
     if (i !== index && decisions[i] !== "keep" && decisions[i] !== "review") continue;
     if (i !== index && confirmed.has(i) && decisions[i] === "review") continue;

@@ -131,12 +131,14 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
     }
   }
   const copies = new Map<string, number>();
+  // Only historical receipts need the old suffix heuristic to infer clicks.
+  // Live triage uses one matcher for every supported format.
   const revisions = new Map<string, Set<number>>();
-  const keys = files.map((file) =>
+  const keys = mode === "receipt" ? files.map((file) =>
     file.path
       .replace(/[-_ ](?:ind(?:ice)?|rev(?:ision)?|[pc])[-_ ]?[a-z0-9]{1,4}(?=\.[^.]+$)/i, "")
       .toLowerCase(),
-  );
+  ) : undefined;
   const rows = signals.map((s, i) => {
     const linked = workbookLots(s);
     const lots = linked.length ? linked.map(lot => numbered.get(lot.number)!.name) : s.number
@@ -147,9 +149,11 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
     const key = files[i].size && files[i].parts.length ? files[i].size + ":" + files[i].parts.join(",") : "";
     const copy = key ? copies.get(key) : undefined;
     if (key && copy === undefined) copies.set(key, i);
-    const contents = revisions.get(keys[i]) ?? new Set<number>();
-    contents.add(copy ?? i);
-    revisions.set(keys[i], contents);
+    if (keys) {
+      const contents = revisions.get(keys[i]) ?? new Set<number>();
+      contents.add(copy ?? i);
+      revisions.set(keys[i], contents);
+    }
     return {
       ...s,
       lots: [...new Set(lots)],
@@ -167,7 +171,7 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
   for (const row of rows) {
     // Two indices with identical bytes do not need a revision comparison.
     row.match = matches?.get(row.index);
-    row.revision = row.match ? row.match.kind === "check" : revisions.get(keys[row.index])!.size > 1;
+    row.revision = keys ? revisions.get(keys[row.index])!.size > 1 : row.match?.kind === "check";
     let written: boolean | undefined;
     for (const name of row.lots) {
       let group = groups.get(name);

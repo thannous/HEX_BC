@@ -340,8 +340,16 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await compare.click();
   await b.selectOption({ value: "keep" });
   await a.selectOption({ value: "keep" });
-  await expect(page.getByText(/Plusieurs versions de la même feuille seraient retenues/)).toBeVisible();
+  await expect(page.getByText(/Plusieurs versions de la même pièce seraient retenues/)).toBeVisible();
   await expect(a).toHaveValue("review");
+  await compare.click();
+  await page.getByRole("button", { name: /Retenir aussi la pièce .* comme distincte/ }).click();
+  await expect(a).toHaveValue("keep");
+  await expect(b).toHaveValue("keep");
+  await button("Annuler le dernier tri").click();
+  await expect(a).toHaveValue("review");
+  await expect(b).toHaveValue("keep");
+  await compare.click();
   await button("Sélectionner ce groupe (2)").click();
   await button("Garder pour information").click();
   await expect(b).toHaveValue("reference");
