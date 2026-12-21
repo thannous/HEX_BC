@@ -112,8 +112,11 @@ describe("BatchSheetScales", () => {
     const source = plan({ pages: [1, 2] });
     const first = render(<BatchSheetScales {...props} sources={[source]} />);
     await user.click(screen.getByText("Lire les échelles"));
+    // Install the partial failure only after both pages of the initial read have finished.
+    const reread = await screen.findByRole("button", { name: "Relire" });
+    expect(screen.getAllByText("1/50")).toHaveLength(2);
     inspect.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(reading(25, [25]));
-    await user.click(await screen.findByText("Relire"));
+    await user.click(reread);
     await within(screen.getByRole("region", { name: "Échelles des plans" })).findByRole("alert");
     expect(screen.getByText("1/50")).toBeVisible();
     expect(screen.getByText("1/25")).toBeVisible();

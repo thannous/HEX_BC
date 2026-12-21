@@ -34,7 +34,6 @@ import { StateSign } from "@/components/ui/state-sign";
 import { LazyTakeoffPreparationPanel } from "@/components/takeoff/LazyTakeoffPreparationPanel";
 import { TakeoffReasonText } from "@/components/takeoff/TakeoffReasonText";
 import { DETAILED_TAKEOFF_PROCESSING } from "@/lib/takeoff/preparation-from-dossier";
-import { isIntakeSyncedPlanSet } from "@/lib/takeoff/default-import-plan-set";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { describeTakeoffRelaunchChoice, type TakeoffRelaunchChoice } from "@/lib/takeoff/launch-request";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
@@ -681,7 +680,6 @@ function LaunchMetreDialogContent({
                     }} disabled={pageNavigating || isSubmitting}>
                       {planSetOptions.map((option) => <option key={option.id} value={option.id} disabled={option.fileCount === 0}>{option.name} — {option.fileCount} fichier{option.fileCount > 1 ? "s" : ""}{option.fileCount === 0 ? " · vide" : ""}</option>)}
                     </NativeSelect>
-                    <p className="text-xs text-muted-foreground">{isIntakeSyncedPlanSet(selectedPlanSet.source) ? "Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut." : "Toutes les pages du jeu sont retenues par défaut."}</p>
                     {planSetsLoadError && <Alert variant="warning"><AlertDescription>La liste complète des jeux n’a pas pu être actualisée. <button type="button" className="underline" onClick={() => void reloadPlanSets()}>Réessayer</button></AlertDescription></Alert>}
                   </div>}
                   destinationControls={!versionMode ? !asPage && <p className="text-sm text-muted-foreground">Sans devis à ce stade : l’analyse se relit dans sa revue, et la version de devis qui reçoit ses quantités se choisit à leur envoi au tableau de chiffrage.</p> : <div className="space-y-2">

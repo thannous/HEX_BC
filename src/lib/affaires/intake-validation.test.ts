@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const localPdf = vi.hoisted(() => ({ read: vi.fn(), download: vi.fn() }));
+vi.mock("@/lib/pdf/page-render-server", () => ({ renderPdfPages: localPdf.read }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));
@@ -57,7 +59,7 @@ function harness(options: { active?: boolean; enrolled?: () => boolean; conflict
     affaire_intake_uploads: [{ id: uploadId, project_id: projectId, status: options.document?.classification_status === "awaiting_launch" ? "deposited" : "ready" }],
     affaire_intake_documents: [document], affaire_briefs: options.brief === null ? [] : [brief], affaire_intake_events: [], affaire_brief_source_links: [],
   };
-  const supabase = { from: (table: string) => {
+  const supabase = { storage: { from: () => ({ download: localPdf.download }) }, from: (table: string) => {
     const rows = tables[table];
     if (!rows) throw new Error(`Unexpected table: ${table}`);
     let operation = "select";
@@ -162,6 +164,21 @@ describe("human classification confirmation", () => {
     expect(tables.affaire_intake_events).toHaveLength(2);
     expect(after).not.toHaveBeenCalled();
     expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
+  });
+
+  it("reads only local PDF headings as suggestions when the member chose Plans without a type", async () => {
+    const { document } = harness();
+    localPdf.download.mockResolvedValueOnce({ data: new Blob(["pdf"]) });
+    localPdf.read.mockResolvedValueOnce({ pageCount: 2, pages: [
+      { page: 1, text: "Voir la coupe en annexe", regionText: "Titre : Plan de niveau" },
+      { page: 2, text: "Coupe A-A" },
+    ] });
+    await reclassifyAffaireDocument({ projectId, documentId, category: "plans" });
+    expect(document).toMatchObject({ document_kind: "plans", classification_source: "manual", extracted_metadata: {
+      drawingView: { kind: "autre", suggestions: [{ page: 1, kind: "implantation" }, { page: 2, kind: "coupe" }] },
+    } });
+    expect(localPdf.read).toHaveBeenCalledTimes(1);
+    expect(callStructuredAi).not.toHaveBeenCalled();
   });
 
   it("a first human classification takes a Drive plan out of waiting without reading or summarising the deposit", async () => {

@@ -9,7 +9,7 @@ import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
-import { openAdvancedSettings, openPreparationStep, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { isPreparationPage, openPreparationStep, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
 import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
 import { type WorkerOwner } from "./worker-support";
@@ -83,20 +83,23 @@ const companyLimit = { label: "23,11 € (25,00 $ US)", nanoUsd: "25000000000", 
 
 async function showOverride(surface: PaymentSurface, scope = "cette demande", limit = defaultLimit) {
   const source = surface.getByRole("combobox", "Source IA", { exact: true });
-  // On the page, the AI settings sit among its closed advanced settings: opened until they show, while the page settles.
-  if (await surface.getByText("Réglages avancés", { exact: true }).count() > 0) {
-    await expect.poll(async () => {
-      if (await source.isVisible()) return true;
-      if (!(await surface.getByRole("heading", "Réglages IA", { exact: true }).isVisible())) await openAdvancedSettings(surface);
-      return source.isVisible();
-    }, DEV_SERVER_WORK).toBe(true);
+  const page = await isPreparationPage(surface);
+  if (page) {
+    await openPreparationStep(surface, "Vérifier et lancer");
+    const recap = surface.getByRole("region", "Ce que vous lancez", { exact: true });
+    await expect(recap.getByRole("button", /^Réglages IA /)).toBeVisible(DEV_SERVER_WORK);
+    await expect(recap).toContainText("Clé API OpenAI · " + defaultSettings.apiModel);
+    await expect(source).toHaveCount(0);
+    await expect(recap.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + limit.label, DEV_SERVER_WORK);
+    await recap.getByRole("button", /^Réglages IA /).click();
+  } else {
+    await expect(source).toHaveValue("personal_api_key", DEV_SERVER_WORK);
+    await expect(surface.getByText("Plafond pour " + scope + " avec votre clé API OpenAI : " + limit.label + ".", { exact: true })).toBeVisible();
   }
   const model = surface.getByRole("combobox", "Modèle", { exact: true });
   const effort = surface.getByRole("combobox", "Effort de raisonnement", { exact: true });
-  await expect(source).toHaveValue("personal_api_key", DEV_SERVER_WORK);
   await expect(model).toHaveValue(defaultSettings.apiModel);
   await expect(effort).toHaveValue(defaultSettings.apiReasoningEffort);
-  await expect(surface.getByText("Plafond pour " + scope + " avec votre clé API OpenAI : " + limit.label + ".", { exact: true })).toBeVisible();
   await model.selectOption({ value: "gpt-6.2-sol" });
   await effort.selectOption({ value: "high" });
 }
@@ -131,12 +134,13 @@ describe("Paid takeoff request settings", () => {
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
-    await validateTakeoffPreparation(dialog);
+    await openPreparationStep(dialog, "Vérifier et lancer");
     await showOverride(dialog);
+    await validateTakeoffPreparation(dialog);
     expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
     await launch.scrollIntoView();
-    await expect(dialog.getByText("Plafond de " + defaultLimit.label, { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + defaultLimit.label);
     const screenshot = await app.screenshot("paidmetre01-lancement-375");
     const before = (await providerReads()).length;
 
@@ -165,7 +169,7 @@ describe("Paid takeoff request settings", () => {
       await dialog.getByRole("checkbox", /Plan plomberie fictif/).check();
       await showOverride(dialog);
       await openPreparationStep(dialog, "Vérifier et lancer");
-      await expect(dialog.getByText("Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de " + defaultLimit.label + ".")).toBeVisible();
+      await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + defaultLimit.label);
       const screenshot = await app.screenshot("paidmetre02-brief");
 
       await validateTakeoffPreparation(dialog);

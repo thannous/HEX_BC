@@ -259,7 +259,7 @@ if (!existsSync(liveProbePath)) test("AUTO02 a director can confirm without anal
   }
 });
 
-if (!existsSync(liveProbePath)) test("AUTO03 a confirmer whose ChatGPT connection goes while the dialog is open engages nobody, sees why, and nothing is spent", {
+if (!existsSync(liveProbePath)) test("AUTO03 a lost ChatGPT connection requires a fresh confirmation and leaves the request blocked without spending", {
   tags: ["critical", "local", "chatgpt", "intake", "premetre"], session: "army", trace: "off", timeout: 240_000,
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
@@ -287,11 +287,19 @@ if (!existsSync(liveProbePath)) test("AUTO03 a confirmer whose ChatGPT connectio
     await rm(store, { force: true });
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
-    await expect(screen.getByText(/Brief confirmé, métré non démarré\.\s*La confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
+    // The full page refreshes the vanished connection before sending any confirmation.
+    await expect(dialog.getByText("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n’a été lancé.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Source IA à vérifier dans Mon profil");
+    expect((await readOwnedBrief(ids.projectId))?.status).toBe("a_confirmer");
+    expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
+    expect(await readOwnedAffaireJobs(ids.projectId)).toEqual([]);
+    await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
+    await expect(screen.getByText("Brief confirmé, métré non démarré.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByRole("status").filter({ hasText: "Forfait ChatGPT non connecté" })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.state, request.reason_code]),
-      DEV_SERVER_WORK).toEqual([["blocked", "MANDATE_REQUIRED"]]);
-    expect((await readOwnedLaunchRequests(ids.projectId))[0]).toMatchObject({ payer_id: null, execution_host_id: null });
-    // Without a mandate the request has no Mac: no loop claims it until a gesture (takeoff-launch-requests.test.sql).
+      DEV_SERVER_WORK).toEqual([["blocked", "CHATGPT_NOT_CONNECTED"]]);
+    expect((await readOwnedLaunchRequests(ids.projectId))[0]).toMatchObject({ payer_id: owner.userId, execution_host_id: null });
+    // The second confirmation used the refreshed notice. No execution host can claim the blocked request.
     expect(await readOwnedAffaireJobs(ids.projectId)).toEqual([]);
     expect(await planReads()).toBe(readsBefore);
     expect(await forbiddenRequests()).toBe(0);
@@ -342,7 +350,7 @@ if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes doc
     await page.getByRole("button", "Appliquer au brouillon", { exact: true }).click();
     await expect(roof).not.toBeChecked();
     await expect(page.getByRole("checkbox", /Utiliser .*plan-rdc\.pdf/)).toBeChecked();
-    await expect(page.getByRole("combobox", /^Périmètre de .*plan-rdc\.pdf/)).toHaveValue("whole");
+    await expect(page.getByRole("radiogroup", /^Périmètre de .*plan-rdc\.pdf/).getByRole("radio", "Plan entier", { exact: true })).toBeChecked();
     expect(await planReads()).toBe(reads);
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
   } finally {

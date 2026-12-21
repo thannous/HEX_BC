@@ -546,6 +546,10 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
       try {
         const counted = (await openPreparedPlan(bytes, [])).pdf.getPageCount();
         planCounts.set(source.document_id, { file_size_bytes: bytes.byteLength, page_count: counted });
+        if (source.reviewed_views?.some(view => view.page > counted)
+          || (source.reviewed_page_count && source.reviewed_page_count !== counted)) {
+          preparationConflict("Les pages du plan ont changé. Vérifiez le type des vues retenues.");
+        }
         source.sealed_page_count = counted;
       } catch (refusal) {
         if (!(refusal instanceof PreparedPlanRefusal)) throw refusal;

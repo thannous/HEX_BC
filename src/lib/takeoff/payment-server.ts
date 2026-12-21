@@ -1,6 +1,6 @@
 import "server-only";
 
-import { aiCeiling, type CeilingSource } from "@/lib/ai/request-ceilings";
+import { aiCeiling, usdCentsForEuros, type CeilingSource } from "@/lib/ai/request-ceilings";
 import { createHash } from "node:crypto";
 
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
@@ -9,7 +9,7 @@ import { readAiRequestDefaultSource, readAiRequestOptions, resolveAiRequest } fr
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getTakeoffLevelCProcessingConfigForTenant } from "@/lib/takeoff/feature-flags";
 import { deriveDeterministicJobId } from "@/lib/takeoff/job-creation-input";
-import { TAKEOFF_NANO_USD_PER_CENT, takeoffPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
+import { TAKEOFF_NANO_USD_PER_CENT, takeoffLaunchPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPayer, takeoffPaymentHostId, takeoffApiMandateSchema, takeoffPaymentError, takeoffPaymentSettingsChanged,
   type TakeoffApiMandate, type TakeoffPaymentScope } from "@/lib/takeoff/payment-mandate-server";
 import type { TakeoffExecutionSelection } from "@/lib/takeoff/preparation";
@@ -38,7 +38,9 @@ export async function readTakeoffPaymentOptions(scope: TakeoffPaymentScope, plan
     getTakeoffLevelCProcessingConfigForTenant(scope.tenantId, { supabase: service }),
   ]);
   const plan = await readLocalChatGptSubscription(scope);
-  return { defaultSource, options, chatGptConnectionId: plan.selection?.authorizationId ?? null, maxCostCents: options.personal_api_key?.ok
+  return { defaultSource, options, chatGptConnectionId: plan.selection?.authorizationId ?? null,
+    ...(options.personal_api_key?.ok && { tenantMaxCostCents: budget.maxCostCents }),
+    maxCostCents: options.personal_api_key?.ok
       ? requestCostCents(budget.maxCostCents, options.personal_api_key.connection) : budget.maxCostCents,
     planSetting: plan.selection ? { model: plan.selection.model, reasoningEffort: plan.selection.reasoningEffort } : null };
 }
@@ -62,18 +64,19 @@ export type ResolvedTakeoffPayment = {
  */
 export async function resolveTakeoffPayment(scope: TakeoffPaymentScope, input: TakeoffPaymentChoice,
   service: Service): Promise<ResolvedTakeoffPayment> {
-  const choice = takeoffPaymentChoiceSchema.parse(input);
+  const choice = takeoffLaunchPaymentChoiceSchema.parse(input);
   await assertTakeoffPayer(service, scope);
-  const { expectedConnectionId, expectedMaxCostCents, useProfile, ...settings } = choice;
+  const { expectedConnectionId, expectedMaxCostCents, useProfile, customCeiling, ...settings } = choice;
   const confirmsKey = choice.source === "personal_api_key" || (!choice.source && expectedMaxCostCents !== undefined);
   const requested = useProfile ? { source: settings.source } : settings;
-  const resolved = await resolveAiRequest(scope, useProfile ? { ...policy, sourcePolicy: "profile" } : policy,
+  const resolved = await resolveAiRequest(scope, useProfile || customCeiling ? { ...policy, sourcePolicy: "profile" } : policy,
     confirmsKey ? { ...requested, expectedConnectionId } : requested);
   if (!resolved.ok) throw takeoffPaymentSettingsChanged(resolved.message);
   if (useProfile && (resolved.preferences.model !== settings.model || resolved.preferences.reasoningEffort !== settings.effort)) {
     throw takeoffPaymentSettingsChanged("Le modèle ou l’effort de Mon profil a changé. Rechargez les réglages du métré.");
   }
   if (resolved.source === "chatgpt_plan") {
+    if (customCeiling) throw takeoffPaymentSettingsChanged("Un plafond personnalisé nécessite votre clé API OpenAI.");
     const { readLocalChatGptSubscription } = await import("@/lib/ai/chatgpt-takeoff");
     const plan = await readLocalChatGptSubscription(scope, undefined, resolved.preferences);
     if (!plan.selection || plan.selection.authorizationId !== expectedConnectionId) {
@@ -85,7 +88,10 @@ export async function resolveTakeoffPayment(scope: TakeoffPaymentScope, input: T
     throw takeoffPaymentSettingsChanged("La connexion OpenAI a changé. Rechargez les réglages du métré.");
   }
   const config = await getTakeoffLevelCProcessingConfigForTenant(scope.tenantId, { supabase: service });
-  if (expectedMaxCostCents !== requestCostCents(config.maxCostCents, resolved.connection)) {
+  const defaultCost = requestCostCents(config.maxCostCents, resolved.connection);
+  const requestedCost = customCeiling ? usdCentsForEuros(customCeiling.euroCents) : defaultCost;
+  if ((customCeiling && customCeiling.expectedDefaultCostCents !== defaultCost)
+      || expectedMaxCostCents !== requestedCost || requestedCost > config.maxCostCents) {
     throw takeoffPaymentSettingsChanged("Le plafond du métré a changé. Rechargez les réglages du métré avant de confirmer.");
   }
   const mandate = takeoffApiMandateSchema.parse({ ...resolved.preferences, connectionId: resolved.connection.id,

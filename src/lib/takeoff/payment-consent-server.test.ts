@@ -184,6 +184,22 @@ beforeEach(() => {
 });
 
 describe("the amount accepted for a takeoff with a personal key", () => {
+  it.each([[1000, 1082], [250, 270]])("seals only the explicitly adjusted ceiling of %i euro cents", async (euroCents, expectedMaxCostCents) => {
+    fixture.costCents = 2500;
+    const paymentChoice = { ...choice, expectedMaxCostCents, customCeiling: { euroCents, expectedDefaultCostCents: 541 } };
+    expect(await confirmAffaireBrief({ ...brief, paymentChoice })).toMatchObject({ ok: true, status: "confirme" });
+    expect(fixture.rpc).toHaveBeenCalledWith("seal_takeoff_api_mandate",
+      expect.objectContaining({ p_settings: expect.objectContaining({ maxNanoUsd: expectedMaxCostCents * 10_000_000 }) }));
+  });
+
+  it.each([[1000, 1082, 541], [600, 650, 541], [600, 649, 500]])(
+    "refuses an excessive, mismatched or stale custom cap (%i, %i, %i)", async (euroCents, expectedMaxCostCents, expectedDefaultCostCents) => {
+      fixture.costCents = 1000;
+      const paymentChoice = { ...choice, expectedMaxCostCents, customCeiling: { euroCents, expectedDefaultCostCents } };
+      expect(await confirmAffaireBrief({ ...brief, paymentChoice })).toMatchObject({ ok: false, code: TAKEOFF_PAYMENT_SETTINGS_CHANGED });
+      expect(called()).not.toContain("seal_takeoff_api_mandate");
+    });
+
   const submission = async () => {
     const { userId, tenantId } = fixture.context;
     const shown = await readTakeoffPaymentOptionsAction({ projectId, viewer: { userId, tenantId } });

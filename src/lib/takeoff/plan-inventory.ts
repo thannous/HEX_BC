@@ -5,7 +5,7 @@ import { scaleBook, scaleSummary } from "./sheet-zones";
 import type { TakeoffPreparationSource as Source } from "./preparation";
 
 function reviewed(source: Source) {
-  return !!(source.drawing_view?.manual || source.page_triage?.accepted);
+  return !!(source.reviewed_views?.length || source.drawing_view?.manual || source.page_triage?.accepted);
 }
 
 function scales(source: Source) {
@@ -40,6 +40,7 @@ function widensSelection(a: Source, b: Source) {
 
 export function incompatibleCopies(a: Source, b: Source, calibrationId?: string | null) {
   if (indexOfPlan(a) !== indexOfPlan(b)) return true;
+  if (JSON.stringify(a.reviewed_views ?? []) !== JSON.stringify(b.reviewed_views ?? [])) return true;
   if (widensSelection(a, b) || widensSelection(b, a)) return true;
   const [kept, other] = compareCopies(a, b, calibrationId) <= 0 ? [a, b] : [b, a];
   const frames = scaleBook(other);

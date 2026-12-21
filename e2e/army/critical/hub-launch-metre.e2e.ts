@@ -58,7 +58,7 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await dialog.getByRole("heading", "Plans à lire", { exact: true }).scrollIntoView();
     const documentsScreenshot = await ui.app.screenshot("HUB01-preparation-plans");
     await openAdvancedSettings(dialog);
-    await dialog.getByRole("heading", "Réglages IA", { exact: true }).scrollIntoView();
+    await dialog.getByRole("heading", "Destination des résultats", { exact: true }).scrollIntoView();
     const questionsScreenshot = await ui.app.screenshot("HUB01-preparation-advanced");
     await launch.scrollIntoView();
     const summaryScreenshot = await ui.app.screenshot("HUB01-preparation-launch");
@@ -78,19 +78,14 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await openPreparationStep(dialog, "Ce que je veux mesurer");
     await expect(dialog.getByRole("radio", /^Choisir les mesures/)).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Compter les équipements", exact: true })).toBeChecked();
-    await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true }).getByText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2", { exact: true })).toBeVisible();
     await openScopeFilters(dialog);
+    await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toContainText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2");
     await expect(dialog.getByLabel("Exclusions", { exact: true })).toHaveValue("RDC, Zone 2");
-    await dialog.getByLabel("Exclusions", { exact: true }).focus();
-    const back = dialog.getByRole("button", /^Périmètre · Plomberie/);
-    if (await back.isVisible()) {
-      await back.click();
-      await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toBeFocused();
-    }
     await openAdvancedSettings(dialog);
     await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);
-    await expect(dialog.getByText("Avec votre forfait ChatGPT", { exact: true })).toBeVisible();
-    await expect(dialog.getByText("1 plan · Comptages", { exact: true })).toBeVisible();
+    await dialog.getByRole("button", /^Réglages IA /).click();
+    await expect(dialog.getByRole("region", "Réglages IA", { exact: true }).getByRole("link", /Mon profil/)).toBeVisible();
+    await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Comptages");
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     await expect(dialog.getByText(/forfait ChatGPT.*local/i).first()).toBeVisible();
@@ -148,8 +143,12 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
     await expect(dialog.getByRole("button", new RegExp(`${title}$`))).not.toContainText("À compléter");
   }
   await openPreparationStep(dialog, "Vérifier et lancer");
-  await expect(dialog.getByRole("heading", "Réglages IA", { exact: true })).toBeHidden();
-  await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading", "Destination des résultats", { exact: true })).toBeHidden();
+  await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Tout mesurer");
+  await expect(dialog.getByRole("button", /^Réglages IA /)).toBeVisible();
+  await expect(dialog.getByRole("heading", /^À finaliser/)).toHaveCount(0);
+  await expect(dialog.getByLabel("Source IA", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toHaveCount(0);
   const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
   await expect(launch).toBeDisabled();
   await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
@@ -158,7 +157,8 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await expect(dialog.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeChecked();
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
-  await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true }).getByText("Tous les ouvrages des plans retenus", { exact: true })).toBeVisible();
+  await openScopeFilters(dialog);
+  await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toContainText("Tous les ouvrages des plans retenus");
   const before = await stored();
   await ui.browser.reload();
   const reopened = await openTakeoffPreparation(ui);
@@ -169,13 +169,25 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   const recap = reopened.getByRole("region", "Ce que vous lancez", { exact: true });
   await expect(recap).toContainText("Tout mesurer");
   await expect(recap).toContainText("Tous les ouvrages des plans retenus");
-  await recap.getByRole("button", "Modifier Plans", { exact: true }).click();
-  const editor = reopened.getByRole("region", "Modifier · Plans et périmètre", { exact: true });
+  const plansRow = recap.getByRole("button", /^Plans 1 plan/);
+  const measuresRow = recap.getByRole("button", /^Quantités /);
+  await expect(plansRow).toHaveAttribute("aria-expanded", "false");
+  await plansRow.click();
+  await expect(recap.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeVisible();
+  await expect(measuresRow).toHaveAttribute("aria-expanded", "false");
+  await recap.getByRole("button", "Tout déplier", { exact: true }).click();
+  await expect(measuresRow).toHaveAttribute("aria-expanded", "true");
+  await recap.getByRole("button", "Tout replier", { exact: true }).click();
+  await expect(plansRow).toHaveAttribute("aria-expanded", "false");
+  expect(await stored()).toEqual(before);
+  await plansRow.click();
+  const editor = recap;
   await expect(editor.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeChecked();
   await expect(reopened.getByRole("button", /Vérifier et lancer$/)).toHaveAttribute("aria-current", "step");
-  await editor.getByRole("button", "Revenir au récapitulatif", { exact: true }).click();
-  await expect(editor).toBeHidden();
-  await expect(recap).toContainText(file.file_name);
+  await plansRow.click();
+  await expect(plansRow).toHaveAttribute("aria-expanded", "false");
+  await expect(plansRow).toContainText("1 plan");
+  await expect(recap.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeHidden();
   expect(await stored()).toEqual(before);
   await expect(launch).toBeDisabled();
   await confirmPreparationStep(reopened, "Vérifier et lancer");
@@ -220,12 +232,12 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     expect(saved.draft.processing).toEqual({ level: "C", provider: "chatgpt" });
     holding = true;
     // Moving between the steps and closing and opening their disclosures sends nothing either. The assistance sits in
-    // the column beside the steps (under them on a narrow screen), whichever is open.
+    // the preparation below the fields, whichever step is open.
     await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
     const assistance = dialog.getByText("Assistance au cadrage", { exact: true });
     await expect(assistance).toBeVisible();
-    await openStepContent(dialog, "Vérifier et lancer").getByText("Réglages avancés", { exact: true }).click();
-    await expect(dialog.getByRole("heading", "Réglages IA", { exact: true })).toBeHidden();
+    await openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Devis /).click();
+    await expect(dialog.getByRole("heading", "Destination des résultats", { exact: true })).toBeHidden();
     await openScopeFilters(dialog);
     await dialog.getByText("Filtres, zones et exclusions", { exact: true }).click();
     await expect(dialog.getByLabel("Lots", { exact: true })).toBeHidden();
@@ -422,7 +434,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   await expect(measures).not.toContainText("%");
   const objectiveQualifications = await measures.textContent();
   await openPreparationStep(dialog, "Vérifier et lancer");
-  await expect(dialog.getByText("1 plan · Comptages, longueurs", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Comptages, longueurs");
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await count.uncheck();
   await openAdvancedSettings(dialog, "Ce que je veux mesurer");

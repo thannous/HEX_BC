@@ -28,7 +28,7 @@ const modes = ["Cartouche", "Cote connue", "Plusieurs échelles"] as const;
 type Mode = typeof modes[number];
 
 export function TakeoffScaleDialog({ projectId, target, source, calibration, onApply, onRetain, onRetainZones,
-  onInspect, close, initial, onRemoveZones, areas }: {
+  onInspect, close, initial, onRemoveZones, areas, reviewViews }: {
   projectId: string;
   areas?: readonly TakeoffPlanArea[];
   source: TakeoffPreparationSource;
@@ -36,12 +36,19 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
   initial?: ScaleReading;
   calibration?: BriefTakeoffCalibration;
   onApply?: (calibration: BriefTakeoffCalibration) => void;
+  onRetainZones: (sha256: string, sheet: ZoneSheet) => string | void;
+  close: () => void;
+} & ({
+  reviewViews: true;
+  onRetain?: never;
+  onRemoveZones?: never;
+  onInspect?: never;
+} | {
+  reviewViews?: false;
   onRetain: (sheet: CheckedSheetScale) => void;
   onRemoveZones: () => void;
-  onRetainZones: (sha256: string, sheet: ZoneSheet) => string | void;
   onInspect: (reading: ScaleReading) => void;
-  close: () => void;
-}) {
+})) {
   const [drafts] = useState(() => new Map<string, SheetZone[]>());
   const book = useMemo(() => scaleBook(source), [source]);
   const view = useMemo(() => ({
@@ -51,9 +58,10 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
   const saved = source.sheet_scales;
   const stored = saved?.sha256 === info?.hash ? saved?.pages.find(p => p.page === target.page) : undefined;
   const candidates = info?.candidates ?? [];
-  const localOnly = !!book?.sheets.some(s => s.page === target.page) || view.kind === "mixte"
+  const localOnly = reviewViews || !!book?.sheets.some(s => s.page === target.page) || view.kind === "mixte"
     || !!info?.multiple || candidates.length > 1 || !!initial?.multiple || (initial?.candidates.length ?? 0) > 1;
-  const stale = !!inspected && [source.content_hash, book?.sha256, initial?.hash, calibration?.referenceLine.source_sha256]
+  const stale = !!inspected && [source.content_hash, book?.sha256, initial?.hash, calibration?.referenceLine.source_sha256,
+    reviewViews && saved?.sha256, reviewViews && source.drawing_view?.scaleSheets?.sha256]
     .some(hash => hash && hash !== inspected.hash);
   const [remove, confirmRemoval] = useState(false);
   const [selected, select] = useState<Mode | null>(null);
@@ -131,14 +139,16 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent size="full" className="h-dvh max-h-dvh max-w-none gap-2 rounded-none border-0 p-2 sm:max-w-none sm:p-4">
       <DialogHeader className="shrink-0 gap-1">
-        <DialogTitle>Vérifier l’échelle du plan</DialogTitle>
-        <DialogDescription className="wrap-anywhere">{target.name} · page {target.page}</DialogDescription>
+        <DialogTitle>{reviewViews ? "Vérifier les vues du plan" : "Vérifier l’échelle du plan"}</DialogTitle>
+        <DialogDescription className="wrap-anywhere">{target.name} · page {target.page}
+          {reviewViews && (source.revision ? " · Indice " + source.revision : " · Indice à vérifier dans le cartouche")}
+        </DialogDescription>
       </DialogHeader>
-      <div role="group" aria-label="Contrôle de l’échelle" className="flex shrink-0 flex-wrap items-center gap-1">
+      {!reviewViews && <div role="group" aria-label="Contrôle de l’échelle" className="flex shrink-0 flex-wrap items-center gap-1">
         {modes.map(name => <Button key={name} type="button" size="sm" variant={mode === name ? "primary" : "ghost"}
           disabled={name === "Cartouche" && !!reading} aria-pressed={mode === name}
           onClick={() => select(name)}>{name}</Button>)}
-      </div>
+      </div>}
       {stale && <p role="alert" className="text-danger">La version du plan a changé. Rouvrez la préparation avant de retenir une échelle.</p>}
       {pointing && !reading && !onApply && <p className="text-sm text-muted-foreground">
         Pour retenir l’échelle de cette feuille, vérifiez le rapport du cartouche sur une cote connue.
@@ -146,6 +156,7 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
       {pointing && reading && <p className="text-sm">Contrôle local uniquement. Pour conserver une échelle par vue, utilisez « Plusieurs échelles ».</p>}
       {mode === "Plusieurs échelles" && <p className="text-sm">
         {candidates.length > 1 && "Échelles repérées · " + candidates.map(formatSheetScaleRatio).join(", ") + ". "}
+        {reviewViews && "Si un détail montre le même ouvrage, laissez-le hors du métré. "}
         Cadrez chaque vue à mesurer, vérifiez sa cote et cochez son inclusion. Seules les vues cochées seront mesurées.
       </p>}
       {mode === "Cartouche" && <div className="flex shrink-0 flex-wrap items-center gap-4 text-sm">
@@ -182,11 +193,11 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
       </div> : fields}
       </>}
       <TakeoffCalibrationReferencePicker projectId={projectId} documentId={target.documentId} page={target.page}
-        fillHeight previewOnly={!pointing} areas={areas} initialLine={calibration?.referenceLine} onInspect={value => { setInspected(value); onInspect(value); }}
+        fillHeight previewOnly={!pointing} areas={areas} initialLine={calibration?.referenceLine} onInspect={value => { setInspected(value); onInspect?.(value); }}
         zones={mode === "Plusieurs échelles" && inspected && !stale ? {
           projectId, documentId: target.documentId, name: target.name, editable: true, view, drafts, onSummary: () => {},
           onRetain: (hash, sheet) => {
-            if (hash !== inspected.hash) return "La version du plan a changé.";
+            if (hash !== inspected.hash || sheet.page !== target.page) return "La version du plan a changé.";
             const issue = onRetainZones(hash, sheet);
             if (issue) return issue;
             close();
@@ -221,7 +232,7 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
             : !reading && !onApply ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
       </p>}
       <DialogFooter className="shrink-0">
-        {mode === "Plusieurs échelles" && source.view_scales?.sheets.some(s => s.page === target.page) && (
+        {onRemoveZones && mode === "Plusieurs échelles" && source.view_scales?.sheets.some(s => s.page === target.page) && (
           remove ? <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Retirer les vues">
             <span>Retirer les vues de cette page et reprendre les réglages du dossier ?</span>
             <Button type="button" variant="outline" onClick={() => confirmRemoval(false)}>Annuler</Button>
@@ -235,7 +246,7 @@ export function TakeoffScaleDialog({ projectId, target, source, calibration, onA
           onClick={() => {
             if (parsed.success && result && !conflict) { onApply(parsed.data); close(); }
           }}>Appliquer la calibration</Button>}
-        {mode !== "Plusieurs échelles" && !reading && !(pointing && onApply && !declared.trim()) &&
+        {onRetain && mode !== "Plusieurs échelles" && !reading && !(pointing && onApply && !declared.trim()) &&
           <Button type="button" disabled={retainable == null} onClick={() => {
             if (retainable == null || !inspected) return;
             onRetain({ documentId: target.documentId, page: target.page, denominator: retainable, sha256: inspected.hash });

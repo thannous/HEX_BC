@@ -1,7 +1,7 @@
 "use server";
 
 import { scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
-import { takeoffPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
+import { takeoffLaunchPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { takeoffPaymentRefusal } from "@/lib/takeoff/action-errors-server";
 
 import { after } from "next/server";
@@ -117,7 +117,7 @@ const confirmAffaireBriefInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
   expectedUpdatedAt: z.string().datetime({ offset: true }),
   plans: briefPlanSelectionSchema,
-  paymentChoice: takeoffPaymentChoiceSchema.optional(),
+  paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),
   /** The digest of the payer notice the confirmation dialog showed, if it showed one. */
   payerNotice: z.string().regex(/^[0-9a-f]{64}$/, "Mention du forfait invalide.").nullable(),
 }).refine((input) => input.plans.length > 0 || input.payerNotice === null, "Aucun forfait pour une confirmation sans analyse.");
@@ -128,7 +128,7 @@ export type ConfirmAffaireBriefInput = z.infer<
 
 const readAffaireBriefChoicesInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
-  paymentChoice: takeoffPaymentChoiceSchema.optional(),
+  paymentChoice: takeoffLaunchPaymentChoiceSchema.optional(),
 });
 
 const launchOutcome = z.discriminatedUnion("outcome", [

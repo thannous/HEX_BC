@@ -1,9 +1,11 @@
 import { after } from "next/server";
-import type { DrawingKind } from "@/lib/takeoff/drawing-view";
+import { drawingTitleKind } from "./drawing-evidence";
+import type { DrawingKind, DrawingView } from "@/lib/takeoff/drawing-view";
 import { readEditableIntakeDocument } from "@/lib/affaires/intake-editable-document-server";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
 import {
+  AFFAIRE_INTAKE_BUCKET,
   deriveAffaireIntakeClassificationStatus,
   isAffaireIntakePrimaryEligibleKind,
   isAffaireIntakeAnalysisStale,
@@ -22,6 +24,36 @@ import {
 import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
 import { refreshAffaireIntakeFromActiveDocuments } from "@/lib/affaires/intake-derived-state-server";
 
+// Keep the human category even when a scan has no usable text. Scope each hint to its own page.
+async function readMissingViews(context: Awaited<ReturnType<typeof requireAffaireAccess>>["context"],
+  document: AffaireIntakeDocumentRow): Promise<DrawingView | null> {
+  const previous = document.extracted_metadata.drawingView;
+  if (previous?.manual || previous?.suggestions?.length || (previous && previous.kind !== "autre") || !document.storage_path
+    || document.mime_type?.split(";")[0].trim().toLowerCase() !== "application/pdf"
+    || !document.size_bytes || document.size_bytes > 12 * 1024 * 1024) return null;
+  try {
+    const { data } = await context.supabase.storage.from(AFFAIRE_INTAKE_BUCKET)
+      .download(document.storage_path, {}, { signal: AbortSignal.timeout(1500) });
+    if (!data || data.size > 12 * 1024 * 1024) return null;
+    const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
+    const pdf = await renderPdfPages(await data.arrayBuffer(), {
+      pages: Array.from({ length: 12 }, (_, i) => i + 1), image: null, maxTextCharsPerPage: 32000, maxTotalTextChars: 128000,
+      textRegion: { x0: 0.6, y0: 0.7, x1: 1, y1: 1, maxChars: 2000 },
+      limits: { timeoutMs: 2000, maxHeapMb: 384, maxPages: 12 },
+    });
+    const pages: NonNullable<DrawingView["suggestions"]> = [];
+    for (const page of pdf.pages) {
+      if (page.failed || previous?.pages?.some(saved => saved.page === page.page)) continue;
+      const kind = drawingTitleKind([page.regionText ?? "", page.text].flatMap(text => text.split(/[\n\r]+/)));
+      if (kind) pages.push({ page: page.page, kind });
+    }
+    return pdf.pageCount ? { ...previous, kind: "autre", suggestions: pages, inspectedPages: pdf.pageCount } : null;
+  } catch {
+    // The title is optional. No provider, retry or change to the user's choice on failure.
+    return null;
+  }
+}
+
 export async function reclassifyAffaireDocument(input: {
   projectId: string;
   documentId: string;
@@ -37,8 +69,9 @@ export async function reclassifyAffaireDocument(input: {
     throw conflict("Ce document n’est pas encore disponible pour le classement. Actualisez le dossier.");
   }
 
-  const drawingView = input.category === "plans" && input.drawingKind
-    ? { ...document.extracted_metadata.drawingView, kind: input.drawingKind, manual: true } : null;
+  const drawingView = input.category !== "plans" ? null : input.drawingKind
+    ? { ...document.extracted_metadata.drawingView, kind: input.drawingKind, manual: true }
+    : await readMissingViews(context, document);
   const consultationRules = input.category === "annexes" ? input.consultationRules
     : document.extracted_metadata.consultationRules ? false : undefined;
   const classificationStatus = deriveAffaireIntakeClassificationStatus({

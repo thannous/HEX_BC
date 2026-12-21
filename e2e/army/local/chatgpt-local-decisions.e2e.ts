@@ -167,12 +167,12 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     await openPreparationStep(dialog, "Mes documents");
     await dialog.getByRole("button", `Retenir ${b}`, { exact: true }).click();
     await validateTakeoffPreparation(dialog);
-    await openAdvancedSettings(dialog);
-    await expect(dialog.getByText(/army-plan-model · Effort moyen[.]/)).toBeVisible();
+    const settings = dialog.getByRole("button", /^Réglages IA /);
+    await expect(settings).toContainText("Forfait ChatGPT · army-plan-model · Effort moyen");
     await setEffort("high");
     await launch.click();
-    await expect(dialog.getByText(/Le compte, le modèle ou l’effort ChatGPT a changé[.]/)).toBeVisible();
-    await expect(dialog.getByText(/army-plan-model · Effort élevé[.]/)).toBeVisible();
+    await expect(dialog.getByText("Vérifiez les réglages IA actualisés avant de relancer. Aucun métré n’a été lancé.", { exact: true })).toBeVisible();
+    await expect(settings).toContainText("Forfait ChatGPT · army-plan-model · Effort élevé");
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);
     await launch.click();
@@ -244,9 +244,11 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   await expect(classifications).toBeVisible();
   await expect(classifications.getByText(file.file_name, { exact: true })).toBeVisible();
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
-  // The assistance sits at the foot of the steps: closing the advanced settings or moving to another step keeps its
-  // proposal, and sends nothing.
-  await openStepContent(dialog, "Vérifier et lancer").getByText("Réglages avancés", { exact: true }).click();
+  // Folding the destination and switching steps preserve the proposal without sending it.
+  const destination = openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Devis /);
+  await expect(destination).toHaveAttribute("aria-expanded", "true");
+  await destination.click();
+  await expect(destination).toHaveAttribute("aria-expanded", "false");
   await openPreparationStep(dialog, "Mes documents");
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   await openAdvancedSettings(dialog);
