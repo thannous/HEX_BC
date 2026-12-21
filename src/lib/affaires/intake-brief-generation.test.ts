@@ -25,6 +25,20 @@ describe("affaire intake server brief regressions", () => {
     expect(remapLotSources(["CVC"], labels, [source])).toEqual([{ ...source, entryIndex: 6 }]);
   });
 
+  it("maps a unique numbered lot to its discipline, without folding building names or distinct numbers", () => {
+    const labels = ["08 · Plomberie", "PLB – Plomberie", "Plomberie", "PLB", "Plomberie (PLB)"];
+    expect(briefLotLabels(labels)).toEqual(["08 · Plomberie"]);
+    expect(briefLotLabels(["SOLS – Bâtiment A", "Sols", "Bâtiment A", "CVC – Est", "CVC"]))
+      .toEqual(["SOLS – Bâtiment A", "Sols", "Bâtiment A", "CVC – Est", "CVC"]);
+    expect(briefLotLabels(["08 · Plomberie", "09 · Plomberie", "PLB", "Plomberie"]))
+      .toEqual(["08 · Plomberie", "09 · Plomberie", "Plomberie"]);
+  });
+
+  it.each(["SS1", "RDC", "Z1"])("does not turn a location (%s) into a trade alias", location => {
+    const qualified = `Plomberie (${location})`;
+    expect(briefLotLabels(["Plomberie", qualified, "PLB", location])).toEqual(["Plomberie", qualified, location]);
+  });
+
   it("unions the model and inventory by lot with no citation cap or matching by filename", () => {
     const documents = Array.from({ length: 10 }, (_, index) => ({
       id: `cd7d0cf6-37c3-4f98-98c8-${index.toString().padStart(12, "0")}`,
@@ -52,6 +66,26 @@ describe("affaire intake server brief regressions", () => {
     ]);
   });
 
+  it("uses the fiche as the scope and unites trade labels without pricing coordination references", async () => {
+    const documents = Array.from({ length: 28 }, (_, i) => ({
+      id: `cd7d0cf6-37c3-4f98-98c8-${i.toString().padStart(12, "0")}`,
+      file_name: "Atelier.pdf", document_kind: "plans" as const, confidence: 1, issues: [],
+      extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(),
+        detectedLots: i < 20 ? ["PLB – Plomberie", "Architecture", "CVC"]
+          : i < 22 ? ["Plomberie (PLB)", "PLB"] : i < 24 ? ["PLB"] : i === 24 ? ["Cuisine"] : [] },
+    }));
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Atelier", reference: null,
+        client_name: null, lot_name: "Plomberie", is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], documents, ai: { source: "rules_only", run: vi.fn() },
+    });
+    expect(draft.lots).toEqual(["Plomberie"]);
+    expect(draft.projectObject).not.toContain("CVC");
+    expect(draft.sources.filter(s => s.blockKey === "lots").map(s => s.sourceDocumentId))
+      .toEqual(documents.slice(0, 24).map(doc => doc.id));
+    expect(draft.receivedPieces).toHaveLength(28);
+  });
+
   it("persists every detected piece of a single lot beyond the model citation limit", async () => {
     const documents = Array.from({ length: 9 }, (_, i) => ({
       id: `cd7d0cf6-37c3-4f98-98c8-${i.toString().padStart(12, "0")}`,
@@ -67,6 +101,27 @@ describe("affaire intake server brief regressions", () => {
     expect(draft.lots).toEqual(["Électricité"]);
     expect(draft.sources.filter(source => source.blockKey === "lots").map(source => source.sourceDocumentId))
       .toEqual(documents.map(doc => doc.id));
+  });
+
+  it.each([undefined, ["Électricité"], []])("keeps the scope of the fiche or an explicit edit %j even if the model adds trades", async editedLots => {
+    const entry = { text: "Atelier", sourceDocumentIds: [] };
+    const run = vi.fn().mockResolvedValue({ data: {
+      summary: entry, projectObject: entry, scope: [], assumptions: [], vigilancePoints: [], missingElements: [],
+      receivedPieces: [], lots: [{ text: "Architecture", sourceDocumentIds: [DOC_ALPHA] }],
+    } });
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Atelier", reference: null,
+        client_name: null, lot_name: "Plomberie", is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], editedLots,
+      documents: [{ id: DOC_ALPHA, file_name: "Plan.pdf", document_kind: "plans", confidence: 1, issues: [],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["PLB", "Architecture"] } }],
+      ai: { source: "chatgpt_plan", run },
+    });
+    const expected = editedLots ?? ["Plomberie"];
+    const project = run.mock.calls[0][1].prompt.split("\nPROJET\n")[1].split("\nINVENTAIRE_DOCUMENTS")[0];
+    expect(JSON.parse(project).lotsAChiffrer).toEqual(expected);
+    expect(draft.lots).toEqual(expected);
+    expect(draft.sources.filter(s => s.blockKey === "lots")).toHaveLength(editedLots ? 0 : 1);
   });
 
   it("uses the lot from the project without attributing it to an unrelated attachment", async () => {
@@ -98,7 +153,7 @@ describe("affaire intake server brief regressions", () => {
   it("keeps the approved scope without citing a file as evidence for unrelated lots", async () => {
     const lots = ["Plomberie", "Ventilation"];
     const draft = await generateAffaireBriefDraft({
-      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, is_archived: false },
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, lot_name: "Sols", is_archived: false },
       uploadId: DOC_ALPHA, missingPieces: [],
       documents: [{ id: DOC_BETA, file_name: "notice.txt", document_kind: "cctp", confidence: 1, issues: [],
         extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["Ventilation"],

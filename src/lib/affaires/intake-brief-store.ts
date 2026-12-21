@@ -215,6 +215,7 @@ export function normalizeAffaireBriefDraftFromRows(input: {
     status: input.brief.status,
     summary: input.brief.summary,
     ...(hasEditedSummary(input.brief.generation_metadata) && { summaryEdited: true }),
+    ...(input.brief.generation_metadata.lots_edited === true && { lotsEdited: true }),
     projectObject: studyObjectOverride(input.brief.generation_metadata) ?? input.brief.project_object,
     scope: input.brief.scope,
     scopeInstruction: readScopeInstruction(input.brief.generation_metadata),

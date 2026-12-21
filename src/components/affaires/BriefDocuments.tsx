@@ -43,10 +43,10 @@ function DocumentLine({ row, projectId, lot, duplicate, scopeDetails }: {
       <div>
         {row.available ? <a href={href}><FileTextIcon size={16} aria-hidden="true" /><span>{name}</span></a>
           : <span>{name} · indisponible</span>}
-        {row.otherLots.length > 0 && <small>{lot && "Hors lots retenus · "}{row.otherLots.join(", ")}</small>}
+        {!lot && row.otherLots.length > 0 && <small>{[...new Set(row.otherLots)].join(", ")}</small>}
       </div>
       <div className="brief-file-role" data-view={row.view}>
-        <span><span className="sr-only">Rôle indicatif · </span>{row.role}</span>
+        <span><span className="sr-only">Rôle indicatif · </span>{!lot && row.otherLots.length ? "Coordination uniquement" : row.role}</span>
         {(details || origin) && <InfoPopover
           label={details ? `Détails de ${name}` : `Origine du rattachement de ${name} à ${lot}`}
           title={details ? "Constats sur la pièce" : origin ?? name} className="size-7 sm:size-7">
@@ -93,16 +93,18 @@ function LotGroup({ label, rows, projectId, duplicates, kind = "lot", single = f
   );
 }
 
-export function BriefDocuments({ projectId, draft, documents, editAction, inventory, scopeDetails }: {
+export function BriefDocuments({ projectId, draft, documents, proposedLot, inventory, scopeDetails }: {
   scopeDetails?: ScopeDetails;
   projectId: string;
   draft: AffaireIntakeBriefDraft;
   documents?: readonly DossierDocument[];
-  editAction?: ReactNode;
+  proposedLot?: string;
   inventory?: ReactNode;
 }) {
   const titleId = useId();
-  const { labels, rows } = useMemo(() => briefDocumentRows(draft, documents), [draft, documents]);
+  const { labels, rows, coordination } = useMemo(
+    () => briefDocumentRows(draft, documents, proposedLot), [draft, documents, proposedLot]
+  );
   const byLot = new Map<string, BriefDocumentRow[]>(labels.map(label => [label, []]));
   const unassigned: BriefDocumentRow[] = [];
   const outside: BriefDocumentRow[] = [];
@@ -131,7 +133,9 @@ export function BriefDocuments({ projectId, draft, documents, editAction, invent
       <div className="brief-lots-heading">
         <h4 id={titleId} className="sr-only">Pièces et rôles par lot</h4>
         {inventory}
-        {editAction}
+        {coordination.length > 0 && <Disclosure className="basis-full" label="Coordination uniquement" count={coordination.length}>
+          <p className="wrap-anywhere text-sm text-muted-foreground">{coordination.join(" · ")}</p>
+        </Disclosure>}
       </div>
       {(shared || outside.length > 0 || unassigned.length > 0 || !inventory) && rows.length > 0 &&
         <p className="brief-empty-text">{counts.join(" · ")}</p>}

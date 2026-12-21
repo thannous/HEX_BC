@@ -482,6 +482,18 @@ describe("affaire intake server brief regressions", () => {
     }
   );
 
+  it.each([undefined, "Périmètre du chantier revu par l’équipe"])("drops only the generated lot list from a previous fallback object (%s)", async study_object => {
+    const row = { ...createBriefRow(), lots: ["Plomberie", "Peinture"],
+      project_object: "Atelier · lots Plomberie, Peinture", generation_metadata: { study_object } };
+    const { context, rpc } = createSupabaseContext(row);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    await updateAffaireBrief({ projectId: PROJECT_ID, expectedUpdatedAt: NOW, lots: ["Plomberie"] });
+    const { p_changes } = rpc.mock.calls[0][1];
+    const draft = normalizeAffaireBriefDraftFromRows({ brief: { ...row, ...p_changes }, sources: [] });
+    expect(draft.projectObject).toEqual(study_object ?? "Atelier");
+    expect(draft.lotsEdited).toBe(true);
+  });
+
   it("saves the lots with the same revision and retains only the original lot's source", async () => {
     const { context, rpc } = createSupabaseContext();
     vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);

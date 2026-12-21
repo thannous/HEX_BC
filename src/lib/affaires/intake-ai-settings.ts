@@ -3,7 +3,7 @@ import type { AiBillingSource } from "@/lib/ai/access/contracts";
 import { chatGptReasoningEffortSchema } from "@/lib/ai/chatgpt-model-preferences";
 import type { AiRequestSourceOptions } from "@/lib/ai/request-settings";
 
-export const AFFAIRE_BRIEF_PROMPT_VERSION = "dos01_affaire_brief_v6";
+export const AFFAIRE_BRIEF_PROMPT_VERSION = "dos01_affaire_brief_v7";
 
 const modelAndEffort = {
   model: z.string().trim().min(1).max(200),

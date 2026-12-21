@@ -165,13 +165,21 @@ export async function updateAffaireBrief(input: {
   const missingElements = editedList(input.missingElements, existing.draft.missingElements);
   const resolvedPlans = new Set((existing.draft.resolvedPlanGapIndexes ?? []).map(index => existing.draft.missingElements[index]));
   const resolvedPlanGapIndexes = missingElements.flatMap((item, index) => item === "Plans manquants" && resolvedPlans.has(item) ? [index] : []);
+  // Old rules-only briefs repeated the entire lot list in their generated title.
+  // Remove only that exact suffix on a scope change. A member's text always wins.
+  const previousObject = existing.draft.projectObject;
+  const suffix = " · lots " + existing.brief.lots.slice(0, 4).join(", ");
+  const lots = input.lots === undefined ? existing.draft.lots : briefLotLabels(input.lots);
+  const scopeChanged = JSON.stringify(lots) !== JSON.stringify(existing.draft.lots);
+  const object = scopeChanged && !existing.brief.generation_metadata.study_object && previousObject.endsWith(suffix)
+    ? previousObject.slice(0, -suffix.length).trim() || previousObject : previousObject;
   const nextDraft = affaireIntakeBriefDraftSchema.parse({
     ...existing.draft,
-    projectObject: input.projectObject?.trim() ?? existing.draft.projectObject,
+    projectObject: input.projectObject?.trim() ?? object,
     summary: input.summary?.trim() ?? existing.draft.summary,
     scopeInstruction: input.scopeInstruction === undefined ? existing.draft.scopeInstruction : input.scopeInstruction ?? undefined,
     scope: editedList(input.scope, existing.draft.scope),
-    lots: input.lots === undefined ? existing.draft.lots : briefLotLabels(input.lots),
+    lots,
     vigilancePoints: editedList(input.vigilancePoints, existing.draft.vigilancePoints),
     assumptions: editedList(input.assumptions, existing.draft.assumptions),
     missingElements,
@@ -183,7 +191,10 @@ export async function updateAffaireBrief(input: {
   const contentChanged =
     getComparableBriefPayload(existing.draft) !== getComparableBriefPayload(nextDraft);
 
-  if (!contentChanged) {
+  // Keeping the existing list is also a decision when the fiche suggests a different scope.
+  const choosingLots = input.lots !== undefined && existing.draft.status === "a_confirmer" &&
+    !existing.draft.lotsEdited && Boolean(project.lot_name?.trim());
+  if (!contentChanged && !choosingLots) {
     return {
       ok: true,
       status: existing.draft.status,

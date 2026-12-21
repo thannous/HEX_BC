@@ -391,6 +391,7 @@ export const affaireIntakeBriefDraftSchema = z
     status: affaireIntakeBriefStatusSchema,
     summary: z.string().trim().min(1).max(900),
     summaryEdited: z.boolean().optional(),
+    lotsEdited: z.boolean().optional(),
     projectObject: z.string().trim().min(1).max(400),
     scopeInstruction: scopeInstructionSchema.optional(),
     // Draft text for the editor only. It never sets the estimator's instruction.

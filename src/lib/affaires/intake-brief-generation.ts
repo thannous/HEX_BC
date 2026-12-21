@@ -141,6 +141,7 @@ function detectedLotEntries(lots: string[], documents: AffaireBriefGenerationDoc
 }
 
 function buildFallbackAffaireBrief(input: {
+  retainedLots?: string[];
   project: AffaireAccessProject;
   uploadId: string;
   documents: AffaireBriefGenerationDocument[];
@@ -156,10 +157,9 @@ function buildFallbackAffaireBrief(input: {
     (document) => document.extracted_metadata.clientName
   ) ?? input.project.client_name;
   const earliestDeadline = pickEarliestDeadline(input.documents);
-  const lots = briefLotLabels([
-    ...(input.project.lot_name ? [input.project.lot_name] : []),
-    ...input.documents.flatMap(document => document.extracted_metadata.detectedLots),
-  ]);
+  const lots = input.retainedLots ?? briefLotLabels(
+    input.documents.flatMap(document => document.extracted_metadata.detectedLots)
+  );
   const lotEntries = detectedLotEntries(lots, input.documents);
   const reviewDocuments = input.documents.filter(
     (document) => document.document_kind === "a_classer" || (document.confidence ?? 0) < 0.65
@@ -255,8 +255,8 @@ function buildFallbackAffaireBrief(input: {
     summary: createBriefEntry(summaryParts.join(" "), projectSourceIds),
     projectObject: createBriefEntry(
       lots.length > 0
-        ? `${projectName} · lots ${lots.slice(0, 4).join(", ")}`
-        : `${projectName} · périmètre à confirmer`,
+        ? projectName.slice(0, 320)
+        : `${projectName} · périmètre à confirmer`.slice(0, 320),
       projectSourceIds
     ),
     // Without an identified zone, do not repeat the lot inventory as observations.
@@ -270,6 +270,7 @@ function buildFallbackAffaireBrief(input: {
 }
 
 function buildBriefGenerationPrompt(input: {
+  retainedLots?: string[];
   pricingNotes?: string;
   project: AffaireAccessProject;
   documents: AffaireBriefGenerationDocument[];
@@ -284,7 +285,8 @@ function buildBriefGenerationPrompt(input: {
     "Chaque entrée doit réutiliser uniquement les sourceDocumentIds présents dans l'inventaire.",
     "Un lien documentaire n'est pas une citation vérifiée. N'attribue un document que si ses métadonnées étayent directement l'entrée.",
     "N'invente ni document, ni lot, ni client, ni échéance.",
-    "Le dernier dceScopes par dépôt indique le périmètre choisi par le chiffreur, jamais une preuve du contenu de la pièce.",
+    "Si lotsAChiffrer est présent, il fixe le périmètre, même vide. Les autres corps d’état servent uniquement à la coordination. Ne les ajoute ni aux lots à chiffrer ni aux prestations de la consigne.",
+    "Le périmètre retenu ne prouve jamais le contenu d’une pièce.",
     "Le ton doit être professionnel, concis et exploitable par un chiffreur ou une validatrice.",
     "Rédige chaque texte en français correct, avec ses accents et sa ponctuation.",
     "",
@@ -294,6 +296,7 @@ function buildBriefGenerationPrompt(input: {
     "PROJET",
     JSON.stringify(
       {
+        lotsAChiffrer: input.retainedLots,
         projectId: input.project.id,
         projectName: input.project.name,
         projectReference: input.project.reference,
@@ -523,6 +526,7 @@ function toAffaireBriefDraft(input: {
 }
 
 export async function generateAffaireBriefDraft(input: {
+  editedLots?: string[];
   pricingNotes?: string;
   project: AffaireAccessProject;
   uploadId: string;
@@ -536,7 +540,11 @@ export async function generateAffaireBriefDraft(input: {
 }): Promise<AffaireIntakeBriefDraft> {
   const selected = briefLotLabels(await confirmedScopes(input.project,
     input.documents.flatMap(document => document.extracted_metadata.dceScopes ?? [])));
+  const [fiche] = briefLotLabels(input.project.lot_name ? [input.project.lot_name] : []);
+  // A manual choice, including an empty one, takes precedence over DCE and fiche defaults.
+  const retainedLots = input.editedLots ?? (selected.length ? selected : fiche ? [fiche] : undefined);
   const fallback = buildFallbackAffaireBrief({
+    retainedLots,
     project: input.project,
     uploadId: input.uploadId,
     documents: input.documents,
@@ -554,6 +562,7 @@ export async function generateAffaireBriefDraft(input: {
     if (aiDocuments.length > 0 && input.ai?.source !== "rules_only" && !keyNeedsLaunch) {
       const options = {
         prompt: buildBriefGenerationPrompt({
+          retainedLots,
           project: input.project,
           documents: aiDocuments,
           pricingNotes: input.pricingNotes,
@@ -600,7 +609,7 @@ export async function generateAffaireBriefDraft(input: {
     documents: input.documents,
   });
   // Scope is a human decision. Cite only pieces with independent evidence for that lot.
-  if (selected.length) generation.lots = detectedLotEntries(selected, input.documents);
+  if (retainedLots) generation.lots = fallback.lots;
   const lastGeneratedAt = new Date().toISOString();
 
   const draft = toAffaireBriefDraft({

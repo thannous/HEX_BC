@@ -112,7 +112,8 @@ export function BriefDraftCard({
     assumptions && !reviewedSections.includes("assumptions") && "Hypothèses",
     issues && (!reviewedSections.includes("vigilance_points") || !reviewedSections.includes("missing_elements")) && "Points à vérifier",
   ].filter(Boolean);
-  const canFinish = simple || !outstanding.length;
+  const proposedLot = !isReadOnly && !briefOutdated ? review.proposedLot : undefined;
+  const canFinish = !proposedLot && (simple || !outstanding.length);
   const confirmBrief = useCallback((choice: "alone" | "prepare", explicit = false) => {
     // Only the user's explicit final action covers empty sections. Cockpit shortcuts
     // may reuse a complete review but must never grant an approval.
@@ -194,21 +195,25 @@ export function BriefDraftCard({
       : section === "lots" ? briefLotLabels(items)
       : normalizeAffaireIntakeTextList(items, { maxItems: 12, maxLength: 280 });
     if (section === "instruction" ? !teamNote && sameInstruction(instruction, briefDraft?.scopeInstruction)
-      : JSON.stringify(values) === JSON.stringify(initial)) {
+      : !(section === "lots" && proposedLot) && JSON.stringify(values) === JSON.stringify(initial)) {
       closeEditor(section);
       return;
     }
+    const changes = teamNote && briefDraft ? {
+      vigilancePoints: [...briefDraft.vigilancePoints, teamNote],
+      ...(instruction && { scopeInstruction: instruction }),
+    }
+      : section === "instruction" ? { scopeInstruction: instruction ?? null }
+      : section === "project_object" ? { projectObject: values[0] }
+      : section === "lots" ? { lots: values }
+      : section === "summary" ? { summary: values[0] } : { [BRIEF_REVIEW_FIELDS[section]]: values };
+    saveChanges(section, { projectId, expectedUpdatedAt, ...changes });
+  }
+
+  function saveChanges(section: EditableSection, changes: Parameters<typeof updateAffaireBrief>[0]) {
     startTransition(async () => {
       try {
-        const changes = teamNote && briefDraft ? {
-          vigilancePoints: [...briefDraft.vigilancePoints, teamNote],
-          ...(instruction && { scopeInstruction: instruction }),
-        }
-          : section === "instruction" ? { scopeInstruction: instruction ?? null }
-          : section === "project_object" ? { projectObject: values[0] }
-          : section === "lots" ? { lots: values }
-          : section === "summary" ? { summary: values[0] } : { [BRIEF_REVIEW_FIELDS[section]]: values };
-        await updateAffaireBrief({ projectId, expectedUpdatedAt, ...changes });
+        await updateAffaireBrief(changes);
         closeEditor(section);
         setError(null);
         setAnnouncement("Modification enregistrée.");
@@ -283,6 +288,10 @@ export function BriefDraftCard({
       {briefDraft && (
         <BriefReviewPanel briefPoints={briefPoints} projectId={projectId} briefOutdated={briefOutdated} briefDraft={briefDraft} sourceLookup={sourceLookup}
           documents={documents} onOpenDocuments={onOpenDocuments}
+          lotProposal={proposedLot ? {
+            name: proposedLot,
+            apply: () => saveChanges("lots", { projectId, expectedUpdatedAt: briefDraft.updatedAt, lots: [proposedLot] }),
+          } : undefined}
           reviewedSections={reviewedSections} onToggleReview={!isReadOnly && requiresConfirmation && !simple ? (keys, approved) => {
             const ok = setReviewed(keys, approved);
             setError(ok ? null : "Actualisez le dossier avant de valider le brief.");
@@ -311,7 +320,7 @@ export function BriefDraftCard({
           {onBackToDossier ? <button type="button" className="brief-text-action" onClick={onBackToDossier}>Retour au dossier</button> : null}
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
             <span id={reviewCountId} role="status" className="brief-review-count">
-              {simple ? "Vous validez le périmètre en continuant." : outstanding.length
+              {proposedLot ? "Appliquez ou modifiez le lot en tête du brief." : simple ? "Vous validez le périmètre en continuant." : outstanding.length
                 ? <>À relire · {outstanding.join(" · ")}</> : "Brief relu"}
             </span>
             {onPrepareTakeoff && (
