@@ -974,6 +974,15 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await user.click(await screen.findByRole("button", { name: "Retenir Plan rev B.pdf" }));
+    expect(screen.getByText(/^1 plan retenu$/)).toBeVisible();
+    const omitted = screen.getByRole("checkbox", { name: "Utiliser Plan rev A.pdf" });
+    expect(omitted).not.toBeChecked();
+    expect(omitted).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Passer en revue" }));
+    const queue = screen.getByRole("combobox", { name: "Plan" });
+    expect(within(queue).getAllByRole("option")).toHaveLength(1);
+    expect(queue).toHaveValue("plan-B");
+    await user.click(screen.getByRole("button", { name: "Liste des plans" }));
     await validatePreparation(user);
     const launch = screen.getByRole("button", { name: "Lancer le métré" });
     await waitFor(() => expect(launch).toBeEnabled());
@@ -1599,6 +1608,19 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
   afterEach(() => window.history.replaceState(null, "", original));
   /** Each test reads the list afresh: SWR's cache would keep the previous test's answer under the same key. */
   const renderFresh = (element: ReactElement) => render(<SWRConfig value={{ provider: () => new Map() }}>{element}</SWRConfig>);
+
+  it("garde les postes accessibles après un retour aux plans et l’enregistrement des zones", async () => {
+    readItemList.mockReset().mockResolvedValue(success({ ...LIST, dpgf: { state: "none" } }));
+    const user = userEvent.setup();
+    renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Détailler les postes et mesures" }));
+    await user.click(step("Plans et périmètre"));
+    await user.click(screen.getByText("Filtres, zones et exclusions"));
+    fireEvent.change(screen.getByLabelText("Zones"), { target: { value: "Local technique" } });
+    await waitFor(() => expect(stored.scope.zones).toEqual(["Local technique"]));
+    await user.click(step("Postes et mesures"));
+    expect(step("Postes et mesures")).toHaveAttribute("aria-current", "step");
+  });
 
   it("détecte les ouvrages sans liste en l’absence de DPGF et demande une nouvelle confirmation", async () => {
     readItemList.mockReset().mockResolvedValue(success({ ...LIST, dpgf: { state: "none" } }));

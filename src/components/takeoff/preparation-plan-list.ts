@@ -34,8 +34,7 @@ export type SourcesProps = {
   draft: TakeoffPreparation;
   onChange: (draft: TakeoffPreparation) => void;
   availableSources: PreparationSourceOption[];
-  retainedIds: ReadonlySet<string>;
-  retainedSources: Plan[];
+  effectiveSources: Plan[];
   areas: readonly TakeoffPlanArea[];
   savedAreas: readonly TakeoffPlanArea[];
   saveState: string;
@@ -82,7 +81,8 @@ export function planScale(plan: Plan, page: number, props: SourcesProps) {
 }
 
 export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, string>) {
-  const { availableSources, draft, planChoice, briefPlans, retainedIds, retainedSources, locked } = props;
+  const { availableSources, draft, planChoice, briefPlans, effectiveSources, locked } = props;
+  const effective = new Map(effectiveSources.map(plan => [plan.document_id, plan]));
   const availableIds = new Set(availableSources.map(s => s.document_id));
   const unresolved = getUnresolvedPlanRevisionIds(draft);
   return draft.sources.map(source => {
@@ -91,17 +91,19 @@ export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, stri
     const choice = planChoice?.planIds.includes(id) ? planChoice : null;
     const brief = briefPlans?.find(plan => plan.id === id);
     const unavailable = Boolean(briefPlans && isPlan && (!brief || brief.state === "analysed" || brief.state === "in_progress"));
-    const checked = choice ? choice.chosen.includes(id)
-      : !unavailable && (source.active || (source.alternate_of !== undefined && retainedIds.has(id)));
-    const disabled = locked || (choice ? choice.unavailable(id) : unavailable || unresolved.has(id));
+    // Both indices remain candidates in the draft. Only the resolved one belongs to the review.
+    const resolved = effective.get(id);
+    const alternate = !!resolved?.alternate_of && !resolved.active;
+    const retained = resolved?.active ? resolved : undefined;
+    const checked = choice ? choice.chosen.includes(id) : !unavailable && !!retained;
+    const disabled = locked || alternate || (choice ? choice.unavailable(id) : unavailable || unresolved.has(id));
     const missing = isPreparationSourceOutOfDossier(draft, source, availableIds);
     const conflict = Boolean(draft.provenance && getUnresolvedRevisionReading(source));
     const suggested = isPlan && !source.revision && !missing
       ? source.plan_identity?.revision || readPlanFilenameRevision(source.document_name)
         || /[-_ ]([A-Z])\.pdf$/i.exec(source.document_name)?.[1]?.toUpperCase() : null;
-    const retained = retainedSources.find(s => s.document_id === id);
     const plan = retained ?? source;
-    const editable = isPlan && !missing && !unavailable && (!checked || !!retained) && !source.alternate_of;
+    const editable = isPlan && !missing && !unavailable && !alternate && (!checked || !!retained);
     const pdf = isPlan && !missing && !id.startsWith("upload:") &&
       (plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name));
     const scope = checked ? planScopeChoice(plan, draft.scope) : "excluded";

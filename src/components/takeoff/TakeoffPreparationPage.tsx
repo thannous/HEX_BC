@@ -284,6 +284,8 @@ export function TakeoffPreparationPage({
   // Start with the synthesis, except for a deep link or a running order waiting on its list.
   const [openedOn] = useState<TakeoffPageStep>(() => requested ? STEP_OF[requested] : waiting?.itemList ? "quantities" : "plans");
   const [step, setStep] = useState<TakeoffPageStep>(openedOn);
+  // Keep the detailed route once visited, even when a scope save refreshes the automatic method.
+  const [detailsVisited, setDetailsVisited] = useState(openedOn === "quantities");
   const reviewing = step === "launch";
   const [expanded, setExpanded] = useState<RecapTarget[]>(() => advancedNeeded.launch ? ["destination"] : []);
   const [openedForTriage] = useState(pendingTriage && !requested && openedOn === STEP_OF.triage);
@@ -316,6 +318,7 @@ export function TakeoffPreparationPage({
     const row = target === "pages" || target === "triage" ? "plans" : target === "unit" ? "quantities" : target;
     const inline = (inRecap || holder === "launch") && row !== "launch";
     if (inline) setExpanded(current => current.includes(row) ? current : [...current, row]);
+    if (!inline && holder === "quantities") setDetailsVisited(true);
     setStep(inline ? "launch" : holder);
     if (advancedTarget(target) && (!inline || target === "unit")) openAdvanced(holder, true);
     if (target === "scope" && !inline) setScopeOpen(true);
@@ -330,6 +333,7 @@ export function TakeoffPreparationPage({
     moveFocus(ids[target]);
   }
   function goToStep(next: TakeoffPageStep) {
+    if (next === "quantities") setDetailsVisited(true);
     setStep(next);
     moveFocus(next === "quantities" && postesShown ? ids.postes : ids[next]);
   }
@@ -430,7 +434,7 @@ export function TakeoffPreparationPage({
   // choice or a view requiring scale review keeps the detailed route.
   const [scaleWarning, setScaleWarning] = useState<string | null>(null);
   const scaleAlert = (hasGeometry || mode === "measure_all") && scaleWarning;
-  const compact = !scaleAlert && step !== "quantities" && !waiting && method.automatic && !itemList?.current
+  const compact = !detailsVisited && !scaleAlert && !waiting && method.automatic && !itemList?.current
     && draft.objective === "measure_all" && draft.conventions.measurement_basis === "documentary_evidence"
     && !advancedNeeded.quantities && !openPoints && !pendingTriage && measurePlans.length > 0
     && !pending.some(item => STEP_OF[item.target] === "quantities" || item.key === "postes-read")
@@ -632,7 +636,7 @@ export function TakeoffPreparationPage({
           onScales={retainSheetScales} target={scaleTarget} onApply={applyCalibration}
           pageField={source => unknownPages(source) ? null : pageField(source)}
           areas={selectedAreas} savedAreas={savedAreas} saveState={saveState}
-          retainedIds={retainedIds} retainedSources={retained} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
+          effectiveSources={sources} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
           : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
         {edits(<div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>)}
       </>)}
