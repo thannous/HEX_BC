@@ -10,7 +10,7 @@ import { downloadBlob } from "@/lib/browser-download";
 import type { Recipient, QuoteFile } from "@/lib/estimates/consultation/drafts";
 import { readQuote } from "./quote-files";
 
-const PdfView = dynamic(() => import("./QuotePdfPreview"),
+const PdfView = dynamic(() => import("@/components/documents/ContinuousPdfPreview"),
   { ssr: false, loading: () => <p role="status">Ouverture du PDF…</p> });
 
 export type AttachQuote = (file: File) => Promise<string>;

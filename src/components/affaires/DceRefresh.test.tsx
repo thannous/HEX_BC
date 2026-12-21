@@ -10,7 +10,7 @@ import { DceWorkspace } from "./DceWorkspace";
 const toast = vi.hoisted(() => ({ info: vi.fn() }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => toast }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-item-control", () => ({ moreItemControlsAction: vi.fn() }));
-vi.mock("./IntakePdfPreview", () => ({ IntakePdfPreview: () => null }));
+vi.mock("@/components/documents/ContinuousPdfPreview", () => ({ default: () => null }));
 
 const id = "a".repeat(64);
 const reader = "b".repeat(64);
