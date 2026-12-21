@@ -43,6 +43,22 @@ function show(value: TakeoffPreparation, onChange = vi.fn()) {
 afterEach(() => { cleanup(); request.mockReset(); local.mockReset(); });
 
 describe("TakeoffPageTriage", () => {
+  it("never sends an active draft plan omitted from the current launch for paid or local page sorting", async () => {
+    const value = draft();
+    value.processing = { level: "C", provider: "chatgpt" };
+    value.sources.push({ ...value.sources[0], document_id: "file-b", document_name: "B.pdf", page_triage: null });
+    request.mockResolvedValue({ ok: true, data: { state: { revision: 4 }, outcome: { message: "Tri proposé.", stop_reason: null } } });
+    local.mockResolvedValue({ ok: true, data: { sheets: [], error: null } });
+    render(<TakeoffPageTriage projectId="p" draft={value} compact selectedIds={new Set(["file-b"])}
+      availability={{ status: "available", message: "", model: "gpt-6-luna", max_pages: 60 }}
+      onChange={vi.fn()} save={vi.fn().mockResolvedValue(3)} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} />);
+    expect(screen.getByText(/Le tri porte sur 1 plan du lancement/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Proposer le tri des pages" }));
+    expect(request.mock.calls).toEqual([[{ projectId: "p", expectedRevision: 3, documentId: "file-b" }]]);
+    await userEvent.click(screen.getByRole("button", { name: "Classer sans IA" }));
+    expect(local.mock.calls.map(([input]) => input.documentId)).toEqual(["file-b"]);
+  });
+
   it("ranks without Decisions or a write, keeps scans visible, and only edits the explicit selection", async () => {
     const value = draft();
     value.sources[0].page_triage = null;

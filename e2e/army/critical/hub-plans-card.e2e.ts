@@ -9,7 +9,7 @@ import { PDFDocument } from "pdf-lib";
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadPlansUnderNames, uploadSamplePlan } from "./plans-support";
-import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
 
@@ -175,6 +175,30 @@ armyTest("HUB04 the takeoff's zone opens its options on the retained plan set, w
   await recordEvidence(ui.army, "HUB04-hero", { estimate, planSetId: set.id, fileId: file.id, fileCount: 1, deducedPreparationReady: true });
 });
 
+armyTest("HUB-DIRECT create a dossier with the optional fields and no automatic takeoff", options, async ({ app, screen, browser, army }) => {
+  requireLocalPlansBackend();
+  await app.open("/dashboard/affaires/new");
+  const direct = screen.getByRole("navigation", "Direct · de l’affaire au métré", { exact: true });
+  const create = screen.getByRole("button", "Créer l’affaire", { exact: true });
+  await expect(create).toBeDisabled();
+  await expect(direct.getByRole("button", "Préparation", { exact: true })).toBeDisabled();
+  await screen.getByLabel(/Nom du projet/).fill(army.runPrefix + "-atelier-direct");
+  await screen.getByLabel("Lot à chiffrer", { exact: true }).fill("08 · Plomberie");
+  const extras = screen.getByRole("button", "Client, référence et remise de l’offre", { exact: true });
+  await extras.click();
+  await browser.locator("#details-reference").fill("ATELIER-08");
+  await extras.click();
+  await browser.locator('input[aria-label="Pièces à déposer"]').setInputFiles("e2e/fixtures/sample-plan.pdf");
+  await expect(screen.getByRole("button", "Créer et déposer les pièces", { exact: true })).toBeEnabled();
+  await app.screenshot("direct-creation");
+  await screen.getByRole("button", "Retirer sample-plan.pdf", { exact: true }).click();
+  await create.click();
+  await expect.poll(async () => new URL(await browser.url()).searchParams.get("view"), { timeout: 45_000 }).toBe("dossier");
+  await expect(direct.getByRole("button", "Dossier", { exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(direct.getByRole("button", "Préparation", { exact: true })).toBeEnabled();
+  await expect(screen.getByRole("button", "Lancer le métré", { exact: true })).toHaveCount(0);
+});
+
 armyTest("HUB-ORDRE compact plans follow levels without losing the selected scope", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   requireLocalPlansBackend();
@@ -183,8 +207,14 @@ armyTest("HUB-ORDRE compact plans follow levels without losing the selected scop
   const names = ["Plan R+2 Z2.pdf", "Plan SS1 Z1.pdf", "Plan R+2 Z1.pdf", "Synoptique.pdf"];
   await screen.getByRole("heading", set.name, { exact: true }).click();
   await uploadPlansUnderNames(ui, army, set, names);
-  await app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
-  const preparation = await openTakeoffPreparation(ui);
+  await app.open(`/dashboard/affaires/${estimate.projectId}?view=dossier`);
+  const direct = screen.getByRole("navigation", "Direct · de l’affaire au métré", { exact: true });
+  const space = (name: string) => direct.getByRole("button", name, { exact: true });
+  await expect(space("Dossier")).toHaveAttribute("aria-current", "page");
+  await app.screenshot("direct-dossier");
+  await space("Préparation").click();
+  const preparation = takeoffPreparationPage(ui);
+  await expect(space("Préparation")).toHaveAttribute("aria-current", "page");
   await openPreparationStep(preparation, "Mes documents");
   const rows = preparation.getByRole("list", "Plans à lire", { exact: true }).getByRole("listitem");
   const reading = (position: number, index: number) => rows.nth(position).getByRole("combobox", "Lecture de " + names[index], { exact: true });
@@ -200,10 +230,38 @@ armyTest("HUB-ORDRE compact plans follow levels without losing the selected scop
   await recordEvidence(army, "compact-plan-row", dimensions);
   expect(dimensions.fits).toBe(true);
   await app.screenshot("plans-par-niveau");
+  await browser.setViewport({ width: 390, height: 844 });
+  await expect(space("Suivi")).toBeVisible();
+  await expect(preparation.getByRole("button", "En lot", { exact: true })).toBeVisible();
+  expect(await browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await app.screenshot("direct-mobile");
+  await browser.setViewport({ width: 1280, height: 800 });
+  await expect(rows).toHaveCount(4);
+  await expect(rows.getByRole("checkbox", /pour le lot$/)).toHaveCount(0);
+  await preparation.getByRole("button", "En lot", { exact: true }).click();
+  await rows.nth(0).getByRole("checkbox", /pour le lot$/).check();
+  await expect(reading(0, 1)).toHaveValue("whole");
+  await preparation.getByRole("combobox", "Lecture des plans du lot", { exact: true }).selectOption({ value: "excluded" });
+  await expect(reading(0, 1)).toHaveValue("excluded");
+  await expect(reading(1, 2)).toHaveValue("whole");
+  await preparation.getByRole("status").getByRole("button", "Annuler", { exact: true }).click();
+  await expect(reading(0, 1)).toHaveValue("whole");
   await reading(0, 1).selectOption({ value: "reference" });
   await preparation.getByRole("button", "Niveau · Trier du toit au sous-sol", { exact: true }).click();
   await checkOrder([2, 0, 1, 3]);
   await expect(reading(2, 1)).toHaveValue("reference");
+  await space("Suivi").click();
+  await expect(space("Suivi")).toHaveAttribute("aria-current", "page");
+  await expect(screen.getByText("Chargement des métrés…", { exact: true })).toBeHidden();
+  await expect(screen.getByRole("heading", "Aucun métré lancé sur ces plans", { exact: true })).toBeVisible();
+  await app.screenshot("direct-suivi");
+  await screen.getByRole("button", /^Localisation et historique des plans/).click();
+  await expect(screen.getByRole("table", "Plans du métré", { exact: true })).toContainText("Jamais analysé");
+  await space("Dossier").click();
+  await expect(space("Dossier")).toHaveAttribute("aria-current", "page");
+  await space("Préparation").click();
+  await openPreparationStep(preparation, "Mes documents");
+  await expect(reading(0, 1)).toHaveValue("reference");
 });
 
 armyTest("HUB05 carried-over exceptions target the currently linked estimate version", options, async ({ app, screen, browser, army }) => {

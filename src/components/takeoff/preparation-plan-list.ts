@@ -14,7 +14,7 @@ import { scaleBook, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import type { SheetScales } from "@/lib/takeoff/sheet-scale-retained";
 import { formatSheetScaleRatio } from "@/lib/takeoff/sheet-scale-input";
 import {
-  getUnresolvedPlanRevisionIds, isPreparationSourceOutOfDossier, type PreparationSourceOption,
+  getUnresolvedPlanRevisionIds, isPreparationSourceOutOfDossier, type PreparationPageEntry, type PreparationSourceOption,
 } from "./TakeoffPreparationFields";
 import { viewKey, type ViewIssue, type ReportHint, type PageHint, pageType } from "./TakeoffViewReview";
 import type { PlanWorkspace } from "./TakeoffCalibrationReferencePicker";
@@ -50,7 +50,11 @@ export type SourcesProps = {
   onApply: (value: BriefTakeoffCalibration) => void;
   onScales: (values: Map<string, SheetScales>) => void;
   replacesCalibration: (documentId: string, page: number) => boolean;
+  pageEntries?: Readonly<Record<string, PreparationPageEntry>>;
   pageField: (source: Plan) => ReactNode;
+  pageTriage?: (source: Plan) => ReactNode;
+  framing?: import("./BriefDocumentFraming").FramingOptions;
+  focusPlan?: { id: string };
   locked: boolean;
   planChoice?: PreparationPlanChoice;
   briefPlans?: BriefPlanOption[];

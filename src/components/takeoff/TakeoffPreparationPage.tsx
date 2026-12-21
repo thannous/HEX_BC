@@ -1,6 +1,7 @@
 "use client";
 
 import { PLAN_SELECTION_LIMIT, planSelectionMessage } from "@/lib/takeoff/plan-selection-limit";
+import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import { preparationMethod } from "@/lib/takeoff/preparation-method";
 
 import { useEffect, useId, useState, type ReactNode } from "react";
@@ -13,11 +14,11 @@ import {
 
 import {
   AnalysisOnlyDestinationNotice, changePreparationSource, DestinationField, ListField, ManualCalibrationFields, PagesField, PlanRevisionChoices,
-  PurchaseConventionsFields, ReviewerField, ScopeFilterFields, type PreparationPageEntry, type PreparationSourceOption,
+  PurchaseConventionsFields, ReviewerField, ScopeFilterFields, sourceRole, type PreparationPageEntry, type PreparationSourceOption,
 } from "@/components/takeoff/TakeoffPreparationFields";
 import { proposalSelection } from "@/lib/takeoff/dossier-item-proposal";
 import { describePreparationItemList, TakeoffPreparationItemList } from "@/components/takeoff/TakeoffPreparationItemList";
-import { describePreparationPoints, PreparationPoints } from "@/components/takeoff/TakeoffPreparationPoints";
+import { describePreparationPoints, PointSummary, PreparationPoints } from "@/components/takeoff/TakeoffPreparationPoints";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
 import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, type RecapRows, type RecapTarget } from "@/components/takeoff/TakeoffPreparationRecap";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
@@ -36,7 +37,8 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { OneLine } from "@/components/ui/one-line";
+import type { FramingOptions } from "./BriefDocumentFraming";
+import { TriagedPages } from "./TakeoffPageTriage";
 import { StateSign } from "@/components/ui/state-sign";
 import { Steps, type Step } from "@/components/ui/steps";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
@@ -163,7 +165,8 @@ export type TakeoffPreparationPageProps = {
   ceilingConfirmation?: { invalid: boolean; confirm: () => void };
   plansNotices: ReactNode;
   /** The assistance leads to the place it proposes, opened and in view. */
-  documentFraming?: ReactNode;
+  documentFraming?: FramingOptions;
+  triageDisabled?: boolean;
   assistance: (goTo: (place: TakeoffAssistancePlace) => void) => ReactNode;
   profiles: ReactNode;
   triage: ReactNode;
@@ -223,7 +226,7 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, savedAreas = [], unsaved = false,
   onSaveNow, briefPlans, documentControls, destinationControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, paymentReady, ceilingConfirmation, plansNotices,
-  documentFraming, assistance, profiles, triage, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
+  documentFraming, assistance, profiles, triage, triageDisabled, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
   const id = useId();
   const ids = {
@@ -263,7 +266,7 @@ export function TakeoffPreparationPage({
   const advancedTarget = (target: TakeoffPageTarget) => target === "purchase" || target === "destination"
     || target === "conventions" || (target === "unit" && !estimate);
   // A page triage proposed and not answered yet: no blocker, as before, but nobody launches every page without seeing it.
-  const pendingTriage = draft.sources.some((source) => source.active && source.page_triage && !source.page_triage.accepted);
+  const pendingTriage = sources.some((source) => source.active && source.page_triage && !source.page_triage.accepted);
   // What the member must see in a step's advanced settings: they open by themselves, and close only on the member's click.
   const advancedNeeded: Record<TakeoffPageStep, boolean> = {
     plans: blockers.some(({ code }) => code === "source_duplicate"),
@@ -313,22 +316,27 @@ export function TakeoffPreparationPage({
   const moveFocus = (target: string) => setFocus((previous) => ({ id: target, count: (previous?.count ?? 0) + 1 }));
   const [openPages, setOpenPages] = useState<Record<string, boolean>>({});
   const pageId = (documentId: string) => `${ids.pages}-${encodeURIComponent(documentId)}`;
-  function goTo(target: TakeoffPageTarget, inRecap = reviewing, documentId?: string) {
+  const [focusPlan, setFocusPlan] = useState<{ id: string }>();
+  function goTo(target: TakeoffPageTarget, documentId?: string) {
     const holder = STEP_OF[target];
-    const row = target === "pages" || target === "triage" ? "plans" : target === "unit" ? "quantities" : target;
-    const inline = (inRecap || holder === "launch") && row !== "launch";
-    if (inline) setExpanded(current => current.includes(row) ? current : [...current, row]);
-    if (!inline && holder === "quantities") setDetailsVisited(true);
-    setStep(inline ? "launch" : holder);
-    if (advancedTarget(target) && (!inline || target === "unit")) openAdvanced(holder, true);
-    if (target === "scope" && !inline) setScopeOpen(true);
+    if (holder === "quantities") setDetailsVisited(true);
+    setStep(holder);
+    if (target === "destination") setExpanded(current => current.includes(target) ? current : [...current, target]);
+    if (advancedTarget(target)) openAdvanced(holder, true);
+    if (target === "scope") setScopeOpen(true);
     if (target === "pages") {
       const selected = documentId ?? scaleSource?.document_id ?? retained[0]?.document_id;
       if (selected) {
-        if (retained.some(plan => plan.document_id === selected && unknownPages(plan))) openAdvanced("plans", true);
         setOpenPages(current => ({ ...current, [selected]: true }));
+        setFocusPlan({ id: selected });
         return moveFocus(pageId(selected));
       }
+    }
+    const plan = documentId ?? (target === "triage"
+      ? sources.find(s => s.active && s.page_triage && !s.page_triage.accepted)?.document_id : undefined);
+    if (plan && holder === "plans") {
+      setFocusPlan({ id: plan });
+      return;
     }
     moveFocus(ids[target]);
   }
@@ -560,12 +568,12 @@ export function TakeoffPreparationPage({
 
   function perimeter() {
     return (
-      <Disclosure folds={!reviewing} open={scopeOpen} onOpenChange={setScopeOpen}
+      <Disclosure open={scopeOpen} onOpenChange={setScopeOpen}
         label={<span className="flex min-w-0 flex-1 items-baseline gap-x-4">
           <span>Filtres, zones et exclusions</span>
           {!scopeOpen && scopeSummary !== "Tous les ouvrages des plans retenus" ?
             <span className="line-clamp-1 min-w-0 flex-1 text-xs font-normal text-muted-foreground">{scopeSummary}</span> : null}
-        </span>} className={reviewing ? undefined : "takeoff-prep-scope-fields"}>
+        </span>} className="takeoff-prep-scope-fields">
         {!reviewing && <section className="takeoff-prep-scope" aria-labelledby={`${id}-scope-title`}>
           <h3 id={`${id}-scope-title`} className="flex items-center gap-2 text-sm font-semibold text-primary">
             <Scan className="size-4" aria-hidden />Périmètre retenu
@@ -594,10 +602,6 @@ export function TakeoffPreparationPage({
     );
   }
 
-  // An unknown page count is not evidence that the file has only one page.
-  const unknownPages = (plan: TakeoffPreparation["sources"][number]) =>
-    plan.kind === "plan" && (plan.sealed_page_count ?? plan.page_count) == null;
-
   function pageField(source: TakeoffPreparation["sources"][number]) {
     const documentId = source.document_id;
     const entry = pageEntries[documentId] ?? null;
@@ -620,12 +624,11 @@ export function TakeoffPreparationPage({
       {body(<>
         <div className="flex flex-wrap items-center justify-between gap-2">
           {heading("plans", planChoice?.relaunch ? "Plans à relancer" : "Plans à lire")}
+          {documentControls}
           <Link href={`/dashboard/affaires/${projectId}/plans`} className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary hover:underline">
             Gérer les plans du dossier <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
-        {documentControls}
-        {documentFraming}
         {plansNotices}
         {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
         {edits(<PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />)}
@@ -634,32 +637,31 @@ export function TakeoffPreparationPage({
           calibration={pointedScale} replacesCalibration={replacesCalibration} onRemoveViews={removeViews}
           reviewPages={reviewPages} onReview={(id, hash, sheet) => retainViews(id, hash, sheet, true)}
           onScales={retainSheetScales} target={scaleTarget} onApply={applyCalibration}
-          pageField={source => unknownPages(source) ? null : pageField(source)}
+          framing={documentFraming} focusPlan={focusPlan} pageEntries={pageEntries}
+          pageField={source => <>
+            {pageField(source)}
+            {source.kind === "plan" && (advancedOpen.plans || getDeclaredPlanReference(source)) &&
+              <label className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                Référence du plan
+                <Input aria-label={`Référence du plan de ${source.document_name}`} value={getDeclaredPlanReference(source) ?? ""}
+                  className="h-8 max-w-sm" disabled={locked} placeholder="Commune à plusieurs indices" onChange={(event) => {
+                    const reference = event.target.value.trim() || null;
+                    changeSource(source.document_id, { declared_logical_document_id: reference, logical_document_id: reference, inferred_logical_reference: false });
+                  }} />
+              </label>}
+          </>}
+          pageTriage={source => source.page_triage && <TriagedPages source={source} inline
+            disabled={locked || !!triageDisabled || !!pageEntries[source.document_id]}
+            onUpdate={next => onChange({ ...draft, sources: draft.sources.map(s => s.document_id === next.document_id ? next : s) })} />}
           areas={selectedAreas} savedAreas={savedAreas} saveState={saveState}
           effectiveSources={sources} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
           : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
+        {retainedPlans.length > 0 && advanced("plans",
+          <><h4 className="font-medium">Références communes à plusieurs indices</h4>
+            <p className="text-sm text-muted-foreground">Saisissez la même référence sur les plans retenus à comparer.</p></>)}
         {edits(<div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>)}
       </>)}
 
-      {retainedPlans.length > 0 ? advanced("plans", <div className="space-y-4">
-        {retainedPlans.filter(unknownPages).map(plan => <div key={plan.document_id} className="space-y-1">
-          <OneLine as="p" className="text-sm font-medium">{plan.document_name}</OneLine>
-          {pageField(plan)}
-        </div>)}
-        <h4 className="text-sm font-semibold">Références communes à plusieurs indices</h4>
-        {retainedPlans.map((source) => <div key={source.document_id} className="space-y-2">
-          <OneLine as="p" className="text-sm font-medium">{source.document_name}</OneLine>
-          <div>
-            <label className="block space-y-1 text-sm"><span>Référence du plan (facultative)</span>
-              <Input aria-label={`Référence du plan de ${source.document_name}`} value={getDeclaredPlanReference(source) ?? ""}
-                placeholder="Commune à plusieurs indices" onChange={(event) => {
-                  const reference = event.target.value.trim() || null;
-                  changeSource(source.document_id, { declared_logical_document_id: reference, logical_document_id: reference, inferred_logical_reference: false });
-                }} />
-            </label>
-          </div>
-        </div>)}
-      </div>) : null}
     </>;
   }
 
@@ -777,12 +779,12 @@ export function TakeoffPreparationPage({
               <span className="min-w-0"><span id={`${id}-${value}-label`} className="block font-medium">{OPERATIONS[value].label}</span>
                 <span id={`${id}-${value}-note`} className="block text-xs text-muted-foreground">{estimate ? "Indisponible avec une estimation." : OPERATIONS[value].note}</span></span>
             </label>
-            {!reviewing && value === "prepare_purchase" && purchaseFields}
+            {value === "prepare_purchase" && purchaseFields}
           </div>)}
         </div>
-        {!reviewing && uncertaintyField}
+        {uncertaintyField}
         {profiles}
-      </>, reviewing ? undefined : ids.conventions)}
+      </>, ids.conventions)}
     </>;
   }
 
@@ -852,7 +854,7 @@ export function TakeoffPreparationPage({
   const purchase = draft.conventions.purchase;
   const estimatesAllowed = estimate || draft.conventions.uncertainty_policy === "allow_estimates";
   const perItem = draft.objective === "measure_all" || draft.conventions.unit_mode === "per_item";
-  const edit = (target: TakeoffPageTarget) => () => goTo(target, true);
+  const edit = (target: TakeoffPageTarget) => () => goTo(target);
   // A launch on a version links the analysis to it; a launch request links none.
   const linkedToEstimate = !analysisOnly && Boolean(estimateVersionId);
   const scopeDetails = (retainedPlans.length > 0 || areas.length > 0) && (
@@ -884,25 +886,40 @@ export function TakeoffPreparationPage({
   const recap: RecapRows = {
     ai: aiSettings,
     plans: { term: "Plans", icon: Files, value: plural(plansToRead, "plan", "plans")
+      + (retained.length > retainedPlans.length ? " · " + plural(retained.length - retainedPlans.length, "autre pièce", "autres pièces") : "")
       + (reviewCount ? " · " + plural(reviewCount, "page à vérifier", "pages à vérifier") : ""), editor: documentsStep(),
-      detail: retainedPlans.length > 0 && <ul className="space-y-2">{retainedPlans.map(plan =>
-        <li key={plan.document_id}>{describePlanSource(plan, scope)}</li>)}</ul> },
+      detail: <ul className="divide-y divide-border-subtle">{sources.map(plan =>
+        <li className="flex flex-wrap items-center gap-2 py-1" key={plan.document_id}>
+          <span className="min-w-0 flex-1 basis-48">
+            {!plan.active ? plan.document_name + " · Hors lecture"
+              : plan.kind === "plan" ? describePlanSource(plan, scope)
+              : [plan.document_name, plan.pages.length ? `p. ${formatPageSelection(plan.pages)}` : "toutes les pages",
+                sourceRole(plan.kind)].filter(Boolean).join(" · ")}
+          </span>
+          <Button type="button" size="sm" variant="link" aria-label={`Modifier ${plan.kind === "plan" ? "le plan" : "la pièce"} ${plan.document_name}`}
+            onClick={() => goTo("plans", plan.document_id)}>Modifier</Button>
+        </li>)}</ul> },
     quantities: { term: "Quantités", icon: ListChecks, value: `${measureSummary}${perItem ? ", dans l’unité de chaque ouvrage"
       : draft.conventions.unit ? ` · ${draft.conventions.unit}` : ""}`, editor: quantitiesStep() },
     scale: hasGeometry || mode === "measure_all" ? { term: "Échelle", icon: Ruler, ...scale, editor: scaleFields } : null,
     conventions: { term: "Si incertain", icon: CircleHelp, value: estimatesAllowed ? "Estimée, avec son hypothèse à vérifier"
       : "Signalée pour vérification, sans chiffre",
-      editor: reviewing && canSetUncertainty && <fieldset id={ids.conventions} tabIndex={-1} disabled={locked}>{uncertaintyField}</fieldset>,
+
       detail: !canSetUncertainty && (estimatesAllowed ? "Chaque estimation indique l’hypothèse à vérifier avant de retenir la quantité."
         : "Si les pièces ne permettent pas de mesurer un ouvrage, sa quantité reste vide dans la revue.") },
     purchase: purchaseFields ? { term: "Achats", icon: ShoppingCart,
       value: purchase?.waste_percent != null ? `${purchase.waste_percent} % de pertes` : "Pertes à préciser",
-      editor: reviewing && edits(purchaseFields) } : null,
+      detail: <ul>
+        <li>Déductions · {purchase?.deductions || "À préciser"}</li>
+        <li>Arrondi d’achat · {purchase?.rounding || "À préciser"}</li>
+        <li>Conditionnement · {purchase?.packaging || "À préciser"}</li>
+      </ul> } : null,
     scope: { term: "Périmètre", icon: Scan, value: scopeSummary.charAt(0).toLocaleUpperCase("fr") + scopeSummary.slice(1),
       editor: perimeter(), detail: scopeDetails },
     postes: postesShown ? { term: method.automatic ? "Méthode" : "Postes", icon: Workflow,
       value: itemList ? describePreparationItemList(itemList, method.automatic) : "À choisir", editor: postesStep() } : null,
-    questions: { term: "Points", icon: MessagesSquare, value: describePreparationPoints(draft.unknowns), editor: questionsStep() },
+    questions: { term: "Points", icon: MessagesSquare, value: describePreparationPoints(draft.unknowns), editor: questionsStep(),
+      detail: <PointSummary draft={draft} sources={sources} /> },
     destination: { term: "Devis", icon: FileText, value: `${linkedToEstimate ? "Lié au lancement · destinataire confirmé à l’envoi" : "Aucun lié · destinataire choisi à l’envoi"}${
       draft.destination.kind === "estimate_review" && draft.destination.reviewer ? ` · relu par ${draft.destination.reviewer}` : ""}`,
       detail: "Après la revue, vous choisissez les quantités à envoyer au devis et confirmez la version destinataire.",
@@ -943,7 +960,7 @@ export function TakeoffPreparationPage({
           {launch.destination && <div className="text-sm text-muted-foreground">{launch.destination}</div>}
         </>}
         <TakeoffPreparationRecap id={`${id}-recap`} rows={recap} step={step} expanded={expanded}
-          onExpand={setExpanded} assistance={assistance(goToPlace)}
+          onEdit={goTo} onExpand={setExpanded} assistance={assistance(goToPlace)}
           action={running ? <Badge variant="info" size="md">Métré en cours</Badge> : launch.button}
           locked={locked || Boolean(ceilingConfirmation?.invalid) || (itemListExpected && itemList === undefined)}
           confirmed={!ceilingConfirmation && !method.needsConfirmation && isPreparationConfirmed(draft, retainedIds)}
@@ -955,7 +972,7 @@ export function TakeoffPreparationPage({
         {reviewing && launch.byHand}
         {reviewing && estimate && <p className="takeoff-prep-note">Une estimation reste une hypothèse.</p>}
       </section>
-      {reviewing ? newAnalysis && advanced("launch", newAnalysis) : step !== "plans" && foot(step)}
+      {reviewing ? newAnalysis && advanced("launch", newAnalysis) : foot(step)}
     </>;
   }
 
@@ -996,7 +1013,7 @@ export function TakeoffPreparationPage({
             <Button type="button" variant="ghost" className="takeoff-decision h-auto whitespace-normal font-normal px-0" disabled={Boolean(outline && locked)}
               onClick={() => {
                 if (outline && canAdd) setDrawing({ ...outline, area: null });
-                else goTo(target, reviewing, documentId);
+                else goTo(target, documentId);
               }}>
               <span>{outline ? <><strong>{canAdd ? "Délimiter sur le plan" : "Vérifier le périmètre"}</strong>
                 <small>{message}</small></> : issue?.code === "scope_instruction_conflict"
@@ -1030,7 +1047,6 @@ export function TakeoffPreparationPage({
       <div className="takeoff-prep-progress">
       <Steps mode="select" navigation className="takeoff-prep-nav" label="Étapes de préparation du métré"
         steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
-      {step === "plans" && foot(step)}
       </div>
       <section aria-label={`${shownSteps.indexOf(step) + 1}. ${STEP_TITLES[step]}`} className="mt-2">
         <div className="takeoff-prep-step">{currentStep()}</div>

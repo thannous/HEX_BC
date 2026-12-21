@@ -196,12 +196,12 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
 
     // Its options relaunch it as a request on the clicker's subscription, without any version: no draft before the send.
     const dialog = await showTakeoffPreparation({ screen });
-    const readAgain = dialog.getByRole("checkbox", new RegExp(prefix));
+    const readAgain = dialog.getByRole("combobox", new RegExp("^Lecture de .*" + prefix));
     await expect(dialog.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await openPreparationStep(dialog, "Mes documents");
     await expect(readAgain).toBeVisible(DEV_SERVER_WORK);
-    await expect(readAgain).not.toBeChecked();
-    await readAgain.check();
+    await expect(readAgain).toHaveValue("excluded");
+    await readAgain.selectOption({ value: "whole" });
     await validateTakeoffPreparation(dialog);
     const relaunch = dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true });
     await expect(relaunch).toBeEnabled(DEV_SERVER_WORK);
@@ -309,9 +309,9 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
     const page = await showTakeoffPreparation({ screen });
     await expect(page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await openPreparationStep(page, "Mes documents");
-    const plan = page.getByRole("checkbox", new RegExp(`${prefix}-plan`));
+    const plan = page.getByRole("combobox", new RegExp(`^Lecture de .*${prefix}-plan`));
     await expect(plan).toBeVisible(DEV_SERVER_WORK);
-    await plan.check();
+    await plan.selectOption({ value: "whole" });
     await validateTakeoffPreparation(page);
     const launch = page.getByRole("button", "Lancer le métré", { exact: true });
     await expect(launch).toBeEnabled(DEV_SERVER_WORK);
@@ -382,7 +382,7 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     // Who pays is read when the dialog opens, for the brief as it is now.
     await openPreparationStep(dialog, "Mes documents");
-    await dialog.getByRole("checkbox", /plan-rdc\.pdf/).check();
+    await dialog.getByRole("combobox", /^Lecture de .*plan-rdc\.pdf/).selectOption({ value: "whole" });
     await openPreparationStep(dialog, "Vérifier et lancer");
     await expect(dialog).toContainText(PAYER_NOTICE, DEV_SERVER_WORK);
     await validateTakeoffPreparation(dialog);
@@ -443,7 +443,7 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     await expect(incomplete.getByRole("heading", "Plans à lire", { exact: true })).toBeVisible();
     const retainA = incomplete.getByRole("button", /^Retenir .*plan-CVC-indice-A\.pdf$/);
     if (await retainA.isVisible()) await retainA.click();
-    else await incomplete.getByRole("checkbox", /Utiliser .*plan-CVC-indice-B\.pdf/).uncheck();
+    else await incomplete.getByRole("combobox", /^Lecture de .*plan-CVC-indice-B\.pdf/).selectOption({ value: "excluded" });
     await openPreparationStep(incomplete, "Ce que je veux mesurer");
     await expect(incomplete.getByRole("heading", "Quantités à relever", { exact: true })).toBeVisible();
     await openScopeFilters(incomplete);

@@ -1,6 +1,8 @@
 "use client";
 
 import { DecisionGuidance } from "./BriefDecisions";
+import { DirectChoices, type DirectSelection } from "@/components/takeoff/direct-choices";
+import { DirectHubNavigation } from "./DirectNavigation";
 import { deadlineForInput } from "@/lib/affaires/submission-deadline";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -573,6 +575,9 @@ export function AffaireHub({
     onBriefReturn: () => { setDetailsOpen(true); setActiveSection("dossier"); } });
   const { openDocuments, addDocuments } = documents;
   const [takeoffZoneFocusRequest, setTakeoffZoneFocusRequest] = useState(0);
+  const [tracking, setTracking] = useState(false);
+  const [selection, rememberSelection] = useState<DirectSelection>();
+  const directChoices = useMemo(() => ({ selection, rememberSelection }), [selection]);
   // The overview's tab, in the address (`tab`) so that it can be shared and survives a reload.
   const [overviewTab, setOverviewTab] = useState(() => affaireOverviewTabFromParam(documentSearchParams.get("tab")));
   const selectOverviewTab = useCallback((tab: AffaireOverviewTab) => throughPreparationExit(notesExit.current, () => {
@@ -1359,6 +1364,20 @@ export function AffaireHub({
       <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
       <AffaireWorkbench>
+        {takeoffEnabled && liveDossier && !isReadOnlyReview && !showImportFlow &&
+          (activeSection === "dossier" || activeSection === "takeoff") && (
+          <DirectHubNavigation projectId={projectId} initialData={takeoffZone ?? null}
+            current={activeSection === "dossier" ? "dossier" : takeoffOptionsRequested && !tracking ? "preparation" : "suivi"}
+            onDossier={activeSection !== "dossier" || detailsOpen ? () => selectGuardedSection("dossier") : undefined}
+            onPreparation={takeoffOptionsRequested ? undefined : openTakeoffPreparation}
+            onSuivi={activeSection !== "takeoff" || takeoffOptionsRequested ? () => selectGuardedSection("takeoff") : undefined}
+            hint={activeSection !== "dossier" ? undefined
+              : intakeWorkspace?.briefOutdated ? "Brief à actualiser"
+              : waitingPieceNames.length ? "Classement à terminer"
+              : (plansSummary?.planFileCount ?? 0) > 0 ? "Choisissez les plans à lire dans Préparation."
+              : "Ajoutez des plans au dossier ou à un jeu de plans."}
+          />
+        )}
         {canUseDeposits && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace version={isReadOnlyReview ? undefined : offerDraft(documentSearchParams, summary.currentVersion)}
@@ -1435,35 +1454,38 @@ export function AffaireHub({
         <>
           {takeoffZoneOnPage ? (
             <div className="mb-4">
-              <AffaireTakeoffZone
-                key={takeoffOptionsRequested ? takeoffOptionsPlanSetId ?? "options" : "status"}
-                projectId={summary.project.id}
-                initialData={takeoffZone}
-                dossier={takeoffDossierState}
-                receivedPlanCount={receivedPlanCount}
-                planFileCount={plansSummary?.planFileCount ?? 0}
-                canOperate={!isReadOnlyReview}
-                currentVersion={summary.currentVersion
-                  ? { id: summary.currentVersion.id, status: summary.currentVersion.status, versionNumber: summary.currentVersion.versionNumber }
-                  : null}
-                availableVersions={projectVersions}
-                plansContext={plansSummary ?? null}
-                initialOptionsOpen={takeoffOptionsRequested}
-                initialPlanSetId={takeoffOptionsPlanSetId}
-                briefDraft={briefDraft}
-                briefOutdated={intakeWorkspace?.briefOutdated}
-                viewerProfileId={viewerProfileId}
-                reviewedBriefSections={briefReview.reviewedSections}
-                onOpenOptions={openTakeoffPreparation}
-                onOptionsClose={() => selectSection("takeoff")}
-                onFollowLaunch={() => router.replace(affaireTakeoffZoneHref(summary.project.id))}
-                onRegisterPreparationExit={registerPreparationExit}
-                onReviewBrief={reviewBrief}
-                onOpenDocuments={openDocuments}
-                waitingPieces={waitingPieceNames}
-                onAddDocuments={addDocuments}
-                onChanged={() => { router.refresh(); void dossier.reload(); }}
-              />
+              <DirectChoices.Provider value={directChoices}>
+                <AffaireTakeoffZone
+                  onTrackingChange={setTracking}
+                  key={takeoffOptionsRequested ? takeoffOptionsPlanSetId ?? "options" : "status"}
+                  projectId={summary.project.id}
+                  initialData={takeoffZone}
+                  dossier={takeoffDossierState}
+                  receivedPlanCount={receivedPlanCount}
+                  planFileCount={plansSummary?.planFileCount ?? 0}
+                  canOperate={!isReadOnlyReview}
+                  currentVersion={summary.currentVersion
+                    ? { id: summary.currentVersion.id, status: summary.currentVersion.status, versionNumber: summary.currentVersion.versionNumber }
+                    : null}
+                  availableVersions={projectVersions}
+                  plansContext={plansSummary ?? null}
+                  initialOptionsOpen={takeoffOptionsRequested}
+                  initialPlanSetId={takeoffOptionsPlanSetId}
+                  briefDraft={briefDraft}
+                  briefOutdated={intakeWorkspace?.briefOutdated}
+                  viewerProfileId={viewerProfileId}
+                  reviewedBriefSections={briefReview.reviewedSections}
+                  onOpenOptions={openTakeoffPreparation}
+                  onOptionsClose={() => selectSection("takeoff")}
+                  onFollowLaunch={() => router.replace(affaireTakeoffZoneHref(summary.project.id))}
+                  onRegisterPreparationExit={registerPreparationExit}
+                  onReviewBrief={reviewBrief}
+                  onOpenDocuments={openDocuments}
+                  waitingPieces={waitingPieceNames}
+                  onAddDocuments={addDocuments}
+                  onChanged={() => { router.refresh(); void dossier.reload(); }}
+                />
+              </DirectChoices.Provider>
             </div>
           ) : null}
           <div hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>

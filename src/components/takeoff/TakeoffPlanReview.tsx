@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
+import { setTakeoffSourcePageRetained } from "@/lib/takeoff/page-triage";
 import { changePlanAreas, type PlanScopeChoice } from "@/lib/takeoff/plan-scope";
 import { canOutlinePage, measurementPages, planReviewCount } from "@/lib/takeoff/scope-restrictions";
 import { scaleBook } from "@/lib/takeoff/sheet-zones";
@@ -15,6 +16,7 @@ import { plural } from "@/lib/text/plural";
 import { ControlStatus, PlanChecks, PlanReading } from "./PlanReading";
 import { RemovePlanArea } from "./TakeoffPlanAreas";
 import { TakeoffScaleDialog } from "./TakeoffScaleDialog";
+import { changePreparationSource } from "./TakeoffPreparationFields";
 import { TakeoffPreparationQuestionInput } from "./TakeoffPreparationQuestionInput";
 import { viewKey } from "./TakeoffViewReview";
 import { planScale, type PlanRow, type ReviewTool, type SourcesProps } from "./preparation-plan-list";
@@ -61,10 +63,18 @@ export function TakeoffPlanReview({ props, row, position, queue, issuesOnly, can
   const [message, setMessage] = useState("");
   const index = queue.findIndex(r => r.id === id);
   const next = queue[index + 1];
-  const count = inspected?.pageCount ?? planReviewCount(plan) ?? Math.max(...pages);
+  const knownCount = inspected?.pageCount ?? planReviewCount(plan);
+  const count = knownCount ?? Math.max(...pages);
   const selected = !plan.pages.length || pages.includes(page);
   const stale = inspected && plan.content_hash && plan.content_hash !== inspected.hash;
-  const editable = checked && row.editable && !row.disabled && selected && !stale;
+  const canEditPlan = checked && row.editable && !row.disabled && !stale;
+  const editable = canEditPlan && selected;
+  // Empty pages means the entire PDF. Ignoring the last page must be an explicit plan decision.
+  const lastPage = selected && plan.pages.length === 1;
+  const canPickPage = canEditPlan && !editing && !dirty && !lastPage && count <= 2000 &&
+    !props.pageEntries?.[id] && !source.pages_before_deduplication && plan.pages.every(p => p > 0 && p <= count) &&
+    (!source.page_triage || source.page_triage.page_count === count) &&
+    (!source.sealed_page_count || source.sealed_page_count === count);
   const measurable = editable && row.canDraw && canOutlinePage(plan, page);
   const areas = draft.scope.plan_areas ?? [];
   const issue = row.pending.find(entry => entry.page === page);
@@ -153,6 +163,15 @@ export function TakeoffPlanReview({ props, row, position, queue, issuesOnly, can
               {Array.from({ length: Math.min(count, 2000) }, (_, i) =>
                 <option key={i} value={i + 1}>Page {i + 1} / {count}{plan.pages.length && !pages.includes(i + 1) ? " · hors sélection" : ""}</option>)}
             </NativeSelect>
+            {knownCount && knownCount > 1 && checked && <label className="inline-flex min-h-8 items-center gap-2 text-xs">
+              <input type="checkbox" className="size-4" checked={selected} disabled={!canPickPage}
+                onChange={event => {
+                  const picked = setTakeoffSourcePageRetained({ ...source, page_count: count }, page, event.target.checked);
+                  if (picked.active) onChange(changePreparationSource(draft, id, { pages: picked.pages }));
+                }} />
+              Retenir cette page
+              {lastPage && <span className="text-muted-foreground">Dernière page retenue. Pour retirer le plan, choisissez « Ignorer ».</span>}
+            </label>}
             {scale && <span className="mr-auto text-xs">{scale}</span>}
             <Button className="ml-auto" type="button" size="icon-sm" variant="outline" aria-label={hidden ? "Afficher les tracés" : "Masquer les tracés"}
               disabled={!!editing} onClick={() => hide(!hidden)}>{hidden ? <EyeOff /> : <Eye />}</Button>

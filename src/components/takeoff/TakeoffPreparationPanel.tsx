@@ -5,7 +5,8 @@ import { preparationMethod } from "@/lib/takeoff/preparation-method";
 
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { DirectChoices } from "./direct-choices";
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import Link from "next/link";
 import useSWR from "swr";
@@ -18,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
 import { useTakeoffPreparation } from "@/components/takeoff/useTakeoffPreparation";
 import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparationProfiles";
-import { BriefDocumentFraming } from "./BriefDocumentFraming";
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
 import { TakeoffPageTriage } from "@/components/takeoff/TakeoffPageTriage";
 import { TakeoffLaunchPagesNotice } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
@@ -71,6 +71,7 @@ export type TakeoffPreparationPanelProps = {
   documentControls?: ReactNode;
   destinationControls?: ReactNode;
   planChoice?: "required";
+  choiceOrigin?: string;
   relaunchPlans?: RelaunchPlanChoice;
   onRefreshRelaunchPlans?: () => Promise<RelaunchPlanChoice>;
   paymentSettingsStale?: boolean;
@@ -108,10 +109,20 @@ export function TakeoffPreparationPanel(props: TakeoffPreparationPanelProps) {
   return <TakeoffPreparationPanelContent key={`${viewerKey}:${props.projectId}`} {...props} viewerKey={viewerKey} />;
 }
 
-function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, destinationSummary = null, itemListOrder = false, launchWaiting = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps & { viewerKey: string }) {
+function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, destinationSummary = null, itemListOrder = false, launchWaiting = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, choiceOrigin, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps & { viewerKey: string }) {
   const stepsId = useId();
   const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, refreshExecution, confirm, confirmForHand, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
   const [planChoices, setPlanChoices] = useState<Record<string, boolean>>({});
+  const session = useContext(DirectChoices);
+  const choiceScope = session && asPage && planChoice && choiceOrigin && record
+    ? JSON.stringify([viewerKey, projectId, planSetId, choiceOrigin, record.sourceFingerprint,
+      relaunchPlans?.currentIds, relaunchPlans?.states, relaunchPlans?.defaultIds]) : null;
+  const [restoredScope, setRestoredScope] = useState<string | null>(null);
+  if (choiceScope && !restoredScope) {
+    setRestoredScope(choiceScope);
+    const previous = session?.selection;
+    if (previous?.scope === choiceScope && previous.revision === record?.revision) setPlanChoices(previous.choices);
+  }
   // A page entry its field refused never reaches the draft: it waits here, and holds the launch, until it is corrected.
   const [pageEntries, setPageEntries] = useState<Record<string, PreparationPageEntry>>({});
   const reportPageEntry = useCallback((documentId: string, entry: PreparationPageEntry | null) => setPageEntries((current) => {
@@ -201,8 +212,10 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const saveUnlessPagesRefused = useCallback(async () => {
     const notice = refusedPagesNotice.current;
     if (notice) throw new TakeoffActionError({ status: 400, code: "TAKEOFF_PAGES_REFUSED", message: notice, retryable: false });
-    return save();
-  }, [save]);
+    const revision = await save();
+    if (choiceScope) session?.rememberSelection({ scope: choiceScope, revision, choices: planChoices });
+    return revision;
+  }, [save, session, choiceScope, planChoices]);
   useEffect(() => {
     if (!hasDraft || !onRegisterSave) return;
     onRegisterSave(saveUnlessPagesRefused);
@@ -461,7 +474,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const profiles = <TakeoffPreparationProfiles draft={draft} onChange={updateDraft} profiles={support.profiles}
     loadError={support.profilesError} onSaved={addProfile} />;
   const triage = (compact: boolean) => <TakeoffPageTriage projectId={projectId} draft={draft} availability={support.pageTriage} onChange={updatePreparationDraft}
-    save={saveOptions} adopt={adopt} disabled={locked || saveState === "error"} compact={compact}
+    selectedIds={compact ? new Set(displayedSources.filter(s => s.active).map(s => s.document_id)) : undefined}
+    save={saveOptions} adopt={adopt} disabled={locked || saveState === "error" || (compact && refusedPages.length > 0)} compact={compact}
     onBusyChange={(busy) => { setTriaging(busy); onBusyChange?.(busy); }} />;
   const renderStep = (index: number) => <fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-70">
     <legend className="sr-only">{STEPS[index]}</legend>
@@ -551,7 +565,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       : exceedsPlanLimit ? planSelectionMessage : null;
     const extraMissing: TakeoffPageMissing[] = [
       ...(emptyChoice ? [{ key: "plans-choice", target: "plans" as const, message: !availablePlans.length ? "Aucun plan actif dans ce jeu de plans."
-        : isRelaunch ? "Cochez au moins un plan à relancer." : "Cochez au moins un plan à lire." }] : []),
+        : isRelaunch ? "Retenez au moins un plan à relancer." : "Retenez au moins un plan à lire." }] : []),
       ...(briefPlanIssue ? [{ key: "brief-plans", target: "plans" as const, message: briefPlanIssue }] : []),
       ...(needsAnalysisDestination ? [{ key: "analysis-destination", target: "destination" as const, message: "Cette préparation visait une version de devis : choisissez « Analyser sans devis »." }] : []),
       ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
@@ -592,19 +606,24 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       paymentReady={paymentReady && !stale && !ceiling.needsConfirmation}
       ceilingConfirmation={ceiling.needsConfirmation ? { invalid: !paymentReady || Boolean(stale), confirm: ceiling.confirm } : undefined}
       plansNotices={<>{relaunchWithoutCopy}{changedSources}{legacyNotice}</>}
-      documentFraming={draft.scope.instruction && record && reviewedAt
-        && <BriefDocumentFraming projectId={projectId} draft={draft} sources={displayedSources}
-          sourceFingerprint={record.sourceFingerprint} briefUpdatedAt={reviewedAt}
-          disabled={locked || refusedPages.length > 0} save={saveOptions} onChange={next => {
-            if (!choosePlans) return updatePreparationDraft(next);
-            // A relaunch has its own checkboxes. Keep those plans available for future launches.
+      documentFraming={draft.scope.instruction && record && reviewedAt ? {
+          projectId, draft, sources: displayedSources, sourceFingerprint: record.sourceFingerprint, briefUpdatedAt: reviewedAt,
+          disabled: locked || refusedPages.length > 0, save: saveOptions, onChange: next => {
+            if (!choosePlans) {
+              updatePreparationDraft(next);
+              return next;
+            }
+            // A relaunch has its own selection. Keep those plans available for future launches.
             const removed = new Set(next.sources.filter(s => s.kind === "plan" && !s.active && chosen.includes(s.document_id))
               .map(s => s.document_id));
             if (removed.size) setPlanChoices(current => ({ ...current, ...Object.fromEntries([...removed].map(id => [id, false])) }));
-            updatePreparationDraft({ ...next, sources: next.sources.map((s, index) =>
-              removed.has(s.document_id) ? { ...draft.sources[index], confirmed: false } : s) });
-          }} />}
-      assistance={assistance} profiles={profiles} triage={triage(true)}
+            const updated = { ...next, sources: next.sources.map((s, index) =>
+              removed.has(s.document_id) ? { ...draft.sources[index], confirmed: false } : s) };
+            updatePreparationDraft(updated);
+            return updated;
+          },
+        } : undefined}
+      assistance={assistance} profiles={profiles} triage={triage(true)} triageDisabled={locked || saveState === "error"}
       aiSettings={preparationAiRow({ ...paymentProps, notice: payer, ceiling: ceiling.field })}
       newAnalysis={record?.confirmedAt && !briefConfirmation ? <div className="space-y-1">
         <Button type="button" variant="outline" size="sm" disabled={locked || saveState === "saving"} onClick={() => void prepareNewAnalysis()}>Préparer une nouvelle analyse</Button>
