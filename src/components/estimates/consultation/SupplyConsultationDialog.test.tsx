@@ -375,8 +375,12 @@ it("sépare les familles et restaure la préparation inachevée à la réouvertu
   await user.type(screen.getByLabelText("Réponse souhaitée"), "2026-12-21");
   await user.click(screen.getByRole("button", { name: "Préparer le brouillon" }));
   expect(await screen.findByLabelText("Objet du mail")).toHaveValue("");
-  await user.click(screen.getByRole("button", { name: /Choisir une consultation.*Eau chaude/ }));
+  const picker = screen.getByRole("button", { name: /Choisir une consultation.*Eau chaude/ });
+  expect(within(picker).getByText("Choisir une consultation")).not.toHaveClass("sr-only");
+  expect(picker).toHaveAccessibleName(/2 consultations disponibles/);
+  await user.click(picker);
   await user.click(screen.getByRole("button", { name: /Eau froide/ }));
+  expect(picker).toHaveAccessibleName(/Choisir une consultation.*Eau froide/);
   expect(screen.getByLabelText("Objet du mail")).toHaveValue("Robinetterie");
   await user.click(screen.getByRole("button", { name: "Réviser la demande" }));
   await next();
@@ -520,7 +524,9 @@ it("identifie l’ancienne demande et ses besoins retirés avant toute révision
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { scope: "entreprise/membre/version", revision: crypto.randomUUID(), work } })));
   vi.mocked(readSupplyConsultation).mockResolvedValue({ ...snapshot(item), groups: [] });
   render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
-  await user.click(await screen.findByRole("button", { name: /Choisir une consultation/ }));
+  const picker = await screen.findByRole("button", { name: /Choisir une consultation/ });
+  expect(picker).toHaveAccessibleName(/1 consultation disponible/);
+  await user.click(picker);
   await user.selectOptions(screen.getByLabelText("Historique des consultations"), "0");
   await user.click(screen.getByRole("button", { name: /Besoins 1/ }));
   expect(screen.getByText("5 u")).toBeVisible();
