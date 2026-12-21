@@ -124,6 +124,39 @@ describe("affaire intake server brief regressions", () => {
     expect(draft.sources.filter(s => s.blockKey === "lots")).toHaveLength(editedLots ? 0 : 1);
   });
 
+  it("synthesizes each human reason in the same call without copying private data or taking over the instruction", async () => {
+    const entry = { text: "Atelier", sourceDocumentIds: [] };
+    const decision = { id: DOC_ALPHA, status: "validated" as const, source: DOC_BETA,
+      subject: "Périmètre", reason: "Le client demande les plafonds." };
+    const effect = { id: DOC_ALPHA, target: "takeoff", effect: "Plafonds uniquement.", conflict: null };
+    const run = vi.fn().mockResolvedValue({ data: {
+      summary: entry, projectObject: entry, scope: [], assumptions: [], vigilancePoints: [], missingElements: [],
+      receivedPieces: [], lots: [], pricingScopeProposal: "Atelier", decisionEffects: [effect],
+    } });
+    const input = {
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Atelier", reference: null,
+        client_name: null, lot_name: "Plomberie", is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], pricingNotes: "Zone technique", decisions: [decision],
+      documents: [{ id: DOC_BETA, file_name: "Plan.pdf", document_kind: "plans" as const, confidence: 1, issues: [],
+        extracted_metadata: createEmptyAffaireIntakeExtractedMetadata() }],
+    };
+    const previous = await generateAffaireBriefDraft({ ...input, ai: { source: "rules_only", run } });
+    expect(run).not.toHaveBeenCalled();
+    expect(previous.decisionReview?.method).toBe("manual");
+    const prior = { ...previous, scopeInstruction: { text: "Bâtiment nord", mode: "areas" as const }, internal: "Secret interne" };
+    const draft = await generateAffaireBriefDraft({ ...input, previous: prior, ai: { source: "chatgpt_plan", run } });
+    expect(run).toHaveBeenCalledTimes(1);
+    const { prompt, schema } = run.mock.calls[0][1];
+    expect(prompt).toContain(decision.reason);
+    expect(prompt).toContain("Bâtiment nord");
+    expect(prompt).toContain("Zone technique");
+    expect(prompt).not.toContain("Secret interne");
+    expect(schema.parse((await run.mock.results[0].value).data).decisionEffects).toEqual([effect]);
+    expect(draft.decisionReview).toEqual({ method: "ai", items: [{ ...decision, ...effect }] });
+    expect(draft.pricingScopeProposal).toBe("Atelier");
+    expect(draft.scopeInstruction).toBeUndefined();
+  });
+
   it("uses the lot from the project without attributing it to an unrelated attachment", async () => {
     const draft = await generateAffaireBriefDraft({
       project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "École", reference: null, client_name: null,

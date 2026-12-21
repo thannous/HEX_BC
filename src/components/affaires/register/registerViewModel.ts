@@ -275,7 +275,7 @@ export function resolveTransitionPrompt(transition: PendingTransition): Register
         description:
           "Utilisez ce statut quand le point est levé ou assumé de façon suffisamment claire pour poursuivre cette affaire.",
         actionLabel: "Marquer comme traité",
-        commentLabel: "Trace de résolution (facultative)",
+        commentLabel: transition.entry.scopeType === "project" ? "Décision et motif" : "Trace de résolution (facultative)",
         commentPlaceholder:
           "Ex. Hypothèse confirmée après contrôle interne ou pièce reçue et vérifiée.",
         impactTitle: "Ce que cela change",
@@ -291,7 +291,7 @@ export function resolveTransitionPrompt(transition: PendingTransition): Register
         description:
           "Utilisez ce statut si le point n'est pas retenu pour cette affaire et ne doit plus être suivi activement.",
         actionLabel: "Confirmer l'écart",
-        commentLabel: "Raison d'écart (facultative)",
+        commentLabel: transition.entry.scopeType === "project" ? "Motif de l’écart" : "Raison d'écart (facultative)",
         commentPlaceholder:
           "Ex. Doublon, faux positif ou sujet finalement hors périmètre.",
         impactTitle: "Ce que cela change",

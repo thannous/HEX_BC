@@ -1,4 +1,5 @@
 import { briefLotLabels, remapLotSources } from "./brief-lots";
+import { selectEffects, updatesInstruction } from "./brief-decisions";
 import { readIntakeBriefState } from "./intake-current-brief-server";
 import { trackBriefEdits } from "./intake-brief-edits";
 import type { BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
@@ -132,6 +133,7 @@ export async function updateAffaireBrief(input: {
   summary?: string;
   scope?: string[];
   lots?: string[];
+  decisionSelection?: string[];
   scopeInstruction?: AffaireIntakeBriefDraft["scopeInstruction"] | null;
   vigilancePoints?: string[];
   assumptions?: string[];
@@ -153,7 +155,16 @@ export async function updateAffaireBrief(input: {
   if (input.expectedUpdatedAt && input.expectedUpdatedAt !== existing.draft.updatedAt) throw conflict(staleMessage);
 
   // A note edited on another device changes the input digest, not the brief's updated_at.
-  if (input.scopeInstruction && existing.draft.pricingScopeProposal &&
+  const choosingDecisions = input.decisionSelection !== undefined;
+  const review = existing.draft.decisionReview;
+  if (choosingDecisions) {
+    const selected = review && selectEffects(review, input.decisionSelection!);
+    if (!selected || !input.expectedUpdatedAt || existing.draft.status !== "a_confirmer") throw conflict(staleMessage);
+    if (selected.some(updatesInstruction) !== Boolean(input.scopeInstruction)) {
+      throw conflict("Relisez la consigne proposée avant d’appliquer ces décisions.");
+    }
+  }
+  if ((choosingDecisions || (input.scopeInstruction && existing.draft.pricingScopeProposal)) &&
       await readIntakeBriefState(project.id) !== "current") {
     throw conflict("Le dossier a changé. Actualisez le brief avant de reprendre la synthèse.");
   }
@@ -194,7 +205,7 @@ export async function updateAffaireBrief(input: {
   // Keeping the existing list is also a decision when the fiche suggests a different scope.
   const choosingLots = input.lots !== undefined && existing.draft.status === "a_confirmer" &&
     !existing.draft.lotsEdited && Boolean(project.lot_name?.trim());
-  if (!contentChanged && !choosingLots) {
+  if (!contentChanged && !choosingLots && !choosingDecisions) {
     return {
       ok: true,
       status: existing.draft.status,
@@ -221,16 +232,18 @@ export async function updateAffaireBrief(input: {
       assumptions: nextDraft.assumptions,
       missing_elements: missingElements,
       generation_metadata: { ...existing.brief.generation_metadata, resolved_plan_gap_indexes: resolvedPlanGapIndexes,
+        ...(review && choosingDecisions && { decision_review: { ...review, accepted: input.decisionSelection } }),
         member_edits: trackBriefEdits(existing.draft, nextDraft, existing.brief.generation_metadata),
         ...(nextDraft.projectObject !== existing.draft.projectObject && { study_object: nextDraft.projectObject }),
         ...(input.lots !== undefined && { lots_edited: true }),
         ...(input.scopeInstruction !== undefined && { scope_instruction: nextDraft.scopeInstruction ?? null,
-          ...(existing.draft.pricingScopeProposal && { pricing_scope_proposal: null }) }) } as Json,
+          ...(!choosingDecisions && existing.draft.pricingScopeProposal && { pricing_scope_proposal: null }) }) } as Json,
     },
     p_sources: nextSources,
   });
 
   if (error) {
+    if (error.message === "INTAKE_BRIEF_INPUT_CHANGED") throw conflict("Le dossier ou une décision a changé. Actualisez le brief.");
     throw internalError("Impossible de mettre à jour le brief affaire.", error);
   }
   if (saved !== true) throw conflict(staleMessage);

@@ -89,6 +89,7 @@ function clearAffaireRegisterWorkflowMetadata(metadata: Record<string, unknown>)
   delete nextMetadata.continuationSource;
   delete nextMetadata.documentDecision;
   delete nextMetadata.resolution;
+  delete nextMetadata.briefReason;
   delete nextMetadata.answerSource;
   delete nextMetadata.previousSchedules;
   delete nextMetadata.revalidationRequest;

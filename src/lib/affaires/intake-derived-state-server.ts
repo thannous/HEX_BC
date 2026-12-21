@@ -2,6 +2,7 @@ import type { IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
 import type { IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { readIntakeBriefState } from "@/lib/affaires/intake-current-brief-server";
 import { z } from "zod";
+import { briefDecisionSchema } from "./brief-decisions";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { IntakePayerAccessLost, requireIntakePayerRight } from "@/lib/affaires/intake-payer-server";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -29,6 +30,7 @@ class IntakeBriefNeedsLaunch extends Error {}
 const briefInputsSchema = z.object({
   revision: z.string().min(1),
   brief_updated_at: z.string().nullable(),
+  register_decisions: z.array(briefDecisionSchema).optional(),
   pricing_notes: z.string().max(20_000).optional(),
   pricing_notes_revision: z.string().uuid().optional(),
   project: z.object({ id: z.string(), name: z.string(), reference: z.string().nullable(), client_name: z.string().nullable(), user_id: z.string() }),
@@ -115,7 +117,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
   // On an enrolled affaire only an explicit launch publishes.
   const guardedEdit = !input.claim?.launch;
   const needsLaunch = async () => guardedEdit && await readIntakeBriefState(project.id, service) !== "legacy";
-  if ((guardedEdit && snapshot.pricing_notes) || await needsLaunch()) return syncGaps();
+  if ((guardedEdit && (snapshot.pricing_notes || snapshot.register_decisions)) || await needsLaunch()) return syncGaps();
 
   if (input.reuseBriefForConfirmation && planSync?.syncedDocumentCount === 0 && planSync.removedDocumentCount === 0 &&
       !missingPieces.some((piece) => piece.code === "missing_plans")) {
@@ -157,6 +159,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
       draft = snapshot.documents.length ? await generateAffaireBriefDraft({
         project, uploadId: input.uploadId, documents: snapshot.documents, missingPieces,
         editedLots: existing?.brief.generation_metadata.lots_edited === true ? existing.draft.lots : undefined,
+        decisions: snapshot.register_decisions, previous: existing?.draft,
         pricingNotes: snapshot.pricing_notes,
         onPricingNotesAnalyzed: () => { notesAnalyzed = true; },
         renewLease: mayGenerate, aiOwner: input.claim ? input.aiOwner : actor,

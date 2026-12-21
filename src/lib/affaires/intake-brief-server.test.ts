@@ -394,6 +394,29 @@ describe("affaire intake server brief regressions", () => {
     expect(rpc.mock.calls[0][1].p_draft.generation_metadata.member_edits).toEqual({ vigilance_points: [0] });
   });
 
+  it("checks freshness and eligibility before saving selected effects, preserving the proposal from notes", async () => {
+    const item = { id: DOC_ALPHA, status: "validated", source: null, reason: "Commande partielle",
+      subject: "Périmètre", target: "takeoff", effect: "Limiter au hall.", conflict: null };
+    const review = { method: "ai", items: [item, { ...item, id: DOC_BETA, status: "rejected", target: "record" }] };
+    const row = { ...createBriefRow(), generation_metadata: { pricing_scope_proposal: "Atelier", decision_review: review } };
+    Object.assign(row, { status: "a_confirmer", confirmed_at: null, confirmed_by: null });
+    const { context, rpc } = createSupabaseContext(row);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    const input = { projectId: PROJECT_ID, expectedUpdatedAt: NOW, decisionSelection: [DOC_ALPHA],
+      scopeInstruction: { mode: "areas" as const, text: "Limiter au hall." } };
+    for (const decisionSelection of [[DOC_BETA], [DOC_ALPHA, DOC_ALPHA], [USER_ID]]) {
+      await expect(updateAffaireBrief({ ...input, decisionSelection })).rejects.toThrow(/Actualisez/);
+    }
+    await expect(updateAffaireBrief({ ...input, scopeInstruction: null })).rejects.toThrow(/Relisez/);
+    vi.mocked(readIntakeBriefState).mockResolvedValueOnce("required").mockResolvedValueOnce("current");
+    await expect(updateAffaireBrief(input)).rejects.toThrow(/Actualisez le brief/);
+    expect(rpc).not.toHaveBeenCalled();
+    await updateAffaireBrief(input);
+    expect(rpc.mock.calls[0][1].p_changes.generation_metadata).toMatchObject({
+      decision_review: { ...review, accepted: [DOC_ALPHA] }, scope_instruction: input.scopeInstruction, pricing_scope_proposal: "Atelier",
+    });
+  });
+
   it("checks freshness again when saving a pricing suggestion even if the brief timestamp is unchanged", async () => {
     const row = { ...createBriefRow(), generation_metadata: { pricing_scope_proposal: "Atelier" } };
     const { context, rpc } = createSupabaseContext(row);

@@ -237,3 +237,62 @@ armyTest("REG03 confirmed brief connects controls to the register once after rel
   await expect(piece.getByText(answer, {exact:true}).first()).toBeVisible();
   await recordEvidence(army, "register-confirmed-brief", { projectId: f.projectId, open: 4, technical: 1 });
 });
+
+armyTest("REG04 a motivated decision enters one review and the user chooses the technical instruction", options, async ({ app, screen, browser, army }) => {
+  const f = await fixture({ app, screen, browser, army });
+  const root = "/dashboard/affaires/" + f.projectId;
+  await app.open(root + "?view=register");
+  const register = screen.getByRole("region", "Points à traiter", { exact: true });
+  const row = register.getByTestId("register-entry").filter({ hasText: texts[3] });
+  await row.getByText(texts[3], { exact: true }).click();
+  await row.getByRole("button", "Marquer comme traité Le point est considéré comme levé ou accepté.", { exact: true }).click();
+  const dialog = screen.getByRole("dialog", "Marquer ce point comme traité", { exact: true });
+  const close = dialog.getByRole("button", "Marquer comme traité", { exact: true });
+  await expect(close).toBeDisabled();
+  await dialog.getByRole("textbox").fill("Seuls les réseaux du hall sont demandés.");
+  await close.click();
+  await expect(dialog).toBeHidden();
+  // Use the real reservation and locked publication with a fixed, fictional model response.
+  // Never run an external analysis in a browser test.
+  const upload = randomUUID();
+  await querySql(`
+    begin;
+    select set_config('request.jwt.claim.sub','${f.userId}',true);
+    insert into public.affaire_intake_uploads(id,project_id,created_by,status)
+      values('${upload}','${f.projectId}','${f.userId}','deposited');
+    insert into public.affaire_intake_documents(upload_id,file_name,upload_status,classification_status,classification_source,document_kind)
+      values('${upload}','Atelier.pdf','uploaded','classified','manual','cctp');
+    do $$
+    declare press record; s jsonb; draft jsonb; lease uuid:=gen_random_uuid();
+    begin
+      select * into strict press from public.start_affaire_intake_analysis('${f.projectId}',false);
+      if press.outcome<>'brief_only' then raise exception 'expected a brief only'; end if;
+      perform public.claim_affaire_intake_analysis_launch(lease,press.launch_id);
+      s:=public.read_affaire_intake_brief_inputs('${f.projectId}');
+      draft:=jsonb_build_object('summary','Synthèse','project_object','Atelier','last_generated_at',now(),
+        'generation_metadata',jsonb_build_object('input_revision',s->>'revision',
+          'decision_review',jsonb_build_object('method','ai','items',jsonb_build_array(
+            (s#>'{register_decisions,0}')||'{"target":"takeoff","effect":"Limiter les réseaux au hall.","conflict":null}'::jsonb))));
+      perform public.publish_affaire_intake_brief(press.launch_id,lease,null,s->>'revision',null,draft,'[]');
+      perform public.finish_affaire_intake_upload_attempt(press.launch_id,lease,'ready',now());
+    end;
+    $$;
+    commit;
+  `);
+  await app.open(root + "?view=dossier#brief");
+  const brief = screen.getByRole("region", "Brief affaire", { exact: true });
+  await expect(brief.getByText(/Votre motif.*Seuls les réseaux/)).toBeVisible();
+  await brief.getByRole("checkbox", "Ajouter à ma consigne de chiffrage").click();
+  const proposed = brief.getByRole("textbox", /Consigne après validation/);
+  await expect(proposed).toHaveValue("Limiter les réseaux au hall.");
+  await proposed.fill("Limiter les réseaux au hall nord.");
+  await brief.getByRole("button", "Appliquer ma sélection au brief").click();
+  await expect(brief.getByText("Limiter les réseaux au hall nord.", { exact:true })).toBeVisible();
+  await browser.reload();
+  await expect(brief.getByText("Limiter les réseaux au hall nord.", { exact:true })).toBeVisible();
+  await brief.getByRole("button", /Ce que l’IA a compris/).click();
+  await brief.getByRole("button", "Revoir ma sélection").click();
+  await brief.getByRole("button", "Annuler la révision").click();
+  await expect(brief.getByRole("button", "Revoir ma sélection")).toBeVisible();
+  await recordEvidence(army, "register-decision-review", { projectId: f.projectId, reviewed: 1, simulatedModel: true });
+});

@@ -98,7 +98,7 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
         : synced?.kind === "takeoff" ? "Enregistré dans le métré. Confirmez la réponse pour clôturer ce point."
         : synced?.kind === "client" && synced.name !== client ? "Le client a changé. Reprenez la valeur de la fiche avant de confirmer."
         : tool === "client" ? "Cette réponse sera conservée au registre. Le client se modifie sur la fiche."
-        : pdfs.length && briefContext?.takeoffEnabled ? "Cette réponse reste au registre. Pour l’appliquer au métré, utilisez le contrôle du plan."
+        : entry.scopeType === "project" ? "La prochaine synthèse du brief relira cette réponse. Les mesures sur plan restent à valider séparément."
         : "La réponse et son auteur seront conservés dans l’historique."}
     </p>
     {error && <p role="alert" className="text-danger">{error}</p>}

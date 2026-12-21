@@ -208,7 +208,8 @@ describe("AffaireRegisterCard", () => {
     expect(within(outcome).getByText("Hauteur sous plafond du niveau 2 à confirmer")).toBeVisible();
     expect(dialog).toHaveAccessibleDescription(/Validée.*Point\s*Hauteur sous plafond du niveau 2 à confirmer\s*Statut actuel\s*Ouverte/);
     // It opens in the comment: the reason is typed at once.
-    await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Trace de résolution (facultative)" })).toHaveFocus());
+    await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Décision et motif" })).toHaveFocus());
+    expect(within(dialog).getByRole("button", { name: "Marquer comme traité" })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(updateStatus).not.toHaveBeenCalled();

@@ -134,6 +134,33 @@ it("retains an earlier team note and the original object evidence in scope", asy
     "/dashboard/affaires/" + PROJECT + "?intakeDocument=doc1&briefBlock=project_object&briefEntry=0#intake");
 });
 
+it("prevents a confirmation until choices have been saved and while they are being corrected", async () => {
+  const decisionReview = {
+    method: "ai" as const, items: [{ id: PROJECT, subject: "Prix unitaires", reason: "Tarifs du marché cadre.",
+      status: "validated" as const, source: null, target: "estimate" as const, effect: "Utiliser le marché cadre.", conflict: null }],
+  };
+  const draft = { ...brief, decisionReview };
+  const view = render(<ToastProvider><ReviewedBriefCard draft={draft} /></ToastProvider>);
+  const user = userEvent.setup();
+  const confirm = () => screen.getByRole("button", { name: "Confirmer le brief" });
+  expect(confirm()).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: /Rappeler à l’étape Chiffrage/ }));
+  await user.click(screen.getByRole("button", { name: "Appliquer ma sélection au brief" }));
+  expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, decisionSelection: [PROJECT] });
+  const saved = { ...draft, updatedAt: "2026-11-22T08:03:00.000Z", decisionReview: { ...decisionReview, accepted: [PROJECT] } };
+  view.rerender(<ToastProvider><ReviewedBriefCard draft={saved} /></ToastProvider>);
+  expect(confirm()).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: /Ce que l’IA a compris/ }));
+  await user.click(screen.getByRole("button", { name: "Revoir ma sélection" }));
+  expect(confirm()).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Annuler la révision" }));
+  expect(confirm()).toBeEnabled();
+  expect(confirmBrief).not.toHaveBeenCalled();
+  view.rerender(<ToastProvider><ReviewedBriefCard draft={saved} briefOutdated /></ToastProvider>);
+  expect(screen.queryByText(/Ce que l’IA a compris/)).not.toBeInTheDocument();
+  expect(screen.getByText(/revoir les décisions du registre/)).toBeVisible();
+});
+
 it("shows the fiche lot first and lets the user align a previous automatic brief without rewriting it on open", async () => {
   const draft = { ...brief, lots: ["PLB – Plomberie", "Plomberie", "PLB", "Architecture", "CVC"] };
   const documents: DossierDocument[] = [{

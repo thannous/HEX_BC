@@ -1,5 +1,6 @@
 "use client";
 
+import { DecisionGuidance } from "./BriefDecisions";
 import { deadlineForInput } from "@/lib/affaires/submission-deadline";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -1365,6 +1366,8 @@ export function AffaireHub({
             inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}
         {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
+        {!showImportFlow && briefDraft?.status === "confirme" && !intakeWorkspace?.briefOutdated && briefDraft.decisionReview &&
+          <DecisionGuidance review={briefDraft.decisionReview} section={activeSection} />}
         {!showImportFlow && activeSection === "submission" && <AffaireSubmissionSummary projectId={summary.project.id}
           pendingChecks={!journey.canShowOutput ? journey.draftChecks : undefined}
           deadline={summary.project.submissionDeadlineAt} documents={intakeWorkspace?.documents} onOpenDossier={() => selectSection("dossier")} />}

@@ -52,6 +52,7 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
       result[section] = sha256Hex(JSON.stringify([draft[BRIEF_REVIEW_FIELDS[section]], sources,
         section === "missing_elements" ? [...(draft.resolvedPlanGapIndexes ?? [])].sort() : [],
         ...(section === "scope" ? [draft.projectObject, draft.summaryEdited ? draft.summary : null, draft.lots, inventory] : []),
+        ...(section === "scope" && draft.decisionReview ? [draft.decisionReview] : []),
         ...(section === "scope" && draft.scopeInstruction ? [draft.scopeInstruction] : []),
         ...(section === "scope" && draft.pricingScopeProposal && draft.pricingScopeProposal !== draft.scopeInstruction?.text
           ? [draft.pricingScopeProposal] : [])]));
@@ -101,10 +102,10 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
   }, [key, profileId, digests, revision, confirmed]);
 
   const reviewedSections = BRIEF_REVIEW_SECTIONS.filter(section =>
-    !(section === "scope" && proposedLot) && state.key === key && digests && state.approvals[section]?.digest === digests[section]);
+    !(section === "scope" && (proposedLot || (draft?.decisionReview && !draft.decisionReview.accepted))) && state.key === key && digests && state.approvals[section]?.digest === digests[section]);
 
   function setReviewed(sections: readonly BriefReviewSection[], approved: boolean) {
-    if (!digests || confirmed || !revision || (approved && proposedLot && sections.includes("scope"))) return false;
+    if (!digests || confirmed || !revision || (approved && (proposedLot || (draft?.decisionReview && !draft.decisionReview.accepted)) && sections.includes("scope"))) return false;
     const previous = memory.current.key === key ? memory.current.approvals : {};
     const approvals = { ...previous };
     // Check the entire group before writing either half of a combined review.
