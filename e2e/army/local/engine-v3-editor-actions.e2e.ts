@@ -542,11 +542,11 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
           current: entry.getAttribute("aria-current") === "page",
           ht: ht?.firstElementChild ? clean(ht.firstElementChild.textContent) : null,
           delta: ht?.children[1] ? clean(ht.children[1].textContent) : null,
-          ttc: clean(label("Total TTC")?.nextElementSibling?.textContent) || null,
+          hasTtcLabel: Boolean(label("Total TTC")),
         };
       });
     });
-    const anchorEntry = { current: false, ht: eur(0), delta: null, ttc: eur(0) };
+    const anchorEntry = { current: false, ht: eur(0), delta: null, hasTtcLabel: false };
     // Revue Codex de la PR #44 (F2) : un brouillon v3 en dollars US affiche ses totaux d'en-tête dans la devise de la
     // version, comme son résumé (montants inchangés), jamais en euros.
     await app.open(`/dashboard/estimates/${draft.versionId}`);
@@ -569,9 +569,9 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
     await recordEvidence(army, "v3e07-currency", { versionId: draft.versionId, expected: expectedCurrencies, actual: currencies, nativeDialogs: dialogs });
     expect(currencies, "the v3 headline totals are formatted in the version currency, as the summary").toEqual(expectedCurrencies);
 
-    // Revue de la correction F2 : l'entrée « Courante » de l'historique suit aussi la devise de la version (mêmes
-    // « $565.20 » / « $678.24 »), l'ancre historique reste en euros, et aucun écart n'est calculé entre deux devises.
-    const expectedTimelineUsd = [{ current: true, ht: "$565.20", delta: null, ttc: "$678.24" }, anchorEntry];
+    // L’historique compare les HT seuls. Chaque version conserve sa devise et aucun écart
+    // ne mélange les devises. Le TTC reste vérifié en base, dans l’en-tête et le résumé ci-dessus.
+    const expectedTimelineUsd = [{ current: true, ht: "$565.20", delta: null, hasTtcLabel: false }, anchorEntry];
     await becomes(async () => JSON.stringify(await readTimeline()) === JSON.stringify(expectedTimelineUsd), 30_000);
     const timelineUsd = await readTimeline();
     await recordEvidence(army, "v3e07-timeline-currency", {

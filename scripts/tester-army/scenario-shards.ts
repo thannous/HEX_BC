@@ -13,7 +13,7 @@ const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, 
     seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
   },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
-    sha256: "e08815ce08ad26e77f284e976153988133eac4fc49add3ded8a5ccbdd9c72eb5",
+    sha256: "c1a470de1b1513fe76b6f036e9379ad292856a56ae04e7571e07bde2bcae9c91",
     seconds: { V3E05: 9.6, V3E06: 7.1, V3E07: 5.2, V3E08: 3.7, V3E09: 7.2, V3E10: 5.8, V3E11: 6.5,
       V3E12: 5, V3E13: 3.4, V3E14: 7.2, V3E15: 3.2, V3E16: 2.7, V3E17: 3.6, V3E18: 4.1, V3E19: 6.3,
       V3E20: 5.7, V3E21: 5, V3E22: 4.5, V3E23: 14.7, V3E24: 5.8 },
