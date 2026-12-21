@@ -1,12 +1,16 @@
 import type { DceFile } from "./dce";
 import { previewDce, type SavedTriage, type Triage } from "./dce-client";
 
+export function contentKey(file: DceFile) {
+  return file.size + ":" + file.parts.join(",");
+}
+
 export function validatedBase(files: DceFile[], selection: Triage) {
   const seen = new Set<string>();
   return selection.confirmed.flatMap((index) => {
     if (selection.decisions[index] !== "keep") return [];
     const file = files[index];
-    const key = file.size + ":" + file.parts.join(",");
+    const key = contentKey(file);
     if (seen.has(key)) return [];
     seen.add(key);
     // Keep source designations, revision and date as written. Never guess them

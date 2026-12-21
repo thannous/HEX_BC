@@ -46,6 +46,7 @@ import { AffaireSubmissionSummary } from "./AffaireSubmissionSummary";
 import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
 import { FolderInput } from "./useAffairePieceSources";
+import { offerDraft } from "@/lib/affaires/dce-offer-references";
 import { DceWorkspace, type DceInput } from "./DceWorkspace";
 import { affaireManualEstimateHref } from "./useAffairePieceSources";
 import { BriefDraftCard } from "./BriefDraftCard";
@@ -1359,8 +1360,7 @@ export function AffaireHub({
       <AffaireWorkbench>
         {canUseDeposits && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
-          <DceWorkspace version={summary.currentVersion?.status === "draft" && !isReadOnlyReview
-              ? { id: summary.currentVersion.id, number: summary.currentVersion.versionNumber } : undefined}
+          <DceWorkspace version={isReadOnlyReview ? undefined : offerDraft(documentSearchParams, summary.currentVersion)}
             projectName={summary.project.name}
             inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}

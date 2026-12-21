@@ -8,8 +8,9 @@ import { cmyk, PDFDocument, StandardFonts } from "pdf-lib";
 import * as XLSX from "xlsx";
 
 import { buildAffaireIntakeStoragePath } from "@/lib/affaires/intake";
-import { nativeTest as test, expect, localClient, loginWithUi } from "../takeoff/native-ui";
+import { duplicateEstimateViaApi, nativeTest as test, expect, localClient, loginWithUi } from "../takeoff/native-ui";
 import { querySql } from "../local/calculation-gate-support";
+import { pdfText } from "../local/engine-v3-emission-support";
 import { recordEvidence } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 
@@ -25,7 +26,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.app.open("/dashboard/affaires/"+projectId+"?view=dossier");
   await waitForHydration(page.browser);
   await page.getByRole("button",{name:"Dossier ou ZIP · 2 Gio"}).click();
-  const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
+  const longName = "Plan_" + "Ventilation_".repeat(15) + "Rev02.txt";
+  const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),["Lot 18_Ventilation/" + longName]:Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
     "Lot 18_Ventilation/Copie.txt":Buffer.from("Alimentations sanitaires"),
     "Lot 12_Plumbing/PLB-DET-019_Planning-general_Rev02.txt":Buffer.from("Planification des travaux")});
   await page.getByLabel("Archive du dossier").setInputFiles({name:"dossier.zip",mimeType:"application/zip",buffer:Buffer.from(zip)});
@@ -240,15 +242,70 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Retenir",exact:true}).click();
   await expect(page.getByRole("button",{name:"Base du chiffrage (1)"})).toBeVisible();
   await page.getByRole("button",{name:"Références du devis V1"}).click();
-  await page.getByRole("button",{name:"Valider la base dans le devis V1"}).click();
+  const picker = page.getByRole("dialog", { name: /Documents de référence du chiffrage/ });
+  const save = picker.getByRole("button", { name: "Valider la base dans le devis V1" });
+  const main = picker.getByRole("checkbox", { name: "CCTP.txt", exact: true });
+  await expect(main).not.toBeChecked();
+  await main.check();
+  await expect(save).toBeDisabled();
+  await main.uncheck();
+  await picker.getByRole("button", { name: /Tout le dossier/ }).click();
+  await picker.getByRole("searchbox").fill("Plan_Ventilation");
+  const extra = picker.getByRole("checkbox", { name: longName });
+  await extra.check();
+  const index = picker.getByLabel("Indice", { exact: true });
+  const date = picker.getByLabel("Date du document");
+  await expect(index).toHaveValue("02");
+  await date.fill("2026-03-01");
+  await index.fill("B2");
+  await date.fill("2026-03-02");
+  await save.click();
   await expect(page.getByText(/Références enregistrées dans le devis/)).toBeVisible({timeout:30000});
-  const {data:version}=await client.from("estimate_versions").select("exclusions").eq("project_id",projectId).single();
-  expect(version?.exclusions).toContain("CCTP.txt");
-  expect(version?.exclusions).not.toContain("Quantites.xlsx");
+  const {data:version}=await client.from("estimate_versions").select("id,exclusions,content_revision").eq("project_id",projectId).single();
+  const expected = longName + " · Indice B2 · Date 02/03/2026";
+  expect(version?.exclusions).toContain(expected);
+  expect(version?.exclusions).not.toContain("CCTP.txt");
   expect(version?.exclusions).not.toContain("Lot 12_Plumbing");
+  await page.reload();
   await page.getByRole("button",{name:"Références du devis V1"}).click();
-  await expect(page.getByText("La liste correspond au devis.")).toBeVisible();
-  await expect(page.getByRole("button",{name:"Valider la base dans le devis V1"})).toHaveCount(0);
+  await expect(extra).toBeChecked();
+  await expect(index).toHaveValue("B2");
+  await expect(date).toHaveValue("2026-03-02");
+  await expect(picker.getByText("La liste correspond au devis.")).toBeVisible();
+  await picker.getByRole("button", { name: "Fermer la liste" }).click();
+  const print = "/dashboard/estimates/" + version!.id + "/print";
+  await page.app.open(print);
+  await expect(page.getByRole("link", { name: "Vérifier les références du devis" })).toBeVisible();
+  const printUrl = print + "/pdf?revision=" + version!.content_revision;
+  for (const suffix of ["", "&download=1"]) {
+    const file = await page.browser.evaluate(async url => {
+      const response = await fetch(url);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return { status: response.status, disposition: response.headers.get("content-disposition"),
+        body: bytes.toBase64() };
+    }, printUrl + suffix);
+    expect(file.status).toBe(200);
+    expect(file.disposition).toContain(suffix ? "attachment" : "inline");
+    const document = await pdfText(Buffer.from(file.body, "base64"));
+    expect(document.text.replace(/\s/gu, "")).toContain(expected.replace(/\s/gu, ""));
+    expect(document.text).not.toContain("CCTP.txt");
+    await recordEvidence(page.army, suffix ? "reference-download" : "reference-print", { sha256: document.sha256, expected });
+  }
+  await page.getByRole("link", { name: "Vérifier les références du devis" }).click();
+  await page.getByRole("button",{name:"Références du devis V1"}).click();
+  await expect(extra).toBeChecked();
+  await picker.getByRole("button", { name: "Fermer la liste" }).click();
+  const copy = await duplicateEstimateViaApi(page, version!.id);
+  await page.app.open("/dashboard/estimates/" + copy + "/print");
+  await page.getByRole("link", { name: "Vérifier les références du devis" }).click();
+  await page.getByRole("button", { name: "Références du devis V2" }).click();
+  await expect(extra).toBeChecked();
+  await extra.uncheck();
+  await picker.getByRole("button", { name: "Retirer les références du devis V2" }).click();
+  await expect(page.getByText(/Références enregistrées dans le devis V2/)).toBeVisible({ timeout: 30000 });
+  const snapshots = await client.from("estimate_versions").select("id,exclusions").eq("project_id", projectId);
+  expect(snapshots.data?.find(row => row.id === copy)?.exclusions).toBeNull();
+  expect(snapshots.data?.find(row => row.id === version!.id)?.exclusions).toBe(version!.exclusions);
   await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:8,working:1});
 });
 

@@ -659,6 +659,11 @@ select is(
   'a duplicated version keeps the « Non chiffrée » lines and none of their reserves: each offer is declared again'
 );
 
+select is(private.estimate_offer_limits(E'Documents de référence du chiffrage (1)\n• Plan.pdf · Indice A · Date 01/01/2026 · doc. aabbccddeeff'),
+  '', 'document metadata alone does not count as limits');
+select is(private.estimate_offer_limits(E'Documents de référence du chiffrage (1)\n• Plan.pdf · Indice A · Date 01/01/2026 · doc. aabbccddeeff\n\n' || repeat('x', 5000)),
+  repeat('x', 5000), 'references leave the whole prose budget available');
+
 -- TI-698: exercise the two status changes used by manual and email dispatch on persisted rows.
 -- The fixture isolates classification from the financial snapshot check, exercised by estimate-offer-contract-v2.
 alter table public.estimate_versions disable trigger aad_require_fresh_snapshot_for_publication;
@@ -680,6 +685,11 @@ select is(
     ]),
     pg_temp.oc_probe(array[
       'set local role service_role',
+      $s$update public.estimate_versions set exclusions = E'Documents de référence du chiffrage (1)\n• Plan.pdf · Indice A · Date 01/01/2026 · doc. aabbccddeeff\n\nNéant', status = 'sending'
+         where id = '68400000-0000-4000-8000-000000000110'$s$
+    ]),
+    pg_temp.oc_probe(array[
+      'set local role service_role',
       $s$update public.estimate_versions set exclusions = E'Documents de référence du chiffrage (1)\n• Plan.pdf · réf. aabbccddeeff', status = 'sending'
          where id = '68400000-0000-4000-8000-000000000110'$s$
     ]),
@@ -690,7 +700,7 @@ select is(
     ])
   ],
   array['23514 ESTIMATE_OFFER_CLASSIFICATION_REQUIRED', '23514 ESTIMATE_OFFER_CLASSIFICATION_REQUIRED',
-    '23514 ESTIMATE_OFFER_LIMITS_REQUIRED', '23514 ESTIMATE_OFFER_LIMITS_REQUIRED'],
+    '23514 ESTIMATE_OFFER_LIMITS_REQUIRED', '23514 ESTIMATE_OFFER_LIMITS_REQUIRED', '23514 ESTIMATE_OFFER_LIMITS_REQUIRED'],
   'the database refuses an unclassified line, a symbolic one-cent price, references alone and a placeholder limit on a reserved offer'
 );
 alter table public.estimate_versions enable trigger aad_require_fresh_snapshot_for_publication;

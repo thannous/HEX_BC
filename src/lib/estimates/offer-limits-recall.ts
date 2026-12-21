@@ -120,6 +120,6 @@ export function planExclusionRecall(
     insert = `${eol}${bullets}`;
   }
   const text = current.slice(0, at) + insert + current.slice(at);
-  const overflow = Math.max(0, text.length - OFFER_LIMITS_MAX_LENGTH);
+  const overflow = Math.max(0, splitBasis(text).limits.length - OFFER_LIMITS_MAX_LENGTH);
   return overflow > 0 ? { text: current, missing, overflow } : { text, missing, overflow: 0 };
 }

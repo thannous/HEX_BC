@@ -1,3 +1,4 @@
+import { OFFER_LIMITS_MAX_LENGTH, OFFER_TEXT_MAX_LENGTH, splitBasis } from "./offer-basis";
 import { z } from "zod";
 import { chatGptReasoningEffortSchema } from "@/lib/ai/chatgpt-model-preferences";
 import { foPriceOriginSchema } from "@/lib/estimates/fo-price-origin";
@@ -68,7 +69,9 @@ const optionalNullableTextSchema = z
     return trimmed.length > 0 ? trimmed : null;
   });
 const optionalNullableExclusionsSchema = z
-  .union([z.string().max(5000, "Exclusions trop longues."), z.null()])
+  .union([z.string().max(OFFER_TEXT_MAX_LENGTH).refine(
+    text => splitBasis(text).limits.length <= OFFER_LIMITS_MAX_LENGTH, "Exclusions trop longues.",
+  ), z.null()])
   .transform((value) => {
     if (value === null) return null;
     const trimmed = value.trim();

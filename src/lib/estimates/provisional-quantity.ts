@@ -1,4 +1,4 @@
-import { splitBasis } from "@/lib/estimates/offer-basis";
+import { OFFER_LIMITS_MAX_LENGTH, splitBasis } from "@/lib/estimates/offer-basis";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 
@@ -83,7 +83,7 @@ export function composeProvisionalQuantityMention(
 }
 
 /** The limits text bound: what the settings API accepts (UTF-16 code units, stricter than the SQL check in code points). */
-export const OFFER_LIMITS_MAX_LENGTH = 5000;
+export { OFFER_LIMITS_MAX_LENGTH };
 
 const LINE_BREAK = /[\n\r\v\f\u2028\u2029]/u;
 
@@ -174,7 +174,7 @@ export function planProvisionalQuantityMentions(exclusions: string | null | unde
   const missing = [...new Set(mentions)].filter((mention) => !hasProvisionalQuantityMention(current, mention));
   const text = missing.length === 0 ? (exclusions ?? "")
     : current.length > 0 ? `${current}\n\n${missing.join("\n")}` : missing.join("\n");
-  return { text, missing, overflow: Math.max(0, text.trim().length - OFFER_LIMITS_MAX_LENGTH) };
+  return { text, missing, overflow: Math.max(0, splitBasis(text.trim()).limits.length - OFFER_LIMITS_MAX_LENGTH) };
 }
 
 /**
