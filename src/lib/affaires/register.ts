@@ -356,6 +356,7 @@ export type BriefRegisterPoint = {
   label: string;
   covered?: boolean;
   documentDecision?: boolean;
+  forBrief?: boolean;
   resolution?: string;
   reviewId?: string;
 };

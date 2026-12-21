@@ -57,6 +57,10 @@ export function RegisterTransitionDialog({
   const prompt = pendingTransition ? resolveTransitionPrompt(pendingTransition) : null;
   const ids = useId();
   const noteId = ids + "-note";
+  const closing = pendingTransition?.kind === "status" && pendingTransition.entry.scopeType === "project"
+    && (pendingTransition.nextStatus === "validated" || pendingTransition.nextStatus === "rejected");
+  const missingReason = closing && !transitionComment.trim();
+  const disabled = isConfirmDisabled || missingReason;
 
   return (
     <Dialog
@@ -76,7 +80,9 @@ export function RegisterTransitionDialog({
           opensInField
           showCloseButton={!isMutationPending}
           footerNoteId={noteId}
-          footerNote={isConfirmDisabled
+          footerNote={missingReason
+            ? <TaskReason kind="blocking">Précisez le motif en quelques mots pour la prochaine synthèse du brief.</TaskReason>
+            : isConfirmDisabled
             ? <TaskReason kind="blocking">Cochez au moins une étape à relancer.</TaskReason>
             : "Rien n’est enregistré avant votre confirmation."}
           actions={
@@ -84,8 +90,8 @@ export function RegisterTransitionDialog({
               <Button variant="outline" size="lg" disabled={isMutationPending} onClick={onClose}>
                 Annuler
               </Button>
-              <Button size="lg" loading={isMutationPending} disabled={isConfirmDisabled}
-                aria-describedby={isConfirmDisabled ? noteId : undefined} onClick={onConfirm}>
+              <Button size="lg" loading={isMutationPending} disabled={disabled}
+                aria-describedby={disabled ? noteId : undefined} onClick={onConfirm}>
                 {prompt.actionLabel}
               </Button>
             </>
@@ -115,11 +121,17 @@ export function RegisterTransitionDialog({
               <Textarea
                 rows={3}
                 className="min-h-20 py-2 text-sm"
+                required={closing}
+                maxLength={320}
                 value={transitionComment}
                 onChange={(event) => onChangeComment(event.target.value)}
                 placeholder={prompt.commentPlaceholder}
               />
             </label>
+            {closing && pendingTransition.nextStatus === "rejected" && !transitionComment.trim() && (
+              <Button variant="outline" size="sm" onClick={() => onChangeComment("Doublon")}>Doublon</Button>
+            )}
+            {closing && <p className="text-sm text-muted-foreground">Le brief relira cette décision à la prochaine synthèse. Vous choisirez ce qui sera repris.</p>}
           </TaskSection>
 
           {pendingTransition.kind === "request_revalidation" ? (

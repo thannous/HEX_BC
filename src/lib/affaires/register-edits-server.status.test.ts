@@ -323,7 +323,7 @@ describe("updateAffaireRegisterEntryStatus", () => {
   it("retains the response and preserves the historical decision on reopening", async () => {
     const initial = createEntryRow({kind:"assumption", code:"brief_vigilance", metadata:{briefLink:{sources:[]}}});
     const answer = "Repère confirmé sur la coupe fictive.";
-    const closed = { ...initial, status: "validated" as const, metadata:{...initial.metadata, resolution:answer} };
+    const closed = { ...initial, status: "validated" as const, metadata:{...initial.metadata, resolution:answer, briefReason:answer} };
     const first = createSupabaseMock({ entryRow: initial, updatedEntryRow: closed });
     vi.mocked(createSupabaseServerClient).mockResolvedValue(first.supabase as never);
     const input = { projectId: PROJECT_ID, entryId: ENTRY_ID, expectedUpdatedAt: NOW };
@@ -335,7 +335,16 @@ describe("updateAffaireRegisterEntryStatus", () => {
     vi.mocked(createSupabaseServerClient).mockResolvedValue(second.supabase as never);
     await updateAffaireRegisterEntryStatus({...input, status:"open"});
     expect(second.updatePayloads[0]).not.toHaveProperty("metadata.resolution");
+    expect(second.updatePayloads[0]).not.toHaveProperty("metadata.briefReason");
     expect(second.eventPayloads[0]).toMatchObject({before_payload:{resolution:answer}});
+  });
+
+  it.each(["validated", "rejected"] as const)("requires a motive for %s but does not close an unanswered point", async status => {
+    const {supabase, updatePayloads} = createSupabaseMock({ entryRow: createEntryRow({kind:"assumption", code:"brief_vigilance"}) });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await expect(updateAffaireRegisterEntryStatus({projectId:PROJECT_ID, entryId:ENTRY_ID, expectedUpdatedAt:NOW,
+      status})).rejects.toThrow(/motif/);
+    expect(updatePayloads).toHaveLength(0);
   });
 
   it("refuses a technical decision from a previous set of sources", async () => {

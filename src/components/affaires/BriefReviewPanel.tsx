@@ -239,7 +239,7 @@ export function BriefReviewPanel({
                     blockKey, entryIndex: index, rationale: null })}>{doc.fileName}</a>)}
               </span>}
               {point?.resolution && <p className="text-sm wrap-anywhere">
-                <strong>{point.reviewId ? "Réponse précédente" : "Réponse retenue"} · </strong>{point.resolution}
+                <strong>{point.reviewId ? "Réponse précédente" : point.status === "rejected" ? "Motif de l’écart" : "Réponse retenue"} · </strong>{point.resolution}
               </p>}
               {!planGap && point && (point.covered
                 ? <span className="brief-resolved-label">{point.label}</span>
@@ -367,7 +367,7 @@ export function BriefReviewPanel({
                         : <p className="brief-empty-text">{key === "vigilance_points" ? "Aucun point de vigilance." : "Aucune réserve signalée."}</p>}
                     </section>;
                   })}
-                  {group.count > 0 && <p className="brief-section-explanation">La validation du brief conserve les décisions du registre. Les contrôles techniques restent à vérifier jusqu’à leur traitement.</p>}
+                  {group.count > 0 && <p className="brief-section-explanation">Les constats du brief renvoient à « Points à traiter ». Répondez une seule fois dans le registre. La prochaine synthèse relira vos décisions et leurs motifs.</p>}
                 </>}
                 {!editingSection && ((group.key !== "vigilance_points" && onEdit) || (onToggleReview && needsReview(group)) || (group.key === "scope" && canPrepare)) && (
                   <footer>
@@ -382,7 +382,7 @@ export function BriefReviewPanel({
                     )}
                     {group.key !== "vigilance_points" && editButton(group.key, group.label)}
                     {onToggleReview && needsReview(group) && !(lotProposal && group.key === "scope") && (
-                      <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending} onClick={() => toggleSection(group.key)}
+                      <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending || Boolean(group.key === "scope" && briefDraft.decisionReview && !briefDraft.decisionReview.accepted)} onClick={() => toggleSection(group.key)}
                         aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
                         {validated ? "Annuler la validation" : "Valider la rubrique"}
                       </Button>

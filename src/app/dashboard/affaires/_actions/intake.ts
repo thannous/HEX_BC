@@ -98,6 +98,7 @@ const updateAffaireBriefInputSchema = z.object({
   projectObject: z.string().trim().min(1, "L’objet de l’étude est requis.").max(400).optional(),
   summary: z.string().trim().min(1, "Le résumé est requis.").max(900).optional(),
   lots: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
+  decisionSelection: z.array(z.string().uuid()).optional(),
   scopeInstruction: scopeInstructionSchema.nullish(),
   scope: z.array(z.string()).max(12).optional(),
   vigilancePoints: z.array(z.string()).max(12).optional(),

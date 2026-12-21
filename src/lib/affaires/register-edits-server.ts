@@ -311,9 +311,8 @@ export async function updateAffaireRegisterEntryStatus(
     );
   }
 
-  const comment = normalizeAffaireRegisterText(
-    [decision && documentSummary(decision), parsed.comment].filter(Boolean).join(" · "), 320
-  ) || null;
+  const reason = [decision && documentSummary(decision), parsed.comment].filter(Boolean).join(" · ").trim();
+  const comment = normalizeAffaireRegisterText(reason, 320) || null;
   const clarificationRequest =
     parsed.status === "clarify_with_client"
       ? ({
@@ -325,6 +324,12 @@ export async function updateAffaireRegisterEntryStatus(
         } satisfies AffaireRegisterClientClarificationRequest)
       : null;
   const nextMetadata = { ...entry.metadata };
+  if (entry.scope_type === "project" && !entry.version_id && isAffaireRegisterEntryResolved(parsed.status)) {
+    if (!comment) throw badRequest("Indiquez le motif de votre décision avant de fermer le point.");
+    nextMetadata.briefReason = reason;
+  } else {
+    delete nextMetadata.briefReason;
+  }
   if (entry.kind !== "missing_piece" && parsed.status === "validated" && comment) {
     nextMetadata.resolution = comment;
     if (parsed.answerSource) nextMetadata.answerSource = parsed.answerSource;
@@ -464,6 +469,7 @@ export async function requestAffaireRegisterRevalidation(
   const previous = readDocumentDecision(entry.metadata);
   if (previous?.choices.length === 2) nextMetadata.previousSchedules = previous;
   delete nextMetadata.documentDecision;
+  delete nextMetadata.briefReason;
   if ("clientClarificationRequest" in nextMetadata) {
     delete nextMetadata.clientClarificationRequest;
   }

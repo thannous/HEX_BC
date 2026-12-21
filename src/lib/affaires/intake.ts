@@ -1,3 +1,4 @@
+import { decisionReviewSchema } from "./brief-decisions.ts";
 import { scopeInstructionSchema } from "./scope-instruction.ts";
 import { z } from "zod";
 import { drawingNotesSchema } from "./drawing-evidence.ts";
@@ -395,6 +396,7 @@ export const affaireIntakeBriefDraftSchema = z
     projectObject: z.string().trim().min(1).max(400),
     scopeInstruction: scopeInstructionSchema.optional(),
     // Draft text for the editor only. It never sets the estimator's instruction.
+    decisionReview: decisionReviewSchema.optional(),
     pricingScopeProposal: z.string().trim().min(1).max(900).optional(),
     scope: z.array(z.string().trim().min(1).max(280)).max(12),
     lots: z.array(z.string().trim().min(1).max(160)).max(20),
