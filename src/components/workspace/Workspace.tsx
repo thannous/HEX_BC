@@ -402,8 +402,9 @@ export function Workspace({
           <WorkspacePlanOnlyToggle on={planOnly} onToggle={togglePlanOnly} buttonRef={toggleRef} />
         </div>
       ) : null}
-      {bars}
-      {bottom}
+      {/* Each in a list of its own: a screen may key both on what it shows, and equal keys would leave a stale bar behind. */}
+      <React.Fragment key="bars">{bars}</React.Fragment>
+      <React.Fragment key="bottom">{bottom}</React.Fragment>
       {assistantEntry ? (
         <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
           data-workspace-assistant-entry="" />

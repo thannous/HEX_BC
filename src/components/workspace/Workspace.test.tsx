@@ -78,6 +78,14 @@ afterEach(() => {
 });
 
 describe("Workspace", () => {
+  it("leaves no bar behind when the bars and the toolbar are both keyed on the item shown", () => {
+    const shown = (item: string) => <Workspace canvasLabel="Plan" canvas={<p>Plan fictif</p>}
+      aboveSheets={<p key={item}>Barre {item}</p>} bottom={<p key={item}>Outils {item}</p>} />;
+    const { rerender } = render(shown("A"));
+    rerender(shown("B"));
+    expect(screen.getAllByText(/^(Barre|Outils)/).map((bar) => bar.textContent)).toEqual(["Barre B", "Outils B"]);
+  });
+
   it("names the canvas, each panel, the document tabs and the toolbar", () => {
     render(<Screen />);
     expect(screen.getByRole("region", { name: "Plan" })).toBeInTheDocument();
