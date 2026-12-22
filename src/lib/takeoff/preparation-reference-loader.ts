@@ -18,7 +18,10 @@ import {
 import { hasPassageContent } from "@/lib/takeoff/plan-reading-passages";
 import type { TakeoffPreparationSnapshot, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { getPreparationIntakeSourceVersion, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
+import { classifyPreparationReferenceFormat, type PreparationReferenceFormat } from "./preparation-reference-format";
 import { sha256Hex } from "@/lib/takeoff/sha256";
+
+export { classifyPreparationReferenceFormat, type PreparationReferenceFormat };
 
 /**
  * The bounds of the references one analysis attaches: at most `files` pieces, `originalBytes` of stored files,
@@ -282,18 +285,6 @@ function runningLines(pageCount: number, lines: (number: number) => readonly (st
     return page.map((line, rank) => line !== null && (rank < top || rank >= page.length - bottom));
   };
 }
-
-export function classifyPreparationReferenceFormat(document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">): "pdf" | "csv" | "spreadsheet" | "text" | null {
-  const extension = document.file_name.toLowerCase().split(".").pop();
-  const mime = document.mime_type?.split(";")[0].trim().toLowerCase();
-  if (extension === "pdf" || mime === "application/pdf") return "pdf";
-  if (extension === "csv" || mime === "text/csv") return "csv";
-  if (extension === "xls" || extension === "xlsx" || mime === "application/vnd.ms-excel" || mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") return "spreadsheet";
-  if (extension === "txt" || extension === "eml" || mime === "message/rfc822" || mime?.startsWith("text/")) return "text";
-  return null;
-}
-
-export type PreparationReferenceFormat = NonNullable<ReturnType<typeof classifyPreparationReferenceFormat>>;
 
 /**
  * Why the worker would not attach a reference read from its verified bytes: pages the PDF does not have, a page

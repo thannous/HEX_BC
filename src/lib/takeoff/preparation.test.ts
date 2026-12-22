@@ -56,6 +56,34 @@ function blockerCodes(preparation: TakeoffPreparation) {
   return evaluateTakeoffPreparation(preparation).blockers.map((issue) => issue.code);
 }
 
+describe("dossier reference defaults", () => {
+  const reference = (document_name: string, kind: "cctp" | "dpgf", mime_type: string | null = null) => ({
+    ...countingPreparation().sources[0], document_id: document_name, document_name, kind, mime_type, plan_set_id: null,
+  });
+  const input = {
+    planSetId: "set-a",
+    sources: [
+      reference("Clauses.docx", "cctp", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+      reference("Clauses.PDF", "cctp"), reference("Clauses.doc", "cctp"), reference("Prix.doc", "dpgf"), reference("Prix.xlsx", "dpgf"),
+      reference("Prescription", "cctp", "application/pdf; charset=binary"),
+    ],
+  };
+
+  it("keeps unsupported CCTP visible and unchecked while retaining price schedules for comparison", () => {
+    const draft = buildDeducedTakeoffPreparation(input);
+    expect(draft.sources.map(source => source.active)).toEqual([false, true, false, true, true, true]);
+  });
+
+  it("preserves explicit choices even when an active reference needs resolving", () => {
+    const saved = buildDeducedTakeoffPreparation(input);
+    saved.sources[0].active = true;
+    saved.sources[1].active = false;
+    const sources = [...input.sources, reference("Annexe.docx", "cctp")];
+    const reopened = buildDeducedTakeoffPreparation({ ...input, sources, saved });
+    expect(reopened.sources.map(source => source.active)).toEqual([true, false, false, true, true, true, false]);
+  });
+});
+
 describe("human scope instruction", () => {
   const area = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: "plan-a", source_sha256: "a".repeat(64),
     page: 1, label: "Atelier", mode: "include" as const, outline: rectangleOutline({ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.8 }) };
