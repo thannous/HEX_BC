@@ -44,7 +44,7 @@ import {
   type VectorPageDecisions,
   type VectorPageRecord,
 } from "@/lib/takeoff/vectors/persistence";
-import { isRasterExtraction, prepareVectorPage, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import { isScannedPage, prepareVectorPage, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
@@ -489,9 +489,9 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
         try {
           if (run?.drawing.withExtraction) drawing = startPageDrawing(run, bytes, page, allowance);
           const extraction = await extract(bytes, page);
-          // A raster page asks nothing. A drawing started now has the PDF before the reading holds this event loop (the PDF
+          // A scanned page asks nothing. A drawing started now has the PDF before the reading holds this event loop (the PDF
           // only leaves while it runs): the page is then analysed while it is read.
-          if (isRasterExtraction(extraction)) take()?.cancel();
+          if (isScannedPage(extraction)) take()?.cancel();
           else if (!run?.drawing.withExtraction) {
             drawing = startPageDrawing(run, bytes, page, allowance);
             await drawing?.ready;
@@ -500,7 +500,7 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
             ? options.correspondences?.get(original.document.plan_file_id)?.get(page) : undefined;
           const readOptions = { sheet, calibration: preparationCalibration(source.preparationSnapshot, documentId, page),
             ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}) };
-          const prepared = (run || options.onDrawing) && !isRasterExtraction(extraction) ? prepareVectorPage(extraction, readOptions) : null;
+          const prepared = (run || options.onDrawing) && !isScannedPage(extraction) ? prepareVectorPage(extraction, readOptions) : null;
           let reading = prepared?.reading ?? readVectorPage(extraction, readOptions);
           let decisions: VectorPageDecisions | undefined;
           let render: GroupRenderOmissions | undefined;

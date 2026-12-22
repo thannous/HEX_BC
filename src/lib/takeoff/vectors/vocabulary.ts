@@ -23,7 +23,7 @@ export type VectorClass = NetworkCode | OtherClass;
 
 const NETWORK_TOKENS: Record<string, NetworkCode> = {
   EF: "EF", EFS: "EF", EFSG: "EF", EFAR: "EF", EFF: "EF", AEP: "EF", EFA: "EFA",
-  ECS: "ECS", RECS: "RECS", EU: "EU", EV: "EV", EUV: "EUV", EUEV: "EUV", EUG: "EUG",
+  ECS: "ECS", RECS: "RECS", EU: "EU", EV: "EV", EUV: "EUV", EUEV: "EUV", EUG: "EUG", EUH: "EUH",
   EP: "EP", EPR: "EP", EPL: "EP", CS: "CS", COND: "COND", VP: "VP", GAZ: "GAZ", RIA: "RIA", SPK: "SPK",
   CHW: "CHW", EG: "CHW", EGVC: "CHW", CHWS: "CHW-S", CHWR: "CHW-R", EGA: "CHW-S", EGD: "CHW-S", EGR: "CHW-R",
   HW: "HW", EC: "HW", ECVC: "HW", HWS: "HW-S", HWR: "HW-R", ECA: "HW-S", ECD: "HW-S", ECR: "HW-R",
@@ -205,12 +205,15 @@ const NETWORK_NAMES: ReadonlyArray<[words: readonly string[], network: NetworkCo
   ["RETOUR EAU CHAUDE SANITAIRE", "RECS"], ["RETOUR ECS", "RECS"],
   ["EAUX USEES", "EU"], ["EAU USEE", "EU"], ["EAUX VANNES", "EV"], ["EAU VANNE", "EV"],
   ["EAUX USEES GRASSES", "EUG"], ["EAUX GRASSES", "EUG"], ["EAUX PLUVIALES", "EP"], ["EAU PLUVIALE", "EP"],
+  ["EAUX USEES HYDROCARBURES", "EUH"], ["EAUX USEES HYDROCARBUREES", "EUH"], ["EAUX HYDROCARBUREES", "EUH"],
   ["COLONNE SECHE", "CS"], ["COLONNES SECHES", "CS"], ["CONDENSATS", "COND"],
   ["VENTILATION PRIMAIRE", "VP"], ["VENTILATIONS PRIMAIRES", "VP"], ["GAZ", "GAZ"], ["GAZ NATUREL", "GAZ"],
   ["ROBINET INCENDIE ARME", "RIA"], ["ROBINETS INCENDIE ARMES", "RIA"], ["SPRINKLER", "SPK"], ["SPRINKLERS", "SPK"],
   ["EAU GLACEE", "CHW"], ["EAU CHAUDE CHAUFFAGE", "HW"], ["CHAUFFAGE", "HW"], ["EAU GLYCOLEE", "GLY"],
 ] as const).map(([name, network]): [string[], NetworkCode] => [name.split(" "), network]).sort((left, right) => right[0].length - left[0].length);
 const NAME_LINK_WORDS = new Set(["D", "DE", "DES", "L", "LES"]);
+/** What carries the fluid: « Réseau de gaz » names the gas, « Réseau sanitaire ECS » the hot water. */
+const NAME_CARRIERS = new Set(["RESEAU", "RESEAUX", "CANALISATION", "CANALISATIONS", "TUYAUTERIE", "TUYAUTERIES"]);
 const NAME_SUPPLY = new Set(["ALLER", "DEPART"]);
 const NAME_RETURN = new Set(["RETOUR"]);
 
@@ -233,12 +236,14 @@ function combinedNetwork(networks: ReadonlySet<NetworkCode>): NetworkCode | "two
  * The network a description names in full (« Eau froide », « Retour eau glacée », « Eaux usées et eaux vannes »):
  * every word belongs to a name, a direction or « et », longest name first. Null when a word is left over (« Eau froide
  * existante »), « two » when it names two networks (« Eau froide et eau chaude sanitaire »).
+ * Without `whole`, the name may be followed by anything (« Chauffage aller vestiaires Ø 25 mm »): a pipe's own label.
  */
-function networkOfName(text: string): NetworkCode | "two" | null {
+function networkOfName(text: string, whole = true): NetworkCode | "two" | null {
   const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
   const found = new Set<NetworkCode>();
   let supply = false, back = false;
-  for (let index = 0; index < words.length;) {
+  const carried = whole && NAME_CARRIERS.has(words[0]);
+  for (let index = carried ? 1 : 0; index < words.length;) {
     const name = NETWORK_NAMES.find(([parts]) => parts.every((part, offset) => words[index + offset] === part));
     if (name) {
       found.add(name[1]);
@@ -247,7 +252,11 @@ function networkOfName(text: string): NetworkCode | "two" | null {
     }
     if (NAME_SUPPLY.has(words[index])) supply = true;
     else if (NAME_RETURN.has(words[index])) back = true;
-    else if (words[index] !== "ET") return null;
+    else if (carried && NETWORK_TOKENS[words[index]]) found.add(NETWORK_TOKENS[words[index]]);
+    else if (words[index] !== "ET" && !(carried && words[index] === "SANITAIRE")) {
+      if (whole) return null;
+      break;
+    }
     index += 1;
   }
   if (found.size === 0) return null;
@@ -468,6 +477,11 @@ export function parsePipeLabel(text: string, options: { air?: boolean } = {}): P
   const headSegments = head.split(/[\s\-/.]+/).slice(0, 3).map(normalizeToken).filter(Boolean);
   let network = networkOfSegments(headSegments.slice(0, 2));
   if (!network && headSegments.length > 0) network = networkOfSegments(headSegments.slice(0, 1));
+  const size = /\bDN\s*\d|[Øø⌀∅]\s*\d{2}/i.exec(clean);
+  if (!network && size) {
+    const named = networkOfName(clean.slice(0, size.index), false);
+    if (named !== "two") network = named;
+  }
   const material = MATERIAL_PATTERNS.find((entry) => entry.pattern.test(clean)) ?? null;
   const nominal = /\bDN\s*(\d{1,4}(?:[.,]\d)?)\b/i.exec(clean);
   const dnMatch = nominal ?? /[Øø⌀∅]\s*(\d{2,4}(?:[.,]\d)?)\b/.exec(clean);

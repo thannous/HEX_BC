@@ -4,17 +4,18 @@ import type { LabelBlock } from "./labels";
 import { distanceToSegment, SegmentIndex, type Point, type Segment } from "./geometry";
 
 /** The printed tips, and the corner actually traversed for a dashed elbow. */
-export type PipeBridge = { kind: "crossing" | "text" | "dash"; from: Point; to: Point; via?: Point };
+export type PipeBridge = { kind: "crossing" | "text" | "dash" | "hidden"; from: Point; to: Point; via?: Point };
 export const CROSSING_GAP_PT = 6;
 export const LABEL_GAP_PT = 64;
 
 export function bridgeSummary(bridges: readonly PipeBridge[]) {
   const count = (kind: PipeBridge["kind"]) => bridges.reduce((n, bridge) => n + Number(bridge.kind === kind), 0);
-  const crossings = count("crossing"), texts = count("text"), dashes = count("dash");
+  const crossings = count("crossing"), texts = count("text"), dashes = count("dash"), hidden = count("hidden");
   return [
     crossings && `${crossings} croisement${crossings > 1 ? "s" : ""}`,
     texts && `${texts} passage${texts > 1 ? "s" : ""} sous texte`,
     dashes && `${dashes} intervalle${dashes > 1 ? "s" : ""} entre tirets`,
+    hidden && `${hidden} passage${hidden > 1 ? "s" : ""} masqué${hidden > 1 ? "s" : ""}`,
   ].filter(Boolean).join(", ");
 }
 

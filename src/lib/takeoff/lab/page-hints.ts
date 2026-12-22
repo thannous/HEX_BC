@@ -1,4 +1,4 @@
-import { drawingTextOverImages } from "@/lib/takeoff/count-mark-labels";
+import { drawingTextOverImages } from "@/lib/takeoff/vectors/page-images";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { readFlowPoints } from "./flow-points";

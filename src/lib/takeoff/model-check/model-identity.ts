@@ -8,11 +8,11 @@ import {
 /**
  * What a row of the BIM model and a poste of the list name, read the same way so that they can be compared (« Comparer à la
  * maquette »): a network, a diameter and a kind of element. The network and the size of a designation are read by the
- * takeoff's own readers (vocabulary.ts, network-diameters.ts); a network code they do not know (« EUH ») is kept as
+ * takeoff's own readers (vocabulary.ts, network-diameters.ts); a network code they do not know (« EUR ») is kept as
  * printed, in capitals, and only ever matches the same code. Nothing is guessed: two networks, or no network, is no network.
  */
 
-/** A network: a code of the takeoff vocabulary (« EU », « SPK »), or a code as printed (« EUH »). */
+/** A network: a code of the takeoff vocabulary (« EU », « SPK »), or a code as printed (« EUR »). */
 export type ModelNetwork = { key: string; label: string };
 
 export type ElementKind = "tube" | "insulation" | "other";
@@ -71,7 +71,7 @@ function vocabularyNetwork(code: NetworkCode): ModelNetwork {
 
 /**
  * The network a model's text names: a code or a name of the takeoff vocabulary (« EF », « Eau froide », « Sprinkler »), else
- * a code as printed, one word of capitals and digits (« EUH »). Null for anything else.
+ * a code as printed, one word of capitals and digits (« EUR »). Null for anything else.
  */
 export function modelNetworkOf(text: string): ModelNetwork | null {
   const trimmed = text.trim();

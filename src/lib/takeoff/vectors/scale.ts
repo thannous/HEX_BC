@@ -44,6 +44,8 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 //   number by a hatch is no cote: its numbers stay cote candidates, as do a
 //   single number on a tick and numbers on ticks without a zero. A bar never
 //   hides a cote.
+// - Pipes (rule 9): without any dimension, the labels of the pipes prove the scale when the edges they point at are, at
+//   that scale and no other, as far apart as the diameters they print (tubes/scale-proof.ts).
 // - Status: « calibrated » with a page calibration unless a separate cote
 //   contradicts it; « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
@@ -54,7 +56,8 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
 // 8: an oblique tick may consist of two strokes meeting exactly on the dimension.
-export const SCALE_RULE_VERSION = 8;
+// 9: a page drawing its pipes at their true width proves its scale by the diameters its labels print.
+export const SCALE_RULE_VERSION = 9;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -112,7 +115,16 @@ export type PageScale = {
   format: { cartouche: string | null; cartouche_mm: [number, number] | null; page_mm: [number, number]; matches: boolean | null };
   cotes: Cote[];
   calibration: { denominator: number; source: string; reference_span_pt?: number; reference_line?: [Point, Point]; multiple_scales: boolean } | null;
+  /** Labels whose pipe is as wide as they print at this scale, when they prove it (tubes/scale-proof.ts), of those pointing at one. */
+  pipes?: { matched: number; labels: number };
 };
+
+/** A page left without a checked scale takes the one its own pipes prove; a dimension or several scales overrule them. */
+export function scaleProvenByPipes(scale: PageScale, prove: (printed: number | null) => { denominator: number; matched: number; labels: number } | null): PageScale {
+  if (scale.status !== "unverified" || scale.calibration || scale.reason === "dimension_mismatch" || scale.reason === "ambiguous_scale") return scale;
+  const proof = prove(scale.cartouche?.denominator ?? null);
+  return proof ? { ...scale, status: "verified", reason: null, denominator: proof.denominator, pipes: { matched: proof.matched, labels: proof.labels } } : scale;
+}
 
 const SCALE_PATTERN = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/g;
 const SHEET_NUMBER_PREFIX = /\b(?:page|planche|pl\.|folio|feuille|f°)[\s:：.;,#=–—-]*(?:n[°ºo.]?[\s:：.;,#=–—-]*)?$/i;

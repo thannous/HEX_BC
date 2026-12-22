@@ -5,7 +5,7 @@
 export type KeyInfo = { label: string; aliases: readonly string[] };
 
 export const NETWORK_CODES = [
-  "EF", "EFA", "ECS", "RECS", "EU", "EV", "EUV", "EUG", "EP", "CS", "COND", "VP", "GAZ", "RIA", "SPK",
+  "EF", "EFA", "ECS", "RECS", "EU", "EV", "EUV", "EUG", "EUH", "EP", "CS", "COND", "VP", "GAZ", "RIA", "SPK",
   "CHW", "CHW-S", "CHW-R", "HW", "HW-S", "HW-R", "GLY", "GLY-S", "GLY-R",
   "HRC", "HRC-S", "HRC-R", "CW", "CW-S", "CW-R",
   "AN", "AS", "AR", "AEX", "AREJ", "VMC", "EXD", "AND",
@@ -41,6 +41,7 @@ export const NETWORKS: Record<NetworkCode, KeyInfo> = {
   EV: { label: "Eaux vannes", aliases: ["EV", "eaux vannes"] },
   EUV: { label: "Eaux usées et eaux vannes confondues", aliases: ["EU/EV", "EU-EV", "EUEV", "EV/EU"] },
   EUG: { label: "Eaux usées grasses", aliases: ["EUG", "eaux grasses"] },
+  EUH: { label: "Eaux usées hydrocarbures", aliases: ["EUH", "eaux usees hydrocarbures", "eaux hydrocarburees"] },
   EP: { label: "Eaux pluviales", aliases: ["EP", "eaux pluviales"] },
   CS: { label: "Colonne sèche", aliases: ["CS", "colonne seche", "colonnes seches"] },
   COND: { label: "Condensats", aliases: ["COND", "condensats"] },

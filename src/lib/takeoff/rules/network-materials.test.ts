@@ -25,7 +25,7 @@ describe("TI-685 network/material decisions", () => {
   });
 
   it.each<MaterialCode>(["inox", "inox-304l", "inox-316l"])("uses only drainage sizes for %s in every drainage network", (material) => {
-    for (const network of ["EU", "EV", "EUV", "EUG", "EP", "VP"] as const) {
+    for (const network of ["EU", "EV", "EUV", "EUG", "EUH", "EP", "VP"] as const) {
       for (const dn of ["DN 100", "Ø 110"]) {
         expect(checkNetworkDiameter(network, material, dn).status).toBe("requires_justification");
       }

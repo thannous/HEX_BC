@@ -18,7 +18,7 @@ import type { CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filt
 import { vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
 import type { NetworkMeasure } from "@/lib/takeoff/vectors/measure";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
-import { isRasterExtraction, prepareVectorPage, VECTOR_READING_VERSION, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import { isScannedPage, prepareVectorPage, VECTOR_READING_VERSION, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { GroupEvidenceSession } from "@/lib/takeoff/vectors/group-evidence-render-server";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 import type { TakeoffItem } from "@/lib/takeoff/types";
@@ -428,7 +428,7 @@ export async function runVectorBench(input: {
           if (input.decisions?.startDrawing && input.decisions.drawWithExtraction) drawing = input.decisions.startDrawing(document, page);
           const examples = input.symbolExamples?.get(document.id)?.find((entry) => entry.page === page);
           const extraction = await extract(document.bytes, page, { timeoutMs: input.extractionTimeoutMs });
-          const raster = isRasterExtraction(extraction);
+          const raster = isScannedPage(extraction);
           let symbolPage: VectorPageExtraction | null = null;
           let symbolError: ReturnType<typeof describeError> | null = null;
           if (examples && !raster) {

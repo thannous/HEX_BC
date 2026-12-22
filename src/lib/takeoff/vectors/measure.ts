@@ -1,3 +1,4 @@
+import { measureTubes, runsBesideTubes } from "@/lib/takeoff/vectors/tubes/tube-runs";
 import { retainedExistingSegments } from "./retained-existing";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import { isAirNetwork, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
@@ -149,7 +150,9 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // (air-ducts.ts airDuctBand), its joints dropped as a pipe's caps; ducts meeting at an elbow or a tee end at the crossing
 // of their axes (joinDuctEnds); a duct takes an air label or a size printed alone (« 400x200 », « Ø 200 »), a pipe neither.
 // 25: record the blanks between dashes. Rejoin isolated, compatible ends only across a proven interruption.
-export const MEASURE_RULE_VERSION = 25;
+// 26: where the labels of a page prove that its pipes are drawn at their true width, each is measured on the axis of its
+// two edges and takes its diameter from their spacing (tubes/read-tubes.ts); other strokes wait for review.
+export const MEASURE_RULE_VERSION = 26;
 
 export type NetworkRun = {
   /** Portions inferred between printed ends, in sheet points. */
@@ -474,9 +477,13 @@ export function measureNetworks(input: {
     }
   }
   const edits = measureBranchesAtFaces(runs, result, neighbours, terminals, raw, model.extraction.groups, JOIN_PT, trimmed);
-  const { measuredRuns, extraLabels } = connectPipeRuns({ runs, raw, result, edits, index: runIndex,
+  const { measuredRuns: strokeRuns, extraLabels } = connectPipeRuns({ runs, raw, result, edits, index: runIndex,
     nearbyLabels, attached: new Set(attached.labels.flatMap(row => row.map(entry => entry.block))), excludedBoxes });
-  const attachedLabels = attached.count + extraLabels;
+  // A page whose labels end between edges as far apart as the size they print draws its pipes at their true width: its
+  // tubes are read by that width (tubes/read-tubes.ts), and the runs of its strokes only stand where no tube does.
+  const byWidth = input.denominator === null ? null : measureTubes({ model, labels: readLabels, denominator: input.denominator, classes, excluded: excludedBoxes });
+  const measuredRuns = byWidth ? [...byWidth.runs, ...runsBesideTubes(strokeRuns, byWidth.runs, input.denominator as number)] : strokeRuns;
+  const attachedLabels = byWidth ? new Set([...byWidth.labels, ...attached.labels.flatMap(row => row.map(entry => entry.block))]).size : attached.count + extraLabels;
   const totals = new Map<string, MeasuredNetwork>();
   const spellings = new Map<string, Map<string, number>>();
   for (const run of measuredRuns) {

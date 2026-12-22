@@ -392,7 +392,7 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     // The item names the groups it measures: never the proposal under the margin.
     expect(network[0].geometry).toMatchObject({ network: "EU", groups: [first.id] });
     expect(network[0].geometry.length_m).toBeCloseTo((900 * 25.4 / 72) * 50 / 1000, 2);
-    expect(record.decisions).toEqual({ prompt_version: "takeoff-vector-groups-v2", rules_version: 6, filtered: { grey: 2 },
+    expect(record.decisions).toEqual({ prompt_version: "takeoff-vector-groups-v3", rules_version: 6, filtered: { grey: 2 },
       ruled: { same_colour: 0, band: 0, propagated: 0 }, candidates: 2, eligible: 2, left_out: 0, dedicated_left_out: 0, answered: 2,
       calls: { batch: 1, dedicated: 0, failed: 0 }, total_tokens: 1000, latency_ms: 17, stop: null });
     // The proposal under the margin and the two grey groups stay « à revoir ».
@@ -612,7 +612,7 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
     const record = VectorPageRecordSchema.parse(outcomes[0].record);
     expect(record.groups.filter((group) => group.source === "chatgpt")).toHaveLength(10);
     expect(record.groups[0]).toMatchObject({ class: "EU", source: "chatgpt", confidence: 0.9 });
-    expect(record.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v2-local", calls: { batch: 2, failed: 0 }, answered: 10, total_tokens: 100 });
+    expect(record.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v3-local", calls: { batch: 2, failed: 0 }, answered: 10, total_tokens: 100 });
     expect(outcomes[0].items.some((item) => item.geometry.network === "EU")).toBe(true);
   });
 
@@ -623,12 +623,12 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
     expect(seen).toHaveLength(0);
     expect(outcomes.map((outcome) => outcome.error)).toEqual([null, null]);
     expect(outcomes[0].record?.groups.find((group) => group.source === "rule")).toMatchObject({ class: "EF" });
-    expect(outcomes[0].record?.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v2-local",
+    expect(outcomes[0].record?.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v3-local",
       stop: { reason: "local_model_unavailable", message: "Le forfait ChatGPT ne propose pas le modèle mesuré : les groupes suivent les règles ou restent à revoir.",
         from_earlier_page: false } });
     // A later page takes the same fallback (the rules alone), never Decisions.
     expect(outcomes[1].record?.groups.find((group) => group.source === "rule")).toMatchObject({ class: "EF" });
-    expect(outcomes[1].record?.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v2-local", calls: { batch: 0 },
+    expect(outcomes[1].record?.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v3-local", calls: { batch: 0 },
       stop: { reason: "local_model_unavailable", from_earlier_page: true } });
   });
 

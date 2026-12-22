@@ -92,7 +92,7 @@ function configure(options: { render: GroupDecisionsRender; decide: GroupDecisio
   const task = findLabTask(LAB_VECTOR_TASK_ID)!;
   const extraction = options.extraction ?? page(2);
   return runVectorGroupsConfig({
-    access: ACCESS, runId: "20261103-100000-abcdef", configId: "A", task, document: DOCUMENT, page: 1, promptVersion: "takeoff-vector-groups-v2+test",
+    access: ACCESS, runId: "20261103-100000-abcdef", configId: "A", task, document: DOCUMENT, page: 1, promptVersion: "takeoff-vector-groups-v3+test",
     remainingTokens: 1_000_000, extract: async () => extraction, render: options.render, decide: options.decide,
   });
 }
