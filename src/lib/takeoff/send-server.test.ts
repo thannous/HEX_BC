@@ -130,7 +130,7 @@ function randomId() {
   return `70000000-0000-4000-8000-${String(sequence).padStart(12, "0")}`;
 }
 
-function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options: {
+function setUp(versions: Array<{ id: string; dpgf: boolean | number; status?: string }>, options: {
   results?: Map<string, unknown[]>; dryRun?: (command: Record<string, unknown>) => unknown;
   dryRunError?: Record<string, unknown>;
   /** false: the session reads no receipt, as a retry that raced the first attempt's commit. */
@@ -249,7 +249,7 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
     tables: {
       estimate_projects: () => ({ data: { id: PROJECT, name: "Affaire fictive", user_id: USER, is_archived: false }, error: null }),
       estimate_versions: (query) => servedRows(versions.map((version, index) => ({ id: version.id, tenant_id: TENANT, project_id: PROJECT,
-        version_number: index + 1, calc_engine_version: 3, status: "draft", title: null, variant_label: null,
+        version_number: index + 1, calc_engine_version: 3, status: version.status ?? "draft", title: null, variant_label: null,
         updated_at: "2026-11-21T00:00:00Z" })), query),
       // As PostgREST serves them: never more than its ceiling of rows per response.
       estimate_items: (query) => servedRows(dpgfLines, query),
@@ -948,6 +948,28 @@ describe("settleTakeoffSendDuplicates", () => {
     expect((await previewTakeoffSend(JOB, { destination })).blocked?.reason).toBe("duplicate_counted_nowhere");
   });
 
+  /** What the last evaluation was told the estimate counts: this takeoff's line, and the other one's. */
+  const countedNow = () => vi.mocked(evaluateTakeoffRulesForDestination).mock.lastCall![0].counted!;
+  const countsNow = () => [ITEM, PARTNER].map((id) => countedNow().counts({ id, job_id: OTHER_JOB, designation: "Autre" }));
+
+  it("counts the lines of the version a copy starts from, and not a line left out of the send", async () => {
+    scene();
+    await previewTakeoffSend(JOB, { destination });
+    expect(countsNow()).toEqual([true, true]);
+    const issued = [{ id: OTHER_DRAFT, dpgf: false, status: "sent" }];
+    setUp(issued, { estimateHolds: { [OTHER_DRAFT]: [PARTNER] }, item: { is_excluded: true } });
+    vi.mocked(buildTakeoffPageReplacementProposal).mockResolvedValue(null as never);
+    expect((await previewTakeoffSend(JOB, {})).destination).toMatchObject({ kind: "version_copy" });
+    expect(countsNow()).toEqual([false, true]);
+  });
+
+  it("names the line this takeoff gave way to when its sheet was read again since", async () => {
+    scene({ results: new Map(), item: { quantity: 2, quantity_reductions: [{ ...target, removed_mm: 1000, at_send: "reduced" }] },
+      others: [{ id: PARTNER, job_id: OTHER_JOB, designation: "Tube", unit: "ml", quantity: 1, is_excluded: false, zone: "Z1",
+        quantity_reductions: [], rule_results: [] }] });
+    expect((await previewTakeoffSend(JOB, { destination })).duplicates?.settled).toMatchObject([{ other: "« Tube » (Z1)" }]);
+  });
+
   // Review of #1671, written before the fix: the band was removed for a line of the estimate the same send replaced (« E »:
   // the first sheet's run stops earlier, this one takes over) or removed (« A »: the run is only on this sheet now).
   describe("while a page of the estimate is read again", () => {
@@ -1000,11 +1022,10 @@ describe("settleTakeoffSendDuplicates", () => {
       sceneOfPage();
       const told = async (action: "update" | "keep") => {
         await previewTakeoffSend(JOB, decide(action));
-        const counted = vi.mocked(evaluateTakeoffRulesForDestination).mock.lastCall![0].counted!;
-        return { replaced: [...counted.replaced], counts: [ITEM, PARTNER, LINE].map((id) => counted.counts({ id, job_id: OTHER_JOB })) };
+        return { replaced: [...countedNow().replaced], counts: countsNow() };
       };
-      expect(await told("update")).toEqual({ replaced: [PARTNER], counts: [true, true, false] });
-      expect(await told("keep")).toEqual({ replaced: [], counts: [true, true, false] });
+      expect(await told("update")).toEqual({ replaced: [PARTNER], counts: [true, false] });
+      expect(await told("keep")).toEqual({ replaced: [], counts: [true, true] });
     });
 
     it("names the line already sent that gave way to the one replaced", async () => {

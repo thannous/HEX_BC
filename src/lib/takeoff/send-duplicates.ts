@@ -36,36 +36,43 @@ export type SendDuplicateItem = Omit<ApplyGuardItem, "quantity"> & {
  * those already there. `replaced`: the lines the page decisions take out of it.
  */
 export type SendDuplicateScope = { jobId: string; sent: ReadonlySet<string>; inEstimate: ReadonlySet<string>; replaced: ReadonlySet<string> };
-export type SendEstimateLine = { quantity: number | string | null; unit_code: string | null; description: string | null;
-  source_provider?: string | null; source_job_id: string | null; source_metadata: unknown };
+export type SendEstimateLine = { id?: string; title?: string | null; quantity: number | string | null; unit_code: string | null; description: string | null;
+  source_job_id: string | null; source_metadata: unknown };
 /** A line of another takeoff, with its sheet and its controls evaluated beside this one's lines. */
 export type SendOtherLine = { id: string; job_id: string; designation: string; unit: string; quantity: number; is_excluded: boolean;
   quantity_reductions: unknown; zone?: string | null; rule_results: readonly TakeoffRuleResult[] };
 
 /**
  * The lines the page decisions take out of the estimate. A quantity the estimator typed and keeps is not touched by the
- * send: neither its old lines nor its new ones make it.
+ * send: neither its old lines nor its new ones make it. `from`: those one line of the estimate gives up.
  */
-function replacedLines(decisions: readonly TakeoffPageDecision[]) {
-  return new Set(decisions.flatMap((page) => page.lines.flatMap((line) =>
-    line.action === "keep" || line.take === "keep_mine" ? [] : line.item_ids)));
+function replacedLines(decisions: readonly TakeoffPageDecision[], from?: string) {
+  return new Set(decisions.flatMap((page) => page.lines.flatMap((line) => line.action === "keep" || line.take === "keep_mine"
+    || (from !== undefined && line.estimate_item_id !== from) ? [] : line.item_ids)));
 }
 
 /**
- * What the estimate counts once this takeoff is sent, for its controls to compare each sheet by one reading. Whatever its
- * quantity became by hand, a line of the estimate holds its sources; one that names none (engines 1 and 2) holds its
- * whole takeoff.
+ * What the estimate counts once this takeoff is sent, for its controls to compare each sheet by one reading. In doubt a
+ * line counts, and its duplicate stays shown: a line of the estimate holds its sources whatever its quantity became by
+ * hand, and still holds one that another line gives up; one that names none holds its whole takeoff (engines 1 and 2),
+ * or, pasted, the lines of its name.
  */
 export function sendCountedReadings(input: { sent: readonly string[]; estimateLines: readonly SendEstimateLine[];
   decisions: readonly TakeoffPageDecision[] }): CountedReadings {
-  const lines = new Set(input.sent);
+  const held = new Set(input.sent);
   const jobs = new Set<string>();
+  const names = new Set<string>();
+  const nameOf = (name: string) => name.normalize("NFC").trim().toLowerCase();
   for (const line of input.estimateLines) {
     const ids = estimateLineTakeoffItemIds(line.source_metadata, line.source_job_id);
-    for (const id of ids) lines.add(id);
-    if (ids.length === 0 && line.source_provider === "takeoff" && line.source_job_id) jobs.add(line.source_job_id);
+    const givenUp = replacedLines(input.decisions, line.id);
+    for (const id of ids) if (!givenUp.has(id)) held.add(id);
+    if (ids.length > 0) continue;
+    if (line.source_job_id) jobs.add(line.source_job_id);
+    else if (line.title) names.add(nameOf(line.title));
   }
-  return { counts: (line) => lines.has(line.id) || jobs.has(line.job_id), replaced: replacedLines(input.decisions) };
+  return { counts: (line) => held.has(line.id) || jobs.has(line.job_id) || names.has(nameOf(line.designation)),
+    replaced: new Set([...replacedLines(input.decisions)].filter((id) => !held.has(id))) };
 }
 
 export function sendDuplicateScope(input: { jobId: string; sent: readonly string[]; estimateLines: readonly SendEstimateLine[];

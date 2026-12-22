@@ -725,7 +725,7 @@ export async function evaluateTakeoffRulesForDestination(input: {
    */
   others: Array<Pick<ItemRow, "id" | "job_id" | "designation" | "unit" | "quantity" | "is_excluded" | "quantity_reductions">
     & { zone: string | null; rule_results: TakeoffRuleResult[] }>;
-  /** The other takeoffs none of whose lines was compared: the estimate counts another reading of their sheets. */
+  /** The other takeoffs none of whose runs was compared: the estimate counts another reading of their sheets. */
   supersededJobs: ReadonlySet<string>;
   /** The pages of this takeoff whose own level contradicts the operator's for their plan revision (shown, not used). */
   levelContradictions: TakeoffPageLevelContradiction[];
@@ -809,7 +809,8 @@ export async function evaluateTakeoffRulesForDestination(input: {
   const others = items.flatMap(({ item }) => item.job_id === input.jobId ? [] : [{ id: item.id, job_id: item.job_id, designation: item.designation, unit: item.unit,
     quantity: Number(item.quantity), is_excluded: item.is_excluded, quantity_reductions: item.quantity_reductions,
     zone: sheets.get(item.id) ?? null, rule_results: everyReading.results.get(item.id) ?? [] }]);
-  const compared = new Set(lines.flatMap((line) => superseded.has(line.id) ? [] : [line.job_id]));
-  const supersededJobs = new Set(lines.flatMap((line) => compared.has(line.job_id) ? [] : [line.job_id]));
+  const runs = lines.filter((line) => line.inputs?.kind === "network" || line.inputs?.kind === "insulation");
+  const compared = new Set(runs.flatMap((line) => superseded.has(line.id) ? [] : [line.job_id]));
+  const supersededJobs = new Set(runs.flatMap((line) => compared.has(line.job_id) ? [] : [line.job_id]));
   return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, others, supersededJobs, levelContradictions };
 }

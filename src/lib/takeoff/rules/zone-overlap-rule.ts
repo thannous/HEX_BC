@@ -114,13 +114,18 @@ export function readAgain(left: RulePage | undefined, right: RulePage | undefine
   return isSamePage(known(left.identity), known(right.identity));
 }
 
+/** A line the zones of a level compare: a run drawn on a page of known level, its network read, at one scale. */
+export function isZoneLine(line: RuleLine, pages: ReadonlyMap<string, RulePage>): line is ZoneLine {
+  return (line.inputs?.kind === "network" || line.inputs?.kind === "insulation")
+    && line.inputs.network !== null && line.page_key !== null && (line.geometry?.segments_m.length ?? 0) > 0
+    && pages.get(line.page_key)?.scale?.status !== "zoned"
+    && (pages.get(line.page_key)?.level ?? null) !== null;
+}
+
 export function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, RulePage>, results: Map<string, TakeoffRuleResult[]>) {
   const transforms = new Map<string, TakeoffFrameTransform | null>();
   const registrations: LevelRegistration[] = [];
-  const eligible = lines.filter((line): line is ZoneLine => (line.inputs?.kind === "network" || line.inputs?.kind === "insulation")
-    && line.inputs.network !== null && line.page_key !== null && (line.geometry?.segments_m.length ?? 0) > 0
-    && pages.get(line.page_key)?.scale?.status !== "zoned"
-    && (pages.get(line.page_key)?.level ?? null) !== null);
+  const eligible = lines.filter((line) => isZoneLine(line, pages));
   const levels = new Map<string, ZoneLine[]>();
   for (const line of eligible) {
     const level = pages.get(line.page_key)?.level as string;
