@@ -130,6 +130,31 @@ describe("legend rows whose sample comes before the text, or whose text names th
     expect(legendOf([...rows, ...tags]).colors.map(({ color, network }) => [color, network])).toEqual([[BLUE, "EF"], [GREEN, "EP"], [ORANGE, "EU"]]);
   });
 
+  it("reads a legend written on one line before the codes stacked at the end of pipes, drawn before or after them (version 7)", () => {
+    const sheet = ["EF", "ECS", "EU", "EP", "EV"].map((code, column): Part =>
+      ({ texts: [text(code, 40 + 200 * column, 60)], strokes: [stroke([BLUE, RED, ORANGE, GREEN, CYAN][column], 80 + 200 * column, 56, 120 + 200 * column, 56)] }));
+    const named = [[BLUE, "EF"], [CYAN, "EV"], [GREEN, "EP"], [RED, "ECS"], [ORANGE, "EU"]].sort();
+    const stack = (codes: ReadonlyArray<[string, string]>, before: boolean) => codes.map(([code, color], row): Part =>
+      ({ texts: [text(code, before ? 900 : 780, 500 + 30 * row)], strokes: [stroke(color, 800, 497 + 30 * row, 890, 497 + 30 * row)] }));
+    // A manifold: three codes of one network and one of another, or three networks as a short legend would name them.
+    for (const codes of [[["EF", BLUE], ["EF", BLUE], ["ECS", RED], ["EF", BLUE]], [["EF", BLUE], ["ECS", RED], ["EU", ORANGE]]] as Array<Array<[string, string]>>) {
+      for (const before of [true, false]) {
+        const legend = legendOf([...sheet, ...stack(codes, before)]);
+        expect(legend.colors.map(({ color, network }) => [color, network])).toEqual(named);
+        // Its five samples stay out of the measure.
+        expect(legend.entries.filter((entry) => entry.box.y0 < 100)).toHaveLength(5);
+      }
+    }
+  });
+
+  it("keeps the legend in columns when the codes scattered along the pipes name more networks than it (version 7)", () => {
+    const rows = [sampleFirst("Eau froide (EF)", 0, BLUE), sampleFirst("Eaux usées (EU)", 1, ORANGE), sampleFirst("Eaux pluviales (EP)", 2, GREEN)];
+    // Four networks printed along pipes, one of them beside a pipe of another colour.
+    const tags = ([["EF", BLUE], ["EU", GREEN], ["GAZ", RED], ["ECS", CYAN]] as const).map(([code, color], index): Part =>
+      ({ texts: [text(code, 300 + 130 * index, 300 + 40 * index)], strokes: [stroke(color, 330 + 130 * index, 296 + 40 * index, 380 + 130 * index, 296 + 40 * index)] }));
+    expect(legendOf([...rows, ...tags]).colors.map(({ color, network }) => [color, network])).toEqual([[BLUE, "EF"], [GREEN, "EP"], [ORANGE, "EU"]]);
+  });
+
   it("leaves the colour of a row naming two networks « à revoir »", () => {
     const parts = [
       sampleFirst("Eau froide (EF)", 0, BLUE), sampleFirst("Eau chaude sanitaire (EF)", 1, RED), sampleFirst("Eaux usées (EU)", 2, ORANGE),

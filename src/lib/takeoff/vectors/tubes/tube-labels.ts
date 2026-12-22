@@ -19,7 +19,9 @@ const TIP_MARGIN_PT = 2;
 /** A shorter leader is a mark of the label itself. */
 const LEADER_MIN_PT = 3;
 /** Denser ink is a hatch. */
-const RAILS_AT_TIP = 400;
+const RAILS_AT_TIP = 160;
+/** Pairs of one pen as wide as each other at a tip tell the same size: the one the tip is nearest the middle of speaks for them. */
+const SAME_GAP_PT = 0.02;
 
 /** How far the drawing rounds a width, in millimetres: the pen's own rounding, or the grid of a page printed to a file. */
 export function roundingOf(denominator: number, grid: number) {
@@ -57,7 +59,7 @@ export const fluidOf = ({ label }: LabelBlock) => label.network ?? label.unliste
 
 /** What a label points at: a tube seen from above (its two edges) or from its end (its circle, without a pair). */
 export type LabelledPair = { pen: number; gap: number; pair: RailPair | null; tip: Point };
-export type SizedLabel = { block: LabelBlock; dn: number; pairs: LabelledPair[] };
+export type SizedLabel = { block: LabelBlock; /** The size its tube is drawn at. */ dn: number; pairs: LabelledPair[] };
 
 const RISER = { angle: (2 * Math.PI) / 180, aside: 1.5, start: -2, end: 6, length: 6 } as const;
 
@@ -109,6 +111,7 @@ function pairsAt(tip: Point, index: RailIndex, pens: readonly number[], reach: n
   const found: LabelledPair[] = [];
   for (const [pen, near] of byPen) {
     if (near.length > RAILS_AT_TIP) continue;
+    const byGap = new Map<number, { away: number; pair: LabelledPair }>();
     const around = near.map(({ rail }) => rail);
     near.sort((left, right) => left.angle - right.angle);
     // Strokes of one direction follow each other; those close to half a turn meet those close to none.
@@ -124,11 +127,13 @@ function pairsAt(tip: Point, index: RailIndex, pens: readonly number[], reach: n
       const gap = Math.abs(pair.gap);
       if (gap < GAP_MIN_PT || gap > reach) continue;
       const start = axisPoint(pair, 0), dx = tip.x - start.x, dy = tip.y - start.y;
-      const along = dx * pair.a.ux + dy * pair.a.uy, margin = LEADER_MIN_PT + gap;
-      if (Math.abs(dy * pair.a.ux - dx * pair.a.uy) > gap / 2 + TIP_MARGIN_PT || along < pair.from - margin || along > pair.to + margin) continue;
-      if (isHalfTube(pair, around)) continue;
-      found.push({ pen, gap, pair, tip });
+      const along = dx * pair.a.ux + dy * pair.a.uy, margin = LEADER_MIN_PT + gap, away = Math.abs(dy * pair.a.ux - dx * pair.a.uy);
+      if (away > gap / 2 + TIP_MARGIN_PT || along < pair.from - margin || along > pair.to + margin) continue;
+      const key = Math.round(gap / SAME_GAP_PT), known = byGap.get(key);
+      if ((known && known.away <= away) || isHalfTube(pair, around)) continue;
+      byGap.set(key, { away, pair: { pen, gap, pair, tip } });
     }
+    for (const { pair } of byGap.values()) found.push(pair);
   }
   return found;
 }
@@ -192,6 +197,13 @@ export function readPrintedNames(strokes: Strokes, labels: readonly LabelBlock[]
   });
 }
 
+/** « Ø 13/16 », « DN 26/34 »: a tube printed by its two diameters is drawn at the outer one. */
+const TWO_DIAMETERS = /(?:\bDN|[Øø⌀∅])\s*(\d{1,2})\s*\/\s*(\d{1,2})(?![\d.,])/;
+function drawnSize({ text, label }: LabelBlock) {
+  const [, inner, outer] = TWO_DIAMETERS.exec(text)?.map(Number) ?? [];
+  return inner === label.dn && outer > inner && outer <= 1.5 * inner ? outer : label.dn as number;
+}
+
 /** Every pair of strokes the leaders of the sized labels end in, whatever the scale. */
 function readSizedLabels(strokes: Strokes, labels: readonly LabelBlock[], leaders: LeaderIndex, rings: readonly Ring[]): SizedLabel[] {
   const sized = labels.filter((block) => isTubeSize(block.label)).map((block) => ({ block,
@@ -204,14 +216,14 @@ function readSizedLabels(strokes: Strokes, labels: readonly LabelBlock[], leader
   const ringsAt = (tip: Point) => ends.near(tip, GAP_MAX_PT).map((id) => rings[id])
     .filter((ring) => distance(ring, tip) <= ring.diameter / 2 + TIP_MARGIN_PT).map(({ pen, diameter }): LabelledPair => ({ pen, gap: diameter, pair: null, tip }));
   return sized.map(({ block, tips }) => {
-    const dn = block.label.dn as number, reach = reachOf(dn);
+    const dn = drawnSize(block), reach = reachOf(dn);
     const led = tips.flatMap((tip) => [...pairsAt(tip, index, pens, reach), ...ringsAt(tip)]);
     return { block, dn, pairs: led.length ? led : pairsBeside(block, index, pens, reach) };
   });
 }
 
-export type PipeDrawing = { strokes: Strokes; labels: SizedLabel[] };
-const drawings = new WeakMap<PageModel, { strokes: Strokes; read: (blocks: readonly LabelBlock[]) => SizedLabel[] }>();
+export type PipeDrawing = { strokes: Strokes; rings: readonly Ring[]; labels: SizedLabel[] };
+const drawings = new WeakMap<PageModel, { strokes: Strokes; rings: readonly Ring[]; read: (blocks: readonly LabelBlock[]) => SizedLabel[] }>();
 
 /** The strokes and the sized labels of a page, whatever its scale and the networks its colours stand for: each read once. */
 export function readPipeDrawing(model: PageModel, blocks: readonly LabelBlock[]): PipeDrawing {
@@ -220,13 +232,13 @@ export function readPipeDrawing(model: PageModel, blocks: readonly LabelBlock[])
     const strokes = readPenStrokes(model), rings = readRings(model, strokes, GAP_MAX_PT);
     const leaders = darkLeaderIndex(model, model.groups.map(() => ({ class: null, candidates: [], confidence: null, source: null })), Math.max(model.extraction.width, 1));
     const known = new Map<LabelBlock, SizedLabel>();
-    drawing = { strokes, read(wanted) {
+    drawing = { strokes, rings, read(wanted) {
       for (const label of readSizedLabels(strokes, wanted.filter((block) => !known.has(block)), leaders, rings)) known.set(label.block, label);
       return wanted.flatMap((block) => known.get(block) ?? []);
     } };
     drawings.set(model, drawing);
   }
-  return { strokes: drawing.strokes, labels: drawing.read(blocks) };
+  return { strokes: drawing.strokes, rings: drawing.rings, labels: drawing.read(blocks) };
 }
 
 /** The pairs of a label whose spacing is its size read by a system. */

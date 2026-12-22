@@ -91,11 +91,11 @@ function cartouche(): VectorText[] {
 
 /**
  * `count` groups of distinct colours (none shares a colour, so nothing propagates), the first the longest; a raster
- * page when `raster`; after them, when asked: a group on a layer hidden in the document's default configuration, `tiny`
+ * page when `raster`, with a drawing's labels and hatches over its picture when `drawn`; after them, when asked: a group on a layer hidden in the document's default configuration, `tiny`
  * groups 0.5 pt long, a 50 pt group on a visible layer FICTIF_EF (classified EF by keyword) and, with `sameColour`, a
  * stroke of that layer's colour outside it (the rules class it EF), `grey` grey groups (kept out by the filter).
  */
-function page(number: number, count: number, options: { raster?: boolean; scale?: boolean; hidden?: boolean; tiny?: number; keyword?: boolean;
+function page(number: number, count: number, options: { raster?: boolean; drawn?: boolean; scale?: boolean; hidden?: boolean; tiny?: number; keyword?: boolean;
   sameColour?: boolean; grey?: number } = {}): VectorPageExtraction {
   const groups: VectorGroupKey[] = [];
   const paths: VectorPath[] = [];
@@ -117,11 +117,20 @@ function page(number: number, count: number, options: { raster?: boolean; scale?
   extra("ef-layer", 50, options.keyword || options.sameColour ? 1 : 0, 800);
   extra(null, 400, options.sameColour ? 1 : 0, 820);
   extra(null, 400, options.grey ?? 0, 600, "#808080");
+  if (options.drawn) {
+    groups.push({ layer: null, color: "#606060", width: 0.3, dash: null });
+    for (let index = 0; index < 1_600; index += 1) {
+      const x = 185 + (index % 40) * 20, y = 135 + Math.floor(index / 40) * 14;
+      paths.push({ group: groups.length - 1, start: coordinates.length / 2, count: 2, closed: false });
+      coordinates.push(x, y, x + 3, y + 3);
+    }
+  }
+  const labels = options.drawn ? Array.from({ length: 60 }, (_, index) => text(`Local ${index}`, 200 + (index % 10) * 80, 140 + Math.floor(index / 10) * 90)) : [];
   const layers = [...(options.hidden ? [{ id: "hidden-layer", name: "FICTIF_MASQUE", visible: false }] : []),
     ...(options.keyword || options.sameColour ? [{ id: "ef-layer", name: "FICTIF_EF", visible: true }] : [])];
   return {
     page: number, pages: 3, width: A3.width, height: A3.height, userUnit: 1, rotate: 0, layers, groups,
-    texts: options.scale ? cartouche() : [], paths, points: Float32Array.from(coordinates),
+    texts: [...(options.scale ? cartouche() : []), ...labels], paths, points: Float32Array.from(coordinates),
     counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: options.raster ? 1 : 0, imageCoverage: options.raster ? 0.95 : 0 },
     timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 },
   };
@@ -460,6 +469,16 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(outcome.record?.decisions).toBeUndefined();
   });
 
+  it("asks about the groups of a drawing stroked over a full-page picture, its image drawn", async () => {
+    const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
+    const drawings = fakeRender();
+    const [outcome] = await read([[page(1, 5, { raster: true, drawn: true })]], hook(decide, { render: drawings.render }));
+    expect(outcome.record?.mode).toBe("colours");
+    expect(seen.map(({ names }) => names.length)).toEqual([5]);
+    expect(drawings.calls).toEqual({ drawings: 1 });
+    expect(outcome.record?.groups.filter((group) => group.class === "EU")).toHaveLength(5);
+  });
+
   it("stops drawing for the job without canvas", async () => {
     const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
     const noCanvas = fakeRender(async (plan) => ({ legends: plan.legends.map(() => null), groups: plan.groups.map(() => null), issue: "canvas_unavailable",
@@ -567,12 +586,13 @@ describe("the page's drawing in the worker (TI-704 latency)", () => {
     const { render, sessions } = loggedRender(log);
     const call: LocalGroupsCall = async ({ prompt }) => ({ totalTokens: 10,
       data: { groupes: [...prompt.matchAll(/"groupe":"(groupe_\d+)"/g)].map((match) => ({ groupe: match[1], classe: "EU", probabilite: 0.9 })) } });
-    const { source, extract } = loggedJob([page(1, 3), page(2, 3, { raster: true })], log);
+    // The third page is a drawing stroked over a picture: its image is kept.
+    const { source, extract } = loggedJob([page(1, 3), page(2, 3, { raster: true }), page(3, 3, { raster: true, drawn: true })], log);
     const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
     await readTakeoffVectorPages(source, { extract, decisions: hook(decide, { render, local: { call: async () => call } }) });
     expect(seen).toHaveLength(0);
-    expect(log).toEqual(["render p1", "extract p1", "extracted p1", "render p2", "extract p2", "extracted p2"]);
-    expect(sessions).toEqual({ started: 2, drawn: 1, cancelled: 1 });
+    expect(log).toEqual([1, 2, 3].flatMap((number) => [`render p${number}`, `extract p${number}`, `extracted p${number}`]));
+    expect(sessions).toEqual({ started: 3, drawn: 2, cancelled: 1 });
   });
 
   it("cancels a local job's drawing when the job's own check fails before the plan is read", async () => {

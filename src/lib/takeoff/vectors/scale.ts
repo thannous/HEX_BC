@@ -44,8 +44,9 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 //   number by a hatch is no cote: its numbers stay cote candidates, as do a
 //   single number on a tick and numbers on ticks without a zero. A bar never
 //   hides a cote.
-// - Pipes (rule 9): without any dimension, the labels of the pipes prove the scale when the edges they point at are, at
-//   that scale and no other, as far apart as the diameters they print (tubes/scale-proof.ts).
+// - Pipes (rule 9): without a dimension that checks it, the labels of the pipes prove the scale when the edges they
+//   point at are, at that scale and no other, as far apart as the diameters they print (tubes/scale-proof.ts):
+//   most of them must agree, and their mean width match it closely, or the sheet was printed « to fit ».
 // - Status: « calibrated » with a page calibration unless a separate cote
 //   contradicts it; « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
@@ -119,11 +120,18 @@ export type PageScale = {
   pipes?: { matched: number; labels: number };
 };
 
-/** A page left without a checked scale takes the one its own pipes prove; a dimension or several scales overrule them. */
+/** Pipes as wide as they print, for each number read as a dimension that says otherwise, before the pipes decide. */
+const PIPES_PER_MISMATCH = 10;
+
+/**
+ * A page left without a checked scale takes the one its own pipes prove. Several scales overrule them, and so does a
+ * dimension, unless many more pipes agree with the printed scale: a lone number beside a tick is then no dimension.
+ */
 export function scaleProvenByPipes(scale: PageScale, prove: (printed: number | null) => { denominator: number; matched: number; labels: number } | null): PageScale {
-  if (scale.status !== "unverified" || scale.calibration || scale.reason === "dimension_mismatch" || scale.reason === "ambiguous_scale") return scale;
+  if (scale.status !== "unverified" || scale.calibration || scale.reason === "ambiguous_scale") return scale;
   const proof = prove(scale.cartouche?.denominator ?? null);
-  return proof ? { ...scale, status: "verified", reason: null, denominator: proof.denominator, pipes: { matched: proof.matched, labels: proof.labels } } : scale;
+  if (!proof || proof.matched < PIPES_PER_MISMATCH * scale.cotes.filter(({ consistent }) => !consistent).length) return scale;
+  return { ...scale, status: "verified", reason: null, denominator: proof.denominator, pipes: { matched: proof.matched, labels: proof.labels } };
 }
 
 const SCALE_PATTERN = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/g;

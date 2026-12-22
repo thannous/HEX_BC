@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { bridgeSummary } from "@/lib/takeoff/vectors/pipe-gaps";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
+import { scaleProvenByPipes } from "@/lib/takeoff/vectors/scale";
 import { sizesDrawn } from "@/lib/takeoff/vectors/tubes/drawn-sizes";
 
 // Pipes drawn at their true width: two edges as far apart as the outer diameter, at the scale of the sheet. Every sheet,
@@ -116,6 +117,17 @@ describe("pipes drawn at their true width", () => {
     expect(read([NETWORKS, ...twice]).scale).toMatchObject({ status: "verified", denominator: 50, pipes: { matched: 12, labels: 12 } });
   });
 
+  it("lets many pipes, never a few, overrule a number read as a dimension of another scale; several scales overrule them all", () => {
+    const { scale } = read([titleBlock("1/50"), NETWORKS]);
+    const cote = { text: "7", value_m: 7, measured_m: 3, consistent: false } as (typeof scale.cotes)[number];
+    const mismatch = { ...scale, status: "unverified" as const, reason: "dimension_mismatch" as const, denominator: null, cotes: [cote, cote] };
+    const by = (matched: number) => () => ({ denominator: SCALE, matched, labels: 40 });
+    expect(scaleProvenByPipes(mismatch, by(20))).toMatchObject({ status: "verified", reason: null, denominator: SCALE, pipes: { matched: 20, labels: 40 } });
+    expect(scaleProvenByPipes(mismatch, by(19))).toBe(mismatch);
+    const several = { ...mismatch, reason: "ambiguous_scale" as const, cotes: [] };
+    expect(scaleProvenByPipes(several, by(40))).toBe(several);
+  });
+
   it("proves nothing by labels whose pipes are single lines", () => {
     const lines = LABELLED.map((part) => (part.texts ? part : { strokes: part.strokes?.slice(0, 1) }));
     const reading = read([titleBlock("1/50"), NETWORKS, ...lines]);
@@ -136,11 +148,101 @@ describe("pipes drawn at their true width", () => {
       "EF DN 54: 3", "EF DN 54: 2", "EF DN 54: 2.04", "EF DN 28: 1.96", "EF DN 54: 4", "EF DN 22: 0.97"].sort());
   });
 
-  it("crosses a passage hidden by a wall in one pipe, and says so", () => {
-    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, tube(ORANGE, 110, [0, 12_000], [3_000, 12_000]), tube(ORANGE, 110, [3_400, 12_000], [6_000, 12_000])]);
-    expect(pipes(reading)).toEqual([...LABELLED_PIPES, "EU DN 100: 6"].sort());
-    const hidden = reading.networks!.runs.find((run) => run.bridges?.length);
-    expect(bridgeSummary(hidden!.bridges!)).toBe("1 passage masqué");
+  it("crosses a passage something else covers in one pipe and says so, never an opening nor the foot of a loop", () => {
+    const wall: Part = { strokes: [axis(GREY, [3_300, 11_000], [3_300, 13_000]), axis(GREY, [3_500, 11_000], [3_500, 13_000])] };
+    const both = [tube(ORANGE, 110, [0, 12_000], [3_000, 12_000]), tube(ORANGE, 110, [3_800, 12_000], [6_000, 12_000])];
+    const hidden = read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...both, wall]);
+    expect(pipes(hidden)).toEqual([...LABELLED_PIPES, "EU DN 100: 6"].sort());
+    expect(bridgeSummary(hidden.networks!.runs.find((run) => run.bridges?.length)!.bridges!)).toBe("1 passage masqué");
+    expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...both]))).toEqual([...LABELLED_PIPES, "EU DN 100: 3", "EU DN 100: 2.2"].sort());
+    // A pipe going around a column: its two ends face each other, each with an elbow of its own.
+    const loop = [tube(BLUE, 54, [12_000, 0], [14_940, 0]), tube(BLUE, 54, [15_000, 60], [15_000, 740]), tube(BLUE, 54, [15_060, 800], [15_840, 800]),
+      tube(BLUE, 54, [15_900, 740], [15_900, 60]), tube(BLUE, 54, [15_960, 0], [18_000, 0])];
+    const column: Part = { strokes: [axis(GREY, [15_300, -200], [15_300, 200]), axis(GREY, [15_600, -200], [15_600, 200])] };
+    expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...loop, column])))
+      .toEqual([...LABELLED_PIPES, "EF DN 54: 3", "EF DN 54: 0.8", "EF DN 54: 0.9", "EF DN 54: 0.8", "EF DN 54: 2.1"].sort());
+  });
+
+  it("reads two pipes side by side, not the space between them, even as wide as a pipe", () => {
+    // 22 mm pipes, their edges 28 mm apart.
+    const pair = [tube(BLUE, 22, [12_000, 0], [20_000, 0]), tube(BLUE, 22, [12_000, 50], [20_000, 50])];
+    expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...pair]))).toEqual([...LABELLED_PIPES, "EF DN 22: 8", "EF DN 22: 8"].sort());
+  });
+
+  it("makes no pipe of a hatch drawn in the colour of a network", () => {
+    // Some of its lines are always as far apart as a 22 or a 54 mm pipe is wide.
+    for (const step of [5, 11, 22, 54]) {
+      const hatch: Part = { strokes: Array.from({ length: 40 }, (_, row) => axis(BLUE, [12_000, step * row], [16_000, step * row])) };
+      expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, hatch]))).toEqual(LABELLED_PIPES);
+    }
+  });
+
+  it("gives each pipe the network its own labels print when several share one colour", () => {
+    const drains = [
+      tube(ORANGE, 110, [0, 0], [8_000, 0]), label("EU - PVC Ø 110", [2_000, 0]), tube(ORANGE, 110, [0, 2_000], [7_000, 2_000]), label("EU - PVC Ø 110", [2_000, 2_000]),
+      tube(ORANGE, 110, [0, 4_000], [10_000, 4_000]), label("EP - PVC Ø 110", [2_000, 4_000]), tube(ORANGE, 110, [0, 6_000], [9_000, 6_000]), label("EP - PVC Ø 110", [2_000, 6_000]),
+      tube(ORANGE, 50, [0, 8_000], [4_000, 8_000]), label("EU - PVC Ø 50", [2_000, 8_000]), tube(ORANGE, 50, [0, 10_000], [3_000, 10_000]), label("EU - PVC Ø 50", [2_000, 10_000]),
+      tube(ORANGE, 160, [0, 12_000], [5_000, 12_000]), label("EP - PVC Ø 160", [2_000, 12_000])];
+    // Without a label: a branch of the rainwater pipe, and a pipe nothing tells the network of.
+    const branch = tube(ORANGE, 110, [9_000, 4_095], [9_000, 5_500]), alone = tube(ORANGE, 110, [14_000, 0], [17_000, 0]);
+    const reading = read([titleBlock("1/50"), ...drains, branch, alone]);
+    expect(pipes(reading)).toEqual(["EU Ø 110: 8", "EU Ø 110: 7", "EU Ø 50: 4", "EU Ø 50: 3", "EP Ø 110: 10", "EP Ø 110: 9", "EP Ø 110: 1.45", "EP Ø 160: 5"].sort());
+    const unknown = reading.networks!.runs.filter((run) => !run.network && metres(run.length_pt) === 3);
+    expect(unknown).toHaveLength(1);
+    expect(unknown[0].candidates).toEqual(["EU", "EP"]);
+  });
+
+  it("keeps the lines of the networks a mixed sheet draws in single line, and those of its rectangular ducts", () => {
+    const drains = [[110, 0], [110, 2_000], [50, 4_000], [50, 6_000], [40, 8_000]].flatMap(([outer, y]) => [tube(ORANGE, outer, [0, y], [8_000, y]), label(`EU - PVC Ø ${outer}`, [4_000, y])]);
+    const water = [{ strokes: [axis(BLUE, [12_000, 0], [22_000, 0]), axis(BLUE, [22_000, 0], [22_000, 1_500])] }, label("EF - Cuivre DN 22", [16_000, 0])];
+    const reading = read([titleBlock("1/50"), NETWORKS, ...drains, ...water]);
+    expect(pipes(reading)).toEqual(["EU Ø 110: 8", "EU Ø 110: 8", "EU Ø 50: 8", "EU Ø 50: 8", "EU Ø 40: 8", "EF DN 22: 10", "EF DN 22: 1.5"].sort());
+    expect(review(reading)).toEqual([]);
+  });
+
+  it("leaves to a member, with its label, a single line of a network drawn as tubes, even along another network's pipe", () => {
+    const line = [{ strokes: [axis(BLUE, [12_000, 0], [15_000, 0])] }, label("EF - Cuivre DN 22", [13_500, 0])];
+    const along = [tube(ORANGE, 110, [12_000, 4_000], [20_000, 4_000]), { strokes: [axis(BLUE, [12_000, 4_030], [16_000, 4_030])] }];
+    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...line, ...along]);
+    expect(pipes(reading)).toEqual([...LABELLED_PIPES, "EU DN 100: 8"].sort());
+    expect(reading.networks!.runs.filter((run) => run.reviewExtent).map((run) => [metres(run.length_pt), run.network, run.dn]))
+      .toEqual(expect.arrayContaining([[3, "EF", 22], [4, "EF", null]]));
+  });
+
+  it("insulates the pipe its label says insulated and what continues it, no other pipe of its size", () => {
+    const main = [tube(BLUE, 28, [12_000, 0], [16_000, 0]), label("EF - Cuivre DN 28 + calo", [14_000, 0]), tube(BLUE, 28, [16_000, 54], [16_000, 3_000])];
+    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...main, tube(BLUE, 28, [20_000, 0], [25_000, 0])]);
+    const insulated = reading.networks!.runs.filter((run) => run.insulated).map((run) => metres(run.length_pt));
+    expect(insulated.sort()).toEqual([3, 4]);
+    expect(pipes(reading)).toContain("EF DN 28: 5");
+  });
+
+  it("reads a size printed by its two diameters at the outer one", () => {
+    const pairs = [[20, 22], [26, 28], [52, 54]].flatMap(([inner, outer], row) => [tube(BLUE, outer, [0, 2_000 * row], [8_000, 2_000 * row]), label(`EF - Cuivre Ø ${inner}/${outer}`, [4_000, 2_000 * row]),
+      tube(RED, outer, [12_000, 2_000 * row], [18_000, 2_000 * row]), label(`ECS - Cuivre Ø ${inner}/${outer}`, [15_000, 2_000 * row])]);
+    const reading = read([titleBlock("1/50"), NETWORKS, ...pairs]);
+    expect(reading.scale).toMatchObject({ status: "verified", pipes: { matched: 6, labels: 6 } });
+    expect(pipes(reading)).toEqual(["EF Ø 20: 8", "EF Ø 26: 8", "EF Ø 52: 8", "ECS Ø 20: 6", "ECS Ø 26: 6", "ECS Ø 52: 6"].sort());
+  });
+
+  it("proves no scale on a sheet printed to fit, nor by a few labels among many that disagree", () => {
+    const shrunk = (by: number) => {
+      const page = sheet(LABELLED), printed = titleBlock("1/50").texts!;
+      const texts = page.texts.map((entry) => ({ ...entry, x: entry.x * by, y: entry.y * by }));
+      return readVectorPage({ ...page, points: page.points.map((value) => value * by), texts: [...texts, ...printed] }, { clock: () => 0 }).scale.status;
+    };
+    expect([1, 0.97, 0.94].map(shrunk)).toEqual(["verified", "unverified", "unverified"]);
+    const lines = Array.from({ length: 12 }, (_, row): readonly Part[] => [tube(BLUE, 75, [12_000, 1_000 * row], [20_000, 1_000 * row]), label("EF - Cuivre DN 22", [16_000, 1_000 * row])]).flat();
+    expect(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...lines]).scale.status).toBe("unverified");
+  });
+
+  it("counts the strokes too short to be reviewed among those left out", () => {
+    const page = [titleBlock("1/50"), NETWORKS, ...LABELLED];
+    const short: Part = { strokes: [axis(BLUE, [12_000, 0], [12_300, 0])] };
+    expect(read([...page, short]).networks!.excluded.segments).toBe(read(page).networks!.excluded.segments + 1);
+    // Joined to a longer one, it is reviewed with it.
+    const row: Part = { strokes: [axis(BLUE, [12_000, 0], [12_300, 0]), axis(BLUE, [12_300, 0], [12_300, 600])] };
+    expect(review(read([...page, row]))).toEqual([0.3, 0.6]);
   });
 
   it("takes neither an insulation, dashed or not, nor an axis for a pipe", () => {

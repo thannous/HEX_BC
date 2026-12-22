@@ -196,6 +196,20 @@ describe("previewUserCorrespondence", () => {
       .toEqual({ kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.raster });
   });
 
+  it("reads the pen tapped on a drawing stroked over a full-page picture, and still refuses its grey strokes", () => {
+    // Hatches and labels spread over the sheet: a drawing, not a scan (page-images.ts isScannedPage).
+    const hatches = Array.from({ length: 1_600 }, (_, index): Stroke => {
+      const x = 185 + (index % 40) * 20, y = 135 + Math.floor(index / 40) * 14;
+      return { color: "#808080", width: 0.3, points: [x, y, x + 3, y + 3] };
+    });
+    const texts = Array.from({ length: 60 }, (_, index) => ({ str: `Local ${index}`, x: 200 + (index % 10) * 80, y: 140 + Math.floor(index / 10) * 90,
+      width: 30, height: 6, angle: 0 }));
+    const extraction = { ...page([...SHEET, ...hatches], 1), texts };
+    const tap = (point: { x: number; y: number }) => previewUserCorrespondence(extraction, { kept: new Map(), network: "EF", target: { point, tolerancePt: 1 } });
+    expect(tap({ x: 300, y: 300 })).toMatchObject({ kind: "preview", network: "EF", pen: { group_id: BLUE_ID }, added_pt: 425.19 });
+    expect(tap({ x: 206.5, y: 150.5 })).toEqual({ kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.background });
+  });
+
   it("picks the coloured pen over the wall it runs along", () => {
     const extraction = page([...SHEET, { color: BLUE, points: [150, 102, 400, 102] }]);
     expect(penAtPoint(extraction, { x: 300, y: 101 }, 4)?.id).toBe(BLUE_ID);
