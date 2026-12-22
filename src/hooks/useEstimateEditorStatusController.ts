@@ -723,7 +723,8 @@ export function useEstimateEditorStatusController({
             // Non bloquant: le verrou expirera naturellement.
           }
         }
-        if (isOperationScopeCurrent(scope) && isAdmin) {
+        if (isOperationScopeCurrent(scope)) {
+          // The journal decides itself whether this member reads it.
           void Promise.resolve(refreshTimeline()).catch(() => undefined);
         }
         return true;
@@ -744,7 +745,6 @@ export function useEstimateEditorStatusController({
       applyUpdatedVersion,
       getVersionSnapshot,
       handleScopedError,
-      isAdmin,
       isOperationScopeCurrent,
       refreshTimeline,
       releaseDraftLock,

@@ -698,6 +698,19 @@ describe("useDraftLock", () => {
     expect(result.current.isLockedByOther).toBe(false);
   });
 
+  it.each([
+    ["another page of the same user", { isOwnedByCurrentUser: false, isOwnedByCurrentSession: false }],
+    ["another user", { userId: "user-other", holderName: "Bob Dupont", isOwnedByCurrentUser: false, isOwnedByCurrentSession: false }],
+  ])("never evicts %s by opening or checking again: only the explicit command takes over", async (_, holder) => {
+    mocks.takeoverDraftLock.mockClear();
+    mocks.acquireDraftLock.mockResolvedValue({ acquired: false, lock: createLock(holder) });
+    const { result } = renderHook(() => useDraftLock({ versionId: "version-1", currentUserId: "user-1" }));
+    await waitFor(() => expect(result.current.isLockedByOther).toBe(true));
+    await act(async () => { expect(await result.current.acquire()).toBe(false); });
+    expect(mocks.takeoverDraftLock).not.toHaveBeenCalled();
+    expect(result.current.isOwnedByCurrentUser).toBe(false);
+  });
+
   it("takes over the lock atomically", async () => {
     const { result } = renderHook(() =>
       useDraftLock({

@@ -1,5 +1,6 @@
 "use client";
 
+import { estimateEditorRights } from "@/lib/estimates/editor-rights";
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { readEstimateV3TotalsRecap } from "@/lib/estimates/v3-editor";
 import dynamic from "next/dynamic";
@@ -181,7 +182,7 @@ export function EstimateEditorPage({
     actorId: profile?.id ?? null,
     tenantId: profile?.tenant_id ?? null,
     routeVersionId: versionId,
-    isAdmin: profile?.role === "admin",
+    isAdmin: estimateEditorRights(profile).canReadJournal,
   });
   const model = useEstimateEditorState({
     versionId,

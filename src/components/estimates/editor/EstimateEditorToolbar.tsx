@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { allows } from "@/lib/auth/role-policy";
+import { estimateEditorRights } from "@/lib/estimates/editor-rights";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { ProductionRibbonHeader } from "@/components/dashboard/ProductionRibbon";
@@ -79,6 +80,8 @@ function formatLastSavedAt(value: string | null) {
 type ReviewAction = { onStudy?: () => void; onReview?: () => void; reviewDisabled?: boolean };
 
 type MoreActionsDropdownProps = ReviewAction & {
+  /** The server refuses their writes: neither a new PDF nor a saved model is offered; a sent quote's PDF still is. */
+  isConsultationOnly: boolean;
   showAutoSaveControls: boolean;
   isAutoSaveEnabled: boolean;
   hasPendingChanges: boolean;
@@ -147,6 +150,7 @@ function hasOpenNestedDialog() {
 }
 
 function MoreActionsDropdown({
+  isConsultationOnly,
   showAutoSaveControls,
   isAutoSaveEnabled,
   hasPendingChanges,
@@ -531,13 +535,13 @@ function MoreActionsDropdown({
               ? "Export BDC V1.1…"
               : "Exporter BDC V1.1"}
           </button>
-          <div role="none" className="my-1">
+          {isConsultationOnly && versionStatus === "draft" ? null : <div role="none" className="my-1">
             <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus}
               onBeforeGenerate={onBeforeGeneratePdf} onPrepared={onPdfPrepared} onSuccess={() => onPdfReady?.()} />
-          </div>
-          <div role="none" className="my-1">
+          </div>}
+          {isConsultationOnly ? null : <div role="none" className="my-1">
             <SaveAsTemplateButton versionId={versionId} />
-          </div>
+          </div>}
           {canSend && onAdvancedSend && (
             <Button type="button" variant="ghost" role="menuitem" className={menuItemClass}
               disabled={isStatusActionsDisabled} onClick={() => { close(); onAdvancedSend(); }}>
@@ -709,6 +713,7 @@ export function EstimateEditorToolbar({
           data-testid="estimate-page-toolbar-actions"
         >
           <MoreActionsDropdown
+            isConsultationOnly={estimateEditorRights(profile).isConsultationOnly}
             showAutoSaveControls={showAutoSaveStatus}
             isAutoSaveEnabled={isAutoSaveEnabled}
             hasPendingChanges={hasPendingChanges}

@@ -294,7 +294,7 @@ const writeRefusals = {
 const consultationTemplates = "/api/consultation-message-templates";
 const templateRecord: z.ZodType<ConsultationTemplateRecord> = z.object({ message_template: z.string(), line_template: z.string() });
 const templatesRead: z.ZodType<ConsultationTemplates> = z.object({
-  personal: templateRecord.nullable(), company: templateRecord.nullable(), can_edit_company: z.boolean(), available: z.boolean(),
+  tenant_id: uuid, personal: templateRecord.nullable(), company: templateRecord.nullable(), can_edit_company: z.boolean(), available: z.boolean(),
 });
 const templateInput = jsonBody({
   name: "ConsultationTemplateInput",
@@ -303,6 +303,11 @@ const templateInput = jsonBody({
 });
 const templateInvalid = refusal("CONSULTATION_TEMPLATE_INVALID : modèle vide, trop long, sans {lignes} ou {désignation}, ou avec {lignes} écrit deux fois ; le message dit quoi corriger. Rien n'est écrit.");
 const templateTags = ["Demandes de matériel"];
+const templateTenant = queryParameter({
+  name: "tenant_id", description: "Entreprise dont les textes ont été lus (tenant_id de la lecture). Absent : l'entreprise active.",
+  schemaName: "ConsultationTemplateTenant", schema: uuid.optional(),
+});
+const templateTenantChanged = refusal("CONSULTATION_TEMPLATE_TENANT_CHANGED : tenant_id n'est plus l'entreprise active de l'appelant. Rien n'est écrit.");
 
 const project = pathParameter({ name: "projectId", description: "Affaire du tenant actif.", schemaName: "MaterialRequestProjectId", schema: uuid });
 const requestId = pathParameter({ name: "requestId", description: "Demande de cette affaire.", schemaName: "MaterialRequestId", schema: uuid });
@@ -367,7 +372,7 @@ const catalogueEditorRefusals = {
 export const materialRequestOperations: OpenApiOperationDefinition[] = [
   {
     tags: templateTags, method: "get", path: consultationTemplates, summary: "Lire les modèles du message de consultation",
-    description: "Le modèle personnel de l'appelant dans son tenant actif et le modèle général de l'entreprise (null quand il n'y en a pas), sans leur auteur. Le message suit le modèle personnel, sinon celui de l'entreprise, sinon le message d'origine. can_edit_company : l'appelant administre son tenant actif. available : false tant que les modèles ne sont pas installés dans la base lue (migration non appliquée) ; aucun modèle n'existe alors et le message d'origine s'applique.",
+    description: "Le modèle personnel de l'appelant dans son tenant actif et le modèle général de l'entreprise (null quand il n'y en a pas), sans leur auteur. tenant_id : l'entreprise lue, à renvoyer avec chaque écriture. Le message suit le modèle personnel, sinon celui de l'entreprise, sinon le message d'origine. can_edit_company : l'appelant administre son tenant actif. available : false tant que les modèles ne sont pas installés dans la base lue (migration non appliquée) ; aucun modèle n'existe alors et le message d'origine s'applique.",
     responses: {
       "200": success("ApiConsultationTemplates", "Modèles en vigueur.", templatesRead),
       "500": refusal("CONSULTATION_TEMPLATE_READ_FAILED : la lecture a échoué côté serveur ; rien n'est remplacé par le message d'origine."),
@@ -377,29 +382,35 @@ export const materialRequestOperations: OpenApiOperationDefinition[] = [
     tags: templateTags, method: "put", path: `${consultationTemplates}/personal`, summary: "Enregistrer son modèle de message de consultation",
     description: "Remplace le modèle personnel de l'appelant dans son tenant actif ; personne d'autre ne le lit ni ne le modifie. Les consultations déjà enregistrées gardent leur texte.",
     requestBody: templateInput,
-    responses: { "200": success("ApiConsultationTemplatePersonalSaved", "Modèle enregistré.", z.object({ personal: templateRecord })), "400": templateInvalid },
+    parameters: [templateTenant],
+    responses: { "200": success("ApiConsultationTemplatePersonalSaved", "Modèle enregistré.", z.object({ personal: templateRecord })), "400": templateInvalid, "409": templateTenantChanged },
   },
   {
     tags: templateTags, method: "delete", path: `${consultationTemplates}/personal`, summary: "Rétablir le modèle par défaut",
     description: "Supprime le modèle personnel de l'appelant (sans effet s'il n'y en a pas) : le modèle de l'entreprise s'applique, sinon le message d'origine.",
-    responses: { "200": success("ApiConsultationTemplatePersonalReset", "Modèle personnel supprimé.", z.object({ personal: z.null() })) },
+    parameters: [templateTenant],
+    responses: { "200": success("ApiConsultationTemplatePersonalReset", "Modèle personnel supprimé.", z.object({ personal: z.null() })), "409": templateTenantChanged },
   },
   {
     tags: templateTags, method: "put", path: `${consultationTemplates}/company`, summary: "Enregistrer le modèle de message de l'entreprise",
     description: "Réservé aux administrateurs du tenant actif (rôle de leur adhésion ; un administrateur global sans ce rôle est refusé). Remplace le modèle général, appliqué aux membres sans modèle personnel ; leurs modèles personnels ne changent pas.",
     requestBody: templateInput,
+    parameters: [templateTenant],
     responses: {
       "200": success("ApiConsultationTemplateCompanySaved", "Modèle de l'entreprise enregistré.", z.object({ company: templateRecord })),
       "400": templateInvalid,
       "403": refusal("TENANT_CONSULTATION_MESSAGE_TEMPLATE_ADMIN_ONLY : seuls les administrateurs du tenant actif modifient son modèle."),
+      "409": templateTenantChanged,
     },
   },
   {
     tags: templateTags, method: "delete", path: `${consultationTemplates}/company`, summary: "Rétablir le message d'origine pour l'entreprise",
     description: "Réservé aux administrateurs du tenant actif. Supprime le modèle général (sans effet s'il n'y en a pas) : les membres sans modèle personnel reçoivent le message d'origine.",
+    parameters: [templateTenant],
     responses: {
       "200": success("ApiConsultationTemplateCompanyReset", "Modèle de l'entreprise supprimé.", z.object({ company: z.null() })),
       "403": refusal("TENANT_CONSULTATION_MESSAGE_TEMPLATE_ADMIN_ONLY : seuls les administrateurs du tenant actif modifient son modèle."),
+      "409": templateTenantChanged,
     },
   },
   {

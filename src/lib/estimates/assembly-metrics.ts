@@ -21,6 +21,14 @@ function exactCost(quantity: number, unitCostCents: number, coefficient: number)
 }
 
 /**
+ * What an ouvrage's lines cost when its recorded direct cost cannot be found back from them: a historic amount, or a
+ * rate changed since. Null when the two agree (within a cent of rounding) or when the lines' cost is not known.
+ */
+export function assemblyCostGap({ directCostCents, lineCostCents }: { directCostCents?: number; lineCostCents?: number | null }) {
+  return directCostCents == null || lineCostCents == null || Math.abs(directCostCents - lineCostCents) <= 1 ? null : lineCostCents;
+}
+
+/**
  * The direct cost (cents) and labour hours of an ouvrage's lines, as the library stores them (ds_cents,
  * avg_time_hours). Without database access: the size variants' grid shows each kit's cost with it before creation.
  */

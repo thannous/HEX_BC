@@ -15637,7 +15637,7 @@
           "Demandes de matériel"
         ],
         "summary": "Lire les modèles du message de consultation",
-        "description": "Le modèle personnel de l'appelant dans son tenant actif et le modèle général de l'entreprise (null quand il n'y en a pas), sans leur auteur. Le message suit le modèle personnel, sinon celui de l'entreprise, sinon le message d'origine. can_edit_company : l'appelant administre son tenant actif. available : false tant que les modèles ne sont pas installés dans la base lue (migration non appliquée) ; aucun modèle n'existe alors et le message d'origine s'applique.",
+        "description": "Le modèle personnel de l'appelant dans son tenant actif et le modèle général de l'entreprise (null quand il n'y en a pas), sans leur auteur. tenant_id : l'entreprise lue, à renvoyer avec chaque écriture. Le message suit le modèle personnel, sinon celui de l'entreprise, sinon le message d'origine. can_edit_company : l'appelant administre son tenant actif. available : false tant que les modèles ne sont pas installés dans la base lue (migration non appliquée) ; aucun modèle n'existe alors et le message d'origine s'applique.",
         "responses": {
           "200": {
             "description": "Modèles en vigueur.",
@@ -15719,6 +15719,17 @@
         ],
         "summary": "Enregistrer le modèle de message de l'entreprise",
         "description": "Réservé aux administrateurs du tenant actif (rôle de leur adhésion ; un administrateur global sans ce rôle est refusé). Remplace le modèle général, appliqué aux membres sans modèle personnel ; leurs modèles personnels ne changent pas.",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "description": "Entreprise dont les textes ont été lus (tenant_id de la lecture). Absent : l'entreprise active.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ConsultationTemplateTenant"
+            }
+          }
+        ],
         "requestBody": {
           "description": "Les deux textes, enregistrés ensemble. Le message contient {lignes} une fois et la ligne {désignation} ; les autres champs peuvent se répéter ; 2000 et 300 caractères au plus, jamais vides. Ni tenant ni membre : la base les fixe.",
           "required": true,
@@ -15782,11 +15793,11 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "CONSULTATION_TEMPLATE_TENANT_CHANGED : tenant_id n'est plus l'entreprise active de l'appelant. Rien n'est écrit.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
+                  "$ref": "#/components/schemas/ApiMaterialRequestError"
                 }
               }
             }
@@ -15809,6 +15820,17 @@
         ],
         "summary": "Rétablir le message d'origine pour l'entreprise",
         "description": "Réservé aux administrateurs du tenant actif. Supprime le modèle général (sans effet s'il n'y en a pas) : les membres sans modèle personnel reçoivent le message d'origine.",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "description": "Entreprise dont les textes ont été lus (tenant_id de la lecture). Absent : l'entreprise active.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ConsultationTemplateTenant"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Modèle de l'entreprise supprimé.",
@@ -15861,11 +15883,11 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "CONSULTATION_TEMPLATE_TENANT_CHANGED : tenant_id n'est plus l'entreprise active de l'appelant. Rien n'est écrit.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
+                  "$ref": "#/components/schemas/ApiMaterialRequestError"
                 }
               }
             }
@@ -15890,6 +15912,17 @@
         ],
         "summary": "Enregistrer son modèle de message de consultation",
         "description": "Remplace le modèle personnel de l'appelant dans son tenant actif ; personne d'autre ne le lit ni ne le modifie. Les consultations déjà enregistrées gardent leur texte.",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "description": "Entreprise dont les textes ont été lus (tenant_id de la lecture). Absent : l'entreprise active.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ConsultationTemplateTenant"
+            }
+          }
+        ],
         "requestBody": {
           "description": "Les deux textes, enregistrés ensemble. Le message contient {lignes} une fois et la ligne {désignation} ; les autres champs peuvent se répéter ; 2000 et 300 caractères au plus, jamais vides. Ni tenant ni membre : la base les fixe.",
           "required": true,
@@ -15953,11 +15986,11 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "CONSULTATION_TEMPLATE_TENANT_CHANGED : tenant_id n'est plus l'entreprise active de l'appelant. Rien n'est écrit.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
+                  "$ref": "#/components/schemas/ApiMaterialRequestError"
                 }
               }
             }
@@ -15980,6 +16013,17 @@
         ],
         "summary": "Rétablir le modèle par défaut",
         "description": "Supprime le modèle personnel de l'appelant (sans effet s'il n'y en a pas) : le modèle de l'entreprise s'applique, sinon le message d'origine.",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "description": "Entreprise dont les textes ont été lus (tenant_id de la lecture). Absent : l'entreprise active.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ConsultationTemplateTenant"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Modèle personnel supprimé.",
@@ -16032,11 +16076,11 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "CONSULTATION_TEMPLATE_TENANT_CHANGED : tenant_id n'est plus l'entreprise active de l'appelant. Rien n'est écrit.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
+                  "$ref": "#/components/schemas/ApiMaterialRequestError"
                 }
               }
             }
@@ -90830,6 +90874,11 @@
           "data": {
             "type": "object",
             "properties": {
+              "tenant_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
               "personal": {
                 "anyOf": [
                   {
@@ -90884,6 +90933,7 @@
               }
             },
             "required": [
+              "tenant_id",
               "personal",
               "company",
               "can_edit_company",
@@ -90897,6 +90947,11 @@
           "data"
         ],
         "additionalProperties": false
+      },
+      "ConsultationTemplateTenant": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "ConsultationTemplateInput": {
         "type": "object",
@@ -131157,6 +131212,19 @@
                         "type": "string"
                       }
                     },
+                    "line_cost_cents": {
+                      "description": "Coût direct recalculé depuis les lignes et les sous-ouvrages. Il peut différer de ds_cents, le montant enregistré, pour un ouvrage historique ou après un changement de taux ; null : non calculable pour ce lecteur.",
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "items_without_reference_price": {
                       "type": "integer",
                       "minimum": 0,
@@ -131581,6 +131649,19 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "line_cost_cents": {
+                    "description": "Coût direct recalculé depuis les lignes et les sous-ouvrages. Il peut différer de ds_cents, le montant enregistré, pour un ouvrage historique ou après un changement de taux ; null : non calculable pour ce lecteur.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "items_without_reference_price": {
                     "type": "integer",

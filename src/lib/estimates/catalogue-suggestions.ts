@@ -210,11 +210,6 @@ export function computeCatalogueSearchRelevance(
   return primaryMatchRank * 1_000 + secondaryScore;
 }
 
-/** The text of a search as the catalogue's filters take it: their own marks are dropped, never escaped. */
-export function escapeIlikeToken(value: string) {
-  return value.replace(/[%_,()']/g, "");
-}
-
 const PRICE_SOURCE_PRIORITY: Record<CatalogueSuggestionPriceSource, number> = {
   supplier: 2,
   reference: 1,

@@ -12,7 +12,6 @@ import { getFeatureFlagValueForTenant, getStalePriceDaysForTenant } from "@/lib/
 
 import {
   computeCatalogueSearchRelevance,
-  escapeIlikeToken,
   isSupplierBackedCatalogueSuggestion,
   mergeCatalogueProductSuggestions,
   type CatalogueProductSuggestionRecord,
@@ -25,6 +24,7 @@ import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 
 import { isSupplierOfferPriceEligible } from "@/lib/estimates/supplier-offer-price";
+import { ilikeLiteral, orIlike } from "@/lib/supabase/ilike";
 
 import {
   offerEstimateUnit,
@@ -375,7 +375,7 @@ async function readComparisonProducts(
     if (item.selected_supplier_price_id) return byId.get(item.selected_supplier_price_id)!.product_id;
     if (item.product_id) return item.product_id;
     const query = normalizeSupplierComparisonQuery(item.title);
-    if (escapeIlikeToken(query).length < 2) return null;
+    if (query.length < 2) return null;
     if (!searches.has(query)) searches.set(query, findTitledProduct(query));
     return searches.get(query)!;
   }));
@@ -468,10 +468,9 @@ export async function suggestEstimateCataloguePrices(
   await getVersionAccessOrThrow(supabase, versionId, context);
 
   const stalePriceDays = await getStalePriceDaysForTenant(tenantId, { supabase });
-  const safeSearch = escapeIlikeToken(normalizedQuery);
-  if (safeSearch.length < 2) {
-    throw badRequest("Le paramètre q contient uniquement des caractères non supportés.");
-  }
+  // The search takes the wording as it is written, « d'arrêt » and « (laiton) » included (#1657).
+  const startsWith = `${ilikeLiteral(normalizedQuery)}%`;
+  const contains = `%${startsWith}`;
 
   // The family of an article is its supply type: its name is read with the article, and searched below.
   const productFields =
@@ -481,8 +480,8 @@ export async function suggestEstimateCataloguePrices(
     ? ["validated", "draft"]
     : ["validated"];
   // The exports search the same columns, limits and offers in memory (catalogue-title-search.ts): change both together.
-  const productContainsFilter = `designation.ilike.%${safeSearch}%,reference.ilike.%${safeSearch}%,product_type.ilike.%${safeSearch}%,material.ilike.%${safeSearch}%,grade.ilike.%${safeSearch}%,dimensions.ilike.%${safeSearch}%,standard.ilike.%${safeSearch}%`;
-  const productPrefixFilter = `designation.ilike.${safeSearch}%,reference.ilike.${safeSearch}%`;
+  const productContainsFilter = orIlike(["designation", "reference", "product_type", "material", "grade", "dimensions", "standard"], contains);
+  const productPrefixFilter = orIlike(["designation", "reference"], startsWith);
 
   const [prefixProductResult, productResult, familyProductResult, supplierResult] = await Promise.all([
     supabase
@@ -513,14 +512,14 @@ export async function suggestEstimateCataloguePrices(
       .eq("is_active", true)
       .in("catalogue_status", suggestedStatuses)
       .eq("supply_types.tenant_id", tenantId)
-      .ilike("supply_types.name", `%${safeSearch}%`)
+      .ilike("supply_types.name", contains)
       .order("designation", { ascending: true })
       .limit(CATALOGUE_SEARCH_LIMITS.familyProducts),
     supabase
       .from("suppliers")
       .select("id, name")
       .eq("tenant_id", tenantId)
-      .ilike("name", `%${safeSearch}%`)
+      .ilike("name", contains)
       .limit(CATALOGUE_SEARCH_LIMITS.suppliers),
   ]);
 
@@ -554,23 +553,12 @@ export async function suggestEstimateCataloguePrices(
   const productIds = products.map((product) => product.id);
   const supplierIds = suppliers.map((supplier) => supplier.id);
 
-  const filterClauses: string[] = [];
+  const filterClauses = [orIlike(["supplier_sku"], contains)];
   if (productIds.length > 0) {
     filterClauses.push(`product_id.in.(${productIds.join(",")})`);
   }
   if (supplierIds.length > 0) {
     filterClauses.push(`supplier_id.in.(${supplierIds.join(",")})`);
-  }
-  if (safeSearch.length > 0) {
-    filterClauses.push(`supplier_sku.ilike.%${safeSearch}%`);
-  }
-
-  if (filterClauses.length === 0) {
-    return {
-      query: normalizedQuery,
-      stale_price_days: stalePriceDays,
-      suggestions: [] as SuggestedCataloguePrice[],
-    };
   }
 
   let supplierPricesQuery = supabase

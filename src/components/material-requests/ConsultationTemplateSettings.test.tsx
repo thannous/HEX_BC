@@ -52,7 +52,10 @@ function mockApi(routes: Record<string, Reply | ((body: unknown) => Reply)>) {
   );
 }
 
+const TENANT = "10000000-0000-4000-8000-000000000001";
 const READ = "GET /api/consultation-message-templates";
+/** A write of the member's or the company's texts, in the company they were read in. */
+const path = (scope: "personal" | "company") => `/api/consultation-message-templates/${scope}?tenant_id=${TENANT}`;
 const OWN = { message_template: "Salut {fournisseur}\n{lignes}", line_template: "* {désignation}" };
 const COMPANY = { message_template: "Bonjour de la société\n{lignes}\nMerci", line_template: "- {quantité} {désignation}[ — réf. {référence}]" };
 
@@ -67,7 +70,7 @@ function field(name: RegExp) {
 
 describe("« Message de consultation fournisseur » in the profile", () => {
   it("starts from the member's own template and says so (1)", async () => {
-    mockApi({ [READ]: { data: { personal: OWN, company: COMPANY, can_edit_company: false, available: true } } });
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: OWN, company: COMPANY, can_edit_company: false, available: true } } });
     render(<ConsultationTemplateSettings />);
     expect(await screen.findByText(/Votre modèle personnel s’applique/)).toBeVisible();
     expect(field(/Modèle du message/)).toHaveValue(OWN.message_template);
@@ -75,7 +78,7 @@ describe("« Message de consultation fournisseur » in the profile", () => {
   });
 
   it("starts from the company's template when the member has none, and says so (1)", async () => {
-    mockApi({ [READ]: { data: { personal: null, company: COMPANY, can_edit_company: false, available: true } } });
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: COMPANY, can_edit_company: false, available: true } } });
     render(<ConsultationTemplateSettings />);
     expect(await screen.findByText(/Le modèle de l’entreprise s’applique/)).toBeVisible();
     expect(field(/Modèle du message/)).toHaveValue(COMPANY.message_template);
@@ -83,7 +86,7 @@ describe("« Message de consultation fournisseur » in the profile", () => {
   });
 
   it("starts from today's message when neither exists (1)", async () => {
-    mockApi({ [READ]: { data: { personal: null, company: null, can_edit_company: false, available: true } } });
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: true } } });
     render(<ConsultationTemplateSettings />);
     expect(await screen.findByText(/Le message d’origine s’applique/)).toBeVisible();
     expect(field(/Modèle du message/)).toHaveValue(DEFAULT_CONSULTATION_TEMPLATE.message);
@@ -95,15 +98,15 @@ describe("« Message de consultation fournisseur » in the profile", () => {
     render(<ConsultationTemplateSettings />);
     expect(await screen.findByText(/n’a pas pu être lu/)).toBeVisible();
     expect(screen.queryByRole("textbox", { name: /Modèle du message/ })).toBeNull();
-    mockApi({ [READ]: { data: { personal: null, company: null, can_edit_company: false, available: true } } });
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: true } } });
     await userEvent.setup().click(screen.getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByRole("textbox", { name: /Modèle du message/ })).toBeVisible();
   });
 
   it("inserts a field at the cursor, previews both variants, flags an unknown field and saves (4, 5, 6)", async () => {
     mockApi({
-      [READ]: { data: { personal: null, company: null, can_edit_company: true, available: true } },
-      "PUT /api/consultation-message-templates/personal": (body) => ({ data: { personal: body } }),
+      [READ]: { data: { tenant_id: TENANT, personal: null, company: null, can_edit_company: true, available: true } },
+      [`PUT ${path("personal")}`]: (body) => ({ data: { personal: body } }),
     });
     const user = userEvent.setup();
     render(<ConsultationTemplateSettings />);
@@ -129,7 +132,7 @@ describe("« Message de consultation fournisseur » in the profile", () => {
     expect(calls.filter((call) => call.method !== "GET")).toEqual([
       {
         method: "PUT",
-        path: "/api/consultation-message-templates/personal",
+        path: path("personal"),
         body: { message_template: "Bonjour {fournisseur} !{lignes}", line_template: `${DEFAULT_CONSULTATION_TEMPLATE.line} {prix}` },
       },
     ]);
@@ -138,8 +141,8 @@ describe("« Message de consultation fournisseur » in the profile", () => {
 
   it("refuses to save a template without its lines, and says a refusal of the server (5)", async () => {
     mockApi({
-      [READ]: { data: { personal: OWN, company: null, can_edit_company: false, available: true } },
-      "PUT /api/consultation-message-templates/personal": { status: 400, error: { code: "CONSULTATION_TEMPLATE_INVALID", message: "Le modèle est vide ou trop long." } },
+      [READ]: { data: { tenant_id: TENANT, personal: OWN, company: null, can_edit_company: false, available: true } },
+      [`PUT ${path("personal")}`]: { status: 400, error: { code: "CONSULTATION_TEMPLATE_INVALID", message: "Le modèle est vide ou trop long." } },
     });
     const user = userEvent.setup();
     render(<ConsultationTemplateSettings />);
@@ -155,24 +158,38 @@ describe("« Message de consultation fournisseur » in the profile", () => {
 
   it("« Rétablir le modèle par défaut » removes the member's template and shows the company's (2)", async () => {
     mockApi({
-      [READ]: { data: { personal: OWN, company: COMPANY, can_edit_company: false, available: true } },
-      "DELETE /api/consultation-message-templates/personal": { data: { personal: null } },
+      [READ]: { data: { tenant_id: TENANT, personal: OWN, company: COMPANY, can_edit_company: false, available: true } },
+      [`DELETE ${path("personal")}`]: { data: { personal: null } },
     });
     const user = userEvent.setup();
     render(<ConsultationTemplateSettings />);
     await user.click(await screen.findByRole("button", { name: "Rétablir le modèle par défaut" }));
     expect(await screen.findByText(/Le modèle de l’entreprise s’applique/)).toBeVisible();
     expect(field(/Modèle du message/)).toHaveValue(COMPANY.message_template);
-    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([READ, "DELETE /api/consultation-message-templates/personal"]);
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([READ, `DELETE ${path("personal")}`]);
+  });
+});
+
+describe("a screen left open while another company became active (#1542)", () => {
+  it("says it and keeps the text typed, instead of writing it in that company", async () => {
+    const refusal = { status: 409, error: { code: "CONSULTATION_TEMPLATE_TENANT_CHANGED", message: "Vous travaillez maintenant dans une autre entreprise. Rechargez la page." } };
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: OWN, company: null, can_edit_company: false, available: true } }, [`PUT ${path("personal")}`]: refusal });
+    const user = userEvent.setup();
+    render(<ConsultationTemplateSettings />);
+    const message = await screen.findByRole("textbox", { name: /Modèle du message/ });
+    await user.type(message, " Merci");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le modèle" }));
+    expect(await screen.findByText("Vous travaillez maintenant dans une autre entreprise. Rechargez la page.")).toBeVisible();
+    expect(message).toHaveValue(`${OWN.message_template} Merci`);
   });
 });
 
 describe("the company's template in the administration", () => {
   it("starts from today's message, saves the company's template and resets it (6)", async () => {
     mockApi({
-      [READ]: { data: { personal: OWN, company: null, can_edit_company: true, available: true } },
-      "PUT /api/consultation-message-templates/company": (body) => ({ data: { company: body } }),
-      "DELETE /api/consultation-message-templates/company": { data: { company: null } },
+      [READ]: { data: { tenant_id: TENANT, personal: OWN, company: null, can_edit_company: true, available: true } },
+      [`PUT ${path("company")}`]: (body) => ({ data: { company: body } }),
+      [`DELETE ${path("company")}`]: { data: { company: null } },
     });
     const user = userEvent.setup();
     render(<CompanyConsultationTemplateSettings />);
@@ -187,15 +204,15 @@ describe("the company's template in the administration", () => {
     await user.click(screen.getByRole("button", { name: "Rétablir le message d’origine" }));
     await waitFor(() => expect(field(/Modèle du message/)).toHaveValue(DEFAULT_CONSULTATION_TEMPLATE.message));
     expect(calls.filter((call) => call.method !== "GET").map((call) => `${call.method} ${call.path}`)).toEqual([
-      "PUT /api/consultation-message-templates/company",
-      "DELETE /api/consultation-message-templates/company",
+      `PUT ${path("company")}`,
+      `DELETE ${path("company")}`,
     ]);
   });
 });
 
 describe("review of PR #463", () => {
   it("says the setting is not available yet where the templates are not installed, and offers no save (7)", async () => {
-    mockApi({ [READ]: { data: { personal: null, company: null, can_edit_company: true, available: false } } });
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: null, can_edit_company: true, available: false } } });
     const { unmount } = render(<ConsultationTemplateSettings />);
     expect(await screen.findByText(/pas encore disponible/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Enregistrer le modèle" })).toBeDisabled();
@@ -206,7 +223,7 @@ describe("review of PR #463", () => {
   });
 
   it("does not save an unchanged copy of the company's template as the member's own (8)", async () => {
-    mockApi({ [READ]: { data: { personal: null, company: COMPANY, can_edit_company: false, available: true } } });
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: COMPANY, can_edit_company: false, available: true } } });
     const user = userEvent.setup();
     render(<ConsultationTemplateSettings />);
     const save = await screen.findByRole("button", { name: "Enregistrer le modèle" });
@@ -216,7 +233,7 @@ describe("review of PR #463", () => {
   });
 
   it("previews a case where the delivery place is unknown (9)", async () => {
-    mockApi({ [READ]: { data: { personal: null, company: null, can_edit_company: false, available: true } } });
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: true } } });
     const user = userEvent.setup();
     render(<ConsultationTemplateSettings />);
     const message = await screen.findByRole("textbox", { name: /Modèle du message/ });
@@ -229,7 +246,7 @@ describe("review of PR #463", () => {
   });
 
   it("inserts {conditionnement}, explains it and previews it in both variants (10)", async () => {
-    mockApi({ [READ]: { data: { personal: null, company: null, can_edit_company: false, available: true } } });
+    mockApi({ [READ]: { data: { tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: true } } });
     const user = userEvent.setup();
     render(<ConsultationTemplateSettings />);
     const line = await screen.findByRole("textbox", { name: /Modèle de chaque ligne/ });

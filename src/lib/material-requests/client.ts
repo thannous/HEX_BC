@@ -777,13 +777,17 @@ export async function fetchTechnicianRequestHistory(
 // TI-691: the consultation message templates of the caller (their own) and of their company.
 const CONSULTATION_TEMPLATES = "/api/consultation-message-templates";
 
+/** Every write names the company its texts were read in: the server refuses it once another one is active (#1542). */
+const consultationTemplatePath = (scope: "personal" | "company", tenantId: string) =>
+  `${CONSULTATION_TEMPLATES}/${scope}?tenant_id=${encodeURIComponent(tenantId)}`;
+
 export function fetchConsultationTemplates(signal?: AbortSignal): Promise<ConsultationTemplates> {
   return read<ConsultationTemplates>(CONSULTATION_TEMPLATES, "Le modèle de message n’a pas pu être lu.", signal);
 }
 
-export async function savePersonalConsultationTemplate(template: ConsultationTemplateRecord): Promise<ConsultationTemplateRecord> {
+export async function savePersonalConsultationTemplate(tenantId: string, template: ConsultationTemplateRecord): Promise<ConsultationTemplateRecord> {
   const { personal } = await write<{ personal: ConsultationTemplateRecord }>(
-    `${CONSULTATION_TEMPLATES}/personal`,
+    consultationTemplatePath("personal", tenantId),
     "PUT",
     template,
     "Votre modèle n’a pas pu être enregistré.",
@@ -791,13 +795,13 @@ export async function savePersonalConsultationTemplate(template: ConsultationTem
   return personal;
 }
 
-export async function resetPersonalConsultationTemplate(): Promise<void> {
-  await write(`${CONSULTATION_TEMPLATES}/personal`, "DELETE", undefined, "Le modèle par défaut n’a pas pu être rétabli.");
+export async function resetPersonalConsultationTemplate(tenantId: string): Promise<void> {
+  await write(consultationTemplatePath("personal", tenantId), "DELETE", undefined, "Le modèle par défaut n’a pas pu être rétabli.");
 }
 
-export async function saveCompanyConsultationTemplate(template: ConsultationTemplateRecord): Promise<ConsultationTemplateRecord> {
+export async function saveCompanyConsultationTemplate(tenantId: string, template: ConsultationTemplateRecord): Promise<ConsultationTemplateRecord> {
   const { company } = await write<{ company: ConsultationTemplateRecord }>(
-    `${CONSULTATION_TEMPLATES}/company`,
+    consultationTemplatePath("company", tenantId),
     "PUT",
     template,
     "Le modèle de l’entreprise n’a pas pu être enregistré.",
@@ -805,6 +809,6 @@ export async function saveCompanyConsultationTemplate(template: ConsultationTemp
   return company;
 }
 
-export async function resetCompanyConsultationTemplate(): Promise<void> {
-  await write(`${CONSULTATION_TEMPLATES}/company`, "DELETE", undefined, "Le message d’origine n’a pas pu être rétabli.");
+export async function resetCompanyConsultationTemplate(tenantId: string): Promise<void> {
+  await write(consultationTemplatePath("company", tenantId), "DELETE", undefined, "Le message d’origine n’a pas pu être rétabli.");
 }

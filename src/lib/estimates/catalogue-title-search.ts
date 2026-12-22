@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
-  CATALOGUE_SUGGESTION_LIMIT, compareCatalogueSuggestions, computeCatalogueSearchRelevance, escapeIlikeToken,
+  CATALOGUE_SUGGESTION_LIMIT, compareCatalogueSuggestions, computeCatalogueSearchRelevance,
   type CatalogueProductSuggestionRecord, type CatalogueSuggestionRank,
 } from "@/lib/estimates/catalogue-suggestions";
 import { isSupplierOfferPriceEligible } from "@/lib/estimates/supplier-offer-price";
@@ -111,7 +111,7 @@ export function createCatalogueTitleSearch({ products, suppliers, offers }: Sear
   });
 
   return (query) => {
-    const searched = escapeIlikeToken(query).toLowerCase();
+    const searched = query.toLowerCase();
     if (searched.length < 2 || searched.length >= endByLength.length) return null;
     const reachable = allTexts.slice(0, endByLength[searched.length]);
     const prefix: number[] = [], containing: number[] = [], family: number[] = [], named: number[] = [], found: number[] = [];

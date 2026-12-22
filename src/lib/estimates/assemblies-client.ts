@@ -57,6 +57,8 @@ export type EstimateAssemblySummary = {
   unit?: string | null;
   pricingSource?: string | null;
   directCostCents?: number;
+  /** What the lines cost today, sub-ouvrages included; null or absent when it is not known (see `assemblyCostGap`). */
+  lineCostCents?: number | null;
   /** Null when the ouvrage has no target price (see `assemblyTargetPriceCents`). */
   targetPriceCents?: number | null;
   averageOutputRate?: number | null;
@@ -137,6 +139,7 @@ function parseEstimateAssemblySummaryEntity(
     unit: toNonEmptyString(value.unit),
     pricingSource: toNonEmptyString(value.pricing_source),
     directCostCents: toNumber(value.ds_cents) ?? 0,
+    lineCostCents: toNumber(value.line_cost_cents),
     targetPriceCents: assemblyTargetPriceCents(value),
     averageOutputRate: toNumber(value.avg_output_rate),
     averageTimeHours: toNumber(value.avg_time_hours),
