@@ -109,7 +109,7 @@ describe("Army application port lease", () => {
     other.release();
     expect(fs.readdirSync(directory)).toEqual([held]);
     expect(leasedAppPorts(directory)).toEqual([4107]);
-  }, 30_000);
+  });
 
   it("treats the lease of a launcher killed by SIGKILL as stale and removes it, whatever port is reserved next", async () => {
     const directory = leaseDirectory();
@@ -125,7 +125,7 @@ describe("Army application port lease", () => {
     expect(fs.readdirSync(directory)).toEqual([path.basename(lease.file)]);
     lease.release();
     expect(fs.readdirSync(directory)).toEqual([]);
-  }, 30_000);
+  });
 
   it("releases the lease when its launcher exits, failed or not", () => {
     const directory = leaseDirectory();
@@ -136,7 +136,7 @@ describe("Army application port lease", () => {
     `], { encoding: "utf8", timeout: 30_000 });
     expect(child.status, child.stderr).toBe(1);
     expect(fs.readdirSync(directory)).toEqual([]);
-  }, 30_000);
+  });
 
   it("treats a lease whose PID now runs another process, or another user's, as stale", () => {
     const directory = leaseDirectory();
@@ -168,7 +168,7 @@ describe("Army application port lease", () => {
     `], { encoding: "utf8", timeout: 30_000, env: { ...process.env, TZ: "Asia/Tokyo", LC_ALL: "C" } });
     expect(second.stdout.trim(), second.stderr).toBe("AppPortReservedError");
     expect(fs.readdirSync(directory)).toHaveLength(1);
-  }, 30_000);
+  });
 
   it("keeps a lease whose process is alive but unreadable as held (still being written)", () => {
     const directory = leaseDirectory();
@@ -209,7 +209,7 @@ describe("Army application port probe", () => {
         new RegExp(`\\(EADDRINUSE, listening: [A-Za-z0-9._+-]+ \\(PID ${neighbour.pid}\\)\\)\\. `),
       );
     }
-  }, 30_000);
+  });
 
   // macOS lets the loopback bind succeed next to a wildcard listener (Linux
   // refuses it with EADDRINUSE); http://localhost:<port> reaches that listener.
@@ -224,7 +224,7 @@ describe("Army application port probe", () => {
       new RegExp(`^Local application port ${port} is unavailable on (?:127\\.0\\.0\\.1|::1) ` +
         "\\((?:EADDRINUSE|it already accepts connections there: a listener on every interface), listening: node \\(PID 4242\\)\\)"),
     );
-  }, 30_000);
+  });
 });
 
 describe("Army journeys failure cause", () => {

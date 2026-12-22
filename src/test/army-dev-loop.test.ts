@@ -769,7 +769,7 @@ describe("TesterArmy dev loop", () => {
         loop.controller.abort("SIGTERM");
         await within(loop.session, 5_000, "the session returns after SIGTERM");
       }
-    }, 60_000);
+    });
 
     it("rechecks migrations and config.toml after a rebuild, immediately before the journeys", async () => {
       // An application edit makes the iteration rebuild; a new migration lands
@@ -790,6 +790,6 @@ describe("TesterArmy dev loop", () => {
         loop.controller.abort("SIGTERM");
         await within(loop.session, 5_000, "the session returns after SIGTERM");
       }
-    }, 60_000);
+    });
   });
 });

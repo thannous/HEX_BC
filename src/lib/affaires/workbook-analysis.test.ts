@@ -91,7 +91,7 @@ it("uses the preview budget for large binary workbooks and skips packaged media 
   }
   expect(await sample(new Uint8Array(WORKBOOK_INPUT_LIMIT + 1))).toBeNull();
   expect(await sample(zipSync({ ...cells, "xl/worksheets/sheet1.xml": new Uint8Array(500000) }))).toBeNull();
-}, 20000);
+});
 
 it("does not claim an empty template, add totals or choose between two quantity columns", () => {
   const s: SampleSheet = {

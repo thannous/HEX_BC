@@ -43,7 +43,7 @@ it("generates real CropBox, UserUnit, rotation, raster-only and empty PDF pages"
       expect(matched.some((pin) => distance(pin, fixture.truth[example.truthIndex]) < 0.2)).toBe(true);
     }
   }
-}, 15_000);
+});
 
 it("keeps installed occurrences and excludes samples next to legend and repeated-detail headings on turned sheets", async () => {
   const sheets = await fictionalSheets();
@@ -56,4 +56,4 @@ it("keeps installed occurrences and excludes samples next to legend and repeated
     }
     expect(sheet.truth.every(reader.onInstallation)).toBe(true);
   }
-}, 15_000);
+});

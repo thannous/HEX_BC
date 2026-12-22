@@ -130,7 +130,7 @@ describe("affaire workspace independent reads", () => {
     const cleanup = pending.then(() => { completed = true; }, () => { completed = true; });
     try {
       await expect.poll(() => f.requests.includes("affaire_intake_uploads")).toBe(true);
-      await expect.poll(() => f.requests.includes("affaire_briefs"), { timeout: 500 }).toBe(true);
+      await expect.poll(() => f.requests.includes("affaire_briefs")).toBe(true);
       expect(f.requests).not.toContain("affaire_intake_documents");
       expect(getIntakeAnalysisAvailability).not.toHaveBeenCalled();
       upload.release();
@@ -138,12 +138,12 @@ describe("affaire workspace independent reads", () => {
       await expect.poll(() => ({
         briefStarted: f.requests.includes("affaire_briefs"),
         availabilityStarted: vi.mocked(getIntakeAnalysisAvailability).mock.calls.length > 0,
-      }), { timeout: 500 }).toEqual({ briefStarted: true, availabilityStarted: true });
+      })).toEqual({ briefStarted: true, availabilityStarted: true });
       expect(hasStoredStandalonePlan).not.toHaveBeenCalled();
       expect(completed).toBe(false);
 
       documents.release();
-      await expect.poll(() => vi.mocked(hasStoredStandalonePlan).mock.calls.length, { timeout: 500 }).toBe(1);
+      await expect.poll(() => vi.mocked(hasStoredStandalonePlan).mock.calls.length).toBe(1);
       expect(completed).toBe(false);
       brief.release();
       const workspace = await pending;
@@ -186,7 +186,7 @@ describe("affaire workspace independent reads", () => {
     const pending = fetchAffaireIntakeWorkspace(PROJECT_ID);
     const cleanup = pending.catch(() => undefined);
     try {
-      await expect.poll(() => f.requests.includes("affaire_briefs"), { timeout: 500 }).toBe(true);
+      await expect.poll(() => f.requests.includes("affaire_briefs")).toBe(true);
     } finally {
       upload.release();
       await cleanup;

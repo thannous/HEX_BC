@@ -275,7 +275,8 @@ if (!existsSync(liveProbePath)) test("AUTO03 a lost ChatGPT connection requires 
     expect(await readOwnedAffaireJobs(ids.projectId)).toEqual([]);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     await expect(screen.getByText("Brief confirmé, métré non démarré.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(screen.getByRole("status").filter({ hasText: "Forfait ChatGPT non connecté" })).toBeVisible(DEV_SERVER_WORK);
+    // The notification announces the same reason for a few seconds: read the one that stays.
+    await expect(takeoffZone({ screen }).getByRole("status").filter({ hasText: "Forfait ChatGPT non connecté" })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.state, request.reason_code]),
       DEV_SERVER_WORK).toEqual([["blocked", "CHATGPT_NOT_CONNECTED"]]);
     expect((await readOwnedLaunchRequests(ids.projectId))[0]).toMatchObject({ payer_id: owner.userId, execution_host_id: null });

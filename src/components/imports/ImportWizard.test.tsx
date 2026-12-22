@@ -123,8 +123,7 @@ describe("ImportWizard", () => {
     await waitFor(
       () => {
         expect(screen.getByText(/ligne du tableau 2/i)).toBeInTheDocument();
-      },
-      { timeout: 3000 }
+      }
     );
 
     await user.click(screen.getByRole("button", { name: /lancer l'import/i }));
@@ -146,7 +145,7 @@ describe("ImportWizard", () => {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
     await user.upload(fileInput, file);
-    const headerRow = await screen.findByLabelText("Ligne d’en-tête (ligne du tableau)", undefined, { timeout: 3000 });
+    const headerRow = await screen.findByLabelText("Ligne d’en-tête (ligne du tableau)");
 
     await user.type(headerRow, "0");
     await user.click(screen.getByRole("button", { name: /lancer l'import/i }));
@@ -195,8 +194,7 @@ describe("ImportWizard", () => {
     await waitFor(
       () => {
         expect(screen.getByText(/ligne du tableau 2/i)).toBeInTheDocument();
-      },
-      { timeout: 3000 }
+      }
     );
 
     await user.click(screen.getByRole("button", { name: /lancer l'import/i }));

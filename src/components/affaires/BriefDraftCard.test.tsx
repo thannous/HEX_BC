@@ -161,6 +161,37 @@ it("prevents a confirmation until choices have been saved and while they are bei
   expect(screen.getByText(/revoir les décisions du registre/)).toBeVisible();
 });
 
+it("keeps the decisions being reviewed when the plan sync only moves the brief's date", async () => {
+  const decisionReview = {
+    method: "ai" as const, items: [{ id: PROJECT, subject: "Prix unitaires", reason: "Tarifs du marché cadre.",
+      status: "validated" as const, source: null, target: "estimate" as const, effect: "Utiliser le marché cadre.", conflict: null }],
+  };
+  const card = (minute: number, accepted?: string[], status: "a_confirmer" | "confirme" = "a_confirmer") => <ToastProvider><ReviewedBriefCard
+    draft={{ ...brief, status, updatedAt: `2026-11-22T08:0${minute}:00.000Z`, decisionReview: { ...decisionReview, ...(accepted && { accepted }) } }} /></ToastProvider>;
+  const view = render(card(0));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("checkbox", { name: /Rappeler à l’étape Chiffrage/ }));
+  view.rerender(card(1));
+  expect(screen.getByRole("checkbox", { name: /Rappeler à l’étape Chiffrage/ })).toBeChecked();
+  view.rerender(card(2, [PROJECT]));
+  const row = () => screen.getByRole("button", { name: /Ce que l’IA a compris/ });
+  expect(row()).toHaveAttribute("aria-expanded", "false");
+  await user.click(row());
+  view.rerender(card(3, [PROJECT]));
+  expect(row()).toHaveAttribute("aria-expanded", "true");
+  // Applying the same selection again ends the revision, even if nothing changes.
+  await user.click(screen.getByRole("button", { name: "Revoir ma sélection" }));
+  await user.click(screen.getByRole("button", { name: "Appliquer ma sélection au brief" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled());
+  expect(row()).toHaveAttribute("aria-expanded", "false");
+  // Someone else confirms the brief during a revision: it ends too, with no way left to cancel it.
+  await user.click(row());
+  await user.click(screen.getByRole("button", { name: "Revoir ma sélection" }));
+  view.rerender(card(4, [PROJECT], "confirme"));
+  expect(row()).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByText("Brief de référence")).toBeVisible();
+});
+
 it("shows the fiche lot first and lets the user align a previous automatic brief without rewriting it on open", async () => {
   const draft = { ...brief, lots: ["PLB – Plomberie", "Plomberie", "PLB", "Architecture", "CVC"] };
   const documents: DossierDocument[] = [{

@@ -28,7 +28,7 @@ type Level = { id: string; level: string; rank: number; altitude_m: number };
 describe("Liaisons verticales ajoutées à un poste", () => {
   test("MVL02 ajoute la longueur des lignes du poste comme sa part verticale, puis la met à jour quand un niveau bouge", options, async ({ ui }) => {
     const { app, army, screen, browser } = ui;
-    const password = `Army-MVL02-${army.runPrefix.slice(-12)}-fictif`;
+    const password = `${crypto.randomUUID()}-Aa1!`;
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "MVL", password });
     const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-MVL02`, labels: [LABEL], unit: "m",
       qualifiers: { [LABEL]: { network: "EU", material: "PVC", diameter: "Ø100" } },

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect } from "e2e";
+import { expect, type Locator } from "e2e";
 import { createClient } from "@supabase/supabase-js";
 import { readingReporter } from "../../../src/lib/takeoff/report-reading-progress";
 import { dialogueSnapshot } from "../../../src/lib/takeoff/estimate-outline-dialogue";
@@ -19,12 +19,18 @@ import { apiRequest, armyTest, recordEvidence } from "./fixtures";
 const HELD_COLUMNS = "processing_lease_token, processing_lease_expires_at";
 const HELD = "gen_random_uuid(), now() + interval '1 day'";
 
-/** The tab regains focus: the indicator reads the progress at once instead of at its next idle read. */
-async function regainFocus(browser: Parameters<typeof apiRequest>[0]) {
-  await browser.evaluate(() => {
-    window.dispatchEvent(new Event("focus"));
-    return null;
-  });
+/**
+ * The tab regains focus: the indicator reads the progress at once instead of at its next idle read, and shows an analysis in
+ * progress. A focus during a read asks for no other one, and that read may predate the analysis: the tab regains it again.
+ */
+async function discoverOnFocus(browser: Parameters<typeof apiRequest>[0], indicator: Locator) {
+  await expect.poll(async () => {
+    await browser.evaluate(() => {
+      window.dispatchEvent(new Event("focus"));
+      return null;
+    });
+    return indicator.getAttribute("aria-description");
+  }, { timeout: 40_000 }).toBe("Analyse en cours");
 }
 
 /** None of these tenants' deposits is due for recovery, now or once this campaign has run for an hour. */
@@ -93,12 +99,7 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
     COMMIT;`);
 
   // Another member's change shows at the next idle read, within two minutes, and at once when the tab regains focus.
-  // The page may still be receiving its first read: a focus that lands on a running read starts no other one, and the
-  // next idle read is far away. The tab therefore regains focus until the indicator shows the change.
-  await expect.poll(async () => {
-    await regainFocus(browser);
-    return button.getAttribute("aria-description");
-  }).toBe("Analyse en cours");
+  await discoverOnFocus(browser, button);
   const engineer = await apiRequest<{ data: { affaires: { id: string }[] } }>(browser, "GET", path);
   expect(engineer.status).toBe(200);
   expect(engineer.body.data.affaires.map(({ id }) => id)).toEqual([own]);
@@ -644,8 +645,8 @@ armyTest("Analysis progress discovers new work while an older result is unread",
       ARRAY['Analyse IA en cours.', '[Sélection] Pièce 15 sur 28']
     FROM public.affaire_intake_uploads WHERE project_id = '${active}';`);
 
-  const [next] = await Promise.all([browser.waitForResponse(new RegExp(path), { timeout: 40_000 }), regainFocus(browser)]);
-  const { data: discovered } = await next.json<{ data: AnalysisProgress }>();
+  await discoverOnFocus(browser, button);
+  const { body: { data: discovered } } = await apiRequest<{ data: AnalysisProgress }>(browser, "GET", path);
   expect(discovered.affaires.find(({ id }) => id === active)?.lines.map(({ state }) => state)).toEqual(["reading"]);
   await expect(panel).toBeHidden();
   await button.tap();

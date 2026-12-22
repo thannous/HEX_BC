@@ -416,7 +416,7 @@ describe("ci-main-proof cryptographic reuse", () => {
       expect(result.digest, scope).toMatch(/^[0-9a-f]{64}$/u);
       expect(result.fileCount, scope).toBeGreaterThan(100);
     }
-  }, 30_000);
+  });
 
   it("computes build and smoke digests without next-env.d.ts and tracks test fixtures but ignores the CI guide in tests-node", () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ci-main-proof-clean-")));

@@ -31,7 +31,7 @@ vi.mock("@/lib/ai/chatgpt-local-store", () => ({
 }));
 
 import { GET as readJob } from "@/app/api/takeoff/jobs/[jobId]/route";
-import { JOB_REVIEW_MEDIA_TYPE } from "@/lib/takeoff/job-response-contracts";
+import { JOB_REVIEW_MEDIA_TYPE, parseTakeoffJobListResponse } from "@/lib/takeoff/job-response-contracts";
 import { assertLocalTakeoffResumeReady } from "@/lib/ai/chatgpt-takeoff";
 import { readChatGptStore } from "@/lib/ai/chatgpt-local-store";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
@@ -142,6 +142,8 @@ type SupabaseMockOptions = {
   /** The affaires of the tenant; by default the jobs' affaire, owned by the signed-in member. */
   projects?: Array<{ id: string; user_id: string; is_archived: boolean; tenant_id?: string }>;
   /** Another writer, after the command read the job and before it writes. */
+  /** Runs before each read or count of a list of jobs, with the status it filters. */
+  beforeJobsRead?: (jobs: Map<string, TakeoffJobStoredRow>, status: string | undefined) => void;
   afterJobRead?: (row: TakeoffJobStoredRow) => Partial<TakeoffJobStoredRow> | void;
   /** Another writer, just before the conditional update is evaluated. */
   beforeJobUpdate?: (row: TakeoffJobStoredRow) => Partial<TakeoffJobStoredRow> | void;
@@ -396,6 +398,7 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
         ) => unknown,
         onRejected?: (reason: unknown) => unknown
       ) => {
+        options.beforeJobsRead?.(state.jobsById, filters.status);
         const filtered = [...state.jobsById.values()]
           .filter((row) => {
             if (filters.id && row.id !== filters.id) return false;
@@ -914,6 +917,25 @@ describe("takeoff job server helpers (TKF-009)", () => {
       canceled: 0,
     });
     expect(response.pagination.total).toBe(1);
+  });
+
+  it("keeps the list readable when a job ends and another starts between its counts", async () => {
+    const supabase = createSupabaseMock({
+      jobs: [baseJob({ id: JOB_ID, status: "processing", error_code: null, error_message: null, completed_at: null })],
+      beforeJobsRead: (jobs, status) => {
+        // Counted as processing, then as completed: one job in two counters.
+        if (status === "completed") jobs.set(JOB_ID, { ...jobs.get(JOB_ID)!, status: "completed" });
+        // Started after the total, before the last counters and the page.
+        if (status === "failed") jobs.set(JOB_ID_2, baseJob({ id: JOB_ID_2, status: "processing",
+          error_code: null, error_message: null, completed_at: null }));
+      },
+    });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ supabase, userId: USER_ID, tenantId: TENANT_ID, tenantRole: "admin" } as never);
+
+    const response = await listTakeoffJobs({ limit: 20, offset: 0 });
+
+    expect(response.counters).toMatchObject({ processing: 1, completed: 1 });
+    expect(parseTakeoffJobListResponse(response).pagination.total).toBe(2);
   });
 
   it("blocks resubmit when max retries is reached", async () => {

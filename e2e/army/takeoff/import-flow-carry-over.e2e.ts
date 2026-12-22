@@ -221,7 +221,7 @@ describe("VNEXT US-6.1 - import flow carry-over", { session: "army", tags: ["cri
     const documents = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
     await documents.getByRole("button", { name: /^Validés/ }).click();
     await documents.getByRole("button", { name: path.basename(fixturePath), exact: true }).click();
-    await expect(page.locator(`[aria-label="Dossier de consultation"] tr[data-document-id="${documentId}"]`))
+    await expect(page.locator(`[role="dialog"] tr[data-document-id="${documentId}"]`))
       .toHaveAttribute("aria-selected", "true");
     await documents.getByRole("button", { name: "Importer cette DPGF", exact: true }).click();
 

@@ -29,7 +29,7 @@ describe("convention lint rules", () => {
     const rule = "no-plan-server-import";
     expect(await reported(source, "src/lib/estimates/probe-plan.ts", rule)).toHaveLength(5);
     expect(await reported(source, "src/lib/estimates/probe-server.ts", rule)).toEqual([]);
-  }, 60_000);
+  });
 
   it("directs new disclosures to the shared component", async () => {
     const code = "export const Probe = () => <details><summary>Voir</summary></details>;";
@@ -42,12 +42,12 @@ describe("convention lint rules", () => {
     // The cache keys on the serialized configuration, where a plugin is its namespace, name and version.
     const serialized = JSON.parse(JSON.stringify(await eslint.calculateConfigForFile("src/lib/probe.test.ts")));
     expect(serialized.plugins).toContain(`mergeone:mergeone@${digest}`);
-  }, 60_000);
+  });
 
   it("refuses a snapshot assertion in a test", async () => {
     const code = 'import { expect, it } from "vitest";\nit("x", () => { expect({ a: 1 }).toMatchInlineSnapshot(); });\n';
     expect(await reported(code, "src/lib/probe.test.ts", "no-snapshot-assertion")).toHaveLength(1);
-  }, 60_000);
+  });
 
   it("rejects copied layout and colour values in journey assertions", async () => {
     const assertions = [
@@ -63,7 +63,7 @@ describe("convention lint rules", () => {
     const code = assertions.join("\n");
     expect(await reported(code, "e2e/army/local/probe.e2e.ts", rule)).toHaveLength(assertions.length);
     expect(await reported(code, "src/lib/probe.test.ts", rule)).toEqual([]);
-  }, 60_000);
+  });
 
   it("allows relative geometry, actions, measured breakpoints, visibility and performance budgets", async () => {
     const code = [
@@ -80,7 +80,7 @@ describe("convention lint rules", () => {
       "expect(sample.duration).toBeLessThan(250);",
     ].join("\n");
     expect(await reported(code, "e2e/army/performance/probe.e2e.ts", "no-literal-layout-assertion")).toEqual([]);
-  }, 60_000);
+  });
 
   it.each([
     ["a promised timer", "export async function settle() { await new Promise((resolve) => setTimeout(resolve, 500)); }"],
@@ -93,7 +93,7 @@ describe("convention lint rules", () => {
     ["a counted loop whose only exit belongs to a callback", "declare function sleep(ms: number): Promise<void>;\nexport async function settle(items: string[]) { for (const item of items) { items.filter((other) => { return other !== item; }); await sleep(1_000); } }"],
   ])("refuses a fixed delay written as %s", async (_form, code) => {
     expect(await reported(code, "e2e/army/local/probe.e2e.ts", "no-fixed-delay")).toHaveLength(1);
-  }, 60_000);
+  });
 
   it.each([
     ["the interval of a poll", "export async function until(ready: () => boolean) { while (!ready()) await new Promise((resolve) => setTimeout(resolve, 50)); }"],
@@ -103,13 +103,13 @@ describe("convention lint rules", () => {
     ["a deadline racing the awaited result", 'export const deadline = () => new Promise<string>((resolve) => setTimeout(() => resolve("late"), 2_000));'],
   ])("accepts %s", async (_form, code) => {
     expect(await reported(code, "src/lib/probe.test.ts", "no-fixed-delay")).toEqual([]);
-  }, 60_000);
+  });
 
   it("names each legacy button and form class of a screen", async () => {
     const code = 'export const Probe = ({ on }: { on: boolean }) => <a className={`btn btn-primary ${on ? "form-input" : "rounded"}`}>x</a>;\n';
     const messages = await reported(code, "src/components/probe/Probe.tsx", "no-legacy-class");
     expect(messages.map((message) => /'([^']+)'/u.exec(message)?.[1])).toEqual(["btn", "btn-primary", "form-input"]);
-  }, 60_000);
+  });
 
   it("refuses raw form elements in a screen and names the component to use", async () => {
     const code = "export const Probe = () => <form><button>ok</button><input /><input type=\"email\" /><select /><textarea /></form>;\n";
@@ -117,14 +117,14 @@ describe("convention lint rules", () => {
     expect(messages.map((message) => /^Use (.+) from/u.exec(message)?.[1])).toEqual([
       "Button or IconButton", "Input", "Input", "NativeSelect or Combobox", "Textarea",
     ]);
-  }, 60_000);
+  });
 
   it("accepts the inputs that have no component, and raw elements inside the component library", async () => {
     const inputs = 'export const Probe = () => <p><input type="checkbox" /><input type="file" hidden /><input type="radio" /></p>;\n';
     expect(await reported(inputs, "src/components/probe/Probe.tsx", "no-raw-primitive")).toEqual([]);
     const library = "export const Button = () => <button>ok</button>;\n";
     expect(await reported(library, "src/components/ui/probe.tsx", "no-raw-primitive")).toEqual([]);
-  }, 60_000);
+  });
 });
 
 // A file that predates a rule keeps its count in config/lint-baselines.json. The count is exact: the
@@ -143,16 +143,16 @@ describe("convention lint baselines", () => {
 
   it("stays silent on a file at exactly its count", async () => {
     expect(await messageIds(2)).toEqual([]);
-  }, 60_000);
+  });
 
   it("reports every place of a file that breaks the rule once more than its count", async () => {
     // The summary sits on the first line, ahead of the places it counts.
     expect(await messageIds(3)).toEqual(["grown", "primitive", "primitive", "primitive"]);
-  }, 60_000);
+  });
 
   it("asks to lower the count of a file that breaks the rule less often", async () => {
     const [result] = await withBaseline.lintText(screen(1), { filePath: file });
     expect(result.messages.map((message) => message.message)).toEqual([expect.stringContaining("Lower its entry to 1.")]);
     expect(await messageIds(0)).toEqual(["shrunk"]);
-  }, 60_000);
+  });
 });

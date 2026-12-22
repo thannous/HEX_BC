@@ -58,7 +58,7 @@ beforeAll(async () => {
     if (status !== 200 && status !== 404) throw new Error(`The probe answered ${status} while PostgREST reloaded its schema`);
     if (status === 404) await new Promise((resolve) => setTimeout(resolve, 100));
   }
-}, 60_000);
+});
 
 afterAll(() => {
   if (enabled) psql(`drop function if exists public.${probe}(); notify pgrst, 'reload schema';`);

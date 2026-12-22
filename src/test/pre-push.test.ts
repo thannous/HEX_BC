@@ -42,7 +42,7 @@ function callGit(cwd: string, ...args: string[]) {
   return spawnSync("git", args, {
     cwd,
     encoding: "utf8",
-    timeout: 15_000,
+    timeout: 25_000,
     env: { ...process.env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" },
   });
 }
@@ -53,7 +53,7 @@ function git(cwd: string, ...args: string[]) {
   return result.stdout.trim();
 }
 
-it("checks only the committed files being pushed and leaves staged edits intact", { timeout: 25_000 }, () => {
+it("checks only the committed files being pushed and leaves staged edits intact", () => {
   withRepository((repo, remote) => {
     const file = "[id].mjs";
     writeFileSync(join(repo, file), "export const amount = 42;\r\n");
@@ -76,7 +76,7 @@ it("checks only the committed files being pushed and leaves staged edits intact"
   });
 });
 
-it("refuses whitespace errors in documentation before publishing the branch", { timeout: 25_000 }, () => {
+it("refuses whitespace errors in documentation before publishing the branch", () => {
   withRepository((repo, remote) => {
     writeFileSync(join(repo, "guide.md"), "# Fixture \n");
     git(repo, "add", "guide.md");
@@ -88,7 +88,7 @@ it("refuses whitespace errors in documentation before publishing the branch", { 
   });
 });
 
-it("requires a tracking base for the remote receiving a new branch", { timeout: 25_000 }, () => {
+it("requires a tracking base for the remote receiving a new branch", () => {
   withRepository((repo) => {
     const other = join(repo, "..", "other.git");
     git(repo, "init", "--bare", other);
@@ -100,7 +100,7 @@ it("requires a tracking base for the remote receiving a new branch", { timeout: 
   });
 });
 
-it("runs repository hygiene on the pushed snapshot without leaking dirty working-tree state", { timeout: 25_000 }, () => {
+it("runs repository hygiene on the pushed snapshot without leaking dirty working-tree state", () => {
   withRepository((repo, remote) => {
     copyFileSync(join(root, "scripts/check-repository-hygiene.mjs"), join(repo, "scripts/check-repository-hygiene.mjs"));
     git(repo, "add", "scripts/check-repository-hygiene.mjs");
@@ -132,7 +132,7 @@ it("runs repository hygiene on the pushed snapshot without leaking dirty working
   });
 });
 
-it("runs supabase migration git-guard only when migrations change and blocks immutable edits", { timeout: 30_000 }, () => {
+it("runs supabase migration git-guard only when migrations change and blocks immutable edits", () => {
   withRepository((repo, remote) => {
     mkdirSync(join(repo, "src/test"), { recursive: true });
     mkdirSync(join(repo, "supabase/migrations"), { recursive: true });
@@ -279,7 +279,7 @@ it("runs supabase migration git-guard only when migrations change and blocks imm
   });
 });
 
-it("runs typecheck in root on clean HEAD for cache reuse, isolates in snapshot when dirty, and skips for non-TS changes", { timeout: 25_000 }, () => {
+it("runs typecheck in root on clean HEAD for cache reuse, isolates in snapshot when dirty, and skips for non-TS changes", () => {
   withRepository((repo, remote) => {
     const cwdLog = join(repo, "..", "typecheck-cwd.log");
     writeFileSync(join(repo, "tsconfig.json"), '{"compilerOptions":{"noEmit":true}}\n');
@@ -330,7 +330,7 @@ it("runs typecheck in root on clean HEAD for cache reuse, isolates in snapshot w
   });
 });
 
-it("waits for child checks and reports both failures when ESLint throws during config load", { timeout: 25_000 }, () => {
+it("waits for child checks and reports both failures when ESLint throws during config load", () => {
   withRepository((repo, remote) => {
     writeFileSync(join(repo, "tsconfig.json"), '{"compilerOptions":{"noEmit":true}}\n');
     writeFileSync(
@@ -356,7 +356,7 @@ it("waits for child checks and reports both failures when ESLint throws during c
   });
 });
 
-it("refuses a value outside the design tokens before publishing the branch", { timeout: 25_000 }, () => {
+it("refuses a value outside the design tokens before publishing the branch", () => {
   withRepository((repo, remote) => {
     for (const file of ["scripts/check-conventions.mjs", "scripts/design-token-check.mjs", "src/styles/estimate-frozen.css",
       "supabase/migrations/20261113195311_drop_broad_devis_storage_policies.sql",

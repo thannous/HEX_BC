@@ -158,7 +158,7 @@ describe("the decision filter behind its guards", () => {
     expect(calls).toEqual([]);
     expect(idle).toEqual({ exclude: {}, note: "the model judges nothing: no runtime file changed" });
     expect(decisionSkipped(partialSelection())).toBeNull();
-  }, 20_000);
+  });
 
   it("does not ask the model about a file the shared core loads, nor about one the map does not know", async () => {
     const { file } = ruledFile();

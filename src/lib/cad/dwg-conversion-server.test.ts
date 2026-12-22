@@ -68,7 +68,7 @@ describe("convertDwgToDxf", () => {
     expect(drawing.warnings).toEqual([]);
     expect(extents?.width).toBeCloseTo(3411.857, 3);
     expect(extents?.height).toBeCloseTo(2645.183, 3);
-  }, 60_000);
+  });
 
   it("refuses without starting anything a file that is empty, too large or not a DWG", async () => {
     expect(await reasonOf(convertDwgToDxf(new Uint8Array(0)))).toBe("empty");
@@ -108,7 +108,7 @@ describe("convertDwgToDxf", () => {
       { type: "MULTILEADER", count: 1 },
       { type: "WIPEOUT", count: 2 },
     ]));
-  }, 60_000);
+  });
 
   it("keeps the text of the attribute definitions of an older format, which LibreDWG's reading hands over without it", async () => {
     const lines = new TextDecoder().decode(await convertDwgToDxf(SAMPLE_2000)).split("\n");
@@ -122,7 +122,7 @@ describe("convertDwgToDxf", () => {
     expect(definitions.map((record) => ["2", "1", "3", "70"].map((code) => record.get(code)))).toEqual([
       ["ETIKEDO", "valoro", "invitilo", "0"], ["ATRIBUTO", "at", "atrib", "0"], ["ETIKEDO", "valoro", "invitilo", "0"],
     ]);
-  }, 60_000);
+  });
 
   it("reads a DWG of the R14 format, which has no unit and no layer kept off the plot", async () => {
     expect(dwgFormatCode(DOOR_R14)).toBe("AC1014");
@@ -139,7 +139,7 @@ describe("convertDwgToDxf", () => {
     expect(measureCadDrawing(drawing).totals.length).toBeCloseTo(571.182, 3);
     expect(drawing.texts).toHaveLength(1);
     expect(drawing.unsupported).toEqual([]);
-  }, 60_000);
+  });
 
   it("reads a DWG of the R13 format, with its polylines of the old kind and its hatch kept as a block", async () => {
     expect(dwgFormatCode(SAMPLE_R13)).toBe("AC1012");
@@ -160,7 +160,7 @@ describe("convertDwgToDxf", () => {
     expect(totals.length / 1000).toBeCloseTo(103.631, 3);
     expect(totals.closedArea / 1_000_000).toBeCloseTo(133.602, 3);
     expect(totals.hatchArea).toBe(0);
-  }, 60_000);
+  });
 
   it("says a DWG saved before the R13 format is not converted", async () => {
     for (const magic of ["AC1011", "AC1010", "AC1009", "AC1006", "AC1004", "AC1002", "AC2.10", "AC1.40"]) expect(await reasonOf(convertDwgToDxf(withMagic(magic))), magic).toBe("old_format");
@@ -173,15 +173,15 @@ describe("convertDwgToDxf", () => {
   it("holds a DWG of an older format to the same deadline and to the same size", async () => {
     expect(await reasonOf(convertDwgToDxf(SAMPLE_2000, { timeoutMs: 5 }))).toBe("timeout");
     expect(await reasonOf(convertDwgToDxf(SAMPLE_2000, { maxOutputBytes: 100_000 }))).toBe("output_too_large");
-  }, 60_000);
+  });
 
   it("stops the conversion at its deadline", async () => {
     expect(await reasonOf(convertDwgToDxf(SAMPLE, { timeoutMs: 5 }))).toBe("timeout");
-  }, 60_000);
+  });
 
   it("stops a conversion whose DXF passes the size the reader takes", async () => {
     expect(await reasonOf(convertDwgToDxf(SAMPLE, { maxOutputBytes: 100_000 }))).toBe("output_too_large");
-  }, 60_000);
+  });
 });
 
 describe("nodeLocksTheNetwork", () => {
@@ -205,7 +205,7 @@ describe("runLockedProgram", () => {
     );
     expect(text(result.output)).toBe("PLAN");
     expect(result.exitCode).toBe(7);
-  }, 30_000);
+  });
 
   it("gives the program no way to the disk, to the network or to another program", async () => {
     const probe = `
@@ -226,7 +226,7 @@ describe("runLockedProgram", () => {
     // every process it starts, even one given an empty environment: it is the system's, not the server's.
     const fromThePlatform = process.platform === "darwin" ? ["__CF_USER_TEXT_ENCODING"] : [];
     expect(outcome.environment.filter((name: string) => !["NODE_ENV", "PATH", ...fromThePlatform].includes(name))).toEqual([]);
-  }, 30_000);
+  });
 
   it("starts nothing on a Node that would leave the program the network, and says so to who runs the server", async () => {
     const actual = Object.getOwnPropertyDescriptor(process.versions, "node")!;
@@ -243,13 +243,13 @@ describe("runLockedProgram", () => {
       said.mockRestore();
     }
     expect((await run("process.stdout.write('started', () => process.exit(0));")).exitCode).toBe(0);
-  }, 30_000);
+  });
 
   it("takes the exit code of a program that ends before it has read what it was sent", async () => {
     const result = await run("process.exit(4);", new Uint8Array(8 * 1024 * 1024));
     expect(result.exitCode).toBe(4);
     expect(result.output.byteLength).toBe(0);
-  }, 30_000);
+  });
 
   it("ends the program when the request it serves is given up, and starts none for a request already given up", async () => {
     const endless = "setInterval(() => {}, 1000);";
@@ -262,13 +262,13 @@ describe("runLockedProgram", () => {
     expect(Date.now() - started).toBeLessThan(10_000);
     expect(await reasonOf(runLockedProgram(endless, "{}", new Uint8Array(0), { ...limits, readable: [], signal: given.signal }))).toBe("failed");
     expect(await reasonOf(convertDwgToDxf(SAMPLE, { signal: given.signal }))).toBe("failed");
-  }, 30_000);
+  });
 
   // The refusal comes once the program is gone: were it left running, these would wait for it and never end.
   it("ends a program that does not finish, and one that writes too much", async () => {
     expect(await reasonOf(runLockedProgram("setInterval(() => {}, 1000);", "{}", new Uint8Array(0), { timeoutMs: 300, maxOutputBytes: 1000, readable: [] }))).toBe("timeout");
     expect(await reasonOf(runLockedProgram("const more = () => process.stdout.write('x'.repeat(65536), more); more();", "{}", new Uint8Array(0), { timeoutMs: 20_000, maxOutputBytes: 100_000, readable: [] }))).toBe("output_too_large");
-  }, 30_000);
+  });
 });
 
 describe("oneAtATime", () => {

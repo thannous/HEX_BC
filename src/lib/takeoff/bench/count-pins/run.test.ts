@@ -24,7 +24,7 @@ beforeAll(async () => {
   });
   result = await runCountBench(["label", "cluster"], FICTION_SEED);
   sheets = await fiction.fictionalSheets();
-}, 15_000);
+});
 afterAll(() => vi.restoreAllMocks());
 
 it("withholds whole-poste exactness on the unread scan, including zero-count postes", () => {
@@ -172,4 +172,4 @@ it("rejects a replayed legend-boundary mark after CropBox and rotation roundoff"
   } finally {
     fixtures.mockRestore();
   }
-}, 15_000);
+});

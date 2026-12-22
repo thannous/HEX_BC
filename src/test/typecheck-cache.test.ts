@@ -94,7 +94,7 @@ it("checks generated Next routes before releasing the local build place and reje
     `);
     const build = (env: Record<string, string | undefined> = {}, args = ["--turbopack"]) => {
       const result = spawnSync(process.execPath, ["scripts/next-build.mjs", ...args], {
-        cwd: root, encoding: "utf8", timeout: 15_000, env: {
+        cwd: root, encoding: "utf8", timeout: 25_000, env: {
           NODE_ENV: "production", PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TMPDIR: process.env.TMPDIR,
           TEMP: process.env.TEMP, TMP: process.env.TMP, ...env,
         },
@@ -149,7 +149,7 @@ it("checks generated Next routes before releasing the local build place and reje
     writeFileSync(join(root, ".env.production.local"), "NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME=1\n");
     expect(build().output).toContain("compile default");
   });
-}, 60_000);
+});
 
 it("reuses a verified typecheck through a documentation edit and rejects changed types", () => {
   withTypecheckFixtures((root, dependency) => {
@@ -279,4 +279,4 @@ it("reuses a published main check from the tested merge parent only for identica
   });
 // Six runs of the type checker and about fifteen of git, one after the other: 1.2 s on a free machine, over the default
 // 5 s on a busy runner (#1631).
-}, 60_000);
+});

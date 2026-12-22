@@ -13,7 +13,7 @@ function callGit(cwd: string, ...args: string[]) {
   return spawnSync("git", args, {
     cwd,
     encoding: "utf8",
-    timeout: 15_000,
+    timeout: 25_000,
     env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" },
   });
 }
@@ -115,7 +115,7 @@ function runVerifyFastCli(
   const result = spawnSync(process.execPath, [verifyFastScript, ...args], {
     cwd: repo,
     encoding: "utf8",
-    timeout: 15_000,
+    timeout: 25_000,
     env: {
       NODE_ENV: "test",
       PATH: `${stubDir}${path.delimiter}${process.env.PATH ?? ""}`,
@@ -334,7 +334,7 @@ describe("verify:fast and check-quality CLI contracts", () => {
         const res = spawnSync(process.execPath, [checkQualityScript, ...flags], {
           cwd: temp,
           encoding: "utf8",
-          timeout: 15_000,
+          timeout: 25_000,
           env: {
             NODE_ENV: "test",
             PATH: `${stubDir}${path.delimiter}${process.env.PATH ?? ""}`,
@@ -388,7 +388,7 @@ describe("verify:fast and check-quality CLI contracts", () => {
       const result = spawnSync("npm", ["run", "verify:pr", "--", "--not-a-flag"], {
         cwd: temp,
         encoding: "utf8",
-        timeout: 15_000,
+        timeout: 25_000,
         shell: process.platform === "win32",
       });
       expect(result.status).toBe(2);

@@ -287,7 +287,7 @@ it("keeps the edited page note through another gesture before the debounce fires
   fireEvent.click(await screen.findByRole("radio", { name: "Périmètre complémentaire" }));
   const noteField = () => screen.getByRole("textbox", { name: "Ce que ce plan ajoute (obligatoire)" }) as HTMLTextAreaElement;
   fireEvent.change(noteField(), { target: { value: noteBefore } });
-  await waitFor(() => expect(sendButton()).toBeEnabled(), { timeout: 2500 });
+  await waitFor(() => expect(sendButton()).toBeEnabled());
   fireEvent.change(noteField(), { target: { value: noteAfter } });
   fireEvent.click(screen.getByRole("radio", { name: "Par niveau" }));
   await screen.findByRole("textbox", { name: "Ce que ce plan ajoute (obligatoire)" });
@@ -681,7 +681,7 @@ it("tags a page « Tranché » only once its decision is complete, as the confir
   expect(within(page()).queryByText("Tranché")).toBeNull();
   expect(sendButton()).toBeDisabled();
   fireEvent.change(note(), { target: { value: "Sanitaires du local fictif" } });
-  await waitFor(() => expect(within(page()).getByText("Tranché")).toBeVisible(), { timeout: 2500 });
+  await waitFor(() => expect(within(page()).getByText("Tranché")).toBeVisible());
   await waitFor(() => expect(sendButton()).toBeEnabled());
 });
 

@@ -75,4 +75,4 @@ it("renders every agreed crop of the original turned fiction and retains both re
     expect(Object.values(fiction.negativeZones).some((zone) => boxContains(zone, centre))).toBe(false);
     expect(mark.proposals.every((source) => source.item_id === item.id)).toBe(true);
   }
-}, 30_000);
+});

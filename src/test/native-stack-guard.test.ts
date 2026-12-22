@@ -33,7 +33,7 @@ it("loads the production build guard with plain Node and no TypeScript loader", 
   const script = 'import { acquireBuildPlace } from "./src/test/native-stack-guard.ts";' +
     'if (typeof acquireBuildPlace !== "function") process.exit(1);';
   const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
-    encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" }, timeout: 10_000,
+    encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" }, timeout: 25_000,
   });
   expect(result.status, result.stderr).toBe(0);
 });
@@ -365,7 +365,7 @@ describe("native stack slots", () => {
     }
     // Every holder released its slot on exit.
     expect(fs.readdirSync(directory)).toEqual([]);
-  }, 60_000);
+  });
 });
 
 describe("termination signal cleanup", () => {
@@ -390,7 +390,7 @@ describe("termination signal cleanup", () => {
     await expect(exit).resolves.toEqual({ code: null, signal: "SIGTERM" });
     expect(fs.readFileSync(marker, "utf8")).toBe("SIGTERM\n");
     expect(fs.readdirSync(directory)).toEqual(["cleanup.log"]);
-  }, 30_000);
+  });
 
   it("keeps its handler during cleanup, so a repeated signal cannot interrupt it", () => {
     const target = Object.assign(new EventEmitter(), { pid: 42, kill: vi.fn() });

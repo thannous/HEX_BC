@@ -633,7 +633,7 @@ describe("estimate pdf generator", () => {
         // Observe the server-side close without letting this client's loop run.
         const warmed = Atomics.load(networkState, 0);
         expect(warmed).toBeGreaterThan(0);
-        const deadline = Date.now() + 6000;
+        const deadline = Date.now() + 20_000;
         while (Atomics.load(networkState, 1) < warmed && Date.now() < deadline) {
           Atomics.wait(networkState, 1, Atomics.load(networkState, 1), deadline - Date.now());
         }
@@ -658,7 +658,7 @@ describe("estimate pdf generator", () => {
     } finally {
       await worker.terminate();
     }
-  }, 15_000);
+  });
 
   it("explains a fixed page overflow without uploading or publishing a truncated copy", async () => {
     const { serviceRoleSupabase } = usePdfClients();

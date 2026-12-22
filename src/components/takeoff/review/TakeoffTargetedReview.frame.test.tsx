@@ -343,7 +343,7 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     vi.mocked(fetchTakeoffDpgfSummary).mockRejectedValueOnce(new Error("indisponible"));
     stubFetch(CONTEXT);
     const { rerender } = review();
-    await screen.findByText(/Rapprochement DPGF indisponible/, {}, { timeout: 4000 });
+    await screen.findByText(/Rapprochement DPGF indisponible/);
     expect(sendNote()).toHaveTextContent("Rapprochement DPGF indisponible");
     const send = () => screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" });
     expect(send()).toBeDisabled();

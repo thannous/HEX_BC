@@ -5,6 +5,7 @@ import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } fro
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { scaleProvenByPipes } from "@/lib/takeoff/vectors/scale";
 import { sizesDrawn } from "@/lib/takeoff/vectors/tubes/drawn-sizes";
+import { cpuNow } from "@/test/cpu-time.test-utils";
 
 // Pipes drawn at their true width: two edges as far apart as the outer diameter, at the scale of the sheet. Every sheet,
 // code and length is fictional. What each test guards against:
@@ -240,9 +241,9 @@ describe("pipes drawn at their true width", () => {
     const joints = turns.slice(1).map((to, id) => { const from = turns[id], along = to[0] > from[0]; return along ? [[from[0] + 14, from[1]], [to[0] - 14, to[1]]] as const
       : [[from[0], from[1] + 14 * Math.sign(to[1] - from[1])], [to[0], to[1] - 14 * Math.sign(to[1] - from[1])]] as const; });
     const page = sheet([titleBlock("1/50"), NETWORKS, ...LABELLED, ...joints.map(([from, to]) => tube(BLUE, 28, from, to))]);
-    const started = performance.now(), reading = readVectorPage(page);
+    const started = cpuNow(), reading = readVectorPage(page);
     // 60 s when each stretch searched the whole network; well under one now.
-    expect(performance.now() - started).toBeLessThan(15_000);
+    expect(cpuNow() - started).toBeLessThan(15_000);
     expect(reading.networks!.runs.length).toBeGreaterThan(1_900);
   });
 

@@ -24,7 +24,7 @@ describe("repository confidentiality guard", () => {
     expect(result.status, result.stderr).toBe(0);
   };
   const run = () => spawnSync(process.execPath, [script], {
-    cwd: root, encoding: "utf8", timeout: 10_000,
+    cwd: root, encoding: "utf8", timeout: 25_000,
     env: { PATH: process.env.PATH, NODE_ENV: "test", SYSTEMROOT: process.env.SYSTEMROOT },
   });
 

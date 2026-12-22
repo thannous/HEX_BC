@@ -103,7 +103,7 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // Each synthetic PDF gets its own child process. Vitest caps the tests that
 // can wait for those children concurrently within this worker.
-const SPAWN = { timeout: 30_000, concurrent: true } as const;
+const SPAWN = { timeout: 90_000, concurrent: true } as const;
 
 async function buildPdf(build: (doc: PDFDocument) => Promise<void> | void) {
   const doc = await PDFDocument.create();

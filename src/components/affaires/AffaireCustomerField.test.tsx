@@ -83,6 +83,13 @@ function fact(label: string) {
   return term ? term.nextElementSibling?.textContent ?? "" : null;
 }
 
+/** « Terminer » waits for the save under way, which ends just after the fiche shows its answer. */
+async function finish(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+  const button = within(dialog).getByRole("button", { name: "Terminer" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await user.click(button);
+}
+
 describe("the client of an affaire's fiche", () => {
   let fiches: Customer[];
 
@@ -291,7 +298,7 @@ describe("the client of an affaire's fiche", () => {
     expect(actions.saveContact).toHaveBeenCalledWith({ customerId: OTHER_ID, civility: "madame", lastName: "Fictive", firstName: "Inès",
       jobTitle: "Acheteuse", phone: "01 00 00 00 03", email: "ines.fictive@example.test" });
     expect(await within(dialog).findByText("Inès Fictive — Acheteuse")).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: "Terminer" }));
+    await finish(user, dialog);
 
     const contact = screen.getByRole("combobox", { name: "Destinataire de l’offre" });
     await waitFor(() => expect(contact).toHaveValue(added.id));
@@ -303,7 +310,7 @@ describe("the client of an affaire's fiche", () => {
     await user.click(within(within(again).getByRole("group", { name: "Retirer Inès Fictive" })).getByRole("button", { name: "Retirer Inès Fictive" }));
     expect(actions.removeContact).toHaveBeenCalledWith({ contactId: added.id });
     expect(await within(again).findByText("Aucun interlocuteur sur cette fiche.")).toBeVisible();
-    await user.click(within(again).getByRole("button", { name: "Terminer" }));
+    await finish(user, again);
 
     expect(screen.getByRole("combobox", { name: "Destinataire de l’offre" })).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
@@ -331,7 +338,7 @@ describe("the client of an affaire's fiche", () => {
 
     expect(actions.rename).toHaveBeenCalledWith({ customerId: FICHE_ID, name: "Ateliers Fictifs Réunis" });
     expect(await within(dialog).findByText("Fiche renommée « Ateliers Fictifs Réunis ».")).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: "Terminer" }));
+    await finish(user, dialog);
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Client" })).toHaveValue("Ateliers Fictifs Réunis"));
   });
 });
@@ -720,7 +727,7 @@ describe("« Fiche client », its interlocutors and the focus", () => {
     await within(dialog).findByText("Inès Fictive — Acheteuse");
     await add(user, dialog, "Fictif");
     await within(dialog).findByText("Hugo Fictif — Gérant");
-    await user.click(within(dialog).getByRole("button", { name: "Terminer" }));
+    await finish(user, dialog);
 
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Destinataire de l’offre" })).toHaveValue(INES.id));
   });

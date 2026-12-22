@@ -80,7 +80,7 @@ describe("page triage run", () => {
     expect(run.stop).toBeNull();
   });
 
-  it("sends a thumbnail that lacks an embedded image too large to read, but never excludes its page on it (TI-715)", { timeout: 60_000 }, async () => {
+  it("sends a thumbnail that lacks an embedded image too large to read, but never excludes its page on it (TI-715)", async () => {
     const pdf = await PDFDocument.create();
     const font = await pdf.embedFont(StandardFonts.Helvetica);
     // Declared 16 MP, above the 8 MP the reader decodes; white, 1 bit, deflated to a few kilobytes.
@@ -132,7 +132,7 @@ describe("page triage run", () => {
     expect(retried.triage?.accepted).toBe(false);
   });
 
-  it("isolates complete receipts by content, rights, questions and evidence", { timeout: 30_000 }, async () => {
+  it("isolates complete receipts by content, rights, questions and evidence", async () => {
     const bytes = await fictionalPdf(["PLAN PLOMBERIE"]);
     const decide: TakeoffPageTriageDecide = async (input) => answer(input);
     const previous = (await base(bytes, decide)).triage!;

@@ -364,7 +364,7 @@ describe("buildTakeoffItemAnswersPublication", () => {
     expect(jsonbTextBytes(modelOnly)).toBeLessThanOrEqual(bound(admitted).units[0].publicationBytes);
     expect(built.p_answers.every((answer) => answer.reasons.length <= TAKEOFF_ITEM_ANSWER_LIMITS.reasons
       && answer.observations.length <= TAKEOFF_ITEM_ANSWER_LIMITS.observations)).toBe(true);
-  }, 60_000);
+  });
 
   // #461: the command keeps at most 2000 findings outside the list; the result says how many more the reading saw. A state
   // an admitted reading never reaches (its plan's 40 calls give at most 800 findings, poste-reading-bounds.test.ts): the

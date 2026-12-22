@@ -284,5 +284,5 @@ describe("EstimateEditorRow catalogue suggestions", () => {
       }),
       { persist: true },
     );
-  }, 10000);
+  });
 });

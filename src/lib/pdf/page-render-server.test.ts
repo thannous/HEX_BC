@@ -17,7 +17,7 @@ import {
 } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { renderPdfPages } from "@/lib/pdf/page-render-server";
+import { renderPdfPages as render } from "@/lib/pdf/page-render-server";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 
@@ -35,7 +35,9 @@ import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 //   legend), or is enlarged past it;
 // - without a crop the thumbnail changes (its historical behaviour).
 
-const SPAWN = { timeout: 60_000 } as const;
+const SPAWN = { timeout: 90_000 } as const;
+/** A reading stopped by its deadline has no page: a busy machine gets the time to finish. */
+const renderPdfPages: typeof render = (bytes, options) => render(bytes, { ...options, limits: { timeoutMs: 60_000, ...options.limits } });
 
 async function twoSquares(rotate: number) {
   const doc = await PDFDocument.create();

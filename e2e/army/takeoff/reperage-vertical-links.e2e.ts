@@ -17,7 +17,7 @@ describe("Plan de repérage des verticales", () => {
     },
     async ({ ui }) => {
       const { app, screen, browser, army } = ui;
-      const password = "Army-MVL03-" + army.runPrefix.slice(-12) + "-fictif";
+      const password = `${randomUUID()}-Aa1!`;
       const owner = await signUpDedicatedOwner(
         browser,
         app.baseUrl!,

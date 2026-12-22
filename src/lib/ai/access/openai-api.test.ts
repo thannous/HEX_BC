@@ -733,18 +733,20 @@ describe("replace and remove", () => {
   it("refuses a save whose starting key was replaced or removed while the candidate was being verified", async () => {
     let releaseList!: () => void;
     const listing = new Promise<void>((resolve) => { releaseList = resolve; });
+    let listingAsked!: () => void;
+    const verifying = new Promise<void>((resolve) => { listingAsked = resolve; });
     let hold = false;
     const openai = fakeOpenAi((_key, pathname) => pathname === "/v1/models"
       ? (hold ? () => { throw new Error("replaced below"); } : listed()) : answered(JSON.stringify({ connexion: "ok" })));
     const slowFetch: OpenAiApiKeyDeps["fetch"] = async (input, init) => {
-      if (hold && new URL(input).pathname === "/v1/models") { await listing; return listed(); }
+      if (hold && new URL(input).pathname === "/v1/models") { listingAsked(); await listing; return listed(); }
       return openai.fetch(input, init as RequestInit);
     };
     const { service, keychain } = access(slowFetch);
     await service.save(OWNER, { key: fictionalKey() });
     hold = true;
     const saving = service.save(OWNER, { key: fictionalKey() });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await verifying;
     await service.remove(OWNER);
     releaseList();
     const error = await failure(saving);

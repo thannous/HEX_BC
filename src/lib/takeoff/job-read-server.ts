@@ -939,7 +939,7 @@ export async function listTakeoffJobs(
     .order("id" as never, { ascending: false })
     .range(offset as never, rangeEnd as never);
 
-  const [{ data, count, error }, counters] = await Promise.all([
+  const [{ data, count, error }, counted] = await Promise.all([
     query,
     countersPromise,
   ]);
@@ -953,6 +953,11 @@ export async function listTakeoffJobs(
       }
     );
   }
+
+  // The page and each counter are read apart: a job that starts or changes state meanwhile is in one and not in the other,
+  // or in two of them. The total covers them all, so that the list stays readable.
+  const counters = { ...counted, total: Math.max(counted.total, count ?? 0,
+    counted.processing + counted.completed + counted.failed + counted.canceled) };
 
   const rows = (data ?? []) as TakeoffJobDetailRow[];
   const viewerOf = await readTakeoffResumeViewers({
@@ -976,7 +981,7 @@ export async function listTakeoffJobs(
     pagination: {
       limit,
       offset,
-      total: count ?? 0,
+      total: input.status ? count ?? 0 : counters.total,
     },
   };
 }
