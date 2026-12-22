@@ -71,7 +71,8 @@ type NullableArguments = NullableArgumentSpec<{
   price_lookup_options: "p_q" | "p_selected_id";
   persist_estimate_creation_atomic: "p_project_id" | "p_project_payload" | "p_import_id";
   set_tenant_calc_policy: "p_default_sale_coefficient_fo" | "p_default_sale_coefficient_mo" | "p_allowed_tax_rates_bp";
-  open_estimate_review_cycle: "p_submission_message" | "p_assigned_reviewer_id";
+  open_estimate_review_cycle: "p_submission_message";
+  approve_estimate_directly: "p_previous_cycle_id";
   supplier_prices_page: "p_q" | "p_product_id" | "p_supplier_id";
   supplier_prices_summary: "p_product_id" | "p_supplier_id";
   update_supplier_catalog_item: "p_supplier_sku" | "p_product_url";

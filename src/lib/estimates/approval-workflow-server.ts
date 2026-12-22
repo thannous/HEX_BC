@@ -5,7 +5,7 @@ import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
 import { sendApprovalReviewRequestNotification } from "@/lib/email/send-approval-review-request";
 import { freezeApprovalDraftIfRequired } from "@/lib/estimates/approval-snapshot";
-import { openEstimateReviewCycle } from "@/lib/estimates/review-cycle-submission";
+import { approveEstimateReviewDirectly, openEstimateReviewCycle } from "@/lib/estimates/review-cycle-submission";
 import { loadV3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
 import type { Json } from "@/types/database";
@@ -930,36 +930,20 @@ export async function approveEstimateDirectly(input: {
   if ((latest?.id ?? null) !== previousCycleId) {
     throw conflict("La revue a changé. Vérifiez la dernière décision.");
   }
-  const { created, cycle } = await openEstimateReviewCycle({
+  await approveEstimateReviewDirectly({
     versionId,
     tenantId: context.tenantId,
     actorUserId: context.userId,
-    assignedReviewerId: context.userId,
     ruleIds: rules.map((reason) => reason.ruleId),
-    directApproval: { expectedRevision: String(version.content_revision), previousCycleId },
+    expectedRevision: version.content_revision,
+    previousCycleId,
+    scopeLabel: summary.commentTargets.project.label,
+    comment: "Validation directe par l’administrateur, sans envoi de mail.",
     eventMetadata: {
       requestedRuleLabels: rules.map((reason) => reason.label),
       assignedReviewerName: reviewer.fullName,
       notificationChannels: { inApp: false, email: false },
     },
-  });
-
-  // Deux opérations existantes. Ne jamais décider une demande déjà ouverte,
-  // un cycle concurrent ou une nouvelle révision arrivée entre les deux.
-  if (!created || cycle.carried_over_from_cycle_id !== previousCycleId ||
-      String(cycle.requested_content_revision) !== String(version.content_revision)) {
-    throw conflict("La revue a changé. Vérifiez le cycle en cours dans l’historique.");
-  }
-  await decideReviewCycleAtomically({
-    context,
-    cycleId: cycle.id,
-    decision: "approved",
-    comments: [{
-      scopeType: "project",
-      scopeId: null,
-      scopeLabel: summary.commentTargets.project.label,
-      comment: "Validation directe par l’administrateur, sans envoi de mail.",
-    }],
   });
   await syncEstimateApprovalSummary({ context, version, project, trigger: "approval_decision" });
   return { projectId: project.id };

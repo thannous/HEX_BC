@@ -66,6 +66,25 @@ select ok(
   'open_estimate_review_cycle submit RPC is service-role only and pins search_path'
 );
 
+select is(
+  (
+    select array_agg(
+      concat_ws(' ', procedure.proname, procedure.prosecdef, procedure.proconfig = array['search_path=""'],
+        has_function_privilege('service_role', procedure.oid, 'EXECUTE'),
+        has_function_privilege('authenticated', procedure.oid, 'EXECUTE'),
+        has_function_privilege('anon', procedure.oid, 'EXECUTE'))
+      order by procedure.proname
+    )
+    from pg_proc as procedure
+    where procedure.oid in (
+      'public.approve_estimate_directly(uuid,uuid,uuid,uuid[],bigint,uuid,jsonb,jsonb)'::regprocedure,
+      'public.approve_own_estimate_review(uuid,uuid,uuid,jsonb)'::regprocedure
+    )
+  ),
+  array['approve_estimate_directly f t t f f', 'approve_own_estimate_review t t t f f'],
+  'direct approval RPCs are service-role only and pin search_path'
+);
+
 select ok(
   exists (
     select 1

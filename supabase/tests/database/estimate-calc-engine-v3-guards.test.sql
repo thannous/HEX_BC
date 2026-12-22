@@ -654,6 +654,99 @@ select is(pg_temp.v3_probe(array['set local role service_role',
   pg_temp.direct_review_probe('a3210000-0000-4000-8000-000000000001')]),
   'P0001 ESTIMATE_REVIEW_ASSIGNED_REVIEWER_INVALID', 'An engineer cannot self-review');
 
+-- La validation directe ouvre et tranche la revue dans une seule transaction.
+create function pg_temp.direct_approval_probe(
+  actor uuid default 'a3210000-0000-4000-8000-000000000003',
+  revision_delta int default 0,
+  comments jsonb default '[{"scope_type":"project","scope_id":null,"scope_label":"Test","comment":"Validation directe"}]'
+) returns text language sql as $probe$
+  select format(
+    'select public.approve_estimate_directly(%L, %L, %L, array[%L::uuid], %s, null, %L::jsonb, %L::jsonb)',
+    v.id, v.tenant_id, actor, 'a3210000-0000-4000-8000-000000000410', v.content_revision + revision_delta,
+    comments, '{"source":"other","notificationChannels":{"email":false}}')
+  from public.estimate_versions v where id = 'a3210000-0000-4000-8000-000000000105'
+$probe$;
+
+-- Même appel, dont l'échec est rattrapé comme le ferait l'annulation de la requête :
+-- la suite de la sonde voit ce qui reste en base.
+create function pg_temp.refused_direct_approval(call text) returns text language sql as $probe$
+  select format($do$do $call$ begin
+    execute %L;
+    raise exception 'DIRECT_APPROVAL_ACCEPTED';
+  exception when others then
+    if sqlerrm = 'DIRECT_APPROVAL_ACCEPTED' then raise; end if;
+    perform set_config('test.direct_refusal', sqlstate || ' ' || sqlerrm, true);
+  end $call$$do$, call)
+$probe$;
+
+create function pg_temp.direct_review_trace() returns text language sql as $probe$
+  select concat_ws('|', current_setting('test.direct_refusal', true),
+    (select count(*) from public.estimate_review_cycles where version_id = v.id),
+    (select count(*) from public.estimate_approvals where version_id = v.id),
+    (select count(*) from public.estimate_review_comments where version_id = v.id),
+    (select count(*) from public.estimate_version_events where estimate_version_id = v.id
+      and event_type in ('approval_submitted', 'approval_decided')))
+  from public.estimate_versions v where id = 'a3210000-0000-4000-8000-000000000105'
+$probe$;
+
+select is(pg_temp.v3_probe(array[
+    $s$select set_config('request.jwt.claim.sub', 'a3210000-0000-4000-8000-000000000001', true)$s$,
+    'set local role service_role', pg_temp.direct_approval_probe(), 'reset role'
+  ], $s$select concat_ws('|', c.decision, c.decided_by = 'a3210000-0000-4000-8000-000000000003',
+           c.requested_by = c.decided_by, c.assigned_reviewer_id = c.decided_by, c.decided_at > c.requested_at,
+           a.status, a.approved_by = c.decided_by, a.approved_content_revision = v.content_revision, note.comment,
+           note.created_by = c.decided_by,
+           (select string_agg(e.event_type, '>' order by e.occurred_at) from public.estimate_version_events e
+             where e.estimate_version_id = v.id and e.event_type in ('approval_submitted', 'approval_decided')
+               and e.created_by = c.decided_by),
+           (select e.metadata ->> 'source' from public.estimate_version_events e
+             where e.estimate_version_id = v.id and e.event_type = 'approval_submitted'),
+           current_setting('request.jwt.claim.sub') = 'a3210000-0000-4000-8000-000000000001')
+      from public.estimate_versions v
+      join public.estimate_review_cycles c on c.version_id = v.id
+      join public.estimate_approvals a on a.review_cycle_id = c.id
+      join public.estimate_review_comments note on note.cycle_id = c.id
+      where v.id = 'a3210000-0000-4000-8000-000000000105'$s$),
+  'ok:approved|t|t|t|t|approved|t|t|Validation directe|t|approval_submitted>approval_decided|admin_direct|t',
+  'A direct approval records the admin and both events in order, then restores the caller');
+
+select is(pg_temp.v3_probe(array[
+    'set local role service_role',
+    pg_temp.refused_direct_approval(pg_temp.direct_approval_probe(comments => '{}')),
+    'reset role'
+  ], 'select pg_temp.direct_review_trace()'),
+  'ok:22023 ESTIMATE_REVIEW_COMMENTS_INVALID|0|0|0|0', 'A refused decision leaves no open review');
+
+select is(pg_temp.v3_probe(array[
+    'set local role service_role',
+    pg_temp.refused_direct_approval(pg_temp.direct_approval_probe(comments => '{}')),
+    pg_temp.direct_approval_probe(),
+    'reset role'
+  ], $s$select decision::text from public.estimate_review_cycles
+      where version_id = 'a3210000-0000-4000-8000-000000000105'$s$),
+  'ok:approved', 'The same direct approval succeeds after a refused decision');
+
+select is(pg_temp.v3_probe(array[
+    $s$insert into private.tenant_role_revisions (tenant_id, revision, actor_id, roles)
+       select tenant_id, 1, 'a3210000-0000-4000-8000-000000000003',
+         '{"admin":{"open":"all","edit":"all","approve":false}}'::jsonb
+       from public.estimate_projects where id = 'a3210000-0000-4000-8000-000000000010'$s$,
+    'set local role service_role',
+    pg_temp.refused_direct_approval(pg_temp.direct_approval_probe()),
+    'reset role'
+  ], 'select pg_temp.direct_review_trace()'),
+  'ok:42501 insufficient_privilege|0|0|0|0', 'The role policy of the admin applies and leaves no open review');
+
+select is(pg_temp.v3_probe(array['set local role service_role', pg_temp.direct_approval_probe(revision_delta => 1)]),
+  '40001 ESTIMATE_DIRECT_REVIEW_CONFLICT', 'A changed draft refuses the atomic direct approval');
+
+select is(pg_temp.v3_probe(array['set local role service_role',
+  pg_temp.direct_approval_probe('a3210000-0000-4000-8000-000000000001')]),
+  'P0001 ESTIMATE_REVIEW_ASSIGNED_REVIEWER_INVALID', 'An engineer cannot approve directly');
+
+select is(pg_temp.v3_probe(array['set local role authenticated', pg_temp.direct_approval_probe()]),
+  '42501 permission denied for function approve_estimate_directly', 'A member cannot call the direct approval');
+
 -- La v3 105 entre en revue par le chemin applicatif (gel frais exigé, M1 compris).
 set local role service_role;
 select public.open_estimate_review_cycle(
@@ -670,6 +763,14 @@ reset role;
 -- ---------------------------------------------------------------------------
 select is(pg_temp.v3_probe(array['set local role service_role', pg_temp.direct_review_probe()]),
   '40001 ESTIMATE_DIRECT_REVIEW_CONFLICT', 'A direct approval cannot supersede a concurrent request');
+
+select is(pg_temp.v3_probe(array['set local role service_role', pg_temp.direct_approval_probe()]),
+  '40001 ESTIMATE_DIRECT_REVIEW_CONFLICT', 'An atomic direct approval cannot decide a concurrent request');
+
+select is(pg_temp.v3_probe(array['set local role service_role',
+    $s$select public.approve_own_estimate_review('a3210000-0000-4000-8000-000000000003', tenant_id, id, '[]'::jsonb)
+       from public.estimate_review_cycles where version_id = 'a3210000-0000-4000-8000-000000000105'$s$]),
+  '42501 ESTIMATE_REVIEW_OPEN_FORBIDDEN', 'The direct decision refuses a review requested by someone else');
 
 -- F-SQL-04 à F-SQL-07 : gouvernance v2 héritée par la v3.
 -- ---------------------------------------------------------------------------

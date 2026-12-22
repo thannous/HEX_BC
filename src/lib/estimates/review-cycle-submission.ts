@@ -76,7 +76,18 @@ export type OpenEstimateReviewCycleInput = {
   ruleIds: string[];
   submissionMessage?: string | null;
   eventMetadata?: Json;
-  directApproval?: { expectedRevision: string; previousCycleId: string | null };
+};
+
+export type ApproveEstimateReviewDirectlyInput = {
+  versionId: string;
+  tenantId: string;
+  actorUserId: string;
+  ruleIds: string[];
+  expectedRevision: number;
+  previousCycleId: string | null;
+  scopeLabel: string;
+  comment: string;
+  eventMetadata?: Json;
 };
 
 function normalizeUuid(value: string, label: string) {
@@ -112,7 +123,10 @@ function normalizeSubmissionMessage(message: string | null | undefined) {
   return normalized;
 }
 
-function mapReviewSubmissionError(error: SupabaseErrorLike) {
+function mapReviewSubmissionError(
+  error: SupabaseErrorLike,
+  fallbackMessage = "Impossible d'ouvrir le cycle de revue."
+) {
   const message = error.message.trim();
 
   if (error.code === "40001" && message.startsWith("ESTIMATE_") && message.endsWith("SNAPSHOT_STALE")) {
@@ -124,7 +138,7 @@ function mapReviewSubmissionError(error: SupabaseErrorLike) {
   }
 
   if (message.includes("ESTIMATE_DIRECT_REVIEW_CONFLICT")) {
-    throw conflict("Le devis ou la revue a changé. Actualisez la page avant de valider.");
+    return conflict("Le devis ou la revue a changé. Actualisez la page avant de valider.");
   }
 
   if (message.includes("ESTIMATE_REVIEW_OPEN_FORBIDDEN")) {
@@ -155,7 +169,7 @@ function mapReviewSubmissionError(error: SupabaseErrorLike) {
     return badRequest("Les metadonnees de soumission sont invalides.");
   }
 
-  return mapSupabaseError(error, "Impossible d'ouvrir le cycle de revue.");
+  return mapSupabaseError(error, fallbackMessage);
 }
 
 function assertResponseScope(input: {
@@ -216,21 +230,15 @@ export async function openEstimateReviewCycle(
   const ruleIds = normalizeRuleIds(input.ruleIds);
   const submissionMessage = normalizeSubmissionMessage(input.submissionMessage);
   const eventMetadata = normalizeEventMetadata(input.eventMetadata);
-  if (input.directApproval && assignedReviewerId !== actorUserId) {
-    throw forbidden("La validation directe doit être effectuée par son auteur.");
-  }
   const client = createServiceRoleClient();
   const { data, error } = await client.rpc("open_estimate_review_cycle", {
     p_version_id: versionId,
     p_tenant_id: tenantId,
     p_actor_user_id: actorUserId,
-    // A server without the direct-review guard must refuse, never replace another request.
-    p_assigned_reviewer_id: input.directApproval ? null : assignedReviewerId,
+    p_assigned_reviewer_id: assignedReviewerId,
     p_rule_ids: ruleIds,
     p_submission_message: submissionMessage,
-    p_event_metadata: input.directApproval
-      ? { ...eventMetadata, ...input.directApproval, source: "admin_direct" }
-      : eventMetadata,
+    p_event_metadata: eventMetadata,
   });
 
   if (error) {
@@ -255,4 +263,30 @@ export async function openEstimateReviewCycle(
     ruleIds,
   });
   return parsed.data;
+}
+
+/**
+ * Ouvre et approuve la revue de l'administrateur dans une seule transaction :
+ * si la décision est refusée, aucune demande ne reste ouverte. Le RPC refuse une
+ * autre révision, une autre revue et toute demande déjà en attente.
+ */
+export async function approveEstimateReviewDirectly(
+  input: ApproveEstimateReviewDirectlyInput
+): Promise<void> {
+  const { error } = await createServiceRoleClient().rpc("approve_estimate_directly", {
+    p_version_id: normalizeUuid(input.versionId, "version_id"),
+    p_tenant_id: normalizeUuid(input.tenantId, "tenant_id"),
+    p_actor_user_id: normalizeUuid(input.actorUserId, "actor_user_id"),
+    p_rule_ids: normalizeRuleIds(input.ruleIds),
+    p_expected_revision: input.expectedRevision,
+    p_previous_cycle_id: input.previousCycleId,
+    p_comments: [
+      { scope_type: "project", scope_id: null, scope_label: input.scopeLabel, comment: input.comment },
+    ],
+    p_event_metadata: normalizeEventMetadata(input.eventMetadata),
+  });
+
+  if (error) {
+    throw mapReviewSubmissionError(error, "Impossible de valider directement le devis.");
+  }
 }
