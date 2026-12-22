@@ -267,6 +267,18 @@ describe("inkSymbolHits", () => {
       expect(near(hits, { x: 180, y: 60 })?.doubts).toEqual(["pen"]);
     });
 
+    it("counts a symmetrical symbol turned with the colour drawn over two of its sides", async () => {
+      const sheet = await drawing((page) => {
+        for (const [i, x] of [60, 120, 180, 240].entries()) {
+          page.drawRectangle({ x: x - 10, y: 230, width: 20, height: 20, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+          const at = [[-10, 230], [10, 230], [10, 250], [-10, 250]].map(([a, y]) => ({ x: x + a, y }));
+          for (const side of [i, i + 1]) page.drawLine({ start: at[side % 4], end: at[(side + 1) % 4], thickness: 0.4, color: rgb(1, 0, 0) });
+        }
+      });
+      const { hits } = find(sheet, box(60, 60, 13));
+      for (const x of [120, 180, 240]) expect(near(hits, { x, y: 60 })?.doubts, String(x)).toEqual([]);
+    });
+
     it("leaves out of a symbol's lettering an annotation taller than it", async () => {
       const pdf = await PDFDocument.create();
       const sheet = pdf.addPage([400, 300]), font = await pdf.embedFont(StandardFonts.Helvetica);
