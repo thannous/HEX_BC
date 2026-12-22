@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { HAND_ANALYSIS_REFUSALS, type HandAnalysisPlan } from "@/lib/takeoff/hand-analysis-contracts";
 
@@ -87,10 +88,50 @@ describe("ItemDetailHandAnalysis", () => {
 });
 
 describe("TakeoffPreparationHandAnalysis", () => {
+  const source = takeoffPreparationSourceSchema.parse({
+    kind: "plan", document_id: FILE, document_name: "RDC.pdf", active: true, confirmed: false, pages: [],
+    source_version: "v1", revision: null,
+  });
+
+  it("ignores excluded plans, reference-only plans and an empty selection", async () => {
+    const { container, rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[]} />);
+    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[
+      { ...source, active: false },
+      { ...source, plan_scope: "reference" },
+      { ...source, reviewed_views: [{ page: 1, kind: "synoptique" }] },
+    ]} />);
+    expect(client.read).not.toHaveBeenCalled();
+    expect(container.textContent).toBe("");
+  });
+
+  it("explains the missing list for the current group, then offers only its measurement plans", async () => {
+    const outside = plan({ plan_file_id: "outside", state: "unavailable",
+      reason: HAND_ANALYSIS_REFUSALS.TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED });
+    const reference = plan({ plan_file_id: "reference", name: "Schéma" });
+    const sources = [source, { ...source, document_id: "outside", active: false },
+      { ...source, document_id: "reference", plan_scope: "reference" as const }];
+    const confirmation = { disabled: false, busy: false, run: vi.fn() };
+    client.read.mockResolvedValueOnce({ offered: true, plans: [outside, reference,
+      plan({ state: "unavailable", reason: HAND_ANALYSIS_REFUSALS.TAKEOFF_HAND_ANALYSIS_NO_LIST })] });
+    const props = { projectId: PROJECT, sources, confirmation };
+    const { rerender } = render(<TakeoffPreparationHandAnalysis {...props} refreshKey="first" />);
+    const link = await screen.findByRole("link", { name: "Ouvrir la liste des postes" });
+    expect(link.getAttribute("href")).toBe(`/dashboard/affaires/${PROJECT}?view=takeoff&postes=liste#postes-a-mesurer`);
+    expect(screen.queryByRole("button", { name: "Confirmer sans lancer" })).toBeNull();
+    expect(screen.queryByText(/Schéma/)).toBeNull();
+    client.read.mockResolvedValueOnce({ offered: true, plans: [outside, reference, plan()] });
+    rerender(<TakeoffPreparationHandAnalysis {...props} refreshKey="return" />);
+    await screen.findByRole("button", { name: "Mesurer ce plan à la main" });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByText(/Schéma/)).toBeNull();
+    rerender(<TakeoffPreparationHandAnalysis {...props} sources={[]} />);
+    expect(screen.queryByRole("region", { name: "Mesure à la main" })).toBeNull();
+  });
+
   it("lists the plans that may be opened by hand, apart from the launch", async () => {
     client.read.mockResolvedValue({ offered: true, plans: [plan(),
       plan({ plan_file_id: "40000000-0000-4000-8000-000000000002", name: "Plan fictif R+1", state: "analysed", job_id: JOB })] });
-    render(<TakeoffPreparationHandAnalysis projectId={PROJECT} />);
+    render(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} />);
     const section = await screen.findByRole("region", { name: "Mesure à la main" });
     expect(section.textContent).toContain("Plan fictif RDC");
     expect(section.textContent).toContain("Aucune lecture automatique, aucun coût.");
@@ -102,7 +143,7 @@ describe("TakeoffPreparationHandAnalysis", () => {
     const unconfirmed = plan({ state: "unavailable", reason: HAND_ANALYSIS_REFUSALS.TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED });
     client.read.mockResolvedValue({ offered: true, plans: [unconfirmed] });
     const run = vi.fn(async () => undefined);
-    const { rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={{ disabled: false, busy: false, run }} />);
+    const { rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} confirmation={{ disabled: false, busy: false, run }} />);
     const section = await screen.findByRole("region", { name: "Mesure à la main" });
     expect(section.textContent).toContain("Un plan n’est pas encore confirmé.");
     expect(section.textContent).toContain("sans lancer le métré");
@@ -111,11 +152,11 @@ describe("TakeoffPreparationHandAnalysis", () => {
     fireEvent.click(within(section).getByRole("button", { name: "Confirmer sans lancer" }));
     expect(run).toHaveBeenCalledTimes(1);
     // While the panel confirms or may not confirm, the action waits.
-    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={{ disabled: false, busy: true, run }} />);
+    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} confirmation={{ disabled: false, busy: true, run }} />);
     expect((screen.getByRole("button", { name: "Confirmer sans lancer" }) as HTMLButtonElement).disabled).toBe(true);
     // Without the panel's confirmation (an item's detail), a plan not confirmed is not offered here.
     cleanup();
-    const { container } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} />);
+    const { container } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} />);
     await waitFor(() => expect(client.read).toHaveBeenCalledTimes(2));
     expect(container.textContent).toBe("");
   });
@@ -123,16 +164,16 @@ describe("TakeoffPreparationHandAnalysis", () => {
   it("reads the plans again when the preparation is saved, so a cleared confirmation offers « Confirmer sans lancer »", async () => {
     const confirmation = { disabled: false, busy: false, run: vi.fn(async () => undefined) };
     client.read.mockResolvedValueOnce({ offered: true, plans: [plan()] });
-    const { rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={confirmation} refreshKey="0:3:2026-12-09T10:00:00Z" />);
+    const { rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} confirmation={confirmation} refreshKey="0:3:2026-12-09T10:00:00Z" />);
     const section = await screen.findByRole("region", { name: "Mesure à la main" });
     expect(within(section).getByRole("button", { name: "Mesurer ce plan à la main" })).toBeTruthy();
     // The same revision and confirmation: nothing is read again.
-    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={confirmation} refreshKey="0:3:2026-12-09T10:00:00Z" />);
+    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} confirmation={confirmation} refreshKey="0:3:2026-12-09T10:00:00Z" />);
     expect(client.read).toHaveBeenCalledTimes(1);
     // A save (revision 4) clears the confirmation: the plan is no longer confirmed, and the section says so.
     client.read.mockResolvedValueOnce({ offered: true,
       plans: [plan({ state: "unavailable", reason: HAND_ANALYSIS_REFUSALS.TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED })] });
-    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={confirmation} refreshKey="0:4:" />);
+    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} confirmation={confirmation} refreshKey="0:4:" />);
     expect(await within(section).findByRole("button", { name: "Confirmer sans lancer" })).toBeTruthy();
     expect(within(section).queryByRole("button", { name: "Mesurer ce plan à la main" })).toBeNull();
     expect(client.read).toHaveBeenCalledTimes(2);
@@ -140,7 +181,7 @@ describe("TakeoffPreparationHandAnalysis", () => {
 
   it("shows nothing when the hand analysis is not offered to the member", async () => {
     client.read.mockResolvedValue({ offered: false, plans: [] });
-    const { container } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} />);
+    const { container } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} />);
     await waitFor(() => expect(client.read).toHaveBeenCalled());
     expect(container.textContent).toBe("");
   });

@@ -632,9 +632,9 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
         ? <p role="status" className="text-sm text-muted-foreground">Nouvelle préparation enregistrée. Relisez-la puis lancez le métré.</p> : null}
       launch={{
         button: recovery ? null : <>{launchStep && <p role="status" className="mb-2 text-sm text-muted-foreground">{launchStep}</p>}{launchButton}</>,
-        // Read again after each save or confirmation: a save clears the confirmation the plans were offered under.
-        byHand: <TakeoffPreparationHandAnalysis projectId={projectId}
-          refreshKey={`${handConfirmations}:${record?.revision ?? ""}:${record?.confirmedAt ?? ""}`}
+        // A save clears confirmation. Saving the item list can also unlock manual measurement.
+        byHand: <TakeoffPreparationHandAnalysis projectId={projectId} sources={displayedSources}
+          refreshKey={`${handConfirmations}:${itemList?.revision ?? ""}:${record?.revision ?? ""}:${record?.confirmedAt ?? ""}`}
           // The brief's launch confirms its own plans: « Confirmer sans lancer » is offered on the plan set's page only.
           confirmation={briefConfirmation ? undefined
             : { disabled: !canConfirmForHand, busy: confirming, run: confirmForHandMeasure }} />,
