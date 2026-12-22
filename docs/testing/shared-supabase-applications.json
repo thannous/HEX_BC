@@ -2360,6 +2360,22 @@
         "Les fonctions privées sont fermées à tous les rôles de l’API. Les cinq fonctions d’import DPGF et de catalogue sont ouvertes au rôle authenticated et refusées à anon et au rôle de service. RLS active sur estimate_sale_references, table vide.",
         "Avis de sécurité de 239 à 244 : cinq WARN pour ces fonctions SECURITY DEFINER ouvertes aux membres, qui contrôlent les droits avant de lire ou d’écrire. Aucune erreur dans les journaux Postgres pendant l’application."
       ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "Base partagée · coefficient des ouvrages générés et postes de métré retirés (#1666)",
+      "migrations": [
+        "20261222144000_generated_ouvrage_reviewed_kfo",
+        "20261222144100_takeoff_removed_poste_reads_and_sends"
+      ],
+      "checks": [
+        "Après fusion dans main (ecacb3527), avec l’accord permanent du propriétaire pour les migrations relues. Les deux fichiers étaient les derniers de main absents de la base, hors 20261201083015_postgrest_schema_cache_load_timeout, laissé de côté volontairement.",
+        "Chaque fichier appliqué seul, dans l’ordre, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 629 à 631 entrées, versions distantes 20261222154406 et 20261222154432. Taille et SHA-256 du SQL enregistré identiques au fichier Git pour les deux.",
+        "Seul le corps de cinq fonctions change : signatures, search_path et droits relus après l’application. Les deux fonctions privées restent fermées aux rôles de l’API, les deux publications réservées au rôle de service, le retrait d’un poste réservé au rôle authenticated. Aucune ligne réécrite.",
+        "Avis de sécurité inchangés à 244, mêmes catégories.",
+        "Aucun test métier en écriture sur la base partagée et aucun déploiement."
+      ]
     }
   ]
 }
