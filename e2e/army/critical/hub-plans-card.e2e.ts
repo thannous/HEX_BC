@@ -41,8 +41,10 @@ armyTest("HUB-VUES accepte le repérage sans pointer de cote et le retrouve à l
   const dialog = screen.getByRole("dialog", "Préparation du plan", { exact: true });
   await dialog.getByRole("button", "Vérification", { exact: true }).click();
   const correct = dialog.getByRole("button", /^Corriger le type/);
+  const type = dialog.getByRole("combobox", /^Type de plan/);
+  await expect(correct.or(type).first()).toBeVisible();
   if (await correct.isVisible()) await correct.click();
-  await dialog.getByRole("combobox", /^Type de plan/).selectOption({ value: "mixte" });
+  await type.selectOption({ value: "mixte" });
   await dialog.getByRole("button", "Valider", { exact: true }).click();
   await dialog.getByRole("button", "Vues", { exact: true }).click();
   await expect(dialog.getByRole("button", /^Zone [12] · 1:25$/)).toHaveCount(2, { timeout: 45_000 });

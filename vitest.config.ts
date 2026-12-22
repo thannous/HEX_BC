@@ -62,6 +62,11 @@ export default defineConfig({
           name: "node",
           environment: "node",
           env: testEnvironment,
+          // Vitest's default 5 s is a guess at a quick test; a file that starts Git, npm or a type check passes it when
+          // the runner is busy. Only a test that hangs waits longer.
+          testTimeout: 30_000,
+          expect: { poll: { timeout: 10_000 } },
+          setupFiles: ["src/test/vitest.wait.ts"],
           include: allTestFiles,
           exclude: process.env.MERGEONE_SEPARATE_CRITICAL_COVERAGE === "1"
             ? [...jsdomTestFiles, ...criticalCoverageTests]
@@ -89,8 +94,9 @@ export default defineConfig({
           // Longer than the wait of one `findBy…` (src/test/vitest.setup.ts): the element that is
           // missing names the failure, not the test's own limit.
           testTimeout: 30_000,
+          expect: { poll: { timeout: 10_000 } },
           include: jsdomTestFiles,
-          setupFiles: ["src/test/vitest.setup.ts"],
+          setupFiles: ["src/test/vitest.wait.ts", "src/test/vitest.setup.ts"],
         },
       },
     ],

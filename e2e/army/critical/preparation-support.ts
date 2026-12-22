@@ -186,9 +186,12 @@ export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
   await openPreparationStep(dialog, "Mes documents");
   for (const source of input.sources) {
     const role = dialog.getByRole("combobox", `Lecture de ${source}`, { exact: true });
+    const use = dialog.getByLabel(`Utiliser ${source}`, { exact: true });
+    // The plans come after the page: which of the two controls this one has is only known once it is listed.
+    await expect(role.or(use).first()).toBeVisible();
     if (await role.isVisible()) {
       if (await role.inputValue() === "excluded") await role.selectOption({ value: "whole" });
-    } else await dialog.getByLabel(`Utiliser ${source}`, { exact: true }).check();
+    } else await use.check();
   }
   // Only the chosen measure or usage, as the dialog's single objective.
   const objective = input.objective ?? "count";

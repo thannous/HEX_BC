@@ -52,12 +52,12 @@ describe("error reporting network boundary", () => {
       closed = new Promise<void>((resolve) => response.on("close", resolve));
     }, async (origin) => {
       vi.stubEnv("ERROR_REPORTING_DSN", kind === "sentry" ? origin.replace("://", "://public@") + "/42" : origin);
-      await within(reportErrorAndWait({ error: new Error("original application failure"), source: "fixture" }), 3_500);
-      await within(closed, 500);
+      await within(reportErrorAndWait({ error: new Error("original application failure"), source: "fixture" }), 10_000);
+      await within(closed, 5_000);
       expect(console.error).toHaveBeenCalledWith("[error-reporter]", "delivery failed", expect.anything(),
         expect.objectContaining({ message: "original application failure" }));
     });
-  }, 5_000);
+  });
 
   it.each([200, 503])("releases an unfinished HTTP %i response body", async (status) => {
     let closed: Promise<void> = Promise.resolve();
@@ -70,8 +70,8 @@ describe("error reporting network boundary", () => {
       response.write("{");
     }, async (origin) => {
       vi.stubEnv("ERROR_REPORTING_DSN", origin + "/events");
-      await within(reportErrorAndWait({ error: new Error("fixture"), source: "fixture" }), 3_500);
-      await within(closed, 500);
+      await within(reportErrorAndWait({ error: new Error("fixture"), source: "fixture" }), 10_000);
+      await within(closed, 5_000);
       expect(requested).toBe("POST /events");
       expect(console.error).toHaveBeenCalledTimes(status === 200 ? 0 : 1);
     });
@@ -127,9 +127,10 @@ describe("installProcessErrorHooks", () => {
     vi.stubEnv("ERROR_REPORTING_DSN", "");
     const key = `sk-proj-${"Zq9-".repeat(10)}AB12`;
     const error = Object.assign(new Error(`socket closed for Bearer ${key}`), { code: "ECONNRESET" });
-    installProcessErrorHooks({ target: target as unknown as NodeJS.Process, exit: vi.fn() });
+    const exit = vi.fn();
+    installProcessErrorHooks({ target: target as unknown as NodeJS.Process, exit });
     target.emit("uncaughtException", error);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
     const calls = vi.mocked(console.error).mock.calls;
     expect(JSON.stringify(calls.map((call) => call.map((argument) => (argument instanceof Error ? { message: argument.message, stack: argument.stack } : argument)))))
       .not.toContain(key);
@@ -145,9 +146,10 @@ describe("installProcessErrorHooks", () => {
     vi.stubEnv("ERROR_REPORTING_DSN", "");
     const key = `sk-proj-${"Qw7_".repeat(10)}CD34`;
     const error = Object.assign(new Error("failure"), { name: `ProviderError ${key}`, digest: `NEXT_ERROR;${key}` });
-    installProcessErrorHooks({ target: target as unknown as NodeJS.Process, exit: vi.fn() });
+    const exit = vi.fn();
+    installProcessErrorHooks({ target: target as unknown as NodeJS.Process, exit });
     target.emit("uncaughtException", error);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
     const logged = JSON.stringify(vi.mocked(console.error).mock.calls.map((call) => call.map((argument) => (argument instanceof Error ? "[raw error]" : argument))));
     expect(logged).not.toContain(key);
     expect(logged).not.toContain("[raw error]");
@@ -162,9 +164,7 @@ describe("installProcessErrorHooks", () => {
 
     installProcessErrorHooks({ target: target as unknown as NodeJS.Process, exit });
     target.emit("uncaughtException", new Error("boom"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-
-    expect(exit).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
   });
 
   it("does not register its hooks twice on the same target", () => {

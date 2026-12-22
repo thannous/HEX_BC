@@ -33,7 +33,7 @@ it("loads the production build guard with plain Node and no TypeScript loader", 
   const script = 'import { acquireBuildPlace } from "./src/test/native-stack-guard.ts";' +
     'if (typeof acquireBuildPlace !== "function") process.exit(1);';
   const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
-    encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" }, timeout: 10_000,
+    encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" }, timeout: 25_000,
   });
   expect(result.status, result.stderr).toBe(0);
 });

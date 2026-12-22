@@ -87,7 +87,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     });
     const storage = await createSourceReferenceStorage({ context, authorization });
     await expect(storage.readSource()).rejects.toMatchObject({ code: "STORAGE_TOO_LARGE" });
-    await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2000 });
+    await vi.waitFor(() => expect(closed).toBe(true));
     expect(finished).toBe(false); expect(requests).toHaveLength(1);
   }, 10_000);
 
@@ -96,7 +96,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     await server((_req, res) => { res.statusCode = 400; res.on("close", () => { closed = true; }); endless(res, 65537); });
     const storage = await createSourceReferenceStorage({ context, authorization });
     await expect(storage.readCopy()).rejects.toMatchObject({ code: "STORAGE_INVALID_RESPONSE", message: "Réponse du stockage invalide." });
-    await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2000 });
+    await vi.waitFor(() => expect(closed).toBe(true));
     expect(requests).toHaveLength(1);
   }, 10_000);
 
@@ -109,7 +109,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     const task = storage.readCopy();
     const refused = expect(task).rejects.toMatchObject({ code: "STORAGE_ABORTED" });
     await started; controller.abort(); await refused;
-    await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2000 });
+    await vi.waitFor(() => expect(closed).toBe(true));
     expect(requests).toHaveLength(1);
   }, 10_000);
 

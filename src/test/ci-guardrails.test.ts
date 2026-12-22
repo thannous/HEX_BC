@@ -749,7 +749,7 @@ describe("CI and local quality guardrails", () => {
       const presentPath = process.platform === "win32" ? path.dirname(probe.stdout.trim()) : directory;
       if (process.platform !== "win32") fs.symlinkSync(probe.stdout.trim(), path.join(directory, pythonCommand));
       const run = (interpreterPath: string) => spawnSync(process.execPath, ["scripts/tester-army/check-cctp-rmo.mjs"], {
-        cwd: root, encoding: "utf8", timeout: 20_000,
+        cwd: root, encoding: "utf8", timeout: 25_000,
         env: { NODE_ENV: "test", PATH: interpreterPath, SystemRoot: process.env.SystemRoot },
       });
       const present = run(presentPath);

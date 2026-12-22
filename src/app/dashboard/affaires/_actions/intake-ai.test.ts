@@ -209,12 +209,11 @@ it("keeps the second scan reserved and transcribes it when the first reading tak
     await retryAffaireDocumentAnalysis({ projectId, documentIds, choice });
     complete = after.mock.calls[0][0]();
     for (let i = 0; i < pages.length; i++) {
-      // Both real PDF inspections run before the first send. On a busy CI runner
-      // they can exceed Vitest's default one-second polling limit.
+      // Both real PDF inspections run before the first send.
       await vi.waitFor(() => {
         expect(sends).toHaveBeenCalledWith("1.pdf", i + 1);
         expect(sends).toHaveBeenCalledWith("2.pdf", i + 1);
-      }, { timeout: 4_000 });
+      });
       if (i === pages.length - 1) break;
       vi.setSystemTime(startedAt + (i + 1) * 3 * 60_000);
       pages[i].resolve();

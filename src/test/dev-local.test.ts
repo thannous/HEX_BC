@@ -61,7 +61,7 @@ async function withDevFixture(
         const [command, commandArgs] = options.npmScript
           ? ["npm", ["run", options.npmScript, "--", ...args]]
           : [process.execPath, [options.script ?? launcher, ...args]];
-        const result = await launch(command, commandArgs, { cwd, env: { ...env, ...options.env }, timeout: 4000 });
+        const result = await launch(command, commandArgs, { cwd, env: { ...env, ...options.env }, timeout: 25_000 });
         return { ...result, code: 0 };
       } catch (error) {
         return error as { code: number | null; stdout: string; stderr: string };

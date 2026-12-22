@@ -566,7 +566,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
     await prepareIntakeBrief(screen);
     await expect.poll(async () => (await brief())?.received_pieces, DEV_SERVER_WORK).toEqual(["Plans · sample-plan.pdf"]);
     await finished();
-    expect((await confirm()).ok).toBe(true);
+    expect(await confirm()).toMatchObject({ ok: true });
     const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", name);
     await mkdir(directory, { recursive: true });
     const file = path.join(directory, "Notice.txt");
@@ -590,14 +590,14 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       const expected = ["Plans · sample-plan.pdf", ...(change === "delete" ? [] : [change === "deposit" ? "Annexes · Notice.txt" : "CCTP · Notice.txt"])];
       await expect(screen.getByRole("button", /^Brief de l’affaire.*À actualiser/)).toBeVisible();
       expect((await brief())!.last_generated_at).toBe(generated);
-      expect((await confirm()).ok).toBe(false);
+      expect(await confirm()).toMatchObject({ ok: false });
       expect((await sends()).slice(before)).toEqual([]);
       await refreshBrief.click();
       await expect.poll(async () => (await brief())?.last_generated_at, DEV_SERVER_WORK).not.toBe(generated);
       await finished();
       expect((await sends()).slice(before)).toEqual(["intake-brief"]);
       expect((await brief())?.received_pieces.slice().sort()).toEqual(expected.sort());
-      expect((await confirm()).ok).toBe(true);
+      expect(await confirm()).toMatchObject({ ok: true });
       expect((await brief())?.status).toBe("confirme");
     }
     // A release 0.9.0 lot closed before this deployment. Its untouched row
@@ -664,7 +664,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       expect((await client.storage.from("affaire-intake").upload(manualPath, new Blob([original], { type: "text/plain" }))).error).toBeNull();
       const before = await sends();
       await ui.app.open(url);
-      expect((await confirm()).ok).toBe(false);
+      expect(await confirm()).toMatchObject({ ok: false });
       const table = screen.getByRole("table", "Documents reçus", { exact: true });
       await table.getByRole("combobox", "Catégorie de historique-manuel.txt", { exact: true }).selectOption({ value: "annexes" });
       await table.getByRole("button", "Valider la classification de historique-manuel.txt", { exact: true }).click();

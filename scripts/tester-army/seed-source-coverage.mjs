@@ -212,7 +212,7 @@ const plans = (atomic ? ["legacyV1", "legacySplitV1"] : scenarios).map((label) =
   sources: ["A", "B"].map((revision) => ({ revision, uploadId: randomUUID(), documentId: randomUUID() })),
 }));
 const email = `army-coverage-${profile.campaign}-${ownerId.slice(0, 8)}@example.invalid`;
-const password = `Army-Coverage-${randomBytes(28).toString("base64url")}-A1!`;
+const password = `${randomBytes(28).toString("base64url")}-Aa1!`;
 const secrets = [anonKey, serviceKey, email, password];
 const redact = (value) => {
   let result = String(value);

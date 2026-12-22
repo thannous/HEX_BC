@@ -121,7 +121,7 @@ it("does not keep a failed summary when the same review is reused without a dest
   const review = (version: string | null) => <TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={version} />;
   const { rerender } = render(review(VERSION_ID));
   const error = "Impossible de charger la comparaison DPGF.";
-  expect(await screen.findByText(error, {}, { timeout: 4000 })).toBeVisible();
+  expect(await screen.findByText(error)).toBeVisible();
   rerender(review(null));
   expect(screen.queryByText(error)).toBeNull();
   expect(fetchTakeoffDpgfSummary).toHaveBeenCalledOnce();
@@ -163,7 +163,7 @@ it("does not automatically download every page again when the detail read after 
   await waitFor(() => expect(fetchTakeoffDpgfSummary).toHaveBeenCalledOnce());
   navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
   rerender(review());
-  expect(await screen.findByText("Impossible de charger la comparaison DPGF.", {}, { timeout: 4000 })).toBeVisible();
+  expect(await screen.findByText("Impossible de charger la comparaison DPGF.")).toBeVisible();
   expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledOnce();
   navigation.searchParams = new URLSearchParams("reviewMode=production&view=items");
   rerender(review());
@@ -377,7 +377,7 @@ describe("TakeoffReviewPage, validating an excluded line", () => {
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Valider cet item" }));
-    await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledTimes(2));
     const sent = vi.mocked(patchTakeoffItems).mock.calls.map(([, body]) => body.items[0]);
     expect(sent[0]).toMatchObject({ updated_at: "2026-02-25T09:00:00.000Z", fields: { is_excluded: false, exclusion_reason: null } });
     expect(sent[0].fields).not.toHaveProperty("is_verified");

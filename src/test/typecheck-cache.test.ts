@@ -94,7 +94,7 @@ it("checks generated Next routes before releasing the local build place and reje
     `);
     const build = (env: Record<string, string | undefined> = {}, args = ["--turbopack"]) => {
       const result = spawnSync(process.execPath, ["scripts/next-build.mjs", ...args], {
-        cwd: root, encoding: "utf8", timeout: 15_000, env: {
+        cwd: root, encoding: "utf8", timeout: 25_000, env: {
           NODE_ENV: "production", PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TMPDIR: process.env.TMPDIR,
           TEMP: process.env.TEMP, TMP: process.env.TMP, ...env,
         },

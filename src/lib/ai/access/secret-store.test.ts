@@ -169,8 +169,8 @@ describe("security process", () => {
     const run = createSecurityRunner(() => child as never);
     let settled = false;
     const result = run(["find-generic-password"], null, 10).then((value) => { settled = true; return value; });
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(child.killed).toEqual(["SIGKILL"]);
+    await vi.waitFor(() => expect(child.killed).toEqual(["SIGKILL"]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(settled).toBe(false);
     child.emit("close", null);
     await expect(result).resolves.toMatchObject({ timedOut: true, code: null });

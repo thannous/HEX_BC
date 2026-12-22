@@ -15,6 +15,7 @@ import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { lockVersion, releaseVersion } from "../local/engine-v3-editor-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
+import { pressPlanPoint } from "./plan-pointing-support";
 import { acceptOnPlan, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 
 const W = 1190.55;
@@ -846,19 +847,7 @@ describe("Déductions de surface sur le plan", () => {
     ];
     for (const point of points) {
       await expect(control.getByText(point.label, { exact: true })).toBeVisible();
-      await browser.evaluate(({ x, y, pageWidth, pointsPerMetre }) => {
-        const frame = document.querySelector<HTMLElement>('[aria-label="Pointage de la cote sur le plan"]');
-        const svg = frame?.querySelector("svg");
-        if (!frame || !svg) throw new Error("Le plan à calibrer manque.");
-        const rect = svg.getBoundingClientRect();
-        const scale = pointsPerMetre * rect.width / pageWidth;
-        const coord = { clientX: rect.left + x * scale, clientY: rect.top + y * scale, button: 0, bubbles: true,
-          // One primary mouse: the workshop ignores a pointer that is not primary, and matches the release to its press.
-          pointerId: 1, pointerType: "mouse", isPrimary: true };
-        frame.dispatchEvent(new PointerEvent("pointerdown", coord));
-        frame.dispatchEvent(new PointerEvent("pointerup", coord));
-        return null;
-      }, { ...point, pageWidth: W, pointsPerMetre: PT_PER_M });
+      await pressPlanPoint(browser, point, W / PT_PER_M);
     }
     await control.getByLabel("Longueur attendue de la seconde cote").fill("3,700");
     await control.getByRole("button", "Enregistrer le contrôle", { exact: true }).click();

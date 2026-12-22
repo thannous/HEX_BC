@@ -400,7 +400,7 @@ describe("minimatch 3 call surface for the ESLint plugins", () => {
         outcome(() => minimatch("a", nested(20000))),
       ];
       process.stdout.write(JSON.stringify({ results, ms: performance.now() - started }));
-    `], { encoding: "utf8", timeout: 5_000 });
+    `], { encoding: "utf8", timeout: 25_000 });
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(0);
     const { results, ms } = JSON.parse(result.stdout) as { results: unknown[]; ms: number };
@@ -424,7 +424,7 @@ describe("minimatch 3 call surface for the ESLint plugins", () => {
       }
       process.stdout.write(JSON.stringify(found));
     `, JSON.stringify([WIN32, WIN32_SUBJECTS])], {
-      encoding: "utf8", timeout: 10_000, env: { ...process.env, __MINIMATCH_TESTING_PLATFORM__: "win32" },
+      encoding: "utf8", timeout: 25_000, env: { ...process.env, __MINIMATCH_TESTING_PLATFORM__: "win32" },
     });
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(0);

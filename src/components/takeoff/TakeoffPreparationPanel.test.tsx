@@ -150,7 +150,7 @@ describe("TakeoffPreparationPanel", () => {
     await user.click(screen.getByRole("radio", { name: /Produire une estimation avec hypothèses/ }));
 
     // The page saves on its own a moment after a change.
-    await waitFor(() => expect(stored.objective).toBe("estimate"), { timeout: 3000 });
+    await waitFor(() => expect(stored.objective).toBe("estimate"));
     expect(stored.conventions.uncertainty_policy).toBeUndefined();
   });
 

@@ -30,7 +30,7 @@ it("saves after typing and restores the saved text when reopened", async () => {
   save.mockResolvedValue(result("Visite\nLundi", "second"));
   fireEvent.change(box, { target: { value: "Visite\nLundi" } });
   expect(save).not.toHaveBeenCalled();
-  expect(await screen.findByText("Enregistré", {}, { timeout: 3000 })).toBeVisible();
+  expect(await screen.findByText("Enregistré")).toBeVisible();
   expect(save).toHaveBeenCalledWith({ ...scope, kind: "internal", body: "Visite\nLundi", revision: "first" });
   view.unmount();
   read.mockResolvedValue(result("Visite\nLundi", "second"));

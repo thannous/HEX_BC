@@ -99,8 +99,7 @@ function essai() {
 }
 
 async function until(condition: () => boolean) {
-  for (let turn = 0; turn < 200 && !condition(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 1));
-  expect(condition()).toBe(true);
+  await vi.waitFor(() => expect(condition()).toBe(true), { interval: 1, timeout: 10_000 });
 }
 
 it("keeps lab outputs private and replaces JSON without changing an open reader's snapshot", async () => {

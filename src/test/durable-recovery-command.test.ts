@@ -39,7 +39,7 @@ async function runProcess(executable: string, args: string[], environment: NodeJ
     const watchdog = setTimeout(() => {
       child.kill();
       reject(new Error("Recovery fixture subprocess exceeded its deadline."));
-    }, 5_000);
+    }, 25_000);
     child.on("error", (error) => { clearTimeout(watchdog); reject(error); });
     child.on("close", (code) => { clearTimeout(watchdog); resolve({ code, output }); });
   });

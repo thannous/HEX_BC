@@ -43,7 +43,7 @@ export type WorkerResult = {
 export type WorkerOwner = DedicatedOwner & { password: string };
 
 export async function signUpWorkerOwner(ui: WorkerUi, tag: string): Promise<WorkerOwner> {
-  const password = `Army-${randomUUID()}-W1!`;
+  const password = `${randomUUID()}-Aa1!`;
   return { ...await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag, password }), password };
 }
 

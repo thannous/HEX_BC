@@ -406,8 +406,16 @@ for (const scenario of copyScenarios) {
         await querySql("insert into private.intake_current_brief_activation(active_from) values(clock_timestamp());");
         try {
           expect(await querySql("select public.intake_current_brief_active();")).toContain("t");
-          await dialog.getByRole("button", "Confirmer le brief sans lancer", { exact: true }).click();
-          await expect(dialog).toContainText("Lancez l’analyse pour actualiser le brief avant de confirmer.");
+          // The page may reread the dossier before or after the press: it then asks for the same update in place of the panel.
+          const confirm = dialog.getByRole("button", "Confirmer le brief sans lancer", { exact: true });
+          const updateBrief = /actualiser le brief avant de confirmer|actualisez le brief avant de préparer le métré/;
+          await expect.poll(async () => {
+            if (await confirm.isVisible()) await confirm.click({ timeout: 2_000 }).catch(() => undefined);
+            return updateBrief.test(await dialog.textContent() ?? "");
+          }, DEV_SERVER_WORK).toBe(true);
+          const refused = await callServerAction(browser, action, { reviewedSections, projectId, plans: [], payerNotice: null,
+            expectedUpdatedAt: (await readOwnedBrief(projectId))!.updated_at });
+          expect(refused).toMatchObject({ ok: false, errorMessage: "Lancez l’analyse pour actualiser le brief avant de confirmer." });
         } finally { await querySql("delete from private.intake_current_brief_activation;"); }
       }
       expect((await readOwnedBrief(projectId))?.status).toBe("a_confirmer");
