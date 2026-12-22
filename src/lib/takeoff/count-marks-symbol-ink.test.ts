@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { drawFixture, type FixtureCopy } from "@/lib/takeoff/count-marks-symbol-fixture.test-utils";
 import { indexInkPage, inkPattern, inkSymbolHits, withPrintedCopies, type InkPage } from "@/lib/takeoff/count-marks-symbol-ink";
 import { COPY_FAMILIES, fictionalCopySheets } from "@/lib/takeoff/bench/count-pins/fiction-copies";
-import { vectorPattern, vectorSymbolHits } from "@/lib/takeoff/count-marks-symbol-vector";
+import { sizedHits, vectorPattern, vectorSymbolHits } from "@/lib/takeoff/count-marks-symbol-vector";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 
 // The copies of a fictional fixture (count-marks-symbol-fixture.test-utils.ts), one kind of difference a row.
@@ -132,8 +132,8 @@ describe("inkSymbolHits", () => {
     const page = await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }), ink = indexInkPage(page)!;
     const model = { x0: 54, y0: 92, x1: 82, y1: 108 };
     const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 54 / 400, y0: 92 / 300, x1: 82 / 400, y1: 108 / 300 })!, performance.now() + 20_000);
-    const { hits } = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged });
-    const merged = withPrintedCopies(paired.hits, hits).map(({ x, y }) => [Math.round(x), Math.round(y)]);
+    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged, paired: paired.copies });
+    const merged = withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits).map(({ x, y }) => [Math.round(x), Math.round(y)]);
     expect(merged.sort((a, b) => a[1] - b[1] || a[0] - b[0])).toEqual([[68, 100], [158, 100], [248, 100], [60, 200]]);
   });
 
@@ -152,10 +152,35 @@ describe("inkSymbolHits", () => {
     const page = await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }), ink = indexInkPage(page)!;
     const model = box(50, 50);
     const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 33 / 400, y0: 33 / 300, x1: 67 / 400, y1: 67 / 300 })!, performance.now() + 20_000);
-    const { hits } = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged });
-    const merged = withPrintedCopies(paired.hits, hits);
+    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged, paired: paired.copies });
+    const merged = withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits);
     expect(merged).toHaveLength(10);
     for (const copy of row) expect(merged.filter((hit) => Math.hypot(hit.x - copy.x, hit.y - copy.y) < 1)).toHaveLength(1);
+  });
+
+  it("measures the copies of both matchers against one size", async () => {
+    // On another page: a copy drawn whole, three times the example, and one of its size cut into strokes only the ink reads.
+    const square = (sheet: PDFPage, x: number, y: number, size: number, cut = false) => {
+      for (const h of [size, size / 2]) {
+        const at = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([a, b]) => ({ x: x + a, y: 300 - (y + b) }));
+        if (!cut) sheet.drawRectangle({ x: x - h, y: 300 - y - h, width: 2 * h, height: 2 * h, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+        else for (const i of [0, 2, 1, 3]) sheet.drawLine({ start: at[i], end: at[(i + 1) % 4], thickness: 0.4, color: rgb(0, 0, 0) });
+      }
+    };
+    const read = async (draw: (sheet: PDFPage) => void) => {
+      const pdf = await PDFDocument.create();
+      draw(pdf.addPage([400, 300]));
+      return extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true });
+    };
+    const source = await read((sheet) => square(sheet, 60, 60, 8));
+    const other = await read((sheet) => { square(sheet, 100, 100, 24); square(sheet, 250, 100, 8, true); });
+    const paired = vectorSymbolHits(other, vectorPattern(source, { x0: 50 / 400, y0: 50 / 300, x1: 70 / 400, y1: 70 / 300 })!, performance.now() + 20_000);
+    expect(near(paired.hits, { x: 100, y: 100 })?.doubts).toEqual([]);
+    const inked = inkSymbolHits(indexInkPage(other)!, inkPattern(indexInkPage(source)!, box(60, 60, 10))!,
+      { deadline: performance.now() + 20_000, taken: paired.judged, paired: paired.copies });
+    const merged = withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits);
+    expect(near(merged, { x: 250, y: 100 })?.doubts).toEqual([]);
+    expect(near(merged, { x: 100, y: 100 })?.doubts).toEqual(["size"]);
   });
 
   describe("on small drawings of a few strokes", () => {
@@ -247,6 +272,38 @@ describe("inkSymbolHits", () => {
       const { hits, setAside } = find(page, { x0: 43, y0: 53, x1: 77, y1: 67 });
       expect(near(hits, { x: 160, y: 60 })?.doubts).toEqual([]);
       expect(setAside).toBe(0);
+    });
+
+    it("reads lettering kept upright in a turned symbol", async () => {
+      const pdf = await PDFDocument.create();
+      const sheet = pdf.addPage([400, 300]), font = await pdf.embedFont(StandardFonts.Helvetica);
+      // No turn of this outline fits another.
+      const corners = [[-12, -10], [12, -10], [12, 10], [-6, 10], [-12, 2], [-12, -10]];
+      for (const [x, sign, rows] of [[60, 1, ["R1", "R2"]], [160, -1, ["R1", "R2"]], [260, -1, ["R2", "R1"]]] as const) {
+        for (let i = 1; i < corners.length; i++) {
+          const [p, q] = [corners[i - 1], corners[i]];
+          sheet.drawLine({ start: { x: x + sign * p[0], y: 240 - sign * p[1] }, end: { x: x + sign * q[0], y: 240 - sign * q[1] }, thickness: 0.4, color: rgb(0, 0, 0) });
+        }
+        rows.forEach((row, i) => sheet.drawText(row, { x: x - 3, y: 241 - 7 * i, size: 5, font }));
+      }
+      const page = indexInkPage(await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }))!;
+      const { hits, setAside } = find(page, box(60, 60, 14));
+      expect(near(hits, { x: 160, y: 60 })?.doubts).toEqual([]);
+      expect(near(hits, { x: 260, y: 60 })).toBeUndefined();
+      expect(setAside).toBe(1);
+    });
+
+    it("asks about a copy that rests on overlapping contours of one fill", async () => {
+      const sheet = await drawing((page) => {
+        for (const x of [60, 120]) for (const at of [-10, -4]) {
+          page.drawRectangle({ x: x + at, y: 240 + at, width: 14, height: 14, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+        }
+        // The union of the same two squares, painted in one go: their sides inside it are not seen.
+        page.drawSvgPath("M 170 56 H 184 V 70 H 170 Z M 176 50 H 190 V 64 H 176 Z", { x: 0, y: 300, color: rgb(0, 0, 0) });
+      });
+      const { hits } = find(sheet, box(60, 60, 13));
+      expect(near(hits, { x: 120, y: 60 })?.doubts).toEqual([]);
+      expect(near(hits, { x: 180, y: 60 })?.doubts).toEqual(["fill"]);
     });
 
     it("asks about a bar drawn in one stroke across the symbol's own, up to its outline", async () => {

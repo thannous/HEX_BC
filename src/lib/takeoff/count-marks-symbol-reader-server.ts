@@ -10,7 +10,7 @@ import { SYMBOL_SEARCH_LIMITS, type SymbolSearchPageStatus } from "./count-marks
 import { extractVectorPage } from "./vectors/extraction";
 import { presentQuestions, QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
 import { indexInkPage, inkPattern, inkSymbolHits, withPrintedCopies } from "./count-marks-symbol-ink";
-import { installationOf, vectorPattern, vectorSymbolHits } from "./count-marks-symbol-vector";
+import { installationOf, sizedHits, vectorPattern, vectorSymbolHits } from "./count-marks-symbol-vector";
 import { boxContains, type Box, type Point } from "./vectors/geometry";
 import { isRasterExtraction } from "./vectors/pipeline";
 
@@ -222,11 +222,12 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       const keep = (centre: Point) => eligible({ x: centre.x / width, y: centre.y / height }) && onInstallation(centre);
       const paired = pairs
         ? vectorSymbolHits(vector, pattern, pageDeadline, { aborted: pageStop?.aborted, keep })
-        : { hits: [], setAside: 0, judged: [], limited: false };
+        : { hits: [], setAside: 0, judged: [], copies: [], limited: false };
       const inked = printed && ink ? inkSymbolHits(ink, printed, { aborted: pageStop?.aborted, keep,
-        deadline: pageDeadline, model: samePage ? framed : undefined, taken: paired.judged }) : { hits: [], setAside: 0, limited: !!printed };
-      const found = { hits: withPrintedCopies(paired.hits, inked.hits), limited: paired.limited || inked.limited,
-        setAside: paired.setAside + inked.setAside };
+        deadline: pageDeadline, model: samePage ? framed : undefined, taken: paired.judged, paired: paired.copies }) : null;
+      const found = { hits: inked ? withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits) : paired.hits,
+        limited: paired.limited || (inked ? inked.limited : !!printed),
+        setAside: paired.setAside + (inked?.setAside ?? 0) };
       // The copies without doubt first, then the questions, the most probable first (vectorSymbolHits): at most
       // QUESTIONS_PRESENTED of them are proposed, the page's limit keeps the copies first, and every question left out
       // by either limit is announced.

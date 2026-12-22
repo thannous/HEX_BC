@@ -2,7 +2,7 @@ import { isNearWhite } from "./vectors/colors";
 import { shownGroups, type VectorPageExtraction } from "./vectors/extraction";
 import { emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
 import {
-  copyLikelihood, normalizedLettering, PEN_DIFFERENCE, penDifference, referenceScale, sizeRatio, SYMBOL_DOUBTS, withSizeDoubt, type SymbolDoubt,
+  copyLikelihood, normalizedLettering, PEN_DIFFERENCE, penDifference, referenceScale, sameSize, sizeRatio, SYMBOL_DOUBTS, withSizeDoubt, type SymbolDoubt,
 } from "./bench/count-pins/symbol-doubts";
 
 /**
@@ -82,17 +82,22 @@ type Ink = {
 export type InkPage = { page: VectorPageExtraction; ink: Ink;
   /** The page's groups drawn in a pen, or in one near enough (PEN_DIFFERENCE). */
   samePens: (color: string) => Uint8Array;
+  /** The groups whose contours are where paint starts or stops, when some are not (ambiguousFill: contours that overlap). */
+  sureEdges: Uint8Array | null;
   /** The page's fills and their lettering, sorted by height (within). */
   fills: Fill[]; texts: Lettering[] };
-/** One contour filled: `paints` is false for a hole of its compound fill (`compound`), and for a fill in the paper's colour. */
-type Fill = Box & { start: number; count: number; order: number; compound: number | null; paints: boolean };
+/**
+ * One contour filled: `paints` is false for a hole of its compound fill (`compound`), and for a fill in the paper's colour;
+ * null when its contours overlap, so that what is painted inside is not known.
+ */
+type Fill = Box & { start: number; count: number; order: number; compound: number | null; paper: boolean; paints: boolean | null };
 type Lettering = Box & Point & { h: number; str: string; dx: number; dy: number };
 
 type Sample = { x: number; y: number; dx: number; dy: number; pen: string };
 type Baseline = { x0: number; y0: number; x1: number; y1: number; length: number; pen: string };
 export type InkPattern = {
   samples: Sample[]; order: number[]; step: number; baselines: Baseline[]; diagonal: number; pen: string;
-  half: { x: number; y: number }; text: string; ink: number; fills: boolean[];
+  half: { x: number; y: number }; text: string; ink: number; fills: (boolean | null)[];
   /** The share of its points on lines that go on straight past it. */
   passing: number;
 };
@@ -218,11 +223,12 @@ export function indexInkPage(page: VectorPageExtraction, stopped: () => boolean 
   };
   const fills = page.paths.flatMap((path, order): Fill[] => {
     const group = page.groups[path.group];
-    if (!group.fill || !shown[path.group] || group.ambiguousFill || path.count < 3) return [];
+    if (!group.fill || !shown[path.group] || path.count < 3) return [];
     const box = emptyBox();
     for (let i = path.start; i < path.start + path.count; i++) extendBox(box, page.points[2 * i], page.points[2 * i + 1]);
-    return [{ ...box, start: path.start, count: path.count, order, compound: group.compoundFill ?? null,
-      paints: !group.knockout && !isNearWhite(group.color) }];
+    const paper = isNearWhite(group.color);
+    return [{ ...box, start: path.start, count: path.count, order, compound: group.compoundFill ?? null, paper,
+      paints: group.ambiguousFill ? null : !group.knockout && !paper }];
   }).sort((a, b) => a.y0 - b.y0);
   const texts = page.texts.flatMap((text): Lettering[] => {
     if (!text.str.trim()) return [];
@@ -231,8 +237,9 @@ export function indexInkPage(page: VectorPageExtraction, stopped: () => boolean 
     return [{ x, y, h: text.height, str: text.str, dx, dy,
       x0: x - Math.abs(dx), y0: y - Math.abs(dy), x1: x + Math.abs(dx), y1: y + Math.abs(dy) }];
   }).sort((a, b) => a.y0 - b.y0);
+  const sureEdges = page.groups.some((group) => group.ambiguousFill) ? Uint8Array.from(page.groups, (group) => Number(!group.ambiguousFill)) : null;
   const trace = inkTrace(page, xy, count, stopped);
-  return trace && { page, samePens, fills, texts, ink: { xy, pen, path: from, run, count, lines, lengths, linePen, lineRun, near, grid: { cell, columns, rows, starts, held }, trace } };
+  return trace && { page, samePens, sureEdges, fills, texts, ink: { xy, pen, path: from, run, count, lines, lengths, linePen, lineRun, near, grid: { cell, columns, rows, starts, held }, trace } };
 }
 
 /** The cells of the trace's side, in points: finer, the trace of an A0 sheet would weigh more than its drawing. */
@@ -351,7 +358,8 @@ function letteringIn({ texts }: InkPage, half: { x: number; y: number }, t: Pose
     const at = unplace(t, x + end * dx, y + end * dy);
     return Math.abs(at.x) <= half.x + 0.5 / t.scale && Math.abs(at.y) <= half.y + 0.5 / t.scale;
   }));
-  const angle = Math.atan2(t.b, t.a);
+  // In reading order along its own baseline: lettering is often kept upright in a symbol turned around it.
+  const angle = Math.atan2(inside.reduce((sum, { dy }) => sum + dy, 0), inside.reduce((sum, { dx }) => sum + dx, 0));
   const c = Math.cos(angle), s = Math.sin(angle);
   const along = (t: Point) => t.x * c + t.y * s, across = (t: Point) => t.y * c - t.x * s;
   inside.sort((a, b) => Math.abs(across(a) - across(b)) > Math.min(a.h, b.h) / 2 ? across(a) - across(b) : along(a) - along(b));
@@ -547,7 +555,7 @@ function settle(ink: Ink, pattern: InkPattern, t: Pose, reach: number): Pose {
   return { ...t, x: t.x + (bx * yy - by * xy) / det, y: t.y + (by * xx - bx * xy) / det };
 }
 
-/** Where a placement is filled by a drawing of its own size (not by the wall or the room it lies on), place by place. */
+/** Where a placement is filled by a drawing of its own size (not by the wall or the room it lies on), place by place; null: not known. */
 function fillsIn({ page, fills }: InkPage, half: { x: number; y: number }, t: Pose, box: Box) {
   const own = within(fills, box, 0.1 * Math.max(box.x1 - box.x0, box.y1 - box.y0)).sort((a, b) => a.order - b.order);
   const area = (fill: Fill) => (fill.x1 - fill.x0) * (fill.y1 - fill.y0);
@@ -557,9 +565,11 @@ function fillsIn({ page, fills }: InkPage, half: { x: number; y: number }, t: Po
     let seen: Fill | null = null;
     for (const fill of own) {
       if (!pointInRing(at, page.points, fill.start, fill.count)) continue;
+      // The paper's colour hides nothing where nothing was painted.
+      if (fill.paper && fill.paints === null && (!seen || seen.paints === false)) continue;
       if (!seen || fill.compound === null || fill.compound !== seen.compound || area(fill) < area(seen)) seen = fill;
     }
-    return seen?.paints ?? false;
+    return seen ? seen.paints : false;
   });
 }
 
@@ -571,15 +581,22 @@ export type InkSearch = {
   model?: Box;
   /** The subpaths of the copies the vertex matcher found or set aside: it has judged them. */
   taken?: Iterable<number>;
+  /** The copies it found, for the one size all the page's copies are measured against. */
+  paired?: readonly PairedCopy[];
   maxHits?: number;
 };
 
+export type PairedCopy = Point & { scale: number; model?: boolean; doubts: readonly SymbolDoubt[] };
+
 const none: readonly number[] = [];
 
-/** The copies of the example on the page, each once, the surest first. `limited`: time or places ran out. */
+/**
+ * The copies of the example on the page, each once, the surest first, and the size they are measured against (`reference`).
+ * `limited`: time or places ran out.
+ */
 export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: InkSearch) {
   const { ink, page } = target;
-  const { deadline, aborted, keep = () => true, scale: expected = 1, model, taken = none, maxHits = 1200 } = options;
+  const { deadline, aborted, keep = () => true, scale: expected = 1, model, taken = none, paired = [], maxHits = 1200 } = options;
   const { lines, lengths } = ink;
   /** A place, its fullest placement, and the other turns that fit it as well: a square's four, mirrored or not. */
   type Placed = { t: Pose; coverage: number; turns: Pose[] };
@@ -706,18 +723,22 @@ export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: Ink
     if (judged !== "lettering") hits.push({ ...judged, taken: answered });
     else if (!answered) setAside++;
   }
-  const reference = referenceScale(hits.filter(({ coverage }) => coverage >= WHOLE_COVERAGE));
+  // A drawing put back together never sets the size (judgedHits), and a copy both matchers found counts once.
+  const sizes = paired.filter((copy) => !copy.doubts.includes("stroke"));
+  const whole = hits.filter(({ coverage, box, scale }) => coverage >= WHOLE_COVERAGE && !sizes.some((copy) =>
+    copy.x > box.x0 && copy.x < box.x1 && copy.y > box.y0 && copy.y < box.y1 && sameSize(copy.scale, scale)));
+  const reference = referenceScale([...sizes, ...whole]);
   hits = withSizeDoubt(hits, reference).map((hit) => ({ ...hit, reference }))
     .filter(({ coverage, doubts }) => coverage >= WHOLE_COVERAGE || !(doubts.includes("size") || doubts.includes("pen")));
-  return { hits, setAside, limited };
+  return { hits, setAside, limited, reference };
 }
 
 /** The share of the example's points printed under a placement, and those that are not. */
-function printed(ink: Ink, pattern: InkPattern, t: Pose, reach: number, pens?: Map<string, Uint8Array>) {
+function printed(ink: Ink, pattern: InkPattern, t: Pose, reach: number, pens?: (color: string) => Uint8Array) {
   const missing = pattern.samples.filter((s) => {
     const { x, y } = place(t, s.x, s.y);
     const dx = (t.a * s.dx - t.mirror * t.b * s.dy) / t.scale, dy = (t.b * s.dx + t.mirror * t.a * s.dy) / t.scale;
-    return strokeUnder(ink, x, y, dx, dy, reach, pens?.get(s.pen)) < 0;
+    return strokeUnder(ink, x, y, dx, dy, reach, pens?.(s.pen)) < 0;
   });
   return { coverage: 1 - missing.length / pattern.samples.length, missing };
 }
@@ -748,7 +769,8 @@ export type PrintedSymbolHit = Point & { box: Box; method: "symbol_vector"; conf
 
 /**
  * The copies of both matchers of the drawing: those paired vertex for vertex keep their judgement, a copy found by its ink
- * is added unless they answered for it. The copies without doubt first, then the most probable questions.
+ * is added unless they answered for it. All are measured against one size, the `reference` of inkSymbolHits. The copies
+ * without doubt first, then the most probable questions.
  */
 export function withPrintedCopies<T extends PrintedSymbolHit>(paired: readonly T[], printed: readonly InkHit[]): PrintedSymbolHit[] {
   const added = printed.filter(({ taken }) => !taken).map(({ x, y, box, coverage, scale, reference, doubts }) => ({
@@ -760,10 +782,10 @@ export function withPrintedCopies<T extends PrintedSymbolHit>(paired: readonly T
 
 /** What a placement prints that the example does, does not, or prints otherwise; null when it is no copy after all. */
 function judge(target: InkPage, pattern: InkPattern, t: Pose, model?: Box): InkHit | "lettering" | null {
-  const { ink, samePens } = target;
+  const { ink, samePens, sureEdges } = target;
   const reach = reachFor(pattern.diagonal * t.scale);
   // In the example's own pens first: among pipes, some ink of another network lies under almost any shape.
-  const own = printed(ink, pattern, t, reach, new Map([...new Set(pattern.samples.map(({ pen }) => pen))].map((color) => [color, samePens(color)])));
+  const own = printed(ink, pattern, t, reach, samePens);
   const doubts = new Set<SymbolDoubt>();
   let { coverage, missing } = own;
   if (coverage < ASKED_COVERAGE) {
@@ -782,7 +804,9 @@ function judge(target: InkPage, pattern: InkPattern, t: Pose, model?: Box): InkH
     if (pattern.text && !text) doubts.add("notext");
     if (!pattern.text && text) doubts.add("text");
     const fills = fillsIn(target, pattern.half, t, box);
-    if (fills.filter((filled, i) => filled !== pattern.fills[i]).length > FILL_DIFFERENCE * fills.length) doubts.add("fill");
+    if (fills.filter((filled, i) => filled === null || filled !== pattern.fills[i]).length > FILL_DIFFERENCE * fills.length) doubts.add("fill");
+    // Contours that overlap inside one fill are not all where its paint stops: a copy resting on them is not seen for sure.
+    else if (sureEdges && printed(ink, pattern, t, reach, () => sureEdges).coverage < COUNTED_COVERAGE) doubts.add("fill");
     const passing = passingShare(ink, pattern.samples, t, box, reach);
     if (passing > PASSING_MOST || passing > pattern.passing + PASSING_IN_PLUS) doubts.add("stroke");
     if (extraInk(ink, samePens(pattern.pen), pattern, t, box, reach) > EXTRA_INK * pattern.ink * t.scale) doubts.add("text");
