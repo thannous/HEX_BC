@@ -59,7 +59,8 @@ type Found = { x: number; y: number; box: Box; pathIds: number[]; scale: number;
  * The copies kept, judged and collapsed: those drawn over an ambiguous fill, or whose centre `keep` refuses, left out;
  * their size judged against the reference of the copies kept (referenceScale), each given its likelihood as its
  * confidence, so the collapse keeps a copy without doubt over a doubtful one at the same place, and the copies without
- * doubt come first. `setAside`: the copies kept whose lettering differs (symbol-doubts.ts), each counted once.
+ * doubt come first. `setAside`: the copies kept whose lettering differs (symbol-doubts.ts), each counted once, and their
+ * places (`setAsideAt`).
  */
 function judgedHits(found: readonly Found[], setAside: readonly SetAsideCopy[],
   keep: (centre: Point) => boolean) {
@@ -69,8 +70,8 @@ function judgedHits(found: readonly Found[], setAside: readonly SetAsideCopy[],
   const candidates = withSizeDoubt(kept, reference).map(({ x, y, box, pathIds, scale, doubts }) => ({
     x, y, box, pathIds, method: "symbol_vector" as const, confidence: copyLikelihood(doubts, sizeRatio(scale, reference)), doubts,
   }));
-  const keys = new Set(setAside.filter(({ x, y }) => keep({ x, y })).map(({ key }) => key));
-  return { hits: collapseSymbolOccurrences(candidates) as VectorSymbolHit[], setAside: keys.size };
+  const aside = new Map(setAside.filter(({ x, y }) => keep({ x, y })).map((copy) => [copy.key, copy]));
+  return { hits: collapseSymbolOccurrences(candidates) as VectorSymbolHit[], setAside: aside.size, setAsideAt: [...aside.values()] };
 }
 
 /**

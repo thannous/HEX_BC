@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const SYMBOL_SEARCH_LIMITS = { pages: 12, plans: 12, pageHits: 200, elapsedMs: 35_000 } as const;
+export const SYMBOL_SEARCH_LIMITS = { pages: 12, plans: 12, pageHits: 200, elapsedMs: 45_000 } as const;
 
 const unit = z.number().finite().min(0).max(1);
 const page = z.number().int().min(1).max(100_000);
