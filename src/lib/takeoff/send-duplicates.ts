@@ -112,7 +112,8 @@ export function orphanedSendDuplicates(others: readonly SendOtherLine[], scope: 
     const partners = item.rule_results.find((result) => result.rule === "zone_overlap")?.details?.partners ?? [];
     const drawn = (lines: typeof partners) => lines.reduce((total, partner) => total + partner.overlap_m, 0);
     const sheetOf = (lineId: string) => partners.find((partner) => partner.item_id === lineId)?.zone ?? null;
-    const gave = reductionsOf(item).filter((entry) => entry.reason === "duplicate" && (!item.is_excluded || entry.at_send === "set_aside"));
+    const gave = reductionsOf(item).filter((entry) => entry.reason === "duplicate")
+      .filter((entry) => !item.is_excluded || entry.at_send === "set_aside");
     const sheets = new Set(gave.map((entry) => sheetOf(entry.partner_item_id)));
     const taken: string[] = [];
     let lost = 0;
