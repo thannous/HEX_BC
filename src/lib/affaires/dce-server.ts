@@ -421,6 +421,11 @@ function signalKey(files: DceFile[], start: number) {
     ? "indices-" + start : headingKey(files, start);
 }
 
+/** Every key a page may be stored under, newest generation first. The bare start is always the oldest. */
+function signalKeys(files: DceFile[], start: number) {
+  return [...new Set([signalKey(files, start), headingKey(files, start), previousSignalKey(files, start), String(start)])];
+}
+
 async function inspect(store: Archive, id: string, file: DceFile, signal: AbortSignal): Promise<Signal> {
   const fileName = file.path.split("/").at(-1)!;
   const kind = previewKind(fileName);
@@ -574,29 +579,32 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
   }
   if (cmd.action === "open") {
     await complete(store, id, files);
-    const latest = await store.latestChoice(id);
-    const draft = await store.latestDraft(id);
+    // The draft is read after the choice: read together, a decision saved in between could come with an older draft.
+    const readTriage = async () => {
+      const latest = await store.latestChoice(id);
+      return { latest, draft: await store.latestDraft(id) };
+    };
     // Per-reader preferences are optional. A failed read must neither hide a
     // deposit nor let a fresh empty selection replace a saved one.
-    let marks: z.infer<typeof marksSchema> | null = {
-      reader: store.reader(id), revision: 0, pinned: [], dismissed: [], read: [],
-    };
-    try {
-      const rev = await store.lastRevision(id, "reading");
-      if (rev) {
+    const readMarks = async (): Promise<z.infer<typeof marksSchema> | null> => {
+      try {
+        const rev = await store.lastRevision(id, "reading");
+        if (!rev) return { reader: store.reader(id), revision: 0, pinned: [], dismissed: [], read: [] };
         const path = readingFolder(id, store.user) + "/" + String(rev).padStart(10, "0");
-        marks = marksSchema.parse(await store.read(path, preview));
-        if (marks.revision !== rev || marks.reader !== store.reader(id) || !validMarks(marks, files.length)) marks = null;
+        const marks = marksSchema.parse(await store.read(path, preview));
+        return marks.revision !== rev || marks.reader !== store.reader(id) || !validMarks(marks, files.length) ? null : marks;
+      } catch {
+        preview?.throwIfAborted();
+        return null;
       }
-    } catch {
-      preview?.throwIfAborted();
-      marks = null;
-    }
-    const known = new Set(await store.list(id + "/signals"));
+    };
+    const [{ latest, draft }, marks, signalNames] = await Promise.all([readTriage(), readMarks(), store.list(id + "/signals")]);
+    const known = new Set(signalNames);
     const cached: string[] = [], legacy: string[] = [];
     for (let start = 0; start < files.length; start += 5) {
-      if (known.has(signalKey(files, start))) cached.push(String(start));
-      else if (known.has(headingKey(files, start)) || known.has(previousSignalKey(files, start)) || known.has(String(start))) {
+      const [current, ...older] = signalKeys(files, start);
+      if (known.has(current)) cached.push(String(start));
+      else if (older.some(key => known.has(key))) {
         cached.push(String(start));
         legacy.push(String(start));
       }
@@ -629,9 +637,8 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
           const start = cmd.index + page * 5;
           const prefix = id + "/signals/";
           // Fall back only for absent generations, never on a cancelled or invalid read.
-          const generations = new Set([signalKey(files, start), headingKey(files, start), previousSignalKey(files, start)]);
-          generations.delete(String(start));
-          for (const key of generations) {
+          const generations = signalKeys(files, start);
+          for (const key of generations.slice(0, -1)) {
             try {
               return await store.read<Signal[]>(prefix + key, preview);
             } catch (error) {

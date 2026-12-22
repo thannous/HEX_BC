@@ -19,6 +19,11 @@ export function affaireTakeoffZoneHref(projectId: string, options?: { openOption
   return `/dashboard/affaires/${projectId}?${query}#${AFFAIRE_TAKEOFF_ZONE_ID}`;
 }
 
+/** Opens the reading of one plan of a takeoff, `resume` on the operations left to do. */
+export function planReadingHref(projectId: string, jobId: string, resume = false) {
+  return `/dashboard/affaires/${projectId}/takeoff?relirePlan=${encodeURIComponent(jobId)}${resume ? "&reprendre=1" : ""}`;
+}
+
 export function affaireSectionFromLocation(params: URLSearchParams, hash: string): AffaireWorkbenchSection {
   if (params.get("metreOptions") === "1") return "takeoff";
   const view = params.get("view");

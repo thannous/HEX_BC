@@ -1,8 +1,9 @@
+import { foldText } from "@/lib/text/fold";
 import type { AffaireRegisterEntry } from "./register";
 
 // Suggestions guide the reader. A label, a file name or a click never decides a point.
 export function registerAnswerTool(text: string) {
-  const clean = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const clean = foldText(text);
   if (/\b(?:cumul\w*|doublons?|double[ -]comptage|chevauch\w*|recouvrement|compter deux fois)\b/.test(clean)) return "comparison";
   if (/\b(?:indices?|revision)\b/.test(clean)) return "revision";
   if (/\b(?:reference|cartouche|numero du plan)\b/.test(clean)) return "reference";

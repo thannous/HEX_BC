@@ -120,21 +120,19 @@ export type EstimateEditorToolbarProps = {
   versionId: string;
 };
 
+/** The blockers the send gating names, listed in the toolbar with what lifts each (TI-691). */
+export type EstimateEditorSendBlockersProps = {
+  flags: readonly EstimateSendGatingFlag[];
+  lines: readonly SendBlockerLine[];
+  onBeforeGeneratePdf: () => Promise<boolean>;
+  onPdfPrepared: (data: EstimateEditorData) => void;
+  /** The PDF is ready: the gating is read again. */
+  onPdfReady: () => void;
+};
+
 export type EstimateEditorAlertsProps = {
   statusError: string | null;
   isViewerReadOnly: boolean;
-  canSend: boolean;
-  isSendBlockedForCurrentUser: boolean;
-  /** The blockers the send gating names, listed with what lifts each (TI-691). */
-  sendBlockingFlags?: readonly EstimateSendGatingFlag[];
-  sendBlockerLines?: readonly SendBlockerLine[];
-  onShowLine?: (itemId: string) => boolean;
-  versionId?: string | null;
-  projectId?: string | null;
-  onBeforeGeneratePdf?: () => Promise<boolean>;
-  onPdfPrepared?: (data: EstimateEditorData) => void;
-  /** The PDF is ready: the gating is read again. */
-  onPdfReady?: () => void;
   isDraftLockedByOther: boolean;
   lockHolderLabel: string;
   isAdmin: boolean;

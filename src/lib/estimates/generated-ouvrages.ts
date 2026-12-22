@@ -11,6 +11,7 @@ import {
   normalizeRiskSignals,
   readJsonStringArray,
 } from "@/lib/estimates/generated-ouvrage-evidence";
+import { readEstimateDraftAiOptions } from "@/lib/estimates/draft-ai-generation";
 import { normalizeGeneratedOuvrageParent } from "@/lib/estimates/generated-ouvrage-parent";
 import {
   assertDraftStatus,
@@ -48,7 +49,7 @@ import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { LocalChatGptOverrideUnavailableError } from "@/lib/ai/chatgpt-local-inference";
 import { chatGptReasoningEffortSchema } from "@/lib/ai/chatgpt-model-preferences";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
-import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
+import { resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { StructuredAiError, structuredAiFailureMessage } from "@/lib/ai/structured-ai-diagnostic";
 import type { Database, Json } from "@/types/database";
@@ -2504,23 +2505,7 @@ export async function readGeneratedOuvrageAiOptions(versionId: string) {
     context.supabase, parsed, context, GENERATED_OUVRAGE_VERSION_ACCESS,
   );
   assertDraftStatus(version.status);
-  const { defaultSource, options } = await readAiRequestOptions(context, GENERATED_OUVRAGE_AI_POLICY);
-  const toOption = (option: typeof options.chatgpt_plan) => ({
-    available: option?.ok === true,
-    message: option?.message ?? "Source indisponible.",
-    models: option?.ok ? option.models : [],
-    ...(option?.ok && option.connection?.ceilings && { ceilings: option.connection.ceilings }),
-    preferences: option?.ok ? option.preferences : null,
-  });
-  return {
-    defaultSource,
-    sources: {
-      chatgpt_plan: toOption(options.chatgpt_plan),
-      personal_api_key: toOption(options.personal_api_key),
-    },
-    ...(options.chatgpt_plan?.ok && { planConnectionId: options.chatgpt_plan.planOfferId }),
-    keyConnectionId: options.personal_api_key?.ok ? options.personal_api_key.connection?.id ?? null : null,
-  };
+  return readEstimateDraftAiOptions(context);
 }
 
 export async function generateOuvragesFromText(

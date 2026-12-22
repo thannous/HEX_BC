@@ -10,6 +10,7 @@ import {
   reviewableTakeoffRequestUnits,
 } from "@/lib/takeoff/request-activity";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { plural } from "@/lib/text/plural";
 
 import { useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
 import "./review/takeoff-review-register.css";
@@ -38,7 +39,7 @@ export function TakeoffRequestPlansNav({ projectId, jobId, viewerKey }: { projec
     const missing = units.units.filter(unit => unit.state !== "succeeded" && (!unit.planFileId || !successful.has(unit.planFileId)));
     return <nav aria-label="Plans de cette analyse" className="review-plans-nav" data-testid="takeoff-request-plans-nav">
       <div className="review-plans-nav-row">
-        <p className="font-semibold">{family.length} plans lus</p>
+        <p className="font-semibold">{plural(family.length, "plan lu", "plans lus")}</p>
         <ol className="flex flex-wrap gap-4">
           {family.map(plan => <li key={plan.job}>
             {plan.job === jobId ? <span aria-current="page">{plan.name}</span> :

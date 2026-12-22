@@ -8,6 +8,10 @@ import { namesCommercialQuote } from "./intake-commercial-quote.ts";
 import { planIdentitySchema } from "../takeoff/plan-revision-identity.ts";
 import { planExportOriginSchema } from "./plan-export-origin.ts";
 
+/** The pricing notes a brief was prepared with, and whether its analysis read them. */
+export const briefNotesReceiptSchema = z.object({ revision: z.string(), analyzed: z.boolean() });
+export type BriefNotesReceipt = z.infer<typeof briefNotesReceiptSchema>;
+
 export const AFFAIRE_INTAKE_BUCKET = "affaire-intake";
 export const AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 export const AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL = "50 Mo";

@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { useCellFormula, type FormulaCell } from "../../context/EstimateFormulas";
-import { MEASURE_FORMULA_ERROR, parseMeasureFormula } from "@/lib/estimates/purchase-price-input";
+import { isFormula, MEASURE_FORMULA_ERROR, parseMeasureFormula } from "@/lib/estimates/purchase-price-input";
 import { parseDecimalDraft } from "@/components/estimates/components/estimate-editor-row/shared";
 import { describedByIds, InvalidDraftReason } from "@/components/ui/invalid-draft-reason";
 import { formatDecimalInput, NUMERIC_INPUT_ERROR } from "@/lib/numeric-input/parsers";
@@ -87,10 +87,10 @@ export const DecimalDraftInput = forwardRef<
   const errorId = useId();
 
   const measure = formulaCell && formulaCell.field !== "unit_price_ht_cents";
-  const invalidInputMessage = measure && draftValue?.trimStart().startsWith("=")
+  const invalidInputMessage = measure && draftValue !== null && isFormula(draftValue)
     ? MEASURE_FORMULA_ERROR : inputError;
   const resolve = (raw: string): number | null => {
-    if (measure && raw.trimStart().startsWith("=")) {
+    if (measure && isFormula(raw)) {
       return parseMeasureFormula(raw, formulaCell.field.endsWith("_per_unit"));
     }
     return raw.trim() === "" ? emptyValue ?? 0 : parseValue(raw);

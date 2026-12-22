@@ -9,6 +9,7 @@ import { useToast } from "@/components/feedback/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import type { AffaireRegisterEntry, RegisterAnswerSource } from "@/lib/affaires/register";
 import { documentSlots, documentStatus, outstandingChoices } from "@/lib/affaires/register-documents";
 import { clientSuggestion, registerAnswerTool } from "@/lib/affaires/register-answer";
@@ -46,7 +47,7 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
   const pdfs = plans.filter(doc => /\.pdf$/i.test(doc.fileName));
   const title = tool === "revision" ? "Vérifier l’indice" : tool === "reference" ? "Lire le cartouche"
     : pdfs.length > 1 ? "Comparer les plans" : "Examiner le plan";
-  const preparation = "/dashboard/affaires/" + projectId + "?view=takeoff&metreOptions=1&metreEtape=plans#metre";
+  const preparation = affaireTakeoffZoneHref(projectId, { step: "plans" });
   const blocked = disabled || pending;
   function submit() {
     if (blocked || !answer.trim() || answer.length > 320) return;

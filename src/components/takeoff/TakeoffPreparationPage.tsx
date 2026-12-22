@@ -27,7 +27,7 @@ import { viewKey, type ViewIssue, type PageHint } from "./TakeoffViewReview";
 import { scaleBook, preparationBookSchema, type ZoneSheet } from "@/lib/takeoff/sheet-zones";
 import { MAX_TAKEOFF_PLAN_AREAS, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { canOutlinePage, measurementPages } from "@/lib/takeoff/scope-restrictions";
-import { changePlanAreas } from "@/lib/takeoff/plan-scope";
+import { changePlanAreas, isPdfPlan } from "@/lib/takeoff/plan-scope";
 import { describePlanSource, planViews, retainedContour } from "./preparation-scope";
 import { TakeoffScopePreview } from "./TakeoffScopePreview";
 import { PlanAreaDialog, TakeoffPlanAreas } from "@/components/takeoff/TakeoffPlanAreas";
@@ -391,7 +391,7 @@ export function TakeoffPreparationPage({
   let reviewCount = 0;
   for (const plan of measurePlans) {
     if (plan.document_id.startsWith("upload:") || !availableSources.some(s => s.document_id === plan.document_id)
-      || (plan.mime_type !== "application/pdf" && !/\.pdf$/i.test(plan.document_name))) continue;
+      || !isPdfPlan(plan)) continue;
     const pending: ViewIssue[] = [];
     for (const page of measurementPages(plan)) {
       const local = plan.view_scales?.sheets.find(sheet => sheet.page === page);
@@ -420,8 +420,7 @@ export function TakeoffPreparationPage({
     const count = plan.pages.length || (plan.sealed_page_count ?? plan.page_count);
     return count && pages.length < count ? { ...plan, pages } : plan;
   });
-  const drawable = measurePlans.filter(plan => !plan.saved_plan_areas?.length
-    && (plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name)));
+  const drawable = measurePlans.filter(plan => !plan.saved_plan_areas?.length && isPdfPlan(plan));
   const areas = scope.plan_areas ?? [];
   const selectedAreas = areas.filter(area => drawable.some(plan => retainedContour(plan, area)));
   const includedCount = selectedAreas.filter(area => area.mode === "include").length;

@@ -31,23 +31,37 @@ type Read = Extract<Awaited<ReturnType<typeof readItemControlAction>>, { ok: tru
 type Offer = Extract<Awaited<ReturnType<typeof prepareItemCheckAction>>, { ok: true }>["data"];
 const errorText = (error: unknown) => error instanceof TakeoffActionError ? error.message
   : "Enregistrement non confirmé. Actualisez le suivi pour vérifier la décision.";
+const readErrorText = (error: unknown) => error instanceof TakeoffActionError ? error.message
+  : "Lecture de la mesure impossible. Réessayez.";
 
 export default function AnalysisItemControl(props: Props) {
   const { address, onClose } = props;
-  const { data, error, mutate, isValidating } = useSWR(["item-control", address.viewerKey, address.projectId, address.jobId, address.itemId, address.answerId],
+  const { data, error, mutate } = useSWR(["item-control", address.viewerKey, address.projectId, address.jobId, address.itemId, address.answerId],
     async () => unwrapTakeoffActionResult(await readItemControlAction(address)),
-    { shouldRetryOnError: false, revalidateOnFocus: false,
+    { shouldRetryOnError: false, revalidateOnFocus: false, revalidateOnReconnect: false, revalidateOnMount: false,
       refreshInterval: data => data?.check?.state === "running" ? 2000 : 0 });
-  if (error || !data || (isValidating && data.check?.state !== "running")) return <div className="space-y-2 px-2 text-sm">
+  // Read at each opening, never deduplicated: SWR may still hold the previous opening's measure.
+  const [read, setRead] = useState(false);
+  useEffect(() => { void mutate().finally(() => setRead(true)); }, [mutate]);
+  // Once open, the form stays: a refresh or its failure must not drop what the member is typing.
+  const [opened, setOpened] = useState(false);
+  if (!opened && data && !error && (read || data.check?.state === "running")) setOpened(true);
+  if (!data || !opened) return <div className="space-y-2 px-2 text-sm">
     <Button size="sm" variant="ghost" onClick={onClose}><ArrowLeft aria-hidden="true" />Retour au suivi</Button>
-    {error ? <><p role="alert">{errorText(error)}</p>
+    {error ? <><p role="alert">{readErrorText(error)}</p>
       <Button variant="outline" size="sm" onClick={() => void mutate()}>Actualiser</Button></>
       : <p role="status">Lecture de la mesure enregistrée…</p>}
   </div>;
-  return <ControlForm {...props} item={data} reload={() => void mutate()} key={data.updatedAt} />;
+  return <>
+    {error && <div role="alert" className="flex flex-wrap items-center gap-2 px-2 text-sm text-warning">
+      {readErrorText(error)}
+      <Button variant="outline" size="sm" onClick={() => void mutate()}>Actualiser</Button>
+    </div>}
+    <ControlForm {...props} item={data} stale={Boolean(error)} reload={() => void mutate()} key={data.updatedAt} />
+  </>;
 }
 
-function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: Props & { item: Read; reload: () => void }) {
+function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, reload }: Props & { item: Read; stale: boolean; reload: () => void }) {
   // Keep the original timestamp with the displayed value, even if a background refresh arrives.
   const [original] = useState(item);
   const id = useId();
@@ -162,7 +176,7 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
       {!matched && original.canCheck && <div className="space-y-2">
         <p>Seul cet ouvrage sera contrôlé sur la page {original.page}. La mesure et les autres ouvrages restent inchangés.</p>
         {offer && <p className="font-medium">{offer.label} · {offer.model}</p>}
-        <Button className="w-full" disabled={!!step} onClick={() => void recheck()}>
+        <Button className="w-full" disabled={stale || !!step} onClick={() => void recheck()}>
           <ScanSearch aria-hidden />{step ? "Vérification des réglages…" : offer ? "Confirmer le contrôle IA" : "Relancer le contrôle IA"}
         </Button>
         {offer && <Button variant="ghost" className="w-full" onClick={() => setOffer(null)}>Annuler</Button>}
@@ -217,7 +231,7 @@ function ControlForm({ address, item, onClose, onDone, onBusyChange, reload }: P
       </div>}
       <div className="bottom-0 space-y-1 bg-popover pt-2 lg:sticky">
         <p className="text-xs text-muted-foreground">Aucun appel IA ni envoi au devis.</p>
-        <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={!valid || !validNote(note)} onClick={() => void save()}>
+        <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={stale || !valid || !validNote(note)} onClick={() => void save()}>
           {busy ? "Enregistrement…" : exclude ? "Confirmer la mise à l’écart" : address.answerId
             ? "Enregistrer cette quantité" : "Confirmer et valider cette quantité"}
         </Button>

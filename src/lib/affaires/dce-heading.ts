@@ -1,4 +1,5 @@
 import type { PdfRenderedPage } from "@/lib/pdf/page-render-server";
+import { foldText } from "@/lib/text/fold";
 import { readPlanTitleBlock } from "@/lib/takeoff/plan-revision-identity";
 import { readIntakeCover } from "./intake-cover";
 import { readLabelledTitleBlock } from "./intake-title-block";
@@ -23,7 +24,7 @@ export type DocumentHeading = {
   conflict?: boolean;
 };
 
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const fold = (s: string) => foldText(s).trim();
 const titleField = /^(?:(?:drawing|sheet|document|plan)\s+title|title|titre(?:\s+(?:du |de la )?(?:plan|dessin|document|feuille))?|intitulé|désignation du plan)\s*(?:[:=]\s*|\s+|$)(.*)$/i;
 const nextField = /\s+(?:scale|échelle|echelle|revision|révision|indice|discipline|drawing (?:no|number)|n°\s*(?:de )?plan|date|format|project|projet|drawn by)\s*[:=]/i;
 const ignore = /^(?:voir|suivant|selon|see|refer to|cf\.?|extrait|annexe a|liste des plans|fond de plan|sommaire|nota|general notes|index of drawings|drawing list|reference drawings)\b/;

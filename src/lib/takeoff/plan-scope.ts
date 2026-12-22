@@ -13,8 +13,12 @@ export function measurablePlan(plan: Plan) {
   return plan.kind === "plan" && measurementPages({ ...plan, plan_scope: undefined }).length > 0;
 }
 
+export function isPdfPlan(plan: Pick<Plan, "mime_type" | "document_name">) {
+  return plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name);
+}
+
 export function canDrawPlan(plan: Plan) {
-  return measurablePlan(plan) && (plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name));
+  return measurablePlan(plan) && isPdfPlan(plan);
 }
 
 export function planScopeChoice(plan: Plan, scope: TakeoffPreparation["scope"]): PlanScopeChoice {

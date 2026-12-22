@@ -1,6 +1,6 @@
 import type { BranchDialogue } from "./estimate-outline-dialogue";
-import { foldText } from "@/lib/text/fold";
 import { normalizeTakeoffDpgfUnit } from "./dpgf-unit";
+import { normalizedTitle } from "./outline-tree";
 import type { Poste } from "./poste-list";
 import { sha256Hex } from "./sha256";
 
@@ -60,10 +60,10 @@ export type EstimateOutline = {
   limited: boolean;
 };
 
-const normalized = (title: string) => foldText(title.trim().replace(/\s+/gu, " "));
-const identity = (title: string, unit: string | null) => JSON.stringify([normalized(title), normalizeTakeoffDpgfUnit(unit)]);
-export const outlineMatch = (row: Pick<OutlineObservation,"label"|"unit"|"itemId">) => keyOf(row.itemId ? "item:" + row.itemId : identity(row.label, row.unit));
-const keyOf = (value: string) => sha256Hex(value).slice(0, 24);
+const identity = (title: string, unit: string | null) => JSON.stringify([normalizedTitle(title), normalizeTakeoffDpgfUnit(unit)]);
+export const outlineMatch = (row: Pick<OutlineObservation,"label"|"unit"|"itemId">) => outlineKey(row.itemId ? "item:" + row.itemId : identity(row.label, row.unit));
+/** The opaque key the browser gets in place of an id or a title. */
+export const outlineKey = (value: string) => sha256Hex(value).slice(0, 24);
 const families = new Map([["ml", "Longueurs"], ["m2", "Surfaces"], ["m3", "Volumes"], ["u", "Comptages"], ["ens", "Ensembles"]]);
 
 /** Use a linked estimate's path only for an unambiguous exact match. This never establishes a send target. */
@@ -90,7 +90,7 @@ function inferredPath(category: string | null, unit: string | null) {
   const parts = category?.split(/\s*(?:>|›|→|\s\/\s)\s*/u).map(part => part.trim()).filter(Boolean) ?? [];
   if (!parts.length) parts.push("Ouvrages repérés");
   if (parts.length === 1) parts.push(families.get(normalizeTakeoffDpgfUnit(unit) ?? "") ?? "Autres ouvrages");
-  return parts.slice(0, 5).map(title => ({ id: "category:" + normalized(title), title }));
+  return parts.slice(0, 5).map(title => ({ id: "category:" + normalizedTitle(title), title }));
 }
 
 /** Reuse an existing category for an excluded work without adding a quantity or a new estimate line. */
@@ -99,7 +99,7 @@ export function inferredSectionKey(category: string, unit: string | null) {
 }
 
 export function categoryKey(parent: string | null, title: string) {
-  return keyOf(JSON.stringify([parent ?? "", "category:" + normalized(title)]));
+  return outlineKey(JSON.stringify([parent ?? "", "category:" + normalizedTitle(title)]));
 }
 
 /** Rebuild from the current attempts only. Different plans are evidence for comparison, never additive by default. */
@@ -120,7 +120,7 @@ export function buildEstimateOutline(input: {
     let children = root;
     let parent = "";
     for (const section of path) {
-      const key = keyOf(JSON.stringify([parent, section.id]));
+      const key = outlineKey(JSON.stringify([parent, section.id]));
       let node = nodes.get(key);
       if (!node) {
         node = { key, title: section.title, count: 0, children: [], lines: [] };
@@ -132,7 +132,7 @@ export function buildEstimateOutline(input: {
       parent = key;
       children = node.children;
     }
-    const created: OutlineLine = { key: keyOf(id), match: keyOf(id.startsWith("item:") ? id : identity(title, unit)),
+    const created: OutlineLine = { key: outlineKey(id), match: outlineKey(id.startsWith("item:") ? id : identity(title, unit)),
       title, unit, origins: [], overlap: false };
     nodes.get(parent)!.lines.push(created);
     lines.set(id, created);
@@ -166,7 +166,7 @@ export function buildEstimateOutline(input: {
     const plans = sources.get(group) ?? new Set<string>();
     plans.add(row.fileId ?? row.name ?? row.id);
     sources.set(group, plans);
-    entry.origins.push({ key: keyOf(row.id), document: keyOf(row.fileId ?? row.jobId ?? row.id.split(":")[0]),
+    entry.origins.push({ key: outlineKey(row.id), document: outlineKey(row.fileId ?? row.jobId ?? row.id.split(":")[0]),
       zone: row.zone, received: row.received, name: row.name, page: row.page, quantity: row.quantity,
       unit: row.unit, note: row.note, stage: row.stage });
   }

@@ -16,6 +16,7 @@ import {
   type AffaireIntakeBriefBlockKey,
   type AffaireIntakeBriefDraft,
   type AffaireIntakeBriefStatus,
+  type BriefNotesReceipt,
 } from "@/lib/affaires/intake";
 import type { AffaireAccessProject } from "@/lib/affaires/access-server";
 import { isRecord, toStringOrNull } from "@/lib/value-guards";
@@ -353,7 +354,7 @@ export async function persistAffaireBriefDraft(input: {
   project: AffaireAccessProject;
   uploadId: string;
   draft: AffaireIntakeBriefDraft | null;
-  briefNotes?: { revision: string; analyzed: boolean };
+  briefNotes?: BriefNotesReceipt;
   expectedRevision: string;
   expectedBriefUpdatedAt: string | null;
   leaseToken: string | null;

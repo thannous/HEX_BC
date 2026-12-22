@@ -219,7 +219,9 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     setCheckingOptions(fromButton);
     try {
       const current = await refreshForOptions();
-      if (current?.canOperate && window.location.href === from) props.onOpenOptions();
+      if (window.location.href !== from) return;
+      if (current?.canOperate) props.onOpenOptions();
+      else toast.error({ title: "Préparation indisponible. Actualisez l’affaire." });
     } catch {
       if (window.location.href === from) toast.error({ title: "État du métré indisponible. Réessayez." });
     } finally {

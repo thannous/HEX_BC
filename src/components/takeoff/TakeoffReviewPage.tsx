@@ -2,7 +2,7 @@
 
 import { rememberReviewedPlan } from "./last-reviewed-plan";
 import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
-import { isControlPending, interruptedControl } from "@/lib/takeoff/control-hold";
+import { awaitsControl } from "@/lib/takeoff/control-hold";
 import { ReviewArbitrations } from "./review/ReviewArbitrations";
 import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
 
@@ -898,7 +898,7 @@ export default function TakeoffReviewPage({
   const [unsettled, setUnsettled] = useState(false);
   const readiness = takeoffApplyReadiness({
     pendingReview: !readsItemList && !versionId && (unsettled || items.some(item =>
-      takeoffArrivalReview(item) || isControlPending(item) || (!item.is_excluded && !item.is_verified && interruptedControl(item.metadata)))),
+      takeoffArrivalReview(item) || awaitsControl(item))),
     jobStatus,
     hasDestination: versionId !== null,
     canEdit,

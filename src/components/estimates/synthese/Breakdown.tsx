@@ -62,7 +62,7 @@ function Labor({ data, money, selected, select }: Props) {
 const palette = ["var(--primary)", "var(--success)", "var(--brand-orange)", "var(--brand-accent-light)", "var(--muted-foreground)"];
 const views = ["Achats par lot", "Types de FO", "Main-d’œuvre", "Vente HT"] as const;
 type View = typeof views[number];
-type Group = { name: string; amount: number; rows: SynthesisLine[] };
+type Group = { name: string; amount: number; rows: SynthesisLine[]; others?: true };
 
 function groupCosts(lines: SynthesisLine[], view: View) {
   const groups = new Map<string, Group>();
@@ -79,7 +79,7 @@ function groupCosts(lines: SynthesisLine[], view: View) {
   const sorted = [...groups.values()].sort((a, b) => b.amount - a.amount);
   if (sorted.length <= palette.length) return sorted;
   const tail = sorted.splice(palette.length - 1);
-  return [...sorted, { name: "Autres (" + tail.length + ")", rows: tail.flatMap(t => t.rows),
+  return [...sorted, { others: true, name: "Autres (" + tail.length + ")", rows: tail.flatMap(t => t.rows),
     amount: tail.reduce((sum, t) => sum + t.amount, 0) }];
 }
 
@@ -101,7 +101,7 @@ function Donut({ data, view, money, base }: Props & { view: View }) {
             <small>{percentage(group.amount, total)}</small><strong>{money(group.amount)}</strong>
           </span>}>
           {group.rows.map(row => <Link prefetch={false} key={row.id} href={base + "/edit?focusItemId=" + row.id}>
-            <span>{row.title}{index === 4 && parts.length === 5 && " · " + (view === "Types de FO" ? row.type : row.lot)}</span>
+            <span>{row.title}{group.others && " · " + (view === "Types de FO" ? row.type : row.lot)}</span>
             <b>{money(view === "Vente HT" ? row.net ?? 0 : row.supplies)}</b>
           </Link>)}
         </Disclosure>)}

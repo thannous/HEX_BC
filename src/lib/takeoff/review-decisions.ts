@@ -1,11 +1,12 @@
-import type { EstimateOutline, OutlineSection } from "./estimate-outline";
+import type { EstimateOutline } from "./estimate-outline";
+import { sectionNodes } from "./outline-tree";
+
+export const REVIEW_DECISION_UNITS = ["u", "ml", "m²", "m³", "ens", "kg", "t", "h"] as const;
+export type ReviewDecisionUnit = (typeof REVIEW_DECISION_UNITS)[number];
 
 export function reviewDecisions(outline: EstimateOutline, job: string) {
-  function branches(nodes: OutlineSection[]): OutlineSection[] {
-    return nodes.flatMap(node => [node, ...branches(node.children)]);
-  }
   const seen = new Set<string>();
-  return branches(outline.sections).flatMap(node => (node.dialogue?.questions ?? []).flatMap(q => {
+  return sectionNodes(outline.sections).flatMap(node => (node.dialogue?.questions ?? []).flatMap(q => {
     const reply = q.answer;
     if (q.job !== job || !reply) return [];
     const line = node.lines.find(l => l.key === reply.lineKey);

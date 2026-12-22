@@ -15,6 +15,7 @@ import { isComparableSupplierLine } from "./selected-grid-offer";
 import { supplierComparisonDatabase, VERSION, savedLine, revision, KEPT_PRICE } from "@/test/fixtures/supplier-comparison";
 import { getEstimateSupplierComparisons } from "@/lib/estimates/supplier-comparison-server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { freezeReference, withBasis } from "@/lib/estimates/offer-basis";
 import { EstimatePageTools } from "./EstimatePageTools";
 
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
@@ -845,6 +846,18 @@ it("compte la séparation dans les 5 000 caractères des exclusions", async () =
   await waitFor(() => expect(tools.has("preparer_exclusions")).toBe(true));
   expect(await run("preparer_exclusions", { texte: "bc" })).toHaveProperty("erreur");
   await run("preparer_exclusions", { texte: "b" });
+  expect(proposeExclusions).toHaveBeenCalledOnce();
+});
+
+it("ne compte pas les pièces de référence figées dans les 5 000 caractères", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  const pieces = [1, 2].map(n => freezeReference({ name: "p".repeat(200) + n + ".pdf", revision: "A", date: "2026-12-01", marker: "0123456789ab" }));
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: withBasis(pieces, "a".repeat(4800)) };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_exclusions")).toBe(true));
+  expect(await run("preparer_exclusions", { texte: "b".repeat(200) })).toHaveProperty("erreur");
+  expect(proposeExclusions).not.toHaveBeenCalled();
+  await run("preparer_exclusions", { texte: "b".repeat(199) });
   expect(proposeExclusions).toHaveBeenCalledOnce();
 });
 

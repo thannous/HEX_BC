@@ -12,6 +12,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { planReadingHref } from "@/lib/affaires/hub-panels";
 import { cancelTakeoffJob, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { HAND_ANALYSIS_INTENT } from "@/lib/takeoff/hand-analysis-contracts";
@@ -224,7 +225,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                     {/* Named by the words they show, then their plan, while they run too. */}
                     {recoverable && (
                       <Link className={buttonVariants({ variant: "outline", size: "sm" })} prefetch={false}
-                        href={`/dashboard/affaires/${projectId}/takeoff?relirePlan=${unit.jobId}&reprendre=1`}>
+                        href={planReadingHref(projectId, unit.jobId, true)}>
                         {recoveryLabel(recoverable)}
                       </Link>
                     )}

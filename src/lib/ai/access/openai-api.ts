@@ -1,11 +1,12 @@
 import "server-only";
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AI_EXCHANGE_RATE, DEFAULT_AI_CEILINGS, aiCeiling, aiCeilingsSchema, type AiCeilings } from "@/lib/ai/request-ceilings";
 
 import { openAiUsageSchema, usageOf } from "@/lib/ai/access/openai-usage";
 import { ApiKeyError, isApiKeyError, type ApiKeyCallUsage, type ApiKeyErrorCode } from "@/lib/ai/access/api-key-errors";
+import { opaqueOfferId } from "@/lib/ai/access/offer-id";
 import { createOpenAiLiveSession } from "@/lib/ai/access/openai-live";
 import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 import {
@@ -540,10 +541,9 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
   // Bind even a profile with no key to the authenticated member and tenant. A stable key id
   // remains available for authorized work after the displayed ceilings or reference rate change.
   function ceilingOffer(owner: AiAccessOwner, file: AiAccessFile) {
-    const hash = createHash("sha256").update(JSON.stringify([owner.tenantId, owner.userId,
+    return opaqueOfferId([owner.tenantId, owner.userId,
       file.connections.openai?.connection_id ?? null, AI_EXCHANGE_RATE, file.ceiling_euro_cents ?? DEFAULT_AI_CEILINGS,
-      readAnalysisPreferences(file)])).digest("hex");
-    return [hash.slice(0, 8), hash.slice(8, 12), "8" + hash.slice(13, 16), "a" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
+      readAnalysisPreferences(file)]);
   }
 
   // The same worktree may be served with different protection settings. Refuse even a cleanup or

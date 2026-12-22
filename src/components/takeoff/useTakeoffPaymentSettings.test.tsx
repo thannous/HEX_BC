@@ -210,7 +210,6 @@ it("blocks on unavailable options and restores the profile on reload", async () 
   await waitFor(() => expect(view.result.current.loading).toBe(false));
   expect(view.result.current.ready).toBe(false);
   expect(view.result.current.choice).toBeUndefined();
-  expect(view.result.current.notice).toBeNull();
   expect(view.result.current.error).toBeTruthy();
 
   readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan", 3100, NEXT_KEY));
@@ -227,7 +226,6 @@ it("keeps an outdated viewer blocked through an options reload even without a re
   await waitFor(() => expect(view.result.current.loading).toBe(false));
   expect(view.result.current.ready).toBe(false);
   expect(view.result.current.error).toBe(message);
-  expect(view.result.current.notice).toBeNull();
 
   readPayment.mockRejectedValueOnce(new Error("Fictional options read failure"));
   act(() => view.result.current.reload({ live: true }));

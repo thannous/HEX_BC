@@ -76,6 +76,7 @@ import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 import { useIntakeUploadFeedback, type IntakeUploadFeedbackState } from "./IntakeUploadFeedback";
 import { useDossierPoll } from "./useAffaireDossier";
 import { formatFileSize } from "@/lib/file-validation";
+import { plural } from "@/lib/text/plural";
 import { GoogleDriveImport, openGoogleDriveImport } from "./GoogleDriveImport";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import {
@@ -499,7 +500,7 @@ function DeskContents({
       setBatch(undefined);
       setFailures([]);
       setMessage("");
-      setProgress(`Analyse de ${eligible.length} pièce${eligible.length > 1 ? "s" : ""}…`);
+      setProgress(`Analyse de ${plural(eligible.length, "pièce")}…`);
       submitted = true;
       // The action returns after the whole selection. Wake the idle feed once
       // the first piece is reserved, with a second chance for slow starts.
@@ -580,7 +581,7 @@ function DeskContents({
           {embedded && plansHref && <Link className="document-desk-button" href={plansHref}>Plans</Link>}
           <div className="document-desk-progress">
             {embedded && awaitingCount > 0 && !workspace.launchRunning ? (
-              <span>{`${awaitingCount} pièce${awaitingCount > 1 ? "s" : ""} à classer`}</span>
+              <span>{`${plural(awaitingCount, "pièce")} à classer`}</span>
             ) : null}
             {canManage && ready > 0 ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : <>
             {(!embedded || !awaitingCount || workspace.launchRunning) && (

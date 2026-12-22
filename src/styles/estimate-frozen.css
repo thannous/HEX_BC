@@ -1625,16 +1625,10 @@
   display: none;
 }
 
-/* Menu « … » de la ligne : masque par defaut, il apparait quand la ligne porte
-   des details longs, et quand la colonne Designation devient trop etroite pour
-   afficher les pastilles a cote du titre. */
+/* Menu « … » de la ligne. */
 .estimate-line-more {
-  display: none;
-  flex: 0 0 auto;
-}
-
-.estimate-line-more--available {
   display: inline-flex;
+  flex: 0 0 auto;
 }
 
 .estimate-line-more__trigger {
@@ -1688,19 +1682,11 @@
   .estimate-line-designation__primary > [data-testid="estimate-v3-line-state"] {
     display: none;
   }
-
-  .estimate-line-more {
-    display: inline-flex;
-  }
 }
 
 @container estimate-designation (max-width: 430px) {
   .estimate-line-designation__support {
     display: none;
-  }
-
-  .estimate-line-more {
-    display: inline-flex;
   }
 }
 

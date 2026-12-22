@@ -50,6 +50,7 @@ import { describeTakeoffRequestOrigin } from "@/lib/takeoff/request-activity";
 import { readingLine, readingOrder } from "@/lib/takeoff/reading-progress";
 import { readingIssue } from "@/lib/takeoff/reading-interruption";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { recoveryOf } from "@/lib/takeoff/reading-recovery";
 import { savedReadings } from "@/lib/takeoff/reading-recovery-server";
 import { readingSteps } from "@/lib/takeoff/reading-steps";
 import { controlFailure, progressFailureMessage, resolveTakeoffVisibleJobStatus,
@@ -221,10 +222,10 @@ async function readAnalysisProgressSnapshot(
       pages.read("requestLive", () => readRequests(true)),
       pages.read("requestEnd", () => readRequests(false)),
       readStandaloneJobs(),
+      !cursor && pending ? readOutlineAlerts(tenantId, userId) : [],
     ]) : null),
   ]);
-  const questions = !cursor && takeoff && pending ? await readOutlineAlerts(tenantId, userId) : [];
-  const [liveRequests, endedRequests, standaloneJobs] = takeoff ?? [[], [], { live: [], ended: [] }];
+  const [liveRequests, endedRequests, standaloneJobs, questions] = takeoff ?? [[], [], { live: [], ended: [] }, []];
   const requests = latestRows(liveRequests, endedRequests);
   const jobsByState = latestRows(standaloneJobs.live, standaloneJobs.ended);
   const requestJobs = requests.flatMap(row => row.jobs);
@@ -337,6 +338,9 @@ async function readAnalysisProgressSnapshot(
     }, own);
   }
 
+  // A partial control: units the reading held back, or a control still to answer on this analysis.
+  const openControlJobs = new Set(controls.flatMap(control => control.answerId ? [] : [control.jobId]));
+  const isHeld = (job: Pick<Job, "id" | "held">) => Boolean(job.held?.length) || openControlJobs.has(job.id);
   for (const row of requests) {
     if (!isLaunchState(row.state)) continue;
     const { project } = row;
@@ -379,17 +383,16 @@ async function readAnalysisProgressSnapshot(
       // Checkpoint availability is not in the database marker. Re-check it at the very next poll.
       if (unavailable) changesAt = now;
       const reviewHref = line.state === "review" && reviewLinks.get(job.id);
-      const held = Boolean(job.held?.length) || controls.some(control => !control.answerId && control.jobId === job.id);
+      const held = isHeld(job);
       return { ...line, ...(held && { label: "Revue ouverte · contrôle partiel" }),
         steps: readingSteps(job, line, row, saved, recoveries.stops.get(job.id), held),
         ...(reviewHref && { reviewHref }),
         ...(issue && { issue: unavailable ? "unavailable" as const : issue }),
-        ...(canReadAgain && !unavailable && (saved ? { recovery: { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total } }
+        ...(canReadAgain && !unavailable && (saved ? { recovery: recoveryOf(saved) }
           : { rereadJobId: job.id })) };
     });
     const historical = readings.length > 0 && readings.every(line => "replaced" in line);
-    const partial = state === "finished" && row.outcome === "success" && row.jobs.some(job =>
-      job.held?.length || controls.some(control => !control.answerId && control.jobId === job.id));
+    const partial = state === "finished" && row.outcome === "success" && row.jobs.some(isHeld);
     const updatedAt = new Date(row.closed_at ?? row.updated_at).toISOString();
     add(project, {
       id: row.id, kind: "takeoff", state,

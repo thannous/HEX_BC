@@ -274,6 +274,15 @@ describe("updateAffaireRegisterEntryStatus", () => {
     for (const answer of answers) expect(eventPayloads[0]).toMatchObject({after_payload:{comment:expect.stringContaining(answer)}});
   });
 
+  it("asks to retry while the brief is being recorded", async () => {
+    const {supabase} = createSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    supabase.rpc.mockImplementation(async (name: string) => ({ data: null,
+      error: name === "read_role_policy" ? null : { code: "55P03", message: "could not obtain lock on row" } }) as never);
+    await expect(updateAffaireRegisterEntryStatus({projectId:PROJECT_ID, entryId:ENTRY_ID, expectedUpdatedAt:NOW, status:"validated", comment:"Repère fictif confirmé."}))
+      .rejects.toMatchObject({ status: 409, message: "Le brief est en cours d’enregistrement. Réessayez dans un instant." });
+  });
+
   it("refuses a stale continuation before creating an assumption", async () => {
     const {supabase} = createSupabaseMock();
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);

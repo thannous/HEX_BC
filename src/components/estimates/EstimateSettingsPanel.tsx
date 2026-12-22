@@ -2,7 +2,7 @@
 
 import { Disclosure } from "@/components/ui/disclosure";
 import { preliminaryOffer, togglePreliminary, withPreliminary } from "@/lib/estimates/preliminary";
-import { BASIS_TITLE, displayReference, splitBasis } from "@/lib/estimates/offer-basis";
+import { BASIS_TITLE, displayReference, OFFER_LIMITS_MAX_LENGTH, splitBasis } from "@/lib/estimates/offer-basis";
 import { legacyPricingInputs, settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { ExclusionsProposalContext, useProposalSaveShortcut } from "./editor/proposal-context";
 import { useContext, useEffect, useState } from "react";
@@ -307,11 +307,11 @@ export function EstimateSettingsPanel({
       </Disclosure>}
       <div className={FIELD_CLASS} data-testid="estimate-exclusions-section">
         <label className="flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={preliminary} disabled={commonDisabled || splitBasis(toggled).limits.length > 5000}
+          <input type="checkbox" checked={preliminary} disabled={commonDisabled || splitBasis(toggled).limits.length > OFFER_LIMITS_MAX_LENGTH}
             onChange={() => changeCommon({ exclusions: toggled })} />
           Préchiffrage sans valeur contractuelle
         </label>
-        {splitBasis(toggled).limits.length > 5000 && <p className="text-xs">Raccourcissez les précisions pour ajouter la mention.</p>}
+        {splitBasis(toggled).limits.length > OFFER_LIMITS_MAX_LENGTH && <p className="text-xs">Raccourcissez les précisions pour ajouter la mention.</p>}
         <FieldLabel htmlFor="estimate-exclusions" className={cn(SECTION_TITLE_CLASS, "text-foreground!")}>
           Précisions et exclusions particulières
         </FieldLabel>
@@ -325,7 +325,7 @@ export function EstimateSettingsPanel({
           className="min-h-24 resize-y text-sm"
           value={limits}
           disabled={commonDisabled}
-          maxLength={Math.max(0, 5001 - splitBasis(compose("x")).limits.length)}
+          maxLength={Math.max(0, OFFER_LIMITS_MAX_LENGTH + 1 - splitBasis(compose("x")).limits.length)}
           aria-describedby="estimate-exclusions-hint"
           placeholder="Ex. : cordiste, DOE, équilibrage, calorifuge des robinetteries…"
           onChange={(event) => changeCommon({ exclusions: compose(event.target.value) })}
@@ -333,9 +333,9 @@ export function EstimateSettingsPanel({
         {proposed && addition !== null && !commonDisabled && (
           <div className="space-y-2">
             <FieldLabel htmlFor="estimate-proposed-exclusions">Texte proposé à ajouter</FieldLabel>
-            <Textarea id="estimate-proposed-exclusions" value={addition} maxLength={5000}
+            <Textarea id="estimate-proposed-exclusions" value={addition} maxLength={OFFER_LIMITS_MAX_LENGTH}
               onChange={event => setAddition(event.target.value)} />
-            <Button type="button" onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} disabled={!addition.trim() || splitBasis([commonSettings.exclusions, addition].filter(Boolean).join("\n")).limits.length > 5000}
+            <Button type="button" onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} disabled={!addition.trim() || splitBasis([commonSettings.exclusions, addition].filter(Boolean).join("\n")).limits.length > OFFER_LIMITS_MAX_LENGTH}
               onClick={() => {
                 if (!proposed.session.valid()) return;
                 proposed.session.finish();

@@ -18,7 +18,7 @@ import { getTakeoffLowConfidenceThresholdForTenant } from "@/lib/takeoff/feature
 import { forcedItemError, FORCE_MESSAGES, needsEquippedSurfaceBeforeSend, packForcedItems, type ForcedEntry } from "@/lib/takeoff/force-reasons";
 import { checkApplyGuard, type GuardBlockedItem } from "@/lib/takeoff/guards";
 import { readEstimateOutline } from "./estimate-outline-server";
-import { isControlPending, interruptedControl } from "./control-hold";
+import { awaitsControl } from "./control-hold";
 import { takeoffArrivalReview } from "./arrival-selection";
 import { hasSendClassification, sendOutline } from "./send-outline";
 import { reviewDecisions } from "./review-decisions";
@@ -403,8 +403,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   const sentItems = preview.items.filter((item) => !item.original.is_excluded && item.action !== "skip");
   const outline = job.execution_provider !== "hand"
     ? await readEstimateOutline(job.project_id, { kind: "job", id: job.id }, ctx.tenantId + ":" + ctx.userId) : null;
-  const undecided = items.filter(item => takeoffArrivalReview(item) || isControlPending(item) ||
-    (!item.is_excluded && !item.is_verified && interruptedControl(item.metadata))).length
+  const undecided = items.filter(item => takeoffArrivalReview(item) || awaitsControl(item)).length
     + (outline ? reviewDecisions(outline, job.id).filter(row => !row.reviewed).length : 0);
   const structured = outline && destination && destination.kind !== "version_copy"
     && hasSendClassification(outline.revision, sentItems, byId);

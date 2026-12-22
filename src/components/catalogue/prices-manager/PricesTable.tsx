@@ -30,6 +30,7 @@ import {
   SUPPLIER_OFFER_VALIDITY_LABELS,
   type SupplierOfferValidityState,
 } from "@/lib/catalogue/supplier-offer-validity";
+import { PRECISE_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -65,7 +66,7 @@ const STATE_VARIANT: Record<SupplierOfferValidityState, NonNullable<BadgeProps["
 
 /** Quantity per purchase unit (2.9), French decimals without trailing zeros. */
 function formatQuantity(value: number) {
-  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 }).format(value);
+  return PRECISE_FORMAT.format(value);
 }
 
 function formatPrice(item: EnrichedPrice) {

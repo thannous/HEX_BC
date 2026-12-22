@@ -20,5 +20,10 @@ export function interruptedControl(metadata: unknown) {
   return typeof reason === "string" && reason.trim() ? reason : null;
 }
 
+/** The independent control of this item is still to settle: held out of the takeoff, or interrupted and not verified since. */
+export function awaitsControl(item: { is_excluded: boolean; is_verified: boolean; exclusion_reason?: string | null; metadata?: unknown }) {
+  return isControlPending(item) || (!item.is_excluded && !item.is_verified && interruptedControl(item.metadata) !== null);
+}
+
 export const CONTROL_REQUIRED = "Contrôlez et justifiez cet ouvrage dans Suivi des analyses avant de l’inclure.";
 export const CONTROL_PENDING = "Avant de clôturer ce métré, traitez les ouvrages en attente dans Suivi des analyses et validez les quantités corrigées dans la revue.";

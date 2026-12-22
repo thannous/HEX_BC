@@ -5,6 +5,7 @@ import {
   BRIEF_REVIEW_FIELDS, BRIEF_REVIEW_SECTIONS, reviewedBriefSectionsSchema,
   type AffaireIntakeBriefDraft, type BriefReviewSection,
 } from "@/lib/affaires/intake";
+import { decisionsPending, pendingScopeProposal } from "@/lib/affaires/brief-decisions";
 import { briefLotLabels } from "@/lib/affaires/brief-lots";
 import { briefDocumentRows } from "@/lib/affaires/brief-documents";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
@@ -43,6 +44,7 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
     const inventory = briefDocumentRows(draft, documents).rows.map(row =>
       JSON.stringify([row.id, row.name, row.role, row.available,
         [...row.lots].map(([label, evidence]) => [label, evidence.origin]).sort(), row.otherLots.slice().sort()])).sort();
+    const proposal = pendingScopeProposal(draft);
     for (const section of BRIEF_REVIEW_SECTIONS) {
       const sources = draft.sources.filter(source => source.blockKey === section || (section === "scope" && (
         source.blockKey === "lots" || source.blockKey === "project_object" || (draft.summaryEdited && source.blockKey === "summary")
@@ -54,8 +56,7 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
         ...(section === "scope" ? [draft.projectObject, draft.summaryEdited ? draft.summary : null, draft.lots, inventory] : []),
         ...(section === "scope" && draft.decisionReview ? [draft.decisionReview] : []),
         ...(section === "scope" && draft.scopeInstruction ? [draft.scopeInstruction] : []),
-        ...(section === "scope" && draft.pricingScopeProposal && draft.pricingScopeProposal !== draft.scopeInstruction?.text
-          ? [draft.pricingScopeProposal] : [])]));
+        ...(section === "scope" && proposal ? [proposal] : [])]));
     }
     return result;
   }, [draft, documents]);
@@ -102,10 +103,10 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
   }, [key, profileId, digests, revision, confirmed]);
 
   const reviewedSections = BRIEF_REVIEW_SECTIONS.filter(section =>
-    !(section === "scope" && (proposedLot || (draft?.decisionReview && !draft.decisionReview.accepted))) && state.key === key && digests && state.approvals[section]?.digest === digests[section]);
+    !(section === "scope" && (proposedLot || decisionsPending(draft))) && state.key === key && digests && state.approvals[section]?.digest === digests[section]);
 
   function setReviewed(sections: readonly BriefReviewSection[], approved: boolean) {
-    if (!digests || confirmed || !revision || (approved && (proposedLot || (draft?.decisionReview && !draft.decisionReview.accepted)) && sections.includes("scope"))) return false;
+    if (!digests || confirmed || !revision || (approved && (proposedLot || decisionsPending(draft)) && sections.includes("scope"))) return false;
     const previous = memory.current.key === key ? memory.current.approvals : {};
     const approvals = { ...previous };
     // Check the entire group before writing either half of a combined review.

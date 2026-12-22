@@ -19,6 +19,7 @@ import {
   type KitPriceOptions,
   type KitTariff,
 } from "@/lib/estimates/kit-price-sources";
+import { PRECISE_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 
 type KitPriceSourcesFormProps = {
@@ -30,7 +31,6 @@ type KitPriceSourcesFormProps = {
   onConfirm: (choicesByKit: Array<{ assemblyId: string; choices: KitPriceChoice[] }>) => void;
 };
 
-const kfo = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 
 function formatPrice(cents: number, currency: string) {
   return formatCurrency(cents, normalizeEstimateCurrency(currency) ?? "EUR");
@@ -102,7 +102,7 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
             <h4 className="text-sm font-semibold text-foreground">{kit.name}</h4>
             {kitKfoChanges(kit, globalSupplierId, overrides).map(change => (
               <p key={change.id} className="mt-2 text-sm text-warning">
-                {change.title} · K FO {kfo.format(change.model)} → {kfo.format(change.value)} · {change.reason}
+                {change.title} · K FO {PRECISE_FORMAT.format(change.model)} → {PRECISE_FORMAT.format(change.value)} · {change.reason}
               </p>
             ))}
             {!suppliers.length ? null : kit.lines.length === 0 ? (

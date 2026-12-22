@@ -6,6 +6,9 @@
 /** A quantity, with up to three decimals: « 1 234,568 ». */
 export const QUANTITY_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 
+/** A coefficient or a precise quantity, with up to six decimals: « 1,234567 ». */
+export const PRECISE_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
+
 /** A count, with the default French options: « 12 345 ». */
 export const COUNT_FORMAT = new Intl.NumberFormat("fr-FR");
 

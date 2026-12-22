@@ -13,6 +13,7 @@ import { estimateLineTakeoffItemIds } from "@/lib/takeoff/page-contributions";
 import { settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { quoteLineDetail, type ReadyEstimateEditor } from "./quote-line-detail";
 import { computeEstimateItemNumbering } from "@/lib/estimates/numbering";
+import { OFFER_LIMITS_MAX_LENGTH, splitBasis } from "@/lib/estimates/offer-basis";
 import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
 import type { GridSelection } from "./estimate-line-focus-context";
@@ -239,12 +240,12 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         return { nombre: lignes.length, indication: "Aperçu ouvert. Les lignes seront insérées après validation du chiffreur." };
       }, true),
       tool("preparer_exclusions", "Proposer un ajout aux précisions et exclusions de l’offre (5 000 caractères au total).",
-        z.strictObject({ texte: text(5000) }), false, ({ texte }) => {
+        z.strictObject({ texte: text(OFFER_LIMITS_MAX_LENGTH) }), false, ({ texte }) => {
           const { meta, proposeExclusions } = read();
           const drawer = meta.drawerProps;
           if (!ready() || !proposeExclusions || drawer.isOpen || drawer.isSaveBlocked || (drawer.v3Settings && !drawer.v3Settings.draft)) return awaitingSave;
           const previous = (drawer.v3Settings?.draft ?? drawer.settings).exclusions;
-          if ([previous, texte].filter(Boolean).join("\n").length > 5000) return { erreur: "Les précisions dépasseraient 5 000 caractères." };
+          if (splitBasis([previous, texte].filter(Boolean).join("\n")).limits.length > OFFER_LIMITS_MAX_LENGTH) return { erreur: "Les précisions dépasseraient 5 000 caractères." };
           proposeExclusions({ text: texte, session: reserve() });
           meta.summaryBarProps.onOpenSettings("exclusions");
           return { indication: "Texte proposé dans les réglages. Le chiffreur doit cliquer sur Ajouter aux précisions pour le conserver." };

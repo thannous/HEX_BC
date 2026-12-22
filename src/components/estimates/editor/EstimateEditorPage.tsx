@@ -195,6 +195,7 @@ export function EstimateEditorPage({
   });
   const readyMeta = model.meta.kind === "ready" ? model.meta : null;
   const alertsProps = readyMeta?.alertsProps ?? null;
+  const sendBlockersProps = readyMeta?.sendBlockersProps ?? null;
   const toolbarProps = readyMeta?.toolbarProps ?? null;
   const summaryBarProps = readyMeta?.summaryBarProps ?? null;
   const projectId = readyMeta?.projectId ?? null;
@@ -349,19 +350,15 @@ export function EstimateEditorPage({
         <EstimateEditorToolbar
           {...toolbarProps}
           preliminary={preliminary}
-          sendBlockers={alertsProps?.canSend && alertsProps.isSendBlockedForCurrentUser ? (
+          sendBlockers={sendBlockersProps ? (
             <EstimateSendBlockers
-              flags={alertsProps.sendBlockingFlags ?? []}
-              lines={alertsProps.sendBlockerLines ?? []}
+              {...sendBlockersProps}
               versionId={versionId}
               versionStatus="draft"
               projectId={projectId}
               onShowLine={showLine}
               onOpenSettings={onOpenSettings}
               onOpenVersionZero={onOpenVersionZero}
-              onBeforeGeneratePdf={alertsProps.onBeforeGeneratePdf}
-              onPdfPrepared={alertsProps.onPdfPrepared}
-              onPdfReady={alertsProps.onPdfReady}
               showForceNote
               collapsible
             />
@@ -381,7 +378,7 @@ export function EstimateEditorPage({
           projectId={projectId}
         />
       ) : null,
-    [alertsProps, versionId, showLine, onOpenSettings, onOpenVersionZero, historyFeedback, historyRecovery, preliminary, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
+    [sendBlockersProps, versionId, showLine, onOpenSettings, onOpenVersionZero, historyFeedback, historyRecovery, preliminary, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey, reviewScope, canReadSendControl]
   );
   // Les totaux de la version sont lus au pied du tableau, là où ses colonnes s'additionnent.
   const totalsFooter = useMemo(

@@ -6,7 +6,7 @@ import { settleReviewDecisionAction } from "@/app/dashboard/affaires/_actions/re
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { remainingWarnings, reviewDecisions, type ReviewDecision } from "@/lib/takeoff/review-decisions";
+import { REVIEW_DECISION_UNITS, remainingWarnings, reviewDecisions, type ReviewDecision, type ReviewDecisionUnit } from "@/lib/takeoff/review-decisions";
 import { TakeoffUnmeasuredQuantities } from "./TakeoffUnmeasuredQuantities";
 
 type Props = ComponentProps<typeof TakeoffUnmeasuredQuantities> & {
@@ -40,7 +40,7 @@ export function ReviewArbitrations({ project, job, viewer, editable, messages, i
     setError("");
     try {
       const result = await settleReviewDecisionAction({ project, job, viewer, revision: snapshot.revision, key: row.key,
-        measure: form ? { quantity: Number(form.get("quantity")), unit: form.get("unit") as NonNullable<Parameters<typeof settleReviewDecisionAction>[0]["measure"]>["unit"] } : null });
+        measure: form ? { quantity: Number(form.get("quantity")), unit: form.get("unit") as ReviewDecisionUnit } : null });
       if (!result.ok) return setError(result.error.message);
       if (form) await onAdded();
       setRefresh(n => n + 1);
@@ -62,7 +62,7 @@ export function ReviewArbitrations({ project, job, viewer, editable, messages, i
               className="mt-1 block w-28 rounded border bg-background p-2" /></label>
             <label>Unité<NativeSelect required name="unit" defaultValue="" className="mt-1 block rounded border bg-background p-2">
               <option value="" disabled>Choisir</option>
-              {["u", "ml", "m²", "m³", "ens", "kg", "t", "h"].map(unit => <option key={unit}>{unit}</option>)}
+              {REVIEW_DECISION_UNITS.map(unit => <option key={unit}>{unit}</option>)}
             </NativeSelect></label>
             <Button type="submit" variant="primary" disabled={busy}>Confirmer la quantité</Button>
           </>}

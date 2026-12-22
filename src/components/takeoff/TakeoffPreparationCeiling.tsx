@@ -6,9 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { euroCentsForUsd, NANO_USD_PER_CENT, parseCeilingCents, usdCentsForEuros } from "@/lib/ai/request-ceilings";
+import { euroInputFromCents } from "@/lib/money";
 import type { TakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
-
-const euros = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 
 /** A custom amount belongs only to this launch and this read of the payer's profile. */
 export function usePreparationCeiling(payment: TakeoffPaymentSettings, asPage: boolean, planSetId: string | null | undefined) {
@@ -17,13 +16,13 @@ export function usePreparationCeiling(payment: TakeoffPaymentSettings, asPage: b
   const defaultCost = asPage && payment.value.source === "personal_api_key" && data ? choice?.expectedMaxCostCents : undefined;
   const current = edit && edit.data === data && edit.planSetId === planSetId ? edit : undefined;
   const defaultEuros = defaultCost ? euroCentsForUsd(defaultCost) : 0;
-  const text = current?.text ?? euros(defaultEuros);
+  const text = current?.text ?? euroInputFromCents(defaultEuros);
   const cents = parseCeilingCents(text);
   const custom = cents !== defaultEuros;
   const cost = !custom ? defaultCost : cents && usdCentsForEuros(cents);
   const maximum = data?.tenantMaxCostCents ?? defaultCost;
   const error = !defaultCost ? null : !cost ? "Saisissez un montant positif avec deux décimales au maximum."
-    : maximum && cost > maximum ? `La limite de l’entreprise est de ${formatUsdCeiling(maximum * NANO_USD_PER_CENT)}. Saisissez au maximum ${euros(euroCentsForUsd(maximum + 1) - 1)} €.` : null;
+    : maximum && cost > maximum ? `La limite de l’entreprise est de ${formatUsdCeiling(maximum * NANO_USD_PER_CENT)}. Saisissez au maximum ${euroInputFromCents(euroCentsForUsd(maximum + 1) - 1)} €.` : null;
   const launchChoice = useMemo(() => {
     if (!defaultCost || !custom) return choice;
     if (!choice || error || !cost || !cents) return undefined;
@@ -63,7 +62,7 @@ export function TakeoffPreparationCeiling({ field, disabled, onChange }: {
       {field.error ?? (field.cost && `Soit ${formatUsdCeiling(field.cost * NANO_USD_PER_CENT)}`)}
     </span>
     {field.custom && <Button type="button" variant="link" size="sm" disabled={disabled} onClick={() => change(null)}>
-      Rétablir {euros(field.defaultEuros)} €
+      Rétablir {euroInputFromCents(field.defaultEuros)} €
     </Button>}
   </div>;
 }

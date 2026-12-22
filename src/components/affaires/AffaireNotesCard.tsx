@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { RegisterCard } from "@/components/ui/register-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import type { BriefNotesReceipt } from "@/lib/affaires/intake";
 import { isSaveShortcutKey, useAutoSave, type AutoSaveResult } from "@/hooks/useAutoSave";
 import { useAutoSaveNavigationGuard } from "@/hooks/useAutoSaveNavigationGuard";
 
@@ -19,7 +20,7 @@ type Props = {
   registerExit?: (exit: NotesExit | null) => void;
   onPricingSaved?: () => void;
   onOpenBrief?: () => void;
-  briefNotes?: { revision: string; analyzed: boolean };
+  briefNotes?: BriefNotesReceipt;
   generatedAt?: string | null;
 };
 

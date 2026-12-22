@@ -7,13 +7,13 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { readEstimateOutline } from "@/lib/takeoff/estimate-outline-server";
 import { resolveTakeoffReviewScope } from "@/lib/takeoff/version-access-server";
-import { reviewDecisions } from "@/lib/takeoff/review-decisions";
+import { REVIEW_DECISION_UNITS, reviewDecisions } from "@/lib/takeoff/review-decisions";
 
 const settlement = z.strictObject({
   project: z.uuid(), job: z.uuid(), viewer: z.string().max(128), revision: z.int().positive(),
   key: z.string().regex(/^[a-f0-9]{24}$/),
   measure: z.strictObject({ quantity: z.number().positive().max(999999999),
-    unit: z.enum(["u", "ml", "m²", "m³", "ens", "kg", "t", "h"]) }).nullable(),
+    unit: z.enum(REVIEW_DECISION_UNITS) }).nullable(),
 });
 
 export async function settleReviewDecisionAction(input: z.infer<typeof settlement>) {

@@ -3,7 +3,7 @@ import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import type { BriefTakeoffCalibration, BriefTakeoffCalibrationTarget } from "@/lib/takeoff/brief-takeoff-framing";
 import type { RelaunchPlanState } from "@/lib/takeoff/relaunch-plan-choice-server";
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
-import { canDrawPlan, measurablePlan, planScopeChoice } from "@/lib/takeoff/plan-scope";
+import { canDrawPlan, isPdfPlan, measurablePlan, planScopeChoice } from "@/lib/takeoff/plan-scope";
 import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
 import { getUnresolvedRevisionReading, type TakeoffPreparation, type TakeoffPreparationSource as Plan } from "@/lib/takeoff/preparation";
 import { takeoffSourceRetainedPages } from "@/lib/takeoff/page-triage";
@@ -138,8 +138,7 @@ export function planRows(props: SourcesProps, reviewed: ReadonlyMap<string, stri
         || /[-_ ]([A-Z])\.pdf$/i.exec(source.document_name)?.[1]?.toUpperCase() : null;
     const plan = retained ?? source;
     const editable = isPlan && !missing && !unavailable && !alternate && (!checked || !!retained);
-    const pdf = isPlan && !missing && !id.startsWith("upload:") &&
-      (plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name));
+    const pdf = isPlan && !missing && !id.startsWith("upload:") && isPdfPlan(plan);
     const scope = checked ? planScopeChoice(plan, draft.scope) : "excluded";
     const contours = scope === "zone" && retained && !missing ? props.areas.filter(a => a.document_id === id) : [];
     const first = plan.pages[0] ?? 1;

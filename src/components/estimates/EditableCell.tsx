@@ -18,7 +18,7 @@ import type {
   useSpreadsheetNavigation,
 } from "@/hooks/useSpreadsheetNavigation";
 import { useCellFormula, type FormulaCell } from "./context/EstimateFormulas";
-import { MEASURE_FORMULA_ERROR } from "@/lib/estimates/purchase-price-input";
+import { isFormula, MEASURE_FORMULA_ERROR } from "@/lib/estimates/purchase-price-input";
 import { InvalidDraftReason } from "@/components/ui/invalid-draft-reason";
 import { NUMERIC_INPUT_ERROR } from "@/lib/numeric-input/parsers";
 
@@ -106,7 +106,7 @@ export function EditableCell<TCommitValue = string>({
   const edited = useRef(false);
   const openedFormula = useRef(false);
   const formula = useCellFormula(formulaCell);
-  const invalidInputMessage = formulaCell?.field === "quantity" && localEditingValue?.trimStart().startsWith("=")
+  const invalidInputMessage = formulaCell?.field === "quantity" && localEditingValue !== null && isFormula(localEditingValue)
     ? MEASURE_FORMULA_ERROR : inputError;
   const invalid = localEditingValue !== null && isValidInput !== undefined && !isValidInput(localEditingValue);
 

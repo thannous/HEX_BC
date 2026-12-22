@@ -1,3 +1,4 @@
+import { PRECISE_FORMAT } from "@/lib/format/fr";
 import type { ItemListViewPoste as Poste } from "./item-list-server";
 
 /** Each qualifier's name, and the word for its absence (agreed with the name). */
@@ -6,8 +7,6 @@ const QUALIFIER_LABELS: Record<keyof Poste["qualifiers"], { label: string; none:
   diameter: { label: "Diamètre", none: "aucun" }, convention: { label: "Convention", none: "aucune" },
   scope: { label: "Périmètre", none: "aucun" },
 };
-
-const referenceFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 
 const dpgf = (item: Poste) => (item.origin.kind === "dpgf" ? item.origin : null);
 
@@ -52,7 +51,7 @@ export function itemListChangedFacts(change: { previous: Poste; current: Poste; 
   for (const [key, { label, none }] of Object.entries(QUALIFIER_LABELS) as Array<[keyof Poste["qualifiers"], { label: string; none: string }]>) {
     compare(label, previous.qualifiers?.[key] ?? none, current.qualifiers?.[key] ?? none);
   }
-  const reference = (value: number | null) => (value === null ? "aucune" : referenceFormat.format(value));
+  const reference = (value: number | null) => (value === null ? "aucune" : PRECISE_FORMAT.format(value));
   compare("Référence quantitative", reference(previous.referenceQuantity), reference(current.referenceQuantity));
   const sameSections = JSON.stringify(previous.sections.map(({ id, title, order }) => [id, title, order]))
     === JSON.stringify(current.sections.map(({ id, title, order }) => [id, title, order]));

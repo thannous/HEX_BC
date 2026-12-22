@@ -676,6 +676,15 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeVisible();
   });
 
+  it("says why the options stay closed when the member may no longer operate the takeoff", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    read.mockResolvedValue({ ok: true, data: { ...ended(), canOperate: false } });
+    await act(async () => { screen.getByRole("button", { name: "Options du métré" }).click(); });
+    expect(toast.error).toHaveBeenCalledWith({ title: "Préparation indisponible. Actualisez l’affaire." });
+    expect(screen.queryByRole("region", { name: "Préparer le métré" })).toBeNull();
+  });
+
   it.each([
     ["checking the plans", () => blocked({ state: "evaluating", reason: null, action: "none", hasPayer: true })],
     ["waiting for another run", () => blocked({ reason: "ANOTHER_ANALYSIS_RUNNING", action: "none", hasPayer: true })],

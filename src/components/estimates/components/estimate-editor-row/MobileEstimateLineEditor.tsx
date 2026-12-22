@@ -1,6 +1,6 @@
 "use client";
 import { effectiveKfoValue, KFO_HELP } from "@/lib/estimates/unified-kfo";
-import { parsePurchasePriceCents, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
+import { isFormula, parsePurchasePriceCents, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
 import { parseKfoDraft } from "@/lib/estimates/editor-values";
 
 import { EstimateTypeCombobox } from "@/components/estimates/EstimateTypeCombobox";
@@ -299,7 +299,7 @@ export function MobileEstimateLineEditor({
                 inputMode="text"
                 invalidInputMessage={PURCHASE_PRICE_ERROR}
                 parseValue={(raw) => {
-                  if (!raw.trimStart().startsWith("=")) return parseAmountDraft(raw);
+                  if (!isFormula(raw)) return parseAmountDraft(raw);
                   const cents = parsePurchasePriceCents(raw, estimateCurrency);
                   return cents === null ? null : cents / 100;
                 }}

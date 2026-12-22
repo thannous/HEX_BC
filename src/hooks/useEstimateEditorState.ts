@@ -30,6 +30,7 @@ import type {
   EstimateChecklistProps,
   EstimateEditorAlertsProps,
   EstimateEditorDrawerProps,
+  EstimateEditorSendBlockersProps,
   EstimateEditorTableProps,
   EstimateEditorToolbarProps,
   EstimateSendGatingDialogProps,
@@ -190,6 +191,7 @@ export type EstimateEditorStateModel = {
         v3Grid: EstimateV3GridModel | null;
         toolbarProps: EstimateEditorToolbarProps;
         alertsProps: EstimateEditorAlertsProps;
+        sendBlockersProps: EstimateEditorSendBlockersProps | null;
         summaryBarProps: EstimateSettingsSummaryBarProps;
         editorTableProps: EstimateEditorTableProps;
         /** The finalization checklist the page shows at the head of the table, while its panel is open. */
@@ -2018,15 +2020,6 @@ export function useEstimateEditorState({
     () => ({
       statusError,
       isViewerReadOnly,
-      canSend,
-      isSendBlockedForCurrentUser: alertFlags.length > 0,
-      sendBlockingFlags: alertFlags,
-      sendBlockerLines,
-      versionId: version?.id ?? null,
-      projectId: version?.project_id ?? null,
-      onBeforeGeneratePdf: flushBeforeExternalAction,
-      onPdfPrepared: reconcileEditorData,
-      onPdfReady: requestPdfGatingRead,
       isDraftLockedByOther,
       lockHolderLabel,
       isAdmin,
@@ -2065,7 +2058,6 @@ export function useEstimateEditorState({
       displayedActionError,
       actionNotice,
       bulkSuggestAppliedCount,
-      canSend,
       conflictState?.message,
       draftLockError,
       isDraftLockPending,
@@ -2083,15 +2075,8 @@ export function useEstimateEditorState({
       hasRestorableDraft,
       isReloadingVersion,
       isSaveBlocked,
-      alertFlags,
       isSendGatingRefreshing,
       isStatusReadOnly,
-      sendBlockerLines,
-      version?.id,
-      version?.project_id,
-      flushBeforeExternalAction,
-      reconcileEditorData,
-      requestPdfGatingRead,
       isUndoingBulkSuggest,
       isViewerReadOnly,
       lockHolderLabel,
@@ -2100,6 +2085,14 @@ export function useEstimateEditorState({
       totalsOutOfSync,
       totals,
     ]
+  );
+
+  const sendBlockersProps = useMemo<EstimateEditorSendBlockersProps | null>(
+    () => alertFlags.length > 0 ? {
+      flags: alertFlags, lines: sendBlockerLines,
+      onBeforeGeneratePdf: flushBeforeExternalAction, onPdfPrepared: reconcileEditorData, onPdfReady: requestPdfGatingRead,
+    } : null,
+    [alertFlags, sendBlockerLines, flushBeforeExternalAction, reconcileEditorData, requestPdfGatingRead]
   );
 
   const summaryBarProps = useMemo<EstimateSettingsSummaryBarProps | null>(
@@ -2468,6 +2461,7 @@ export function useEstimateEditorState({
       v3Grid,
       toolbarProps: toolbarProps!,
       alertsProps,
+      sendBlockersProps,
       summaryBarProps: summaryBarProps!,
       editorTableProps,
       checklistProps,

@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { ArrowRight, SlidersHorizontalIcon } from "lucide-react";
 
+import { planReadingHref } from "@/lib/affaires/hub-panels";
 import { fetchTakeoffActivityCenter } from "@/lib/takeoff/activity-client";
 import { isTakeoffApiError, type TakeoffActivityCenterResponse } from "@/lib/takeoff/client";
 import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-shared";
@@ -231,7 +232,7 @@ function TakeoffActivityCenterView({
   const [isLaunchDialogOpen, setIsLaunchDialogOpen] = useState(
     searchParams.get("launch") === "1",
   );
-  const openPlanReading = (jobId: string) => router.push(`/dashboard/affaires/${projectId}/takeoff?relirePlan=${encodeURIComponent(jobId)}`);
+  const openPlanReading = (jobId: string) => router.push(planReadingHref(projectId, jobId));
   // Filters stay folded unless the page opens with some already applied.
   const [filtersExpanded, setFiltersExpanded] = useState(() =>
     TAKEOFF_ACTIVITY_FILTER_KEYS.some((key) => (searchParams.get(key) ?? "all") !== "all"),

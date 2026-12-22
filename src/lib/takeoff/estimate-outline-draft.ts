@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { foldText } from "@/lib/text/fold";
 import { badRequest, conflict } from "@/lib/http/api-error";
-import type { EstimateOutline, OutlineLine, OutlineSection } from "./estimate-outline";
+import type { EstimateOutline, OutlineSection } from "./estimate-outline";
+import { normalizedTitle, sectionNodes } from "./outline-tree";
 import { suggestDecision } from "./outline-decision";
 
 const key = z.string().regex(/^[a-f0-9]{24}$/);
@@ -40,7 +40,6 @@ export const draftSchema = z.object({
 });
 export type OutlineDraft = z.infer<typeof draftSchema>;
 type Branch = OutlineDraft["sections"][number];
-const normalize = (value: string) => foldText(value.trim().replace(/\s+/gu, " "));
 
 export function flattenSections(nodes: OutlineSection[], parent: string | null = null): Branch[] {
   return nodes.flatMap(({ key, title, children }) => [{ key, title, parent }, ...flattenSections(children, key)]);
@@ -62,7 +61,7 @@ export function applyOutlineDraft(base: Pick<EstimateOutline, "sections" | "coun
   const nodes = new Map<string, OutlineSection>();
   const root: OutlineSection[] = [];
   const names = new Map<string, OutlineSection[]>();
-  const address = (parent: string | null, title: string) => JSON.stringify([parent, normalize(title)]);
+  const address = (parent: string | null, title: string) => JSON.stringify([parent, normalizedTitle(title)]);
   function append(branch: Branch) {
     const node: OutlineSection = { key: branch.key, title: branch.title, children: [], lines: [], count: 0 };
     nodes.set(node.key, node);
@@ -118,14 +117,7 @@ export function editOutline(sections: OutlineSection[], draft: OutlineDraft, cha
   const stale = () => conflict("La structure a changé. Vérifiez le classement puis réessayez.");
   if ("parent" in change && change.parent && !branches.some(node => node.key === change.parent)) throw stale();
   if (change.kind === "instruction" || change.kind === "answer") {
-    const findNode = (list: OutlineSection[]): OutlineSection | undefined => {
-      for (const node of list) {
-        if (node.key === change.key) return node;
-        const nested = findNode(node.children);
-        if (nested) return nested;
-      }
-    };
-    const node = findNode(sections);
+    const node = sectionNodes(sections).find(node => node.key === change.key);
     if (!node) throw stale();
     focus = node.key;
     const entry = { branch: node.key, token: nextKey(), text: change.text };
@@ -140,20 +132,10 @@ export function editOutline(sections: OutlineSection[], draft: OutlineDraft, cha
         match, decision: change.decision ?? suggestDecision(change.text) }] };
     }
   } else if (change.kind === "assign") {
-    const linked = new Set<string>();
-    const find = (list: OutlineSection[]): OutlineLine | undefined => {
-      for (const node of list) {
-        const match = node.lines.find(line => line.key === change.key);
-        if (match) {
-          for (const q of node.dialogue?.questions ?? []) if (q.answer?.lineKey === match.key) linked.add(q.key);
-          return match;
-        }
-        const nested = find(node.children);
-        if (nested) return nested;
-      }
-    };
-    const line = find(sections);
+    const owner = sectionNodes(sections).find(node => node.lines.some(line => line.key === change.key));
+    const line = owner?.lines.find(line => line.key === change.key);
     if (!line) throw stale();
+    const linked = new Set(owner?.dialogue?.questions.filter(q => q.answer?.lineKey === line.key).map(q => q.key));
     focus = change.parent;
     if (linked.size) draft = { ...draft, answers: draft.answers?.map(a => linked.has(a.key) ? { ...a, branch: focus } : a) };
     moves = moves.filter(move => move.key !== line.key);
@@ -176,7 +158,7 @@ export function editOutline(sections: OutlineSection[], draft: OutlineDraft, cha
       if (!other) throw stale();
       const a = branches.indexOf(node), b = branches.indexOf(other);
       [branches[a], branches[b]] = [other, node];
-    } else if (branches.some(b => b !== node && b.parent === node.parent && normalize(b.title) === normalize(node.title))) {
+    } else if (branches.some(b => b !== node && b.parent === node.parent && normalizedTitle(b.title) === normalizedTitle(node.title))) {
       throw badRequest("Ce nom existe déjà dans cette rubrique.");
     }
   }

@@ -10,6 +10,7 @@ import { categoryFromName } from "@/lib/affaires/document-triage";
 import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { changePlanScope, type PlanScopeChoice } from "@/lib/takeoff/plan-scope";
 import { measurementPages } from "@/lib/takeoff/scope-restrictions";
+import { foldText } from "@/lib/text/fold";
 import { plural } from "@/lib/text/plural";
 import { changePreparationSource, removePreparationSource, SourceOutOfDossier, sourceRole } from "./TakeoffPreparationFields";
 import { TakeoffPreparationSourcePreview } from "./TakeoffPreparationSourcePreview";
@@ -22,7 +23,6 @@ import "./takeoff-plan-review.css";
 export type { PreparationPlanChoice } from "./preparation-plan-list";
 const filters = ["Tous les plans", "Retenus", "À vérifier", "Ignorés", "Vérifiés"] as const;
 type Filter = typeof filters[number];
-const normalize = (text: string) => text.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "");
 type Session = { position: ReviewPosition; ids: string[]; issuesOnly: boolean };
 
 // Reopening confirmations is part of a role change. It must not invalidate Undo, nor may Undo confirm a launch.
@@ -58,7 +58,7 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
   const verified = retained.filter(row => row.verified);
   const candidates = filter === "Vérifiés" ? verified : filter === "Retenus" ? retained
     : filter === "À vérifier" ? issues : filter === "Ignorés" ? plans.filter(row => !row.checked) : plans;
-  const visible = candidates.filter(row => normalize([row.source.document_name, row.level, row.number].join(" ")).includes(normalize(query.trim())));
+  const visible = candidates.filter(row => foldText([row.source.document_name, row.level, row.number].join(" ")).includes(foldText(query.trim())));
   const selectable = visible.filter(row => row.editable && !row.disabled);
   // Picking rows is local to the toolbar. Nothing reaches the saved draft until a role is applied.
   const checked = selectable.filter(row => batch?.has(row.id));

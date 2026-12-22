@@ -1,7 +1,6 @@
 import { DEFAULT_MAX_SECTION_DEPTH } from "@/lib/estimates/hierarchy";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
-import type { EstimateOutline, OutlineSection } from "./estimate-outline";
-import { sha256Hex } from "./sha256";
+import { outlineKey, type EstimateOutline, type OutlineSection } from "./estimate-outline";
 import { AIR_DUCT_CATEGORY, VECTOR_INSULATION_CATEGORY, VECTOR_NETWORK_CATEGORY } from "./vectors/items";
 
 type DraftRow = { item_type: string; id: string; parent_id: string | null; title: string | null };
@@ -23,7 +22,7 @@ export function hasSendClassification(revision: number, selected: { item_id: str
 /** Prune empty branches. Match a section only under the exact ancestor we kept.
  * Never use a title to identify a measurement, even when two plans share it. */
 export function sendOutline(outline: EstimateOutline, sent: string[], draft: DraftRow[], maxDepth = DEFAULT_MAX_SECTION_DEPTH) {
-  const pending = new Map(sent.map(id => [sha256Hex(id).slice(0, 24), id]));
+  const pending = new Map(sent.map(id => [outlineKey(id), id]));
   const tree: Branch[] = [];
   let ambiguous = false;
   function visit(node: OutlineSection, parent: number | null, depth: number) {

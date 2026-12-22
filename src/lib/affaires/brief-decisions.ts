@@ -27,6 +27,16 @@ export const decisionReviewSchema = z.strictObject({
 export type DecisionReview = z.infer<typeof decisionReviewSchema>;
 export type DecisionItem = DecisionReview["items"][number];
 
+/** The review of the register's decisions waits for an answer: the scope section cannot be validated before it. */
+export function decisionsPending(draft: { decisionReview?: DecisionReview } | null | undefined) {
+  return Boolean(draft?.decisionReview && !draft.decisionReview.accepted);
+}
+
+/** The scope the pricing notes propose, once it differs from the saved instruction. */
+export function pendingScopeProposal(draft: { pricingScopeProposal?: string; scopeInstruction?: { text: string } }) {
+  return draft.pricingScopeProposal !== draft.scopeInstruction?.text ? draft.pricingScopeProposal : undefined;
+}
+
 export function buildDecisionReview(decisions: BriefDecision[], effects: unknown): DecisionReview {
   const result = z.array(effectSchema).safeParse(effects);
   const byId = new Map(result.data?.map(item => [item.id, item]));

@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowUpRight, CheckCircle2, CircleAlert, ClipboardCheck,
   Files, List, LockKeyhole, Printer, RefreshCw, Sparkles } from "lucide-react";
 import { useAssistantScreen, useDashboardAssistant } from "@/components/assistant/dock-context";
 import { EstimateTaxRateIssues } from "@/components/estimates/EstimateTaxRateIssues";
+import { plural } from "@/lib/text/plural";
 import type { TaxRateIssue } from "@/lib/estimates/v3-tax-policy";
 import { EstimateGateDetails } from "@/components/estimates/EstimateSendGatingDialog";
 import type { EstimateSynthesis } from "@/lib/estimates/estimate-synthesis";
@@ -40,10 +41,6 @@ type Props = {
   review: { owner: { userId: string; tenantId: string }; token: string; assistant: boolean } | null;
   children: ReactNode;
 };
-
-function plural(n: number, label: string) {
-  return n + " " + label + (n > 1 ? "s" : "");
-}
 
 // Collapse only a single unambiguous approval rule. Mixed violations keep
 // every remedy and detail from the editor's send control.

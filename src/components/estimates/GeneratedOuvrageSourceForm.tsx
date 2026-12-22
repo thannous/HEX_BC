@@ -11,7 +11,7 @@ import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
-import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
+import { confirmedAiRequest, defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 
 import { GENERATED_OUVRAGE_FALLBACK_SECTION_LABEL } from "./generated-ouvrage-types";
 import type { ExistingSection } from "@/lib/estimates/editor-item-tree";
@@ -56,14 +56,7 @@ export function GeneratedOuvrageSourceForm({
 
   const options = typeof settings === "string" ? null : settings;
   const value = options ? choice ?? defaultAiRequestSettings(options.defaultSource, options.sources) : undefined;
-  let ai: GenerationInput["ai"] | null = null;
-  if (value?.preferences) {
-    const { source, preferences: { model, reasoningEffort: effort } } = value;
-    if (source === "chatgpt_plan") ai = { source, model, effort, ...(options?.planConnectionId && { expectedConnectionId: options.planConnectionId }) };
-    if (source === "personal_api_key" && options?.keyConnectionId) {
-      ai = { source, model, effort, expectedConnectionId: options.keyConnectionId };
-    }
-  }
+  const ai: GenerationInput["ai"] | null = confirmedAiRequest(value, options);
 
   return (
     <form

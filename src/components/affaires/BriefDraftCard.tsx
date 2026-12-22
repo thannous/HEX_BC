@@ -1,6 +1,7 @@
 "use client";
 
 import { BriefDecisions } from "./BriefDecisions";
+import { decisionsPending } from "@/lib/affaires/brief-decisions";
 import { briefLotLabels } from "@/lib/affaires/brief-lots";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
@@ -116,8 +117,7 @@ export function BriefDraftCard({
     issues && (!reviewedSections.includes("vigilance_points") || !reviewedSections.includes("missing_elements")) && "Points à vérifier",
   ].filter(Boolean);
   const proposedLot = !isReadOnly && !briefOutdated ? review.proposedLot : undefined;
-  const decisionsPending = briefDraft?.decisionReview && !briefDraft.decisionReview.accepted;
-  const canFinish = !decisionsPending && !proposedLot && (simple || !outstanding.length);
+  const canFinish = !decisionsPending(briefDraft) && !proposedLot && (simple || !outstanding.length);
   const confirmBrief = useCallback((choice: "alone" | "prepare", explicit = false) => {
     // Only the user's explicit final action covers empty sections. Cockpit shortcuts
     // may reuse a complete review but must never grant an approval.
@@ -338,7 +338,7 @@ export function BriefDraftCard({
           {onBackToDossier ? <button type="button" className="brief-text-action" onClick={onBackToDossier}>Retour au dossier</button> : null}
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
             <span id={reviewCountId} role="status" className="brief-review-count">
-              {proposedLot ? "Appliquez ou modifiez le lot en tête du brief." : revising === reviewKey ? "Appliquez ou annulez la sélection en cours." : decisionsPending ? "Relisez les décisions du registre en tête du brief." : simple ? "Vous validez le périmètre en continuant." : outstanding.length
+              {proposedLot ? "Appliquez ou modifiez le lot en tête du brief." : revising === reviewKey ? "Appliquez ou annulez la sélection en cours." : decisionsPending(briefDraft) ? "Relisez les décisions du registre en tête du brief." : simple ? "Vous validez le périmètre en continuant." : outstanding.length
                 ? <>À relire · {outstanding.join(" · ")}</> : "Brief relu"}
             </span>
             {onPrepareTakeoff && (

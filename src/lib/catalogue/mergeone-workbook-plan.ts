@@ -1,3 +1,4 @@
+import { PRECISE_FORMAT } from "@/lib/format/fr";
 import { normalizedReference } from "@/lib/catalogue/product-price-template-client";
 import { maxPriceValidTo, PRICE_VALIDITY_ERROR } from "@/lib/catalogue/price-validity";
 import { PRODUCT_UNIT_HAS_PACKAGINGS_MESSAGE } from "@/lib/catalogue/packagings";
@@ -197,14 +198,13 @@ export type CataloguePlanInput = {
 // ---------------------------------------------------------------------------------------------------------------
 
 const euros = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const quantities = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 
 export function displayCents(cents: number | null): string {
   return cents === null ? "" : `${euros.format(cents / 100)} €`;
 }
 
 export function displayQuantity(value: number | null): string {
-  return value === null ? "" : quantities.format(value);
+  return value === null ? "" : PRECISE_FORMAT.format(value);
 }
 
 export function displayDate(iso: string | null): string {

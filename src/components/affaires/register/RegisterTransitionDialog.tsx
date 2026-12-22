@@ -7,6 +7,7 @@ import {
   AFFAIRE_REGISTER_REVALIDATION_IMPACTED_STAGE_LABELS,
   AFFAIRE_REGISTER_SCOPE_LABELS,
   AFFAIRE_REGISTER_STATUS_LABELS,
+  isAffaireRegisterEntryResolved,
   type AffaireRegisterRevalidationCause,
   type AffaireRegisterRevalidationImpactedStage,
 } from "@/lib/affaires/register";
@@ -58,7 +59,7 @@ export function RegisterTransitionDialog({
   const ids = useId();
   const noteId = ids + "-note";
   const closing = pendingTransition?.kind === "status" && pendingTransition.entry.scopeType === "project"
-    && (pendingTransition.nextStatus === "validated" || pendingTransition.nextStatus === "rejected");
+    && isAffaireRegisterEntryResolved(pendingTransition.nextStatus);
   const missingReason = closing && !transitionComment.trim();
   const disabled = isConfirmDisabled || missingReason;
 
