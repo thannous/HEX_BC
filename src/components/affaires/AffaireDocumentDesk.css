@@ -150,15 +150,13 @@
 .document-cad-panel select { max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-tag); padding: var(--space-2) var(--space-2); background: var(--surface); color: var(--foreground); font-size: var(--font-size-micro); }
 .document-cad-panel section > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
 .document-cad-panel section > header > div { display: flex; gap: var(--space-4); }
-.document-cad-panel h3 { margin: 0; font-size: var(--font-size-2xs); font-weight: 650; }
+.document-cad-panel h3 { flex-shrink: 0; margin: 0; font-size: var(--font-size-2xs); font-weight: 650; }
 .document-cad-panel dl { margin: 0 0 var(--space-4); }
 .document-cad-panel dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
 .document-cad-panel dt { color: var(--muted-foreground); }
 .document-cad-panel dd { margin: 0; font-weight: 550; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.document-cad-hint { margin: 0 0 var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-micro); line-height: var(--line-height-normal); }
-.document-cad-warnings { padding: var(--space-2) var(--space-4); border: 1px solid var(--warning-border); border-radius: var(--radius-tag); background: var(--warning-subtle); color: var(--warning); font-size: var(--font-size-micro); line-height: var(--line-height-normal); }
-.document-cad-warnings > p, .document-cad-done > p { margin: 0; }
-.document-cad-warnings > p + p, .document-cad-done > p + p { margin-top: var(--space-1); }
+.document-cad-done > p { margin: 0; }
+.document-cad-done > p + p { margin-top: var(--space-1); }
 .document-cad-layers, .document-cad-unsupported { list-style: none; margin: 0; padding: 0; }
 .document-cad-layers > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
 .document-cad-layers > li > label { display: flex; align-items: center; gap: var(--space-2); }

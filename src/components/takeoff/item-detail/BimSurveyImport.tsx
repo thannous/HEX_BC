@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
+import { readAffaireDossier } from "@/components/affaires/useAffaireDossier";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -17,6 +18,8 @@ import {
 } from "@/lib/takeoff/bim-survey";
 import { itemTemplateSheetIncomplete, readItemTemplateFile, type ItemTemplateFileContent } from "@/lib/takeoff/item-template-file-read";
 import { formatEntryQuantity } from "@/lib/takeoff/item-table-labels";
+import { isSurveyedModel } from "@/lib/takeoff/model-survey";
+import { DossierModelSurvey, type DossierModel } from "./DossierModelSurvey";
 
 const ROWS_PER_PAGE = 30;
 const ACCEPT = ".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
@@ -24,8 +27,9 @@ type Sheets = Extract<ItemTemplateFileContent, { kind: "sheets" }>;
 type Loaded = { fileName: string; content: Sheets; sheetIndex: number; headingRow?: number };
 export type BimSurveyEntry = { quantity: number; unit: string; note: string };
 
-export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, onBack, onBusyChange, onImport }: {
+export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, surveyOnly, onBack, onBusyChange, onImport }: {
   projectId: string;
+  posteLabel: string;
   expectedUnit: string | null;
   titleId: string;
   surveyOnly: boolean;
@@ -38,6 +42,8 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
   const [pasted, setPasted] = useState("");
   const [view, setView] = useState("");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [models, setModels] = useState<DossierModel[]>([]);
+  const [modelId, setModelId] = useState("");
   const [quantity, setQuantity] = useState(-1);
   const [unit, setUnit] = useState(-1);
   const [fixedUnit, setFixedUnit] = useState("");
@@ -55,8 +61,18 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
     mounted.current = true;
     return () => { mounted.current = false; readId.current += 1; };
   }, []);
+  useEffect(() => {
+    const abort = new AbortController();
+    // Without the dossier's list, a file of the computer can still be read.
+    readAffaireDossier(projectId, false, false, abort.signal).then(({ workspace }) => {
+      if (!abort.signal.aborted) setModels(workspace.documents.filter((document) =>
+        document.uploadStatus === "uploaded" && !document.isBeingDeleted && isSurveyedModel(document.fileName)));
+    }).catch(() => {});
+    return () => abort.abort();
+  }, [projectId]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
+  const model = models.find(({ documentId }) => documentId === modelId);
   const sheet = useMemo(() => loaded?.content.read(loaded.sheetIndex), [loaded]);
   const headingRow = loaded?.headingRow;
   const data = useMemo(() => sheet ? readBimSurveySheet(sheet, expectedUnit, headingRow) : null, [sheet, expectedUnit, headingRow]);
@@ -98,7 +114,7 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
     resetSelection();
   }
 
-  async function load(file: Pick<File, "name" | "size" | "arrayBuffer">) {
+  async function load(file: Pick<File, "name" | "size" | "arrayBuffer">, sourceName = file.name) {
     const ticket = ++readId.current;
     setReading(true);
     setLoaded(null);
@@ -111,13 +127,27 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
       const content = await readItemTemplateFile(file, uiText);
       if (ticket !== readId.current) return;
       if ("refusal" in content) setError(content.refusal);
-      else if (content.kind === "sheets") chooseSheet(content, file.name, content.selected);
+      else if (content.kind === "sheets") chooseSheet(content, sourceName, content.selected);
     } catch {
       if (ticket === readId.current) setError(uiText("Impossible de lire le fichier."));
     } finally {
       if (ticket === readId.current) setReading(false);
     }
   }
+
+  const loadRef = useRef(load);
+  useEffect(() => { loadRef.current = load; });
+  const modelName = model?.fileName ?? "";
+  const loadModel = useCallback((csv: string | null) => {
+    if (csv === null) {
+      readId.current += 1;
+      setReading(false);
+      setLoaded(null);
+      return;
+    }
+    const bytes = new TextEncoder().encode(csv);
+    void loadRef.current({ name: "relevé.csv", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer }, modelName);
+  }, [modelName]);
 
   async function include(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -149,20 +179,37 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
   }
 
   const heading = (index: number) => data?.headings[index] || uiFill(uiText("Colonne {number}"), { number: index + 1 });
+  // A plan has no network for its objects: a column empty from top to bottom is left out, as is the unit all its lines share.
+  const shownColumns = (data?.headings ?? []).flatMap((_, index) => !model || (data!.rows.some(row => row.cells[index]?.trim()) && !(index === unit && expectedUnit)) ? [index] : []);
   const pages = Math.ceil(filtered.length / ROWS_PER_PAGE);
   return (
     <form aria-labelledby={titleId} className="min-w-0 space-y-4" onSubmit={event => void include(event)}>
       <fieldset disabled={saving} className="min-w-0 space-y-4">
         <legend className="sr-only">Relevé BIM</legend>
-        <Field>
+        {models.length > 0 && <Field>
+          <FieldLabel htmlFor={`${id}-model`}>Source</FieldLabel>
+          <NativeSelect id={`${id}-model`} name="model" value={modelId} onChange={event => {
+            loadModel(null);
+            setError("");
+            setView("");
+            setModelId(event.target.value);
+          }}>
+            <option value="">Fichier Excel ou CSV</option>
+            <optgroup label={uiText("Plans et maquettes du dossier")}>
+              {models.map(({ documentId, fileName }) => <option key={documentId} value={documentId}>{fileName}</option>)}
+            </optgroup>
+          </NativeSelect>
+        </Field>}
+        {model && <DossierModelSurvey key={modelId} projectId={projectId} document={model} poste={{ label: posteLabel, unit: expectedUnit }} onSheet={loadModel} />}
+        {!model && <Field>
           <FieldLabel htmlFor={`${id}-file`}>Fichier Excel ou CSV</FieldLabel>
           <Input id={`${id}-file`} name="file" type="file" accept={ACCEPT} autoFocus onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             if (file) void load(file);
           }} />
-        </Field>
-        {!loaded && <Field>
+        </Field>}
+        {!model && !loaded && <Field>
           <FieldLabel htmlFor={`${id}-paste`}>Coller les cellules du tableur</FieldLabel>
           <Textarea id={`${id}-paste`} name="table" rows={3} value={pasted} onChange={event => setPasted(event.target.value)} />
           <Button type="button" size="sm" variant="outline" disabled={!pasted.trim() || reading} onClick={() => {
@@ -170,7 +217,7 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
             void load({ name: "Relevé BIM.csv", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer });
           }}>Lire les cellules</Button>
         </Field>}
-        {reading && <p role="status">Lecture du fichier…</p>}
+        {reading && !model && <p role="status">Lecture du fichier…</p>}
         {loaded && data && sheet && <>
           {loaded.content.names.length > 1 && <Field>
             <FieldLabel htmlFor={`${id}-sheet`}>Feuille</FieldLabel>
@@ -179,10 +226,10 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
               {loaded.content.names.map((name, index) => <option key={name} value={index}>{name}</option>)}
             </NativeSelect>
           </Field>}
-          <p className="break-words text-muted-foreground">{loaded.fileName}</p>
+          {!model && <p className="break-words text-muted-foreground">{loaded.fileName}</p>}
           {loaded.content.omitted > 0 && <p>{uiFill(uiText("{count} feuilles supplémentaires. Scindez le classeur pour les lire."), { count: loaded.content.omitted })}</p>}
           {incomplete && <p role="alert">La feuille est trop grande pour être lue en entier. Scindez-la avant de continuer.</p>}
-          <div className="grid gap-4 sm:grid-cols-2">
+          {!model && <><div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor={`${id}-header`}>Ligne d’en-tête</FieldLabel>
               <NativeSelect id={`${id}-header`} name="headingRow" value={data.headerIndex} onChange={event =>
@@ -223,7 +270,7 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
               aria-describedby={`${id}-view-help`}
               onChange={event => { setView(event.target.value); setError(""); }} />
             <FieldDescription id={`${id}-view-help`}>Les lecteurs du dossier verront ce lien dans le relevé.</FieldDescription>
-          </Field>
+          </Field></>}
           <search>
             <Field>
               <FieldLabel htmlFor={`${id}-filter`}>Filtrer les lignes</FieldLabel>
@@ -243,7 +290,7 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
             <table className="register-table min-w-max w-full">
               <thead className="sticky top-0 z-10 bg-surface"><tr>
                 <th scope="col">Ligne</th>
-                {data.headings.map((_, index) => <th scope="col" key={index}>{heading(index)}</th>)}
+                {shownColumns.map(index => <th scope="col" key={index}>{heading(index)}</th>)}
               </tr></thead>
               <tbody>{filtered.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE).map(row => {
                 const value = canSelect && readBimSurveyValue(row, columns);
@@ -258,7 +305,7 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
                       }} />
                     {row.number}
                   </label></th>
-                  {data.headings.map((_, index) => <td key={index} className="max-w-64 whitespace-normal break-words">{row.cells[index] || "—"}</td>)}
+                  {shownColumns.map(index => <td key={index} className="max-w-64 whitespace-normal break-words">{row.cells[index] || "—"}</td>)}
                 </tr>;
               })}</tbody>
             </table>

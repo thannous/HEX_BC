@@ -22,7 +22,7 @@ export function bimSurveySearchText(text: string) {
   return stripAccents(text.toLowerCase().normalize("NFKC")).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-function unitKey(unit: string) {
+export function bimSurveyUnitKey(unit: string) {
   return normalizeMeasurementUnit(unit).unitCode ?? measurementUnitToken(unit);
 }
 
@@ -42,7 +42,7 @@ export function readBimSurveySheet(sheet: ItemTemplateSheet, expectedUnit: strin
   const headings = sheet.matrix[first]?.map(cell => cell.trim()) ?? [];
   const quantityColumns = headings.flatMap((heading, index) => QUANTITY_HEADINGS.has(bimSurveySearchText(heading)) ? [index] : []);
   const matchingQuantity = expectedUnit && quantityColumns.find(index =>
-    unitKey(bimSurveyUnitFromHeading(headings[index])) === unitKey(expectedUnit));
+    bimSurveyUnitKey(bimSurveyUnitFromHeading(headings[index])) === bimSurveyUnitKey(expectedUnit));
   const quantity = typeof matchingQuantity === "number" ? matchingQuantity : quantityColumns.length === 1 ? quantityColumns[0] : -1;
   const unit = headerIndex(headings, ["unite", "unit", "uom"]);
   const globalId = headerIndex(headings, ["globalid", "global id", "ifc guid", "guid ifc", "ifc globalid", "ifc global id"]);
@@ -67,7 +67,7 @@ export function readBimSurveyValue(row: BimSurveyRow, columns: BimSurveyColumns)
   const first = bimSurveySearchText(row.cells[columns.label] || row.cells.find(cell => cell.trim()) || "");
   if (["total", "sous total", "total general", "grand total", "subtotal"].includes(first)) return null;
   const unit = (columns.unit >= 0 ? row.cells[columns.unit] ?? "" : columns.fixedUnit).trim();
-  if (!unit || unit.length > 16 || !unitKey(unit) || /[\p{Cc}]/u.test(unit)) return null;
+  if (!unit || unit.length > 16 || !bimSurveyUnitKey(unit) || /[\p{Cc}]/u.test(unit)) return null;
   const native = row.readNumber(columns.quantity);
   const amount = normalizeDecimalInputText(native === null ? row.cells[columns.quantity] ?? "" : formatDecimalInput(native));
   if (!amount || amount.startsWith("-")) return null;
@@ -87,7 +87,7 @@ export function totalBimSurvey(rows: BimSurveyRow[], columns: BimSurveyColumns, 
     if (!value) return { error: "row" } as const;
     if (row.objectKey && seen.has(row.objectKey)) return { error: "duplicate" } as const;
     if (row.objectKey) seen.add(row.objectKey);
-    if (unit && unitKey(unit) !== unitKey(value.unit)) return { error: "unit" } as const;
+    if (unit && bimSurveyUnitKey(unit) !== bimSurveyUnitKey(value.unit)) return { error: "unit" } as const;
     unit ??= value.unit;
     total += value.scaled;
     if (total >= QUANTITY_LIMIT) return { error: "total" } as const;

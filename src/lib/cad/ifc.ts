@@ -7,8 +7,9 @@
 //
 // A length is, in this order: the one the file declares in its base quantities;
 // the one read in the shape when it is a plain extrusion; the longest dimension
-// of the mesh, which is approximate. The lengths written in property sets are
-// not used: in a Revit export they are often a side of the section.
+// of the mesh, which is approximate. A length written in a property set is often
+// a side of the section in a Revit export: it is used when the mesh is as long,
+// or when the element has no shape.
 //
 // The file also names its author, his company and the path it was saved to
 // (header, IfcPerson, IfcOrganization, IfcProject, IfcSite, IfcBuilding): none
@@ -21,6 +22,7 @@ import { CadReadError } from "./dxf";
 import { clusterSurface } from "./ifc-display";
 import { fieldValue, numberOf, refOf, refsOf, textOf } from "./ifc-fields";
 import { readIfcNetworks, type IfcNetworks } from "./ifc-networks";
+import { numberedTypes, readIfcSaid, withoutElementNumber } from "./ifc-properties";
 
 /** In millimetres: the diameter of a round section, or the two sides of a rectangular one, the longer first. */
 export type IfcSection = [number] | [number, number];
@@ -34,6 +36,8 @@ export type IfcRow = {
   /** The name of the type; empty when the file gives none. */
   type: string;
   section: IfcSection | null;
+  /** The section is the size the piece is sold under (« DN 25 »), not the one it measures. */
+  nominal?: boolean;
   /** Place of the storey in `storeys`; -1 for what is in none. */
   storey: number;
   count: number;
@@ -49,6 +53,8 @@ export type IfcRow = {
   areas: number;
   volume: number;
   volumes: number;
+  /** Elements drawn exactly where another of this row is. */
+  repeated?: number;
 };
 
 export type IfcPoint = [number, number, number];
@@ -116,6 +122,8 @@ const MAX_PARENTS = 32;
 const MAX_PORTS = 16;
 /** Beyond this a length is not one of a building: it is a number the file got wrong. */
 const MAX_METRES = 1e6;
+/** Thinner than this, a mesh is a line drawn for a riser, not a tube at its size. */
+const THINNEST_TUBE = 0.009;
 /** A mesh whose origin is further than this from where most of the model is loses the millimetre: it is taken again from there. */
 const RECENTRE_METRES = 1_000;
 /** A shape is lost when it reaches further from the middle of the model than this, and than this many times what nearly all the others do. */
@@ -171,10 +179,10 @@ function principalAxes(c: number[]): number[][] {
   return v;
 }
 
-/** The longest dimension of a cloud of points (x, y, z in a row), along the directions it spreads in. */
-export function longestExtent(points: ArrayLike<number>): number {
+/** The directions a cloud of points (x, y, z in a row) spreads in, and how far along each: the longest first. */
+function extentsOf(points: ArrayLike<number>): { axis: IfcPoint; low: number; high: number }[] {
   const count = Math.floor(points.length / 3);
-  if (count < 2) return 0;
+  if (count < 2) return [];
   const mean = [0, 0, 0];
   for (let at = 0; at < count * 3; at += 3) for (let k = 0; k < 3; k += 1) mean[k] += points[at + k] / count;
   const c = [0, 0, 0, 0, 0, 0];
@@ -183,17 +191,41 @@ export function longestExtent(points: ArrayLike<number>): number {
     c[0] += x * x; c[1] += x * y; c[2] += x * z; c[3] += y * y; c[4] += y * z; c[5] += z * z;
   }
   const axes = principalAxes(c);
-  let longest = 0;
-  for (let axis = 0; axis < 3; axis += 1) {
+  return [0, 1, 2].map((column) => {
+    const axis: IfcPoint = [axes[0][column], axes[1][column], axes[2][column]];
     let low = Infinity, high = -Infinity;
     for (let at = 0; at < count * 3; at += 3) {
-      const along = points[at] * axes[0][axis] + points[at + 1] * axes[1][axis] + points[at + 2] * axes[2][axis];
+      const along = points[at] * axis[0] + points[at + 1] * axis[1] + points[at + 2] * axis[2];
       if (along < low) low = along;
       if (along > high) high = along;
     }
-    if (high - low > longest) longest = high - low;
+    return { axis, low, high };
+  }).sort((a, b) => b.high - b.low - (a.high - a.low));
+}
+
+/** The longest dimension of a cloud of points, along the directions it spreads in. */
+export function longestExtent(points: ArrayLike<number>): number {
+  const [longest] = extentsOf(points);
+  return longest && Number.isFinite(longest.high - longest.low) ? longest.high - longest.low : 0;
+}
+
+/** The diameter of a straight tube given by its corners: all of them on one circle or inside it, seen along its run. Null for any other shape. */
+export function roundSection(points: ArrayLike<number>): number | null {
+  const extents = extentsOf(points);
+  if (extents.length < 3) return null;
+  const [, a, b] = extents, across = [a.high - a.low, b.high - b.low];
+  if (!(across[1] > 0) || across[1] < 0.95 * across[0]) return null;
+  // The corners seen along the run, each once: the two ends of a tube fall on each other.
+  const corners = new Map<string, [number, number]>();
+  for (let at = 0; at + 2 < points.length; at += 3) {
+    const [x, y] = [a, b].map(({ axis }) => points[at] * axis[0] + points[at + 1] * axis[1] + points[at + 2] * axis[2]);
+    corners.set(`${Math.round(x * 1e4)} ${Math.round(y * 1e4)}`, [x, y]);
   }
-  return Number.isFinite(longest) ? longest : 0;
+  const seen = [...corners.values()], centre = [0, 1].map((side) => seen.reduce((sum, corner) => sum + corner[side], 0) / seen.length);
+  const reach = seen.map(([x, y]) => Math.hypot(x - centre[0], y - centre[1])), radius = Math.max(...reach);
+  // A square has its four corners on a circle too: a tube has more, and spreads by its diameter.
+  const around = reach.filter((distance) => distance > 0.97 * radius).length;
+  return around >= 6 && around >= seen.length / 3 && 2 * radius <= 1.09 * across[0] ? 2 * radius : null;
 }
 
 /** A buffer that grows as the shapes come: their number is not known before the last one. */
@@ -221,6 +253,7 @@ type Entry = {
   cls: number;
   type: string;
   section: IfcSection | null;
+  nominal: boolean;
   storey: number;
   length: number | null;
   source: "stated" | "shape" | "mesh" | null;
@@ -228,6 +261,12 @@ type Entry = {
   volume: number | null;
   /** A segment whose run nothing says: it is measured on its mesh. */
   unmeasured: boolean;
+  /** A segment whose shape does not give its section: it is looked for on its mesh. */
+  unsized: boolean;
+  /** The run a property gives, in metres: believed when the mesh is as long. */
+  said: number | null;
+  /** The box its shape fills, to the millimetre. */
+  place?: string;
 };
 
 type Stated = { length?: number; area?: number; volume?: number };
@@ -466,9 +505,10 @@ function readModel(reading: Reading, schema: string): IfcModel {
     const typed = typeOf.get(id), stated = statedOf.get(id);
     const entry: Entry = {
       network: networks.assign(id, line),
-      cls, type: (typed !== undefined && typeName(typed)) || textOf(line.ObjectType), section: null, storey: storeyOf(id),
-      length: stated?.length ?? null, source: stated?.length !== undefined ? "stated" : null, area: stated?.area ?? null, volume: stated?.volume ?? null, unmeasured: false,
+      cls, type: (typed !== undefined && typeName(typed)) || textOf(line.ObjectType), section: null, nominal: false, storey: storeyOf(id),
+      length: stated?.length ?? null, source: stated?.length !== undefined ? "stated" : null, area: stated?.area ?? null, volume: stated?.volume ?? null, unmeasured: false, unsized: false, said: null,
     };
+    entry.type = withoutElementNumber(entry.type);
     if (linear.has(id)) {
       const hints: RunHints = { ports: portsOf.get(id), stated: stated?.length === undefined ? null : stated.length / units.length, flow: flow.has(id) };
       const extrusion = extrusionOf(reading, refOf(line.Representation), hints, 0.001 / units.length);
@@ -479,11 +519,14 @@ function readModel(reading: Reading, schema: string): IfcModel {
       }
       if (entry.length === null && run !== null) [entry.length, entry.source] = [run, "shape"];
       entry.unmeasured = !reading.simplify && entry.length === null;
+      entry.unsized = !reading.simplify && flow.has(id) && entry.section === null;
     }
     entries.set(id, entry);
   }
+  completeFromProperties(reading, entries, units);
 
   const { mesh, apart } = readMesh(reading, entries);
+  const places = new Set<string>();
 
   const order = classNames.map((_, index) => index).sort((a, b) => (classNames[a] < classNames[b] ? -1 : classNames[a] > classNames[b] ? 1 : 0));
   const place = new Map(order.map((cls, index) => [cls, index]));
@@ -491,7 +534,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
   let overflowed = false;
   for (const entry of entries.values()) {
     const cls = place.get(entry.cls)!;
-    let key = `${cls}|${entry.storey}|${entry.network}|${entry.section?.join("x") ?? ""}|${entry.type}`, row = rows.get(key);
+    let key = `${cls}|${entry.storey}|${entry.network}|${entry.nominal ? "DN" : ""}${entry.section?.join("x") ?? ""}|${entry.type}`, row = rows.get(key);
     if (!row && rows.size >= limits.maxRows) {
       // Too many types to list: this one is counted with its class, storey and network.
       overflowed = true;
@@ -499,8 +542,12 @@ function readModel(reading: Reading, schema: string): IfcModel {
       row = rows.get(key);
       if (!row) rows.set(key, (row = { cls, network: entry.network, type: "", section: null, storey: entry.storey, count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
     }
-    if (!row) rows.set(key, (row = { cls, network: entry.network, type: entry.type, section: entry.section, storey: entry.storey, count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
+    if (!row) rows.set(key, (row = { cls, network: entry.network, type: entry.type, section: entry.section, ...(entry.nominal && { nominal: true }), storey: entry.storey, count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
     row.count += 1;
+    if (entry.place !== undefined) {
+      const place = `${key} ${entry.place}`;
+      if (places.has(place)) row.repeated = (row.repeated ?? 0) + 1; else places.add(place);
+    }
     if (entry.length !== null) {
       row.length += entry.length;
       row.lengths += 1;
@@ -531,6 +578,23 @@ function readModel(reading: Reading, schema: string): IfcModel {
   };
 }
 
+/** What the shape of an element does not tell, taken from what its property sets say; and one name for elements the file numbers one by one. */
+function completeFromProperties(reading: Reading, entries: Map<number, Entry>, units: Units) {
+  const numbered = numberedTypes(new Set([...entries.values()].map((entry) => entry.type)));
+  const wanted = new Set<number>();
+  for (const [id, entry] of entries) if (entry.unmeasured || entry.unsized || numbered.has(entry.type)) wanted.add(id);
+  const said = readIfcSaid(reading, wanted, (value, unit) =>
+    unit !== null ? unitFactor(reading, reading.line(unit), 1) : /LENGTHMEASURE$/i.test(String((value as { name?: unknown } | null)?.name)) ? units.length : null);
+  for (const id of wanted) {
+    const entry = entries.get(id)!, own = said.get(id);
+    const shared = numbered.get(entry.type);
+    if (shared !== undefined) entry.type = own?.name ?? shared;
+    if (!own) continue;
+    if (entry.unsized && own.size) [entry.section, entry.nominal] = [own.size.section, own.size.nominal];
+    if (entry.unmeasured) entry.said = metres(own.length ?? null, 1);
+  }
+}
+
 /** One shape of an element, as it was added to the buffers: its triangles and the box around them. */
 type Shape = { cls: number; storey: number; network: number; transparent: boolean; chunk: Uint32Array; min: IfcPoint; max: IfcPoint };
 
@@ -556,7 +620,7 @@ function streamMesh(reading: Reading, entries: Map<number, Entry>, from: IfcPoin
   api.StreamAllMeshes(model, (flat) => {
     const entry = entries.get(flat.expressID);
     if (!entry) return;
-    const cloud: number[] = [];
+    const cloud: number[] = [], box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (let index = 0; index < flat.geometries.size(); index += 1) {
       const placed = flat.geometries.get(index), geometry = api.GetGeometry(model, placed.geometryExpressID);
       let vertices = api.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize());
@@ -575,7 +639,7 @@ function streamMesh(reading: Reading, entries: Map<number, Entry>, from: IfcPoin
       origin ??= [t[12], t[13], t[14]];
       const drawn = triangles + indices.length / 3 <= limits.maxTriangles && vertexCount + count <= limits.maxVertices;
       if (!drawn) truncated = true;
-      if (!drawn && !entry.unmeasured) continue;
+      if (!drawn && !entry.unmeasured && !entry.unsized) continue;
 
       const place = drawn ? positions.reserve(count * 3) : null, normal = drawn ? normals.reserve(count * 3) : null, color = drawn ? colors.reserve(count * 4) : null;
       const rgba = [placed.color.x, placed.color.y, placed.color.z, placed.color.w].map((part) => Math.max(0, Math.min(255, Math.round(part * 255))));
@@ -583,7 +647,7 @@ function streamMesh(reading: Reading, entries: Map<number, Entry>, from: IfcPoin
       for (let vertex = 0; vertex < count; vertex += 1) {
         const at = vertex * 6, x = vertices[at], y = vertices[at + 1], z = vertices[at + 2];
         const px = t[0] * x + t[4] * y + t[8] * z + t[12] - origin[0], py = t[1] * x + t[5] * y + t[9] * z + t[13] - origin[1], pz = t[2] * x + t[6] * y + t[10] * z + t[14] - origin[2];
-        if (entry.unmeasured) cloud.push(px, py, pz);
+        if (entry.unmeasured || entry.unsized) cloud.push(px, py, pz);
         if (!place || !normal || !color) continue;
         place.data[place.at + vertex * 3] = px;
         place.data[place.at + vertex * 3 + 1] = py;
@@ -599,6 +663,7 @@ function streamMesh(reading: Reading, entries: Map<number, Entry>, from: IfcPoin
         color.data.set(rgba, color.at + vertex * 4);
       }
       if (!drawn) continue;
+      for (let axis = 0; axis < 3; axis += 1) [box[axis], box[axis + 3]] = [Math.min(box[axis], min[axis]), Math.max(box[axis + 3], max[axis])];
       // A triangle that points past the vertices of its shape is not drawn.
       const usable = indices.length - (indices.length % 3);
       const chunk = new Uint32Array(usable);
@@ -614,12 +679,23 @@ function streamMesh(reading: Reading, entries: Map<number, Entry>, from: IfcPoin
       triangles += kept / 3;
       vertexCount += count;
     }
+    if (box[3] > box[0]) entry.place = box.map((side) => side.toFixed(3)).join(" ");
     if (entry.unmeasured) {
-      const length = longestExtent(cloud);
-      if (length > 0 && length <= MAX_METRES) [entry.length, entry.source] = [length, "mesh"];
+      const length = longestExtent(cloud), { said } = entry;
+      if (length > 0 && length <= MAX_METRES) [entry.length, entry.source] = said !== null && Math.abs(said - length) <= Math.max(0.005, 0.02 * length) ? [said, "stated"] : [length, "mesh"];
       entry.unmeasured = false;
     }
+    if (entry.unsized) {
+      const diameter = roundSection(cloud);
+      // What is drawn is right about what it measures; a size it is sold under stands when the two can be one tube.
+      if (diameter !== null && diameter >= THINNEST_TUBE && !(entry.nominal && entry.section?.length === 1 && Math.abs(Math.log((diameter * 1000) / entry.section[0])) < 0.6)) {
+        [entry.section, entry.nominal] = [[Math.round(diameter * 1e4) / 10], false];
+      }
+      entry.unsized = false;
+    }
   });
+  // Nothing drawn to measure: what the file says is all there is.
+  for (const entry of entries.values()) if (entry.unmeasured && entry.said !== null && entry.length === null) [entry.length, entry.source, entry.unmeasured] = [entry.said, "stated", false];
 
   return { positions: positions.done(), normals: normals.done(), colors: colors.done(), shapes, origin, truncated };
 }

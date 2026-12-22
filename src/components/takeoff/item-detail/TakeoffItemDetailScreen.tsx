@@ -179,10 +179,10 @@ function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf,
     <Dialog open onOpenChange={open => { if (!open && !joining) onClose(); }}>
       <DialogContent size="xl" showCloseButton={!joining}>
         <DialogHeader>
-          <DialogTitle id={titleId}>Importer un relevé BIM</DialogTitle>
+          <DialogTitle id={titleId}>Importer un relevé CAO ou BIM</DialogTitle>
           <DialogDescription>Choisissez les lignes à joindre au dossier pour ce poste. Vous confirmerez ensuite la quantité.</DialogDescription>
         </DialogHeader>
-        <BimSurveyImport projectId={projectId} expectedUnit={line.expectedUnit} titleId={titleId}
+        <BimSurveyImport projectId={projectId} posteLabel={line.label} expectedUnit={line.expectedUnit} titleId={titleId}
           surveyOnly={surveyOnly} onBack={surveyOnly ? onClose : () => setImporting(false)} onBusyChange={setJoining} onImport={onImport} />
       </DialogContent>
     </Dialog>
@@ -216,7 +216,7 @@ function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf,
           {unitField}
         </div>
         <DialogFooter>
-          {!dpgf && <Button type="button" variant="outline" onClick={() => setImporting(true)}>Importer un relevé BIM</Button>}
+          {!dpgf && <Button type="button" variant="outline" onClick={() => setImporting(true)}>Importer un relevé CAO ou BIM</Button>}
           <DialogClose render={<Button variant="outline" />}>Annuler</DialogClose>
           <Button disabled={!complete} onClick={confirm}>Continuer</Button>
         </DialogFooter>

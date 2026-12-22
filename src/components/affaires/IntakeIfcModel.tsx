@@ -10,7 +10,9 @@ import type { IfcModel } from "@/lib/cad/ifc";
 import { ifcLengthLabel, ifcModelSummary, ifcQuantities, ifcQuantitiesCsv, ifcSectionLabel, ifcStoreyLabel, keptIfcGroup, type IfcFilter, type IfcQuantityRow } from "@/lib/cad/ifc-quantities";
 import { ifcShownGroups } from "@/lib/cad/ifc-view";
 import { cadQuantitiesFileName, formatCadQuantity } from "@/lib/cad/messages";
+import { ifcSurvey } from "@/lib/cad/survey";
 import { ITEM_TEMPLATE_FILE_MAX_BYTES, ITEM_TEMPLATE_SHEET_ROWS } from "@/lib/takeoff/item-template-ids";
+import { CadQuality, CadRuns } from "./CadSurveyTables";
 import { IntakeIfcNetworks, useIfcChoice, type IfcDocument } from "./IntakeIfcNetworks";
 import { IntakeIfcCanvas } from "./IntakeIfcCanvas";
 
@@ -31,7 +33,7 @@ const declared = (name: string, value: number, unit: string, known: number, coun
 /** Under the type of a row: its section, then the area and the volume its elements declare. */
 function rowDetail(row: IfcQuantityRow): string {
   return [
-    ifcSectionLabel(row.section),
+    ifcSectionLabel(row.section, row.nominal),
     row.areas > 0 ? declared("Surface", row.area, "m²", row.areas, row.count) : "",
     row.volumes > 0 ? declared("Volume", row.volume, "m³", row.volumes, row.count) : "",
   ].filter(Boolean).join(" · ");
@@ -61,6 +63,7 @@ export function IntakeIfcModel({
   const filter = useMemo<IfcFilter>(() => ({ storey: storey === EVERY_STOREY ? null : Number(storey), shown, networks: choice.kept }), [storey, shown, choice.kept]);
   const [copy, setCopy] = useState<{ filter: IfcFilter; message: string }>();
   const quantities = useMemo(() => ifcQuantities(model, filter), [model, filter]);
+  const survey = useMemo(() => ifcSurvey(model, filter), [model, filter]);
   const mesh = model.mesh && model.mesh.triangles > 0 ? model.mesh : null;
   // A mesh without a triangle is that of a model whose first shape already passes what is drawn.
   const undrawn = model.mesh && !mesh ? TOO_HEAVY : NO_SHAPE;
@@ -138,14 +141,12 @@ export function IntakeIfcModel({
               ? <IntakeIfcCanvas mesh={mesh} shown={groups} label={label} large />
               : <div className="document-cad-summary document-cad-model-picture"><Box size={30} /><p>{undrawn}</p></div>}
             <div className="document-cad-panel">
-              {(truncated.elements || truncated.rows || (truncated.geometry && mesh) || truncated.apart) && (
-                <div className="document-cad-warnings" role="alert">
-                  {truncated.elements && <p>Cette maquette compte {model.elements.toLocaleString("fr-FR")} éléments, plus que MergeOne n’en lit : seuls les {model.counted.toLocaleString("fr-FR")} premiers sont comptés.</p>}
-                  {truncated.rows && <p>Elle compte trop de types différents pour les lister tous : les derniers sont regroupés par classe et par niveau, sans leur type.</p>}
-                  {truncated.geometry && mesh && <p>La vue 3D ne dessine qu’une partie de la maquette, trop lourde pour l’être toute. Les quantités, elles, portent sur tous les éléments lus.</p>}
-                  {truncated.apart && <p>Des formes placées très loin du reste de la maquette ne sont pas dessinées dans la vue 3D. Leurs éléments restent comptés.</p>}
-                </div>
-              )}
+              {quantities.totals.elements > 0 && <CadQuality checks={survey.checks} warnings={[
+                ...(truncated.elements ? [`Cette maquette compte ${model.elements.toLocaleString("fr-FR")} éléments, plus que MergeOne n’en lit : seuls les ${model.counted.toLocaleString("fr-FR")} premiers sont comptés.`] : []),
+                ...(truncated.rows ? ["Elle compte trop de types différents pour les lister tous : les derniers sont regroupés par classe et par niveau, sans leur type."] : []),
+                ...(truncated.geometry && mesh ? ["La vue 3D ne dessine qu’une partie de la maquette, trop lourde pour l’être toute. Les quantités, elles, portent sur tous les éléments lus."] : []),
+                ...(truncated.apart ? ["Des formes placées très loin du reste de la maquette ne sont pas dessinées dans la vue 3D. Leurs éléments restent comptés."] : []),
+              ]} />}
 
               <IntakeIfcNetworks model={model} choice={choice} />
               <section aria-labelledby="ifc-quantities-title">
@@ -160,9 +161,6 @@ export function IntakeIfcModel({
                 <dl>
                   <div><dt>Éléments affichés</dt><dd>{quantities.totals.elements.toLocaleString("fr-FR")}</dd></div>
                 </dl>
-                <p className="document-cad-hint">
-                  Une longueur est celle que la maquette déclare, sinon celle de la forme extrudée de l’élément ; « ≈ » marque une longueur mesurée sur sa forme dessinée. Surfaces et volumes ne sont repris que là où la maquette les déclare.
-                </p>
                 <div className="document-ifc-actions">
                   <button type="button" className="document-desk-button" disabled={noExport} onClick={exportQuantities}>
                     <Download size={14} />
@@ -175,6 +173,8 @@ export function IntakeIfcModel({
                 </div>
                 {copy?.filter === filter && <p className="document-cad-hint" role="status">{copy.message}</p>}
               </section>
+
+              <CadRuns runs={survey.runs} />
 
               <section aria-labelledby="ifc-classes-title">
                 <header>

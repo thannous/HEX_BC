@@ -54,9 +54,10 @@ export function ifcClassLabel(name: string): string {
 
 const millimetres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, useGrouping: false }).format;
 
-/** « Ø 110 mm » for a round section, « 400 × 350 mm » for a rectangular one. */
-export function ifcSectionLabel(section: IfcSection | null): string {
+/** « Ø 110 mm » for a round section, « 400 × 350 mm » for a rectangular one, « DN 25 » for a size the piece is sold under. */
+export function ifcSectionLabel(section: IfcSection | null, nominal = false): string {
   if (!section) return "";
+  if (nominal && section.length === 1) return `DN ${millimetres(section[0])}`;
   return section.length === 1 ? `Ø ${millimetres(section[0])} mm` : `${millimetres(section[0])} × ${millimetres(section[1])} mm`;
 }
 
@@ -89,9 +90,9 @@ export function ifcQuantities(model: IfcModel, filter: IfcFilter): IfcQuantities
     if (!keptIfcGroup(filter, entry)) continue;
     if (classes[entry.cls]) classes[entry.cls].count += entry.count;
     if (filter.shown[entry.cls] === false) continue;
-    const key = `${entry.cls}|${entry.section?.join("x") ?? ""}|${entry.type}`;
+    const key = `${entry.cls}|${ifcSectionLabel(entry.section, entry.nominal)}|${entry.type}`;
     let row = rows.get(key);
-    if (!row) rows.set(key, (row = { cls: entry.cls, type: entry.type, section: entry.section, count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
+    if (!row) rows.set(key, (row = { cls: entry.cls, type: entry.type, section: entry.section, ...(entry.nominal && { nominal: true }), count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
     for (const field of ["count", "length", "lengths", "stated", "approximate", "area", "areas", "volume", "volumes"] as const) row[field] += entry[field];
     totals.elements += entry.count;
     totals.length += entry.length;
@@ -114,7 +115,7 @@ export function ifcQuantitiesCsv(model: IfcModel, filter: IfcFilter): string {
     const name = model.classes[row.cls] ?? "";
     const network = model.networks?.items[row.network ?? -1];
     lines.push([
-      cadCsvCell(name), cadCsvCell(ifcClassLabel(name)), cadCsvCell(row.type), ifcSectionLabel(row.section), cadCsvCell(ifcStoreyLabel(model, row.storey)), row.count,
+      cadCsvCell(name), cadCsvCell(ifcClassLabel(name)), cadCsvCell(row.type), ifcSectionLabel(row.section, row.nominal), cadCsvCell(ifcStoreyLabel(model, row.storey)), row.count,
       row.lengths > 0 ? decimal(row.length) : "", row.approximate > 0 ? row.approximate : "", row.areas > 0 ? decimal(row.area) : "", row.volumes > 0 ? decimal(row.volume) : "",
       ...(withNetworks ? [cadCsvCell(network?.name ?? ""), cadCsvCell(network?.abbreviation ?? ""), cadCsvCell(network?.source ?? ""), network?.group ?? ""] : []),
     ].join(";"));

@@ -394,7 +394,7 @@ describe("IntakeCadPreview", () => {
     expect(dialog.getByText("AutoCAD 2013 · 2 calques · 7 m de tracé")).toBeInTheDocument();
     expect(dialog.queryByText(/LibreDWG/)).not.toBeInTheDocument();
     expect(dialog.getByRole("img", { name: "Plan Réseaux.dxf" })).toBeInTheDocument();
-    const rows = dialog.getAllByRole("listitem").map((row) => row.textContent);
+    const rows = within(dialog.getByRole("list", { name: "Calques" })).getAllByRole("listitem").map((row) => row.textContent);
     // By name; a layer the file turns off is listed, and counts for nothing until it is shown.
     expect(rows).toEqual(["ARCHI", "EF4,5 m", "EU2,5 m"]);
     expect(dialog.getByRole("checkbox", { name: /^EF/ })).toBeChecked();
@@ -412,7 +412,7 @@ describe("IntakeCadPreview", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Tout afficher" }));
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("17 m");
     expect(dialog.getByRole("checkbox", { name: /^ARCHI/ })).toBeChecked();
-    expect(dialog.getAllByRole("listitem")[0]).toHaveTextContent("ARCHI10 m");
+    expect(within(dialog.getByRole("list", { name: "Calques" })).getAllByRole("listitem")[0]).toHaveTextContent("ARCHI10 m");
 
     await userEvent.click(dialog.getByRole("button", { name: "Comme dans le fichier" }));
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("7 m");
@@ -427,7 +427,7 @@ describe("IntakeCadPreview", () => {
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("70 m");
     await userEvent.selectOptions(unit, "Unités du dessin");
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("7 000 u");
-    expect(dialog.getByText(/choisissez l’unité pour les lire en mètres/)).toBeInTheDocument();
+    expect(dialog.getByText("Unité inconnue : choisissez-la pour lire les longueurs en mètres.")).toBeInTheDocument();
   });
 
   it("counts the blocks placed and names them by layer", async () => {
@@ -442,9 +442,30 @@ describe("IntakeCadPreview", () => {
     expect(dialog.getByRole("row", { name: "VANNE EF 2", hidden: true })).toBeInTheDocument();
   });
 
-  it("exports the quantities shown as a CSV named after the plan", async () => {
+  it("says what the file is worth, then its objects by family and its networks by size", async () => {
+    const services = readDxf(dxfBytes({
+      layers: [layer("CVC-Canalisation-Glycol", 5), layer("Terminaux", 3)],
+      blocks: ["100201", "100202"].map((id) => ({ name: `Radiateur - 600x900-${id}-RDC`, entities: [line("0", Number(id), 0, Number(id) + 600, 0)] })),
+      entities: [line("CVC-Canalisation-Glycol", 0, 0, 5000, 0), line("CVC-Canalisation-Glycol", 0, 42.4, 5000, 42.4),
+        insert("Terminaux", "Radiateur - 600x900-100201-RDC", 0, 0), insert("Terminaux", "Radiateur - 600x900-100202-RDC", 0, 0)],
+    }));
+    const { dialog } = await enlarged({ kind: "drawing", drawing: services });
+    expect(dialog.getByText("Fichier exploitable")).toBeInTheDocument();
+    expect(within(dialog.getByRole("list", { name: "Objets par famille" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Radiateur - 600x9002"]);
+    await userEvent.click(dialog.getByText("Glycol"));
+    expect(dialog.getByText("Canalisation · Ø 42,4 mm").nextElementSibling).toHaveTextContent("5 m");
+    await userEvent.click(dialog.getByRole("button", { name: "Exporter le relevé (CSV)" }));
+    const [blob, name] = vi.mocked(downloadBlob).mock.calls[0];
+    expect(name).toBe("Réseaux - relevé.csv");
+    expect((await blob.text()).replace(/^\uFEFF/, "").trim().split("\r\n")).toEqual([
+      "Désignation;Réseau;Taille;Quantité;Unité", "Canalisation;Glycol;Ø 42,4 mm;5;m", "Radiateur - 600x900;;;2;u",
+    ]);
+  });
+
+  it("exports the raw tracé shown as a CSV named after the plan", async () => {
     const { dialog } = await enlarged();
-    await userEvent.click(dialog.getByRole("button", { name: "Exporter les quantités (CSV)" }));
+    await userEvent.click(dialog.getByText("Tracé brut"));
+    await userEvent.click(dialog.getByRole("button", { name: "Exporter le tracé brut (CSV)" }));
     expect(downloadBlob).toHaveBeenCalledTimes(1);
     const [blob, name] = vi.mocked(downloadBlob).mock.calls[0];
     expect(name).toBe("Réseaux - quantités.csv");
@@ -523,7 +544,7 @@ describe("IntakeCadPreview", () => {
 
   it("keeps the plot from who cannot change the dossier", async () => {
     const { dialog } = await enlarged({ kind: "drawing", drawing }, { canManage: false });
-    expect(dialog.getByRole("button", { name: "Exporter les quantités (CSV)" })).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Exporter le relevé (CSV)" })).toBeInTheDocument();
     expect(dialog.queryByRole("button", { name: "Ajouter le tracé PDF au dossier" })).not.toBeInTheDocument();
     expect(dialog.queryByRole("heading", { name: "Tracé PDF pour le métré" })).not.toBeInTheDocument();
   });
