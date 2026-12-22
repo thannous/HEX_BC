@@ -43,13 +43,15 @@ export type SendOtherLine = { id: string; job_id: string; designation: string; u
   quantity_reductions: unknown; zone?: string | null; rule_results: readonly TakeoffRuleResult[] };
 
 /**
- * The lines the page decisions take out of the estimate. A quantity the estimator typed and keeps is not touched by the
- * send: neither its old lines nor its new ones make it. `from`: those one line of the estimate gives up.
+ * What the page decisions take out of the estimate, by line of it. A quantity the estimator typed and keeps is not touched
+ * by the send: neither its old lines nor its new ones make it.
  */
-function replacedLines(decisions: readonly TakeoffPageDecision[], from?: string) {
-  return new Set(decisions.flatMap((page) => page.lines.flatMap((line) => line.action === "keep" || line.take === "keep_mine"
-    || (from !== undefined && line.estimate_item_id !== from) ? [] : line.item_ids)));
+function givenUpLines(decisions: readonly TakeoffPageDecision[]) {
+  const taken = decisions.flatMap((page) => page.lines.filter((line) => line.action !== "keep" && line.take !== "keep_mine"));
+  return new Map([...Map.groupBy(taken, (line) => line.estimate_item_id)]
+    .map(([line, entries]) => [line, new Set(entries.flatMap((entry) => entry.item_ids))]));
 }
+const linesOf = (givenUp: ReturnType<typeof givenUpLines>) => new Set([...givenUp.values()].flatMap((ids) => [...ids]));
 
 /**
  * What the estimate counts once this takeoff is sent, for its controls to compare each sheet by one reading. In doubt a
@@ -62,23 +64,23 @@ export function sendCountedReadings(input: { sent: readonly string[]; estimateLi
   const held = new Set(input.sent);
   const jobs = new Set<string>();
   const names = new Set<string>();
+  const givenUp = givenUpLines(input.decisions);
   const nameOf = (name: string) => name.normalize("NFC").trim().toLowerCase();
   for (const line of input.estimateLines) {
     const ids = estimateLineTakeoffItemIds(line.source_metadata, line.source_job_id);
-    const givenUp = replacedLines(input.decisions, line.id);
-    for (const id of ids) if (!givenUp.has(id)) held.add(id);
+    for (const id of ids) if (!line.id || !givenUp.get(line.id)?.has(id)) held.add(id);
     if (ids.length > 0) continue;
     if (line.source_job_id) jobs.add(line.source_job_id);
     else if (line.title) names.add(nameOf(line.title));
   }
   return { counts: (line) => held.has(line.id) || jobs.has(line.job_id) || names.has(nameOf(line.designation)),
-    replaced: new Set([...replacedLines(input.decisions)].filter((id) => !held.has(id))) };
+    replaced: new Set([...linesOf(givenUp)].filter((id) => !held.has(id))) };
 }
 
 export function sendDuplicateScope(input: { jobId: string; sent: readonly string[]; estimateLines: readonly SendEstimateLine[];
   others: readonly SendOtherLine[]; decisions: readonly TakeoffPageDecision[] }): SendDuplicateScope {
   const measured = new Map(input.others.map((line) => [line.id, line]));
-  const replaced = replacedLines(input.decisions);
+  const replaced = linesOf(givenUpLines(input.decisions));
   const typed = new Set(input.decisions.flatMap((page) => page.pairs.flatMap((pair) => page.lines.some((line) =>
     line.estimate_item_id === pair.estimate_item_id && line.take === "keep_mine") ? [pair.takeoff_item_id] : [])));
   const inEstimate = input.estimateLines.flatMap((line) => {
