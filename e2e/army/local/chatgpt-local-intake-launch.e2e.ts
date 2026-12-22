@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { afterAll, beforeAll } from "@e2e-dev/web";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
+import { LOCAL_RUNTIME_ACTIONS } from "../../../scripts/tester-army/local-runtime-build.mjs";
 import { expect } from "e2e";
 
 import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
@@ -20,7 +21,7 @@ import { readPlanSets } from "../critical/plans-support";
 import {
   chatGptLocalServer, liveProbePath, writeDecisionsControl, writePlanFixture, type ChatGptLocalServer,
 } from "./chatgpt-local-journey-support";
-import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
+import { createLocalChatGptOwner } from "./chatgpt-server-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import {
@@ -46,17 +47,11 @@ let serverState: ChatGptLocalServer;
 const { signInAs, uploadDossierPlan, waitForDossierAnalysis, openBriefConfirmation, planReads, forbiddenRequests } = createIntakePlanActions(() => serverState);
 let localOrigin: string;
 let decisionsControl: string;
-let serverWorkspace: { id: string } | undefined;
-const actionManifest = () => `.build/tester-army/next-${serverWorkspace!.id}/dev/server/server-reference-manifest.json`;
 const setDecisionsControl = (input: Parameters<typeof writeDecisionsControl>[1]) => writeDecisionsControl(decisionsControl, input);
 beforeAll(async () => {
   serverState = await server.start();
-  ({ origin: localOrigin, decisionsControl, workspace: serverWorkspace } = serverState);
+  ({ origin: localOrigin, decisionsControl } = serverState);
 });
-// The dossier opens the affaire and its takeoff options. Keep the route warmups in separate hooks.
-for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
-// The intake tests' own routes: in the body of the first of them, their compiles held its reclassification (INTRETRY01).
-beforeAll(() => server.compileIntakeRoutes());
 
 afterAll(() => server.stop());
 
@@ -103,7 +98,7 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
     await expect(brief.getByRole("button", /^(?:Confirmer le brief|Confirmer sans métré|Préparer le métré)$/)).toHaveCount(0);
     await expect(dialog).not.toBeVisible();
     // The server must independently reject even a request from the earlier screen. No plan or payer is submitted.
-    const refused = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
+    const refused = await callServerAction(browser, await serverActionId("confirmAffaireBrief", LOCAL_RUNTIME_ACTIONS),
       { reviewedSections, projectId: ids.projectId, expectedUpdatedAt, plans: [], payerNotice: null });
     expect(refused).toMatchObject({ ok: false, errorMessage: "Attendez la fin de l’analyse du dossier avant de confirmer." });
     expect(await readOwnedBrief(ids.projectId)).toMatchObject({ status: "a_confirmer", confirmed_by: null });
@@ -158,7 +153,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     const plans = await ownedPlanChoices(ids.projectId);
     expect(plans).toHaveLength(1);
     const preparationRevision = await saveDossierTakeoffFraming(ui);
-    const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
+    const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", LOCAL_RUNTIME_ACTIONS),
       { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: (await readOwnedBrief(ids.projectId))!.updated_at, plans, payerNotice: null,
         framing: { choice: { objective: "measure_all", useSavedPreparation: true }, preparationRevision } });
     expect(confirmed).toMatchObject({ ok: true });
@@ -264,7 +259,7 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
     await uploadDossierPlan(ui, projectId, `${prefix}-plan.pdf`, owner.email);
     await waitForDossierAnalysis(ui, projectId);
     async function confirmWithoutTakeoff(expectedUpdatedAt: string) {
-      const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
+      const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", LOCAL_RUNTIME_ACTIONS),
         { reviewedSections, projectId, expectedUpdatedAt, payerNotice: null, plans: [] });
       expect(confirmed).toMatchObject({ status: 200, ok: true });
       expect(await readOwnedLaunchRequests(projectId)).toEqual([]);

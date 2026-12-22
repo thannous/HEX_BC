@@ -6,6 +6,7 @@ import path from "node:path";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { afterAll, beforeAll } from "@e2e-dev/web";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
+import { LOCAL_RUNTIME_ACTIONS } from "../../../scripts/tester-army/local-runtime-build.mjs";
 import { expect } from "e2e";
 
 import { createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
@@ -15,7 +16,6 @@ import { readPlanFiles, readPlanSets } from "../critical/plans-support";
 import {
   chatGptLocalServer, isAbsorbedClientAbort, liveProbePath, localChatGptClient, openProjectAssistant, writeDecisionsControl, writePlanFixture, type ChatGptLiveProbe, type ChatGptLocalServer,
 } from "./chatgpt-local-journey-support";
-import { TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
@@ -31,8 +31,6 @@ let transportLog: string;
 let recoverySecret: string;
 let decisionsControl: string;
 let fixtureEmail: string;
-let serverWorkspace: { id: string } | undefined;
-const actionManifest = () => `.build/tester-army/next-${serverWorkspace!.id}/dev/server/server-reference-manifest.json`;
 const localClient = () => localChatGptClient(fixtureEmail);
 const setDecisionsControl = (input: Parameters<typeof writeDecisionsControl>[1]) => writeDecisionsControl(decisionsControl, input);
 /** Writes the owner's temporary ChatGPT profile unless a test of this file already left one. */
@@ -56,13 +54,8 @@ async function fixturePlanChoice() {
 
 beforeAll(async () => {
   serverState = await server.start();
-  ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, recoverySecret, decisionsControl, workspace: serverWorkspace } = serverState);
+  ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, recoverySecret, decisionsControl } = serverState);
 });
-// The dossier opens the affaire and its takeoff options. Keep the route warmups in separate hooks.
-for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
-// The intake tests' own routes: in the body of the first of them, their compiles held its reclassification (INTRETRY01).
-beforeAll(() => server.compileIntakeRoutes());
-beforeAll(() => server.compileIntakeRoutes("intake-dpgf"));
 
 afterAll(() => server.stop(fixtureStore));
 
@@ -250,9 +243,7 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     await screen.getByRole("button", "Détails de sample-plan.pdf", { exact: true }).click();
     const details = screen.getByRole("dialog", "Document et détails", { exact: true });
     // The form stays open (« Validation… ») until the server has answered the reclassification, and « Reclasser »
-    // comes back with that answer: wait for it, with the development server's budget, then read the row it wrote.
-    // A first answer used to wait for the compiles the page started meanwhile: the row was still unwritten after 15 s
-    // in runs 45079686226, 45440210924, 45449886012, 45477586566 and 45480694457 (the intake wave now compiles them).
+    // comes back with that answer: wait for it, then read the row it wrote.
     // The card then shows the category of the dossier's next read, which « Reclasser » starts from.
     const reclassify = async (category: "annexes" | "plans", label: string) => {
       await details.getByRole("button", "Reclasser", { exact: true }).click(DEV_SERVER_WORK);
@@ -564,7 +555,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
     const sends = async () => (await readFile(transportLog, "utf8")).split("\n").filter(Boolean)
       .map(line => JSON.parse(line)).filter(row => row.provider === "chatgpt-fixture" || row.provider === "decisions-fixture").map(row => row.inputKind);
     const action = async (key: string, args: Parameters<typeof callServerAction>[2]) =>
-      callServerAction(browser, await serverActionId(key, actionManifest()), { projectId, ...args });
+      callServerAction(browser, await serverActionId(key, LOCAL_RUNTIME_ACTIONS), { projectId, ...args });
     const confirm = async () => action("confirmAffaireBrief", { reviewedSections, expectedUpdatedAt: (await brief())!.updated_at, plans: [], payerNotice: null });
     const finished = () => expect.poll(async () => (await client.from("affaire_intake_uploads").select("id")
       .eq("project_id",projectId).in("status",["launch_processing","launch_queued"])).data?.length, DEV_SERVER_WORK).toBe(0);
@@ -583,9 +574,11 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
     await ui.app.open(url);
     await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
     await screen.getByRole("dialog", "Ajouter des documents", { exact: true }).getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
-    const piece = () => client.from("affaire_intake_documents").select("id,classification_status")
+    const piece = () => client.from("affaire_intake_documents").select("id,upload_status,classification_status")
       .eq("project_id",projectId).eq("file_name","Notice.txt").single();
-    await expect.poll(async () => (await piece()).data?.classification_status, DEV_SERVER_WORK).toBe("awaiting_launch");
+    // The row already says « awaiting_launch » while its file is still being stored.
+    await expect.poll(async () => (await piece()).data, DEV_SERVER_WORK)
+      .toMatchObject({ upload_status: "uploaded", classification_status: "awaiting_launch" });
     const id = (await piece()).data!.id;
     for (const change of ["deposit","correct","delete"] as const) {
       const before = (await sends()).length;

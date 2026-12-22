@@ -361,7 +361,9 @@ jobs:
         if: steps.need.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache/turbopack
+          path: |
+            .build/tester-army/next/cache/turbopack
+            .build/tester-army/local/next/cache/turbopack
           key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
             army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
@@ -556,7 +558,9 @@ jobs:
         if: steps.prebuilt.outcome != 'success' && steps.pr_build.outputs.verified != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache/turbopack
+          path: |
+            .build/tester-army/next/cache/turbopack
+            .build/tester-army/local/next/cache/turbopack
           key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
             army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-

@@ -138,9 +138,10 @@ describe("shared PR build cache provenance", () => {
     await waitForBuild(current, () => poll(3), pause);
     expect(calls).toBe(3);
     await waitForBuild(current, () => poll(Infinity), pause);
-    expect(calls).toBe(16);
+    // A build without its cache takes about two minutes: the whole wait covers it, then each shard builds.
+    expect(calls).toBe(30);
     await waitForBuild(input, () => poll(Infinity), pause);
-    expect(calls).toBe(16);
+    expect(calls).toBe(30);
     for (const jobs of [[], [job], [job, job], [{ ...job, run_id: 43, run_attempt: 1 }]]) {
       await waitForBuild(current, async () => ({ jobs }), () => { throw new Error("Unrelated producer"); });
     }
@@ -201,7 +202,7 @@ describe("shared PR build cache provenance", () => {
 
   it("allows at most two publication probes after a successful compilation, never for a failed step", async () => {
     const current = { run: 42, attempt: 1 };
-    for (const [conclusion, done, expected] of [["success", 14, 14], ["success", Infinity, 15], ["failure", Infinity, 13]] as const) {
+    for (const [conclusion, done, expected] of [["success", 28, 28], ["success", Infinity, 29], ["failure", Infinity, 27]] as const) {
       let calls = 0;
       const steps = [{ ...green, conclusion, name: "Build the production application once for this run" }];
       await waitForBuild(current, async () => ({

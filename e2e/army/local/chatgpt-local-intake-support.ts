@@ -2,16 +2,18 @@ import { reviewBriefSections } from "../critical/brief-review-support";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { PDFDocument, PDFName } from "pdf-lib";
 import { expect } from "e2e";
 import { z } from "zod";
 
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
-import { apiRequest } from "../critical/fixtures";
+import { apiRequest, createEstimateViaWizard } from "../critical/fixtures";
 import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
-import { validateTakeoffPreparation } from "../critical/preparation-support";
-import { readOwnedIntakeLaunchDiagnostics, readOwnedPayerNoticeBasis } from "./automatic-start-support";
+import { openPreparationStep, validateTakeoffPreparation } from "../critical/preparation-support";
+import { ownedPlanChoices, readOwnedBrief, readOwnedIntakeLaunchDiagnostics, readOwnedPayerNoticeBasis } from "./automatic-start-support";
+import type { createLocalChatGptOwner } from "./chatgpt-server-support";
 import { querySql } from "./calculation-gate-support";
-import { localChatGptClient, type ChatGptLocalServer } from "./chatgpt-local-journey-support";
+import { localChatGptClient, writeDecisionsControl, type ChatGptLocalServer } from "./chatgpt-local-journey-support";
 
 // These requests share the CI runner with the other worker and the built application.
 export const DEV_SERVER_WORK = { timeout: 60_000 };
@@ -55,7 +57,7 @@ type DossierAnalysisOptions = {
   onRead?: (workspace: IntakeReadiness) => Promise<void>;
 };
 
-export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer, "origin" | "transportLog" | "workspace">) {
+export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer, "origin" | "transportLog" | "workspace" | "decisionsControl">) {
   /** Signs `email` in on this file's server, after leaving any session this browser context holds there. */
   async function signInAs(ui: Parameters<typeof signIn>[0], email: string) {
     const { origin } = getServer();
@@ -114,7 +116,13 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     await waitForIntakeLaunchToClose(client, projectId);
     await validateIntakeDocument(ui.screen, name);
     await beforePrepare?.();
+    const publishedAt = async () => (await client.from("affaire_briefs").select("last_generated_at")
+      .eq("project_id", projectId).maybeSingle()).data?.last_generated_at ?? null;
+    const previous = await publishedAt();
     await prepareIntakeBrief(ui.screen);
+    // The click returns before the launch is admitted: until then an opened dossier still reads « à confirmer » and idle
+    // with its previous brief, and an edit started on that one is refused once the new one is published (AUTO13).
+    if (dossier === "opened") await expect.poll(publishedAt, DEV_SERVER_WORK).not.toBe(previous);
   }
   /** Wait at the same dossier read the page uses. Publication can precede closure. */
   async function waitForDossierAnalysis(ui: ReturnType<typeof hydratedUi>, projectId: string,
@@ -169,7 +177,39 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
   const forbiddenRequests = async () => (await readFile(getServer().transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line))
     .filter(entry => entry.provider === "forbidden").length;
 
-  return { signInAs, uploadDossierPlan, waitForDossierAnalysis, openBriefConfirmation, planCalls, planReads, forbiddenRequests };
+  /** An affaire whose confirmed takeoff has asked for two fictional plans, N01 then N02, under the given provider control. */
+  async function startTwoPlanRequest({ app, screen, browser }: Parameters<typeof hydratedUi>[0],
+    owner: Awaited<ReturnType<typeof createLocalChatGptOwner>>, control: Parameters<typeof writeDecisionsControl>[1]) {
+    await signInAs({ app, screen, browser }, owner.email);
+    const prefix = `ARMY-relaunch-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, getServer().origin);
+    const { projectId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Relance de plans fictifs" }, army);
+    const markedPlan = async (marker: string) => {
+      const pdf = await PDFDocument.load(await readFile("e2e/fixtures/sample-plan.pdf"));
+      pdf.getPage(0).node.set(PDFName.of("ArmyPlanChoice"), PDFName.of(marker));
+      return pdf.save();
+    };
+    await uploadDossierPlan(ui, projectId, "N01.pdf", owner.email, "empty", "classified", undefined, await markedPlan("N01"));
+    await waitForDossierAnalysis(ui, projectId);
+    await uploadDossierPlan(ui, projectId, "N02.pdf", owner.email, "opened", "classified", undefined, await markedPlan("N02"));
+    await expect.poll(async () => (await readOwnedBrief(projectId))?.status, DEV_SERVER_WORK).toBe("a_confirmer");
+    await expect.poll(async () => (await ownedPlanChoices(projectId)).length, DEV_SERVER_WORK).toBe(2);
+    const [first, second] = await ownedPlanChoices(projectId);
+    expect(first && second).toBeTruthy();
+    await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+    const brief = screen.getByRole("region", "Préparer le métré", { exact: true });
+    await openPreparationStep(brief, "Mes documents");
+    await brief.getByRole("combobox", /^Lecture de .*N01\.pdf/).selectOption({ value: "whole" });
+    await brief.getByRole("combobox", /^Lecture de .*N02\.pdf/).selectOption({ value: "whole" });
+    const readsBefore = await planReads();
+    await writeDecisionsControl(getServer().decisionsControl, control);
+    await validateTakeoffPreparation(brief);
+    await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
+    return { ui, army, projectId, first, second, readsBefore };
+  }
+
+  return { signInAs, uploadDossierPlan, waitForDossierAnalysis, openBriefConfirmation, planCalls, planReads, forbiddenRequests, startTwoPlanRequest };
 }
 
 export async function waitForIntakeLaunchToClose(client: Awaited<ReturnType<typeof localChatGptClient>>["client"], projectId: string) {

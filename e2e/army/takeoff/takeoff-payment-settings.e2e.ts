@@ -3,6 +3,7 @@ import { readFile, rm } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, type Browser } from "@e2e-dev/web";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
+import { LOCAL_RUNTIME_ACTIONS } from "../../../scripts/tester-army/local-runtime-build.mjs";
 import { expect, secrets } from "e2e";
 
 import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
@@ -17,7 +18,7 @@ import { ownedPlanChoices, readOwnedAffaireJobs, readOwnedBrief, readOwnedLaunch
 import { querySql } from "../local/calculation-gate-support";
 import { chatGptLocalServer, writeDecisionsControl, writePlanFixture, type ChatGptLocalServer } from "../local/chatgpt-local-journey-support";
 import { createIntakePlanActions, DEV_SERVER_WORK, saveDossierTakeoffFraming } from "../local/chatgpt-local-intake-support";
-import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "../local/chatgpt-server-support";
+import { createLocalChatGptOwner } from "../local/chatgpt-server-support";
 import { callServerAction, serverActionId } from "../local/engine-v3-creators-support";
 
 const server = chatGptLocalServer({ apiKeyFixture: true });
@@ -119,8 +120,6 @@ async function providerReads() {
 
 describe("Paid takeoff request settings", () => {
   beforeAll(async () => { local = await server.start(); });
-  for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
-  beforeAll(() => server.compileIntakeRoutes());
   afterAll(() => server.stop());
 
   const options = { tags: ["critical", "local", "chatgpt", "premetre"], session: "army", trace: "off", timeout: 300_000 } as const;
@@ -194,8 +193,7 @@ describe("Paid takeoff request settings", () => {
       await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true);
       const brief = (await readOwnedBrief(ids.projectId))!;
       const preparationRevision = await saveDossierTakeoffFraming(ui);
-      const manifest = `.build/tester-army/next-${local.workspace.id}/dev/server/server-reference-manifest.json`;
-      const reserved = await callServerAction(ui.browser, await serverActionId("confirmAffaireBrief", manifest),
+      const reserved = await callServerAction(ui.browser, await serverActionId("confirmAffaireBrief", LOCAL_RUNTIME_ACTIONS),
         { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId),
           framing: { choice: { objective: "measure_all", useSavedPreparation: true }, preparationRevision }, payerNotice: null });
       expect(reserved.ok).toBe(true);

@@ -47,12 +47,12 @@ describe("assign a bounded first wave of PR shards to prepared runners", () => {
     expect(() => prMatrix({ ...empty, mode: "files" }, "critical")).toThrow(/Invalid critical shard plan/u);
   });
 
-  it("uses a single bounded wave when two eligible pilot files can exchange a slot", () => {
+  it("keeps the first wave bounded and hands every other shard to the next one", () => {
     const upper = selectFromRepository(process.cwd(), { event: "pull_request", paths: ["src/lib/takeoff/reperage/detect-passages.ts"] });
     const full = selectFromRepository(process.cwd(), { event: "pull_request", forceFull: "army-full" });
     const empty = selectFromRepository(process.cwd(), { event: "pull_request", paths: ["docs/README.md"] });
     for (const suite of ["critical", "takeoff"] as const) {
-      const slots = suite === "critical" ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6];
+      const slots = suite === "critical" ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6];
       expect(preparedSlots(upper, suite)).toEqual(slots);
       for (const final of [upper, full, empty]) {
         const { prepared, remaining } = routeShards(upper, final, suite);
@@ -61,23 +61,6 @@ describe("assign a bounded first wave of PR shards to prepared runners", () => {
         expect([...early, ...remaining]).toEqual(prMatrix(final, suite));
       }
     }
-    const bounded = (input: typeof upper.shards, length: number) => ({ ...input,
-      shards: Array.from({ length }, (_, i) => ({ ...input.shards[i % input.shards.length], shard: i + 1, total: length })) });
-    const balanced = { ...upper, shards: bounded(upper.shards, 7), takeoffShards: bounded(upper.takeoffShards, 7),
-      producer: identity, prepared: { critical: 7, takeoff: 7 } };
-    for (const final of [balanced, full, upper, empty, { ...upper, shards: bounded(upper.shards, 8) }]) {
-      const jobs = (["critical", "takeoff"] as const).reduce((sum, suite) =>
-        sum + preparedSlots(upper, suite).length + routeShards(upper, final, suite).remaining.length, 0);
-      const oldJobs = Math.max(8, final.shards.shards.length) + Math.max(6, final.takeoffShards.shards.length);
-      expect(jobs).toBeLessThanOrEqual(final === balanced ? 14 : oldJobs);
-    }
-    expect(routeShards(upper, balanced, "takeoff")).toEqual({ prepared: 6, remaining: [prMatrix(balanced, "takeoff")[6]] });
-    expect(() => preparedShard(balanced, "takeoff", identity, 7)).toThrow(/Invalid prepared/u);
-    expect(() => preparedShard({ ...balanced, prepared: { critical: 8, takeoff: 7 } }, "takeoff", identity, 7))
-      .toThrow(/Invalid prepared/u);
-    expect(() => preparedShard({ ...balanced, shared: ["shared"] }, "takeoff", identity, 7)).toThrow(/Invalid prepared/u);
-    expect(preparedSlots({ ...upper, shards: bounded(upper.shards, 3) }, "takeoff")).toHaveLength(6);
-    expect(preparedSlots({ ...upper, takeoffShards: { ...upper.takeoffShards, warnings: ["avoid"] } }, "critical")).toHaveLength(8);
   });
 
   it("finds the execution that produced the plan even when GitHub renumbers a retained success on a failed-job rerun", async () => {

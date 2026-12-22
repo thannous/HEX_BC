@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,17 +9,16 @@ import { expect, type Screen } from "e2e";
 
 import { LAB_DATASET_LAYOUT } from "@/lib/takeoff/lab/contracts";
 import { liveProbePath, readChatGptLiveProbe, type ChatGptLiveProbe } from "./chatgpt-live-probe.mts";
-import {
-  compileChatGptRoutes, createLocalChatGptOwner, prepareChatGptServerWorkspace, type TAKEOFF_JOURNEY_WAVES,
-} from "./chatgpt-server-support";
+import { createLocalChatGptOwner } from "./chatgpt-server-support";
 import { buildLabVectorPlanPdf } from "./lab-vector-plan-fixture";
 import { labFictionalApiKey } from "./lab-fictional-key";
+import { localRuntimeEnvironment } from "../../../scripts/tester-army/local-runtime-build.mjs";
 import { showLeftColumns } from "../shell-columns-support";
 
-// The takeoff, Decisions and three intake files each own a server, account, ephemeral port, Next workspace
-// and artifacts directory.
-// The neverTogether group in scripts/tester-army/army-shards.json keeps them on separate runners, so their
-// development servers do not compile together.
+// Each ChatGPT journey file owns a server, account, ephemeral port and artifacts directory. The server runs the MergeOne
+// local production build of scripts/tester-army/local-runtime-build.mjs.
+// The neverTogether group in scripts/tester-army/army-shards.json keeps these files on separate runners: every server
+// runs MergeOne local's workers, which would claim another file's queued analyses from the same database.
 
 export { liveProbePath, type ChatGptLiveProbe };
 
@@ -102,18 +101,13 @@ export async function writePlanFixture(email: string, liveProbe: ChatGptLiveProb
 }
 
 /**
- * One journey file's development server: `start` in its beforeAll, `stop` in its afterAll. Call it once per journey
- * module: the state lives in the returned object, so a module the runner imports again starts from nothing.
- * `compileTakeoffRoutes` takes one more beforeAll per wave of TAKEOFF_JOURNEY_WAVES, after `start`: every hook has
- * its own time limit, and one hook cannot hold them all (compileChatGptRoutes). `compileIntakeRoutes` warms the
- * affaire's intake desk, with a separate wave for the dossier spreadsheet import.
+ * One journey file's server: `start` in its beforeAll, `stop` in its afterAll. Call it once per journey module: the
+ * state lives in the returned object, so a module the runner imports again starts from nothing.
  */
 export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: boolean } = {}) {
   let localServer: ChildProcess | undefined;
   let localOrigin: string | undefined;
-  let ownerEmail: string | undefined;
   let transportLog: string | undefined;
-  let serverWorkspace: Awaited<ReturnType<typeof prepareChatGptServerWorkspace>> | undefined;
   const diagnostics: string[] = [];
 
   async function start(): Promise<ChatGptLocalServer> {
@@ -130,8 +124,8 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
     await new Promise<void>((resolve) => reservation.close(() => resolve()));
     const origin = localOrigin = `http://127.0.0.1:${port}`;
     const recoverySecret = randomUUID();
-    const email = ownerEmail = (await createLocalChatGptOwner()).email;
-    const workspace = serverWorkspace = await prepareChatGptServerWorkspace();
+    const email = (await createLocalChatGptOwner()).email;
+    const workspace = { id: `chatgpt-${randomUUID()}` };
     const artifacts = path.resolve(".e2e/army/critical/artifacts", workspace.id);
     const log = transportLog = path.join(artifacts, "chatgpt-transport.jsonl");
     const decisionsControl = path.join(artifacts, "decisions-control.json");
@@ -155,11 +149,11 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
       id: LAB_VECTOR_DOCUMENT, file_type: "pdf", raw_status: "binary", raw_path: LAB_DATASET_LAYOUT.raw(LAB_VECTOR_DOCUMENT), file_size: labBytes.length,
       sha256: createHash("sha256").update(labBytes).digest("hex"), pages: 1, kind: "plan", role: "truth",
     }] }));
-    const child = localServer = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", String(port), "--turbopack"], {
-      cwd: process.cwd(), env: { ...process.env, CI: "", VERCEL: "", MERGEONE_CHATGPT_LOCAL: "", NODE_ENV: "development", E2E_ARMY_SERVER_MODE: "development", ...workspace.environment,
-        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} ${workspace.memoryImport} --import=${pathToFileURL(path.resolve("e2e/army/local/chatgpt-provider-fixture.mjs")).href}${apiKeyFixture
+    const child = localServer = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+      cwd: process.cwd(), env: { ...localRuntimeEnvironment(process.env),
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(path.resolve("e2e/army/local/chatgpt-provider-fixture.mjs")).href}${apiKeyFixture
           ? ` --import=${pathToFileURL(path.resolve("e2e/army/local/api-key-provider-fixture.mjs")).href}` : ""}`,
-        ...(apiKeyFixture && { ARMY_API_KEY_CONTROL: apiKeyControl }),
+        ...(apiKeyFixture && { ARMY_API_KEY_CONTROL: apiKeyControl, MERGEONE_AI_PROFILE_ENCRYPTION_KEY: randomBytes(32).toString("base64") }),
         CRON_SECRET: recoverySecret, ARMY_CHATGPT_TRANSPORT_LOG: log, GEMINI_API_KEY: "army-disabled-provider-fixture", TAKEOFF_WORKER_SECRET: "army-worker-fixture",
         TAKEOFF_LAB_DATASET_DIR: labDatasetDir, TAKEOFF_LAB_OUTPUT_DIR: labOutputDir,
         // The assistant (ASSIST01) exists only where it is switched on, beside the linked ChatGPT plan.
@@ -175,7 +169,6 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
           OPENAI_DECISIONS_API_KEY: "army-decisions-fixture", ARMY_DECISIONS_CONTROL: decisionsControl } : {}) },
       stdio: ["ignore", "pipe", "pipe"],
     });
-    if (child.pid) workspace.watch(child.pid);
     for (const stream of [child.stdout, child.stderr]) stream?.on("data", (chunk) => {
       diagnostics.push(String(chunk).replace(/code=[^&\s]+/g, "code=[redacted]"));
       if (diagnostics.length > 100) diagnostics.shift();
@@ -184,21 +177,7 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
       if (child.exitCode !== null) throw new Error("ChatGPT local server exited before readiness.");
       return fetch(`${origin}/favicon.ico`).then((response) => response.ok).catch(() => false);
     }, { timeout: 90_000 }).toBe(true);
-    await workspace.assertReady();
-    await compileChatGptRoutes(origin, email, "journeys");
     return { origin, recoverySecret, email, liveProbe, transportLog: log, decisionsControl, labOutputDir, workspace, diagnostics };
-  }
-
-  /** Compiles one wave of the pages and API routes the takeoff journeys use, on the started server. */
-  async function compileTakeoffRoutes(wave: (typeof TAKEOFF_JOURNEY_WAVES)[number]) {
-    if (!localOrigin || !ownerEmail) throw new Error("Start the ChatGPT local server before compiling its routes.");
-    await compileChatGptRoutes(localOrigin, ownerEmail, wave);
-  }
-
-  /** Compiles one wave of the affaire's intake API routes, on the started server. */
-  async function compileIntakeRoutes(wave: "intake" | "intake-dpgf" = "intake") {
-    if (!localOrigin || !ownerEmail) throw new Error("Start the ChatGPT local server before compiling its routes.");
-    await compileChatGptRoutes(localOrigin, ownerEmail, wave);
   }
 
   /** Stops the server, then removes the temporary ChatGPT profile a test left, if any, and keeps the server's timings. */
@@ -210,15 +189,14 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
     }
     if (planFixture) await rm(planFixture, { force: true });
     if (localOrigin && transportLog) {
-      // Keep only compilation/readiness and non-sensitive dashboard/login timings.
+      // Keep only readiness, crashes and non-sensitive dashboard/login timings.
       const timings = diagnostics.join("").split("\n").filter(line =>
-        /(?:Compiling|Ready in|Local Next process exited|restarting|Restarting|FATAL ERROR|heap limit|allocation failed|worker.*exited|SIGKILL|ENOMEM|out of memory|(?:GET|POST) \/(?:dashboard|login)(?:[/? ]))/.test(line))
+        /(?:Ready in|FATAL ERROR|heap limit|allocation failed|SIGKILL|ENOMEM|out of memory|(?:GET|POST) \/(?:dashboard|login)(?:[/? ]))/.test(line))
         .map(line => line.replace(/(\/(?:dashboard|login)[^?\s]*)\?[^\s]*/g, "$1?[redacted]"));
       await mkdir(path.dirname(transportLog), { recursive: true });
       await writeFile(path.join(path.dirname(transportLog), `chatgpt-local-server-${new URL(localOrigin).port}.log`), timings.join("\n"));
     }
-    await serverWorkspace?.cleanup();
   }
 
-  return { start, compileTakeoffRoutes, compileIntakeRoutes, stop };
+  return { start, stop };
 }

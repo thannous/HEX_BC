@@ -210,6 +210,8 @@ export type SourceGraph = {
   imports: Map<string, Set<string>>;
   importers: Map<string, Set<string>>;
   apiCallers: Map<string, Set<string>>;
+  /** Modules no browser loads: API handlers, server actions and `server-only` files. */
+  serverModules: Set<string>;
   /** Naming a handler can explain its impact. Merely watching an API family cannot. */
   namedApiRoutes: Set<string>;
   runnerClosure: Set<string>;
@@ -316,7 +318,7 @@ function browserApiReference(text: string, index: number): ApiReference | null {
   return { segments, scope: call[2] ? "inferred" : "endpoint" };
 }
 
-type SourceSyntax = { specifiers: string[]; apiReferences?: ApiReference[] };
+type SourceSyntax = { specifiers: string[]; server: boolean; apiReferences?: ApiReference[] };
 const sourceSyntax = new Map<string, SourceSyntax>();
 
 function readSourceSyntax(text: string): SourceSyntax {
@@ -326,7 +328,7 @@ function readSourceSyntax(text: string): SourceSyntax {
     // Keep only parsed facts. File contents and the available paths are read
     // again when the selector builds a graph for the current checkout.
     if (sourceSyntax.size >= 8_192) sourceSyntax.clear();
-    syntax = { specifiers: scanModuleSpecifiers(text) };
+    syntax = { specifiers: scanModuleSpecifiers(text), server: /^\s*(?:import\s+["']server-only["']|["']use server["'])/mu.test(text) };
     sourceSyntax.set(digest, syntax);
   }
   return syntax;
@@ -459,6 +461,7 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
   const imports = new Map<string, Set<string>>();
   const importers = new Map<string, Set<string>>();
   const apiCallers = new Map<string, Set<string>>();
+  const serverModules = new Set(routes.map(route => route.file));
   const namedApiRoutes = new Set<string>();
   const link = (edges: Map<string, Set<string>>, key: string, value: string) => {
     let set = edges.get(key);
@@ -468,6 +471,7 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
   for (const file of sources) {
     const text = fs.readFileSync(path.join(root, file), "utf8");
     const syntax = readSourceSyntax(text);
+    if (syntax.server) serverModules.add(file);
     for (const specifier of syntax.specifiers) {
       const target = resolveSpecifier(file, specifier, files);
       if (!target || target === file) continue;
@@ -500,21 +504,29 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
     runnerClosure.add(file);
     for (const target of imports.get(file) ?? []) pending.push(target);
   }
-  return { files, imports, importers, apiCallers, namedApiRoutes, runnerClosure };
+  return { files, imports, importers, apiCallers, serverModules, namedApiRoutes, runnerClosure };
 }
 
-/** The file and every file that loads it or names its API route, transitively. */
+/**
+ * The file and every file that loads it or names its API route, transitively.
+ * A shared module that names a route (a contract, a link) answers for the browser code that calls it. The server
+ * modules importing that contract never call the route, so a change behind the route stops there: followed as if they
+ * did, 840 product files reached the login setup, and with it the whole suite, through up to thirty modules.
+ */
 export function reverseClosure(graph: SourceGraph, file: string): Set<string> {
   const closure = new Set<string>();
-  const pending = [file];
+  const browserOnly = new Set<string>();
+  const pending: [string, boolean][] = [[file, false]];
   while (pending.length) {
-    const current = pending.pop()!;
-    if (closure.has(current)) continue;
-    closure.add(current);
-    for (const next of graph.importers.get(current) ?? []) pending.push(next);
-    for (const next of graph.apiCallers.get(current) ?? []) pending.push(next);
+    const [current, browser] = pending.pop()!;
+    if (closure.has(current) || (browser && browserOnly.has(current))) continue;
+    (browser ? browserOnly : closure).add(current);
+    for (const next of graph.importers.get(current) ?? []) {
+      if (!browser || !graph.serverModules.has(next)) pending.push([next, browser]);
+    }
+    for (const next of graph.apiCallers.get(current) ?? []) pending.push([next, !graph.serverModules.has(next)]);
   }
-  return closure;
+  return new Set([...closure, ...browserOnly]);
 }
 
 /** Group, anchor and wildcard references expanded to journey files; "*" is every critical and full-only journey. */
@@ -725,8 +737,8 @@ export function validateShardDurations(durations: ShardDurations, journeys?: rea
     if (settings?.partialSecondsPerShard !== undefined && !positive(settings.partialSecondsPerShard)) {
       problems.push(`army-shards.json suite ${suite} needs partialSecondsPerShard above 0 when provided.`);
     }
-    if (!integer(settings?.maxShards, 1, 12) || !positive(settings?.secondsPerShard) || !integer(settings?.workers, 1, 4)) {
-      problems.push(`army-shards.json suite ${suite} needs maxShards from 1 to 12, secondsPerShard above 0 and workers from 1 to 4.`);
+    if (!integer(settings?.maxShards, 1, 20) || !positive(settings?.secondsPerShard) || !integer(settings?.workers, 1, 4)) {
+      problems.push(`army-shards.json suite ${suite} needs maxShards from 1 to 20, secondsPerShard above 0 and workers from 1 to 4.`);
     }
   }
   const known = journeys ? new Set(journeys) : undefined;

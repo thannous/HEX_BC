@@ -22,7 +22,7 @@ les services hors Studio et Analytics. Repli complet.
 OpenAPI et Next avant performance, PDF et Word.
 
 Calc attend le plan et la qualification. `parallelCases` indique deux
-navigateurs. Critical + Takeoff, 8+6 ou 7+7 (le plus court part en dernier).
+navigateurs. Critical + Takeoff, 8+6 puis le reste.
 Preuves et vérificateur arrivent ensemble, sinon reprise séparée.
 
 ## Preuves partagées

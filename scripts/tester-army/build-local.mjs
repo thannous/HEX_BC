@@ -13,9 +13,11 @@ import { assertRecipeHost, buildCommands, buildSourceEvidence, loopbackOrigin, n
 /** Entries of the dist directory that are not runtime inputs: the output closure and a prebuilt artifact leave them out. */
 export const IGNORED_OUTPUT_ENTRIES = Object.freeze(["cache", "dev", "diagnostics", "types", "trace", "trace-build"]);
 
+const ARMY_DIST = ".build/tester-army/next";
+
 /** Turbopack gives external packages a hashed alias. Derive its only allowed target locally, from the lockfile. */
-export function externalPackageLink(project, outputFile) {
-  const modules = path.join(project, ".build/tester-army/next/node_modules");
+export function externalPackageLink(project, outputFile, distDir = ARMY_DIST) {
+  const modules = path.join(project, distDir, "node_modules");
   const alias = path.relative(modules, outputFile).split(path.sep).join("/");
   const name = /^((?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*)-[a-f0-9]{16}$/u.exec(alias)?.[1];
   requireValue(name, "Unexpected symbolic link in the Army build.");
@@ -33,8 +35,8 @@ export function externalPackageLink(project, outputFile) {
 }
 
 /** Immutable production output; dev, cache and compiler diagnostics are not runtime inputs. */
-export async function buildOutputEvidence(project = root) {
-  const directory = path.join(project, ".build/tester-army/next");
+export async function buildOutputEvidence(project = root, distDir = ARMY_DIST) {
+  const directory = path.join(project, distDir);
   requireValue(path.relative(directory, await realpath(directory)) === "", "Production build directory must not be redirected.");
   const ignored = new Set(IGNORED_OUTPUT_ENTRIES);
   const inputs = [], files = [];
@@ -46,7 +48,7 @@ export async function buildOutputEvidence(project = root) {
       const file = path.join(folder, entry.name);
       const outputPath = path.relative(project, file).split(path.sep).join("/");
       if (entry.isSymbolicLink()) {
-        const link = externalPackageLink(project, file);
+        const link = externalPackageLink(project, file, distDir);
         requireValue(await readlink(file) === link, "Unexpected target of an Army build package alias.");
         inputs.push({ path: outputPath, link });
       } else if (entry.isDirectory()) await visit(file);
@@ -66,10 +68,10 @@ export async function buildOutputEvidence(project = root) {
   }
   inputs.sort((left, right) => left.path.localeCompare(right.path, "en"));
   requireValue(["BUILD_ID", "required-server-files.json", "build-manifest.json"].every((name) =>
-    inputs.some((input) => input.path === `.build/tester-army/next/${name}`)) &&
-    ["server/", "static/"].every((prefix) => inputs.some((input) => input.path.startsWith(`.build/tester-army/next/${prefix}`))),
+    inputs.some((input) => input.path === `${distDir}/${name}`)) &&
+    ["server/", "static/"].every((prefix) => inputs.some((input) => input.path.startsWith(`${distDir}/${prefix}`))),
   "Complete production server/static output is required.");
-  return { distDir: ".build/tester-army/next", inputs, digest: sha256(JSON.stringify(inputs)) };
+  return { distDir, inputs, digest: sha256(JSON.stringify(inputs)) };
 }
 
 /**

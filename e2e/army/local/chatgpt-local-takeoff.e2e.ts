@@ -5,6 +5,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll } from "@e2e-dev/web";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
+import { LOCAL_RUNTIME_ACTIONS } from "../../../scripts/tester-army/local-runtime-build.mjs";
 import { expect } from "e2e";
 
 import { apiRequest, createEstimateViaWizard, readEstimate, recordEvidence, restrictCriticalBrowser, type ArmyState } from "../critical/fixtures";
@@ -20,7 +21,6 @@ import {
   type ChatGptLiveProbe,
 } from "./chatgpt-local-journey-support";
 import { createBlankEstimateFixture } from "./blank-estimate-fixture";
-import { compileChatGptRoutes, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { verifyV3TakeoffCreation } from "./engine-v3-takeoff-journey";
 import { localTakeoffWorkerClient } from "../takeoff/fixtures";
@@ -44,9 +44,7 @@ const businessProbePath = path.resolve(".private/chatgpt-local-business-probe.js
 let transportLog: string;
 let decisionsControl: string;
 let fixtureEmail: string;
-let serverWorkspace: { id: string } | undefined;
 const localClient = () => localChatGptClient(fixtureEmail);
-const actionManifest = () => `.build/tester-army/next-${serverWorkspace!.id}/dev/server/server-reference-manifest.json`;
 const setDecisionsControl = (input: { hold?: boolean; timeoutWriting?: boolean }) => writeDecisionsControl(decisionsControl, input);
 /** Writes the owner's temporary ChatGPT profile unless a test of this file already left one. */
 async function preparePlanFixture(unsetPreferences = false) {
@@ -56,15 +54,8 @@ async function preparePlanFixture(unsetPreferences = false) {
 }
 
 beforeAll(async () => {
-  ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, decisionsControl, workspace: serverWorkspace, diagnostics } = await server.start());
+  ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, decisionsControl, diagnostics } = await server.start());
 });
-// One hook per wave: each has its own time limit, and the start with every compile does not fit in one.
-for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
-beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-launch-panel"));
-// LOCAL07 is the first test here to open the launch dialog over the activity center. Cold, the reads that page starts
-// compiled together and held the preparation action behind webpack: in CI the dialog was still on its loading status
-// when the 15 s assertion ended (#723, runs 46255743873 and 46292641948).
-beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activity"));
 
 afterAll(() => server.stop(fixtureStore));
 
@@ -93,7 +84,7 @@ test("LOCAL01 no ChatGPT connection never launches or offers Gemini", {
   await expect(dialog.getByRole("region", "Réglages IA", { exact: true })).toContainText(/ChatGPT/);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
   expect(await jobs.list()).toEqual([]);
-  const forged = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromPlanSetAction", actionManifest()),
+  const forged = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromPlanSetAction", LOCAL_RUNTIME_ACTIONS),
     { projectId: estimate.projectId, planSetId: planSet.id, versionId: estimate.versionId, level: "B", provider: "gemini" });
   expect(forged).toMatchObject({ ok: false, errorStatus: 422, errorCode: "AI_PROVIDER" });
   expect(await jobs.list()).toEqual([]);
@@ -745,10 +736,9 @@ test("V3C08 a takeoff targeting a v3 is offered and launched, and a v3 source is
     const prefix = `ARMY-local-v3-${Date.now()}`;
     const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
     const ui = hydratedUi({ app, screen, browser }, localOrigin);
-    if (!serverWorkspace) throw new Error("Owned development workspace unavailable.");
     await restrictCriticalBrowser(browser, ui.app, army);
     await verifyV3TakeoffCreation(ui, army, { userId, tenantId: member.data!.tenant_id },
-      path.resolve(`.build/tester-army/next-${serverWorkspace.id}/dev/server/server-reference-manifest.json`), {
+      path.resolve(LOCAL_RUNTIME_ACTIONS), {
         unavailable: async (run) => {
           const store = await readFile(fixtureStore!, "utf8");
           await writeFile(fixtureStore!, JSON.stringify({ ...JSON.parse(store), selectedId: null }), { mode: 0o600 });

@@ -44,7 +44,7 @@ describe("independent PR caches", () => {
     const action = read(".github/actions/restore-army-stack/action.yml");
     expect(services.files.split("\n")).toEqual(action.split("key: supabase-stack-app-")[0].trim().split("\n")
       .filter(s => s.includes("~/.supabase/")).map(s => s.trim()));
-    expect(compiler).toMatchObject({ name: "compiler", files: ".build/tester-army/next/cache/turbopack",
+    expect(compiler).toMatchObject({ name: "compiler", files: ".build/tester-army/next/cache/turbopack\n.build/tester-army/local/next/cache/turbopack",
       prefix: "army-next-turbopack-Linux-" + env.INPUT_COMPILER + "-", key: compiler.prefix + env.GITHUB_SHA });
     for (const change of [{ GITHUB_EVENT_NAME: "push" }, { RUNNER_OS: "macOS" }, { RUNNER_ARCH: "ARM64" },
       { INPUT_MODULES: "" }, { INPUT_SERVICES: env.INPUT_SERVICES + "\nx" }, { GITHUB_SHA: "bad" }]) {

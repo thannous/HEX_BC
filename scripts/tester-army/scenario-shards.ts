@@ -182,83 +182,16 @@ function splitIsolatedFiles(plan: ShardPlan, settings: ShardDurations, root: str
   return { ...plan, reason, shards: shards.map((shard, i) => ({ ...shard, shard: i + 1, total: shards.length })) };
 }
 
-// The first wave has fourteen slots, plus Calc from a separate budget.
-// Only an isolated, paired Critical pilot can lend a slot to a serial one.
+// Runners prepared before the selection is known. The remaining shards start once it is, while the build still runs.
 export const normalWave = { critical: 8, takeoff: 6 } as const;
-const pairedHub = "e2e/army/critical/hub-launch-metre.e2e.ts";
-const serialWorker = "e2e/army/takeoff/worker-lifecycle.e2e.ts";
-
-function canPoolPilots(selection: Selection, root: string) {
-  const { shards: critical, takeoffShards: takeoff } = selection;
-  return selection.event === "pull_request" && selection.mode === "files" && selection.fullOnly.mode === "files" &&
-    !selection.shared?.length && !critical.warnings?.length && !takeoff.warnings?.length &&
-    critical.workers === 2 && takeoff.workers === 1 && Boolean(critical.durationsSha256) &&
-    critical.durationsSha256 === takeoff.durationsSha256 && critical.files.includes(pairedHub) &&
-    takeoff.files.includes(serialWorker) && currentEstimateSetup(root) &&
-    matchesPilotSource(pairedHub, root) && matchesPilotSource(serialWorker, root);
-}
-
-export function canReserveSlot(upper: Selection, root: string) {
-  return upper.shards.shards.length >= normalWave.critical && upper.takeoffShards.shards.length >= normalWave.takeoff &&
-    canPoolPilots(upper, root);
-}
-
-function poolPilots(selection: Selection, critical: ShardPlan, takeoff: ShardPlan, settings: ShardDurations, root: string, upper: () => Selection) {
-  if (critical.shards.length !== normalWave.critical || takeoff.shards.length !== normalWave.takeoff ||
-      settings.suites.takeoff.maxShards !== normalWave.takeoff || !canPoolPilots(selection, root)) return;
-  const slices = (plan: ShardPlan, file: string) => plan.shards.filter(row => row.scenarios && row.files.includes(file));
-  const hub = slices(critical, pairedHub);
-  const worker = slices(takeoff, serialWorker);
-  if (hub.length !== 2 || worker.length !== 2) return;
-
-  const together = eligiblePilot(hub[0].files, root);
-  const serial = eligiblePilot(worker[0].files, root);
-  if (together?.file !== pairedHub || serial?.file !== serialWorker) return;
-  // Isolate the longest case and balance the rest in two. The shortest
-  // group overall starts after selection and pays for a cold stack.
-  const [[largest, seconds], ...rest] = serial.weights;
-  const thirds = [...balance(rest, 2), { seconds, scenarios: [largest] }];
-  // List scheduling on two workers finishes within half the total work
-  // plus half the longest case. Keep discovery even for the reunited file.
-  const pairedBound = (together.seconds + together.weights[0][1]) / 2;
-  const oldPeak = Math.max(...worker.map(row => row.seconds));
-  if (Math.max(pairedBound, ...thirds.map(group => group.seconds)) >= oldPeak) return;
-
-  // Rebalance only whole files which have no affinity, ordering or isolation constraints.
-  const other = takeoff.shards.filter(row => !worker.includes(row));
-  const files = other.flatMap(row => row.files.filter(file => file !== LOGIN_SETUP));
-  const constrained = new Set([...(settings.neverTogether ?? []).flat(), ...(settings.coldServers ?? []), ...(settings.aloneInShard ?? [])]);
-  if (other.some(row => row.scenarios || !row.files.includes(LOGIN_SETUP)) || files.length < other.length || new Set(files).size !== files.length ||
-      files.some(file => constrained.has(file) || !settings.seconds[file])) return;
-  const weights = files.map((file): [string, number] => [file, settings.seconds[file]]).sort((a, b) => b[1] - a[1]);
-  const whole = balance(weights, other.length).map(({ seconds, scenarios: items }) =>
-    ({ files: [LOGIN_SETUP, ...items].sort(), seconds, costSeconds: seconds }));
-  if (whole.some(row => row.seconds >= oldPeak) || !canReserveSlot(upper(), root)) return;
-
-  const regroup = (plan: ShardPlan, rows: Omit<ShardPlan["shards"][number], "shard" | "total">[]) => ({
-    ...plan, reason: `Shared first wave, ${rows.length} ${plan.suite} shards. Before balancing: ${plan.reason}`,
-    shards: rows.sort((a, b) => (b.costSeconds ?? b.seconds) - (a.costSeconds ?? a.seconds))
-      .map((row, i) => ({ ...row, shard: i + 1, total: rows.length })),
-  });
-  const shards = regroup(critical, [...critical.shards.filter(row => !hub.includes(row)), {
-    files: hub[0].files, seconds: together.seconds, costSeconds: pairedBound, scenarios: hub.flatMap(row => row.scenarios ?? []),
-  }]);
-  const takeoffShards = regroup(takeoff, [...whole, ...thirds.map(group =>
-    ({ files: worker[0].files, ...group, costSeconds: group.seconds }))]);
-  return { ...selection, shards, takeoffShards };
-}
 
 /** Call only on the final selection after the model, carry-over and sharing have assigned work. */
-export function planSelectedScenarios(selection: Selection, revision: string, settings: ShardDurations | null, durationsSha: string | null, root = process.cwd(), upper?: () => Selection): Selection {
+export function planSelectedScenarios(selection: Selection, revision: string, settings: ShardDurations | null, durationsSha: string | null, root = process.cwd()): Selection {
   if (selection.event !== "pull_request" || !selection.base || selection.head !== revision || !settings || !durationsSha) return selection;
   const shards = selection.mode === "files" && !selection.shared?.length && selection.shards.durationsSha256 === durationsSha
     ? splitIsolatedFiles(selection.shards, settings, root) : selection.shards;
   const takeoffShards = selection.fullOnly.mode === "files" && selection.takeoffShards.durationsSha256 === durationsSha
     ? splitIsolatedFiles(selection.takeoffShards, settings, root) : selection.takeoffShards;
   if (shards === selection.shards && takeoffShards === selection.takeoffShards) return selection;
-  if (upper && shards !== selection.shards && takeoffShards !== selection.takeoffShards) {
-    const pooled = poolPilots(selection, shards, takeoffShards, settings, root, upper);
-    if (pooled) return pooled;
-  }
   return { ...selection, shards, takeoffShards };
 }
