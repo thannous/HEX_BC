@@ -36,6 +36,19 @@ it("says a gap that comes from a sub-ouvrage", () => {
   expect(assemblyCostGap({ directCostCents: 6000, lineCostCents: cost })).toBe(0);
 });
 
+it("multiplies each line of a sub-ouvrage before rounding it, as a quote does", () => {
+  const halfCents = [1, 2, 3].map(() => item("joint", { default_quantity: 0.5, unit_cost_ht_cents: 1 }));
+  const cost = costs(halfCents, [{ parent_assembly_id: "kit", child_assembly_id: "joint", quantity: 10 }]);
+  expect(cost).toBe(15);
+  expect(assemblyCostGap({ directCostCents: 30, lineCostCents: cost })).toBe(15);
+});
+
+it("does not take that rounding for a gap: 12 × 5,82 € recorded, 12 × 5,8225 € in the lines", () => {
+  const cost = costs([item("pose", { h_mo: 0.145563, labor_role_id: "pose" })], [{ parent_assembly_id: "kit", child_assembly_id: "pose", quantity: 12 }]);
+  expect(cost).toBe(6987);
+  expect(assemblyCostGap({ directCostCents: 6984, lineCostCents: cost })).toBeNull();
+});
+
 it("says nothing where a labour rate cannot be read, nor for a cent of rounding", () => {
   expect(costs([item("kit", { h_mo: 1, labor_role_id: "autre-metreur" })])).toBeNull();
   expect(assemblyCostGap({ directCostCents: 3000, lineCostCents: null })).toBeNull();
