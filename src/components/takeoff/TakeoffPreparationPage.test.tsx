@@ -287,6 +287,20 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(planLabel({ ...plan, active: false }).level).toBe("R+1");
   });
 
+  it("keeps the floor order after confirmation when a title block contains a phase or a generic label", () => {
+    const restored = (level: string, document_name: string) => planLabel({
+      ...SOURCE, confirmed: true, document_name,
+      plan_identity: { level, building: null, discipline: null, number: null, revision: null },
+    });
+    const basement = restored("exe", "Projet_EXE_SS3_Z2.pdf");
+    expect(basement.zone).toBe("2");
+    expect(basement.rank).toBeLessThan(restored("SS2", "Projet.pdf").rank!);
+    expect(restored("type", "Projet_N4_Z1.pdf")).toMatchObject({ rank: 4, zone: "1" });
+    expect(restored("R+5", "Projet_N4_Z1.pdf")).toMatchObject({ rank: 5 });
+    expect(restored("R+1 et R+2", "Projet_N4_Z1.pdf").rank).toBeNull();
+    expect(restored("exe", "Synoptique.pdf").rank).toBeNull();
+  });
+
   it("reads normalized floor and roof codes in the title block", () => {
     const label = (level: string) => planLabel({ ...SOURCE,
       plan_identity: { level, building: null, discipline: null, number: null, revision: null } });
