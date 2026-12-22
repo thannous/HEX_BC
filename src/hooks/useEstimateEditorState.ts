@@ -1387,7 +1387,7 @@ export function useEstimateEditorState({
     canAccept,
     canArchive,
     isStatusActionsDisabled,
-    isSendBlockedForCurrentUser,
+    isSendBlocked,
     sendBlockingFlags,
     assistantSendBlockers,
     isSendGatingRefreshing,
@@ -1754,8 +1754,8 @@ export function useEstimateEditorState({
       resolvedVersionId,
     ]
   );
-  // The finalisation panel names the blockers to an administrator too, whom the alert leaves to force the send.
-  const needsSendBlockerLines = isSendBlockedForCurrentUser || isSendGatingDialogOpen ||
+  // An administrator reads the blockers too: forcing is their choice, and some blockers are never forced.
+  const needsSendBlockerLines = isSendBlocked || isSendGatingDialogOpen ||
     (isFinalizationPanelOpen && sendDelivery.kind === "blocked");
   const sendBlockerLines = useMemo<readonly SendBlockerLine[]>(
     () => needsSendBlockerLines ? estimateLinesInOrder(items) : EMPTY_SEND_BLOCKER_LINES,
@@ -1763,9 +1763,9 @@ export function useEstimateEditorState({
   );
   // The open panel names each blocker beside its action: the alert above it would say them a second time.
   const alertFlags = useMemo(
-    () => canSend && isSendBlockedForCurrentUser && !isFinalizationPanelOpen
+    () => canSend && isSendBlocked && !isFinalizationPanelOpen
       ? editorSendAlertFlags(sendBlockingFlags, sendBlockerLines.length) : [],
-    [canSend, isSendBlockedForCurrentUser, isFinalizationPanelOpen, sendBlockingFlags, sendBlockerLines.length]
+    [canSend, isSendBlocked, isFinalizationPanelOpen, sendBlockingFlags, sendBlockerLines.length]
   );
   const checklistVersionId = version?.id ?? null;
   const checklistProjectId = version?.project_id ?? null;
