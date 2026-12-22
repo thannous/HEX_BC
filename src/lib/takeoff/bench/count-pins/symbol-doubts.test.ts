@@ -93,8 +93,17 @@ it("writes the doubts in a proposal's method version and reads them back", () =>
   expect(symbolDoubtsOf(longest)).toEqual(["pen", "size", "fill", "notext"]);
   // Lettering in another form on each side: `text` stands for both.
   expect(symbolDoubtVersion([...SYMBOL_DOUBTS])).toMatch(/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/);
-  expect(symbolDoubtsOf(symbolDoubtVersion([...SYMBOL_DOUBTS]))).toEqual(["pen", "size", "fill", "text", "stroke"]);
+  expect(symbolDoubtsOf(symbolDoubtVersion([...SYMBOL_DOUBTS]))).toEqual(["pen", "size", "fill", "text", "stroke", "hidden"]);
   expect(symbolDoubtsOf(symbolDoubtVersion(["stroke", "notext"]))).toEqual(["notext", "stroke"]);
+  expect(symbolDoubtVersion(["pen", "hidden"])).toBe("symbol-v2.q.hidden.p");
+  expect(symbolDoubtsOf("symbol-v2.q.hidden.p")).toEqual(["pen", "hidden"]);
+  // Every combination reads back as written, `text` standing for `notext` beside it.
+  for (let set = 0; set < 2 ** SYMBOL_DOUBTS.length; set++) {
+    const doubts = SYMBOL_DOUBTS.filter((_, i) => set & (1 << i));
+    const version = symbolDoubtVersion(doubts);
+    expect(version.length, version).toBeLessThanOrEqual(32);
+    expect(symbolDoubtsOf(version), version).toEqual(doubts.filter((doubt) => doubt !== "notext" || !doubts.includes("text")));
+  }
   expect(symbolDoubtsOf("symbol-v2")).toEqual([]);
   expect(symbolDoubtsOf("symbol-v1")).toEqual([]);
   expect(symbolDoubtsOf(null)).toEqual([]);

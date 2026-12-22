@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const SYMBOL_SEARCH_LIMITS = { pages: 12, plans: 12, pageHits: 200, elapsedMs: 35_000 } as const;
+export const SYMBOL_SEARCH_LIMITS = { pages: 12, plans: 12, pageHits: 200, elapsedMs: 45_000 } as const;
 
 const unit = z.number().finite().min(0).max(1);
 const page = z.number().int().min(1).max(100_000);
@@ -74,7 +74,7 @@ export const symbolSearchReportSchema = z.strictObject({
       status: symbolSearchPageStatusSchema,
       matches: z.number().int().nonnegative(),
       doubtful: z.number().int().nonnegative().optional()
-        .describe("Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli ou texte à vérifier."),
+        .describe("Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli, texte ou partie manquante à vérifier."),
       unpresented: z.number().int().nonnegative().optional()
         .describe("Copies douteuses au-delà des 40 proposées, les moins probables : annoncées, jamais proposées."),
       setAside: z.number().int().nonnegative().optional()
