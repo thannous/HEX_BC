@@ -6,9 +6,8 @@ import { resolveEstimateCostingSheetSource } from "@/lib/estimates/engine/amount
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { alternativePriceForLineUnit, type SupplierOfferPurchaseUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { ESTIMATE_EXPORT_PROGRESS_COMPLETE, ESTIMATE_EXPORT_XLSX_CONTENT_TYPE, createWorkbookWriterFactory, type EstimateExportStreamResult, type WorkbookWriterFactory } from "@/lib/estimates/export-stream";
-import { getEstimateSupplierComparisons } from "@/lib/estimates/supplier-comparison-server";
+import { getEstimateSupplierComparisonsForExport } from "@/lib/estimates/supplier-comparison-server";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
-import { loadSupplierExportSearch, mayMatchSupplierExportSearch } from "@/lib/estimates/supplier-export-search";
 import { ESTIMATE_V3_STATUS_DOCUMENT_LABELS } from "@/lib/estimates/v3-document-presentation";
 import { amountsSourceLabel, currencyOf, depthsOf, documentOrder, ESTIMATE_V3_CURRENCY_FORMATS, euros, footerEntries, loadEstimateV3ExportDocument, usesEstimateV3LaborSplit, type EstimateV3ExportDocument } from "@/lib/estimates/v3-export";
 import { ESTIMATE_VAT_REVERSE_CHARGE_NOTICE } from "@/lib/estimates/document-copy";
@@ -115,7 +114,6 @@ type BdcExportPayload = {
   v3?: { document: EstimateV3ExportDocument };
 };
 
-const SUPPLIER_COMPARISON_BATCH_SIZE = 200;
 
 function buildFilename(input: {
   projectReference: string | null;
@@ -262,45 +260,6 @@ function resolveSupplierByRank(
     unitPriceEur: toEuroAmount(alternativePriceForLineUnit(alternative, lineUnit).priceCents),
     url: alternative.catalogue_url ?? "",
   };
-}
-
-export async function getSupplierComparisonsForExport(
-  versionId: string,
-  lineItemIds: string[],
-  items?: ReadonlyArray<{ id: string; title: string; selected_supplier_price_id?: string | null }>,
-) {
-  if (lineItemIds.length === 0) {
-    return [] as SupplierComparison[];
-  }
-
-  const itemById = new Map(items?.map(item => [item.id, item]));
-  const search = items && lineItemIds.length > SUPPLIER_COMPARISON_BATCH_SIZE
-    ? await loadSupplierExportSearch() : null;
-  const candidateIds = lineItemIds.filter(id => {
-    const item = itemById.get(id);
-    // A retained offer is resolved even when its title has no current search
-    // match. Unknown metadata must also keep the original comparison path.
-    return !item || item.selected_supplier_price_id === undefined || item.selected_supplier_price_id
-      || mayMatchSupplierExportSearch(search, item.title);
-  });
-  const comparisons: SupplierComparison[] = [];
-  for (
-    let startIndex = 0;
-    startIndex < candidateIds.length;
-    startIndex += SUPPLIER_COMPARISON_BATCH_SIZE
-  ) {
-    const batchItemIds = candidateIds.slice(
-      startIndex,
-      startIndex + SUPPLIER_COMPARISON_BATCH_SIZE
-    );
-    const batchResult = await getEstimateSupplierComparisons(versionId, batchItemIds);
-    comparisons.push(...(batchResult.comparisons as SupplierComparison[]));
-  }
-
-  const byId = new Map(comparisons.map(comparison => [comparison.item_id, comparison]));
-  return lineItemIds.map(id => byId.get(id) ?? {
-    item_id: id, selected_supplier_price_id: null, alternatives: [],
-  });
 }
 
 function buildBdcRows(input: {
@@ -769,7 +728,7 @@ async function buildBdcExportPayload(
   if (usesSaleCoefficients(engine)) {
     const document = await loadEstimateV3ExportDocument(versionId);
     const v3LineIds = document.items.filter((item) => item.item_type === "line").map((item) => item.id);
-    const v3Comparisons = await getSupplierComparisonsForExport(versionId, v3LineIds, document.items);
+    const v3Comparisons = await getEstimateSupplierComparisonsForExport(versionId, v3LineIds);
     return {
       projectName: details.version.estimate_projects.name,
       projectReference: details.version.estimate_projects.reference,
@@ -789,7 +748,7 @@ async function buildBdcExportPayload(
     .filter((item) => item.item_type === "line")
     .map((item) => item.id);
 
-  const supplierComparisons = await getSupplierComparisonsForExport(versionId, lineItemIds, items);
+  const supplierComparisons = await getEstimateSupplierComparisonsForExport(versionId, lineItemIds);
 
   const comparisonByItemId = new Map(
     supplierComparisons.map((comparison) => [comparison.item_id, comparison])

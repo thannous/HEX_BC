@@ -144,27 +144,9 @@ function createLatestMappingBuilder(mappingId: string | null) {
   return builder;
 }
 
-function createMappedRowsBuilder(rows: unknown[]) {
-  const builder = {
-    select: vi.fn(),
-    eq: vi.fn(),
-    order: vi.fn(),
-    range: vi.fn(),
-    then: vi.fn(),
-  };
-
-  builder.select.mockReturnValue(builder);
-  builder.eq.mockReturnValue(builder);
-  builder.order.mockReturnValue(builder);
-  const result = { data: rows, error: null, count: rows.length };
-  builder.then.mockImplementation((resolve: (value: typeof result) => unknown) =>
-    Promise.resolve(result).then(resolve)
-  );
-  builder.range.mockImplementation((from: number, to: number) =>
-    Promise.resolve({ ...result, data: rows.slice(from, to + 1) })
-  );
-
-  return builder;
+/** The database's reader of an import's mapped rows; the rows are read when the action asks for them. */
+function createMappedRowsReader(rows: unknown[]) {
+  return vi.fn(async () => ({ data: [...rows], error: null }));
 }
 
 function createVersionContextBuilder(
@@ -229,7 +211,7 @@ function createSupabaseStub(input: {
   importBuilder?: ReturnType<typeof createImportSelectBuilder>;
   projectBuilder?: ReturnType<typeof createProjectSelectBuilder>;
   latestMappingBuilder?: ReturnType<typeof createLatestMappingBuilder>;
-  mappedRowsBuilder?: ReturnType<typeof createMappedRowsBuilder>;
+  mappedRowsReader?: ReturnType<typeof createMappedRowsReader>;
   versionContextBuilder?: ReturnType<typeof createVersionContextBuilder>;
   calcPolicyBuilder?: ReturnType<typeof createCalcPolicyBuilder>;
   rpcResult?: {
@@ -242,7 +224,6 @@ function createSupabaseStub(input: {
     dpgf_imports: input.importBuilder ? [input.importBuilder] : [],
     estimate_projects: input.projectBuilder ? [input.projectBuilder] : [],
     dpgf_mappings: input.latestMappingBuilder ? [input.latestMappingBuilder] : [],
-    dpgf_rows_mapped: input.mappedRowsBuilder ? [input.mappedRowsBuilder] : [],
     estimate_versions: input.versionContextBuilder ? [input.versionContextBuilder] : [],
     tenant_calc_policies: [input.calcPolicyBuilder ?? createCalcPolicyBuilder()],
   };
@@ -262,12 +243,9 @@ function createSupabaseStub(input: {
       }
       return builder;
     }),
-    rpc: vi.fn().mockResolvedValue(
-      input.rpcResult ?? {
-        data: [],
-        error: null,
-      }
-    ),
+    rpc: vi.fn((name: string) => name === "read_dpgf_mapped_rows" && input.mappedRowsReader
+      ? input.mappedRowsReader()
+      : Promise.resolve(input.rpcResult ?? { data: [], error: null })),
   };
 
   return supabase;
@@ -320,7 +298,7 @@ describe("confirmUnifiedImportFlow", () => {
       importBuilder: createImportSelectBuilder(PROJECT_ID),
       projectBuilder: createProjectSelectBuilder(true),
       latestMappingBuilder: createLatestMappingBuilder("mapping-latest"),
-      mappedRowsBuilder: createMappedRowsBuilder(ORIGINAL_ROWS),
+      mappedRowsReader: createMappedRowsReader(ORIGINAL_ROWS),
       versionContextBuilder: createVersionContextBuilder(currentSourceVersionId, 1, 2000),
     });
 
@@ -339,7 +317,7 @@ describe("confirmUnifiedImportFlow", () => {
       "La version source du métré a changé. Rechargez la confirmation avant de créer le chiffrage."
     );
 
-    expect(supabase.rpc).not.toHaveBeenCalled();
+    expect(supabase.rpc.mock.calls.map(([name]) => name)).toEqual(["read_dpgf_mapped_rows"]);
   });
 
   it("keeps version creation non-blocking when takeoff carry-over cannot be resolved", async () => {
@@ -349,7 +327,7 @@ describe("confirmUnifiedImportFlow", () => {
       importBuilder: createImportSelectBuilder(PROJECT_ID),
       projectBuilder: createProjectSelectBuilder(true),
       latestMappingBuilder: createLatestMappingBuilder("mapping-latest"),
-      mappedRowsBuilder: createMappedRowsBuilder(ORIGINAL_ROWS),
+      mappedRowsReader: createMappedRowsReader(ORIGINAL_ROWS),
       versionContextBuilder: createVersionContextBuilder(sourceVersionId, 1, 2000),
       rpcResult: {
         data: [
@@ -446,17 +424,17 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
   const reviewCalls = () => serviceRpc.mock.calls.filter(([name]) => name === "dpgf_import_review_state");
 
   function stub(rows: ReturnType<typeof storedRow>[], options: { rowCount?: number; latest?: boolean } = {}) {
-    const mappedRowsBuilder = createMappedRowsBuilder(rows);
+    const mappedRowsReader = createMappedRowsReader(rows);
     const supabase = createSupabaseStub({
       membershipBuilder: createMembershipBuilder(),
       importBuilder: createImportSelectBuilder(PROJECT_ID, options.rowCount ?? rows.length),
       projectBuilder: createProjectSelectBuilder(true),
       ...(options.latest ? { latestMappingBuilder: createLatestMappingBuilder("mapping-latest") } : {}),
-      mappedRowsBuilder,
+      mappedRowsReader,
       versionContextBuilder: createVersionContextBuilder(null, 1, 2000),
     });
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
-    return { supabase, mappedRowsBuilder };
+    return { supabase, mappedRowsReader };
   }
   const confirm = (createEstimate: boolean) => confirmUnifiedImportFlow({
     importId: IMPORT_ID, projectId: PROJECT_ID, mapping: { ...COLUMNS }, createEstimate,
@@ -468,17 +446,11 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
       structurePlan: { decisions: [] }, rowsDigest, reviewedMappingId });
   // The import's stored rows, read when the action reads them; the database's answer follows them.
   function liveStub(store: ReturnType<typeof storedRow>[]) {
-    const builder = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn() };
-    builder.select.mockReturnValue(builder);
-    builder.eq.mockReturnValue(builder);
-    builder.order.mockReturnValue(builder);
-    builder.range.mockImplementation(async (from: number, to: number) =>
-      ({ data: store.slice(from, to + 1), error: null, count: store.length }));
     const supabase = createSupabaseStub({
       membershipBuilder: createMembershipBuilder(),
       importBuilder: createImportSelectBuilder(PROJECT_ID, store.length),
       projectBuilder: createProjectSelectBuilder(true),
-      mappedRowsBuilder: builder as never,
+      mappedRowsReader: createMappedRowsReader(store),
       versionContextBuilder: createVersionContextBuilder(null, 1, 2000),
     });
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
@@ -530,12 +502,12 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
   });
 
   it("binds its record to the database's digest of the rows it wrote, read before it reads them", async () => {
-    const { mappedRowsBuilder } = stub(FOOTER_SHEET.map((raw, index) => storedRow(index, raw)));
+    const { mappedRowsReader } = stub(FOOTER_SHEET.map((raw, index) => storedRow(index, raw)));
     await confirm(true);
     expect(reviewCalls()).toEqual([["dpgf_import_review_state", { p_tenant_id: TENANT_ID, p_import_id: IMPORT_ID }]]);
     const digestRead = serviceRpc.mock.invocationCallOrder[serviceRpc.mock.calls.findIndex(([name]) =>
       name === "dpgf_import_review_state")];
-    expect(digestRead).toBeLessThan(Math.min(...mappedRowsBuilder.range.mock.invocationCallOrder));
+    expect(digestRead).toBeLessThan(Math.min(...mappedRowsReader.mock.invocationCallOrder));
     expect(vi.mocked(createMapping).mock.invocationCallOrder[0]).toBeLessThan(digestRead);
     expect(vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0].importConfirmation?.rowsDigest).toBe(WRITTEN_DIGEST);
   });

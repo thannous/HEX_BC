@@ -2,7 +2,7 @@ import { foTransportLabel } from "@/lib/estimates/fo-price-origin";
 import * as XLSX from "xlsx";
 
 import { serializeSpreadsheetCsv } from "@/lib/csv-security";
-import { getSupplierComparisonsForExport } from "@/lib/estimates/bdc-export";
+import { getEstimateSupplierComparisonsForExport } from "@/lib/estimates/supplier-comparison-server";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import {
   buildEstimateExportFilename,
@@ -172,7 +172,7 @@ export async function exportEstimateVersionV3Csv(versionId: string) {
   const currency = currencyOf(document);
   const lineIds = document.items.filter((item) => item.item_type === "line").map((item) => item.id);
   const comparisons = normalizeSupplierComparisonsByItemId({
-    comparisons: await getSupplierComparisonsForExport(versionId, lineIds, document.items),
+    comparisons: await getEstimateSupplierComparisonsForExport(versionId, lineIds),
   });
   const rows = buildEstimateV3CsvRows({
     document,

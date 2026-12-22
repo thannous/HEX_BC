@@ -1,4 +1,3 @@
-import { readAllRows } from "@/lib/supabase/read-all";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { cache } from "react";
@@ -41,8 +40,6 @@ type Supabase = SupabaseClient<Database>;
 type JsonRecord = { [key: string]: Json | undefined };
 
 type MappingRow = Database["public"]["Tables"]["dpgf_mappings"]["Row"];
-type MappingInsert = Database["public"]["Tables"]["dpgf_mappings"]["Insert"];
-type MappedRowInsert = Database["public"]["Tables"]["dpgf_rows_mapped"]["Insert"];
 type TemplateRow = Database["public"]["Tables"]["mapping_templates"]["Row"];
 type TemplateInsert = Database["public"]["Tables"]["mapping_templates"]["Insert"];
 type MemoryRow = Database["public"]["Tables"]["mapping_memory"]["Row"];
@@ -489,10 +486,8 @@ function buildAutoValidationSummary(
   };
 }
 
-function appendSourceColumns(
-  rows: Array<{ payload: unknown }>,
-  columns: Set<string>
-) {
+function toSourceColumns(rows: Array<{ payload: unknown }>) {
+  const columns = new Set<string>();
   for (const row of rows) {
     const payload = asRecord(row.payload);
     if (!payload) continue;
@@ -502,11 +497,6 @@ function appendSourceColumns(
       if (trimmed && !isImportReservedKey(trimmed)) columns.add(trimmed);
     }
   }
-}
-
-function toSourceColumns(rows: Array<{ payload: unknown }>) {
-  const columns = new Set<string>();
-  appendSourceColumns(rows, columns);
   return Array.from(columns).sort((a, b) => a.localeCompare(b));
 }
 
@@ -1036,93 +1026,19 @@ async function ensureImportAccess(
   };
 }
 
+/** Every row of the import's file, in its order. Its right is checked once in the database (read_dpgf_import_rows). */
 async function loadImportRows(
   supabase: Supabase,
   importId: string,
-  tenantId: string,
-  limit: number
-): Promise<Array<{ row_index: number; payload: unknown }>> {
-  const { data, error } = await readAllRows(() => supabase
-    .from("dpgf_rows_raw")
-    .select("row_index, payload, id", { count: "exact" })
-    .eq("import_id", importId)
-    .eq("tenant_id", tenantId)
-    .order("row_index", { ascending: true })
-    .limit(limit), { limit: limit });
+  tenantId: string
+): Promise<Array<{ id: string; row_index: number; payload: unknown }>> {
+  const { data, error } = await supabase.rpc("read_dpgf_import_rows", { p_tenant_id: tenantId, p_import_id: importId });
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger les lignes source.");
   }
 
-  return data ?? [];
-}
-
-async function loadAllImportRows(
-  supabase: Supabase,
-  importId: string,
-  tenantId: string
-): Promise<Array<{ id: string; row_index: number; payload: unknown }>> {
-  const pageSize = 1000;
-  let offset = 0;
-  const rows: Array<{ id: string; row_index: number; payload: unknown }> = [];
-
-  while (true) {
-    const { data, error } = await supabase
-      .from("dpgf_rows_raw")
-      .select("id, row_index, payload")
-      .eq("import_id", importId)
-      .eq("tenant_id", tenantId)
-      .order("row_index", { ascending: true })
-      .range(offset, offset + pageSize - 1);
-
-    if (error) {
-      throw mapSupabaseError(error, "Impossible de charger les lignes source.");
-    }
-
-    const batch = data ?? [];
-    rows.push(...batch);
-    if (batch.length < pageSize) {
-      break;
-    }
-    offset += pageSize;
-  }
-
-  return rows;
-}
-
-async function loadAllImportSourceColumns(
-  supabase: Supabase,
-  importId: string,
-  tenantId: string
-): Promise<string[]> {
-  const pageSize = 1000;
-  let offset = 0;
-  const columns = new Set<string>();
-
-  while (true) {
-    const { data, error } = await supabase
-      .from("dpgf_rows_raw")
-      .select("payload")
-      .eq("import_id", importId)
-      .eq("tenant_id", tenantId)
-      .order("row_index", { ascending: true })
-      .range(offset, offset + pageSize - 1);
-
-    if (error) {
-      throw mapSupabaseError(error, "Impossible de charger les lignes source.");
-    }
-
-    const batch = (data ?? []) as Array<{ payload: unknown }>;
-    appendSourceColumns(batch, columns);
-
-    if (batch.length < pageSize) {
-      break;
-    }
-
-    offset += pageSize;
-  }
-
-  return Array.from(columns).sort((left, right) => left.localeCompare(right));
+  return data as Array<{ id: string; row_index: number; payload: unknown }>;
 }
 
 const loadMappingTemplatesForSuggest = cache(
@@ -1403,12 +1319,10 @@ export async function previewMapping(input: {
     isTenantAdmin,
   });
 
-  const [rows, sourceColumns] = await Promise.all([
-    loadImportRows(supabase, input.import_id, tenantId, input.limit),
-    loadAllImportSourceColumns(supabase, input.import_id, tenantId),
-  ]);
+  const rows = await loadImportRows(supabase, input.import_id, tenantId);
+  const sourceColumns = toSourceColumns(rows);
   const scopedMapping = filterMappingToSourceColumns(input.mapping, sourceColumns);
-  const previewRows = buildPreviewRows(rows, scopedMapping);
+  const previewRows = buildPreviewRows(rows.slice(0, input.limit), scopedMapping);
   const duplicateGroups = computeDuplicateGroupsFromPreview(previewRows);
   const importStats = buildMappingImportStats({
     totalRows: importSummary.row_count,
@@ -1442,7 +1356,7 @@ export async function previewImportStructure(input: {
 
   // The import's latest mapping and the digest of its rows, read together, after the access check above.
   const review = await readDpgfImportReviewState({ tenantId, importId: input.import_id });
-  const rows = await loadAllImportRows(supabase, input.import_id, tenantId);
+  const rows = await loadImportRows(supabase, input.import_id, tenantId);
   const sourceColumns = toSourceColumns(rows);
   const storedColumns = mappingRecordSchema.safeParse(review.columnMapping);
   const storedMapping = review.mappingId && storedColumns.success
@@ -1498,7 +1412,7 @@ export async function loadMappedImportRowsForPreview(input: {
     isTenantAdmin,
   });
 
-  const rows = await loadAllImportRows(supabase, input.import_id, tenantId);
+  const rows = await loadImportRows(supabase, input.import_id, tenantId);
   const scopedMapping = filterMappingToSourceColumns(input.mapping, toSourceColumns(rows));
 
   return rows.map((row) => {
@@ -1525,10 +1439,9 @@ export async function suggestMapping(input: { import_id: string }): Promise<Mapp
     isTenantAdmin,
   });
 
-  const [sampleRows, sourceColumns] = await Promise.all([
-    loadImportRows(supabase, input.import_id, tenantId, 100),
-    loadAllImportSourceColumns(supabase, input.import_id, tenantId),
-  ]);
+  const rows = await loadImportRows(supabase, input.import_id, tenantId);
+  const sampleRows = rows.slice(0, 100);
+  const sourceColumns = toSourceColumns(rows);
   const sampleValues = extractSampleValues(sampleRows);
   const sourceColumnsCacheKey = JSON.stringify(
     [...sourceColumns].sort((left, right) => left.localeCompare(right))
@@ -1737,9 +1650,13 @@ export async function findDuplicates(input: {
     isTenantAdmin,
   });
 
-  const rows = await loadImportRows(supabase, input.import_id, tenantId, input.limit);
+  const rows = await loadImportRows(supabase, input.import_id, tenantId);
+  return findDuplicatesInRows(rows.slice(0, input.limit), input.mapping);
+}
+
+function findDuplicatesInRows(rows: Array<{ row_index: number; payload: unknown }>, mapping: SourceToTargetMapping) {
   const sourceColumns = toSourceColumns(rows);
-  const scopedMapping = filterMappingToSourceColumns(input.mapping, sourceColumns);
+  const scopedMapping = filterMappingToSourceColumns(mapping, sourceColumns);
   const previewRows = buildPreviewRows(rows, scopedMapping);
   const duplicateGroups = computeDuplicateGroupsFromPreview(previewRows);
 
@@ -1767,17 +1684,13 @@ export async function createMapping(input: {
     isTenantAdmin,
   });
 
-  const rawRows = await loadAllImportRows(supabase, input.import_id, tenantId);
+  const rawRows = await loadImportRows(supabase, input.import_id, tenantId);
   const sourceColumns = toSourceColumns(rawRows);
   const scopedMapping = filterMappingToSourceColumns(input.mapping, sourceColumns);
   const validation = computeValidation(scopedMapping);
   ensureCreateIsValid(validation);
 
-  const duplicates = await findDuplicates({
-    import_id: input.import_id,
-    mapping: scopedMapping,
-    limit: 10000,
-  });
+  const duplicates = findDuplicatesInRows(rawRows.slice(0, 10000), scopedMapping);
 
   let resolvedTemplateId = input.template_id ?? null;
   let savedTemplate: TemplateRow | null = null;
@@ -1797,36 +1710,10 @@ export async function createMapping(input: {
     resolvedTemplateId = savedTemplate.id;
   }
 
-  const payload: MappingInsert = {
-    import_id: input.import_id,
-    template_id: resolvedTemplateId,
-    status: "validated",
-    column_mapping: scopedMapping,
-    required_fields_present: true,
-    missing_required_fields: [],
-    duplicate_count: duplicates.total_groups,
-    notes: input.notes ?? null,
-  };
-
-  const { data, error } = await supabase
-    .from("dpgf_mappings")
-    .insert(payload)
-    .select("*")
-    .single();
-
-  if (error) {
-    throw mapSupabaseError(error, "Impossible de créer le mapping.");
-  }
-
-  if (!data) {
-    throw internalError("Impossible de créer le mapping.");
-  }
-
-  // T-10: Build mapped rows, then delete+insert with safety
-  const mappedRowsPayload: MappedRowInsert[] = rawRows.map((row) => {
+  // The database adds what it already holds: the raw row, its identifier and its position (write_dpgf_mapping).
+  const mappedRowsPayload = rawRows.map((row) => {
     const rawRow = asRecord(row.payload) ?? {};
     const mappedRow = applyMappingToPayload(rawRow, scopedMapping);
-    const rawRowJson = toJsonValue(rawRow) as Record<string, Json>;
     const mappedRowJson = toJsonValue(mappedRow) as Record<string, Json>;
     const reference = normalizeText(mappedRow.reference ?? mappedRow.hex_code);
     const hexCode = normalizeText(mappedRow.hex_code ?? mappedRow.reference);
@@ -1835,13 +1722,8 @@ export async function createMapping(input: {
     const hMoMajoration = normalizeText(mappedRow.h_mo_majoration);
 
     return {
-      import_id: input.import_id,
       raw_row_id: row.id,
-      status: "mapped",
       payload: {
-        raw_row_id: row.id,
-        row_index: row.row_index,
-        raw_row: rawRowJson,
         mapped_row: mappedRowJson,
         ...mappedRowJson,
         reference: reference || null,
@@ -1853,68 +1735,35 @@ export async function createMapping(input: {
     };
   });
 
-  // T-10: Collect existing row IDs before deleting, so we can restore if insert fails
-  const { data: existingRows } = await supabase
-    .from("dpgf_rows_mapped")
-    .select("id")
-    .eq("import_id", input.import_id)
-    .eq("tenant_id", tenantId);
+  // One transaction records the mapping and replaces the previous one's rows: a refused write leaves both as they were.
+  // The identifiers are those of the rows this mapping wrote: an import confirmation that writes its mapping records
+  // these rows and no other (another tab may already have replaced them).
+  const { data, error } = await supabase.rpc("write_dpgf_mapping", {
+    p_tenant_id: tenantId,
+    p_import_id: input.import_id,
+    p_mapping: {
+      template_id: resolvedTemplateId,
+      column_mapping: scopedMapping,
+      duplicate_count: duplicates.total_groups,
+      notes: input.notes ?? null,
+    },
+    p_rows: mappedRowsPayload,
+  });
 
-  const existingRowIds = (existingRows ?? []).map((row) => row.id as string);
-
-  const { error: deleteMappedRowsError } = await supabase
-    .from("dpgf_rows_mapped")
-    .delete()
-    .eq("import_id", input.import_id)
-    .eq("tenant_id", tenantId);
-
-  if (deleteMappedRowsError) {
-    throw mapSupabaseError(deleteMappedRowsError, "Impossible de rafraîchir les lignes mappées.");
+  if (error) {
+    throw mapSupabaseError(error, "Impossible d'enregistrer le mapping et ses lignes.");
   }
-
-  // The identifiers of the rows this mapping wrote: an import confirmation that writes its mapping records these rows
-  // and no other (another tab's writer may still be inserting its own).
-  const mappedRowIds: string[] = [];
-  if (mappedRowsPayload.length > 0) {
-    const pageSize = 500;
-    try {
-      for (let index = 0; index < mappedRowsPayload.length; index += pageSize) {
-        const batch = mappedRowsPayload.slice(index, index + pageSize);
-        const { data: insertedRows, error: insertMappedRowsError } = await supabase
-          .from("dpgf_rows_mapped")
-          .insert(batch)
-          .select("id");
-
-        if (insertMappedRowsError) {
-          throw mapSupabaseError(
-            insertMappedRowsError,
-            "Impossible d'enregistrer les lignes mappées."
-          );
-        }
-        if ((insertedRows ?? []).length !== batch.length) {
-          throw internalError("Impossible d'enregistrer les lignes mappées.");
-        }
-        mappedRowIds.push(...(insertedRows ?? []).map((row) => row.id));
-      }
-    } catch (insertError) {
-      // T-10: Insert failed after delete. Log the error with details for recovery.
-      console.error(
-        `[mappings] createMapping: insert failed after deleting ${existingRowIds.length} rows for import ${input.import_id}. Recovery may be needed.`,
-        insertError
-      );
-      throw insertError;
-    }
-  }
+  const written = data as unknown as { mapping: MappingRow; mapped_row_ids: string[] };
 
   await touchMappingMemory(supabase, tenantId, userId, scopedMapping);
 
   return {
-    mapping: data as MappingRow,
+    mapping: written.mapping,
     validation,
     duplicates,
     template: savedTemplate,
     mapped_rows_count: mappedRowsPayload.length,
-    mapped_row_ids: mappedRowIds,
+    mapped_row_ids: written.mapped_row_ids,
   };
 }
 

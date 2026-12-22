@@ -9,7 +9,9 @@ vi.mock("@/lib/feature-flags", () => ({
   getStalePriceDaysForTenant: vi.fn().mockResolvedValue(90),
 }));
 
-import { getEstimateSupplierComparisons, suggestEstimateCataloguePrices } from "@/lib/estimates/supplier-comparison-server";
+import {
+  getEstimateSupplierComparisons, getEstimateSupplierComparisonsForExport, suggestEstimateCataloguePrices,
+} from "@/lib/estimates/supplier-comparison-server";
 import { parseSupplierComparisonResult } from "@/components/estimates/editor/supplier-comparison-client";
 import { quoteSupplierComparison } from "@/components/estimates/editor/quote-supplier-comparison";
 import {
@@ -117,5 +119,47 @@ describe("suggested prices of a supplier withdrawn from the article", () => {
     seed(false);
     const { comparisons } = await getEstimateSupplierComparisons(VERSION, [LINE]);
     expect(comparisons[0]).toMatchObject({ selected_supplier_price_id: WITHDRAWN_PRICE, best_supplier_price_id: WITHDRAWN_PRICE });
+  });
+});
+
+describe("the comparison an export prints", () => {
+  const TITLED_LINE = "d0000000-0000-4000-8000-000000000002";
+  const LINKED_LINE = "d0000000-0000-4000-8000-000000000003";
+  function exportDatabase(beforeRead?: Parameters<typeof supplierComparisonDatabase>[1]) {
+    const fake = supplierComparisonDatabase(true, beforeRead);
+    // This line retains nothing: its title alone names the article, in the catalogue read once for the whole export.
+    fake.tables.estimate_items.push({ ...savedLine, id: TITLED_LINE, selected_supplier_price_id: null, title: "coude 90° inox  DN 50" });
+    // This one names its article itself, under a title no article has.
+    fake.tables.estimate_items.push({ ...savedLine, id: LINKED_LINE, selected_supplier_price_id: null, product_id: ELBOW, title: "Pièce hors catalogue" });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
+    return fake;
+  }
+
+  it("is the one of the screen, line by line and in the order asked", async () => {
+    exportDatabase();
+    const ids = [TITLED_LINE, LINKED_LINE, LINE];
+    const { comparisons } = await getEstimateSupplierComparisons(VERSION, ids);
+    expect(await getEstimateSupplierComparisonsForExport(VERSION, ids)).toEqual(comparisons);
+    expect(comparisons.map((comparison) => [comparison.item_id, comparison.best_supplier_price_id]))
+      .toEqual([[TITLED_LINE, KEPT_PRICE], [LINKED_LINE, KEPT_PRICE], [LINE, KEPT_PRICE]]);
+  });
+
+  it("reads nothing without a line, and the catalogue only for a line that names no article", async () => {
+    const { rpcCalls, reads } = exportDatabase();
+    expect(await getEstimateSupplierComparisonsForExport(VERSION, [])).toEqual([]);
+    expect(reads).toEqual([]);
+    await getEstimateSupplierComparisonsForExport(VERSION, [LINE, LINKED_LINE]);
+    expect(rpcCalls).toEqual([]);
+    await getEstimateSupplierComparisonsForExport(VERSION, [LINE, TITLED_LINE]);
+    expect(rpcCalls).toEqual(["read_catalogue_titles"]);
+  });
+
+  it("refuses an estimate that changed while it was read", async () => {
+    const fake = exportDatabase((query) => {
+      if (query.table === "supplier_pricebook") fake.tables.estimate_versions[0].updated_at = "2026-11-10T09:00:00Z";
+    });
+    await expect(getEstimateSupplierComparisonsForExport(VERSION, [LINE])).rejects.toMatchObject({ status: 409 });
+    exportDatabase();
+    await expect(getEstimateSupplierComparisonsForExport(VERSION, [LINE, ELBOW])).rejects.toMatchObject({ status: 409 });
   });
 });

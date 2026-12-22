@@ -101,15 +101,42 @@ const FILL_MATCH_PT = 0.05;
 // The worker source exceeds Windows' command line limit. On Windows, node -
 // reads only our script on stdin. fd 3 remains IPC and fd 4 carries the PDF.
 const SCRIPT_ON_STDIN = process.platform === "win32";
+/**
+ * The two sides of pdfjs run in this one process and still exchange structured clones, as between two threads: on an A0
+ * plan, half of the reading was spent copying its list of operators. This port hands a block of that list over as it
+ * is. pdfjs empties the two arrays it has just sent and fills them again, so these are copied; the values they hold are
+ * never written again. Everything else is cloned as pdfjs expects. extraction.test.ts compares the operators read
+ * through this port with those of pdfjs's own, whatever its version.
+ */
+export const IN_PROCESS_PORT_SOURCE = String.raw`() => {
+  const listeners = new Set();
+  const delivered = Promise.resolve();
+  return {
+    postMessage(message, transfer) {
+      const block = message.chunk;
+      const data = Array.isArray(block?.fnArray) && Array.isArray(block.argsArray)
+        ? { ...message, chunk: { ...block, fnArray: block.fnArray.slice(), argsArray: block.argsArray.slice() } }
+        : structuredClone(message, transfer ? { transfer } : undefined);
+      delivered.then(() => { for (const listener of listeners) listener({ data }); });
+    },
+    addEventListener(name, listener, options) {
+      listeners.add(listener);
+      options?.signal?.addEventListener("abort", () => listeners.delete(listener), { once: true });
+    },
+    removeEventListener(name, listener) { listeners.delete(listener); },
+  };
+}`;
 const VECTOR_EXTRACTION_SCRIPT = String.raw`
 const input = JSON.parse(process.argv[${SCRIPT_ON_STDIN ? 2 : 1}]);
 const write = (message) => process.stdout.write("${MARKER}" + JSON.stringify(message) + "\n");
 async function openDocument() {
   const bytes = require("node:fs").readFileSync(${SCRIPT_ON_STDIN ? 4 : 0});
-  const pdfjs = await import(input.pdfUrl);
+  const [pdfjs, { WorkerMessageHandler }] = await Promise.all([import(input.pdfUrl), import(input.workerUrl)]);
+  const port = (${IN_PROCESS_PORT_SOURCE})();
+  WorkerMessageHandler.initializeFromPort(port);
   // Give pdfjs the exact input buffer. Small, pooled Buffers stay isolated.
   const data = bytes.byteLength === bytes.buffer.byteLength ? new Uint8Array(bytes.buffer) : new Uint8Array(bytes);
-  const task = pdfjs.getDocument({ data, standardFontDataUrl: input.packageRoot + "/standard_fonts/",
+  const task = pdfjs.getDocument({ data, worker: new pdfjs.PDFWorker({ port, verbosity: 0 }), standardFontDataUrl: input.packageRoot + "/standard_fonts/",
     cMapUrl: input.packageRoot + "/cmaps/", cMapPacked: true, wasmUrl: input.packageRoot + "/wasm/", iccUrl: input.packageRoot + "/iccs/",
     useWorkerFetch: false, isEvalSupported: false, enableScripting: false, useSystemFonts: false, verbosity: 0, stopAtErrors: true,
     // For a font whose texts hold control characters (glyph-index-text.ts): the widths it declares, the code and the
@@ -296,6 +323,7 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
     // expression), any other mark always. Content is printed only when every open level is shown.
     const shown = [];
     const groupIndex = new Map();
+    let lastStyle = [], lastGroup;
     const groups = [];
     const pathRuns = [];
     let points = new Float32Array(1 << 16);
@@ -476,13 +504,18 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
               const width = isFill ? 0 : strokeWidth;
               const color = isFill ? state.fillColor : strokeColor;
               const dash = isFill ? null : state.dash;
-              const key = JSON.stringify([layer, color, width, dash, isFill ? "fill" : "stroke", knockout, ambiguousFill, compoundFill, fillRule]);
-              let group = groupIndex.get(key);
+              // Most strokes follow one of their own group: its key is only written when something of it changed.
+              const style = [layer, color, width, dash, isFill, knockout, ambiguousFill, compoundFill, fillRule];
+              let group = style.every((value, index) => value === lastStyle[index]) ? lastGroup : undefined;
+              const key = group === undefined ? JSON.stringify(style) : "";
+              group ??= groupIndex.get(key);
               if (group === undefined) {
                 group = groups.length;
                 groupIndex.set(key, group);
                 groups.push({ layer, color, width, dash, ...(isFill ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}), ...(compoundFill === null ? {} : { compoundFill }), ...(fillRule === null ? {} : { fillRule }) });
               }
+              lastStyle = style;
+              lastGroup = group;
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
               // The vertices of successive paths are contiguous. A run carries
@@ -970,8 +1003,10 @@ function expandPage({ pathRuns: runs, pathCount, ...page }: PageWithRuns<number[
 function pdfjsLocation() {
   // Resolved through Node's own require: bundlers rewrite static imports of node:module.
   const requireFromProject = process.getBuiltinModule("node:module").createRequire(join(process.cwd(), "package.json"));
+  const build = (file: string) => pathToFileURL(requireFromProject.resolve(["pdfjs-dist", "legacy", "build", file].join("/"))).href;
   return {
-    pdfUrl: pathToFileURL(requireFromProject.resolve(["pdfjs-dist", "legacy", "build", "pdf.mjs"].join("/"))).href,
+    pdfUrl: build("pdf.mjs"),
+    workerUrl: build("pdf.worker.mjs"),
     packageRoot: join(process.cwd(), "node_modules/pdfjs-dist"),
   };
 }

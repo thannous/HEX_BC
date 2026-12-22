@@ -14,7 +14,7 @@ import {
 } from "@/lib/estimates/engine-v3";
 import { fixtureLineId, ORACLE_LINES, oracleItems, v3Line, v3Params } from "@/lib/estimates/engine-v3/oracle.fixtures";
 import { buildClientContract2 } from "@/lib/estimates/offer-contract-v2";
-import { CommercialEstimateDocument } from "@/components/estimate-document/CommercialEstimateDocument";
+import { CommercialEstimateDocument } from "@/components/estimate-document/CommercialEstimateHtml";
 import { DEFAULT_ESTIMATE_PDF_LAYOUT, type EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 import { COMPANY_INFO } from "@/lib/company-info";

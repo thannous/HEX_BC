@@ -1,4 +1,4 @@
-import { createFakeSupabase, fakeMembership, type FakeRow, type FakeSupabaseOptions } from "@/lib/material-requests/server.test-utils";
+import { createFakeSupabase, fakeMembership, type FakeRow, type FakeRpcHandler, type FakeSupabaseOptions } from "@/lib/material-requests/server.test-utils";
 
 export const TENANT = "10000000-0000-4000-8000-000000000001";
 const ADMIN = "20000000-0000-4000-8000-000000000001";
@@ -44,10 +44,20 @@ function price(id: string, supplierId: string, itemId: string, cents: number, it
   };
 }
 
+// What read_catalogue_titles returns, from the same rows as the tables: supabase/tests/database/catalogue-titles-read-once.test.sql
+// compares the function with the tables themselves.
+const readCatalogueTitles: FakeRpcHandler = (_args, tables) => ({ data: {
+  products: tables.products.map((row) => ({ ...row, family: (row.supply_types as { name: string } | null)?.name ?? null })),
+  suppliers: tables.suppliers,
+  offers: tables.supplier_pricebook.map((row) => ({ row, item: row.supplier_catalog_items as { supplier_sku: string; is_active: boolean } }))
+    .filter(({ item }) => item.is_active).map(({ row, item }) => ({ ...row, item_sku: item.supplier_sku })),
+} });
+
 export function supplierComparisonDatabase(withdrawn: boolean, beforeRead?: FakeSupabaseOptions["beforeRead"]) {
   return createFakeSupabase({
     beforeRead,
     userId: ADMIN,
+    rpc: { read_catalogue_titles: readCatalogueTitles },
     tables: {
       tenant_memberships: [fakeMembership(ADMIN, TENANT, "admin")],
       estimate_versions: [{

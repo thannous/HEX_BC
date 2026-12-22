@@ -7,8 +7,8 @@ import {
   EstimateCoverBrand,
   BusinessDocumentFooter,
   BusinessDocumentFrame,
-  type BusinessDocumentCompany,
 } from "@/components/documents/BusinessDocumentPrimitives";
+import type { BusinessDocumentCompany } from "@/lib/documents/company-lines";
 import { prepareDocumentTable } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { fullyIncludedKitIds } from "@/lib/estimates/kit-presentation";
 import styles from "@/components/estimate-document/document-rows.module.css";

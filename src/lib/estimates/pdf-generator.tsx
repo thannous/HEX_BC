@@ -86,7 +86,8 @@ import {
 import { captureOfferClientContract } from "@/lib/estimates/offer-contract-capture";
 import { parseOfferPresentation, type ClientContract1 } from "@/lib/estimates/offer-contract";
 import { buildClientContract2, type ClientContract2 } from "@/lib/estimates/offer-contract-v2";
-import { EstimatePdfClipped, EstimateSheetOverflow, renderCommercialEstimatePdf } from "@/components/estimate-document/CommercialEstimateDocument";
+import { EstimatePdfRefusal } from "@/lib/estimates/commercial-pdf-refusal";
+import { prepareCommercialPdfThread, renderCommercialPdf } from "@/lib/estimates/commercial-pdf-thread-server";
 import {
   assertDraftLockOwnedByCurrentUser,
   getVersionAccessOrThrow,
@@ -630,6 +631,8 @@ export async function markEstimatePdfProcessing(
     throw conflict("Le verrou de cette page est requis pour préparer le PDF.", undefined, "LOCK_REQUIRED");
   }
   const publicationClient = createServiceRoleClient();
+  // The page asks for the PDF as soon as this freeze ends: its thread starts meanwhile.
+  prepareCommercialPdfThread();
 
   if (usesSaleCoefficients(engine)) {
     const frozen = await freezeEstimateV3DocumentSnapshot({
@@ -789,6 +792,7 @@ async function prepareOfferPdf(input: {
   publication?: Publication;
 }) {
   const { context, access, versionId, existing, layout, publication } = input;
+  prepareCommercialPdfThread();
   const engine = requireEstimateEngineVersion(access.version);
   // The terms depend on the version alone: they are read alongside the lines, whichever reader these use.
   const pendingPreview = !publication && usesSaleCoefficients(engine)
@@ -1137,9 +1141,9 @@ async function renderOfferPdf(input: Awaited<ReturnType<typeof prepareOfferPdf>>
   };
 
   try {
-    return await renderCommercialEstimatePdf(pdfInput);
+    return await renderCommercialPdf(pdfInput);
   } catch (error) {
-    if (error instanceof EstimateSheetOverflow || error instanceof EstimatePdfClipped) {
+    if (error instanceof EstimatePdfRefusal) {
       throw unprocessableEntity(error.message, undefined, "ESTIMATE_PDF_PAGE_OVERFLOW");
     }
     throw internalError("Impossible de générer le binaire PDF.", error);
