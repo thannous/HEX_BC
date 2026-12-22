@@ -165,7 +165,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       }
       expect(input).toEqual(before);
     } finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
-  }, 20_000);
+  });
 
   it.each([false, true])("prints only the captured company contact above the main title (preliminary %s)", async (preliminary) => {
     const contract = captured();
@@ -181,7 +181,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
     expect(pages.slice(1).join(" ")).not.toContain("Tél. CAPTURED LANDLINE B");
     expect(pages[0]!.match(/préchiffrage/giu) ?? []).toHaveLength(preliminary ? 1 : 0);
-  }, 20_000);
+  });
 
   it("uses the registered address if the company has no site or landline", async () => {
     const contract = captured();
@@ -192,7 +192,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const [cover] = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expect(cover).toContain("CAPTURED OFFICE B 22222 CAPTURED OFFICE CITY B Mob. CAPTURED MOBILE B");
     expect(cover).not.toContain("Tél.");
-  }, 20_000);
+  });
 
   it("keeps captured legal chrome on actual continuation/conditions/terms PDF pages", async () => {
     const input: Props = { contract: captured(), layout: { ...layout(), conditionsPlacement: "new_page" }, terms: terms() };
@@ -209,7 +209,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(pages.join(" ")).toContain("CAPTURED LIMITS A");
       expect(pages.join(" ")).toContain("CAPTURED TERMS A");
     } finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
-  }, 20_000);
+  });
 
   it("keeps the project number stable and prints the nonbinding notice without asking for a signature", async () => {
     const contract = captured();
@@ -260,7 +260,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(issued).not.toContain("Bon pour accord");
     expect(pages[0]).toContain("une étude plus complète avant de vous remettre un devis ferme");
     expect(pages.join(" ")).not.toMatch(/signature|valable jusqu'au/iu);
-  }, 20_000);
+  });
 
   it("sépare les références figées et les précisions dans le devis et le PDF", async () => {
     const contract = captured();
@@ -274,7 +274,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(content).toContain("Hors travaux annexes");
       expect(content.indexOf("Plan 71002")).toBeLessThan(content.indexOf("Hors travaux annexes"));
     }
-  }, 20_000);
+  });
 
   it.each([false, true])("garde les noms longs, indices et dates de la copie émise (trame A %s)", async templateA => {
     const contract = captured();
@@ -291,7 +291,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(content).not.toContain("aabbccddeeff");
       expect(content).toContain("Hors annexe");
     }
-  }, 20_000);
+  });
 
   it("pagine les sources avant les prix et garde les taux HT explicites avec les précisions", async () => {
     const contract = captured();
@@ -315,7 +315,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(content).toContain("Option | 60 € TTC");
       expect(content).toContain("Délai d'exécution Deux jours");
     }
-  }, 20_000);
+  });
 
   // Devis PDF 2026-12-09: a cover, the quote table from page 2 under a header line, the « Conditions, précisions et
   // accord » page on its own page, then the CGV; « Page x / n » on every page. Only the frozen copy is read.
@@ -363,7 +363,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(conditions).toContain("Cachet et signature");
       expect(cgv).toContain("CAPTURED SYNTHETIC TERMS A");
     }
-  }, 20_000);
+  });
 
   it("shows optional subtotals only in the price table, keeping the same financial summary", async () => {
     const contract = captured();
@@ -408,7 +408,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
     // The first level only: each rubric title keeps its own amount.
     expect((await render({ detailLevel: 1 }))[1]).toMatch(/1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€/u);
-  }, 30_000);
+  });
 
   it("prints the reverse-charge notice under the summary and « Autoliquidation » as the cover's VAT", async () => {
     const contract = captured();
@@ -430,7 +430,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(summary).not.toContain("TVA due par le preneur");
     }
     expect(pages[2]).not.toContain("Précisions et limites de prestation");
-  }, 20_000);
+  });
 
   it("preserves the blank and zero quantity cells in an engine 1 draft PDF", async () => {
     const contract = captured();
@@ -444,7 +444,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(pages[1]).toContain("Blank - u");
     expect(pages[1]).toContain("Zero 0 u");
     expect(pages[1]).toContain("CAPTURED LINE A 2 u");
-  }, 20_000);
+  });
 
   it("labels a wholly included V3 kit on the client page and PDF without exposing its components", async () => {
     const base = captured();
@@ -473,7 +473,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       { ...line, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", position: 1, pricingStatus: "for_memory" }] });
     const other = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, { ...input, contract: mixed })));
     expect(other).toContain("Fixation complète 0,00 €");
-  }, 20_000);
+  });
 
   // Review of 2283fff9f, finding 1 (V3M02): a contract 2 whose only line is included has an empty VAT summary; the
   // cover still prints the version's rate under the validity, as the critical journey reads it.
@@ -505,7 +505,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const pages = await pdfText(draft);
     expect(pages[1]).toContain("Blank - u - Inclus");
     expect(pages[1]).toContain("Zero 0 u - Inclus");
-  }, 20_000);
+  });
 
   // Review of 2283fff9f, finding 3: a 4 961-character bullet (under the 5 000 limit) overflowed A4 with `wrap={false}`.
   it("continues a long precision bullet on the next page with the footer and page number on every page", async () => {
@@ -529,7 +529,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(text).toContain("CAPTUREDLASTWORD");
     expect(text).toContain("CAPTURED SHORT BULLET");
     expect(text).toContain("Bon pour accord du client");
-  }, 20_000);
+  });
 
   // Round 2 of the review: a bullet mark in absolute position stayed alone at a page bottom when its text moved on.
   it("never leaves a bullet mark alone at the bottom of a page", async () => {
@@ -547,7 +547,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
         expect(page.split("•").length - 1, `${paragraphs} paragraphs`).toBe(page.match(/• CAPTURED BULLET \d+ /gu)?.length ?? 0);
       }
     }
-  }, 60_000);
+  });
 
   it("simplifies previous standard titles on screen and paper without changing a captured text or its review", async () => {
     for (const title of ["Projet de CGV - Travaux B2B", "Conditions générales de vente - Travaux B2B"]) {
@@ -585,7 +585,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const other = await pdfText(await renderer.renderCommercialEstimatePdf({ ...input, templateA: false }));
     expect(other.filter(p => p.includes("Clause ")).length).toBeGreaterThan(1);
     expect(other.at(-1)).toContain("Clause 60");
-  }, 20_000);
+  });
 
   it("normalizes punctuation only on display and keeps the original texts", async () => {
     const input: Props = { contract: captured(), layout: layout(), terms: terms() };
@@ -602,7 +602,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(visible).toContain("L'accord - texte fictif");
     }
     expect(input).toEqual(before);
-  }, 20_000);
+  });
 
   // Review of 2283fff9f, finding 4: the recap and the accord stay on one page, even after many short precisions.
   it("keeps the financial summary and the accord box on the same page", async () => {
@@ -615,7 +615,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(recap).toBeGreaterThan(1);
     expect(pages[recap]).toContain("Bon pour accord du client");
     expect(pages[recap]).toContain("Cachet et signature");
-  }, 20_000);
+  });
 
   // Review of 2283fff9f, finding 6: a section title never ends a page without its first child row.
   it("keeps a section row on the page of its first child", async () => {
@@ -639,7 +639,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
     // At least one filler count put the section on the last row of a page: it moved with its child.
     expect(pushed).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
   it("never opens a page with a rubric subtotal alone", async () => {
     let pushed = 0;
@@ -660,7 +660,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
     // At least one filler count put the subtotal at the top of a new page: the last row moved with it.
     expect(pushed).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
   // Review of 366bef7e0: a block taller than a page was placed alone and clipped (last line, footer and page number lost).
   function expectChromeOnEveryPage(pages: string[]) {
@@ -694,7 +694,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       const subtotal = pages.findIndex((page) => page.includes("Sous-total 1 CAPTURED LOT"));
       expect(pages[subtotal], `${count} lines after ${fillerCount} rows`).toContain(`LAST-${count} `);
     }
-  }, 60_000);
+  });
 
   // Review of the limits subtitles, finding 3: a run of empty rubrics (subtitles only) paginates like plain text.
   it("paginates a run of consecutive limits subtitles without blowing up", async () => {
@@ -707,7 +707,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const text = pages.join(" ");
     expect(text).toMatch(/(?<!Non )Compris • CAPTURED LAST BULLET/u);
     expect(text).toContain("Bon pour accord du client");
-  }, 20_000);
+  });
 
   it("keeps long rubric titles in the body without overflowing the fixed sheets", async () => {
     const contract = captured();
@@ -730,7 +730,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(detail).toMatch(/Sous-total 3 CAPTURED LOT C 40,00\s*€/u);
     expect(pages.at(-1)).not.toMatch(/RECAP|CAPTURED LOT C|CAPTURED EMPTY LOT|Sous-total/);
     expect(pages.join(" ")).not.toContain("Récapitulatif par rubrique");
-  }, 20_000);
+  });
 
   it("splits 35-line section and child titles, and a row taller than a page, without losing a line", async () => {
     const contract = captured();
@@ -747,7 +747,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expectChromeOnEveryPage(pages);
     const words = new Set(pages.join(" ").split(" "));
     for (const line of [...lines("SECTION", 35), ...lines("CHILD", 35), ...lines("LONG", 90)]) expect(words).toContain(line);
-  }, 20_000);
+  });
 
   // #1642: past about 16,000 pt of table, positions rounded to float32 made the engine take stacked rows for columns, lay
   // the whole table over one page and lose the rest, without an error.
@@ -770,7 +770,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expectChromeOnEveryPage(pages);
     const printed = pages.join(" ").match(/(?<= )ROW-\d+(?= )/gu) ?? [];
     expect(printed).toEqual(Array.from({ length: lots * perLot }, (_, index) => `ROW-${index + 1}`));
-  }, 60_000);
+  });
 
   it("refuses a document whose content runs off a page, instead of printing it incomplete", () => {
     const page = (height: number) => ({ type: "PAGE", children: [
@@ -838,7 +838,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const standard = await pdfText(await renderer.renderCommercialEstimatePdf({ ...input, contract: ordinary }));
     expect(standard.at(-1)).toContain("TVA 1 %");
     expect(standard.at(-1)).toMatch(/Total TTC 101,00\s*€/u);
-  }, 20_000);
+  });
 
   for (const count of [15, 64, 150]) {
     it(`prints every row of a ${count}-rate financial summary, the totals and the accord`, async () => {
@@ -858,7 +858,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(pages.filter(page => page.includes("CONDITIONS, PRÉCISIONS & ACCORD"))).toHaveLength(1);
       // The end of the card (Total TVA, Total TTC) stays with the accord.
       expect(pages.find((page) => page.includes("Cachet et signature"))).toMatch(/Total TVA .* Total TTC .* Bon pour accord du client/u);
-    }, 20_000);
+    });
   }
 
   it("identifies the reference list after the single preliminary cover, even before the quote table", async () => {
@@ -873,7 +873,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(page).not.toContain("13/10/2026");
     }
     for (const reference of references) expect(pages.join(" ")).toContain(reference);
-  }, 20_000);
+  });
 
   it("moves a 58-line site address into the detail document without losing lines", async () => {
     const contract = captured();
@@ -885,7 +885,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(pages[0]).toContain("Voir le détail avant le tableau des prix.");
     expect(pages[0]).not.toContain("ADR-");
     expect(new Set(pages.slice(1).join(" ").split(" "))).toContain("ADR-58");
-  }, 20_000);
+  });
 
   it("uses the captured date once on template A and preserves the historical HTML date elsewhere", () => {
     const contract = captured();
@@ -913,7 +913,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(page).toContain("Offre CAPTURED_OFFER_A_V2 - Version 2 - 13/10/2026 - CAPTURED PROJECT A Bâtiment B");
       expect(page).not.toContain("CAPTUREDNAMETAIL");
     }
-  }, 20_000);
+  });
 
   // Review of 2283fff9f, finding 9: a validity the contract accepts but no calendar date can hold prints in days.
   it("prints the validity in days when its end date is out of range", async () => {
@@ -923,7 +923,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
     expect(pages[0]).toContain("Validité 2147483647 jours TVA 20 %");
     expect(pages[0]).not.toContain("Valable jusqu'au");
-  }, 20_000);
+  });
 
   it("refuses missing captured company or incomplete included terms before rendering", async () => {
     const missingCompany = { contract: { ...captured(), company: null }, layout: layout(), terms: terms() };
@@ -945,7 +945,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
       .toContain("CAPTURED SYNTHETIC TERMS A");
     const bytes = await renderer.renderCommercialEstimatePdf({ ...local });
     expect((await pdfText(bytes)).join(" ")).toContain("CAPTURED SYNTHETIC TERMS A");
-  }, 20_000);
+  });
 
   // TI-768: the interlocutor frozen in the copy is printed under the client's name, each line only when filled.
   it("prints the captured interlocutor under the client, in HTML and in the PDF", async () => {
@@ -971,5 +971,5 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const withoutContact = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
       { contract: captured(), layout: layout(), terms: terms() })));
     expect(withoutContact).not.toContain("attention de");
-  }, 20_000);
+  });
 });

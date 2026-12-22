@@ -72,7 +72,7 @@ async function alignedCopies(count: number) {
 }
 
 /** A reading stopped by its deadline has no words: a busy machine gets the time to finish (#1243). */
-const WHOLE_READING = { timeoutMs: 50_000 };
+const WHOLE_READING = { timeoutMs: 60_000 };
 
 describe("one page's OCR at a time", () => {
   it("lets a waiter whose deadline passes go at once, out of the line, and the next one in when the turn ends", async () => {
@@ -107,7 +107,7 @@ describe("reading the labels printed in a page's images", () => {
   }, 120_000);
 
   it("keeps the first twelve equal placements but reports that the page was not all read", async () => {
-    const result = await readPageImageWords(await alignedCopies(OCR_PAGE_MAX_IMAGES + 1), 1, { timeoutMs: 60_000 });
+    const result = await readPageImageWords(await alignedCopies(OCR_PAGE_MAX_IMAGES + 1), 1, WHOLE_READING);
     expect(result.complete).toBe(false);
     expect(result.failure).toMatch(/^crop:/);
     expect(result.schematics?.map(({ box }) => box.x0)).toEqual(Array.from({ length: OCR_PAGE_MAX_IMAGES }, (_, i) => 100 + i * 450));
@@ -165,12 +165,12 @@ describe("reading the labels printed in a page's images", () => {
 
   it("stops a program whose memory passes its budget, and says the page was not all read", async () => {
     // The crops get all the memory they need; the reader, which loads its models first, is stopped before its first word.
-    const result = await readPageImageWords(await planWithSchematic(), 1, { timeoutMs: 30_000,
+    const result = await readPageImageWords(await planWithSchematic(), 1, { ...WHOLE_READING,
       memoryBytes: { crop: 4 * 1024 ** 3, read: 16 * 1024 ** 2 } });
     expect(result.complete).toBe(false);
     expect(result.texts).toEqual([]);
     expect(result.failure).toMatch(/^read: \d+ MB resident$/);
-  }, 30_000);
+  });
 
   it("reads a schematic's type letter, printed in a cyan circle after a black « TYPE: », as the schematic's letter", async () => {
     const canvas = createCanvas(1600, 1000);

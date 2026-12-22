@@ -243,4 +243,4 @@ it.runIf(enabled)("answers a payload the clock alone changed, never 304", async 
   // A piece being read for 9 minutes turns stale a minute later.
   write(document(id(), "other", "processing", { updatedAt: at(offset() - 9 * MINUTE) }));
   await expectSeen("a piece being read turns stale", admin, () => vi.setSystemTime(Date.now() + 2 * MINUTE));
-}, 60_000);
+});

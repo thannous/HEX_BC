@@ -53,13 +53,13 @@ it("refuses a dirty checkout before writing a receipt without an explicit opt-in
   expect(result.status).toBe(1);
   expect(result.stdout).toBe("");
   expect(result.stderr).toContain("--allow-dirty");
-}, 15_000);
+});
 
 it("marks an explicitly allowed dirty receipt as non-reproducible", () => {
   const result = cli(["--allow-dirty"]);
   expect(result.status, result.stderr).toBe(0);
   expect(JSON.parse(result.stdout).configuration).toMatchObject({ dirty: true, reproducible: false });
-}, 15_000);
+});
 
 it("names the script checkout even when inherited Git variables name another clean checkout", () => {
   const result = cli(["--allow-dirty"], { GIT_DIR: join(foreign, ".git"), GIT_WORK_TREE: foreign });
@@ -67,7 +67,7 @@ it("names the script checkout even when inherited Git variables name another cle
   expect(JSON.parse(result.stdout).configuration).toMatchObject({
     revision: git(checkout, "rev-parse", "HEAD"), dirty: true, reproducible: false,
   });
-}, 15_000);
+});
 
 it("rejects untracked source even when Git configuration hides untracked files", () => {
   git(checkout, "config", "status.showUntrackedFiles", "no");
@@ -79,4 +79,4 @@ it("rejects untracked source even when Git configuration hides untracked files",
   } finally {
     git(checkout, "config", "--unset", "status.showUntrackedFiles");
   }
-}, 15_000);
+});

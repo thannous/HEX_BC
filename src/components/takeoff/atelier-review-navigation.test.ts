@@ -67,7 +67,7 @@ describe("Atelier proof navigation", () => {
     await expect(interrupted).resolves.toBeUndefined();
     store.publish("atelierPlan", { ...painted, visitId: second.id });
     await expect(resumed).resolves.toEqual({ ...painted, visitId: second.id });
-  }, 1_000);
+  });
 
   it("waits for the final paint if layout changes the first canvas, and cancels while settling", async () => {
     const { controller, controllerAt, proof } = review();
@@ -102,7 +102,7 @@ describe("Atelier proof navigation", () => {
       await expect(interrupted).resolves.toBeUndefined();
       expect(cancel).toHaveBeenLastCalledWith(42);
     } finally { vi.unstubAllGlobals(); }
-  }, 1_000);
+  });
 
   it("refuses remote navigation while the plan is in use, then returns to the same lot when filtering", () => {
     let busy = true;

@@ -108,7 +108,7 @@ describe("calc-v3 --phase list", () => {
     });
     expect(assigned.map(group => group.length)).toEqual([3, 4, 4]);
     expect(assigned.flat().sort()).toEqual(titles.sort());
-  }, 35_000);
+  });
 
   it("records the phases asked in the runner manifest and its scope", () => {
     const cases: Array<[args: string[], expected: Record<string, unknown>]> = [
@@ -131,7 +131,7 @@ describe("calc-v3 --phase list", () => {
     const whole = runRunner([]).manifests[0];
     expect(whole).toMatchObject({ suite: "calc-v3", scope: "calc-v3", status: "failed", steps: [] });
     expect(whole).not.toHaveProperty("calcV3Phases");
-  }, 60_000);
+  });
 
   it("refuses a list it cannot run as asked before it creates anything", () => {
     const cases: Array<[args: string[], message: string]> = [
@@ -146,7 +146,7 @@ describe("calc-v3 --phase list", () => {
       expect(result.stderr, args.join(" ")).toContain(message);
       expect(manifests, args.join(" ")).toEqual([]);
     }
-  }, 60_000);
+  });
 });
 
 describe("calc-v3 campaign of several phases", () => {
@@ -184,5 +184,5 @@ describe("calc-v3 campaign of several phases", () => {
     }
     // One build serves the whole group.
     expect(builds).toBe(1);
-  }, 60_000);
+  });
 });

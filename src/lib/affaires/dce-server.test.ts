@@ -567,7 +567,7 @@ it("transfers 4,000 long paths in bounded requests and checks the whole inventor
   } finally {
     request.mockRestore();
   }
-}, 15000);
+});
 
 async function storedOriginal(name: string, bytes: Buffer) {
   const projectId = randomUUID();
@@ -702,7 +702,6 @@ it.each(["xls", "xlsx", "xlsm"] as const)(
     expect(objects.size).toBe(before);
     expect(write).not.toHaveBeenCalled();
   },
-  15000,
 );
 
 it("reads the title block of a neutral PDF on demand and preserves the previous analysis", async () => {

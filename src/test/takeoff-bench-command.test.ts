@@ -90,14 +90,14 @@ function benchArgs(overrides: { out?: string; docs?: string } = {}) {
 }
 
 describe("takeoff:bench command", () => {
-  it.each<Record<string, string>>([{ CI: "true" }, { VERCEL: "" }])("refuses to start with %j", { timeout: 30_000 }, async (env) => {
+  it.each<Record<string, string>>([{ CI: "true" }, { VERCEL: "" }])("refuses to start with %j", async (env) => {
     const result = await runBench(benchArgs(), { env: { ...env, TAKEOFF_BENCH_CHATGPT_OWNER: OWNER } });
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(/CI or VERCEL/);
     expect(await readdir(out)).toEqual([]);
   });
 
-  it("exits 1 without writing a report on a usage, output or dataset error", { timeout: 60_000 }, async () => {
+  it("exits 1 without writing a report on a usage, output or dataset error", async () => {
     const noOwner = await runBench(benchArgs());
     expect([noOwner.code, noOwner.stderr]).toEqual([1, expect.stringMatching(/TAKEOFF_BENCH_CHATGPT_OWNER/)]);
     const env = { TAKEOFF_BENCH_CHATGPT_OWNER: OWNER };
@@ -112,14 +112,14 @@ describe("takeoff:bench command", () => {
     expect([existing.code, existing.stderr]).toEqual([1, expect.stringMatching(/already exists/)]);
   });
 
-  it("refuses to run when @/ would resolve to another checkout", { timeout: 30_000 }, async () => {
+  it("refuses to run when @/ would resolve to another checkout", async () => {
     const tsconfig = path.join(scratch, "tsconfig.json");
     await writeFile(tsconfig, JSON.stringify({ extends: path.join(ROOT, "tsconfig.json") }));
     const result = await runBench(benchArgs(), { env: { TAKEOFF_BENCH_CHATGPT_OWNER: OWNER, TSX_TSCONFIG_PATH: tsconfig } });
     expect([result.code, result.stderr]).toEqual([1, expect.stringMatching(/another checkout/)]);
   });
 
-  it("exits 2 with a partial report and no call when no ChatGPT account is connected", { timeout: 30_000 }, async () => {
+  it("exits 2 with a partial report and no call when no ChatGPT account is connected", async () => {
     const result = await runBench(benchArgs({ docs: "all" }), {
       cwd: scratch, env: { TAKEOFF_BENCH_CHATGPT_OWNER: OWNER, TSX_TSCONFIG_PATH: path.join(ROOT, "tsconfig.json") },
     });
@@ -149,7 +149,7 @@ describe("takeoff:bench command", () => {
     expect(await readdir(path.join(scratch, ".private", "chatgpt-local"))).toEqual([]);
   });
 
-  it("enforces the configured vector extraction deadline and records the failed page", { timeout: 30_000 }, async () => {
+  it("enforces the configured vector extraction deadline and records the failed page", async () => {
     const result = await runBench(["--pipeline", "vector", "--dataset", dataset.root, "--docs", "d-plan-01", "--out", out,
       "--vector-extraction-timeout-ms", "1"]);
     expect(result.code, result.stderr).toBe(0);
@@ -162,7 +162,7 @@ describe("takeoff:bench command", () => {
     });
   });
 
-  it("exits 2 with a partial triage report and no call when Decisions is not configured", { timeout: 30_000 }, async () => {
+  it("exits 2 with a partial triage report and no call when Decisions is not configured", async () => {
     const result = await runBench(["--mode", "triage", "--dataset", dataset.root, "--docs", "all", "--max-decisions-tokens", "50000", "--out", out], {
       cwd: scratch, env: { TAKEOFF_BENCH_CHATGPT_OWNER: OWNER, TSX_TSCONFIG_PATH: path.join(ROOT, "tsconfig.json"), OPENAI_DECISIONS_API_KEY: "fixture-never-sent" },
     });

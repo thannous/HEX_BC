@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { OCR_MODEL_ASSETS, OCR_MODEL_DIRECTORY } from "@/lib/imports/pdf-zone-reader-ocr-models";
 import {
-  OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MAX_IMAGE_PIXELS, OCR_MIN_SOURCE_DPI, OCR_MIN_VISIBLE_SHARE, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI,
+  LABEL_OCR_TIMEOUT_MS_PER_PAGE, OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MAX_IMAGE_PIXELS, OCR_MIN_SOURCE_DPI, OCR_MIN_VISIBLE_SHARE, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI,
   OCR_RENDER_MAX_PIXELS, OCR_RENDER_MAX_SIDE_PX, ocrPageTexts, type OcrText,
 } from "./count-mark-label-ocr";
 import type { Schematic } from "./count-mark-blocks";
@@ -25,8 +25,7 @@ import type { Schematic } from "./count-mark-blocks";
  * read at a time in a server process: a page whose deadline passes while it waits for its turn reads nothing.
  */
 
-export const LABEL_OCR_TIMEOUT_MS_PER_PAGE = 30_000;
-/** The crops are drawn within this share of the page's time, at most; the reading gets the rest. */
+/** The crops are drawn within this time, or half of a longer page's; the reading gets the rest. */
 const CROP_TIMEOUT_MS = 15_000;
 const LABEL_OCR_HEAP_MB = 1536;
 /**
@@ -209,8 +208,9 @@ export function waitForOcrTurn(deadline: number): Promise<(() => void) | null> {
 export async function readPageImageWords(bytes: Uint8Array, page: number,
   options: { timeoutMs?: number; memoryBytes?: { crop: number; read: number } } = {}): Promise<PageImageWords> {
   const memory = options.memoryBytes ?? { crop: LABEL_OCR_CROP_MEMORY_BYTES, read: LABEL_OCR_READ_MEMORY_BYTES };
+  const timeoutMs = options.timeoutMs ?? LABEL_OCR_TIMEOUT_MS_PER_PAGE;
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_INPUT_BYTES) return { texts: [], complete: false, failure: "pdf size" };
-  const deadline = performance.now() + Math.min(options.timeoutMs ?? LABEL_OCR_TIMEOUT_MS_PER_PAGE, LABEL_OCR_TIMEOUT_MS_PER_PAGE);
+  const deadline = performance.now() + timeoutMs;
   if (deadline - performance.now() < CHILD_IMAGE_MINIMUM_MS) return { texts: [], complete: false, failure: "no time left" };
   const done = await waitForOcrTurn(deadline - CHILD_IMAGE_MINIMUM_MS);
   if (!done) return { texts: [], complete: false, failure: "no time left after waiting for another page" };
@@ -220,7 +220,7 @@ export async function readPageImageWords(bytes: Uint8Array, page: number,
       maxPixels: OCR_RENDER_MAX_PIXELS, maxImagePixels: OCR_MAX_IMAGE_PIXELS,
       limits: { minSidePt: OCR_IMAGE_MIN_SIDE_PT, maxPageShare: OCR_IMAGE_MAX_PAGE_SHARE, minSourceDpi: OCR_MIN_SOURCE_DPI,
         maxImages: OCR_PAGE_MAX_IMAGES, minVisibleShare: OCR_MIN_VISIBLE_SHARE } }, bytes,
-    { timeoutMs: Math.max(1, Math.min(CROP_TIMEOUT_MS, left())), memoryBytes: memory.crop });
+    { timeoutMs: Math.max(1, Math.min(Math.max(CROP_TIMEOUT_MS, timeoutMs / 2), left())), memoryBytes: memory.crop });
     const crops = cropped.lines.flatMap((line) => (line.kind === "crop" ? [line.crop] : []));
     const cropEnd = cropped.lines.at(-1);
     const allCropped = cropped.ended === "done" && cropEnd?.kind === "done" && cropEnd.complete;

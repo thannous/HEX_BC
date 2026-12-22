@@ -64,7 +64,9 @@ export default defineConfig({
           env: testEnvironment,
           // Vitest's default 5 s is a guess at a quick test; a file that starts Git, npm or a type check passes it when
           // the runner is busy. Only a test that hangs waits longer.
-          testTimeout: 30_000,
+          // Measured with the cores shared three ways: up to 44 s.
+          testTimeout: 60_000,
+          hookTimeout: 60_000,
           expect: { poll: { timeout: 10_000 } },
           setupFiles: ["src/test/vitest.wait.ts"],
           include: allTestFiles,
@@ -95,6 +97,7 @@ export default defineConfig({
           // missing names the failure, not the test's own limit. The longest journeys (a workbook preview redrawn
           // at every answer) take 45 s on a machine whose cores are shared three ways.
           testTimeout: 60_000,
+          hookTimeout: 60_000,
           expect: { poll: { timeout: 10_000 } },
           include: jsdomTestFiles,
           setupFiles: ["src/test/vitest.wait.ts", "src/test/vitest.setup.ts"],

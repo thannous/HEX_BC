@@ -129,7 +129,7 @@ describe("« Proposer depuis les plans » follows the source of « Mon profil »
       outline: [{ x: .05, y: 0 }, { x: .55, y: 0 }, { x: .55, y: .15 }, { x: .05, y: .15 }] }];
   }
 
-  it("transmet la consigne et une page reconstruite à la taille du contour", { timeout: 60_000 }, async () => {
+  it("transmet la consigne et une page reconstruite à la taille du contour", async () => {
     signed();
     const response = await (await requestFrom(await fictionalCctp("text"), PLAN, room))();
     expect(response).toMatchObject({ kind: "proposal", proposal: { plans: [{ scopeDigest: expect.any(String) }] } });

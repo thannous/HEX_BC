@@ -166,8 +166,8 @@ it("keeps the decisions being reviewed when the plan sync only moves the brief's
     method: "ai" as const, items: [{ id: PROJECT, subject: "Prix unitaires", reason: "Tarifs du marché cadre.",
       status: "validated" as const, source: null, target: "estimate" as const, effect: "Utiliser le marché cadre.", conflict: null }],
   };
-  const card = (minute: number, accepted?: string[]) => <ToastProvider><ReviewedBriefCard
-    draft={{ ...brief, updatedAt: `2026-11-22T08:0${minute}:00.000Z`, decisionReview: { ...decisionReview, ...(accepted && { accepted }) } }} /></ToastProvider>;
+  const card = (minute: number, accepted?: string[], status: "a_confirmer" | "confirme" = "a_confirmer") => <ToastProvider><ReviewedBriefCard
+    draft={{ ...brief, status, updatedAt: `2026-11-22T08:0${minute}:00.000Z`, decisionReview: { ...decisionReview, ...(accepted && { accepted }) } }} /></ToastProvider>;
   const view = render(card(0));
   const user = userEvent.setup();
   await user.click(screen.getByRole("checkbox", { name: /Rappeler à l’étape Chiffrage/ }));
@@ -184,6 +184,12 @@ it("keeps the decisions being reviewed when the plan sync only moves the brief's
   await user.click(screen.getByRole("button", { name: "Appliquer ma sélection au brief" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled());
   expect(row()).toHaveAttribute("aria-expanded", "false");
+  // Someone else confirms the brief during a revision: it ends too, with no way left to cancel it.
+  await user.click(row());
+  await user.click(screen.getByRole("button", { name: "Revoir ma sélection" }));
+  view.rerender(card(4, [PROJECT], "confirme"));
+  expect(row()).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByText("Brief de référence")).toBeVisible();
 });
 
 it("shows the fiche lot first and lets the user align a previous automatic brief without rewriting it on open", async () => {

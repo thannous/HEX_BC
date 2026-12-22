@@ -9,6 +9,7 @@ import {
 import { areaInSquarePoints, planTraceShapeProblem, toPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { planTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { MM_PER_POINT, pointInRing } from "@/lib/takeoff/vectors/geometry";
+import { cpuNow } from "@/test/cpu-time.test-utils";
 
 // Fictional plans in page points of an A3 landscape sheet (PAGE), y down. A click is given in page points here and
 // handed to the engine normalised, as the screen will.
@@ -377,10 +378,10 @@ describe("outlines with many vertices", () => {
     const strokes = { ...strokesOf({ lines: [sawtoothRoom(3750, 1500, 6, 200, 200)] }, { lines: [], style: { width: 0 } }), pageSize: size };
     strokes.styles = [{ color: "#2176d2", width: 0, dashed: false, layer: null }];
     expect(strokes.count).toBe(15_000);
-    const started = performance.now();
+    const started = cpuNow();
     expect(drawnSurfaceAt(at(950, 950, size), size, strokes)).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDetailed));
     // Tens of milliseconds on a laptop (the module's header); generous for a slow CI runner.
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(cpuNow() - started).toBeLessThan(2_000);
   });
 });
 
@@ -439,10 +440,10 @@ describe("bounded on a dense page", () => {
     for (let k = 0; k < 4000; k += 1) fan.push(10, 1000 + k * 0.1, size.width - 10, 1383 - k * 0.1);
     for (const [segments, width] of [[parallel, 0], [parallel, 1.4], [diagonal, 0], [fan, 0]] as const) {
       const strokes = page(segments, width);
-      const started = performance.now();
+      const started = cpuNow();
       const result = drawnSurfaceAt({ x: 0.5, y: 0.5 }, size, strokes);
       // About 30 ms on a laptop (the module's header); generous for a slow CI runner.
-      expect(performance.now() - started).toBeLessThan(3_000);
+      expect(cpuNow() - started).toBeLessThan(3_000);
       expect(result).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDense));
       expect(drawnSurfaceAt({ x: 0.5, y: 0.5 }, size, strokes)).toEqual(result);
     }
@@ -452,9 +453,9 @@ describe("bounded on a dense page", () => {
     const { strokes, size } = denseSheet();
     expect(strokes.count).toBeGreaterThan(300_000);
     const click = { x: 40 + 3 * 160 + 80, y: 40 + 5 * 160 + 80 };
-    const started = performance.now();
+    const started = cpuNow();
     const result = drawnSurfaceAt(at(click.x, click.y, size), size, strokes);
-    const elapsed = performance.now() - started;
+    const elapsed = cpuNow() - started;
     expect(rounded(outlineOf(result, size))).toEqual([[520, 840], [680, 840], [680, 1000], [520, 1000]]);
     expectSound(result, click, size);
     // Generous: measured in milliseconds on a laptop (see the module's header); a slow CI runner stays far under.
@@ -472,9 +473,9 @@ describe("bounded on a dense page", () => {
     }
     const strokes: DrawnStrokes = { pageSize: size, count: 400_000, segments, styleOf: new Uint32Array(400_000),
       subpathOf: Uint32Array.from({ length: 400_000 }, (_, index) => index), styles: [{ color: "#2176d2", width: 0.25, dashed: false, layer: null }] };
-    const started = performance.now();
+    const started = cpuNow();
     const result = drawnSurfaceAt({ x: 0.5, y: 0.5 }, size, strokes);
-    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(cpuNow() - started).toBeLessThan(3_000);
     expect(result).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDense));
   });
 });
@@ -584,7 +585,7 @@ describe("the window round the click", () => {
     expect(clicks).toBe(1_440);
     expect(successes).toBeGreaterThan(180);
   // 1 440 clicks over 120 layouts: about 1.5 s alone, 8.5–9.6 s on a loaded CI shard, over the 5 s default.
-  }, 30_000);
+  });
 });
 
 describe("its value", () => {

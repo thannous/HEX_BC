@@ -49,11 +49,11 @@ beforeAll(async () => {
   for (let i = 0; i < 120; i++) sheet.drawLine({ start: { x: 400 + i * 3, y: 60 }, end: { x: 430 + i * 3, y: 140 }, thickness: 0.3, color: rgb(0, 0, 0) });
   sheet.drawText("LOCAL", { x: 250, y: HEIGHT - 300, size: 9, font });
   page = indexInkPage(await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }))!;
-}, 30_000);
+});
 
 const search = (scale?: number) => {
   const pattern = inkPattern(page, box(MODEL.x, MODEL.y))!;
-  return inkSymbolHits(page, pattern, { deadline: performance.now() + 20_000, model: box(MODEL.x, MODEL.y), scale });
+  return inkSymbolHits(page, pattern, { deadline: performance.now() + 60_000, model: box(MODEL.x, MODEL.y), scale });
 };
 const near = <T extends { x: number; y: number }>(hits: readonly T[], { x, y }: { x: number; y: number }) =>
   hits.find((hit) => Math.hypot(hit.x - x, hit.y - y) < 3);
@@ -96,7 +96,7 @@ describe("inkSymbolHits", () => {
     for (const [index, { id, copies }] of COPY_FAMILIES.entries()) {
       const sheet = indexInkPage(await extractVectorPage(bytes, index + 1, { includeFilledSymbols: true }))!;
       const model = box(copies[0].x, copies[0].y, 13);
-      const { hits } = inkSymbolHits(sheet, inkPattern(sheet, model)!, { deadline: performance.now() + 20_000, model });
+      const { hits } = inkSymbolHits(sheet, inkPattern(sheet, model)!, { deadline: performance.now() + 60_000, model });
       for (const copy of copies) {
         const hit = near(hits, copy), where = id + " · " + copy.scenario;
         if (copy.expected === "counted") expect(hit?.doubts, where).toEqual([]);
@@ -106,7 +106,7 @@ describe("inkSymbolHits", () => {
       }
       expect(hits.filter((hit) => !copies.some((copy) => near([hit], copy))), id).toEqual([]);
     }
-  }, 30_000);
+  });
 
   it("stops at its deadline or when told to, and says so", () => {
     expect(indexInkPage(page.page, () => true)).toBeNull();
@@ -131,8 +131,8 @@ describe("inkSymbolHits", () => {
     }
     const page = await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }), ink = indexInkPage(page)!;
     const model = { x0: 54, y0: 92, x1: 82, y1: 108 };
-    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 54 / 400, y0: 92 / 300, x1: 82 / 400, y1: 108 / 300 })!, performance.now() + 20_000);
-    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged, paired: paired.copies });
+    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 54 / 400, y0: 92 / 300, x1: 82 / 400, y1: 108 / 300 })!, performance.now() + 60_000);
+    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 60_000, model, taken: paired.judged, paired: paired.copies });
     const merged = withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits).map(({ x, y }) => [Math.round(x), Math.round(y)]);
     expect(merged.sort((a, b) => a[1] - b[1] || a[0] - b[0])).toEqual([[68, 100], [158, 100], [248, 100], [60, 200]]);
   });
@@ -151,8 +151,8 @@ describe("inkSymbolHits", () => {
     row.forEach(({ x, y }, i) => put(x, y, Math.PI / 4, i % 2 === 0));
     const page = await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }), ink = indexInkPage(page)!;
     const model = box(50, 50);
-    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 33 / 400, y0: 33 / 300, x1: 67 / 400, y1: 67 / 300 })!, performance.now() + 20_000);
-    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged, paired: paired.copies });
+    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 33 / 400, y0: 33 / 300, x1: 67 / 400, y1: 67 / 300 })!, performance.now() + 60_000);
+    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 60_000, model, taken: paired.judged, paired: paired.copies });
     const merged = withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits);
     expect(merged).toHaveLength(10);
     for (const copy of row) expect(merged.filter((hit) => Math.hypot(hit.x - copy.x, hit.y - copy.y) < 1)).toHaveLength(1);
@@ -167,10 +167,10 @@ describe("inkSymbolHits", () => {
     }
     line(231, 100, 249, 100);
     const page = await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }), ink = indexInkPage(page)!;
-    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 50 / 400, y0: 90 / 300, x1: 70 / 400, y1: 110 / 300 })!, performance.now() + 20_000);
+    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 50 / 400, y0: 90 / 300, x1: 70 / 400, y1: 110 / 300 })!, performance.now() + 60_000);
     expect(near(paired.hits, { x: 240, y: 100 })?.doubts).toEqual([]);
     const model = box(60, 100, 10);
-    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged, paired: paired.copies });
+    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 60_000, model, taken: paired.judged, paired: paired.copies });
     const merged = withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits);
     expect(merged.map(({ x, doubts }) => [Math.round(x), doubts])).toEqual([[60, []], [150, []], [240, ["text"]]]);
     expect(merged[2].confidence).toBeLessThan(1);
@@ -192,10 +192,10 @@ describe("inkSymbolHits", () => {
     };
     const source = await read((sheet) => square(sheet, 60, 60, 8));
     const other = await read((sheet) => { square(sheet, 100, 100, 24); square(sheet, 250, 100, 8, true); });
-    const paired = vectorSymbolHits(other, vectorPattern(source, { x0: 50 / 400, y0: 50 / 300, x1: 70 / 400, y1: 70 / 300 })!, performance.now() + 20_000);
+    const paired = vectorSymbolHits(other, vectorPattern(source, { x0: 50 / 400, y0: 50 / 300, x1: 70 / 400, y1: 70 / 300 })!, performance.now() + 60_000);
     expect(near(paired.hits, { x: 100, y: 100 })?.doubts).toEqual([]);
     const inked = inkSymbolHits(indexInkPage(other)!, inkPattern(indexInkPage(source)!, box(60, 60, 10))!,
-      { deadline: performance.now() + 20_000, taken: paired.judged, paired: paired.copies });
+      { deadline: performance.now() + 60_000, taken: paired.judged, paired: paired.copies });
     const merged = withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits);
     expect(near(merged, { x: 250, y: 100 })?.doubts).toEqual([]);
     expect(near(merged, { x: 100, y: 100 })?.doubts).toEqual(["size"]);
@@ -208,7 +208,7 @@ describe("inkSymbolHits", () => {
       draw(sheet, (x0, y0, x1, y1) => sheet.drawLine({ start: { x: x0, y: 300 - y0 }, end: { x: x1, y: 300 - y1 }, thickness: 0.4, color: rgb(0, 0, 0) }));
       return indexInkPage(await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }))!;
     }
-    const find = (sheet: InkPage, model: ReturnType<typeof box>, deadline = performance.now() + 20_000) =>
+    const find = (sheet: InkPage, model: ReturnType<typeof box>, deadline = performance.now() + 60_000) =>
       inkSymbolHits(sheet, inkPattern(sheet, model)!, { deadline, model });
 
     it("counts two long symbols side by side", async () => {
@@ -265,7 +265,7 @@ describe("inkSymbolHits", () => {
         for (const odd of [0, 1]) for (let i = 0; i <= 10; i++) for (let j = odd; j < 6; j += 2) line(150 + 20 * i, 100 + 20 * j, 150 + 20 * i, 120 + 20 * j);
       });
       const source = await drawing((page) => page.drawRectangle({ x: 50, y: 230, width: 20, height: 20, borderColor: rgb(0, 0, 0), borderWidth: 0.4 }));
-      const { hits, limited, reference } = inkSymbolHits(sheet, inkPattern(source, box(60, 60, 13))!, { deadline: performance.now() + 20_000 });
+      const { hits, limited, reference } = inkSymbolHits(sheet, inkPattern(source, box(60, 60, 13))!, { deadline: performance.now() + 60_000 });
       expect(limited).toBe(false);
       expect(reference).toBeCloseTo(2, 1);
       expect(near(hits, { x: 60, y: 60 })?.doubts).toEqual([]);

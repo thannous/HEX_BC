@@ -333,7 +333,7 @@ describe("installProcessErrorHooks in a Node HTTP server process", () => {
     } finally {
       await hooked.stop();
     }
-  }, 20_000);
+  });
 
   it("still exits when an upstream server cuts a response the application left unhandled", async () => {
     const hooked = startHookedProcess("upstream-cut");
@@ -345,7 +345,7 @@ describe("installProcessErrorHooks in a Node HTTP server process", () => {
     } finally {
       await hooked.stop();
     }
-  }, 20_000);
+  });
 
   it("still exits on an application fault raised inside Node's HTTP server code", async () => {
     const hooked = startHookedProcess("server-fault");
@@ -358,5 +358,5 @@ describe("installProcessErrorHooks in a Node HTTP server process", () => {
     } finally {
       await hooked.stop();
     }
-  }, 20_000);
+  });
 });

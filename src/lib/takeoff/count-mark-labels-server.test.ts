@@ -215,9 +215,9 @@ describe("what a reading's job locates", () => {
       { ordinal: 2, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
       { ordinal: 3, page: 2, evidence: "« LAVABO »", confidence: 0.9 }] }];
     const ocrCache = new Map();
-    const first = await locateLabelGeneration({ bytes, answers, deadline: 60_000, clock: () => now, extract: timed, readImages, ocrCache });
+    const first = await locateLabelGeneration({ bytes, answers, deadline: 30_000, clock: () => now, extract: timed, readImages, ocrCache });
     // Both texts were read before any image, which then had the time left.
-    expect(asked).toEqual([[1, 50_000], [2, 50_000]]);
+    expect(asked).toEqual([[1, 20_000], [2, 20_000]]);
     // Page 1 is located by its text: its images read in part do not make it unread. Page 2 has only what its images gave.
     expect(first.unread).toEqual([2]);
     // The trace says which pages' images were not all read, and why, with what was located.

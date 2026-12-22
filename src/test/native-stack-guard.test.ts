@@ -365,7 +365,7 @@ describe("native stack slots", () => {
     }
     // Every holder released its slot on exit.
     expect(fs.readdirSync(directory)).toEqual([]);
-  }, 60_000);
+  });
 });
 
 describe("termination signal cleanup", () => {
@@ -390,7 +390,7 @@ describe("termination signal cleanup", () => {
     await expect(exit).resolves.toEqual({ code: null, signal: "SIGTERM" });
     expect(fs.readFileSync(marker, "utf8")).toBe("SIGTERM\n");
     expect(fs.readdirSync(directory)).toEqual(["cleanup.log"]);
-  }, 30_000);
+  });
 
   it("keeps its handler during cleanup, so a repeated signal cannot interrupt it", () => {
     const target = Object.assign(new EventEmitter(), { pid: 42, kill: vi.fn() });

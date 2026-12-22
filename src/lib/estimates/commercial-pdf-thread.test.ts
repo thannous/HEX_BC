@@ -56,7 +56,7 @@ describe("commercial PDF thread", () => {
     expect(answers).toEqual([second, first]);
     expect(ticks).toBeGreaterThan(10);
     expect(start).toHaveBeenCalledTimes(1);
-  }, 60_000);
+  });
 
   it("carries a refusal and its message out of the thread, and serves the next offer", async () => {
     setCommercialPdfThreadFactory(sourceWorkerThread);
@@ -67,7 +67,7 @@ describe("commercial PDF thread", () => {
     await expect(invalid).rejects.toThrow();
     await expect(invalid).rejects.not.toBeInstanceOf(EstimatePdfRefusal);
     expect((await renderCommercialPdf(offer(1))).subarray(0, 5).toString()).toBe("%PDF-");
-  }, 60_000);
+  });
 
   it("fails the waiting offers when the thread dies, and starts another for the next one", async () => {
     const threads: ReturnType<typeof sourceWorkerThread>[] = [];
@@ -81,7 +81,7 @@ describe("commercial PDF thread", () => {
     await expect(waiting).rejects.toThrow("s’est arrêté");
     expect((await renderCommercialPdf(offer(1))).subarray(0, 5).toString()).toBe("%PDF-");
     expect(threads).toHaveLength(2);
-  }, 60_000);
+  });
 
   describe("over a thread the test answers for", () => {
     function answeredThread() {

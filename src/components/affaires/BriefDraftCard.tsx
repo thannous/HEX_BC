@@ -103,9 +103,9 @@ export function BriefDraftCard({
   const activeEditor = editor?.projectId === projectId && !isReadOnly ? editor : null;
   const [revising, setRevising] = useState<string | null>(null);
   const [savedRevisions, setSavedRevisions] = useState(0);
-  // Only another review or instruction starts the selection again. The plan sync that follows a save also moves
+  // Only another review, instruction or status starts the selection again. The plan sync that follows a save also moves
   // updatedAt: the open row and the choices not yet applied must outlive it.
-  const reviewKey = JSON.stringify([projectId, briefDraft?.decisionReview, briefDraft?.scopeInstruction, savedRevisions]);
+  const reviewKey = JSON.stringify([projectId, briefDraft?.status, briefDraft?.decisionReview, briefDraft?.scopeInstruction, savedRevisions]);
   const isEditing = Boolean(activeEditor) || (revising === reviewKey && !briefOutdated);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);

@@ -755,7 +755,7 @@ describe("graduated scale bar (TI-750)", () => {
     return doc.save();
   }
 
-  it("verifies a 1/100 page by its graduated bar, each graduation against its interval, and gives its lengths", { timeout: 60_000 }, async () => {
+  it("verifies a 1/100 page by its graduated bar, each graduation against its interval, and gives its lengths", async () => {
     const page = await extractVectorPage(await barSheetPdf(), 1);
     const reading = readVectorPage(page, { clock: () => 0 });
     expect(readRevisionScale(page)).toEqual({ denominator: 100, scaleStatus: "verified" });

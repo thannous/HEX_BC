@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { checkDictatedLines, matchDictatedTechnician } from "./material-dictation";
+import { cpuNow } from "@/test/cpu-time.test-utils";
 
 type Line = readonly [quantity: number | null, dimension: string | null];
 /** Each line's check, as « quantity/dimension ». */
@@ -132,10 +133,10 @@ describe("the values of one answer, checked against what was said", () => {
     ["dimension « Ø 5 »", "Ø 5 ".repeat(1000), "5"],
   ])("checks 50 lines in a bounded time: %s", (_case, request, dimension) => {
     const lines = Array.from({ length: 50 }, () => ({ quantity: 5, dimension }));
-    const started = performance.now();
+    const started = cpuNow();
     checkDictatedLines(lines, request);
     // About 10 ms here, 60 ms on a busy CI runner; the first answer that looked up each line took 0.7 to 2 s.
-    expect(performance.now() - started).toBeLessThan(300);
+    expect(cpuNow() - started).toBeLessThan(300);
   });
 
   it("checks 50 lines with as many writings of a size in a bounded time", () => {
@@ -143,9 +144,9 @@ describe("the values of one answer, checked against what was said", () => {
     // is looked up once among the writings, nearly 3 s when it is compared with every writing.
     const lines = Array.from({ length: 50 }, (_, index) => ({ quantity: null, dimension: `${" ".repeat(index)}5` }));
     const request = "5 ".repeat(8000);
-    const started = performance.now();
+    const started = cpuNow();
     checkDictatedLines(lines, request);
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(cpuNow() - started).toBeLessThan(1_000);
   });
 
   it("does not depend on the order of the lines", () => {

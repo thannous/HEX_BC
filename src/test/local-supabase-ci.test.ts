@@ -140,7 +140,7 @@ describe("local Supabase CI", () => {
         }
       }
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
-  }, 30_000);
+  });
 
   it("only switches off Studio and its log viewer in the temporary application config", () => {
     const source = fs.readFileSync(path.join(process.cwd(), "supabase/config.toml"), "utf8");

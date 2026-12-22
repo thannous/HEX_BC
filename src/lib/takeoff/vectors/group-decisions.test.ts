@@ -6,6 +6,7 @@ import { readAirDuctLegend } from "@/lib/takeoff/vectors/legend";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
+import { cpuNow } from "@/test/cpu-time.test-utils";
 
 // Ways the Decisions batches of vector groups (TI-662 L3c, group-decisions.ts)
 // could misreport a page or break the call, written before the code. Every
@@ -375,11 +376,11 @@ describe("Decisions candidate filter (TI-704, group-decisions.ts selectDecisionC
     // The reading of the same strokes (the corrupt texts only reach the filter, through the page model).
     const { reading } = prepared(page(shortPipe, [plain]));
     const model = buildPageModel(page(shortPipe, [plain, ...corrupt]));
-    const started = performance.now();
+    const started = cpuNow();
     const selection = selectDecisionCandidates(model, reading);
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(cpuNow() - started).toBeLessThan(2_000);
     // The label box over the whole sheet covers « XYZ fictif » too: the strip is kept, the safe side.
     expect(selection.candidates.map((candidate) => candidate.id)).toEqual([model.groups[0].id]);
     expect(selection.filtered).toEqual([]);
-  }, 10_000);
+  });
 });

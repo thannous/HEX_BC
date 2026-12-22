@@ -89,7 +89,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     await expect(storage.readSource()).rejects.toMatchObject({ code: "STORAGE_TOO_LARGE" });
     await vi.waitFor(() => expect(closed).toBe(true));
     expect(finished).toBe(false); expect(requests).toHaveLength(1);
-  }, 10_000);
+  });
 
   it("closes a huge error body at 64 KiB and hides its private content", async () => {
     let closed = false;
@@ -98,7 +98,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     await expect(storage.readCopy()).rejects.toMatchObject({ code: "STORAGE_INVALID_RESPONSE", message: "Réponse du stockage invalide." });
     await vi.waitFor(() => expect(closed).toBe(true));
     expect(requests).toHaveLength(1);
-  }, 10_000);
+  });
 
   it("aborts an open body after headers and actually closes the upstream connection", async () => {
     const controller = new AbortController(); let closed = false;
@@ -111,7 +111,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     await started; controller.abort(); await refused;
     await vi.waitFor(() => expect(closed).toBe(true));
     expect(requests).toHaveLength(1);
-  }, 10_000);
+  });
 
   it("refuses a redirect without ever contacting its target", async () => {
     let targetRequests = 0;
@@ -122,7 +122,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     const storage = await createSourceReferenceStorage({ context, authorization });
     await expect(storage.readCopy()).rejects.toMatchObject({ code: "STORAGE_UNAVAILABLE" });
     expect(targetRequests).toBe(0); expect(requests).toHaveLength(1);
-  }, 10_000);
+  });
 
   it("keeps a forbidden source on the user credential without a service retry", async () => {
     await server((_req, res) => { res.writeHead(403, { "content-type": "application/json" }); res.end(JSON.stringify({ code: "AccessDenied", message: "PRIVATE_LOCATOR_fixture" })); });
@@ -130,7 +130,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     await expect(storage.readSource()).rejects.toMatchObject({ code: "STORAGE_ACCESS_DENIED", message: "Accès au document refusé." });
     expect(requests).toHaveLength(1); expect(requests[0].auth).toBe("Bearer fixture-user-token");
     expect(getUser).toHaveBeenCalledWith("fixture-user-token");
-  }, 10_000);
+  });
 
   it.each(["unverified-session", "copy-inaccessible", "path-traversal"])("emits no Storage request for %s", async (failure) => {
     await server((_req, res) => res.end("must not be requested"));
@@ -139,7 +139,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     const scoped = failure === "path-traversal" ? { ...authorization, destinationLocator: { ...destinationLocator, path: `${destinationLocator.path}/../../other` } } : authorization;
     await expect(createSourceReferenceStorage({ context, authorization: scoped })).rejects.toBeInstanceOf(Error);
     expect(requests).toHaveLength(0);
-  }, 10_000);
+  });
 
   it("reports an upload conflict after one service POST with exact bytes and no upsert", async () => {
     const input = Uint8Array.from([37, 80, 68, 70]).buffer; let received = Buffer.alloc(0);
@@ -152,7 +152,7 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     expect(await storage.uploadCopy({ bytes: input, byteSize: input.byteLength, pageCount: 1 })).toBe("conflict");
     expect(received).toEqual(Buffer.from(input)); expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ method: "POST", auth: "Bearer fixture-service-key", upsert: "false" });
-  }, 10_000);
+  });
 
   it("never recreates an unavailable verified copy even during preparation", async () => {
     await server((_req, res) => { res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ code: "NoSuchKey", statusCode: "404", error: "Object not found", message: "Object not found" })); });
@@ -162,5 +162,5 @@ describe("source reference Storage transport boundaries", { concurrent: false },
     await expect(storage.readSource()).rejects.toMatchObject({ code: "STORAGE_ACCESS_DENIED" });
     await expect(storage.uploadCopy({ bytes: new ArrayBuffer(4), byteSize: 4, pageCount: 1 })).rejects.toMatchObject({ code: "STORAGE_ACCESS_DENIED" });
     expect(requests).toHaveLength(1);
-  }, 10_000);
+  });
 });

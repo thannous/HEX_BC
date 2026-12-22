@@ -189,7 +189,7 @@ async function deferredReadings(pageCount: number) {
   return { documentIds, rows, transcriptions };
 }
 
-it("keeps the second scan reserved and transcribes it when the first reading takes over ten minutes", { timeout: 20_000 }, async () => {
+it("keeps the second scan reserved and transcribes it when the first reading takes over ten minutes", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const startedAt = Date.now();
   const pages = Array.from({ length: 4 }, () => Promise.withResolvers<void>());

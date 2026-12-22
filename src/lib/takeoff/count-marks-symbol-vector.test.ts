@@ -29,16 +29,16 @@ const page = {
 it("gives the copies without doubt first, then the questions by likelihood, and counts the copies set aside", async () => {
   const index = indexSymbolPage(page);
   const pattern = index.pattern([0, 1]);
-  const found = vectorSymbolHits(page, pattern, performance.now() + 5_000, { index });
+  const found = vectorSymbolHits(page, pattern, performance.now() + 60_000, { index });
   expect(found.hits.map(({ x, doubts, confidence }) => [x, doubts, confidence < 1])).toEqual([
     [5, [], false], [45, [], false], [165, [], false], [85, ["pen"], true],
   ]);
   expect(found.setAside).toBe(1);
-  const sliced = await vectorSymbolHitsInSlices(page, pattern, performance.now() + 5_000, { index, aborted: () => false });
+  const sliced = await vectorSymbolHitsInSlices(page, pattern, performance.now() + 60_000, { index, aborted: () => false });
   expect(sliced.hits).toEqual(found.hits);
   expect(sliced.setAside).toBe(1);
   // A copy the page leaves out (`keep`: the legend) is neither found nor set aside.
-  const kept = vectorSymbolHits(page, pattern, performance.now() + 5_000, { index, keep: ({ x }) => x < 100 });
+  const kept = vectorSymbolHits(page, pattern, performance.now() + 60_000, { index, keep: ({ x }) => x < 100 });
   expect(kept.hits.map(({ x }) => x)).toEqual([5, 45, 85]);
   expect(kept.setAside).toBe(0);
 });
@@ -74,7 +74,7 @@ it("counts no copy set aside across slices when another pose of it is kept, its 
   } as unknown as VectorPageExtraction;
   const index = indexSymbolPage(lettered);
   const pattern = index.pattern([2, 3]);
-  const whole = vectorSymbolHits(lettered, pattern, performance.now() + 5_000, { index });
+  const whole = vectorSymbolHits(lettered, pattern, performance.now() + 60_000, { index });
   expect(whole.hits.map(({ x, doubts, pathIds }) => [x, doubts, pathIds])).toEqual([[10, [], [1, 2, 3]], [70, [], [4, 5, 6]]]);
   expect(whole.setAside).toBe(1);
   // Every slice pauses at its first check (every 16 attempts): one starts on the first copy's last, mirrored, pose.
@@ -120,12 +120,12 @@ it.each([
   { model: pieces, copy: [stem] },
 ])("recovers only as a review question, whether the change is in the model or the copy ($model)", async ({ model, copy }) => {
   const { drawing, index, pattern } = framedDrawings([model, copy, model]);
-  const sync = vectorSymbolHits(drawing, pattern, performance.now() + 5000, { index });
+  const sync = vectorSymbolHits(drawing, pattern, performance.now() + 60_000, { index });
   expect(sync.hits.map(({ x, doubts }) => [x, doubts])).toEqual([[10, []], [90, []], [50, ["stroke"]]]);
   expect(sync.hits[2].pathIds).toHaveLength(copy.length === 5 ? 2 : copy.length + 1);
   expect(sync.setAside).toBe(0);
-  expect(await vectorSymbolHitsInSlices(drawing, pattern, performance.now() + 5000, { index, aborted: () => false })).toEqual(sync);
-  expect(vectorSymbolHits(drawing, pattern, performance.now() + 5000, { index, keep: ({ x }) => x !== 50 }).hits).toHaveLength(2);
+  expect(await vectorSymbolHitsInSlices(drawing, pattern, performance.now() + 60_000, { index, aborted: () => false })).toEqual(sync);
+  expect(vectorSymbolHits(drawing, pattern, performance.now() + 60_000, { index, keep: ({ x }) => x !== 50 }).hits).toHaveLength(2);
 });
 
 it("keeps a different code, a 4, uneven hatches, a gap, overlap and a kink out of the suggestions", () => {
@@ -133,18 +133,18 @@ it("keeps a different code, a 4, uneven hatches, a gap, overlap and a kink out o
     [stem], [stem, [4, 10, 16, 10]], [stem, ...hatch.slice(0, 3), [2, 17, 18, 17]],
     [pieces[0], [10, 11, 10, 16]], [pieces[0], [10, 7, 10, 16]], [pieces[0], [10, 9, 12, 16]],
   ]);
-  expect(vectorSymbolHits(drawing, pattern, performance.now() + 5000, { index }).hits.map(({ x }) => x)).toEqual([10]);
+  expect(vectorSymbolHits(drawing, pattern, performance.now() + 60_000, { index }).hits.map(({ x }) => x)).toEqual([10]);
   const withText = { ...framedDrawings([[stem], [stem, ...hatch]]).drawing,
     texts: [0, 40].map((x) => ({ str: x ? "4" : "1", x: x + 7, y: 10, width: 5, height: 5, angle: 0 })) } as VectorPageExtraction;
   const textIndex = indexSymbolPage(withText);
-  const found = vectorSymbolHits(withText, textIndex.pattern([0, 1]), performance.now() + 5000, { index: textIndex });
+  const found = vectorSymbolHits(withText, textIndex.pattern([0, 1]), performance.now() + 60_000, { index: textIndex });
   expect(found.hits).toHaveLength(1);
   expect(found.setAside).toBe(1);
 });
 
 it("reserves the match budget for exact copies before trying any repairs", async () => {
   const { drawing, index, pattern } = framedDrawings([[stem], [stem, ...hatch], [stem]]);
-  const found = await vectorSymbolHitsInSlices(drawing, pattern, performance.now() + 5000,
+  const found = await vectorSymbolHitsInSlices(drawing, pattern, performance.now() + 60_000,
     { index, aborted: () => false, maxMatches: 2 });
   expect(found.limited).toBe(true);
   expect(found.hits.map(({ x, doubts }) => [x, doubts])).toEqual([[10, []], [90, []]]);
@@ -152,7 +152,7 @@ it("reserves the match budget for exact copies before trying any repairs", async
 
 it("does not recover an empty frame from hatch alone", () => {
   const { drawing, index, pattern } = framedDrawings([hatch, []]);
-  expect(vectorSymbolHits(drawing, pattern, performance.now() + 5000, { index }).hits).toHaveLength(1);
+  expect(vectorSymbolHits(drawing, pattern, performance.now() + 60_000, { index }).hits).toHaveLength(1);
 });
 
 // Frames without the stem: each one an anchor that fails, and none a question. The model's own frame fails too, turned

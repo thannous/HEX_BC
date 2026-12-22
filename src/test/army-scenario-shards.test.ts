@@ -180,5 +180,5 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
       expect(() => scenarioPattern(request.files, ["other|.*"])).toThrow();
       expect(() => scenarioPattern([file], [code])).toThrow();
       expect(() => scenarioPattern(request.files, [code, code])).toThrow();
-    }, 30_000);
+    });
 });

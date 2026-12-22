@@ -322,7 +322,7 @@ describe("entry points outside the calc-v3 phases", () => {
     }
   });
 
-  it("brings the phases back when a page the phases visit loads an API family declared outside", { timeout: 60_000 }, () => {
+  it("brings the phases back when a page the phases visit loads an API family declared outside", () => {
     const { map, graph, runner, files } = repository;
     const client = "src/components/ai/ai-access-api.ts", editor = "src/app/dashboard/estimates/[versionId]/edit/page.tsx";
     const importers = new Map(graph.importers).set(client, new Set([...graph.importers.get(client) ?? [], editor]));
@@ -331,7 +331,7 @@ describe("entry points outside the calc-v3 phases", () => {
     expect(calcV3Impact(map, changed, runner, "src/app/api/ai-access/api-key/test/route.ts", outside)).toEqual({ all: expect.stringMatching(/^Impact not mapped/u) });
   });
 
-  it("brings the phases back for a script a calc-v3 job runs, and knows what the jobs run", { timeout: 60_000 }, () => {
+  it("brings the phases back for a script a calc-v3 job runs, and knows what the jobs run", () => {
     const job = repository.outside.jobCorpus();
     for (const file of ["scripts/next-build.mjs", "scripts/check-xlsx-runtime.mjs", "scripts/run-tester-army-ci.ts", "scripts/tester-army/calc-v3-campaign.ts", "scripts/tester-army/army-build.ts"]) {
       expect(job.files.has(file), file).toBe(true);

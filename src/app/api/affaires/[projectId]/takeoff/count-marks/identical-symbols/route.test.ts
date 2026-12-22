@@ -94,7 +94,7 @@ beforeAll(async () => {
   // The symbol thread's work in this process, where the doubles below hold or fail its page reads.
   computeSymbolsInProcess();
   sheets = await fictionalSheets();
-}, 30_000);
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -118,7 +118,7 @@ describe("POST identical-symbols", () => {
     expect(requireAffaireAccess).toHaveBeenCalledWith(PROJECT, "read");
     expect(checkAttestedTakeoffPlan).toHaveBeenCalledWith(expect.anything(), TENANT, JOB, FILE);
     expect(writes).toEqual([]);
-  }, 20_000);
+  });
 
   it("reads the plan's bytes once for two taps on the same page, and checks the member's rights at each", async () => {
     expect((await post(PROJECT, tapOnPump())).status).toBe(200);
@@ -126,7 +126,7 @@ describe("POST identical-symbols", () => {
     expect(readAttestedTakeoffPlan).toHaveBeenCalledTimes(1);
     expect(requireAffaireAccess).toHaveBeenCalledTimes(2);
     expect(checkAttestedTakeoffPlan).toHaveBeenCalledTimes(2);
-  }, 20_000);
+  });
 
   it("does not find a reading of another affaire or another tenant, nor a copy that reading did not attest", async () => {
     jobs = [{ id: JOB, tenant_id: TENANT, project_id: OTHER_PROJECT }];
@@ -166,7 +166,7 @@ describe("POST identical-symbols", () => {
     expect(framed.status).toBe("raster");
     expect(framed.occurrences.length).toBeGreaterThanOrEqual(scan.truth.length);
     expect(writes).toEqual([]);
-  }, 30_000);
+  });
 
   const answerOf = async (response: Response) => identicalSymbolsResponseSchema.parse((await response.json()).data);
 
@@ -185,7 +185,7 @@ describe("POST identical-symbols", () => {
     expect(checkAttestedTakeoffPlan).toHaveBeenCalledTimes(2);
     expect(requireAffaireAccess).toHaveBeenCalledTimes(3);
     expect(writes).toEqual([]);
-  }, 20_000);
+  });
 
   it("reads a page again after a read that may pass (out of time, its child killed), within the same tap", async () => {
     vi.mocked(extractVectorPageForZones).mockRejectedValueOnce(new VectorExtractionError("timeout", "fictif"));
@@ -194,14 +194,14 @@ describe("POST identical-symbols", () => {
     forgetIdenticalSymbolPages();
     vi.mocked(extractVectorPageForZones).mockRejectedValueOnce(new VectorExtractionError("failed", "fictif"));
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("vector");
-  }, 20_000);
+  });
 
   it("remembers for a while a page that cannot be read, without extracting it again", async () => {
     vi.mocked(extractVectorPageForZones).mockRejectedValueOnce(new VectorExtractionError("too_large", "fictif"));
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("unreadable");
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("unreadable");
     expect(extractVectorPageForZones).toHaveBeenCalledTimes(1);
-  }, 20_000);
+  });
 
   it("stops a computation whose request was aborted, and answers a newer tap", async () => {
     const aborted = new AbortController();
@@ -211,7 +211,7 @@ describe("POST identical-symbols", () => {
     }), { params: Promise.resolve({ projectId: PROJECT }) });
     expect((await answerOf(response)).occurrences).toEqual([]);
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("vector");
-  }, 20_000);
+  });
 
   it("lets a newer tap in the same tab replace the older one, which stops waiting at once", async () => {
     let release!: () => void;
@@ -224,7 +224,7 @@ describe("POST identical-symbols", () => {
     expect((await answerOf(await older)).occurrences).toEqual([]);
     release();
     expect((await answerOf(await newer)).status).toBe("vector");
-  }, 20_000);
+  });
 
   it("answers « busy » at once beyond the requests the process computes together", async () => {
     // Six members each tap the same page while its first read is held: the seventh is told to try again.
@@ -243,7 +243,7 @@ describe("POST identical-symbols", () => {
     expect(last.status).toBe("busy");
     release();
     expect((await Promise.all(answers.map(async (response) => (await answerOf(await response)).status)))).toEqual(Array(6).fill("vector"));
-  }, 30_000);
+  });
 
   // Review (2026-12-09): a thread held by a step it cannot interrupt kept every tap's place until it answered.
   it("frees the places of taps a held thread cannot answer by their deadline, then stops that thread past its grace", async () => {
@@ -301,7 +301,7 @@ describe("POST identical-symbols", () => {
     expect(await answerOf(await older)).toMatchObject({ status: "limited", occurrences: [] });
     read.release();
     expect((await answerOf(await newer)).status).toBe("vector");
-  }, 20_000);
+  });
 
   it("skips the page reads nobody waits for any more: three sheets tapped quickly read the first, already under way, and the last", async () => {
     const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
@@ -320,7 +320,7 @@ describe("POST identical-symbols", () => {
     extraction.release();
     expect((await answerOf(await taps[2])).status).toBe("vector");
     expect(extractVectorPageForZones).toHaveBeenCalledTimes(2);
-  }, 30_000);
+  });
 
   it("answers « busy » beyond the page reads queued one after the other", async () => {
     const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
@@ -337,7 +337,7 @@ describe("POST identical-symbols", () => {
     expect((await answerOf(await taps.pop()!)).status).toBe("busy");
     extraction.release();
     expect(await Promise.all(taps.map(async (tap) => (await answerOf(await tap)).status))).toEqual(["vector", "vector", "vector"]);
-  }, 30_000);
+  });
 
   it("remembers a scan whose picture cannot be made, without rendering it again", async () => {
     const scan = sheets.find((sheet) => sheet.support === "raster")!;
@@ -349,7 +349,7 @@ describe("POST identical-symbols", () => {
     expect((await answerOf(await post(PROJECT, { jobId: JOB, planFileId: FILE, page: 1, box }))).status).toBe("unreadable");
     expect((await answerOf(await post(PROJECT, { jobId: JOB, planFileId: FILE, page: 1, box }))).status).toBe("unreadable");
     expect(pictures()).toBe(1);
-  }, 30_000);
+  });
 
   // A corner of the drawn sheet that holds no drawing: framed, it is matched on the page's pixels, rendered finer the
   // smaller the frame (drawnRenderEdge).
@@ -364,7 +364,7 @@ describe("POST identical-symbols", () => {
     expect(pictureEdges()).toEqual([4800, 1600]);
     expect((await answerOf(await post(PROJECT, blankCorner(0.005)))).status).toBe("no_symbol");
     expect(pictureEdges()).toHaveLength(2);
-  }, 30_000);
+  });
 
   it("spends one page budget when both raster sizes time out", async () => {
     let now = performance.now();
@@ -382,7 +382,7 @@ describe("POST identical-symbols", () => {
     } finally {
       clock.mockRestore();
     }
-  }, 30_000);
+  });
 
   it("skips the usual render after the last raster waiter cancels", async () => {
     const drawing = hold(), pending = hold();
@@ -399,7 +399,7 @@ describe("POST identical-symbols", () => {
     pending.release();
     await turns();
     expect(pictureEdges()).toEqual([4800]);
-  }, 30_000);
+  });
 
   it("reads a finer picture once for two taps that find the page's picture of another size", async () => {
     const render = hold();
@@ -414,7 +414,7 @@ describe("POST identical-symbols", () => {
     expect(await Promise.all([usual, ...finer].map(async (tap) => (await answerOf(await tap)).status)))
       .toEqual(["no_symbol", "no_symbol", "no_symbol"]);
     expect(pictureEdges()).toEqual([1600, 4800]);
-  }, 30_000);
+  });
 
   it("reads the page's bytes again with the waiting member's own reading, not the latest arrival's", async () => {
     jobs.push({ id: OTHER_JOB, tenant_id: TENANT, project_id: PROJECT });
@@ -431,7 +431,7 @@ describe("POST identical-symbols", () => {
     expect((await answerOf(await mine)).status).toBe("vector");
     expect((await answerOf(await theirs)).status).toBe("vector");
     expect(vi.mocked(readAttestedTakeoffPlan).mock.calls[1][0]).toBe(JOB);
-  }, 20_000);
+  });
 
   it("finds the copies on a dense sheet whose strokes exceed the search across sheets' caps and matcher budget", async () => {
     // 130,000 two-point strokes: past that search's 90,000 subpaths, and enough anchors to spend its 250,000 attempts.
@@ -442,5 +442,5 @@ describe("POST identical-symbols", () => {
       at: { x: (valve.x + 8) / sheet.size.width, y: valve.y / sheet.size.height, tolerance: 12 / 3000 } })).json()).data);
     expect(answer.status).toBe("vector");
     expect(answer.occurrences).toHaveLength(sheet.valves.length);
-  }, 60_000);
+  });
 });

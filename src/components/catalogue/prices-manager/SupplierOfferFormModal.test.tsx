@@ -96,7 +96,7 @@ describe("SupplierOfferFormModal", () => {
         unit_price_cents: 1500,
       },
     });
-  }, 15_000);
+  });
 
   it("reuses and locks the existing article-supplier fiche", async () => {
     const user = userEvent.setup();
