@@ -34,7 +34,7 @@ function article(item: Item, kit?: string) {
   return [item.product_id, member, item.unit_code.trim(), nature, item.title.trim(),
     item.description?.trim() ?? "", item.supply_type_id, item.labor_role_id, item.labor_role_atelier_id,
     item.labor_role_chantier_id, item.h_mo_per_unit, item.h_mo_atelier_per_unit, item.h_mo_chantier_per_unit,
-    item.h_mo_majoration, readFoPriceOrigin(item.fo_price_origin)?.transport_mode];
+    item.h_mo_majoration, item.k_mo, item.k_mo_atelier, item.k_mo_chantier, readFoPriceOrigin(item.fo_price_origin)?.transport_mode];
 }
 
 // A kit is a sale only as a whole. Match the complete tree, including subassemblies and
@@ -61,11 +61,19 @@ export function saleSubjects(items: Item[], unreadable = new Set<string>()): Sal
         if (!key) return null;
         parts.push(["kit", sub, key]);
       } else {
+        const coefficient = componentCoefficient(item, { id: path[0].id, title: path[0].title, quantity }, path);
+        if (!positive(coefficient)) return null;
+        // Included catalogue members define the perimeter but carry no extra sale.
+        if (item.pricing_status === "included") {
+          const origin = asRecord(asRecord(item.source_metadata)?.library_origin);
+          const member = toNonEmptyString(origin?.assembly_item_id);
+          if (origin?.assembly_id !== assembly || !member || item.offer_choice || readTakeoffProvision(item.source_metadata)) return null;
+          parts.push(["included", member, item.product_id, item.title, item.description, item.unit_code, item.line_nature, coefficient]);
+          continue;
+        }
         const key = article(item, assembly);
         if (!key || !item.quantity) return null;
         lines.push(item);
-        const coefficient = componentCoefficient(item, { id: path[0].id, title: path[0].title, quantity }, path);
-        if (!positive(coefficient)) return null;
         parts.push(["line", key, coefficient]);
       }
     }

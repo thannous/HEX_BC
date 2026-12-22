@@ -105,6 +105,7 @@ type EstimateItemPatchKeys =
   | "h_mo"
   | "h_mo_majoration"
   | "k_mo"
+  | "imposed_pu_ht_cents"
   | "pu_ht_cents"
   | "labor_role_id"
   | "category_id"

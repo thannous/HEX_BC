@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import { mobileSale } from "../estimate-editor-row/mobile-sale";
+import { LineSalesButton } from "@/components/estimates/sale-references/LineSales";
 import { Button } from "@/components/ui/button";
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { Modal } from "@/components/ui-legacy/Modal";
@@ -191,26 +192,29 @@ export function MobileEstimateList({
           data-testid={`estimate-mobile-section-${item.id}`}
           data-estimate-mobile-item-id={item.id}
         >
-          <button
-            type="button"
-            className="estimate-mobile-section__toggle"
-            onClick={() => onToggleSection(item.id)}
-            aria-expanded={!row.isCollapsed}
-          >
+          <div className="flex min-w-0 items-center">
+            <button
+              type="button"
+              className="estimate-mobile-section__toggle flex-1"
+              onClick={() => onToggleSection(item.id)}
+              aria-expanded={!row.isCollapsed}
+            >
 
-            <span className="min-w-0 flex-1 truncate text-left">
-              {row.itemNumber ? `${row.itemNumber} · ` : ""}
-              {item.title || "Section sans titre"}
-            </span>
-            <span className="shrink-0 text-micro font-semibold text-muted-foreground">
-              {row.isCollapsed ? "Déplier" : "Replier"}
-            </span>
-            {row.sectionTotalCents !== null ? (
-              <span className="tabular-nums text-xs font-semibold text-muted-foreground">
-                {formatCurrency(row.sectionTotalCents, currency)}
+              <span className="min-w-0 flex-1 truncate text-left">
+                {row.itemNumber ? `${row.itemNumber} · ` : ""}
+                {item.title || "Section sans titre"}
               </span>
-            ) : null}
-          </button>
+              <span className="shrink-0 text-micro font-semibold text-muted-foreground">
+                {row.isCollapsed ? "Déplier" : "Replier"}
+              </span>
+              {row.sectionTotalCents !== null ? (
+                <span className="tabular-nums text-xs font-semibold text-muted-foreground">
+                  {formatCurrency(row.sectionTotalCents, currency)}
+                </span>
+              ) : null}
+            </button>
+            <LineSalesButton item={item} />
+          </div>
           {!isReadOnly && (row.canAddLine || row.canAddSection) ? (
             <button
               type="button"
@@ -238,45 +242,47 @@ export function MobileEstimateList({
     const quantity = item.quantity ?? 0;
     const sale = mobileSale(item, isV3, currency);
     return (
-      <button
-        key={item.id}
-        type="button"
-        className="estimate-mobile-line"
-        style={{ marginLeft: Math.min(row.depth * 12, 36) }}
-        onClick={() => onOpenLine(item.id)}
-        data-testid={`estimate-mobile-line-${item.id}`}
-        data-estimate-mobile-item-id={item.id}
-        aria-label={`Modifier la ligne ${item.title || row.itemNumber || ""}`}
-      >
-        <span className="estimate-mobile-line__main">
-          <span className="estimate-mobile-line__title">
-            {row.itemNumber ? (
-              <span className="estimate-mobile-line__number">
-                {row.itemNumber}
+      <div key={item.id} className="flex min-w-0 items-center">
+        <button
+          type="button"
+          className="estimate-mobile-line min-w-0 flex-1"
+          style={{ marginLeft: Math.min(row.depth * 12, 36) }}
+          onClick={() => onOpenLine(item.id)}
+          data-testid={`estimate-mobile-line-${item.id}`}
+          data-estimate-mobile-item-id={item.id}
+          aria-label={`Modifier la ligne ${item.title || row.itemNumber || ""}`}
+        >
+          <span className="estimate-mobile-line__main">
+            <span className="estimate-mobile-line__title">
+              {row.itemNumber ? (
+                <span className="estimate-mobile-line__number">
+                  {row.itemNumber}
+                </span>
+              ) : null}
+              <span className="truncate">
+                {item.title || "Ligne sans désignation"}
               </span>
-            ) : null}
-            <span className="truncate">
-              {item.title || "Ligne sans désignation"}
+            </span>
+            <span className="estimate-mobile-line__meta">
+              <span className="tabular-nums">
+                {row.metaLabel ?? `${quantity.toLocaleString("fr-FR")} × ${row.unitValue || "u"}`}
+              </span>
+              {!row.metaLabel && <span>{sale.price}</span>}
+              {anomalyCount > 0 ? (
+                <span className="estimate-mobile-line__anomaly">
+                  {anomalyCount} anomalie{anomalyCount > 1 ? "s" : ""}
+                </span>
+              ) : null}
             </span>
           </span>
-          <span className="estimate-mobile-line__meta">
-            <span className="tabular-nums">
-              {row.metaLabel ?? `${quantity.toLocaleString("fr-FR")} × ${row.unitValue || "u"}`}
-            </span>
-            {!row.metaLabel && <span>{sale.price}</span>}
-            {anomalyCount > 0 ? (
-              <span className="estimate-mobile-line__anomaly">
-                {anomalyCount} anomalie{anomalyCount > 1 ? "s" : ""}
-              </span>
-            ) : null}
+          <span className="estimate-mobile-line__total">
+            {isV3 && sale.total && <span className="text-xs font-medium text-muted-foreground">Net HT</span>}
+            {sale.total ?? "—"}
           </span>
-        </span>
-        <span className="estimate-mobile-line__total">
-          {isV3 && sale.total && <span className="text-xs font-medium text-muted-foreground">Net HT</span>}
-          {sale.total ?? "—"}
-        </span>
 
-      </button>
+        </button>
+        <LineSalesButton item={item} />
+      </div>
     );
   };
 

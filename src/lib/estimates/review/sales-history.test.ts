@@ -24,6 +24,7 @@ describe("Comparatif strict des prix de vente", () => {
     for (const change of [
       { product_id: "autre" }, { product_id: null }, { unit_code: "m" }, { line_nature: "supply_and_labor" },
       { description: "PN 10" }, { title: "Vanne DN 40" }, { h_mo_majoration: 1.2 },
+      { k_mo: 1.1 }, { k_mo_atelier: 1.2 }, { k_mo_chantier: 1.1 },
       { fo_price_origin: siteFoPriceOrigin({ supplier: "Fictif", offerDate: "2026-12-01", transportIncluded: true }) },
     ] as Partial<Item>[]) expect(frozenSale([line(change)], key)).toBeNull();
     expect(frozenSale([line()], key, new Set(["article"]))).toBeNull();

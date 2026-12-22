@@ -1,5 +1,7 @@
 "use client";
 
+import { LineSalesButton } from "@/components/estimates/sale-references/LineSales";
+
 import { useGridView } from "@/components/estimates/context/EstimateGridView";
 
 import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
@@ -347,6 +349,7 @@ export function SectionRow({
               </button>
             ) : null}
             <div className="estimate-designation-meta">
+              <LineSalesButton item={item} />
               {isOuvrage ? <span className="text-xs text-slate-500">Ouvrage</span> : null}
               {itemNumber ? (
                 <span className="font-mono text-micro font-semibold text-slate-500">

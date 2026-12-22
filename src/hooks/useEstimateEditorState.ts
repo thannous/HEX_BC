@@ -1585,6 +1585,10 @@ export function useEstimateEditorState({
   const editorTableProps = useMemo<EstimateEditorTableProps>(
     () => ({
       projectId: version?.project_id,
+      saleSession: version && version.tenant_id === readTenantId && readActorId && readTenantId && version.status === "draft"
+        ? { projectId: version.project_id, versionId: version.id, token: version.updated_at,
+            owner: { userId: readActorId, tenantId: readTenantId } }
+        : undefined,
       projectIsArchived,
       versionId: version?.id ?? resolvedVersionId,
       items: editorDisplayItems,
@@ -1744,10 +1748,10 @@ export function useEstimateEditorState({
       settings?.currency,
       totals?.appliedMarginMultiplier,
       totals?.discountCents,
-      version?.project_id,
+      version,
       projectIsArchived,
-      version?.id,
-      version?.max_section_depth,
+      readActorId,
+      readTenantId,
       resolvedVersionId,
     ]
   );

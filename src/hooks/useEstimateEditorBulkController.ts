@@ -23,6 +23,7 @@ import {
 } from "@/lib/estimates/editor-items";
 import { toFiniteNumber } from "@/lib/estimates/editor-values";
 import { applyLinePatch } from "@/lib/estimates/line-nature";
+import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { sourceIdentity } from "@/lib/estimates/consultation/identity";
 import type { EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 import { buildSiblingOrderByParent } from "@/lib/estimates/editor-item-tree";
@@ -42,6 +43,7 @@ function withPlacement(
 export type EstimateEditorCellPatchEntry = {
   itemId: string;
   expectedIdentity?: string;
+  expectedVersion?: { id: string; token: string };
   patch: EstimateEditorItemPatch;
 };
 
@@ -332,6 +334,12 @@ export function useEstimateEditorBulkController({
         return false;
       }
 
+      const currentVersion = getVersionSnapshot();
+      if (entries.some(({ expectedVersion }) => expectedVersion && (!currentVersion ||
+          expectedVersion.id !== currentVersion.id || !sameEstimateVersionToken(expectedVersion.token, currentVersion.updated_at)))) {
+        reportError("Le devis a changé. Rouvrez les prix de vente.");
+        return false;
+      }
       const patchById = new Map<string, EstimateEditorCellPatchEntry["patch"]>();
       entries.forEach((entry) => {
         patchById.set(entry.itemId, { ...patchById.get(entry.itemId), ...entry.patch });

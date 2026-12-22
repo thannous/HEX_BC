@@ -1,5 +1,7 @@
 "use client";
 
+import { LineSalesButton } from "@/components/estimates/sale-references/LineSales";
+
 import { usesStandardLabor } from "@/components/estimates/grid/standard-labor";
 import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { effectiveKfoValue } from "@/lib/estimates/unified-kfo";
@@ -654,6 +656,7 @@ export function LineRow({
                     : undefined
                 }
               />
+              <LineSalesButton item={item} />
               {linePath && <span hidden id={catalogueListboxId + "-path"}>{linePath}</span>}
               {vertical && <Link href={verticalProofLinks(vertical).rubrique} className="text-xs underline">Liaisons verticales</Link>}
               {isV3 ? <V3LineStateControls hideTax={hideTax} item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}

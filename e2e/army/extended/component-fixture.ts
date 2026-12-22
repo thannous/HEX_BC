@@ -40,6 +40,11 @@ export function bundleComponentFixture(input: { entry: Entry }) {
           contents: 'function unexpected() { throw new Error("Unexpected price gap request in ui-polish fixture"); } export { unexpected as readPriceGapReasons, unexpected as savePriceGapReason };',
           loader: "js",
         }));
+        builder.onResolve({ filter: /\/dashboard\/_actions\/sale-references$/ }, () => ({ path: "sale-references", namespace: "fixture" }));
+        builder.onLoad({ filter: /^sale-references$/, namespace: "fixture" }, () => ({
+          contents: 'function unexpected() { throw new Error("Unexpected sales history request in ui-polish fixture"); } export { unexpected as readSaleReferences, unexpected as recordSaleReference };',
+          loader: "js",
+        }));
         builder.onResolve({ filter: /\/dashboard\/_actions\/estimate-takeoff$/ }, () => ({ path: "estimate-takeoff", namespace: "fixture" }));
         builder.onLoad({ filter: /^estimate-takeoff$/, namespace: "fixture" }, () => ({
           contents: 'export async function readEstimateLineTakeoffPlan() { throw new Error("Unexpected takeoff request in ui-polish fixture"); }',

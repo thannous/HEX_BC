@@ -174,6 +174,7 @@ export type EstimateSectionDuplicateTarget = {
 };
 
 export type EstimateEditorTableProps = {
+  saleSession?: import("@/lib/estimates/sale-references/contract").SaleSession;
   projectId?: string;
   projectIsArchived?: boolean;
   versionId: string;
