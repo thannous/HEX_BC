@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import { externalPackageLink, IGNORED_OUTPUT_ENTRIES } from "./build-local.mjs";
 import { CALC_V3_PHASE_DEFINITIONS, isCalcV3Phase } from "./calc-v3-phases.ts";
 import { buildCommands } from "./local-recipe-common.mjs";
+import { LOCAL_RUNTIME_DIST } from "./local-runtime-build.mjs";
 
 export const PREBUILT_SCHEMA = "army-prebuilt-build-1";
 /** The artifact of the army-build job; one per workflow run (a rerun replaces it). */
@@ -24,8 +25,10 @@ const sha256 = (bytes: string | Buffer) => createHash("sha256").update(bytes).di
 interface BuildManifest {
   schemaVersion?: unknown; revision?: unknown; diffSha256?: unknown; inputs?: unknown; inputsAfter?: unknown;
   backend?: unknown; node?: unknown; platform?: unknown; steps?: unknown; sourceChangedDuringBuild?: unknown;
-  buildId?: unknown; compiledOutput?: { distDir?: unknown; inputs?: unknown; digest?: unknown };
+  buildId?: unknown; compiledOutput?: CompiledOutput;
 }
+
+interface CompiledOutput { distDir?: unknown; inputs?: unknown; digest?: unknown }
 
 /** prebuilt.json, written by the army-build job next to the output it packaged. */
 export interface PrebuiltRecord {
@@ -38,6 +41,8 @@ export interface PrebuiltRecord {
   arch: string;
   buildManifestSha256: string;
   compiledOutputDigest: string;
+  /** The MergeOne local output of the same sources and stack, for the ChatGPT journeys (local-runtime-build.mjs). */
+  localRuntime?: CompiledOutput;
   artifact: { name: string; runId: string; runAttempt: string };
 }
 
@@ -74,8 +79,8 @@ export function readPrebuiltCandidate(directory: string | undefined): { candidat
   }
 }
 
-function outputClosureProblem(output: BuildManifest["compiledOutput"]) {
-  if (output?.distDir !== DIST_DIRECTORY || !Array.isArray(output.inputs) || output.inputs.length === 0 ||
+function outputClosureProblem(output: CompiledOutput | undefined, distDirectory = DIST_DIRECTORY) {
+  if (output?.distDir !== distDirectory || !Array.isArray(output.inputs) || output.inputs.length === 0 ||
     output.digest !== sha256(JSON.stringify(output.inputs))) return "the build manifest has no consistent compiled output closure";
   return undefined;
 }
@@ -140,10 +145,39 @@ export function verifyInstalledOutput(candidate: Pick<PrebuiltCandidate, "build"
 }
 
 /** Empties the dist directory but its Next build cache (the fallback build still uses it). */
-function clearDistDirectory(root: string) {
-  const dist = path.join(root, DIST_DIRECTORY);
+function clearDistDirectory(root: string, distDirectory = DIST_DIRECTORY) {
+  const dist = path.join(root, distDirectory);
   if (!fs.existsSync(dist)) return;
   for (const entry of fs.readdirSync(dist)) if (entry !== "cache") fs.rmSync(path.join(dist, entry), { recursive: true, force: true });
+}
+
+/** Copies the listed files only, then their package aliases, into an emptied dist directory. */
+function installOutput(root: string, distDirectory: string, source: string, inputs: unknown) {
+  clearDistDirectory(root, distDirectory);
+  const dist = path.join(root, distDirectory);
+  fs.mkdirSync(dist, { recursive: true });
+  if (!Array.isArray(inputs)) throw new Error("The build manifest lists no output files.");
+  const links: Array<{ target: string; link: string }> = [];
+  for (const input of inputs as Array<{ path?: unknown; link?: unknown }>) {
+    const listed = typeof input?.path === "string" ? input.path : "";
+    const relative = listed.startsWith(`${distDirectory}/`) ? listed.slice(distDirectory.length + 1) : "";
+    const segments = relative.split("/");
+    if (!relative || IGNORED_OUTPUT_ENTRIES.includes(segments[0]) || relative.includes("\\") ||
+      segments.some((segment) => !segment || segment === "." || segment === "..")) {
+      throw new Error(`The build manifest lists a file outside ${distDirectory}.`);
+    }
+    const target = path.join(dist, ...segments);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    if ("link" in input) {
+      const link = externalPackageLink(root, target, distDirectory);
+      if (input.link !== link) throw new Error("The recorded package alias has an unexpected target.");
+      links.push({ target, link });
+    } else {
+      fs.copyFileSync(path.join(source, ...segments), target);
+    }
+  }
+  // Install links last. No file copied from the artifact can be written through one.
+  for (const { target, link } of links) fs.symlinkSync(link, target, "dir");
 }
 
 /**
@@ -152,32 +186,7 @@ function clearDistDirectory(root: string) {
  * restored Next build cache. A listed path outside the dist directory, or missing from the download, throws.
  */
 export async function installPrebuiltOutput(candidate: Pick<PrebuiltCandidate, "directory" | "buildDirectoryName" | "build">, root: string) {
-  clearDistDirectory(root);
-  const dist = path.join(root, DIST_DIRECTORY);
-  fs.mkdirSync(dist, { recursive: true });
-  const inputs = candidate.build.compiledOutput?.inputs;
-  if (!Array.isArray(inputs)) throw new Error("The build manifest lists no output files.");
-  const links: Array<{ target: string; link: string }> = [];
-  for (const input of inputs as Array<{ path?: unknown; link?: unknown }>) {
-    const listed = typeof input?.path === "string" ? input.path : "";
-    const relative = listed.startsWith(`${DIST_DIRECTORY}/`) ? listed.slice(DIST_DIRECTORY.length + 1) : "";
-    const segments = relative.split("/");
-    if (!relative || IGNORED_OUTPUT_ENTRIES.includes(segments[0]) || relative.includes("\\") ||
-      segments.some((segment) => !segment || segment === "." || segment === "..")) {
-      throw new Error(`The build manifest lists a file outside ${DIST_DIRECTORY}.`);
-    }
-    const target = path.join(dist, ...segments);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    if ("link" in input) {
-      const link = externalPackageLink(root, target);
-      if (input.link !== link) throw new Error("The recorded package alias has an unexpected target.");
-      links.push({ target, link });
-    } else {
-      fs.copyFileSync(path.join(candidate.directory, "next", ...segments), target);
-    }
-  }
-  // Install links last. No file copied from the artifact can be written through one.
-  for (const { target, link } of links) fs.symlinkSync(link, target, "dir");
+  installOutput(root, DIST_DIRECTORY, path.join(candidate.directory, "next"), candidate.build.compiledOutput?.inputs);
   const builds = path.join(root, BUILDS_DIRECTORY, candidate.buildDirectoryName);
   fs.mkdirSync(builds, { recursive: true });
   for (const name of ["manifest.json", "build.log"]) {
@@ -190,10 +199,43 @@ export async function installPrebuiltOutput(candidate: Pick<PrebuiltCandidate, "
   }
 }
 
+/** Puts the packaged MergeOne local output where the ChatGPT journeys serve it; the caller checks the installed files. */
+export function installPrebuiltLocalRuntime(candidate: Pick<PrebuiltCandidate, "directory" | "prebuilt">, root: string): PrebuiltDecision {
+  const output = candidate.prebuilt.localRuntime;
+  if (!output) return { reuse: false, reason: "the prebuilt download has no MergeOne local output" };
+  const problem = outputClosureProblem(output, LOCAL_RUNTIME_DIST);
+  if (problem) return { reuse: false, reason: problem };
+  installOutput(root, LOCAL_RUNTIME_DIST, path.join(candidate.directory, "local-next"), output.inputs);
+  return { reuse: true };
+}
+
 /** Undoes installPrebuiltOutput when the installed files were refused: the local build starts from a clean dist directory. */
 export function removeInstalledOutput(root: string, buildDirectoryName: string) {
   clearDistDirectory(root);
   if (BUILD_DIRECTORY_NAME.test(buildDirectoryName)) fs.rmSync(path.join(root, BUILDS_DIRECTORY, buildDirectoryName), { recursive: true, force: true });
+}
+
+/** Copies a dist directory without its ignored entries, its route cache nor its package aliases, which must still hold. */
+function copyOutput(root: string, output: CompiledOutput, target: string) {
+  const distDirectory = String(output.distDir);
+  const dist = path.join(root, distDirectory);
+  const ignored = new Set<string>(IGNORED_OUTPUT_ENTRIES);
+  const links = new Map((output.inputs as Array<{ path: string; link?: string }>)
+    .filter(input => input.link !== undefined).map(input => [input.path, input.link]));
+  fs.cpSync(dist, target, {
+    recursive: true,
+    filter: (source) => {
+      const relative = path.relative(dist, source).split(path.sep);
+      const listed = links.get(path.relative(root, source).split(path.sep).join("/"));
+      if (listed !== undefined) {
+        if (externalPackageLink(root, source, distDirectory) !== listed || fs.readlinkSync(source) !== listed) {
+          throw new Error("The build's package alias changed before packaging.");
+        }
+        return false;
+      }
+      return !(relative.length >= 1 && ignored.has(relative[0])) && !(relative[0] === "server" && relative[1] === "route-cache");
+    },
+  });
 }
 
 /**
@@ -204,32 +246,22 @@ export function packagePrebuiltBuild(input: {
   root: string; out: string; buildManifestPath: string; anonKey: string; artifact: PrebuiltRecord["artifact"];
   /** Values that must never reach the published output (the stack's service key, the run's recovery secret). */
   forbidden: readonly string[];
+  /** buildOutputEvidence of the MergeOne local output, when this job built it. */
+  localRuntime?: CompiledOutput;
 }): PrebuiltRecord {
   const { root, out } = input;
   const manifestBytes = fs.readFileSync(input.buildManifestPath);
   const build = JSON.parse(manifestBytes.toString("utf8")) as BuildManifest;
   const closure = outputClosureProblem(build.compiledOutput);
   if (closure || build.sourceChangedDuringBuild !== false) throw new Error(closure ?? "The build's sources changed during the build.");
-  const dist = path.join(root, DIST_DIRECTORY);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, "build"), { recursive: true });
-  const ignored = new Set<string>(IGNORED_OUTPUT_ENTRIES);
-  const links = new Map((build.compiledOutput!.inputs as Array<{ path: string; link?: string }>)
-    .filter(input => input.link !== undefined).map(input => [input.path, input.link]));
-  fs.cpSync(dist, path.join(out, "next"), {
-    recursive: true,
-    filter: (source) => {
-      const relative = path.relative(dist, source).split(path.sep);
-      const listed = links.get(path.relative(root, source).split(path.sep).join("/"));
-      if (listed !== undefined) {
-        if (externalPackageLink(root, source) !== listed || fs.readlinkSync(source) !== listed) {
-          throw new Error("The build's package alias changed before packaging.");
-        }
-        return false;
-      }
-      return !(relative.length >= 1 && ignored.has(relative[0])) && !(relative[0] === "server" && relative[1] === "route-cache");
-    },
-  });
+  copyOutput(root, build.compiledOutput!, path.join(out, "next"));
+  if (input.localRuntime) {
+    const problem = outputClosureProblem(input.localRuntime, LOCAL_RUNTIME_DIST);
+    if (problem) throw new Error(problem);
+    copyOutput(root, input.localRuntime, path.join(out, "local-next"));
+  }
   const forbidden = input.forbidden.filter(Boolean);
   const scan = (directory: string) => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -243,6 +275,7 @@ export function packagePrebuiltBuild(input: {
     }
   };
   scan(path.join(out, "next"));
+  if (input.localRuntime) scan(path.join(out, "local-next"));
   fs.writeFileSync(path.join(out, "build", "manifest.json"), manifestBytes);
   const log = path.join(path.dirname(input.buildManifestPath), "build.log");
   if (fs.existsSync(log)) fs.copyFileSync(log, path.join(out, "build", "build.log"));
@@ -254,6 +287,7 @@ export function packagePrebuiltBuild(input: {
     arch: process.arch,
     buildManifestSha256: sha256(manifestBytes),
     compiledOutputDigest: String(build.compiledOutput?.digest),
+    ...(input.localRuntime ? { localRuntime: input.localRuntime } : {}),
     artifact: input.artifact,
   };
   fs.writeFileSync(path.join(out, "prebuilt.json"), `${JSON.stringify(record, null, 2)}\n`);

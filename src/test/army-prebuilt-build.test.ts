@@ -11,10 +11,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ARMY_PR_BUILD_API_PORT, armyBuildStackOptions } from "../../scripts/tester-army/application-environment";
 import { armyBuildEnvironment, buildOutputEvidence, runBuildRecipe } from "../../scripts/tester-army/build-local.mjs";
 import {
-  calcV3NeedsProductionBuild, decidePrebuiltReuse, installPrebuiltOutput, PREBUILT_SCHEMA, prebuiltRefusalWarning,
+  calcV3NeedsProductionBuild, decidePrebuiltReuse, installPrebuiltLocalRuntime, installPrebuiltOutput, PREBUILT_SCHEMA, prebuiltRefusalWarning,
   packagePrebuiltBuild, readPrebuiltCandidate, removeInstalledOutput, verifyInstalledOutput, type PrebuiltCandidate,
 } from "../../scripts/tester-army/prebuilt-build";
 import { buildCommands } from "../../scripts/tester-army/local-recipe-common.mjs";
+import { LOCAL_RUNTIME_DIST } from "../../scripts/tester-army/local-runtime-build.mjs";
 
 describe("public origin of the Army producer", () => {
   it("warms the PR origin on main, without changing its services or forcing a backend", () => {
@@ -197,9 +198,37 @@ describe("prebuilt build download", () => {
     await expect(buildOutputEvidence(receiver)).rejects.toThrow("version differs");
     await expect(installPrebuiltOutput(read.candidate, receiver)).rejects.toThrow("version differs");
 
+    expect(installPrebuiltLocalRuntime(read.candidate, receiver)).toMatchObject({ reuse: false });
+
     fs.unlinkSync(sourceAlias);
     fs.symlinkSync(path.join(producer, "build"), sourceAlias, "dir");
     await expect(buildOutputEvidence(producer)).rejects.toThrow("Unexpected target");
+  });
+
+  it("carries MergeOne local beside the hosted build, without its cache, and refuses a server secret in it", async () => {
+    const [producer, receiver, download] = [temporary(), temporary(), temporary()];
+    const write = (file: string, content: string) => {
+      fs.mkdirSync(path.dirname(path.join(producer, file)), { recursive: true });
+      fs.writeFileSync(path.join(producer, file), content);
+    };
+    for (const dist of [".build/tester-army/next", LOCAL_RUNTIME_DIST]) {
+      for (const file of ["BUILD_ID", "required-server-files.json", "build-manifest.json", "server/app/page.js", "static/app.js", "cache/turbopack/pack"]) {
+        write(`${dist}/${file}`, `${dist}/${file}`);
+      }
+    }
+    const value = candidate({ build: { compiledOutput: await buildOutputEvidence(producer) } });
+    write("build/manifest.json", JSON.stringify(value.build));
+    const localRuntime = await buildOutputEvidence(producer, LOCAL_RUNTIME_DIST);
+    const pack = (forbidden: string[]) => packagePrebuiltBuild({ root: producer, out: download, buildManifestPath: path.join(producer, "build/manifest.json"),
+      anonKey: ANON_KEY, artifact: value.prebuilt.artifact, forbidden, localRuntime });
+    pack([]);
+    const read = readPrebuiltCandidate(download);
+    if (!("candidate" in read)) throw new Error(read.reason);
+    expect(installPrebuiltLocalRuntime(read.candidate, receiver)).toEqual({ reuse: true });
+    expect(await buildOutputEvidence(receiver, LOCAL_RUNTIME_DIST)).toEqual(localRuntime);
+    expect(fs.existsSync(path.join(receiver, LOCAL_RUNTIME_DIST, "cache"))).toBe(false);
+    expect(fs.existsSync(path.join(receiver, ".build/tester-army/next"))).toBe(false);
+    expect(() => pack([`${LOCAL_RUNTIME_DIST}/static/app.js`])).toThrow("server secret");
   });
 
   it("installs the downloaded output beside the build cache and removes it again on refusal", async () => {
@@ -413,7 +442,8 @@ describe("prebuilt build workflow wiring", () => {
     expect(upload).toContain("\n          retention-days: 1\n");
     expect(upload).toContain("\n          overwrite: true\n");
     // The build keeps the Next build cache main saved.
-    expect(step(job, "Restore the Army Next build cache")).toContain("path: .build/tester-army/next/cache");
+    expect(step(job, "Restore the Army Next build cache"))
+      .toContain("\n            .build/tester-army/next/cache/turbopack\n            .build/tester-army/local/next/cache/turbopack\n");
     // The output is offered only once it is published.
     const steps_ = steps(job).map((value) => value.trimStart().split("\n")[0]);
     expect(steps_.indexOf("Offer the build to this run's jobs")).toBe(steps_.indexOf("Publish the production build to this run's jobs") + 1);

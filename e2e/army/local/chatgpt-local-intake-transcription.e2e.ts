@@ -4,6 +4,7 @@ import path from "node:path";
 import { PDFDocument, PDFName, StandardFonts, concatTransformationMatrix, drawObject, popGraphicsState, pushGraphicsState } from "pdf-lib";
 import { afterAll, beforeAll } from "@e2e-dev/web";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
+import { LOCAL_RUNTIME_ACTIONS } from "../../../scripts/tester-army/local-runtime-build.mjs";
 import { expect } from "e2e";
 
 import { createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
@@ -19,7 +20,7 @@ import {
   type ChatGptLiveProbe,
   type ChatGptLocalServer,
 } from "./chatgpt-local-journey-support";
-import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
+import { createLocalChatGptOwner } from "./chatgpt-server-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { makeOwnedDirector } from "./automatic-start-support";
@@ -36,8 +37,6 @@ let transportLog: string;
 let recoverySecret: string;
 let decisionsControl: string;
 let fixtureEmail: string;
-let serverWorkspace: { id: string } | undefined;
-const actionManifest = () => `.build/tester-army/next-${serverWorkspace!.id}/dev/server/server-reference-manifest.json`;
 const localClient = () => localChatGptClient(fixtureEmail);
 const setDecisionsControl = (input: Parameters<typeof writeDecisionsControl>[1]) => writeDecisionsControl(decisionsControl, input);
 /** Writes the owner's temporary ChatGPT profile unless a test of this file already left one. */
@@ -61,13 +60,8 @@ async function fixturePlanChoice() {
 
 beforeAll(async () => {
   serverState = await server.start();
-  ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, recoverySecret, decisionsControl, workspace: serverWorkspace } = serverState);
+  ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, recoverySecret, decisionsControl } = serverState);
 });
-// The dossier opens the affaire and its takeoff options. Keep the route warmups in separate hooks.
-for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
-// The intake tests' own routes: in the body of the first of them, their compiles held its reclassification (INTRETRY01).
-beforeAll(() => server.compileIntakeRoutes());
-beforeAll(() => server.compileIntakeRoutes("intake-dpgf"));
 
 afterAll(() => server.stop(fixtureStore));
 
@@ -137,10 +131,10 @@ test("INTBRIEF01 a held brief cannot restore a removed plan or overwrite a corre
     expect(rows.error).toBeNull();
     const [keep, remove] = rows.data!;
     expect([keep.file_name, remove.file_name]).toEqual(["Conserver.pdf", "Retirer.pdf"]);
-    const change = await callServerAction(browser, await serverActionId("reclassifyAffaireDocument", actionManifest()),
+    const change = await callServerAction(browser, await serverActionId("reclassifyAffaireDocument", LOCAL_RUNTIME_ACTIONS),
       { projectId: ids.projectId, documentId: keep.id, category: "cctp" });
     expect(change).toMatchObject({ status: 200, digest: null });
-    const deletion = await callServerAction(browser, await serverActionId("deleteAffaireIntakeDocument", actionManifest()),
+    const deletion = await callServerAction(browser, await serverActionId("deleteAffaireIntakeDocument", LOCAL_RUNTIME_ACTIONS),
       { projectId: ids.projectId, documentId: remove.id });
     expect(deletion).toMatchObject({ status: 200, digest: null });
     const brief = async () => {
@@ -523,7 +517,7 @@ for (const unavailableAt of ["classification", "transcription", "lease expiry"] 
       const restored = await client.storage.from("affaire-intake").upload(second.storage_path!,
         await readFile(path.join(directory, second.file_name)), { contentType: "image/png" });
       expect(restored.error).toBeNull();
-      const retry = await callServerAction(browser, await serverActionId("retryAffaireDocumentAnalysis", actionManifest()),
+      const retry = await callServerAction(browser, await serverActionId("retryAffaireDocumentAnalysis", LOCAL_RUNTIME_ACTIONS),
         { projectId, documentIds: [second.id], choice: await fixturePlanChoice() });
       expect(retry).toMatchObject({ status: 200, digest: null });
       await expect.poll(async () => (await client.from("affaire_intake_document_transcriptions").select("status")

@@ -32,7 +32,6 @@ import {
   writePlanFixture,
   type ChatGptLiveProbe,
 } from "./chatgpt-local-journey-support";
-import { compileChatGptRoutes, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
 import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { querySql } from "./engine-v3-support";
 import { showLeftColumns } from "../shell-columns-support";
@@ -60,11 +59,6 @@ async function preparePlanFixture(unsetPreferences = false) {
 beforeAll(async () => {
   ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, decisionsControl } = await server.start());
 });
-// ASSIST02 launches a job and reads its review. Warm the takeoff routes in bounded waves.
-for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
-beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activity"));
-// LOCALREV01 opens the same preparation panel as LOCAL01, including the deferred dashboard poll.
-beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-launch-panel"));
 
 afterAll(() => server.stop(fixtureStore));
 
@@ -185,9 +179,6 @@ if (!existsSync(liveProbePath)) test("MRIA01 the photo of a material request is 
     // The request says that its screen may offer the reading: the member's plan is connected on this instance.
     expect((await read()).photoAnalysis).toMatchObject({ status: "available" });
 
-    // On first open the editor starts its background reads while the photo upload needs its own routes.
-    // Compile them together on this server before measuring the upload and reading back its persisted file.
-    await compileChatGptRoutes(localOrigin, fixtureEmail, "material-request-original");
 
     const openOriginal = async () => {
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/demandes-materiel/${requestId}`);
@@ -1362,8 +1353,6 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
   // The plan is linked before the chatbox opens: its AI options are read then.
   if (!await preparePlanFixture()) throw new Error("ASSIST09 requires its own temporary ChatGPT fixture for its written request.");
   try {
-    // The detail gives up on its plan after 10 s: none of its reads may wait for a compile (chatgpt-server-support.ts).
-    await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
     await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
     await showLeftColumns(screen);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
@@ -2005,7 +1994,6 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     const item = seeded.items[label];
     const { version, line } = await seedRetainDestination(seeded.projectId, item, owner.tenantId, owner.userId, 24, { label });
     const takeoff = `/dashboard/affaires/${seeded.projectId}/takeoff`;
-    await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
     await ui.app.open(takeoff);
     await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click(work);
     await screen.getByRole("button", "Retenir cette mesure", { exact: true }).click(work);
@@ -2160,7 +2148,6 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
       plans: [{ name: "Ventilation.pdf", pdf: await fictionalSendPlanPdf("Ventilation"), measures: {} }],
     });
     const affaire = `/dashboard/affaires/${projectId}`;
-    await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
     await ui.app.open(`${affaire}/plans`);
     const panel = await openProjectAssistant(screen);
     const ask = async (question: string) => {
@@ -2417,7 +2404,6 @@ test("TPC03 le dialogue présente le DN imprimé et ouvre le deuxième repère d
   const plan=seeded.plans[0];
   if (!await preparePlanFixture()) throw new Error("Un profil du parcours précédent est encore actif.");
   try {
-    await compileChatGptRoutes(localOrigin,fixtureEmail,"takeoff-item-detail");
     await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[actual]}&plan=${plan.fileId}&lecture=${plan.jobId}&page=1`);
     await expect(screen.getByTestId("mesures-main-calque")).toBeVisible(DEV_SERVER_WORK);
     const panel=await openProjectAssistant(screen);

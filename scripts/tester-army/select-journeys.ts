@@ -725,8 +725,8 @@ export function validateShardDurations(durations: ShardDurations, journeys?: rea
     if (settings?.partialSecondsPerShard !== undefined && !positive(settings.partialSecondsPerShard)) {
       problems.push(`army-shards.json suite ${suite} needs partialSecondsPerShard above 0 when provided.`);
     }
-    if (!integer(settings?.maxShards, 1, 12) || !positive(settings?.secondsPerShard) || !integer(settings?.workers, 1, 4)) {
-      problems.push(`army-shards.json suite ${suite} needs maxShards from 1 to 12, secondsPerShard above 0 and workers from 1 to 4.`);
+    if (!integer(settings?.maxShards, 1, 20) || !positive(settings?.secondsPerShard) || !integer(settings?.workers, 1, 4)) {
+      problems.push(`army-shards.json suite ${suite} needs maxShards from 1 to 20, secondsPerShard above 0 and workers from 1 to 4.`);
     }
   }
   const known = journeys ? new Set(journeys) : undefined;

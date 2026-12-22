@@ -41,9 +41,10 @@ import { sharedExecutionInputs } from "./tester-army/shared-journeys";
 import { buildSourceEvidence, prepareArmyTypeScriptConfig, redactOutput, sqlInventory, untrackedJourneyInputs } from "./tester-army/local-recipe-common.mjs";
 import { ARMY_DEFAULT_APP_PORT, armyApplicationEnvironment } from "./tester-army/application-environment";
 import { buildOutputEvidence } from "./tester-army/build-local.mjs";
+import { LOCAL_RUNTIME_DIST, needsLocalRuntime } from "./tester-army/local-runtime-build.mjs";
 import {
-  decidePrebuiltReuse, installPrebuiltOutput, prebuiltRefusalWarning, readPrebuiltCandidate, removeInstalledOutput,
-  verifyInstalledOutput, type PrebuiltDecision,
+  decidePrebuiltReuse, installPrebuiltLocalRuntime, installPrebuiltOutput, prebuiltRefusalWarning, readPrebuiltCandidate, removeInstalledOutput,
+  verifyInstalledOutput, type PrebuiltCandidate, type PrebuiltDecision,
 } from "./tester-army/prebuilt-build";
 import { assertLocalAppPortAvailable, describeArmyRunFailure, outputTail, reserveAppPort } from "./tester-army/app-port";
 import { runLocalDevelopmentSession } from "./tester-army/local-development";
@@ -336,6 +337,35 @@ async function reusePrebuiltBuild(backend: URL, anonKey: string): Promise<Prebui
   return decision;
 }
 
+// The sources and stack .build/tester-army/local was built from in this process; a dev loop builds it again when they change.
+let localRuntimeSource: string | undefined;
+
+/** MergeOne local, the second build that the selected ChatGPT journeys serve: the army-build job's, otherwise built here. */
+async function localRuntimeBuild(environment: NodeJS.ProcessEnv, context = mainContext, offered?: PrebuiltCandidate) {
+  const pairs = suite === "dev-loop" && context.grep ? await listArmySelection({ root, suite: "critical", grep: context.grep,
+    env: { ...createLocalCiEnvironment(process.env), ...businessJourneyEnvironment } }) : undefined;
+  if (!needsLocalRuntime(pairs ? pairs.map((pair) => pair.file) : selectedFixtureFiles ?? context.files)) return;
+  const source = JSON.stringify((await buildSourceEvidence()).inputs);
+  if (localRuntimeSource === source) return;
+  if (offered) {
+    let decision: PrebuiltDecision;
+    try {
+      decision = installPrebuiltLocalRuntime(offered, root);
+      if (decision.reuse) decision = verifyInstalledOutput({ build: { compiledOutput: offered.prebuilt.localRuntime } }, await buildOutputEvidence(root, LOCAL_RUNTIME_DIST));
+    } catch (error) {
+      decision = { reuse: false, reason: redact(error instanceof Error ? error.message : String(error)).split("\n")[0] };
+    }
+    context.manifest.localRuntimeBuild = decision.reuse ? { source: "prebuilt", digest: offered.prebuilt.localRuntime?.digest } : { source: "local", prebuiltRefused: decision.reason };
+    if (decision.reuse) {
+      localRuntimeSource = source;
+      return;
+    }
+    console.log(`TesterArmy CI: building MergeOne local here: ${decision.reason}`);
+  }
+  await runNode(["scripts/tester-army/local-runtime-build.mjs"], environment, "local-runtime-build", context);
+  localRuntimeSource = source;
+}
+
 /**
  * The production build of this run: the army-build job's when the reuse rule accepts it, otherwise
  * scripts/tester-army/build-local.mjs here, as before. The manifest records which, and why.
@@ -357,6 +387,7 @@ async function productionBuild(environment: NodeJS.ProcessEnv, backend: URL, ano
       compiledOutputDigest: offered.prebuilt.compiledOutputDigest,
     };
     console.log(`TesterArmy CI: build reused from artifact ${offered.prebuilt.artifact.name} (run ${offered.prebuilt.artifact.runId}, attempt ${offered.prebuilt.artifact.runAttempt})`);
+    if (suite === "critical" || suite === "full") await localRuntimeBuild(environment, mainContext, offered);
     return;
   }
   if (prebuiltOffer) {
@@ -366,6 +397,7 @@ async function productionBuild(environment: NodeJS.ProcessEnv, backend: URL, ano
     if (warning) console.log(warning);
   }
   await runNode(["scripts/tester-army/build-local.mjs", "--execute"], environment, "build");
+  if (suite === "critical" || suite === "full") await localRuntimeBuild(environment);
 }
 
 // The production build of critical, full and calc-v3 needs only the stack's
@@ -637,6 +669,7 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
       journeys: async (context) => {
         const phase = isGestureLab(context.files) ? "full" : "critical";
         try {
+          await localRuntimeBuild(environment, context);
           await runJourneys(phase, journeyEnvironment, context);
         } catch (error) {
           const failure = failedPhase({ error, launched: context.manifest.phase === phase, redact,

@@ -1,11 +1,13 @@
 // Test-only. Preloaded with NODE_OPTIONS --import, after chatgpt-provider-fixture.mjs, by the takeoff lab's own
-// development server (takeoff-lab.e2e.ts, LAB05). No product code imports it, and it refuses to install itself
-// outside an Army development server (NODE_ENV not production, E2E_ARMY=1).
+// development server (takeoff-lab.e2e.ts, LAB05) and by the ChatGPT journeys' MergeOne local server. No product code
+// imports it, and it refuses to install itself anywhere else.
 //
-// 1. The Keychain's stand-in. CI runs on Linux, without a Keychain. This puts an in-memory store on the global
-//    that src/lib/ai/access/secret-store.ts honours only in a development server with E2E_ARMY=1 (never a
-//    production build). It holds the key in this process's memory: no file, gone at exit. It decodes exactly
-//    what MergeOne writes: it proves the wiring, not the real Keychain.
+// 1. The Keychain's stand-in, on the takeoff lab's development server only. CI runs on Linux, without a Keychain. This
+//    puts an in-memory store on the global that src/lib/ai/access/secret-store.ts honours only in a development server
+//    with E2E_ARMY=1 (never a production build). It holds the key in this process's memory: no file, gone at exit. It
+//    decodes exactly what MergeOne writes: it proves the wiring, not the real Keychain. The ChatGPT journeys' built
+//    server seals the key in its private profile instead, as a real MergeOne local server without a Keychain does
+//    (MERGEONE_AI_PROFILE_ENCRYPTION_KEY, one random key per server).
 // 2. OpenAI's API at its HTTP boundary, for a personal key: the API's model list (not the subscription's), the
 //    input token count, and Responses answered from the fictional plan's independent truth (12,5 m of copper
 //    pipe, four valves). A reading against the affaire's list of items (its prompt carries a MANIFESTE) answers each
@@ -19,18 +21,22 @@ import { createHash } from "node:crypto";
 import { appendFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 
-if (process.env.NODE_ENV === "production" || process.env.E2E_ARMY !== "1") {
-  throw new Error("api-key-provider-fixture.mjs installs only in an Army development server (E2E_ARMY=1, not production).");
+const development = process.env.NODE_ENV !== "production" && process.env.E2E_ARMY === "1";
+const localRuntime = process.env.MERGEONE_LOCAL_RUNTIME === "1" && URL.parse(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "")?.hostname === "127.0.0.1";
+if (!development && !localRuntime) {
+  throw new Error("api-key-provider-fixture.mjs installs only in an Army development server or in the journeys' MergeOne local server.");
 }
 
-const values = new Map();
-globalThis[Symbol.for("mergeone.e2e.aiSecretStore")] = {
-  kind: "e2e-memory",
-  placeLabel: "Trousseau de test",
-  read: (service, account) => values.get(`${service}\u0000${account}`) ?? null,
-  write: (service, account, value) => { values.set(`${service}\u0000${account}`, value); },
-  remove: (service, account) => { values.delete(`${service}\u0000${account}`); },
-};
+if (development) {
+  const values = new Map();
+  globalThis[Symbol.for("mergeone.e2e.aiSecretStore")] = {
+    kind: "e2e-memory",
+    placeLabel: "Trousseau de test",
+    read: (service, account) => values.get(`${service}\u0000${account}`) ?? null,
+    write: (service, account, value) => { values.set(`${service}\u0000${account}`, value); },
+    remove: (service, account) => { values.delete(`${service}\u0000${account}`); },
+  };
+}
 
 const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const EFFORTS = {

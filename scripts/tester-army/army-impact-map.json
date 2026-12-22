@@ -100,6 +100,7 @@
     "scripts/run-tester-army-ci.ts",
     "scripts/run-tester-army.mjs",
     "scripts/tester-army/build-local.mjs",
+    "scripts/tester-army/local-runtime-build.mjs",
     "scripts/tester-army/select-journeys.ts",
     "scripts/next-build.mjs",
     "e2e.config.ts",
@@ -756,9 +757,11 @@
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",
         "e2e/army/local/chatgpt-local-decisions.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-refusals.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-reread.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
         "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
         "e2e/army/takeoff/affaire-partial-send.e2e.ts",
@@ -1231,10 +1234,12 @@
       ],
       "journeys": [
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-refusals.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
-        "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts"
+        "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-reread.e2e.ts"
       ]
     },
     {
@@ -1748,9 +1753,11 @@
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",
         "e2e/army/local/chatgpt-local-decisions.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-refusals.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-reread.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
         "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
         "e2e/army/local/profile-polish.e2e.ts",
@@ -2087,9 +2094,11 @@
         "e2e/army/critical/document-upload-feedback.e2e.ts",
         "e2e/army/critical/intake-content-identity.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-refusals.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-reread.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts"
       ]
     },

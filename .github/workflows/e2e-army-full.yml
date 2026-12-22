@@ -255,7 +255,9 @@ jobs:
       - name: Restore the Army Next build cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache/turbopack
+          path: |
+            .build/tester-army/next/cache/turbopack
+            .build/tester-army/local/next/cache/turbopack
           key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
             army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
@@ -285,7 +287,9 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache/turbopack
+          path: |
+            .build/tester-army/next/cache/turbopack
+            .build/tester-army/local/next/cache/turbopack
           key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
       - name: Warn that the shards build the application themselves
         if: failure()
@@ -395,7 +399,9 @@ jobs:
         if: steps.prebuilt.outcome != 'success'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache/turbopack
+          path: |
+            .build/tester-army/next/cache/turbopack
+            .build/tester-army/local/next/cache/turbopack
           key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
             army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-

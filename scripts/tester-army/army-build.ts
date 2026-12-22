@@ -16,6 +16,8 @@ import { createLocalCiEnvironment } from "../../src/test/supabase-cli";
 import { ARMY_DEFAULT_APP_PORT, armyApplicationEnvironment, armyBuildStackOptions } from "./application-environment";
 import { assertInstalledDependencies } from "./installed-dependencies.mjs";
 import { redactOutput } from "./local-recipe-common.mjs";
+import { buildOutputEvidence } from "./build-local.mjs";
+import { LOCAL_RUNTIME_DIST } from "./local-runtime-build.mjs";
 import { packagePrebuiltBuild, PREBUILT_ARTIFACT } from "./prebuilt-build";
 
 function outputTail(text: string, lines = 60) {
@@ -57,14 +59,17 @@ async function main() {
     if (process.env.GITHUB_EVENT_NAME === "pull_request") environment.ARMY_PARALLEL_BUILD = "1";
     console.log(`TesterArmy build: building for ${backend.origin}`);
     const startedAt = Date.now();
-    const output = await new Promise<{ code: number; text: string }>((resolve, reject) => {
-      const child = spawn(process.execPath, ["scripts/tester-army/build-local.mjs", "--execute"], { cwd: root, env: environment, stdio: ["ignore", "pipe", "pipe"] });
+    const execute = (args: string[]) => new Promise<{ code: number; text: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, args, { cwd: root, env: environment, stdio: ["ignore", "pipe", "pipe"] });
       const chunks: Buffer[] = [];
       child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
       child.stderr.on("data", (chunk: Buffer) => chunks.push(chunk));
       child.once("error", reject);
       child.once("close", (code, signal) => resolve({ code: code ?? (signal ? 130 : 3), text: Buffer.concat(chunks).toString("utf8") }));
     });
+    // MergeOne local beside it, for the ChatGPT journeys. Its failure only makes their shards build it.
+    const localRuntimeBuild = execute(["scripts/tester-army/local-runtime-build.mjs"]).then((result) => ({ ...result, elapsed: Date.now() - startedAt }));
+    const output = await execute(["scripts/tester-army/build-local.mjs", "--execute"]);
     const summaryLine = output.text.trimEnd().split(/\r?\n/u).reverse().find((line) => line.startsWith("{"));
     let summary: { status?: string; manifest?: string } = {};
     try { summary = summaryLine ? JSON.parse(summaryLine) : {}; } catch { /* reported below */ }
@@ -78,7 +83,11 @@ async function main() {
     const timings = manifest.steps.map((step: { durationMs: number }) => step.durationMs);
     console.log(`TesterArmy build: built in ${elapsed} ms (${summary.manifest})`);
     console.log(`TesterArmy build: OpenAPI, Next, performance, PDF, Word (ms): ${timings.join(", ")}`);
+    const local = await localRuntimeBuild;
+    console.log(local.code === 0 ? `TesterArmy build: MergeOne local built in ${local.elapsed} ms`
+      : `::warning title=MergeOne local build failed::The shards of the ChatGPT journeys build it themselves.\n${redact(outputTail(local.text))}`);
     return packagePrebuiltBuild({
+      ...(local.code === 0 ? { localRuntime: await buildOutputEvidence(root, LOCAL_RUNTIME_DIST) } : {}),
       root, out, buildManifestPath: path.join(root, summary.manifest), anonKey: status.anonKey,
       artifact: { name: process.env.ARMY_BUILD_ARTIFACT ?? PREBUILT_ARTIFACT, runId: process.env.GITHUB_RUN_ID ?? "local", runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? "1" },
       forbidden: [status.serviceRoleKey, recoverySecret],

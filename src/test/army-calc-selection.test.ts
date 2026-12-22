@@ -162,18 +162,17 @@ describe("calc-v3 groups", () => {
     for (const [durations, named] of invalid) expect(validateCalcV3GroupDurations(durations).join(" "), named).toContain(named);
   });
 
-  it("runs the whole campaign in five balanced groups, every phase in exactly one", () => {
+  it("runs the whole campaign in six balanced groups, every phase in exactly one", () => {
     const { groups, grouping } = planCalcV3Groups(CALC_V3_PHASES, measured);
     // As many jobs as the measured journeys fill at secondsPerGroup, with one setup, stack and build per group.
     const total = CALC_V3_PHASES.reduce((sum, phase) => sum + measured!.seconds[phase], 0);
-    // Five since the two supplier-offer phases save with Ctrl+S (29/11/2026); six groups remain the ceiling.
-    expect(Math.ceil(total / measured!.secondsPerGroup)).toBe(5);
+    expect(Math.ceil(total / measured!.secondsPerGroup)).toBe(6);
     expect(measured!.maxGroups).toBe(6);
-    expect(groups).toHaveLength(5);
-    expect(grouping).toContain("5 groups");
+    expect(groups).toHaveLength(6);
+    expect(grouping).toContain("6 groups");
     partitioned(CALC_V3_PHASES, groups);
     groups.forEach((group, index) => {
-      expect(group).toMatchObject({ group: index + 1, total: 5 });
+      expect(group).toMatchObject({ group: index + 1, total: 6 });
       expect(group.phases.length).toBeGreaterThan(0);
       expect(group.seconds).toBe(group.phases.reduce((sum, phase) => sum + measured!.seconds[phase], 0));
       // Within a group, the order of the campaign's phase table.
@@ -221,11 +220,10 @@ describe("calc-v3 groups", () => {
   });
 
   it("packs a short selection into one job instead of one job per phase", () => {
-    // The three emission phases a pull request on the sending code reaches: 239 s of journeys ran as three
-    // jobs, each with its own stack and build.
-    const emission = ["emission", "emission-v3", "resend-portal"] as const;
-    expect(emission.reduce((sum, phase) => sum + measured!.seconds[phase], 0)).toBeLessThanOrEqual(measured!.secondsPerGroup);
-    expect(groupMatrix(planCalcV3Groups(emission, measured).groups)).toEqual([{ group: 1, total: 1, phases: "emission,emission-v3,resend-portal" }]);
+    // Three phases that fit one group's budget share its stack and its build.
+    const short = ["access", "emission", "generated-recovery"] as const;
+    expect(short.reduce((sum, phase) => sum + measured!.seconds[phase], 0)).toBeLessThanOrEqual(measured!.secondsPerGroup);
+    expect(groupMatrix(planCalcV3Groups(short, measured).groups)).toEqual([{ group: 1, total: 1, phases: "access,emission,generated-recovery" }]);
     expect(groupMatrix(planCalcV3Groups(["access", "mobile"], measured).groups)).toEqual([{ group: 1, total: 1, phases: "access,mobile" }]);
     // The budget counts journeys, the limit counts jobs: the limit wins.
     const { groups } = planCalcV3Groups(["journeys", "components", "numeric", "resume"], { ...synthetic, maxGroups: 2 });
@@ -248,7 +246,7 @@ describe("calc-v3 groups", () => {
     }));
     expect(outputs.phases).toEqual(CALC_V3_PHASES);
     const matrix = outputs.groups as { group: number; total: number; phases: string }[];
-    expect(matrix).toHaveLength(5);
+    expect(matrix).toHaveLength(6);
     expect(matrix.flatMap((group) => parseCalcV3Phases(group.phases)).sort()).toEqual([...CALC_V3_PHASES].sort());
     // Documentation only: no group job; an explicit phase: its own job.
     expect(planOutputs({ phases: [], ...planCalcV3Groups([], measured) })).toBe("phases=[]\ngroups=[]\n");

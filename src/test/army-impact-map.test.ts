@@ -93,6 +93,7 @@ const REQUIRED_FULL = [
   "scripts/tester-army/select-journeys.ts",
   "scripts/tester-army/army-impact-map.json",
   "scripts/tester-army/build-local.mjs",
+  "scripts/tester-army/local-runtime-build.mjs",
   "scripts/next-build.mjs",
   "scripts/next-build-env.mjs",
   "src/proxy.ts",
@@ -163,9 +164,11 @@ const CHATGPT_DECISIONS = "e2e/army/local/chatgpt-local-decisions.e2e.ts";
 const CHATGPT_ASSISTANT = "e2e/army/local/chatgpt-local-assistant.e2e.ts";
 const CHATGPT_INTAKE = [
   "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+  "e2e/army/local/chatgpt-local-intake-refusals.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+  "e2e/army/local/chatgpt-local-intake-reread.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
 ];
 const CHATGPT_JOURNEYS = [CHATGPT_ASSISTANT, CHATGPT_DECISIONS, ...CHATGPT_INTAKE, CHATGPT_TAKEOFF];
@@ -198,19 +201,16 @@ describe("TesterArmy critical impact map", () => {
     expect(routes).toEqual(["src/app/api/affaires/[projectId]/intake/dce/route.ts"]);
   });
 
-  it("keeps the DPGF interceptor, material request client and dev warmups on the routes they use", () => {
+  it("keeps the DPGF interceptor and material request client on the routes they use", () => {
     const callers = (path: string) => graph.apiCallers.get(`src/app/api/affaires/[projectId]/${path}/route.ts`);
     const editor = "e2e/army/critical/editor-idle-requests.e2e.ts";
     const material = "src/lib/material-requests/client.ts";
-    const warmups = "e2e/army/local/chatgpt-server-support.ts";
     expect(callers("dpgf-source")).toContain(editor);
     expect(callers("material-requests")).toContain(material);
     expect(callers("material-requests/[requestId]/files/complete")).toContain(material);
-    expect(callers("intake/files/[documentId]/preview")).toContain(warmups);
-    expect(callers("takeoff/item-detail/plan")).toContain(warmups);
     const detection = callers("takeoff/reperage/detect");
     expect(detection).toContain("src/components/takeoff/reperage/DetectedPassages.tsx");
-    for (const unrelated of [editor, material, warmups]) expect(detection).not.toContain(unrelated);
+    for (const unrelated of [editor, material]) expect(detection).not.toContain(unrelated);
   });
 
   it("matches a rooted browser request to the handler, including dynamic and catch-all routes", () => {
@@ -911,7 +911,7 @@ describe("TesterArmy shard plans", () => {
   });
 
   it("registers each sharded journey that launches Next dev directly or through a helper", () => {
-    const launchCommand = /["'`](?:scripts\/dev-chatgpt-local\.mjs|(?:node_modules\/)?next\/dist\/bin\/next)["'`]|["'`]next["'`]\s*,\s*\[?\s*["'`]dev["'`]|["'`]next dev\b/u;
+    const launchCommand = /["'`]scripts\/dev-chatgpt-local\.mjs["'`]|["'`](?:node_modules\/)?next\/dist\/bin\/next["'`]\s*,\s*["'`]dev["'`]|["'`]next["'`]\s*,\s*\[?\s*["'`]dev["'`]|["'`]next dev\b/u;
     const owners = new Set(files.filter((file) => {
       if (!file.startsWith("e2e/army/") || !/\.[cm]?[jt]s$/u.test(file)) return false;
       const source = fs.readFileSync(path.join(root, file), "utf8");
@@ -921,7 +921,7 @@ describe("TesterArmy shard plans", () => {
       for (const importer of graph.importers.get(owner) ?? []) if (importer.startsWith("e2e/army/")) owners.add(importer);
     }
     const cold = [...new Set([...criticalSuite, ...fullSelection])].filter((file) => owners.has(file));
-    expect(cold).toContain(CHATGPT_TAKEOFF);
+    expect(cold).toContain("e2e/army/local/profile-polish.e2e.ts");
     expect([...(durations.coldServers ?? [])].sort()).toEqual(cold.sort());
   });
 

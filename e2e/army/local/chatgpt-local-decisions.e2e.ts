@@ -29,7 +29,7 @@ import {
   writePlanFixture,
   type ChatGptLiveProbe,
 } from "./chatgpt-local-journey-support";
-import { compileChatGptRoutes, createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
+import { createLocalChatGptOwner } from "./chatgpt-server-support";
 import { verifyPriceReuseArbitration } from "./engine-v3-price-reuse-support";
 import { querySql } from "./calculation-gate-support";
 import { LAB_VECTOR_PLAN } from "./lab-vector-plan-fixture";
@@ -59,11 +59,6 @@ async function preparePlanFixture(unsetPreferences = false) {
 beforeAll(async () => {
   ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, decisionsControl, labOutputDir } = await server.start());
 });
-// ASSIST02 launches a job and reads its review. Warm the takeoff routes in bounded waves.
-for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
-beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activity"));
-// LOCALREV01 opens the same preparation panel as LOCAL01, including the deferred dashboard poll.
-beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-launch-panel"));
 
 afterAll(() => server.stop(fixtureStore));
 

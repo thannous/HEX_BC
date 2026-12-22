@@ -40,7 +40,9 @@ export function requests(env) {
   ];
   if (/^[a-f0-9]{64}$/u.test(compiler)) {
     const prefix = `army-next-turbopack-Linux-${compiler}-`;
-    inputs.push({ name: "compiler", files: ".build/tester-army/next/cache/turbopack", key: prefix + sha, prefix });
+    // The hosted build's cache and MergeOne local's (scripts/tester-army/local-runtime-build.mjs), saved together.
+    inputs.push({ name: "compiler", files: [".build/tester-army/next/cache/turbopack", ".build/tester-army/local/next/cache/turbopack"].join("\n"),
+      key: prefix + sha, prefix });
   }
   return inputs;
 }

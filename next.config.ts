@@ -12,6 +12,9 @@ if (process.env.NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME === "1" &&
   throw new Error("NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME is reserved to the local production build, outside Vercel, CI and TesterArmy.");
 }
 const localProductionBuild = process.env.NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME === "1" && process.env.NODE_ENV !== "development";
+// The ChatGPT journeys serve their own local production build (scripts/tester-army/local-runtime-build.mjs): it must
+// never replace the one a developer serves from the same checkout.
+const localBuildDirectory = process.env.MERGEONE_LOCAL_BUILD_OWNER === "tester-army" ? ".build/tester-army/local" : ".build/local";
 
 const armyDevServer = process.env.E2E_ARMY === "1" && process.env.NODE_ENV === "development"
   ? process.env.E2E_ARMY_DEV_SERVER_ID : undefined;
@@ -108,14 +111,14 @@ const nextConfig: NextConfig = {
       ? { tsconfigPath: `.build/tester-army/tsconfig${armyDevServer ? `-${armyDevServer}` : ""}.json` }
       : {}),
     // Its launcher writes this file; the build's route types stay out of the repository's tsconfig.json.
-    ...(localProductionBuild ? { tsconfigPath: ".build/local/tsconfig.json" } : {}),
+    ...(localProductionBuild ? { tsconfigPath: `${localBuildDirectory}/tsconfig.json` } : {}),
   },
   ...(process.env.E2E_ARMY === "1"
     ? { distDir: `.build/tester-army/next${armyDevServer ? `-${armyDevServer}` : ""}` }
     : {}),
   // The local production build has its own directory: another `next build` of the checkout (npm run build,
   // verify:pr) cleans .next, which would pull the files from under a running local server.
-  ...(localProductionBuild ? { distDir: ".build/local/next" } : {}),
+  ...(localProductionBuild ? { distDir: `${localBuildDirectory}/next` } : {}),
   outputFileTracingExcludes: {
     "next-server": LOCAL_FILES,
     "/**": [

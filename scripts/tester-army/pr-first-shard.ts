@@ -4,7 +4,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { selectFromRepository, shardMatrix, type Selection } from "./select-journeys.ts";
-import { canReserveSlot, normalWave } from "./scenario-shards.ts";
+import { normalWave } from "./scenario-shards.ts";
 import { planCalcV3 } from "./select-calc-v3.ts";
 import { calcV3NeedsProductionBuild } from "./prebuilt-build.ts";
 
@@ -38,10 +38,7 @@ export function needsPrBuild(upper: Selection, calcPhases: () => readonly string
 
 export function preparedSlots(upper: Selection, suite: Suite) {
   const rows = prMatrix(upper, suite);
-  // A speculative seventh Takeoff job could still be alive when the eighth
-  // Critical job starts. Hold one slot until the selector has assigned it.
-  const limit = MAX_PREPARED[suite] - Number(suite === "critical" && canReserveSlot(upper, process.cwd()));
-  return rows.slice(0, limit).map(row => row.shard);
+  return rows.slice(0, MAX_PREPARED[suite]).map(row => row.shard);
 }
 
 export function routeShards(upper: Selection, selection: Selection, suite: Suite) {
