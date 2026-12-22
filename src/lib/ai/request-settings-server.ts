@@ -1,9 +1,9 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import type { CeilingSource } from "@/lib/ai/request-ceilings";
 import { headers } from "next/headers";
 
+import { opaqueOfferId } from "@/lib/ai/access/offer-id";
 import { apiKeyErrorMessage, isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import {
   DEFAULT_AI_ANALYSIS_PREFERENCES, resolveApiAnalysisPreferences,
@@ -126,9 +126,8 @@ export function aiRequestApiKeyOptions(state: ApiKeyAccessState, usage?: AiAnaly
 
 /** An opaque reference to the displayed plan, account and starting preferences. */
 export function chatGptPlanOfferId(owner: Owner, grant: ChatGptConnection, source: AiBillingSource | null | undefined, selected: ChatGptPreferences) {
-  const hash = createHash("sha256").update(JSON.stringify([owner.tenantId, owner.userId,
-    grant.profileId, grant.authorizationId, source, selected.model, selected.reasoningEffort])).digest("hex");
-  return [hash.slice(0, 8), hash.slice(8, 12), "8" + hash.slice(13, 16), "a" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
+  return opaqueOfferId([owner.tenantId, owner.userId,
+    grant.profileId, grant.authorizationId, source, selected.model, selected.reasoningEffort]);
 }
 
 async function sourceOptions(

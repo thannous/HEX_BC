@@ -11,12 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
+import { planReadingHref } from "@/lib/affaires/hub-panels";
 import { TakeoffOutlineDialogue, WorkDecision, type SaveOutline } from "./TakeoffOutlineDialogue";
 import { TakeoffOutlinePlans } from "./TakeoffOutlinePlans";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import type { TakeoffAnalysisTarget } from "@/lib/takeoff/analysis-settings-contract";
 import type { EstimateOutline, OutlineLine, OutlineSection } from "@/lib/takeoff/estimate-outline";
+import type { OutlineEditCommand } from "@/lib/takeoff/estimate-outline-draft";
 import { plural } from "@/lib/text/plural";
 import { useTakeoffActivityFeed, viewerOfKey } from "./useTakeoffActivityFeed";
 import { TakeoffOutlineEditor, type OpenOutlineEditor, type OutlineEdit } from "./TakeoffOutlineEditor";
@@ -148,15 +150,18 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
     if (path && questionKey) revealed.current = questionKey;
     changeAll([...new Set([...sectionKeys(data.sections).filter(folds.open), ...open.map(([, key]) => key), ...path ?? []])]);
   }, [data, questionKey, refused, changeAll, folds]);
-  const save: SaveOutline | undefined = data?.canEdit && !error ? async (command, expected) => {
+  const commit = async (command: OutlineEditCommand, expected: number) => {
     try {
-      await mutate(async () => unwrapTakeoffActionResult(
+      return await mutate(async () => unwrapTakeoffActionResult(
         await editEstimateOutlineAction(projectId, target, viewerKey, expected, command)), { revalidate: false });
-      wakeAnalysisProgress();
     } catch (reason) {
       void mutate();
       throw reason;
     }
+  };
+  const save: SaveOutline | undefined = data?.canEdit && !error ? async (command, expected) => {
+    await commit(command, expected);
+    wakeAnalysisProgress();
   } : undefined;
   if (refused) return <p role="alert">Cette lecture n’est plus accessible.</p>;
   const keys = sectionKeys(data?.sections ?? []);
@@ -187,7 +192,7 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
           <p className="pl-6">{[stop.work, stop.reason].filter(Boolean).join(" · ") || "Relevé provisoire conservé"}</p>
         </div>
         {stop.canResume && !error && <Link prefetch={false} className="inline-flex min-h-10 items-center font-semibold text-primary underline"
-          href={`/dashboard/affaires/${projectId}/takeoff?relirePlan=${stop.job}&reprendre=1`}>Reprendre le contrôle</Link>}
+          href={planReadingHref(projectId, stop.job, true)}>Reprendre le contrôle</Link>}
       </div>)}
       <TakeoffOutlinePlans projectId={projectId} viewerKey={viewerKey} data={data} save={save} refresh={() => void mutate()} />
       {questionKey && !questionPath(data.sections, questionKey) && !isValidating &&
@@ -195,25 +200,19 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
       {editing && data.canEdit && <TakeoffOutlineEditor key={editing.edit.kind} edit={editing.edit} sections={data.sections}
         open={next => setEditing({ edit: next, expected: editing.expected })} close={() => setEditing(null)}
         save={async command => {
-          try {
-            const updated = await mutate(async () => unwrapTakeoffActionResult(
-              await editEstimateOutlineAction(projectId, target, viewerKey, editing.expected, command)), { revalidate: false });
-            if (updated && "parent" in command && command.parent) {
-              const parent = command.parent;
-              const open = new Set(keys.filter(folds.open));
-              function reveal(nodes: OutlineSection[]): boolean {
-                return nodes.some(node => {
-                  if (node.key !== parent && !reveal(node.children)) return false;
-                  open.add(node.key);
-                  return true;
-                });
-              }
-              reveal(updated.sections);
-              changeAll([...open]);
+          const updated = await commit(command, editing.expected);
+          if (updated && "parent" in command && command.parent) {
+            const parent = command.parent;
+            const open = new Set(keys.filter(folds.open));
+            function reveal(nodes: OutlineSection[]): boolean {
+              return nodes.some(node => {
+                if (node.key !== parent && !reveal(node.children)) return false;
+                open.add(node.key);
+                return true;
+              });
             }
-          } catch (reason) {
-            void mutate();
-            throw reason;
+            reveal(updated.sections);
+            changeAll([...open]);
           }
         }} />}
       {data.interrupted && !data.controls?.length && <p className="text-sm text-warning">Les plans interrompus restent à vérifier à la reprise.</p>}

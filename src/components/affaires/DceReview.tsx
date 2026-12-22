@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { plural } from "@/lib/text/plural";
 import { usable } from "@/lib/affaires/dce";
 import { endpoint, type Triage } from "@/lib/affaires/dce-client";
 import { labels, type Decision } from "@/lib/affaires/dce-triage";
@@ -287,7 +288,7 @@ function Group({
             {name}
           </strong>
           <span className="rounded-tag bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-            {lines.length === rows.length ? rows.length : lines.length + (lines.length === 1 ? " ligne" : " lignes") + " · " + rows.length + " fichiers"}
+            {lines.length === rows.length ? rows.length : plural(lines.length, "ligne") + " · " + rows.length + " fichiers"}
           </span>
           {hints[name] && (
             <span
@@ -425,15 +426,19 @@ export function DceReview({
     stats.keep > 20 && principal.items.length ? "main"
       : basis.length && version ? "basis" : stats.review ? "review" : stats.keep && rows.length > 20 ? "keep" : "all",
   );
+  // A selection never outlives its view: the group actions would reach rows no longer shown.
+  function show(next: typeof filter, keepSearch = false) {
+    setFilter(next);
+    if (!keepSearch) setSearch("");
+    select(new Set());
+  }
   // The explicit overview action "Vérifier les pièces" takes precedence
   // over the normal landing filter. Browser history preserves the current view.
   const [handledRequest, setHandledRequest] = useState(0);
   if (handledRequest !== reviewRequest) {
     setHandledRequest(reviewRequest);
     if (!reader?.draft) {
-      setFilter("review");
-      setSearch("");
-      select(new Set());
+      show("review");
     }
   }
   const main = filter === "main";
@@ -534,7 +539,7 @@ export function DceReview({
           <span className="text-muted-foreground" role="status">
             {stats.review
               ? <Button type="button" size="sm" variant="link"
-                  onClick={() => { setFilter("review"); setSearch(""); select(new Set()); }}>
+                  onClick={() => show("review")}>
                   {stats.review} à vérifier avant validation
                 </Button>
               : stats.keep
@@ -549,15 +554,15 @@ export function DceReview({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label="Filtrer les pièces" className="flex w-full flex-wrap items-center gap-1">
           <Button type="button" size="sm" variant={main ? "primary" : "outline"}
-            aria-pressed={main} onClick={() => { setFilter("main"); setSearch(""); select(new Set()); }}>
+            aria-pressed={main} onClick={() => show("main")}>
             <Bookmark aria-hidden className="fill-current" /> Principales ({principal.items.length})
           </Button>
           <Button type="button" size="sm" variant={personal ? "primary" : "outline"}
-            aria-pressed={personal} onClick={() => { setFilter("favorites"); setSearch(""); select(new Set()); }}>
+            aria-pressed={personal} onClick={() => show("favorites")}>
             <Star aria-hidden className="fill-current" /> Mes favoris ({favorites.length})
           </Button>
           <Button type="button" size="sm" variant={filter === "basis" ? "primary" : "outline"}
-            aria-pressed={filter === "basis"} onClick={() => { setFilter("basis"); setSearch(""); select(new Set()); }}>
+            aria-pressed={filter === "basis"} onClick={() => show("basis")}>
             Base du chiffrage ({basis.length})
           </Button>
           {([...decisions, "all"] as const).map((f) => (
@@ -568,10 +573,7 @@ export function DceReview({
               size="sm"
               className="px-2"
               aria-pressed={filter === f}
-              onClick={() => {
-                setFilter(f);
-                select(new Set());
-              }}
+              onClick={() => show(f, true)}
             >
               {f === "all" ? "Toutes" : formats[f]} ({f === "all" ? rows.length : stats[f]})
             </Button>
@@ -582,10 +584,7 @@ export function DceReview({
               size="sm"
               variant={excel ? "primary" : "outline"}
               aria-pressed={excel}
-              onClick={() => {
-                setFilter("books");
-                select(new Set());
-              }}
+              onClick={() => show("books", true)}
             >
               Classeurs ({books.length})
             </Button>
@@ -596,10 +595,7 @@ export function DceReview({
               size="sm"
               variant={study ? "primary" : "outline"}
               aria-pressed={study}
-              onClick={() => {
-                setFilter("plans");
-                select(new Set());
-              }}
+              onClick={() => show("plans", true)}
             >
               <BookOpen aria-hidden />
               Plans à étudier ({plans.length})
@@ -649,7 +645,7 @@ export function DceReview({
           {groupFormats && <Check aria-hidden />} Grouper les formats
         </Button>}
         {hasLinks && groupFormats && <span className="text-sm text-muted-foreground">
-          {lines.length} {lines.length === 1 ? "ligne" : "lignes"} pour {relevant.length} fichiers
+          {plural(lines.length, "ligne")} pour {relevant.length} fichiers
         </span>}
         {main && relevant.length > 0 && (
           <>
@@ -764,7 +760,7 @@ export function DceReview({
             ? "Toutes les pièces ont été vérifiées."
             : filter === "basis" && !query ? "Dans Retenues, sélectionnez les pièces à citer puis cliquez sur Retenir pour les valider."
               : query && filter !== "all" && rows.some(row => row.search.includes(query))
-                ? <Button type="button" variant="link" onClick={() => { setFilter("all"); select(new Set()); }}>Voir les résultats dans tout le dossier</Button>
+                ? <Button type="button" variant="link" onClick={() => show("all", true)}>Voir les résultats dans tout le dossier</Button>
                 : "Aucune pièce dans cette vue."}
         </p>
       )}

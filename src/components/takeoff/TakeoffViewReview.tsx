@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { drawingKindSchema, drawingLabels, drawingPurpose, type DrawingKind } from "@/lib/takeoff/drawing-view";
 import { planReviewCount } from "@/lib/takeoff/scope-restrictions";
-import { inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import type { TakeoffPreparationSource as Plan } from "@/lib/takeoff/preparation";
-import type { PageTools } from "./TakeoffPlanChooserPreview";
 
 export type ViewIssue = { page: number; reason: string };
 export const viewKey = (plan: Plan, page: number) => JSON.stringify([plan.document_id, plan.source_version, page]);
@@ -83,35 +81,4 @@ export function PlanTypeChoice({ plan, page, hint, disabled, hasMeasurement, onA
     {conflict ? <span className="text-xs text-warning">Retirez les tracés ou les mesures de cette page avant de la passer en référence.</span>
       : supporting && !saved && <span className="text-xs">Vue de référence, sans comptage autonome.</span>}
   </div>;
-}
-
-// Use only the page already open in the viewer. Keep text and PDF bytes out of the draft.
-export function PreviewViewTools({ reader, pdfKey, page, report, showPage, onCheck }: {
-  reader: Parameters<PageTools>[1]; pdfKey: string; page: number; showPage: (page: number | null, count: number | null) => void; report: (hint: PageHint) => void; onCheck?: () => void;
-}) {
-  const { pdfPage, borrowText, pageCount } = reader;
-  const notify = useEffectEvent(report);
-  const show = useEffectEvent(showPage);
-  useLayoutEffect(() => {
-    show(page, pageCount);
-    return () => show(null, pageCount);
-  }, [page, pageCount]);
-  useEffect(() => {
-    if (!borrowText || !pdfPage || pdfPage.pageNumber !== page || !pageCount) return;
-    let active = true;
-    async function read() {
-      const loan = await borrowText?.(pdfKey);
-      if (!loan) return;
-      try {
-        if (!active || !pdfPage || !pageCount) return;
-        const info = await inspectPlanPage(pdfPage, loan.task);
-        if (active) notify({ kind: info.viewKind, multiple: info.multiple || info.candidates.length > 1, count: pageCount });
-      } finally { loan.release(); }
-    }
-    void read().catch(() => { /* An image-only page can still be checked manually. */ });
-    return () => { active = false; };
-  }, [borrowText, pdfPage, pageCount, page, pdfKey]);
-  return onCheck ? <Button type="button" size="sm" variant="outline" onClick={onCheck}>
-    Vérifier les vues et l’échelle
-  </Button> : null;
 }

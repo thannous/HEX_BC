@@ -4,6 +4,7 @@ import {
   roundHalfAwayFromZero,
   type SupportedEstimateCurrency,
 } from "@/lib/money";
+import { parseQuantityInput } from "@/lib/estimates/editor-values";
 import { normalizeDecimalInputText } from "@/lib/numeric-input/parsers";
 
 export const formulaFields = [
@@ -11,6 +12,9 @@ export const formulaFields = [
   "h_mo_per_unit", "h_mo_atelier_per_unit", "h_mo_chantier_per_unit",
 ] as const;
 export type FormulaField = typeof formulaFields[number];
+
+/** A cell entry the editor computes: it starts with « = ». */
+export const isFormula = (text: string) => text.trimStart().startsWith("=");
 
 type Fraction = { n: bigint; d: bigint };
 const ZERO = BigInt(0);
@@ -102,6 +106,11 @@ export const MEASURE_FORMULA_ERROR =
   "Calcul invalide. Utilisez des nombres et les opérateurs +, -, *, / ou %. Le résultat doit être positif ou nul.";
 
 /** Only the calculated unit cost in cents enters the estimate's existing save/undo path. */
+/** A quantity as typed or pasted in the grid: a plain number or a formula. */
+export function parseQuantityEntry(text: string): number | null {
+  return isFormula(text) ? parseMeasureFormula(text, false) : parseQuantityInput(text);
+}
+
 export function parsePurchasePriceCents(input: string, currency: SupportedEstimateCurrency): number | null {
   const text = input.trim();
   if (text === "") return 0;

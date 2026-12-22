@@ -29,6 +29,7 @@ import type { TakeoffPreparationSnapshot } from "./preparation";
 import { currentPlanCopies, recordedCopySources } from "./relaunch-plan-copies-server";
 import { readItemListWriter } from "./request-activity-server";
 import { resolveTakeoffRequestUnitState } from "./request-activity";
+import { recoveryOf } from "./reading-recovery";
 import { savedReadings } from "./reading-recovery-server";
 import { describeTakeoffJobFailure, storedTakeoffFailureMessage } from "./visible-status";
 import { describeStage, readingLine } from "./reading-progress";
@@ -254,7 +255,7 @@ export async function readPlanSheet(
         ...(failed && stop && { stage: describeStage(stop) }),
         ...(failed && !entries.length && saved && restored && (job.method === "automatic") === automatic &&
           (request?.item_list_revision_id ?? null) === result.listRevisionId && saved.planId === plan.id && saved.revision === result.revision &&
-          files.some(file => file.id === plan.id) && { recovery: { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total } }),
+          files.some(file => file.id === plan.id) && { recovery: recoveryOf(saved) }),
         anchor:
           scoped.length > 1 || incomplete
             ? {

@@ -6,7 +6,6 @@ import {
   SPREADSHEET_COLUMN_KEYS,
   parseCoefficientDraft,
   parseLineHoursDraft,
-  parseQuantityInput,
   type EstimateItem,
 } from "@/components/estimates/components/estimate-editor-row/shared";
 import type { EstimateEditorItemPatch } from "@/hooks/useEstimateEditorItemsController";
@@ -17,7 +16,7 @@ import { uiString } from "@/components/i18n/ui-copy";
 import { PU_COLUMN_WRITE_REFUSAL_LABEL } from "@/lib/estimates/imposed-pu-copy";
 import { resolveEstimateV3UnitInput } from "@/lib/estimates/v3-editor";
 import type { FormulaStore } from "../context/EstimateFormulas";
-import { formulaFields, type FormulaField, parseMeasureFormula, parsePurchasePriceCents, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
+import { formulaFields, type FormulaField, isFormula, parseMeasureFormula, parsePurchasePriceCents, parseQuantityEntry, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
 import { centsEditorValue, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput, parseHoursPerUnit } from "@/lib/numeric-input/parsers";
 
@@ -132,7 +131,7 @@ function hoursColumn(options: {
     read: (item, context) => formatDecimalInput(Number(item[fieldOf(context)] ?? 0)),
     parse: (text, _item, context) => {
       if (text.trim() === "") return ok(patchOf(fieldOf(context), 0));
-      const value = text.trimStart().startsWith("=")
+      const value = isFormula(text)
         ? parseMeasureFormula(text, context.isV3)
         : context.isV3 ? parseHoursPerUnit(text) : parseLineHoursDraft(text);
       return value === null
@@ -184,7 +183,7 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
   [K.quantity]: numberColumn({
     field: "quantity",
     read: (item) => item.quantity,
-    parse: (text) => text.trimStart().startsWith("=") ? parseMeasureFormula(text, false) : parseQuantityInput(text),
+    parse: (text) => parseQuantityEntry(text),
     emptyValue: 0,
     label: "Quantité",
   }),

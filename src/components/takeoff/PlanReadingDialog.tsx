@@ -371,7 +371,7 @@ export function PlanReadingDialog({
               Repartir des réglages de l’affaire
             </Button>
             </fieldset>}
-            {inlineResume && payment.ready && payment.choice && !payment.error && !payment.notice &&
+            {inlineResume && payment.ready && payment.choice && !payment.error &&
               !payment.defaultSourceChanged && (payment.value.source === "chatgpt_plan" || ceiling) ? <>
               {payment.value.source === "personal_api_key" && ceiling && <p>
                 Les opérations restantes utiliseront votre clé API OpenAI, avec un plafond de{" "}

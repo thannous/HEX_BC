@@ -43,9 +43,8 @@ export function TakeoffPaymentFields({ settings, offerKey, disabled, stale, onRe
       </p>
     )}
     {settings.error && <p role="alert" className="text-sm text-danger">{settings.error}</p>}
-    {settings.notice && <p role="status" className="text-sm text-muted-foreground">{settings.notice}</p>}
     {/* The plan's catalogue may be stale: the member can read it from ChatGPT again. */}
-    {(stale || settings.error || settings.notice || unlisted) && (
+    {(stale || settings.error || unlisted) && (
       <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onReload ?? (() => settings.reload({ live: true }))}>
         Recharger les réglages
       </Button>

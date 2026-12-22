@@ -7,6 +7,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { Box, Layers } from "lucide-react";
 import { fetchEstimateAssembly, type EstimateAssemblyLaborRole } from "@/lib/estimates/assemblies-client";
+import { PRECISE_FORMAT } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import { readLineHoursPerUnit } from "@/lib/estimates/assembly-article-link";
 import { formatHours } from "./assembly-cost-preview";
@@ -27,7 +28,6 @@ export function LaborRate({ roles, id }: { roles: EstimateAssemblyLaborRole[]; i
   return <>{role.name}<span className="block text-xs">{formatHourlyRate(role.hourly_rate_cents)}</span></>;
 }
 
-const factor = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 
 export function KitContents({ id, expanded = false, laborRoles }: {
   id: string; expanded?: boolean; laborRoles: EstimateAssemblyLaborRole[];
@@ -48,13 +48,13 @@ export function KitContents({ id, expanded = false, laborRoles }: {
             {line.unit_cost_ht_cents ? formatEUR(line.unit_cost_ht_cents) + " / " + (line.unit || "u") :
               zeroLabel(line.source_metadata, "supply_reason", line.linked_article?.has_reference_price)}
             <span className="block">{isAutomaticAssemblyKfo(line.k_fo ?? 1, line.source_metadata, line.supply_type_id)
-              ? "K FO " + factor.format(line.k_fo ?? 1) + " · automatique"
-              : "K FO fixe " + factor.format(line.k_fo ?? 1)}</span>
+              ? "K FO " + PRECISE_FORMAT.format(line.k_fo ?? 1) + " · automatique"
+              : "K FO fixe " + PRECISE_FORMAT.format(line.k_fo ?? 1)}</span>
           </span>}
           {line.labor_role_id && <span><LaborRate roles={laborRoles} id={line.labor_role_id} /></span>}
           <span className="text-warning">{line.h_mo ? formatHours(line.h_mo) :
             roundedTimeLabel(line.source_metadata, line.default_quantity)}
-            <span className="block">K MO {factor.format(line.k_mo ?? 1)}</span>
+            <span className="block">K MO {PRECISE_FORMAT.format(line.k_mo ?? 1)}</span>
           </span>
         </div>)}
         {data.members?.map(member => <div key={member.id}>

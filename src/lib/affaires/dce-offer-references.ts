@@ -1,4 +1,5 @@
 import { readReference, type DocumentReference } from "@/lib/estimates/offer-basis";
+import { UUID_PATTERN } from "@/lib/value-guards";
 import type { DceFile } from "./dce";
 import type { AffaireIntakeWorkspace } from "./intake-workspace-server";
 import { contentKey, type Position } from "./dce-basis";
@@ -134,6 +135,6 @@ export function offerDraft(
   const id = params.get("references");
   if (!id) return current?.status === "draft" ? { id: current.id, number: current.versionNumber } : undefined;
   const number = Number(params.get("v"));
-  if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) && Number.isSafeInteger(number) && number > 0)
+  if (UUID_PATTERN.test(id) && Number.isSafeInteger(number) && number > 0)
     return { id, number };
 }

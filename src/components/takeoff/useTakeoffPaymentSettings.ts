@@ -188,7 +188,6 @@ export function useTakeoffPaymentSettings(projectId: string, request: string | n
     defaultSourceChanged: defaultChanged ? `Votre source par défaut a changé : c’est maintenant ${DEFAULT_SOURCE_NAMES[defaultChanged]}.` : null,
     /** The options could not be read and this gesture needs them: it stays blocked. */
     error: viewerMismatch ?? (message && !ready ? `${message} ${consequence}` : choiceNeeded ? validationError ?? null : null),
-    notice: null,
     setValue: (next: AiRequestSettingsValue) => {
       if (overrideKey === null || viewerMismatch || (fromProfile && (!defaults?.source || next.source !== defaults.source))) return;
       setOverride({ key: overrideKey, value: next });

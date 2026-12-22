@@ -22,6 +22,7 @@ import { retainedContour, scaleExemptions } from "./preparation-scope";
 import { mergeReadings, persistReadings, restoreReadings, type Inspection } from "./sheet-scale-readings";
 import type { ScaleReading } from "./TakeoffCalibrationReferencePicker";
 import { TakeoffScaleDialog } from "./TakeoffScaleDialog";
+import { viewKey } from "./TakeoffViewReview";
 
 export function describeSheetScales({ plans, calibration }: {
   plans: Source[];
@@ -140,7 +141,7 @@ function ScaleRegister({ owner, projectId, sources, retainedSources = sources, a
   // inventory only identifies a single plan type.
   const attention = rows.filter(row => row.stale || staleScales.has(row.source.document_id) || (row.multiple && !row.accepted));
   const multipleKeys = JSON.stringify(attention.filter(row => row.info?.multiple || (row.info?.candidates.length ?? 0) > 1)
-    .map(row => JSON.stringify([row.source.document_id, row.source.source_version, row.page])));
+    .map(row => viewKey(row.source, row.page)));
   useEffect(() => { onMultipleScales?.(multipleKeys); }, [onMultipleScales, multipleKeys]);
   const first = attention[0];
   const warning = first ? `${first.source.document_name} · p. ${first.page} · ${first.stale || staleScales.has(first.source.document_id)

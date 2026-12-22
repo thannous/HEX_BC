@@ -1,5 +1,6 @@
 import { identify, isPriceSchedule, type Decision } from "@/lib/affaires/dce-triage";
 import { previewKind } from "@/lib/affaires/dce-preview";
+import { foldWords } from "@/lib/text/fold";
 import { searchText, type PresentedRow } from "./dce-presentation";
 import { readingStep } from "./dce-plan-reading";
 
@@ -23,7 +24,7 @@ const categories = [
 ] as const;
 
 function family(title: string) {
-  const name = searchText(title).replace(/[^a-z0-9]+/g, " ");
+  const name = foldWords(title);
   if (/\b(additifs?|addend(?:a|um)|modificatifs?|avenants?|design changes)\b/.test(name)) return 1;
   if (/\b(cctp|c c t p|cahier des clauses techniques|(?:technical|particular) specifications?)\b/.test(name)) return 0;
   if (isPriceSchedule(name)) return 2;
@@ -42,7 +43,7 @@ function category(row: PresentedRow, plan?: string) {
   if (plan === "Plans d’ensemble") return 4;
   if (plan === "Schémas de principe") return 5;
   if (row.study?.kind === "excel" && row.study.tables.some(t => t.quantity && !t.ambiguous)) return 6;
-  const name = searchText(title + " " + row.name).replace(/[^a-z0-9]+/g, " ");
+  const name = foldWords(title + " " + row.name);
   // A numbered part of a floor is for detailed takeoff. Only a complete
   // network layout can give the reader the overview of that level.
   const partial = /\b(?:sheet|feuille|planche|zone|secteur|sector|partie|part|tranche)\s*[a-z0-9]+\b|\b(?:partiel\w*|partial|enlarged|zoom)\b/;
@@ -57,7 +58,7 @@ export function documentNature(row: PresentedRow) {
   const plan = readingStep(row, true);
   const label = categories[category(row, plan)][2];
   if (label === "CCTP" || label === "Cadre de prix") {
-    const name = searchText((row.heading?.title ?? "") + " " + row.name).replace(/[^a-z0-9]+/g, " ");
+    const name = foldWords((row.heading?.title ?? "") + " " + row.name);
     if (label === "CCTP")
       return /\b(c ?c ?t ?p|cahier des clauses techniques|particular specifications?)\b/.test(name) ? "CCTP" : "Prescriptions";
     const code = name.match(/\b(d ?p ?g ?f|b ?o ?q|d ?q ?e|b ?p ?u)\b/)?.[0];

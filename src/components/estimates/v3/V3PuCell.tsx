@@ -20,7 +20,7 @@ import type { SpreadsheetCellProps, SpreadsheetEditorProps } from "@/hooks/useSp
 import { readImposedPuGap } from "@/lib/estimate-quality";
 import { resolveEstimateLineNature } from "@/lib/estimates/line-nature";
 import { useCellFormula } from "../context/EstimateFormulas";
-import { parsePurchasePriceCents } from "@/lib/estimates/purchase-price-input";
+import { isFormula, parsePurchasePriceCents } from "@/lib/estimates/purchase-price-input";
 import { MAX_CENTS, type SupportedEstimateCurrency } from "@/lib/money";
 import { parseAmountCents } from "@/lib/numeric-input/parsers";
 
@@ -35,7 +35,7 @@ const factorText = (value: number) => formatNumberDisplay(value, { minDecimals: 
 
 /** Un PU saisi : centimes entiers > 0 ; 0, un signe négatif ou plus de deux décimales sont refusés. */
 function parseImposedPuCents(raw: string, currency: SupportedEstimateCurrency): number | null {
-  const cents = raw.trimStart().startsWith("=") ? parsePurchasePriceCents(raw, currency) : parseAmountCents(raw);
+  const cents = isFormula(raw) ? parsePurchasePriceCents(raw, currency) : parseAmountCents(raw);
   return cents === null || cents <= 0 || cents > MAX_CENTS ? null : cents;
 }
 
@@ -150,7 +150,7 @@ function useImposedPuDraft(item: EstimateItem, shown: string, commit: (cents: nu
         return;
       }
       formula.remember(raw);
-      commit(cents, raw.trimStart().startsWith("="));
+      commit(cents, isFormula(raw));
     },
   };
 }

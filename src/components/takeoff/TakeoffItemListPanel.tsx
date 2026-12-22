@@ -24,7 +24,7 @@ import { ITEM_LIST_PREPARE_LABELS } from "@/lib/takeoff/item-list-prepare-labels
 import { formatItemCount } from "@/lib/takeoff/item-table-labels";
 import { workbookRowLabel } from "@/lib/imports/row-location";
 import { plural } from "@/lib/text/plural";
-import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
+import { PARIS_DATE_TIME_FORMAT as dateFormat, PRECISE_FORMAT } from "@/lib/format/fr";
 
 import "./takeoff-item-list-panel.css";
 
@@ -49,7 +49,6 @@ const ISSUE_LABELS = {
 const CHANGES_SHOWN = 20;
 const PREPARE_LABELS = ITEM_LIST_PREPARE_LABELS;
 const CAUSE_LABELS = { initial: "Première liste", proposal: "Révision acceptée", item_added: "Poste ajouté", item_removed: "Poste supprimé" };
-const referenceFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 type Query = Record<string, string | string[] | undefined>;
 
 /**
@@ -412,7 +411,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                     </td>
                     <td className={item.expectedUnit ? "typo-data" : "text-muted-foreground"}>{item.expectedUnit ?? "À préciser"}</td>
                     {showReference ? (
-                      <td data-figure>{item.referenceQuantity === null ? "—" : referenceFormat.format(item.referenceQuantity)}</td>
+                      <td data-figure>{item.referenceQuantity === null ? "—" : PRECISE_FORMAT.format(item.referenceQuantity)}</td>
                     ) : null}
                     {showOrigin ? (
                       <td data-fold-below="60">

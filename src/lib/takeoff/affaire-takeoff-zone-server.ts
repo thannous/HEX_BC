@@ -14,6 +14,7 @@ import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
 import { isTakeoffSourceVisible, type TakeoffVisibleSources } from "@/lib/takeoff/request-activity";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { recoveryOf } from "./reading-recovery";
 import { savedReadings } from "./reading-recovery-server";
 import { readingSteps } from "./reading-steps";
 import { readingLine } from "./reading-progress";
@@ -225,22 +226,12 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
   const manifest = (sealed.data as { manifest?: unknown } | null)?.manifest ?? null;
   const unitPlans = unitPlansOf(manifest);
   const omissions = omittedEntries((manifest as Partial<TakeoffLaunchManifest> | null)?.coverage?.plans_omitted, PLAN_REASONS);
-  const read = new Set<string>();
-  if (omissions.length) {
-    const earlier = await selectInChunks(omissions.map(piece => "plan:" + piece.id), keys =>
-      context.supabase.from("takeoff_jobs").select("launch_unit_key")
-      .eq("tenant_id", context.tenantId).eq("project_id", projectId).neq("execution_provider", "hand")
-      .in("status", ["completed", "applied"]).in("launch_unit_key", keys));
-    if (earlier.error) readError(earlier.error);
-    for (const row of earlier.data ?? []) if (row.launch_unit_key) read.add(row.launch_unit_key);
-  }
   const listedJobs = [...((requestJobs.data ?? []) as JobRow[]), ...((latest.data ?? []) as JobRow[]),
     ...((latestReadable.data ?? []) as JobRow[])];
   // The member's own read rights on every plan and piece the answer would name: its coverage's, and the plan each listed
   // analysis is named after (no read when there is none). Whether the automatic start can still begin, for this member.
   const waits = request !== null && ["evaluating", "not_eligible", "blocked"].includes(request.state);
-  const [visible, canStart, canCancel, recoveries] = await Promise.all([
-
+  const [visible, canStart, canCancel, recoveries, earlier] = await Promise.all([
     readTakeoffVisibleSources({ supabase: context.supabase, tenantId: context.tenantId, projectId,
       ids: [...coverageSourceIds(manifest), ...listedJobs.map(namedPlanFileOf), ...[...unitPlans.values()].map((plan) => plan.id)] }),
     waits && request.origin === "automatic"
@@ -251,10 +242,19 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
     waits && canOperate
       ? createServiceRoleClient().rpc("takeoff_launch_request_can_cancel", { p_request_id: request.id, p_actor: context.userId })
       : Promise.resolve({ data: false, error: null }),
-    savedReadings(context.tenantId, context.userId, listedJobs.filter(job => job.status === "failed").map(job => job.id)),
+    // Only an analysis of this request shows its recovery.
+    savedReadings(context.tenantId, context.userId,
+      ((requestJobs.data ?? []) as JobRow[]).filter(job => job.status === "failed").map(job => job.id)),
+    // Among the plans this request left out, those another analysis has read.
+    omissions.length ? selectInChunks(omissions.map(piece => "plan:" + piece.id), keys =>
+      context.supabase.from("takeoff_jobs").select("launch_unit_key")
+        .eq("tenant_id", context.tenantId).eq("project_id", projectId).neq("execution_provider", "hand")
+        .in("status", ["completed", "applied"]).in("launch_unit_key", keys)) : { data: [], error: null },
   ]);
   if (canStart.error) readError(canStart.error);
   if (canCancel.error) readError(canCancel.error);
+  if (earlier.error) readError(earlier.error);
+  const read = new Set((earlier.data ?? []).flatMap(row => row.launch_unit_key ? [row.launch_unit_key] : []));
   // Only an analysis of this request is named after its manifest's units: an older one never borrows a plan's name.
   const orderedJobs = inManifestOrder((requestJobs.data ?? []) as JobRow[], manifest);
   const neutralNames = new Map(orderedJobs.map((job, index) => [job.id, `Plan ${index + 1}`]));
@@ -268,7 +268,7 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
       view.reading.steps = readingSteps({ ...job, started_at: job.started_at ?? null, reading_progress: job.reading_progress },
         view.reading, { created_at: request.createdAt, admitted_at: request.admittedAt }, saved, recoveries.stops.get(job.id));
       if (view.reading.state === "failed" && unit && view.name && canOperate && planDispatch) {
-        if (saved) view.reading.recovery = { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total };
+        if (saved) view.reading.recovery = recoveryOf(saved);
         else view.reading.rereadJobId = job.id;
       }
     }

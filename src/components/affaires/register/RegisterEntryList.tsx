@@ -14,6 +14,7 @@ import {
   isAffaireRegisterEntryResolved,
   type AffaireRegisterEntry, type RegisterAnswerSource,
 } from "@/lib/affaires/register";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { ConsultationRulesCheck } from "../ConsultationRulesCheck";
 import { RegisterAnswer } from "./RegisterAnswer";
 import { registerSourceIds } from "@/lib/affaires/register-answer";
@@ -89,7 +90,7 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
         <span className="text-warning">La fiche a changé depuis cette décision. Client actuel · {briefContext?.clientName || "Non renseigné"}</span>}
       {entry.answerSource?.kind === "takeoff" && briefContext?.takeoffEnabled &&
         <a target="_blank" rel="noreferrer" className="text-primary underline"
-          href={"/dashboard/affaires/" + projectId + "?view=takeoff&metreOptions=1&metreEtape=plans#metre"}>
+          href={affaireTakeoffZoneHref(projectId, { step: "plans" })}>
           Vérifier le métré actuel · décision prise sur la révision {entry.answerSource.revision}
         </a>}
     </div>}

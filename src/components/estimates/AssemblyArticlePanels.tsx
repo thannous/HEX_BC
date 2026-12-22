@@ -5,9 +5,10 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { ProductPackagings } from "@/lib/catalogue/packagings";
 import { describePackaging } from "@/lib/catalogue/packaging-display";
+import { plural } from "@/lib/text/plural";
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
 import { readArticleLayingValues } from "@/lib/estimates/assembly-article-link";
-import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { PRECISE_FORMAT, QUANTITY_FORMAT } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatAssemblyAmount } from "./AssemblyComposition";
@@ -24,12 +25,11 @@ type Line = {
   unit: string;
 };
 
-const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 const quantity = (item: AssemblyDraftItem, multiplier = 1) =>
   [QUANTITY_FORMAT.format(readLineQuantity(item) * multiplier), item.unit].join(" ").trim();
 const partial = ({ missingPrice, missingHours, missingRate }: Line["cost"]) => missingPrice || missingHours || missingRate;
 const price = ({ item, cost }: Line) => cost.missingPrice ? "Sans prix" : formatDraftCost(toCountedLine(item).unit_cost_ht_cents);
-const factor = (value: string) => decimal.format(readFiniteNumber(value, 1));
+const factor = (value: string) => PRECISE_FORMAT.format(readFiniteNumber(value, 1));
 
 function Fact({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0">
@@ -78,7 +78,7 @@ export function ArticleFacts(props: Line & {
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-right wrap-anywhere [&_dd]:font-medium [&_dt]:text-left [&_dt]:text-muted-foreground">
         <dt>Quantité</dt><dd>{quantity(item)}</dd>
         <dt>Temps de pose</dt><dd>{cost.missingHours ? "À renseigner" : formatHours(cost.adjusted)}{cost.role && " · " + cost.role.name}</dd>
-        <dt>Coefficients</dt><dd>K FO {decimal.format(cost.kFo)} · K MO {factor(item.kMo)}</dd>
+        <dt>Coefficients</dt><dd>K FO {PRECISE_FORMAT.format(cost.kFo)} · K MO {factor(item.kMo)}</dd>
       </dl>
     </div>
     <Notice cost={cost} />
@@ -120,8 +120,8 @@ export function ArticleCost(props: Line & { total: number }) {
     </div>
     <section className="grid gap-1 border-t border-border pt-4">
       <h4 className="flex justify-between font-semibold text-info">Fourniture <span>{cost.missingPrice ? "—" : formatDraftCost(cost.fo)}</span></h4>
-      <p>{quantity(item)} pour 1 {unit} · K FO {decimal.format(cost.kFo)}</p>
-      {!cost.missingPrice && <p className="font-mono text-xs text-primary">{QUANTITY_FORMAT.format(readLineQuantity(item))} × {price(props)} × {decimal.format(cost.kFo)}</p>}
+      <p>{quantity(item)} pour 1 {unit} · K FO {PRECISE_FORMAT.format(cost.kFo)}</p>
+      {!cost.missingPrice && <p className="font-mono text-xs text-primary">{QUANTITY_FORMAT.format(readLineQuantity(item))} × {price(props)} × {PRECISE_FORMAT.format(cost.kFo)}</p>}
     </section>
     <section className="grid gap-1 border-t border-border pt-4">
       <h4 className="flex justify-between font-semibold text-warning">Main-d’œuvre <span>{cost.missingRate || cost.missingHours ? "—" : formatDraftCost(cost.mo)}</span></h4>
@@ -167,13 +167,13 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
       cost.missingPrice ? "Sans prix" : formatDraftCost(toCountedLine(item).unit_cost_ht_cents), differentPrice, null],
     ["Métier", role?.name ?? (defaults.labor_role_id ? "Indisponible" : null), cost.role?.name,
       !!defaults.labor_role_id && defaults.labor_role_id !== item.laborRoleId, role ? "labor_role_id" : null],
-    ["Pose", defaults.labor_hours_per_unit === null ? null : decimal.format(defaults.labor_hours_per_unit) + " h / " + (product.unit || "unité"),
+    ["Pose", defaults.labor_hours_per_unit === null ? null : PRECISE_FORMAT.format(defaults.labor_hours_per_unit) + " h / " + (product.unit || "unité"),
       item.laborHoursPerUnit === null ? formatHours(cost.hours) + " au total" :
-        decimal.format(item.laborHoursPerUnit) + " h / " + (item.unit || "unité"),
+        PRECISE_FORMAT.format(item.laborHoursPerUnit) + " h / " + (item.unit || "unité"),
       defaults.labor_hours_per_unit !== null && defaults.labor_hours_per_unit !== item.laborHoursPerUnit, "labor_hours_per_unit"],
-    ["K FO", defaults.default_k_fo === null ? null : decimal.format(defaults.default_k_fo),
-      decimal.format(cost.kFo), defaults.default_k_fo !== null && (cost.automatic || defaults.default_k_fo !== cost.kFo), "default_k_fo"],
-    ["K MO", defaults.default_k_mo === null ? null : decimal.format(defaults.default_k_mo),
+    ["K FO", defaults.default_k_fo === null ? null : PRECISE_FORMAT.format(defaults.default_k_fo),
+      PRECISE_FORMAT.format(cost.kFo), defaults.default_k_fo !== null && (cost.automatic || defaults.default_k_fo !== cost.kFo), "default_k_fo"],
+    ["K MO", defaults.default_k_mo === null ? null : PRECISE_FORMAT.format(defaults.default_k_mo),
       factor(item.kMo), defaults.default_k_mo !== null && defaults.default_k_mo !== readFiniteNumber(item.kMo, 1), "default_k_mo"],
   ] as const;
   const count = rows.filter(row => row[3]).length;
@@ -185,7 +185,7 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
   const delta = cost.cents - projected.cents;
   return <div className="grid gap-4 tabular-nums">
     <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-      <h4>Catalogue et kit · {quantity(item)}</h4><span className="text-info">{count} écart{count > 1 ? "s" : ""}</span>
+      <h4>Catalogue et kit · {quantity(item)}</h4><span className="text-info">{plural(count, "écart")}</span>
     </div>
     <div className="overflow-hidden rounded-card border border-border">
       <table className="w-full table-fixed text-right text-sm wrap-anywhere [&_td]:p-2 [&_th]:p-2">

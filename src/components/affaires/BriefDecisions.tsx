@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { canRetain, proposeInstruction, selectEffects, updatesInstruction, type DecisionReview } from "@/lib/affaires/brief-decisions";
 import { buildAffaireRegisterSectionHref } from "@/lib/affaires/register";
+import { plural } from "@/lib/text/plural";
 import { scopeInstructionPassage } from "@/lib/takeoff/plan-reading-passages";
 import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
 
@@ -41,8 +42,8 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
     <Disclosure className="brief-section-card my-4" defaultOpen={!saved} label={
       <span className="text-sm font-semibold">
         {manual ? "Décisions à relire sans synthèse IA" : "Ce que l’IA a compris de vos décisions"}
-        {" · "}{count} {count > 1 ? "points" : "point"}
-        {saved && <> · {review.accepted?.length} {review.accepted?.length === 1 ? "proposition retenue" : "propositions retenues"}</>}
+        {" · "}{plural(count, "point")}
+        {saved && <> · {plural(review.accepted?.length ?? 0, "proposition retenue", "propositions retenues")}</>}
         {!!conflicts && <> · {conflicts} à clarifier</>}
       </span>
     }>
@@ -53,7 +54,7 @@ export function BriefDecisions({ review, projectId, current, remaining, pending,
       </p>
       {Boolean(remaining) && <p className="mt-1 text-sm">
         <Link prefetch={false} className="text-primary underline" href={buildAffaireRegisterSectionHref({ projectId })}>
-          {remaining} {remaining === 1 ? "point reste ouvert" : "points restent ouverts"} dans le registre
+          {plural(remaining ?? 0, "point reste ouvert", "points restent ouverts")} dans le registre
         </Link>. Les réponses en attente ne sont pas retenues.
       </p>}
       <ul className="divide-y text-sm">

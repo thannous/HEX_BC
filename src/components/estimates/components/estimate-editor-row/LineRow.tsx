@@ -30,7 +30,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { parseMeasureFormula, parsePurchasePriceCents, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
+import { parsePurchasePriceCents, parseQuantityEntry, PURCHASE_PRICE_ERROR } from "@/lib/estimates/purchase-price-input";
 import { EditableCell } from "@/components/estimates/EditableCell";
 import { computeEstimateLineMargin, formatMarkupRatio } from "@/lib/estimates/line-margin";
 import { verticalLineProof, verticalProofLinks } from "@/lib/takeoff/vertical-line-source";
@@ -82,7 +82,6 @@ import {
   type LaborRole,
   type SupplierAlternative,
   formatNumberDisplay,
-  parseQuantityInput,
   readLaborSplitFields,
   toCellClassName,
   toCellKeyDownHandler,
@@ -424,8 +423,6 @@ export function LineRow({
   const quantityOutlierActive =
     detectedOutlierFlags.includes("quantity_outlier") &&
     !dismissedOutlierSet.has("quantity_outlier");
-  const readQuantity = (value: string) => value.trimStart().startsWith("=")
-    ? parseMeasureFormula(value, false) : parseQuantityInput(value);
   const readUnitCost = (value: string) => parsePurchasePriceCents(value, estimateCurrency);
   const priceOutlierActive =
     detectedOutlierFlags.includes("price_outlier") &&
@@ -717,7 +714,7 @@ export function LineRow({
               placement="bottom"
               fitEditor
               portal
-              className="estimate-line-more estimate-line-more--available"
+              className="estimate-line-more"
               contentClassName="estimate-line-more__menu"
               trigger={renderLineDetailsTrigger(item.title, detailMarker, markerId)}
             >
@@ -782,10 +779,10 @@ export function LineRow({
           })
         }
         // 2.3 review : même lecture qu'à l'import et au collage, trois décimales au plus.
-        isValidInput={(value) => readQuantity(value) !== null}
+        isValidInput={(value) => parseQuantityEntry(value) !== null}
         onChange={() => undefined}
         onCommit={(value) => {
-          const quantity = readQuantity(value);
+          const quantity = parseQuantityEntry(value);
           if (quantity === null) return;
           onPatchItem(item.id, { quantity }, { persist: true });
         }}

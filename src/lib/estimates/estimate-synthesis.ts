@@ -90,7 +90,7 @@ function legacyCosts(source: Source, rates: Map<string, number>) {
 export type SynthesisRole = { id: string; label: string; rate: number | null; cents: number; hours: number };
 export type SynthesisLine = {
   id: string; title: string; lot: string; lotId: string; type: string; supplies: number;
-  net: number | null; hours: number; labor: number;
+  net: number | null; hours: number;
 };
 export type EstimateSynthesis = {
   lines: SynthesisLine[]; roles: SynthesisRole[]; lots: number;
@@ -141,7 +141,7 @@ export function buildEstimateSynthesis(source: Source): EstimateSynthesis | null
     net += cost.net ?? 0;
     return { id, title, lot: parent?.title || "Hors lot", lotId: parent?.id ?? "",
       type: types.get(item.supply_type_id ?? "") || "Non renseigné", supplies: cost.supplies,
-      net: cost.net, hours: lineHours, labor: lineLabor };
+      net: cost.net, hours: lineHours };
   });
   // The legacy engine applies commercial adjustments to the footer only.
   const lineTotal = net;

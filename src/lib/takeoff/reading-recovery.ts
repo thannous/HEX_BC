@@ -6,6 +6,11 @@ export const recoverySchema = z.strictObject({
 }).refine(value => value.calls <= value.total && (value.mode !== "automatic" || value.total % 2 === 0));
 export type ReadingRecovery = z.infer<typeof recoverySchema>;
 
+/** What the browser may know of a saved reading, without the rest of its row. */
+export function recoveryOf({ jobId, mode, calls, total }: ReadingRecovery): ReadingRecovery {
+  return { jobId, mode, calls, total };
+}
+
 export function recoveryLabel({ calls, total, mode }: ReadingRecovery) {
   if (calls === total) return mode === "list" ? "Reprendre après la lecture des postes" : "Reprendre la consolidation";
   if (mode !== "automatic") return `Reprendre la mesure · partie ${calls + 1} sur ${total}`;

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { describeStage } from "./reading-progress";
+import { recoveryOf } from "./reading-recovery";
 import { savedReadings } from "./reading-recovery-server";
 import { createHash } from "node:crypto";
 
@@ -229,7 +230,7 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
   for (const job of memberJobs) {
     const saved = recoveries.saved.get(job.id);
     const stop = recoveries.stops.get(job.id);
-    if (saved) job.recovery = { jobId: job.id, mode: saved.mode, calls: saved.calls, total: saved.total };
+    if (saved) job.recovery = recoveryOf(saved);
     if (stop) job.stoppedStage = describeStage(stop);
   }
   const viewer = toTakeoffResumeViewer(context, project, execution);

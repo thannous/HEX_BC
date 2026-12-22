@@ -16,7 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { affaireTakeoffZoneHref, type AffaireOverviewTab, type AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
-import type { AffaireRegisterEntry, AffaireRegisterSummary, AffaireRegisterTimelineEvent } from "@/lib/affaires/register";
+import { isAffaireRegisterEntryResolved, type AffaireRegisterEntry, type AffaireRegisterSummary, type AffaireRegisterTimelineEvent } from "@/lib/affaires/register";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { AffaireHubMarginCardData, AffaireHubTimelineResult } from "@/lib/affaires/server";
 import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
@@ -306,7 +306,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   useDirectionAlertFocus(props.tab === "avancement" && !submission ? props.directionAlerts ?? [] : [], focusAlertsRequest);
   const missingCategories = (intakeWorkspace?.missingPieces ?? []).filter(piece =>
     !registerSummary?.briefPoints?.some(point => point.code === piece.code && point.documentDecision &&
-      (point.status === "validated" || point.status === "rejected")));
+      isAffaireRegisterEntryResolved(point.status)));
   const listed = registerPoints(projectId, props.registerEntries, missingCategories, intakeWorkspace?.briefDraft?.assumptions);
   const critical = registerSummary?.criticalOpenCount ?? 0;
   const criticalCategoryMissing = missingCategories.some((piece) => piece.severity === "critical");

@@ -1,8 +1,7 @@
 import { suggestDecision } from "./outline-decision";
 import type { OutlineDraft } from "./estimate-outline-draft";
-import { outlineMatch, type OutlineLine, type OutlineObservation, type OutlineSection } from "./estimate-outline";
+import { outlineKey, outlineMatch, type OutlineLine, type OutlineObservation, type OutlineSection } from "./estimate-outline";
 import { promptLine } from "./prompt-text";
-import { sha256Hex } from "./sha256";
 import { decisionLines } from "./outline-decision-lines";
 import type { OutlineDecision } from "./outline-decision";
 
@@ -52,7 +51,7 @@ export function dialogueSnapshot(job: string, rows: OutlineObservation[], delive
     if (!question) continue;
     const zone = promptLine(row.zone, 140);
     const match = outlineMatch(row);
-    const key = sha256Hex(JSON.stringify([row.fileId ?? job, row.page, match, row.category, zone, question])).slice(0, 24);
+    const key = outlineKey(JSON.stringify([row.fileId ?? job, row.page, match, row.category, zone, question]));
     questions.set(key, { job, key, match, question, zone, work: promptLine(row.label, 150), page: row.page,
       file: row.fileId, source: row.fileId ? null : row.name, suggestion: row.suggestion });
   }
@@ -95,7 +94,7 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
     const { branch, token, text, review, ...q } = answer;
     const section = byId.get(branch);
     if (!section || !place) continue;
-    const origin = review?.item && sha256Hex(review.item).slice(0, 24);
+    const origin = review?.item && outlineKey(review.item);
     const retained = origin && [...byMatch.values()].flat().find(({ line }) => line.origins.some(o => o.key === origin));
     const { node, ...effect } = review
       ? { node: retained ? retained.node : section, reviewed: review.item ? "retained" as const : "dismissed" as const,
@@ -118,7 +117,7 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
     const candidates = byMatch.get(match) ?? [];
     // Homonyms from different trades can share a suggestion. The source page
     // takes precedence, and an unresolved tie remains for the estimator.
-    const document = sha256Hex(q.file ?? q.job).slice(0, 24);
+    const document = outlineKey(q.file ?? q.job);
     const located = candidates.filter(({ line }) => line.match === line.key || line.origins.some(origin =>
       origin.document === document && (q.page === null || origin.page === q.page)
       && (q.file || !q.source || !origin.name || origin.name === q.source)));
@@ -127,7 +126,7 @@ export function annotateDialogue(sections: OutlineSection[], draft: OutlineDraft
     let node = exact?.node ?? (!candidates.length && suggestion && byId.get(suggestion));
     if (!node) {
       // The control may remove an ouvrage. Its question remains actionable without resurrecting its quantity.
-      const key = sha256Hex("outline-unplaced-questions").slice(0, 24);
+      const key = outlineKey("outline-unplaced-questions");
       node = byId.get(key);
       if (!node) {
         node = { key, title: "Questions à classer", count: 0, lines: [], children: [] };

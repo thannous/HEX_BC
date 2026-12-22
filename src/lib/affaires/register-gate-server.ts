@@ -22,6 +22,7 @@ import {
   extractAffaireRegisterContinuationDecision,
   extractAffaireRegisterRevalidationRequest,
   isAffaireRegisterEntryRevalidationRequired,
+  isAffaireRegisterEntryResolved,
   resolveAffaireRegisterBusinessLocation,
   type AffaireRegisterClientClarificationRequest,
   type AffaireRegisterContinuationDecision,
@@ -143,7 +144,7 @@ async function loadAffaireRegisterGateSummary(
       ? "À revalider" : status === "validated" ? "Traité" : status === "rejected" ? "Écarté"
       : status === "clarify_with_client" ? "En attente client" : "À traiter";
     briefPoints.push({ id: row.id, code, text: row.text, status, label, covered, documentDecision,
-      ...(!covered && (status === "validated" || status === "rejected") && typeof metadata.briefReason === "string" && { forBrief: true }),
+      ...(!covered && isAffaireRegisterEntryResolved(status) && typeof metadata.briefReason === "string" && { forBrief: true }),
       ...(resolution && { resolution }),
       ...(status === "rejected" && !covered && typeof metadata.briefReason === "string" && { resolution: metadata.briefReason }),
       ...(status === "validated" && !covered && typeof metadata.resolution === "string" && { resolution: metadata.resolution }) });

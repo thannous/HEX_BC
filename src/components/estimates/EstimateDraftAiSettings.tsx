@@ -6,7 +6,7 @@ import { loadEstimateDraftAiOptions } from "@/app/dashboard/estimates/_actions/d
 import { AssistantAiFeatureSettings } from "@/components/ai/AssistantAiSettings";
 import { Alert } from "@/components/ui/alert";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
-import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
+import { confirmedAiRequest, defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import type { EstimateDraftAiRequest } from "@/lib/estimates/schemas";
 
 type Options = Awaited<ReturnType<typeof loadEstimateDraftAiOptions>>;
@@ -32,14 +32,7 @@ export function useEstimateDraftAiSettings(versionId: string, enabled: boolean) 
   const value = options
     ? (choice?.versionId === versionId ? choice.value : defaultAiRequestSettings(options.defaultSource, options.sources))
     : undefined;
-  let request: EstimateDraftAiRequest | null = null;
-  if (value?.preferences) {
-    const { source, preferences: { model, reasoningEffort: effort } } = value;
-    if (source === "chatgpt_plan") request = { source, model, effort, ...(options?.planConnectionId && { expectedConnectionId: options.planConnectionId }) };
-    if (source === "personal_api_key" && options?.keyConnectionId) {
-      request = { source, model, effort, expectedConnectionId: options.keyConnectionId };
-    }
-  }
+  const request: EstimateDraftAiRequest | null = confirmedAiRequest(value, options);
 
   return {
     options, value, request,

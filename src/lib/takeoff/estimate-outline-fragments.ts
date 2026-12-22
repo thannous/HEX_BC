@@ -18,33 +18,31 @@ export function outlineChunk(jobId: string, source: DownloadedTakeoffFile, chunk
   dialogue?: { explicit: UnmeasuredQuestion[]; raw: TakeoffExchange }): OutlineObservation[] {
   const checks = new Map(control?.readings.map(reading => [reading.id, reading]));
   const flagged = new Set(control?.pages.filter(page => page.issues.length).map(page => page.page));
+  /** Where a page of the part sits in its own document; nothing for a page another part owns. */
+  function locate(page: number) {
+    const offset = chunk.startPage + page - 2;
+    if (!owned.includes(offset + 1)) return;
+    const file = source.sourceDocumentsByPage?.[offset] ?? source.sourceDocument;
+    return { fileId: file?.kind === "plan_file" ? file.plan_file_id : null,
+      name: source.sourceFileNamesByPage?.[offset] ?? source.fileName, page: source.sourcePageNumbersByPage?.[offset] ?? offset + 1 };
+  }
   const rows = exchange.items.flatMap<OutlineObservation>((item, index) => {
     if (!item.source_page) return [];
-    const offset = chunk.startPage + item.source_page - 2;
-    if (!owned.includes(offset + 1)) return [];
-    const file = source.sourceDocumentsByPage?.[offset] ?? source.sourceDocument;
+    const place = locate(item.source_page);
+    if (!place) return [];
     const check = checks.get(index + 1);
     const note = check && (check.quantity !== item.quantity || !check.unit || checkUnit(check.unit) !== checkUnit(item.unit))
       ? check.quantity == null ? "Contrôle non concluant" : "Écart au contrôle · " + check.quantity + " " + check.unit
       : flagged.has(item.source_page) ? "Anomalie sur cette page" : item.hypothesis ? "Hypothèse à vérifier" : null;
     return [{
       id: [jobId, chunk.index, index].join(":"), itemId: null, label: item.designation, category: item.category ?? null,
-      suggestion: suggestionOf(item), ...questionOf(item),
-      fileId: file?.kind === "plan_file" ? file.plan_file_id : null,
-      name: source.sourceFileNamesByPage?.[offset] ?? source.fileName,
-      page: source.sourcePageNumbersByPage?.[offset] ?? offset + 1,
+      suggestion: suggestionOf(item), ...questionOf(item), ...place,
       quantity: item.quantity, unit: item.unit, note, stage: control ? "controlled" : automatic ? "first" : "fragment",
     }];
   });
   if (!dialogue) return rows;
   const questions = outlineQuestions({ jobId, part: chunk.index, pages: chunk.endPage - chunk.startPage + 1,
-    ...dialogue, rows, checked: control ? exchange : undefined, source(page) {
-      const offset = chunk.startPage + page - 2;
-      if (!owned.includes(offset + 1)) return;
-      const file = source.sourceDocumentsByPage?.[offset] ?? source.sourceDocument;
-      return { fileId: file?.kind === "plan_file" ? file.plan_file_id : null,
-        name: source.sourceFileNamesByPage?.[offset] ?? source.fileName, page: source.sourcePageNumbersByPage?.[offset] ?? offset + 1 };
-    } });
+    ...dialogue, rows, checked: control ? exchange : undefined, source: locate });
   return [...rows, ...questions];
 }
 

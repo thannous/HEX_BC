@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CircleAlert, CircleCheck, RotateCw } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { affaireTakeoffZoneHref, planReadingHref } from "@/lib/affaires/hub-panels";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import type { InterruptedControl } from "@/lib/takeoff/estimate-outline";
 import { retainedReading } from "@/lib/takeoff/reading-interruption";
@@ -60,7 +60,7 @@ export function ReadingInterruption({ line, projectId, diagnostic, activityHref,
     : editPlan ? affaireTakeoffZoneHref(projectId, { openOptions: true })
     : activityHref && !saved ? activityHref
     : projectId && job && !blocked
-      ? `/dashboard/affaires/${projectId}/takeoff?relirePlan=${job}${saved ? "&reprendre=1" : ""}` : activityHref;
+      ? planReadingHref(projectId, job, Boolean(saved)) : activityHref;
   const label = editDocument ? "Vérifier le document" : editPlan ? "Vérifier les réglages"
     : blocked || !job ? "Voir le suivi du métré" : saved ? recoveryLabel(saved)
     : activityHref ? "Vérifier le plan" : "Relire ce plan";

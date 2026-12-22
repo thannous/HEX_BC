@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { PRECISE_FORMAT, QUANTITY_FORMAT } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { isArticleToChooseLine, laborHoursForQuantity } from "@/lib/estimates/assembly-article-link";
@@ -45,7 +45,6 @@ type Props = {
 };
 
 const numeric = { size: "sm", type: "number", min: 0, step: "any", className: style.number } as const;
-const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 
 export function AssemblyCostRow({
   index,
@@ -265,7 +264,7 @@ export function AssemblyCostRow({
                 id={id + "-k-fo"}
                 value={manual ? item.kFo : ""}
                 placeholder={String(cost.kFo)}
-                title={"K FO " + decimal.format(cost.kFo) + " · " + kFoOrigin}
+                title={"K FO " + PRECISE_FORMAT.format(cost.kFo) + " · " + kFoOrigin}
                 onChange={(event) =>
                   update({
                     kFo: event.target.value,
@@ -333,7 +332,7 @@ export function AssemblyCostRow({
             }
           />
           {cost.hasTime && !cost.hours && item.laborHoursPerUnit !== null &&
-            <span className="text-xs text-muted-foreground">{decimal.format(item.laborHoursPerUnit)} h par unité · total arrondi</span>}
+            <span className="text-xs text-muted-foreground">{PRECISE_FORMAT.format(item.laborHoursPerUnit)} h par unité · total arrondi</span>}
           <div className={moClass} data-neutral={Number(item.kMo || 1) === 1}>
             <FieldLabel className="sr-only" htmlFor={id + "-k-mo"}>
               Coefficient MO
@@ -495,7 +494,7 @@ export function AssemblyCostRow({
         {!laborOnly && (
           <div>
             <strong className="text-info">Fourniture · {family?.name ?? "Non classé"}</strong>
-            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO {decimal.format(cost.kFo)} · {kFoOrigin}.</p>
+            <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO {PRECISE_FORMAT.format(cost.kFo)} · {kFoOrigin}.</p>
             <p>
               {manual
                 ? "K FO manuel conservé au devis. Effacez le coefficient pour revenir au mode automatique."
@@ -503,8 +502,8 @@ export function AssemblyCostRow({
             </p>
             {family ? (
               <p>
-                Base entreprise × {decimal.format(family.default_fo_provision)} ou, si le transport est compris, ×{" "}
-                {decimal.format(family.transport_fo_coefficient ?? family.default_fo_provision)}.
+                Base entreprise × {PRECISE_FORMAT.format(family.default_fo_provision)} ou, si le transport est compris, ×{" "}
+                {PRECISE_FORMAT.format(family.transport_fo_coefficient ?? family.default_fo_provision)}.
               </p>
             ) : (
               <p className="text-warning">Choisissez une famille pour le suivi des achats.</p>
@@ -515,7 +514,7 @@ export function AssemblyCostRow({
           <strong className="text-warning">Pose · {role?.name ?? "Métier à préciser"}</strong>
           <p>
             {item.laborHoursPerUnit !== null
-              ? decimal.format(item.laborHoursPerUnit) +
+              ? PRECISE_FORMAT.format(item.laborHoursPerUnit) +
                 " h par unité × " +
                 QUANTITY_FORMAT.format(readLineQuantity(item)) +
                 " = "

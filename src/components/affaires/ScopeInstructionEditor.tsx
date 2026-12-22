@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { pendingScopeProposal } from "@/lib/affaires/brief-decisions";
 import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
 import { scopeInstructionPassage, scopeWarningTerms } from "@/lib/takeoff/plan-reading-passages";
@@ -18,8 +19,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
 }) {
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const proposal = !briefOutdated && draft.pricingScopeProposal !== draft.scopeInstruction?.text
-    ? draft.pricingScopeProposal : undefined;
+  const proposal = briefOutdated ? undefined : pendingScopeProposal(draft);
   const [text, setText] = useState(draft.scopeInstruction?.text ?? proposal ?? "");
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const [separation, setSeparation] = useState<{ original: string; note: string } | null>(null);

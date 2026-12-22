@@ -22,11 +22,8 @@ import {
   extractAffaireRegisterContinuationDecision,
   extractAffaireRegisterRevalidationRequest,
   normalizeAffaireRegisterText,
-  type AffaireRegisterEntryKind,
-  type AffaireRegisterEntryOriginKind,
   type AffaireRegisterEntrySeverity,
   type AffaireRegisterEntryStatus,
-  type AffaireRegisterScopeType,
   type AffaireRegisterSeverityDecision,
 } from "./register";
 
@@ -196,7 +193,6 @@ async function reconcileDecisionSources(
 async function deactivateMissingSyncEntries(input: {
   supabase: Supabase;
   projectId: string;
-  originKind: AffaireRegisterEntryOriginKind;
   activeSyncKeys: Set<string>;
   actorUserId?: string | null;
   reason: string;
@@ -208,7 +204,7 @@ async function deactivateMissingSyncEntries(input: {
       { count: "exact" }
     )
     .eq("project_id", input.projectId)
-    .eq("origin_kind", input.originKind)
+    .eq("origin_kind", "system")
     .eq("kind", "missing_piece")
     .eq("is_active", true));
 
@@ -243,13 +239,12 @@ async function deactivateMissingSyncEntries(input: {
         extractAffaireRegisterContinuationDecision(row.metadata) || extractAffaireRegisterRevalidationRequest(row.metadata) ||
         row.metadata.followUp) continue;
     if (row.sync_key && input.activeSyncKeys.has(row.sync_key)) continue;
-    const nextStatus = input.originKind === "system" ? "validated" : row.status;
     await updateAffaireRegisterEntryWithEvent({
       supabase: input.supabase,
       entryId: row.id,
       actorUserId: input.actorUserId ?? null,
       patch: {
-        status: nextStatus,
+        status: "validated",
         is_active: false,
       },
       eventType: "deactivated",
@@ -260,7 +255,7 @@ async function deactivateMissingSyncEntries(input: {
         is_active: true,
       } satisfies Json,
       afterPayload: {
-        status: nextStatus,
+        status: "validated",
         is_active: false,
       } satisfies Json,
       fallbackMessage: "Impossible de désactiver une entrée du registre.",
@@ -272,19 +267,10 @@ async function upsertSyncedEntries(input: {
   supabase: Supabase;
   project: AffaireAccessProject;
   rows: Array<{
-    versionId?: string | null;
-    sourceDocumentId?: string | null;
-    kind: AffaireRegisterEntryKind;
-    code?: string | null;
+    code: string;
     text: string;
     severity: AffaireRegisterEntrySeverity;
-    scopeType: AffaireRegisterScopeType;
-    scopeId?: string | null;
-    scopeRef?: string | null;
-    scopeLabel: string;
-    sourceFileName?: string | null;
     syncKey: string;
-    originKind: AffaireRegisterEntryOriginKind;
   }>;
   actorUserId?: string | null;
   reason: string;
@@ -315,19 +301,19 @@ async function upsertSyncedEntries(input: {
 
       return {
         project_id: input.project.id,
-        version_id: row.versionId ?? null,
-        source_document_id: row.sourceDocumentId ?? null,
-        kind: row.kind,
-        code: row.code ?? null,
+        version_id: null,
+        source_document_id: null,
+        kind: "missing_piece" as const,
+        code: row.code,
         text: row.text,
         severity: severityResolution.severity,
         status: nextStatus,
-        origin_kind: row.originKind,
-        scope_type: row.scopeType,
-        scope_id: row.scopeId ?? null,
-        scope_ref: row.scopeRef ?? null,
-        scope_label: row.scopeLabel,
-        source_file_name: row.sourceFileName ?? null,
+        origin_kind: "system" as const,
+        scope_type: "project" as const,
+        scope_id: null,
+        scope_ref: null,
+        scope_label: input.project.name,
+        source_file_name: null,
         sync_key: row.syncKey,
         is_active: true,
         metadata: buildAffaireRegisterDerivedMetadata({
@@ -335,17 +321,17 @@ async function upsertSyncedEntries(input: {
             ...baseMetadata,
             severityDecision: severityResolution.decision,
           },
-          kind: row.kind,
-          code: row.code ?? null,
+          kind: "missing_piece",
+          code: row.code,
           severity: severityResolution.severity,
           status: nextStatus,
-          scopeType: row.scopeType,
-          scopeId: row.scopeId ?? null,
-          scopeRef: row.scopeRef ?? null,
-          scopeLabel: row.scopeLabel,
-          versionId: row.versionId ?? null,
-          sourceDocumentId: row.sourceDocumentId ?? null,
-          sourceFileName: row.sourceFileName ?? null,
+          scopeType: "project",
+          scopeId: null,
+          scopeRef: null,
+          scopeLabel: input.project.name,
+          versionId: null,
+          sourceDocumentId: null,
+          sourceFileName: null,
           clientClarificationRequest:
             existing && existing.is_active
               ? extractAffaireRegisterClientClarificationRequest(existing.metadata)
@@ -484,7 +470,6 @@ async function upsertSyncedEntries(input: {
   await deactivateMissingSyncEntries({
     supabase: input.supabase,
     projectId: input.project.id,
-    originKind: input.rows[0]?.originKind ?? "system",
     activeSyncKeys,
     actorUserId: input.actorUserId ?? null,
     reason: input.reason,
@@ -503,17 +488,13 @@ export async function syncAffaireRegisterMissingPieces(input: {
   actorUserId?: string | null;
 }) {
   const rows = input.missingPieces.filter((piece) => piece.code !== "missing_plans").map((piece) => ({
-    kind: "missing_piece" as const,
     code: piece.code,
     text: piece.label,
     // A previous import may still carry the old required-document defaults.
     // Explicit user decisions are applied from existing metadata by upsertSyncedEntries.
-    severity: (["missing_dpgf", "missing_plans", "missing_cctp", "missing_bpu_dqe"].includes(piece.code)
+    severity: (["missing_dpgf", "missing_cctp", "missing_bpu_dqe"].includes(piece.code)
       ? "warning" : piece.severity) as AffaireRegisterEntrySeverity,
-    scopeType: "project" as const,
-    scopeLabel: input.project.name,
     syncKey: toSyncKey(piece.code),
-    originKind: "system" as const,
   }));
 
   await upsertSyncedEntries({

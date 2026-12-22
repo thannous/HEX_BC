@@ -1,5 +1,6 @@
 "use client";
 
+import { decisionsPending, pendingScopeProposal } from "@/lib/affaires/brief-decisions";
 import { briefRegisterPoint, gapCode } from "@/lib/affaires/register-brief";
 import { buildAffaireRegisterSectionHref, type BriefRegisterPoint } from "@/lib/affaires/register";
 import Link from "next/link";
@@ -168,8 +169,7 @@ export function BriefReviewPanel({
   const needsReview = (group: typeof reviewGroups[number]) => group.key === "scope" || group.count > 0;
 
   const instruction = briefDraft.scopeInstruction;
-  const proposal = !briefOutdated && briefDraft.pricingScopeProposal !== instruction?.text
-    ? briefDraft.pricingScopeProposal : undefined;
+  const proposal = briefOutdated ? undefined : pendingScopeProposal(briefDraft);
   const activeSection = reviewSection(editingSection) ?? selected ??
     reviewGroups.find(group => needsReview(group) && !isValidated(group.key))?.key ?? "scope";
 
@@ -382,7 +382,7 @@ export function BriefReviewPanel({
                     )}
                     {group.key !== "vigilance_points" && editButton(group.key, group.label)}
                     {onToggleReview && needsReview(group) && !(lotProposal && group.key === "scope") && (
-                      <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending || Boolean(group.key === "scope" && briefDraft.decisionReview && !briefDraft.decisionReview.accepted)} onClick={() => toggleSection(group.key)}
+                      <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending || (group.key === "scope" && decisionsPending(briefDraft))} onClick={() => toggleSection(group.key)}
                         aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
                         {validated ? "Annuler la validation" : "Valider la rubrique"}
                       </Button>
