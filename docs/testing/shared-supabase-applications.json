@@ -2341,6 +2341,25 @@
         "Avis de sécurité de 232 à 239. Six INFO pour des tables privées sous RLS sans policy, volontairement inaccessibles, et un WARN pour takeoff_outline_marker, fonction SECURITY DEFINER ouverte aux membres qui ne renvoie qu’une empreinte. Aucune erreur dans les journaux Postgres pendant l’application. Réponse saine de /api/health avec le code alors en production.",
         "Aucun test métier en écriture sur la base partagée et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "Base partagée · copie, PDF, import DPGF, catalogue et prix de vente (#1649, #1659)",
+      "migrations": [
+        "20261222092000_estimate_copy_set_based_item_effects",
+        "20261222094500_estimate_pdf_publication_set_based",
+        "20261222100000_dpgf_import_rows_checked_once",
+        "20261222103000_catalogue_titles_read_once",
+        "20261222114100_estimate_sale_references"
+      ],
+      "checks": [
+        "À la demande du propriétaire, après fusion dans main (28a323752). Les cinq fichiers étaient les seuls de main absents de la base, hors 20261201083015_postgrest_schema_cache_load_timeout, laissé de côté volontairement.",
+        "Chaque fichier appliqué seul, dans l’ordre, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 624 à 629 entrées, versions distantes 20261222122547 à 20261222122758. Taille et SHA-256 du SQL enregistré identiques au fichier Git pour les cinq.",
+        "Lignes et versions de devis identiques avant et après, empreinte du contenu complet à l’appui (2 806 lignes, 33 versions). Journal d’audit inchangé.",
+        "Les fonctions privées sont fermées à tous les rôles de l’API. Les cinq fonctions d’import DPGF et de catalogue sont ouvertes au rôle authenticated et refusées à anon et au rôle de service. RLS active sur estimate_sale_references, table vide.",
+        "Avis de sécurité de 239 à 244 : cinq WARN pour ces fonctions SECURITY DEFINER ouvertes aux membres, qui contrôlent les droits avant de lire ou d’écrire. Aucune erreur dans les journaux Postgres pendant l’application."
+      ]
     }
   ]
 }
