@@ -22,7 +22,7 @@ import {
 import { IN_FLIGHT_NOTICE } from "./countMarksNotices";
 
 /**
- * What the member does to the gestures already in the session: one undone (its page's verification with it when the
+ * What the member does to the gestures already in the session: one or several undone (their page's verification with it when the
  * page is undecided again), one said distinct, the word on a gesture a save was refused for, all of them discarded.
  */
 export function useCountMarksSessionEntries({ answerId, current, refusedQuestion, setRefusedQuestion, setAskWords,
@@ -42,33 +42,36 @@ export function useCountMarksSessionEntries({ answerId, current, refusedQuestion
   /** Whether a save is on its way. */
   savingRef: RefObject<boolean>;
 }) {
-  const withoutEntry = useCallback((id: string) => {
-    if (inFlightRef.current.has(id)) {
+  const withoutEntries = useCallback((ids: readonly string[]) => {
+    if (ids.some((id) => inFlightRef.current.has(id))) {
       setNotice(IN_FLIGHT_NOTICE);
       return false;
     }
     // Undone, a gesture made on an undecided mark leaves it undecided again: its page's pending verification goes with
     // it (the command would refuse the whole batch), and the member is told.
     const value = sessionRef.current?.draft ?? null;
-    const entry = value?.entries.find((candidate) => candidate.id === id);
-    if (!entry || !value) return false;
-    const verification = entry.gesture.op !== "verify"
-      ? value.entries.find((candidate) => candidate.gesture.op === "verify" && candidate.page === entry.page) : undefined;
-    // Only when the page really is undecided once the gesture is undone (a later gesture may still decide its mark); when
-    // that cannot be told, when the undone gesture had decided an undecided mark.
-    const after = verification ? draftWithout(value, id, "") : null;
-    const left = after ? undecidedOn(after, entry.page) : null;
-    const goes = Boolean(verification && (left !== null ? left > 0
-      : entry.from !== null && UNDECIDED_STATES.includes(entry.from)));
-    const undone = updateDraft((draftValue) => {
-      const next = draftWithout(draftValue, id, newKey());
-      return goes && verification ? draftWithout(next, verification.id, newKey()) : next;
+    const undone = value?.entries.filter((candidate) => ids.includes(candidate.id)) ?? [];
+    if (!value || !undone.length) return false;
+    const undo = (from: CountMarkDraft, intentKey: string) => undone.reduce((next, { id }) => draftWithout(next, id, intentKey), from);
+    const after = undo(value, "");
+    // Only when the page really is undecided once the gestures are undone (a later gesture may still decide their mark);
+    // when that cannot be told, when an undone gesture had decided an undecided mark.
+    const verifications = value.entries.filter((candidate) => {
+      if (candidate.gesture.op !== "verify" || undone.includes(candidate)) return false;
+      const there = undone.filter((entry) => entry.gesture.op !== "verify" && entry.page === candidate.page);
+      if (!there.length) return false;
+      const left = undecidedOn(after, candidate.page);
+      return left !== null ? left > 0 : there.some(({ from }) => from !== null && UNDECIDED_STATES.includes(from));
     });
-    if (undone && goes) {
-      setNotice(`La déclaration de la page ${entry.page} vérifiée est retirée : un repère y redevient à décider.`);
+    const intentKey = newKey();
+    const applied = updateDraft((draftValue) => verifications.reduce((next, { id }) => draftWithout(next, id, intentKey),
+      undo(draftValue, intentKey)));
+    if (applied && verifications.length) {
+      setNotice(`La déclaration de la page ${verifications[0]!.page} vérifiée est retirée : un repère y redevient à décider.`);
     }
-    return undone;
+    return applied;
   }, [inFlightRef, sessionRef, setNotice, undecidedOn, updateDraft]);
+  const withoutEntry = useCallback((id: string) => withoutEntries([id]), [withoutEntries]);
   const giveDistinct = useCallback((id: string) => {
     if (inFlightRef.current.has(id)) {
       setNotice(IN_FLIGHT_NOTICE);
@@ -103,5 +106,5 @@ export function useCountMarksSessionEntries({ answerId, current, refusedQuestion
     setAskWords(false);
     setNotice("Modifications abandonnées.");
   }, [answerId, current, savingRef, setAskWords, setNotice, updateDraft]);
-  return { withoutEntry, giveDistinct, answerRefused, discard };
+  return { withoutEntry, withoutEntries, giveDistinct, answerRefused, discard };
 }

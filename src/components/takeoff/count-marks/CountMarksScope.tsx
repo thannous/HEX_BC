@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 
 import { CountMarksDisplayProvider } from "@/components/takeoff/count-marks/CountMarkSign";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { CountZoneReviewProvider } from "@/components/takeoff/count-marks/CountZoneReviewScope";
 import { useWorkspacePanelState } from "@/components/workspace";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
@@ -53,6 +54,8 @@ import {
   type CountMarkPoint,
   type CountMarkShown,
 } from "@/lib/takeoff/count-marks-view";
+import { countMarkZoneQuestions } from "@/lib/takeoff/count-marks-zones";
+import { plural } from "@/lib/text/plural";
 
 import {
   CountMarksContext,
@@ -636,6 +639,27 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const removeMarks = useCallback((markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") =>
     removeLegendMarks(markIds, reason === "legend_or_detail" ? undefined : { reason, note: null }), [removeLegendMarks]);
 
+  // Several proposals retained at once (a zone of the sheet kept): the batch's rule is the removals', and a proposal that
+  // holds a question (a possible twin, a doubt, another item's) is never decided for the member.
+  const retainMarks = useCallback((markIds: readonly string[]) => {
+    const session = sessionRef.current;
+    if (!markIds.length || refuseGesture() || pointingBlocked || savingRef.current || !pageSize) return false;
+    const selected = new Set(markIds);
+    const questions = countMarkZoneQuestions(shown, pageSize);
+    const targets = shown.filter((mark) => mark.mark && selected.has(mark.markId) && mark.state === "proposed" && !questions.has(mark.markId));
+    if (!session || session.draft.answerId !== answerId || targets.length !== selected.size) return false;
+    const intent = newKey();
+    const next = targets.reduce((draft, mark) => draftDecide(draft, { id: newKey(), op: "retain", markId: mark.markId, page,
+      state: mark.state, restoredTo: mark.state, word: null }, intent), session.draft);
+    if (!countMarksEditRequestSchema.safeParse(draftCommand(next)).success) {
+      setNotice("Cette zone dépasse la taille d’un enregistrement. Enregistrez les modifications en cours, puis gardez-la.");
+      return false;
+    }
+    if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return false;
+    setAnnouncement(`${plural(targets.length, "repère retenu", "repères retenus")}, à enregistrer.`);
+    return true;
+  }, [answerId, page, pageSize, pointingBlocked, refuseGesture, shown, updateDraft]);
+
   const removedMarks = removed?.marks;
   const decide = useCallback((op: "retain" | "restore", markId?: string | null) => {
     if (refuseGesture()) return;
@@ -751,7 +775,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     });
   }, [activeId, answerId, destinations, markOf, page, reader, refuseGesture, refusedBy, screen, start]);
 
-  const { withoutEntry, giveDistinct, answerRefused, discard } = useCountMarksSessionEntries({ answerId, current, refusedQuestion,
+  const { withoutEntry, withoutEntries, giveDistinct, answerRefused, discard } = useCountMarksSessionEntries({ answerId, current, refusedQuestion,
     setRefusedQuestion, setAskWords, setNotice, undecidedOn, updateDraft, sessionRef, inFlightRef, savingRef });
 
   const { rebase, loadNamed } = useCountMarksSaveRecovery({ reader, readLots, reload, refusedBy, withdrawForRight, updateDraft,
@@ -960,14 +984,14 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setAttempt((value) => value + 1);
     },
     dialog, panel, proofAsked, openDialog, closeDialog: () => setDialog(null),
-    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, addAt, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
-    verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
+    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, addAt, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, retainMarks, decide, reattribute,
+    verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, withoutEntries, giveDistinct, save, discard, loadMore, showRemoved,
     dismissNotice: () => setNotice(""),
     start, screen, readAgain,
   };
   return (
     <CountMarksContext.Provider value={value}>
-      <CountMarksDisplayProvider>{children}</CountMarksDisplayProvider>
+      <CountMarksDisplayProvider><CountZoneReviewProvider>{children}</CountZoneReviewProvider></CountMarksDisplayProvider>
     </CountMarksContext.Provider>
   );
 }

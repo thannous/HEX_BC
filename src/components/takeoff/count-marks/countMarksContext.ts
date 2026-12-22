@@ -179,6 +179,11 @@ export type CountMarksContextValue = {
   removeLegendMarks: (markIds: readonly string[], removal?: { reason: TakeoffCountMarkRemovalReason; note: string | null }) => boolean;
   /** Removes these marks of the page shown at once, each with the reason, as one change to save: removeLegendMarks. */
   removeMarks: (markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") => boolean;
+  /**
+   * Retains these proposals of the page shown at once, as one change to save; none when one of them holds a question the
+   * member answers alone (countMarkZoneQuestions), or when the draft would pass one save's limit.
+   */
+  retainMarks: (markIds: readonly string[]) => boolean;
   decide: (op: "retain" | "restore", markId?: string | null) => void;
   reattribute: (markId: string, target: CountMarksTarget) => Promise<void>;
   verifyPage: () => void;
@@ -188,6 +193,8 @@ export type CountMarksContextValue = {
    */
   pageLeft: number | null;
   withoutEntry: (id: string) => boolean;
+  /** Undoes several gestures of the session at once, as one change (a zone kept or dismissed). */
+  withoutEntries: (ids: readonly string[]) => boolean;
   giveDistinct: (id: string) => void;
   save: () => Promise<void>;
   discard: () => void;

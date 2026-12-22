@@ -366,4 +366,77 @@ describe("Propositions de repères", () => {
       shots: { origins: originsShot, dense: denseShot },
     });
   });
+
+  test("REPERES03 relit une grande feuille zone par zone : garde, écarte, annule et enregistre", options, async ({ ui }) => {
+    const { app, army, screen } = ui;
+    const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "ZONES" });
+    // An A0 across, a fictional floor: five zones across, four down.
+    const [width, height] = [3370, 2384];
+    const at = (x: number, y: number) => ({ x, y });
+    // B1 holds six basins, three of them side by side; D2 two, one of them drawn twice; E4 one whose item is unknown.
+    const basins = [at(0.24, 0.08), at(0.27, 0.08), at(0.3, 0.08), at(0.24, 0.18), at(0.3, 0.18), at(0.36, 0.18)];
+    const doubled = [at(0.65, 0.4), at(0.7, 0.4), at(0.7006, 0.4)];
+    const unknown = at(0.9, 0.9);
+    const pdf = await PDFDocument.create();
+    for (let page = 1; page <= 9; page++) {
+      const sheet = pdf.addPage(page === 2 ? [width, height] : [842, 595]);
+      sheet.drawText(`Plan fictif - page ${page}`, { x: 30, y: 30, size: 12 });
+      if (page !== 2) continue;
+      for (let column = 0; column < 10; column++) for (let row = 0; row < 6; row++) {
+        const room = { x: 120 + column * 312, y: 140 + row * 360, width: 312, height: 360 };
+        sheet.drawRectangle({ ...room, borderWidth: 5 });
+        sheet.drawText(`Local ${row + 1}.${column + 1}`, { x: room.x + 24, y: room.y + 24, size: 16 });
+        sheet.drawLine({ start: { x: room.x + 200, y: room.y }, end: { x: room.x + 250, y: room.y + 50 }, thickness: 2 });
+      }
+      for (const { x, y } of [...basins, ...doubled, unknown]) {
+        sheet.drawEllipse({ x: x * width, y: height - y * height, xScale: 13, yScale: 9, borderWidth: 2 });
+        sheet.drawCircle({ x: x * width, y: height - y * height, size: 2 });
+      }
+    }
+    const geometry = { ...COUNT_MARKS_GEOMETRY, view_box: [0, 0, width, height], width, height };
+    const seeded = await seedPublishedItemTable(owner, { name: `${army.runPrefix}-ZONES`, labels: ["Lavabo fictif"], answers: ["measured"],
+      planPdf: Buffer.from(await pdf.save()), countMarks: ([item]) => ({
+        pages: [{ page: 2, geometry }, { page: 7, geometry: COUNT_MARKS_GEOMETRY }],
+        marks: [...basins, ...doubled, unknown].map((point, index) => ({ page: 2, ...point, proposals: [{ item_id: item,
+          state: point === unknown ? "to_attribute" : "proposed", method: "symbol_count", method_version: "banc-1", source_key: `zone-${index}` }] })),
+      }) });
+    const answer = (await readCountAnswers(seeded.projectId))[seeded.itemIds[0]!]!;
+    const read = () => apiRequest<Envelope<MarksView>>(ui.browser, "GET",
+      `/api/affaires/${seeded.projectId}/takeoff/count-marks?reponse=${answer}&page=2`);
+    await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?poste=${seeded.itemIds[0]}&plan=${seeded.planId}&page=2`);
+    await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+    const panel = screen.getByRole("button", "Repères du poste", { exact: true });
+    if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
+    await screen.getByRole("button", "Revoir par zones").click();
+    const review = ui.locator('[data-testid="reperes-zones"]');
+    const cell = (name: string) => ui.locator(`[data-testid="reperes-zones-carte"] [data-zone="${name}"]`);
+    // The first zone that waits, not an empty one; its sheet is on the map.
+    await expect(review).toHaveAttribute("data-zone", "B1");
+    await expect(cell("B1")).toHaveAttribute("data-left", "6");
+    const shots = { zone: await app.screenshot("reperes03-zone") };
+    await screen.getByRole("button", "Garder 6").click();
+    // D2: the pair drawn at one place is never kept with the zone; its first mark is dismissed alone, the other kept.
+    await expect(review).toHaveAttribute("data-zone", "D2");
+    await screen.getByRole("button", "Garder 1", { exact: true }).click();
+    await expect(cell("D2")).toHaveAttribute("data-left", "2");
+    await expect(ui.locator('[data-testid="reperes-zones-question"]')).toContainText("au même endroit");
+    Object.assign(shots, { question: await app.screenshot("reperes03-question") });
+    // Dismissed whole, then undone: the zone is back with what it held, the first zone still kept.
+    await screen.getByRole("button", "Écarter 2").click();
+    await expect(review).toHaveAttribute("data-zone", "E4");
+    await screen.getByRole("button", "Annuler D2").click();
+    await expect(review).toHaveAttribute("data-zone", "D2");
+    await expect(cell("D2")).toHaveAttribute("data-left", "2");
+    await expect(cell("B1")).toHaveAttribute("data-left", "0");
+    await screen.getByRole("button", "Écarter 2").click();
+    await screen.getByRole("button", "Écarter 1").click();
+    await expect(review).toContainText("feuille relue");
+    await screen.getByRole("button", "Page 2 vérifiée").click();
+    Object.assign(shots, { done: await app.screenshot("reperes03-relue") });
+    await screen.getByRole("button", "Enregistrer (11)").click();
+    await expect(ui.locator('[data-testid="reperes-session"]')).toHaveCount(0);
+    const saved = (await read()).body.data;
+    expect(saved.summary).toMatchObject({ retained: 7, proposed: 0, toAttribute: 0, verifiedPages: 1 });
+    await recordEvidence(army, "REPERES03", { summary: saved.summary, shots });
+  });
 });
