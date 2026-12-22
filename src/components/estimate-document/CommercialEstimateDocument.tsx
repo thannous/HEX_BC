@@ -289,15 +289,10 @@ const FOOTER_FONT_PT = 7;
 const FOOTER_LINE_HEIGHT = 1.35;
 const FOOTER_LINE_PT = FOOTER_FONT_PT * FOOTER_LINE_HEIGHT;
 const A4_WIDTH_PT = 595.28;
-const LINE_HEIGHT = 1.35;
 const ROW_FONT_PT = 8.5;
 /**
- * Interligne de tout le contenu : react-pdf convertit en points l'interligne relatif de la page (1,35 × 9,5 pt) et
- * le transmet tel quel, même aux rangées en 8,5 pt (une désignation de 90 lignes mesure 90 × 12,825 pt).
- */
-const PAGE_LINE_PT = 9.5 * LINE_HEIGHT;
-/**
- * Interligne du tableau des prix, un multiple exact de 1/16 pt (#1642). Yoga donne les positions en float32 : avec
+ * Interligne des rangées qui se suivent sur plusieurs pages (tableau des prix, récapitulatif par rubrique, taux), un
+ * multiple exact de 1/16 pt (#1642). Yoga donne les positions en float32 : avec
  * l'interligne de la page (12,825), elles s'arrondissent, et au-delà d'environ 16 000 pt de tableau l'écart dépasse
  * la tolérance de @react-pdf/paginate (0,001 pt). Il prend alors deux rangées voisines pour des colonnes qui se
  * chevauchent, ne coupe plus le tableau et le rogne sur une seule page. Des hauteurs exactes en binaire ne
@@ -390,7 +385,7 @@ const companyStyles = StyleSheet.create({
   /** Sous-total d'une rubrique de premier niveau, sous sa dernière rangée. */
   subtotal: { color: colors.brandBlue, fontWeight: 700, borderTop: `1px solid ${colors.brandBlue}` },
   limitHeading: { backgroundColor: colors.brandBlueLight, textAlign: "center", padding: 2, fontSize: 9, fontWeight: 700, color: colors.brandBlue, marginTop: 6, marginBottom: 4 },
-  rateRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", paddingVertical: 4,
+  rateRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", paddingVertical: 4, lineHeight: TABLE_LINE_HEIGHT,
     borderBottom: `1px solid ${colors.border}` },
   conditionsHeader: { position: "absolute", top: 12, left: 28, right: 22 },
   pageTitle: { textAlign: "center", textTransform: "uppercase", fontSize: 18.5, lineHeight: 1.25,
@@ -462,7 +457,7 @@ export class EstimateSheetOverflow extends Error {
   }
 }
 
-/** A node of the laid-out document that react-pdf hands to `onRender`, just before it draws it. */
+/** A node of the laid-out document that react-pdf hands to `onRender`, before it returns the bytes. */
 type LaidOutNode = { type: string; box?: { top?: number; height?: number }; style?: { position?: string; height?: number | string }; children?: LaidOutNode[] };
 
 export class EstimatePdfClipped extends Error {
@@ -865,7 +860,7 @@ function createPdfTemplate(templateA: boolean) {
     const label = (row: CommercialRow) => pdfText(rowValues(row, model)[0]!);
     // Revue de 366bef7e0 : une rangée reste entière tant que son majorant tient dans une demi-page, sinon elle se coupe.
     const breaks = (row: CommercialRow) =>
-      maxPdfTextLines(label(row), CONTENT_WIDTH_PT - RECAP_AMOUNT_MAX_PT - 12, 9.5) * PAGE_LINE_PT + 9 > maxBlock;
+      maxPdfTextLines(label(row), CONTENT_WIDTH_PT - RECAP_AMOUNT_MAX_PT - 12, 9.5) * TABLE_LINE_PT + 9 > maxBlock;
     return <>
       <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{ESTIMATE_RUBRIC_RECAP_TITLE}</Text>
       <View style={pdfStyles.block}>
