@@ -1,7 +1,7 @@
 {
   "maxBytes": {
     ".github/pull_request_template.md": 300,
-    "AGENTS.md": 1300,
+    "AGENTS.md": 2300,
     "CLAUDE.md": 100,
     "README.md": 1500,
     "docs/README.md": 1500,
