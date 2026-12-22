@@ -17,6 +17,7 @@ import {
   documentReasons, documentStatus, documentSlots, outstandingChoices, type DocumentChoice, type DocumentReason,
 } from "@/lib/affaires/register-documents";
 import type { AffaireRegisterCardProps } from "./registerTypes";
+import { accepted } from "@/lib/http/action-refusal";
 import { getErrorMessage } from "./registerViewModel";
 
 function choiceFor(reason: DocumentReason): DocumentChoice {
@@ -81,10 +82,10 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
     if (!draft || !status || pending || needsFile || needsAnswer || unchanged) return;
     start(async () => {
       try {
-        await updateAffaireRegisterEntryStatusAction({
+        accepted(await updateAffaireRegisterEntryStatusAction({
           projectId, versionId, entryId: entry.id, status, documents: draft,
           expectedUpdatedAt: entry.updatedAt, comment: note.trim() || null,
-        });
+        }));
         setDraft(null);
         toast.success({ title: "Décision enregistrée", description: outcomes[status] });
         router.refresh();

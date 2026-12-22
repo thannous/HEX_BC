@@ -158,6 +158,24 @@ describe("inkSymbolHits", () => {
     for (const copy of row) expect(merged.filter((hit) => Math.hypot(hit.x - copy.x, hit.y - copy.y) < 1)).toHaveLength(1);
   });
 
+  it("asks about a copy crossed by a bar when every side is a separate stroke", async () => {
+    const pdf = await PDFDocument.create(), sheet = pdf.addPage([400, 300]);
+    const line = (x0: number, y0: number, x1: number, y1: number) =>
+      sheet.drawLine({ start: { x: x0, y: 300 - y0 }, end: { x: x1, y: 300 - y1 }, thickness: 0.4, color: rgb(0, 0, 0) });
+    for (const x of [60, 150, 240]) for (const h of [9, 4]) {
+      for (const [a, b, u, v] of [[-h, -h, h, -h], [h, -h, h, h], [h, h, -h, h], [-h, h, -h, -h]]) line(x + a, 100 + b, x + u, 100 + v);
+    }
+    line(231, 100, 249, 100);
+    const page = await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }), ink = indexInkPage(page)!;
+    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 50 / 400, y0: 90 / 300, x1: 70 / 400, y1: 110 / 300 })!, performance.now() + 20_000);
+    expect(near(paired.hits, { x: 240, y: 100 })?.doubts).toEqual([]);
+    const model = box(60, 100, 10);
+    const inked = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged, paired: paired.copies });
+    const merged = withPrintedCopies(sizedHits(paired.copies, inked.reference), inked.hits);
+    expect(merged.map(({ x, doubts }) => [Math.round(x), doubts])).toEqual([[60, []], [150, []], [240, ["text"]]]);
+    expect(merged[2].confidence).toBeLessThan(1);
+  });
+
   it("measures the copies of both matchers against one size", async () => {
     // On another page: a copy drawn whole, three times the example, and one of its size cut into strokes only the ink reads.
     const square = (sheet: PDFPage, x: number, y: number, size: number, cut = false) => {

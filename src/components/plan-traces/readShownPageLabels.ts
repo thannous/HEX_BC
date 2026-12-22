@@ -1,6 +1,6 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 
-import { PRESELECTION_LABEL_BLOCKS } from "@/lib/takeoff/poste-preselection";
+import { labelNamesOtherThing, PRESELECTION_LABEL_BLOCKS } from "@/lib/takeoff/poste-preselection";
 import { hiddenOptionalContent, type DrawnStrokesOptionalContent } from "@/lib/takeoff/plan-traces/drawn-strokes-pdf";
 import { readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
@@ -36,7 +36,8 @@ export function shownPageLabelsReader(page: PDFPageProxy,
           angle: Math.atan2(b * xx + d * xy, a * xx + c * xy) }];
       });
       if (!texts.length) return { status: "none", reason: "no_text" };
-      return { status: "read", labels: readLabelBlocks(texts, PRESELECTION_LABEL_BLOCKS), lines: texts.map((text) => text.str), texts };
+      return { status: "read", labels: readLabelBlocks(texts, PRESELECTION_LABEL_BLOCKS)
+        .filter((block) => !labelNamesOtherThing(block)), lines: texts.map((text) => text.str), texts };
     })().catch((caught: unknown) => {
       read = null;
       throw caught;

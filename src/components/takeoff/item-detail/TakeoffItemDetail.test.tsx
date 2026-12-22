@@ -809,6 +809,29 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(onGesture).not.toHaveBeenCalled();
     expect(screen.getByTestId("poste-detail-notice").textContent).toBe("« Écarter » ne s’applique pas à ce poste : plan déjà envoyé au devis.");
   });
+
+  it("keeps the screen, and what the member opened on it, when the quote version of a sent plan arrives (#1200)", async () => {
+    const readings = DETAIL_READINGS.map((value) => (value.itemId === ITEMS.basin && value.planKey === PLAN_RDC ? { ...value, sent: true } : value));
+    const base = globalThis.fetch;
+    let answer: (response: Response) => void = () => undefined;
+    const asked = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (!String(input).includes("/item-send/revision")) return base(input, init);
+      asked();
+      return new Promise<Response>((resolve) => { answer = resolve; });
+    }));
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { readings });
+    await settle();
+    expect(asked).toHaveBeenCalledOnce();
+    const rows = list();
+    details();
+    const bubble = screen.getByRole("dialog", { name: "Détails du poste" });
+    await act(async () => answer(Response.json({ ok: true, data: { action: "read", versions: [{ version_id: "e0000000-0000-4000-8000-000000000001",
+      job_id: JOB_RDC, receipt_id: "e0000000-0000-4000-8000-000000000002", version_number: 1, status: "draft", editable: false, items: [] }] } })));
+    await settle();
+    expect(screen.getByRole("dialog", { name: "Détails du poste" })).toBe(bubble);
+    expect(screen.getByRole("listbox", { name: "Liste des postes", hidden: true })).toBe(rows);
+  });
 });
 
 describe("TakeoffItemDetail, one reader, one member", () => {

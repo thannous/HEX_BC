@@ -312,7 +312,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   const view = shownAnswer ? identicalSymbolsShown(shownAnswer.answer) : null;
   const notice = shownAnswer ? identicalSymbolsNotice(shownAnswer.answer, shownAnswer.framed) : null;
   const canRefine = shownAnswer && !shownAnswer.framed &&
-    (shownAnswer.answer.status === "raster" || (counted.length === 1 && !!shownCopies?.doubtful.length));
+    (shownAnswer.answer.status === "raster" || (counted.length <= 1 && !!shownCopies?.doubtful.length));
   const offscreen = view && !notice ? identicalSymbolsOffscreen(view.counted, region) : [];
   const startFraming = () => setState({ kind: "framing", place: place! });
 

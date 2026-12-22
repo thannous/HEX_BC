@@ -4,6 +4,7 @@ import { BriefDecisions } from "./BriefDecisions";
 import { decisionsPending } from "@/lib/affaires/brief-decisions";
 import { briefLotLabels } from "@/lib/affaires/brief-lots";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
@@ -217,13 +218,13 @@ export function BriefDraftCard({
   function saveChanges(section: EditableSection, changes: Parameters<typeof updateAffaireBrief>[0]) {
     startTransition(async () => {
       try {
-        await updateAffaireBrief(changes);
+        accepted(await updateAffaireBrief(changes));
         closeEditor(section);
         setError(null);
         setAnnouncement("Modification enregistrée.");
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Impossible d’enregistrer la modification.");
+        setError(actionErrorMessage(err, "Impossible d’enregistrer la modification."));
       }
     });
   }
@@ -232,11 +233,11 @@ export function BriefDraftCard({
     if (!briefDraft?.updatedAt) return;
     startTransition(async () => {
       try {
-        await resolveAffaireBriefPlanGap({ projectId, entryIndex, expectedUpdatedAt: briefDraft.updatedAt! });
+        accepted(await resolveAffaireBriefPlanGap({ projectId, entryIndex, expectedUpdatedAt: briefDraft.updatedAt! }));
         toast.success({ title: "Plans marqués comme reçus. Vérifiez le brief avant confirmation." });
         router.refresh();
       } catch (err) {
-        toast.error({ title: "Impossible de mettre à jour le brief", description: err instanceof Error ? err.message : "Actualisez le dossier et réessayez." });
+        toast.error({ title: "Impossible de mettre à jour le brief", description: actionErrorMessage(err, "Actualisez le dossier et réessayez.") });
       }
     });
   }, [briefDraft, projectId, router, toast]);

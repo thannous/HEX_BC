@@ -100,6 +100,7 @@ import { AffaireDossierOverview, EmbeddedDocumentDesk, canShowSharedDesk } from 
 import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
 import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFeedback";
+import { DossierUnreadAlert } from "./DossierUnreadAlert";
 import { useAffaireDossier } from "./useAffaireDossier";
 import { addressOpensDocuments, useAffaireDocumentsDrawer } from "./useAffaireDocumentsDrawer";
 import { useHubCockpitSuggestions, type HubCockpitInput } from "./useHubCockpitSuggestions";
@@ -165,6 +166,8 @@ type AffaireHubProps = {
     marginAnalysis?: string;
     plansSummary?: string;
     register?: string;
+    /** The dossier could not be read: `intakeWorkspace` is then undefined, never an empty dossier. */
+    dossier?: string;
   };
   justCreated?: boolean;
   intakeWorkspace?: AffaireIntakeWorkspace | null;
@@ -523,6 +526,7 @@ export function AffaireHub({
   // navigation.
   const dossier = useAffaireDossier(summary.project.id, { workspace: serverIntakeWorkspace, plansSummary: serverPlansSummary }, { plans: takeoffEnabled, live: liveDossier });
   const intakeWorkspace = dossier.workspace;
+  const dossierError = intakeWorkspace ? undefined : sectionErrors?.dossier;
   const briefDraft = intakeWorkspace?.briefDraft ?? null;
   const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft, intakeWorkspace?.documents, summary.project.lotName);
   const dceInput = useRef<DceInput>(null);
@@ -549,11 +553,11 @@ export function AffaireHub({
 
   const cockpitInput = useMemo<HubCockpitInput>(() => ({
     projectId: summary.project.id, takeoffEnabled, isReadOnlyReview, plansSummary, registerSummary: registerSummary ?? null,
-    approvalSummary: approvalSummary ?? null, hasIntakeWorkspaceError: false, intakeWorkspace: intakeWorkspace ?? null,
+    approvalSummary: approvalSummary ?? null, hasIntakeWorkspaceError: Boolean(dossierError), intakeWorkspace: intakeWorkspace ?? null,
     versionZeroSummary: versionZeroSummary ?? null,
     currentVersion: summary.currentVersion ? { id: summary.currentVersion.id, status: summary.currentVersion.status } : null,
     structureMode: summary.structureMode ?? null, lineCount: summary.lineCount,
-  }), [approvalSummary, intakeWorkspace, isReadOnlyReview, plansSummary, registerSummary, summary.currentVersion,
+  }), [approvalSummary, dossierError, intakeWorkspace, isReadOnlyReview, plansSummary, registerSummary, summary.currentVersion,
     summary.lineCount, summary.project.id, summary.structureMode, takeoffEnabled, versionZeroSummary]);
   const cockpit = useHubCockpitSuggestions({
     serverSuggestions: serverCockpitSuggestions, fromRead: dossier.fromRead, input: cockpitInput, preferences: cockpitPreferences,
@@ -809,7 +813,7 @@ export function AffaireHub({
       hasDominantRevalidationSuggestion,
     });
   }, [dominantFlowIntent, hasDominantClarificationSuggestion, hasDominantRevalidationSuggestion]);
-  const isFreshStartState = isAffaireFreshStartState({
+  const isFreshStartState = !dossierError && isAffaireFreshStartState({
     intakeWorkspace,
     dpgfSource,
     affaireHasLines: summary.affaireHasLines,
@@ -1102,6 +1106,8 @@ export function AffaireHub({
   };
 
   const journey = buildAffaireJourney({ totalHtCents: summary.currentVersion?.totalHtCents, intakeWorkspace: intakeWorkspace ?? null, dpgfSource, plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, currentVersion: summary.currentVersion ?? null, lineCount: summary.lineCount, structureMode: summary.structureMode, finishLineSummary, takeoffEnabled, plansError });
+  // « Cadrage » is also what an unread dossier gives: its stage is then not known, and not said.
+  const stageUnread = Boolean(dossierError) && journey.current === "cadrage";
   // What the overview and the remise share: the affaire's stage, its dossier, its version, and the study's tools.
   const journeyProps = {
     projectId: summary.project.id, projectName: summary.project.name, intakeWorkspace: intakeWorkspace ?? null, dpgfSource,
@@ -1259,7 +1265,7 @@ export function AffaireHub({
         section={activeSection}
         navigation={affaireNavigation}
         values={projectDetailsValues}
-        stage={journey.stages.find((stage) => stage.key === journey.current)?.label}
+        stage={stageUnread ? undefined : journey.stages.find((stage) => stage.key === journey.current)?.label}
         currentVersion={summary.currentVersion ?? null}
         readOnlyReview={isReadOnlyReview}
         canEditFiche={summary.project.canEditFiche}
@@ -1275,7 +1281,7 @@ export function AffaireHub({
         editPortalTarget={projectEditorTarget}
         interlocutor={summary.project.customerContact ? customerContactName(summary.project.customerContact) : null}
         overview={activeSection === "overview" ? {
-          status: overviewStatus(journey, summary.currentVersion ?? null), scope: briefDraft?.lots.join(", ") || null,
+          status: stageUnread ? null : overviewStatus(journey, summary.currentVersion ?? null), scope: briefDraft?.lots.join(", ") || null,
           deadline: dossierDeadline(intakeWorkspace?.documents ?? null),
           estimate: showImportFlow || (isFreshStartState && intakeWorkspace?.canManageDocuments) ? null : overviewEstimateAction(summary.project.id, summary.currentVersion ?? null, canCreateEstimate),
           // An empty dossier's step carries the add action itself.
@@ -1341,6 +1347,10 @@ export function AffaireHub({
         </Alert>
       )}
 
+      {dossierError && !showImportFlow && (
+        // A hub that does not read its dossier on its own gets it from the page.
+        <DossierUnreadAlert reason={dossierError} onRetry={liveDossier ? dossier.reloadDocuments : async () => { window.location.reload(); return true; }} />
+      )}
       <IntakeUploadFeedback feedback={uploadFeedback} />
       <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
@@ -1373,7 +1383,7 @@ export function AffaireHub({
           <Button className="mt-6" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
         </section> : null}
         {((briefDraft && !sharedDossier) || isFreshStartState || detailsOpen) && intakeAnalysis}
-        {!showImportFlow && !isFreshStartState ? <div hidden={activeSection !== "dossier" || detailsOpen}>
+        {!showImportFlow && !isFreshStartState && !dossierError ? <div hidden={activeSection !== "dossier" || detailsOpen}>
           <AffaireDossierOverview
             workspace={intakeWorkspace}
             onOpenConsultations={estimating ? () => throughPreparationExit(

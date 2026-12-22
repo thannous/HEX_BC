@@ -8,6 +8,7 @@ import type { ReadShownPageStrokes } from "@/components/plan-traces/readShownPag
 import type { WorkspacePanelState } from "@/components/workspace";
 import type { PlanTracesPageView, PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import type { RatioHandScale } from "@/lib/takeoff/plan-traces/scale";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
@@ -247,12 +248,13 @@ export type HandMeasuresContextValue = {
   clearScale: () => void;
   cancelScale: () => void;
   /**
-   * The title block's ratio, offered as the page's scale in one gesture (cartoucheHandScale), where the page has no
-   * usable scale, a scale may be posed there, and the member may pose it; null otherwise.
+   * The title block's ratio, offered as the page's scale in one gesture, where the page has no usable scale, a scale may
+   * be posed there, and the member may pose it; empty otherwise. The automatic reading's (cartoucheHandScale), or, on a
+   * page without one, those its printed text names (usePrintedHandScales): several are listed, none chosen.
    */
-  cartoucheScale: { ratio: string } | null;
-  /** Poses the title block's ratio as the page's hand scale, through the same command as a dimension pointed. */
-  applyCartoucheScale: () => void;
+  cartoucheScales: readonly RatioHandScale[];
+  /** Poses a ratio offered as the page's hand scale, through the same command as a dimension pointed. */
+  applyCartoucheScale: (offered: RatioHandScale) => void;
   /**
    * A stroke card is mounted (it registers itself through hostScaleEntry): the real length of the dimension pointed is
    * typed there, where the member works, and the page's scale it offers (cardOffersScale) is not offered again in the

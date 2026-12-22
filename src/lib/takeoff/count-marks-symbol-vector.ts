@@ -211,8 +211,8 @@ export async function vectorSymbolHitsInZones(seed: VectorPageExtraction, patter
         rejected.set(key, { ...copy, key });
       }
       if (collect && failed) for (const id of collect) {
-        if (failed.size >= SYMBOL_MAX_FAILED_ANCHORS) { limited = true; break; }
         failed.add(page.paths[id].start);
+        if (failed.size > SYMBOL_MAX_FAILED_ANCHORS) { limited = true; break; }
       }
       limited ||= batch.limited;
     }

@@ -390,6 +390,20 @@ export function lineNamesNetwork(text: string) {
   return loose.status !== "out_of_score" && (loose.key.network !== null || loose.status === "unreadable" && loose.reason === "network_ambiguous");
 }
 
+/** What a title block, a level or a mark prints before a size that is not a pipe's: « Repère DN100 », « Niveau Ø110 ». */
+const DESIGNATOR = /^(?:rep(?:eres?)?|niv(?:eaux?)?|feuilles?|folios?|planches?|pages?|plans?|coupes?|details?|axes?|files?|zones?|locaux|local|indices?)(?![\p{L}\p{N}])/u;
+
+/**
+ * A block the pipe label's reader keeps whose size or network is not a pipe's (#1196): it names something else before its
+ * size, no network (« Repère DN100 »), or prints a percentage no pipe slopes at (« EF 90 % », a progress). « Ø110
+ * calorifugé » and « EU PVC DN100 pente 1 % » stay labels.
+ */
+export function labelNamesOtherThing({ text, label }: { text: string; label: { network: unknown } }) {
+  const printed = fold(text).trim();
+  if (label.network === null && DESIGNATOR.test(printed)) return true;
+  return [...printed.replace(PRINTED_SLOPE, " ").matchAll(PERCENTAGE)].some(([value]) => parseFloat(value.replace(",", ".")) > 10);
+}
+
 /** How « Postes compatibles » groups the page's text into labels (vectors/labels.ts readLabelBlocks). */
 export const PRESELECTION_LABEL_BLOCKS = { alsoKeeps: labelNamesPipe, alsoStarts: lineNamesNetwork };
 

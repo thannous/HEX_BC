@@ -5,6 +5,7 @@ import { deleteAffaireIntakeDocument } from "@/app/dashboard/affaires/_actions/i
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { isAffaireIntakeDocumentProcessing } from "@/lib/affaires/intake";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 import type { IntakeDocumentData } from "./IntakeDocumentCard";
 
 export function IntakeDeleteDialog({
@@ -34,10 +35,10 @@ export function IntakeDeleteDialog({
     setError(null);
     startTransition(async () => {
       try {
-        await deleteAffaireIntakeDocument({ projectId, documentId: doc.documentId });
+        accepted(await deleteAffaireIntakeDocument({ projectId, documentId: doc.documentId }));
       } catch (err) {
         submitted.current = false;
-        setError(err instanceof Error ? err.message : "Suppression interrompue. Réessayez.");
+        setError(actionErrorMessage(err, "Suppression interrompue. Réessayez."));
         return;
       }
       onClose();

@@ -141,7 +141,7 @@ export function AffaireRegisterCard({
         isMutationPending={controller.isMutationPending}
         isConfirmDisabled={controller.isTransitionConfirmDisabled}
         onClose={controller.closeTransitionDialog}
-        onConfirm={() => void controller.handleConfirmTransition()}
+        onConfirm={controller.handleConfirmTransition}
         onChangeComment={controller.setTransitionComment}
         onChangeRevalidationCause={controller.setRevalidationCause}
         onToggleRevalidationStage={controller.toggleRevalidationStage}

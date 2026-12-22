@@ -786,15 +786,28 @@ export type PrintedSymbolHit = Point & { box: Box; method: "symbol_vector"; conf
 
 /**
  * The copies of both matchers of the drawing: those paired vertex for vertex keep their judgement, a copy found by its ink
- * is added unless they answered for it. All are measured against one size, the `reference` of inkSymbolHits. The copies
- * without doubt first, then the most probable questions.
+ * is added unless they answered for it. All are measured against one size, the `reference` of inkSymbolHits. The pairing
+ * only sees the strokes it takes: what the ink reads in plus over a copy it counts, a bar across it, is asked too
+ * (`text`). The copies without doubt first, then the most probable questions.
  */
 export function withPrintedCopies<T extends PrintedSymbolHit>(paired: readonly T[], printed: readonly InkHit[]): PrintedSymbolHit[] {
+  const overprinted = printed.filter(({ taken, doubts }) => taken && doubts.includes("text"));
+  const judged = paired.map((copy): PrintedSymbolHit => {
+    if (copy.doubts.length) return copy;
+    const other = overprinted.find(({ box }) => sameBox(copy.box, box));
+    return other ? { ...copy, doubts: ["text"], confidence: Math.round(1000 * other.coverage * copyLikelihood(["text"], 1)) / 1000 } : copy;
+  });
   const added = printed.filter(({ taken }) => !taken).map(({ x, y, box, coverage, scale, reference, doubts }) => ({
     x, y, box, method: "symbol_vector" as const, doubts,
     confidence: doubts.length ? Math.round(1000 * coverage * copyLikelihood(doubts, sizeRatio(scale, reference))) / 1000 : 1,
   }));
-  return [...paired, ...added].sort((a, b) => Number(a.doubts.length > 0) - Number(b.doubts.length > 0) || b.confidence - a.confidence);
+  return [...judged, ...added].sort((a, b) => Number(a.doubts.length > 0) - Number(b.doubts.length > 0) || b.confidence - a.confidence);
+}
+
+/** The same place and size, but for what each matcher takes of a drawing (its lead, its pen's width). */
+function sameBox(a: Box, b: Box) {
+  const side = Math.max(a.x1 - a.x0, a.y1 - a.y0);
+  return (["x0", "y0", "x1", "y1"] as const).every((edge) => Math.abs(a[edge] - b[edge]) <= 0.15 * side);
 }
 
 /** What a placement prints that the example does, does not, or prints otherwise; null when it is no copy after all. */

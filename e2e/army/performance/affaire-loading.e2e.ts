@@ -206,7 +206,7 @@ test(
     }, fixture.versionId);
     expect(denial).toEqual({ status: 401, code: "UNAUTHORIZED", ok: false });
     await app.open(`/dashboard/affaires/${fixture.projectId}`);
-    await expect(browser).toHaveURL("/login");
+    await expect(browser).toHaveURL(`/login?next=${encodeURIComponent(`/dashboard/affaires/${fixture.projectId}`)}`);
     await expect(screen.getByRole("heading", "Connexion", { exact: true })).toBeVisible();
     await mkdir(metricsPath, { recursive: true });
     await writeFile(path.join(metricsPath, "request-isolation.json"), JSON.stringify({

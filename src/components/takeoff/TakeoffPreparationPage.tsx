@@ -193,7 +193,7 @@ export type TakeoffPreparationPageProps = {
     /** A waiting request has its own recovery controls, separate from the next preparation. */
     recovery?: ReactNode;
     /**
-     * A métré already launched that has not started: the state named on the last step (« Déjà lancé ») and, above the
+     * A métré already launched that has not started: the state named on the last step (« En attente ») and, above the
      * launch, why it waits: the list of items to choose here, or the request's own reason.
      */
     waiting?: {

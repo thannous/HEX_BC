@@ -9,6 +9,7 @@ import {
   requestAffaireRegisterRevalidationAction,
   updateAffaireRegisterEntryStatusAction,
 } from "@/app/dashboard/affaires/_actions/register";
+import { accepted } from "@/lib/http/action-refusal";
 import { useToast } from "@/components/feedback/toast-provider";
 import {
   AFFAIRE_REGISTER_KIND_LABELS,
@@ -242,112 +243,110 @@ export function useAffaireRegisterCardController({
             : "Prêt à ajouter. Le point sera créé en statut ouvert et historisé.";
 
   async function handleCreateEntry() {
-    startMutationTransition(() => {
-      void (async () => {
-        try {
-          const result = await createAffaireRegisterEntryAction({
-            projectId,
-            versionId,
-            kind: form.kind,
-            text: form.text,
-            severity: form.severity,
-            scopeType: form.scopeType,
-            scopeId:
-              form.scopeType === "lot" || form.scopeType === "line"
-                ? form.scopeId || null
-                : null,
-            scopeRef: form.scopeType === "exception" ? form.scopeRef || null : null,
-            scopeLabel:
-              form.scopeType === "exception" ? form.scopeLabel || null : null,
-            sourceFileName: form.sourceFileName || null,
-          });
+    startMutationTransition(async () => {
+      try {
+        const result = accepted(await createAffaireRegisterEntryAction({
+          projectId,
+          versionId,
+          kind: form.kind,
+          text: form.text,
+          severity: form.severity,
+          scopeType: form.scopeType,
+          scopeId:
+            form.scopeType === "lot" || form.scopeType === "line"
+              ? form.scopeId || null
+              : null,
+          scopeRef: form.scopeType === "exception" ? form.scopeRef || null : null,
+          scopeLabel:
+            form.scopeType === "exception" ? form.scopeLabel || null : null,
+          sourceFileName: form.sourceFileName || null,
+        }));
 
-          setForm((current) => ({
-            ...current,
-            text: "",
-            scopeId: "",
-            scopeRef: "",
-            scopeLabel: "",
-            sourceFileName: "",
-          }));
-          setIsFormExpanded(false);
-          setInlineFeedback({
-            tone: "success",
-            message:
-              "Entrée ajoutée. Elle apparaîtra aussi dans l'historique récent du registre.",
-          });
-          toast.success({
-            title: "Entrée ajoutée",
-            description: `${AFFAIRE_REGISTER_KIND_LABELS[result.entry.kind]} enregistrée dans le registre.`,
-          });
-          router.refresh();
-        } catch (error) {
-          toast.error({
-            title: "Création impossible",
-            description: getErrorMessage(error),
-          });
-        }
-      })();
+        setForm((current) => ({
+          ...current,
+          text: "",
+          scopeId: "",
+          scopeRef: "",
+          scopeLabel: "",
+          sourceFileName: "",
+        }));
+        setIsFormExpanded(false);
+        setInlineFeedback({
+          tone: "success",
+          message:
+            "Entrée ajoutée. Elle apparaîtra aussi dans l'historique récent du registre.",
+        });
+        toast.success({
+          title: "Entrée ajoutée",
+          description: `${AFFAIRE_REGISTER_KIND_LABELS[result.entry.kind]} enregistrée dans le registre.`,
+        });
+        router.refresh();
+      } catch (error) {
+        toast.error({
+          title: "Création impossible",
+          description: getErrorMessage(error),
+        });
+      }
     });
   }
 
-  async function handleConfirmTransitionRequest(
+  function handleConfirmTransitionRequest(
     transition: PendingTransition,
     comment: string
   ) {
-    startMutationTransition(() => {
-      void (async () => {
-        try {
-          if (transition.kind === "continue_with_hypothesis") {
-            await continueAffaireRegisterWithHypothesisAction({
-              expectedUpdatedAt: transition.entry.updatedAt,
-              projectId,
-              versionId,
-              entryId: transition.entry.id,
-              comment: comment.trim().length > 0 ? comment : null,
-            });
-          } else if (transition.kind === "request_revalidation") {
-            await requestAffaireRegisterRevalidationAction({
-              expectedUpdatedAt: transition.entry.updatedAt,
-              projectId,
-              versionId,
-              entryId: transition.entry.id,
-              cause: revalidationForm.cause,
-              impactedStages: revalidationForm.impactedStages,
-              triggerDocumentId: null,
-              triggerFileName:
-                revalidationForm.triggerFileName.trim().length > 0
-                  ? revalidationForm.triggerFileName
-                  : null,
-              comment: comment.trim().length > 0 ? comment : null,
-            });
-          } else {
-            await updateAffaireRegisterEntryStatusAction({
-              projectId,
-              versionId,
-              entryId: transition.entry.id,
-              status: transition.nextStatus,
-              expectedUpdatedAt: transition.entry.updatedAt,
-              comment: comment.trim().length > 0 ? comment : null,
-            });
-          }
-          const feedback = resolveTransitionFeedback(transition);
-          setInlineFeedback({
-            tone: "info",
-            message: feedback.inlineMessage,
-          });
-          toast.success({
-            title: feedback.toastTitle,
-            description: feedback.toastDescription,
-          });
-          router.refresh();
-        } catch (error) {
-          toast.error({
-            title: "Mise à jour impossible",
-            description: getErrorMessage(error),
-          });
+    startMutationTransition(async () => {
+      try {
+        if (transition.kind === "continue_with_hypothesis") {
+          accepted(await continueAffaireRegisterWithHypothesisAction({
+            expectedUpdatedAt: transition.entry.updatedAt,
+            projectId,
+            versionId,
+            entryId: transition.entry.id,
+            comment: comment.trim().length > 0 ? comment : null,
+          }));
+        } else if (transition.kind === "request_revalidation") {
+          accepted(await requestAffaireRegisterRevalidationAction({
+            expectedUpdatedAt: transition.entry.updatedAt,
+            projectId,
+            versionId,
+            entryId: transition.entry.id,
+            cause: revalidationForm.cause,
+            impactedStages: revalidationForm.impactedStages,
+            triggerDocumentId: null,
+            triggerFileName:
+              revalidationForm.triggerFileName.trim().length > 0
+                ? revalidationForm.triggerFileName
+                : null,
+            comment: comment.trim().length > 0 ? comment : null,
+          }));
+        } else {
+          accepted(await updateAffaireRegisterEntryStatusAction({
+            projectId,
+            versionId,
+            entryId: transition.entry.id,
+            status: transition.nextStatus,
+            expectedUpdatedAt: transition.entry.updatedAt,
+            comment: comment.trim().length > 0 ? comment : null,
+          }));
         }
-      })();
+        const feedback = resolveTransitionFeedback(transition);
+        setInlineFeedback({
+          tone: "info",
+          message: feedback.inlineMessage,
+        });
+        toast.success({
+          title: feedback.toastTitle,
+          description: feedback.toastDescription,
+        });
+        resetTransitionDialog();
+        router.refresh();
+      } catch (error) {
+        // The dialog keeps what was typed, for another try.
+        toast.error({
+          title: "Mise à jour impossible",
+          description: getErrorMessage(error),
+        });
+      }
     });
   }
 
@@ -367,20 +366,21 @@ export function useAffaireRegisterCardController({
       return;
     }
 
+    resetTransitionDialog();
+  }
+
+  function resetTransitionDialog() {
     setPendingTransition(null);
     setTransitionComment("");
     setRevalidationForm(INITIAL_REVALIDATION_FORM_STATE);
   }
 
-  async function handleConfirmTransition() {
+  function handleConfirmTransition() {
     if (!pendingTransition) {
       return;
     }
 
-    await handleConfirmTransitionRequest(pendingTransition, transitionComment);
-    setPendingTransition(null);
-    setTransitionComment("");
-    setRevalidationForm(INITIAL_REVALIDATION_FORM_STATE);
+    handleConfirmTransitionRequest(pendingTransition, transitionComment);
   }
 
   function updateForm<K extends keyof RegisterEntryFormState>(

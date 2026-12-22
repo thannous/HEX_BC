@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -20,7 +20,8 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/affaires/affaire-fictive",
   useSearchParams: () => search,
 }));
-vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+const toastError = vi.fn();
+vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn(), error: (...args: unknown[]) => toastError(...args) }) }));
 const updateStatus = vi.fn();
 vi.mock("@/app/dashboard/affaires/_actions/register", () => ({
   createAffaireRegisterEntryAction: vi.fn(),
@@ -79,6 +80,7 @@ beforeEach(() => {
   search = new URLSearchParams("view=register");
   replace.mockClear();
   updateStatus.mockReset();
+  toastError.mockReset();
 });
 afterEach(cleanup);
 
@@ -221,6 +223,26 @@ describe("AffaireRegisterCard", () => {
     await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
       entryId: "p-1", status: "validated", comment: "Vérifié sur la coupe fictive.",
     })));
+  });
+
+  it("keeps the decision and its reason on screen until the save is confirmed, and through a refusal", async () => {
+    let answer!: (value: unknown) => void;
+    updateStatus.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; })).mockResolvedValueOnce({});
+    renderRegister();
+    fireEvent.click(screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité Le point est considéré comme levé ou accepté." }));
+    const dialog = await screen.findByRole("dialog", { name: "Marquer ce point comme traité" });
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Vérifié sur la coupe fictive." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Marquer comme traité" }));
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledOnce());
+    expect(within(dialog).getByRole("button", { name: "Annuler" })).toBeDisabled();
+
+    await act(async () => answer({ ok: false, message: "Le point a changé." }));
+    expect(toastError).toHaveBeenCalledWith({ title: "Mise à jour impossible", description: "Le point a changé." });
+    expect(within(dialog).getByRole("textbox")).toHaveValue("Vérifié sur la coupe fictive.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Marquer comme traité" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(updateStatus).toHaveBeenCalledTimes(2);
   });
 
   it("holds a revalidation back until a step is chosen, and says why", async () => {

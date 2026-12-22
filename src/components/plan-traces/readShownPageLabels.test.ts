@@ -29,6 +29,13 @@ const postes: PreselectionPoste[] = [
 ];
 
 describe("shownPageLabelsReader", () => {
+  it("takes no mark, level or progress for a pipe's label, and keeps the usual annotations", async () => {
+    const at = (texts: readonly string[]) => labelsOf(texts.map((str, i) => ({ str, x: 100, y: 60 + 40 * i }))).then((labels) => labels.map(({ text }) => text));
+    expect(await at(["Repère DN100", "Niveau Ø110", "Rep. Ø110", "EF 90 %"])).toEqual([]);
+    const pipes = ["EU PVC DN100", "Ø110", "EU PVC DN100 pente 1 %", "Ø110 calorifugé", "Cuivre 20/22 mm", "EU Ø110 2 %", "Collecteur DN100"];
+    expect((await at(pipes)).toSorted()).toEqual(pipes.toSorted());
+  });
+
   it("reads an ID/OD pair whose network follows it, as « Postes compatibles » reads it, beside the labels the pipe reader keeps", async () => {
     const labels = await labelsOf([
       { str: "Cuivre 20/22 EF", x: 100, y: 100 },

@@ -17,6 +17,7 @@ import { parseKfoDraft } from "@/lib/estimates/editor-values";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { cn } from "@/lib/utils";
 import { plural } from "@/lib/text/plural";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 type Settings = Awaited<ReturnType<typeof readFoCoefficientSettings>>;
 type Row = Settings["rows"][number];
@@ -154,7 +155,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
       );
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Enregistrement impossible.",
+        actionErrorMessage(error, "Enregistrement impossible."),
       );
       // Part of the changes may be stored: show them, the drafts keep the rest for a retry.
       await readFoCoefficientSettings(settings.owner)

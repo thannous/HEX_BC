@@ -21,6 +21,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import type { ChatGptAvailableModel, ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { chatGptSignInErrorMessage } from "@/lib/ai/chatgpt-sign-in-errors";
 import { isLocalRuntimeBuild } from "@/lib/local-runtime";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 type Connection = NonNullable<
   Awaited<ReturnType<typeof loadChatGptConnection>>
@@ -106,7 +107,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
       await effect();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "La demande ChatGPT a échoué.",
+        actionErrorMessage(cause, "La demande ChatGPT a échoué."),
       );
     } finally {
       setBusy(false);

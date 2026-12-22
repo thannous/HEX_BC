@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { askedPage, loginPathFor } from "@/lib/auth/asked-page";
 import { READ_ONLY_REQUEST_HEADER } from "@/lib/auth/read-only-request";
 import { getSupabasePublicEnv, getSupabaseCookieOptions } from "@/lib/supabase/public-env";
 
@@ -52,7 +53,7 @@ export async function proxy(request: NextRequest) {
 
   if (!user && pathname.startsWith("/dashboard")) {
     const redirectResponse = NextResponse.redirect(
-      new URL("/login", request.url)
+      new URL(loginPathFor(request.nextUrl), request.url)
     );
     return applySessionResponse(response, redirectResponse);
   }
@@ -67,7 +68,7 @@ export async function proxy(request: NextRequest) {
     (await supabase.auth.getUser()).data.user
   ) {
     const redirectResponse = NextResponse.redirect(
-      new URL("/dashboard", request.url)
+      new URL(askedPage(request.nextUrl.searchParams.get("next")), request.url)
     );
     return applySessionResponse(response, redirectResponse);
   }

@@ -98,9 +98,8 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
   const titled = (title: string) => underStep ? undefined : title;
   const { projectId, projectName, intakeWorkspace, currentVersion, onOpenDocuments, onOpenSurface } = props;
   const documents = intakeWorkspace?.documents ?? [];
-  if (stage === "cadrage" && !intakeWorkspace) return <StageContent title={titled("Dossier indisponible")}
-    sentence="Rechargez la page pour vérifier les documents et le brief de l'affaire."
-    action={<Button size="lg" onClick={() => window.location.reload()}>Recharger</Button>} />;
+  // The hub's alert « Dossier non lu » says it, with its « Réessayer »: never a second time here.
+  if (stage === "cadrage" && !intakeWorkspace) return null;
   if (stage === "cadrage" && journey.waitingCount > 0) {
     return <StageContent title={titled("Pièces à classer")}
       sentence="Classez les nouvelles pièces avant de revoir le brief."

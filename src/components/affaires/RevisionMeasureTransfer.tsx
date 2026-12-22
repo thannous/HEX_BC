@@ -45,6 +45,7 @@ import {
   type TakeoffVectorReadingResponse,
 } from "@/lib/takeoff/vectors/read-contracts";
 import { plural } from "@/lib/text/plural";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 export type TransferPageGeometry = {
   viewBox: readonly [number, number, number, number];
@@ -384,7 +385,7 @@ export function RevisionMeasureTransfer({
         rows: [...vectorRows, ...handRows],
       });
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Report indisponible.");
+      setMessage(actionErrorMessage(e, "Report indisponible."));
     } finally {
       setBusy(false);
     }

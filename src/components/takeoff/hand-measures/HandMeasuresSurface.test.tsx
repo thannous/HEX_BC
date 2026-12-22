@@ -551,7 +551,8 @@ describe("the scale of a page, for a poste in m²", () => {
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle du cartouche · 1/50");
     unmount();
     mount(double({ pages: [page({ scale: format, traces: [trace(1, [at(100, 400), at(300, 400)])] })] }).client);
-    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Sans échelle : L’échelle du cartouche n’est contrôlée par aucune cote");
+    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent(/^Sans échelle$/);
+    expect(screen.getByTestId("mesures-main-echelle-choix")).toHaveTextContent("Le cartouche indique 1/50, non vérifié par une cote.");
   });
 });
 

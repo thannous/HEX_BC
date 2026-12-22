@@ -142,25 +142,35 @@ export function cartoucheScale(texts: readonly VectorText[]) {
   const candidates = distinct(values).sort((a, b) => a - b);
   const nativeScale = texts.map(text => text.str.match(/Échelle CAO\s*·\s*1\/([\d.]+)/u)?.[1]).find(Boolean);
   if (texts.some(text => text.str.includes("Échelles multiples CAO")) || (nativeScale && [...marked].some(entry => entry.denominator !== Number(nativeScale)))) {
-    return { scale: null, ambiguous: true, candidates, multipleScales: true };
+    return { scale: null, ambiguous: true, candidates, multipleScales: true, visible: [] };
   }
   const visibleScales = new Set([...marked].map(entry => entry.denominator));
   for (const { denominator, folio } of values) {
     if (denominator >= 10 && !folio) visibleScales.add(denominator);
   }
   const multipleScales = visibleScales.size > 1;
+  const visible = [...visibleScales].sort((a, b) => a - b);
   if (labelled.length > 0) {
     const found = distinct(labelled);
-    return found.length === 1 ? { scale: { denominator: found[0], text: labelled[0].text.str, labelled: true }, ambiguous: false, candidates, multipleScales }
-      : { scale: null, ambiguous: true, candidates, multipleScales };
+    return found.length === 1 ? { scale: { denominator: found[0], text: labelled[0].text.str, labelled: true }, ambiguous: false, candidates, multipleScales, visible }
+      : { scale: null, ambiguous: true, candidates, multipleScales, visible };
   }
   // Unlabelled, only a drawing scale (1/10 and above) outside a sheet number (« Page 1/2 », « Planche 1/5 »).
   const unlabelled = distinct(values.filter(({ folio, denominator }) => denominator >= 10 && !folio));
   if (unlabelled.length === 1) {
     const entry = values.find((value) => value.denominator === unlabelled[0]) as (typeof values)[number];
-    return { scale: { denominator: unlabelled[0], text: entry.text.str, labelled: false }, ambiguous: false, candidates, multipleScales };
+    return { scale: { denominator: unlabelled[0], text: entry.text.str, labelled: false }, ambiguous: false, candidates, multipleScales, visible };
   }
-  return { scale: null, ambiguous: unlabelled.length > 1, candidates, multipleScales };
+  return { scale: null, ambiguous: unlabelled.length > 1, candidates, multipleScales, visible };
+}
+
+/**
+ * Every scale the page prints for its drawings, the main view's first (the largest denominator: a detail is drawn bigger): its title block's alone, or all of them where it names
+ * several (a detail view's beside the plan's). Never a sheet number (« Page 1/2 »). Empty where none can be said.
+ */
+export function printedScales(texts: readonly VectorText[]): number[] {
+  const { scale, multipleScales, visible } = cartoucheScale(texts);
+  return multipleScales ? [...visible].reverse() : scale ? [scale.denominator] : [];
 }
 
 function cartoucheFormat(texts: readonly VectorText[]): { text: string; mm: [number, number] } | null {

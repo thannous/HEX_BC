@@ -29,6 +29,7 @@ import { ArrowRightIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 const LazyDataPreview = dynamic(
   () =>
@@ -214,7 +215,7 @@ export function PreviewStep({
       .catch((err) => {
         if (cancelled || linesRequestIdRef.current !== requestId) return;
         setLinesPreviewError(
-          err instanceof Error ? err.message : "Impossible de calculer l'aperçu des lignes.",
+          actionErrorMessage(err, "Impossible de calculer l'aperçu des lignes."),
         );
       })
       .finally(() => {

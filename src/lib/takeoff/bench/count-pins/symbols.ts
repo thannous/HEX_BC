@@ -16,7 +16,7 @@ const CELL = 12;
 const ENCLOSING = 0.8;
 /** The copies a match of one page answers at most. */
 export const SYMBOL_MAX_MATCHES = 1200;
-/** The failed anchors a first pass gathers at most for its review. */
+/** The failed anchors a first pass gathers at most for its review; one more makes the reading « limited », page or zones. */
 export const SYMBOL_MAX_FAILED_ANCHORS = 1200;
 type Pose = { a: number; b: number; parity: number; x: number; y: number };
 /** A copy found: its centre, its transformation from the model, and its doubts (none: the same symbol). */
@@ -525,6 +525,7 @@ export function indexSymbolPage(page: VectorPageExtraction, budget?: { stop: () 
     let cursor: MatchCursor | null = null;
     const resume = options.resume;
     function collectFailed(id: number) {
+      // One past the most: the caller tells a full list from one cut short.
       if (options.collect && options.collect.size <= SYMBOL_MAX_FAILED_ANCHORS) options.collect.add(id);
     }
     const candidates = options.revisit ?? options.anchors;
