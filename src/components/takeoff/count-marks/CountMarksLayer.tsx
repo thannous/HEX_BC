@@ -6,6 +6,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type K
 import { countMarkOriginLabel } from "@/lib/takeoff/count-marks-view";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
+import { CountZoneLayer } from "@/components/takeoff/count-marks/CountZoneReview";
+import { useCountZoneReview } from "@/components/takeoff/count-marks/CountZoneReviewScope";
 import { countMarkRadiusClass, countMarkShapeClass, countMarkSignText, useCompactCountMarks } from "@/components/takeoff/count-marks/CountMarkSign";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { planDrawnArea, planNearest } from "@/components/takeoff/item-detail/usePlanLiveView";
@@ -70,6 +72,7 @@ function markSign(mark: CountMarkShown, { labels, loaded, active, choose, compac
 export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const marks = useCountMarks();
   const compact = useCompactCountMarks();
+  const zones = useCountZoneReview();
   const helpId = useId();
   const layer = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
@@ -88,6 +91,12 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
     const shown = now();
     return visibleCountRegion({ frame: shown.frame, offset: shown.offset, scale: shown.scale, size: shown.size });
   }, [now]);
+  const clear = useCallback(() => {
+    const shown = now();
+    return visibleCountRegion({ frame: shown.free, offset: { x: shown.offset.x - shown.free.x, y: shown.offset.y - shown.free.y },
+      scale: shown.scale, size: shown.size });
+  }, [now]);
+  const movedAt = useCallback(() => now().movedAt?.() ?? 0, [now]);
   const fittedByUser = useCallback(() => !!now().fittedByUser, [now]);
   const { free } = frame;
   const placement = `${frame.page}:${frame.size.width}x${frame.size.height}:${frame.frame.width}x${frame.frame.height}`
@@ -95,9 +104,9 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const canBring = Boolean(frame.bring);
   useEffect(() => {
     setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre, bring: canBring ? bring : undefined, visible: visibleNow,
-      placement, painted: frame.painted, drawing: frame.drawing, fittedByUser });
-  }, [bring, canBring, centre, fittedByUser, frame.drawing, frame.geometry, frame.page, frame.painted, frame.size, placement, setPlanFrame,
-    visibleNow]);
+      clear, movedAt, placement, painted: frame.painted, drawing: frame.drawing, fittedByUser });
+  }, [bring, canBring, centre, clear, fittedByUser, frame.drawing, frame.geometry, frame.page, frame.painted, frame.size, movedAt, placement,
+    setPlanFrame, visibleNow]);
   // A pointing mode takes the keyboard on the plan, wherever it was started from (the toolbar, the list).
   const pointing = marks?.mode.kind !== undefined && marks.mode.kind !== "idle";
   useEffect(() => {
@@ -187,6 +196,7 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
       }
       return;
     }
+    if (zones?.onKey(event)) return;
     const action = countMarksListKey({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey,
       shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing }, false);
     if (!action) return;
@@ -216,6 +226,7 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
       onClick={onClick} onKeyDown={onKeyDown}>
       <p id={helpId} className="sr-only">{COUNT_MARKS_PLAN_KEYS_HELP}</p>
       {[...drawn, ...nearby.kept].map(signOf)}
+      <CountZoneLayer />
       {box ? (
         <span aria-hidden="true" data-testid="symbol-review-outline" data-mark={activeId}
           className="pointer-events-none absolute rounded-tag border-2 border-primary"

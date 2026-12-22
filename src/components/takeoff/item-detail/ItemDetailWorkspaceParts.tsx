@@ -9,6 +9,7 @@ import {
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { useCountZoneReview } from "@/components/takeoff/count-marks/CountZoneReviewScope";
 import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import {
   HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable,
@@ -334,6 +335,7 @@ export function ItemDetailPlanToolbar({
 }) {
   const narrow = useWorkspaceNarrow();
   const annotations = useAnnotations();
+  const reviewing = useCountZoneReview() !== null;
   return (
     <div className={styles.stack}>
       {/* One slot at the bottom of the plan: « Surbrillance du poste »'s bar, or « Symboles identiques »'s while that tool
@@ -343,9 +345,9 @@ export function ItemDetailPlanToolbar({
         <div ref={plan.attach.barSlot} className={styles.barSlot} />
       </WorkspaceToolFlyout>
       {/* The symbol search's card, beside « Symboles identiques » from 64rem. Hidden, not unmounted, while that tool's bar
-          shows: the search keeps its state (folded or open). */}
+          shows or the marks are reviewed by zones: the search keeps its state (folded or open). */}
       <WorkspaceToolFlyout anchor={symbolToolButton}>
-        <div className={cn(styles.floating, styles.symbolTools)} hidden={plan.symbolTool.engaged}><CountSymbolSearchTools /></div>
+        <div className={cn(styles.floating, styles.symbolTools)} hidden={plan.symbolTool.engaged || reviewing}><CountSymbolSearchTools /></div>
       </WorkspaceToolFlyout>
       {/* The hand measure's card, beside its tool's button from 64rem. */}
       <WorkspaceToolFlyout anchor={handToolButton}>

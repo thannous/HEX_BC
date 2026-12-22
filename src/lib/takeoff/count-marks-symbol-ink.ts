@@ -617,8 +617,8 @@ export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: Ink
   const { lines, lengths } = ink;
   /** A place, its fullest placement, and the other turns that fit it as well: a square's four, mirrored or not. */
   type Placed = { t: Pose; coverage: number; turns: Pose[] };
-  // Only lettering and fills tell the turns of a symmetrical outline apart.
-  const turned = pattern.text !== "" || pattern.fills.some(Boolean);
+  // Only lettering, fills and another pen tell the turns of a symmetrical outline apart.
+  const turned = pattern.text !== "" || pattern.fills.some(Boolean) || pattern.over.length > 0;
   const sameTurn = (t: Pose, other: Pose) => t.mirror === other.mirror && Math.abs(t.a - other.a) + Math.abs(t.b - other.b) < 0.05 * t.scale;
   const found: Placed[] = [];
   // Places already held, by a coarse grid, so a copy found by one baseline is not measured again by the others.

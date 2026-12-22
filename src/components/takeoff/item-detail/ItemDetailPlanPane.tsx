@@ -104,7 +104,9 @@ export type PlanTapListener = { priority?: boolean; selection?: boolean; idle: (
  */
 export type PlanBringOptions = { reserve?: { left: number; bottom: number }; keepCloser?: boolean; outline?: boolean;
   /** Zoom only when the box is out of sight or drawn smaller than COMFORTABLE_PX; else keep the scale (centre it only). */
-  zoomIfNeeded?: boolean };
+  zoomIfNeeded?: boolean;
+  /** The share of the free area the box takes (broughtScale): PLAN_BRING.share, or its zoneShare for a part of the sheet to read. */
+  share?: number };
 
 /**
  * The page drawn, for what a caller lays over it (the counted marks): its size at scale 1 and its geometry, the screen's
@@ -121,6 +123,8 @@ export type ItemDetailPageFrame = {
   /** Whether the sheet is drawn: this page's render at this scale completed (a known size alone is not a page seen). */
   painted: boolean;
   fittedByUser?: boolean;
+  /** When the view was last moved on the member's word (performance.now()): by them, or brought where they asked. */
+  movedAt?: () => number;
   /** Pixels of the attested reading, shared with the symbol review on this page. */
   drawing?: { answerId: string; canvas: RefObject<HTMLCanvasElement | null> };
   /** Reads the printed strokes of this page in the browser (the hand measures' snapping and runs), when pdf.js has it. */
@@ -579,7 +583,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       const reserved = options.reserve ?? { left: 0, bottom: 0 };
       const usable = { width: Math.max(1, area.width - reserved.left), height: Math.max(1, area.height - reserved.bottom) };
       const shownScale = broughtScale({ box, page: pageSize, area: usable, fitted: at.fit, ceiling: at.fit * bringMaxZoom,
-        current: at.fit * view.zoom, keepCloser: options.keepCloser, keepCeiling: at.fit * PLAN_MAX_ZOOM });
+        current: at.fit * view.zoom, keepCloser: options.keepCloser, keepCeiling: at.fit * PLAN_MAX_ZOOM, share: options.share });
       const zoom = options.zoomIfNeeded && seenWell ? view.zoom : zoomedBy(1, shownScale / at.fit, PLAN_MAX_ZOOM);
       const nextScale = at.fit * zoom;
       // As `centre`, at the scale the box is brought to: into the middle of the area free now (the panels may have opened
@@ -650,9 +654,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       : { ...drawn, scale: at.scale, offset: { x: at.x, y: at.y } };
   }, [live]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
-    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser, drawnStrokes,
+    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser, movedAt, drawnStrokes,
       printedLabels, hold, pinchedSince, attested, bring, bringOn, free: freeArea, overlay: overlayElement, listenTaps, symbols, latest, leaveSelection: selecting ? leaveSelection : undefined } : null),
-  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes, printedLabels, hold,
+  [centre, offset, fittedByUser, movedAt, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes, printedLabels, hold,
     pinchedSince, attested, bring, bringOn, freeArea, overlayElement, listenTaps, symbols, latest, selecting, leaveSelection]);
   if (pageFrame) latestFrame.current = pageFrame;
   // A pen on the plan, and when it last lifted: a touch then is the palm resting beside it (the shared arbitration's rule).
