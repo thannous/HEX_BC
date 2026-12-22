@@ -37,7 +37,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: vi.fn(),
 }));
 
-import { EstimateSheetOverflow } from "@/components/estimate-document/CommercialEstimateDocument";
+import { EstimatePdfClipped, EstimateSheetOverflow } from "@/components/estimate-document/CommercialEstimateDocument";
 import { renderToBuffer } from "@react-pdf/renderer";
 
 import {
@@ -667,6 +667,20 @@ describe("estimate pdf generator", () => {
     expect(serviceRoleSupabase.rpc).not.toHaveBeenCalledWith("publish_estimate_pdf_generation", expect.anything());
     expect(serviceRoleSupabase.rpc).toHaveBeenLastCalledWith("fail_estimate_pdf_generation",
       expect.objectContaining({ p_generation_token: GENERATION_TOKEN }));
+  });
+
+  it("refuses a document that lost rows in the layout, without publishing it", async () => {
+    const { serviceRoleSupabase } = usePdfClients();
+    const clipped = { type: "DOCUMENT", children: [{ type: "PAGE", children: [{ type: "VIEW", box: { top: 44, height: 52000 } }] }] };
+    vi.mocked(renderToBuffer).mockImplementationOnce(async (document) => {
+      // react-pdf calls onRender with its layout once the document is laid out; what it throws rejects the render.
+      const { onRender } = document.props as { onRender(rendered: unknown): void };
+      expect(() => onRender({ _INTERNAL__LAYOUT__DATA_: clipped })).toThrow(EstimatePdfClipped);
+      throw new EstimatePdfClipped();
+    });
+    await expect(generateEstimatePdfNow(VERSION_ID, { force: true, triggeredBy: "manual" }))
+      .rejects.toMatchObject({ status: 422, code: "ESTIMATE_PDF_PAGE_OVERFLOW", message: expect.stringContaining("des lignes manqueraient") });
+    expect(serviceRoleSupabase.rpc).not.toHaveBeenCalledWith("publish_estimate_pdf_generation", expect.anything());
   });
 
   it("renders reverse-charge PDFs without VAT or TTC amounts and with the legal notice", async () => {

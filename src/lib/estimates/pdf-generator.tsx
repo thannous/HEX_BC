@@ -86,7 +86,7 @@ import {
 import { captureOfferClientContract } from "@/lib/estimates/offer-contract-capture";
 import { parseOfferPresentation, type ClientContract1 } from "@/lib/estimates/offer-contract";
 import { buildClientContract2, type ClientContract2 } from "@/lib/estimates/offer-contract-v2";
-import { EstimateSheetOverflow, renderCommercialEstimatePdf } from "@/components/estimate-document/CommercialEstimateDocument";
+import { EstimatePdfClipped, EstimateSheetOverflow, renderCommercialEstimatePdf } from "@/components/estimate-document/CommercialEstimateDocument";
 import {
   assertDraftLockOwnedByCurrentUser,
   getVersionAccessOrThrow,
@@ -1139,7 +1139,7 @@ async function renderOfferPdf(input: Awaited<ReturnType<typeof prepareOfferPdf>>
   try {
     return await renderCommercialEstimatePdf(pdfInput);
   } catch (error) {
-    if (error instanceof EstimateSheetOverflow) {
+    if (error instanceof EstimateSheetOverflow || error instanceof EstimatePdfClipped) {
       throw unprocessableEntity(error.message, undefined, "ESTIMATE_PDF_PAGE_OVERFLOW");
     }
     throw internalError("Impossible de générer le binaire PDF.", error);
