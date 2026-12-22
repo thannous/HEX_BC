@@ -32,7 +32,8 @@ import type { SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 //   the run (the script's preflight and classifyCallError).
 
 export const VISION_REVIEW_VERSION = 1;
-export const VISION_REVIEW_PROMPT_VERSION = "takeoff-vision-review-v2";
+/** v3: EUH among the networks. */
+export const VISION_REVIEW_PROMPT_VERSION = "takeoff-vision-review-v3";
 export const VISION_REVIEW_LIMITS = {
   linesPerPage: 12,
   linesPerCall: 6,

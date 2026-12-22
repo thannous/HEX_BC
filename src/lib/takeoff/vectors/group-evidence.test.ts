@@ -550,7 +550,7 @@ describe("v2 questions (group-decisions.ts groupQuestions)", () => {
     const { evidence, of } = evidenceOf(page([...NETWORKS.strokes, line(MAGENTA, 300, 600, 900, 600)], [...NETWORKS.texts, ...labels]));
     const magenta = of(MAGENTA);
     const [question] = groupQuestions(evidence, [magenta], new Map([[magenta.alias, { mimeType: "image/jpeg" as const, data: "AAAA" }]]));
-    expect(GROUP_DECISIONS_PROMPT_VERSION).toBe("takeoff-vector-groups-v2");
+    expect(GROUP_DECISIONS_PROMPT_VERSION).toBe("takeoff-vector-groups-v3");
     expect(question.name).toBe(magenta.alias);
     expect(question.instructions).toEqual([
       { type: "text", text: groupQuestionText(magenta.alias) },

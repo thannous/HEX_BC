@@ -361,13 +361,18 @@ describe("reading the plan page of each vector page", () => {
     });
     const target = duplicate?.details?.reduction_target;
     expect(target).toMatchObject({ reason: "duplicate", partner_item_id: first.rows[0].id });
-    if (!target) throw new Error("Missing duplicate target");
+    if (target?.reason !== "duplicate") throw new Error("Missing duplicate target");
     const historical = await recompute(() => null, names, null, false, false, undefined, { quantity: 0.005, quantity_reductions: [] });
     const reread = await recompute(() => null, names, null, false, false, undefined, {
       quantity: 0.005, quantity_reductions: [{ ...target, removed_mm: 4995 }],
     });
     expect(historical.written[0].results.find((rule) => rule.rule === "zone_overlap")?.code).toBe("ZONE_OVERLAP_DUPLICATE");
     expect(reread.written[0].results.find((rule) => rule.rule === "zone_overlap")?.code).toBe("ZONE_OVERLAP_RESOLVED");
+    // Set aside whole at a send, the line keeps its quantity: brought back, it counts the shared length again.
+    const broughtBack = await recompute(() => null, names, null, false, false, undefined, {
+      quantity: 5, quantity_reductions: [{ ...target, removed_mm: 5000, at_send: "set_aside" }],
+    });
+    expect(broughtBack.written[0].results.find((rule) => rule.rule === "zone_overlap")?.code).toBe("ZONE_OVERLAP_DUPLICATE");
   });
 
   // Fix round 2, point H: the takeoffs of a destination are read in full. Written before the fix: red on 2ad71cfb (the
@@ -421,11 +426,15 @@ describe("reading the plan page of each vector page", () => {
     const evaluated = await evaluateTakeoffRulesForDestination({ tenantId: "t", projectId: "p", jobId: M2, destinationVersionId: "v",
       supabase: fake.client as never });
     return Object.assign(evaluated.results.get(own.id)?.find((result) => result.rule === "zone_overlap") ?? {}, {
-      queries: fake.queries });
+      queries: fake.queries, others: evaluated.others });
   }
 
   it("compares the takeoff with the destination's thousand-and-first attached takeoff", async () => {
-    expect(await evaluateBehind("attached")).toMatchObject({ status: "fail", code: "ZONE_OVERLAP_DUPLICATE" });
+    const compared = await evaluateBehind("attached") as { others: Array<{ rule_results: TakeoffRuleResult[] }> };
+    expect(compared).toMatchObject({ status: "fail", code: "ZONE_OVERLAP_DUPLICATE" });
+    // That takeoff's line comes with what the controls say of it beside this one's.
+    expect(compared.others).toMatchObject([{ quantity: 5, rule_results: expect.arrayContaining([expect.objectContaining({
+      code: "ZONE_OVERLAP_DUPLICATE", details: expect.objectContaining({ partners: [expect.objectContaining({ job_id: M2, overlap_m: 5 })] }) })]) }]);
   });
 
   it("compares the takeoff with the destination's thousand-and-first takeoff carried over by a copy", async () => {

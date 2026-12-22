@@ -26,7 +26,7 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // false, 7 to 9 of the 61 candidates « à revoir », over two identical runs of
 // the product's bench on 13/11 (the plan's answers vary a little).
 
-export const GROUP_LOCAL_MODEL_PROMPT_VERSION = "takeoff-vector-groups-v2-local";
+export const GROUP_LOCAL_MODEL_PROMPT_VERSION = "takeoff-vector-groups-v3-local";
 export const GROUP_LOCAL_MODEL = { model: DEFAULT_CHATGPT_MODEL, reasoningEffort: "low", groupsPerRequest: 8, timeoutMs: 180_000 } as const;
 /**
  * Requests of the local plan per document and run (the worker, and the bench alike): 320 groups, ten of the heaviest

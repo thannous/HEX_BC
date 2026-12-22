@@ -88,6 +88,13 @@ describe("printed size of a vector label (TI-683, D7)", () => {
     expect(printedSize(22, undefined)).toBe("DN 22");
   });
 
+  it("names the network a label writes in full before its size, never one it only might mean", () => {
+    expect(parsePipeLabel("Chauffage aller vestiaires Ø 25 mm")).toMatchObject({ network: "HW-S", dn: 25, notation: "Ø" });
+    expect(parsePipeLabel("Retour eau glacée DN 50")).toMatchObject({ network: "CHW-R", dn: 50, notation: "DN" });
+    expect(parsePipeLabel("Eau froide et eau chaude sanitaire DN 22")?.network ?? null).toBeNull();
+    expect(parsePipeLabel("Regard eaux usées DN 600")?.network ?? null).toBeNull();
+  });
+
   it("prints a cast-iron pipe labelled « Ø 110 » as « Ø 110 » on its line, its record and its rule inputs", () => {
     const reading = read(page([pipe(100, 100 + FIVE_M)], [text("EU - Fonte Ø 110", 150, 297)]));
     expect((reading.networks?.totals ?? []).map(({ network, material, dn, notation }) => ({ network, material, dn, notation })))

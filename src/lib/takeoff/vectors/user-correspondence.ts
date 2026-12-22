@@ -2,7 +2,7 @@ import { NETWORKS, PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/tr
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { distanceToSegment, pointsToMetres, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
 import { buildPageModel, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
-import { compareNetworkReadings, isRasterExtraction, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import { compareNetworkReadings, isScannedPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { PageCalibration } from "@/lib/takeoff/vectors/scale";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -71,7 +71,7 @@ export type UserCorrespondenceRefusal = { kind: "refused"; message: string };
 export const USER_CORRESPONDENCE_SENTENCES = {
   raster: "Cette page est une image : ses traits ne se lisent pas. Tracez la longueur à la main.",
   nothing: "Aucun trait sous ce point. Touchez un trait de la couleur du réseau.",
-  background: "Ce trait est noir, gris ou presque blanc : le fond du plan n’est jamais lu comme un réseau. Tracez la longueur à la main.",
+  background: "Ce trait est noir, gris ou presque blanc, comme le fond du plan : sa couleur ne peut pas désigner un réseau. Tracez la longueur à la main.",
   hidden: "Ce trait est sur un calque masqué du plan.",
   shared: "Les étiquettes de ce trait nomment plusieurs réseaux : la couleur seule ne suffit pas à les séparer. Tracez la longueur à la main.",
   nothingAdded: "Ce trait ne donne aucune longueur de réseau sur la page (déjà lu ainsi, ou hors du dessin mesuré).",
@@ -136,7 +136,7 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   /** The classes the job's stored reading gave its groups (Decisions included), for the class a pen leaves. */
   stored?: ReadonlyMap<string, VectorClass | null>;
 }): UserCorrespondencePreview | UserCorrespondenceRefusal {
-  if (isRasterExtraction(extraction)) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.raster };
+  if (isScannedPage(extraction)) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.raster };
   const model = buildPageModel(extraction);
   const group = "groupId" in input.target
     ? model.groups.find((entry) => entry.id === (input.target as { groupId: string }).groupId) ?? null

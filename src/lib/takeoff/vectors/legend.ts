@@ -1,9 +1,9 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { isGrey, isNearWhite, parseHexColor } from "@/lib/takeoff/vectors/colors";
+import { isGrey, isNearWhite, isPaleColor, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorGroupKey, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { GroupStats, PageModel } from "@/lib/takeoff/vectors/page-model";
-import type { NetworkRun, Run } from "@/lib/takeoff/vectors/measure";
+import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, networkOfLegendText, normalizeToken } from "@/lib/takeoff/vectors/vocabulary";
 
 // Legend of a page without layers (TI-662 step 3, keywords): an entry is a
@@ -39,10 +39,17 @@ import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, netw
 //   to the labels. Ignore sample width and dash phase. Rows marked existing,
 //   retained or to be removed keep their strokes for review. A tint or shade
 //   can inherit a network only when drawn along strokes of the named colour.
+// - Version 7: a code printed alone beside a stroke is no row when the legend
+//   found (at least 3 different rows in columns, or codes on one line) already
+//   names its network and the stroke brings no colour of its own (already in
+//   that legend, or pale): it is a pipe's own label. The reading kept is the one
+//   whose legend found names the most networks, then has the most different
+//   rows, before the one with more entries: neither codes stacked at the end of
+//   pipes nor codes printed along them win over it.
 // - The legend box (entries and samples, plus 2 text heights) is excluded from
 //   the measure.
 
-export const LEGEND_RULE_VERSION = 6;
+export const LEGEND_RULE_VERSION = 7;
 /** Longest legend sample, in text heights: a longer run after a code is a pipe tagged inline, not a sample. */
 export const LEGEND_SAMPLE_MAX_HEIGHTS = 25;
 
@@ -100,7 +107,7 @@ function dashPattern(dash: string | null) {
 
 /** Match only an exact, unambiguous legend sample. A simple code or a
  * retained network drawn with the same pen makes its material uncertain. */
-export function completeLegendMaterials(legend: PageLegend, groups: readonly VectorGroupKey[], geometry: readonly Run[], measured: NetworkRun[]) {
+export function completeLegendMaterials(legend: PageLegend, groups: readonly VectorGroupKey[], geometry: ReadonlyArray<{ readonly styles: readonly number[] }>, measured: NetworkRun[]) {
   type Specification = NonNullable<ReturnType<typeof legendPipeSpecification>> & { source: string };
   const byInk = new Map<string, Specification | null>();
   const ink = (color: string, dash: string | null) => color + ":" + (dash ?? "");
@@ -133,12 +140,15 @@ export function completeLegendMaterials(legend: PageLegend, groups: readonly Vec
 
 /** A candidate filter limits row starts, never the texts that can interrupt a sample or complete a split label. */
 export function readLegend(model: PageModel, candidates?: ReadonlySet<VectorText>): PageLegend {
-  // The legend along each page axis, its samples after or before its texts; the reading with more entries is the
-  // sheet's. On a tie, samples after their texts (TI-662) first, then the characters' axis.
+  // The legend along each page axis, its samples after or before its texts; the reading whose legend found names more
+  // networks, then more entries, is the sheet's. On a tie, samples after their texts (TI-662) first, then the
+  // characters' axis.
   const preferred = readingAxis(model.extraction.texts);
   const readings = (["after", "before"] as const).flatMap((side) =>
     [readLegendAlong(model, preferred, side, candidates), readLegendAlong(model, 1 - preferred, side, candidates)]);
-  return readings.reduce((best, reading) => (reading.rows > best.rows ? reading : best)).legend;
+  const better = (left: LegendReading, right: LegendReading) =>
+    (left.networks - right.networks || left.different - right.different || left.rows - right.rows) > 0;
+  return readings.reduce((best, reading) => (better(reading, best) ? reading : best)).legend;
 }
 
 /** A row of a legend: a code text, what it names, and the colours drawn on its row after it (or before it). */
@@ -295,19 +305,39 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
 
 /** Furthest across a column, in text heights, between a row and the next row of its legend. */
 const LEGEND_COLUMN_GAP_HEIGHTS = 8;
+/** Different rows (network and colours), in columns or on one line, from which the legend of the sheet is found. */
+const LEGEND_FOUND_ROWS = 3;
+/** Furthest along a line, in text heights, between a code and the third of its legend: two windows of a sample. */
+const LEGEND_LINE_GAP_HEIGHTS = 80;
+
+const networksOf = (rows: readonly LegendRow<{ network: NetworkCode }>[]) => new Set(rows.map((row) => row.value.network));
+const differentRows = (rows: readonly LegendRow<{ network: NetworkCode }>[]) => new Set(rows.map((row) => `${row.value.network} ${row.colors}`)).size;
 
 /**
- * The rows of one legend layout that count. A code alone with its sample after it counts on its own (TI-662). Any
- * other row (a name in full, a description with its code in brackets, or a sample before its text) counts only beside
- * another row of the layout starting on the same column (within one text height along the row), on another row at
- * most 8 heights away: a network name or code after a short run of pipe on the plan is no legend.
+ * The rows of one legend layout that count. A code alone with its sample after it counts on its own (TI-662), unless a
+ * legend of LEGEND_FOUND_ROWS rows already names its network and its colours bring nothing: it is then a pipe's own label,
+ * on the drawing (version 7). A colour found nowhere else in the legend is a second block of it. Any other row (a name in
+ * full, a description with its code in brackets, or a sample before its text) counts only beside another row of the layout
+ * starting on the same column (within one text height along the row), on another row at most 8 heights away: a network
+ * name or code after a short run of pipe on the plan is no legend.
+ * `found`: the rows of the legend found, in columns or, for codes alone, on one line (« EF — ECS — EU »), whichever names
+ * more networks; none below LEGEND_FOUND_ROWS.
  */
-function columnRows<T>(rows: readonly LegendRow<T>[], allowSingleCode: boolean) {
-  return rows.filter((row) => (allowSingleCode && networkOfLegendCode(row.text.str) !== null) || rows.some((other) => {
+function columnRows<T extends { network: NetworkCode }>(rows: readonly LegendRow<T>[], allowSingleCode: boolean) {
+  const inColumn = new Set(rows.filter((row) => rows.some((other) => {
     const height = Math.max(row.height, other.height), across = Math.abs(other.centre - row.centre);
     return other !== row && other.sign === row.sign && Math.abs(other.start - row.start) <= height
       && across > 0.6 * height && across <= LEGEND_COLUMN_GAP_HEIGHTS * height;
-  }));
+  })));
+  const isLegend = (some: readonly LegendRow<T>[]) => differentRows(some) >= LEGEND_FOUND_ROWS;
+  const singles = allowSingleCode ? rows.filter((row) => networkOfLegendCode(row.text.str) !== null) : [];
+  const inLine = singles.filter((row) => isLegend(singles.filter((other) => other.sign === row.sign
+    && Math.abs(other.centre - row.centre) <= 0.6 * row.height && Math.abs(other.start - row.start) <= LEGEND_LINE_GAP_HEIGHTS * row.height)));
+  const [found = []] = [[...inColumn], inLine].filter(isLegend).sort((left, right) => networksOf(right).size - networksOf(left).size);
+  const named = networksOf(found), drawn = new Set(found.flatMap((row) => row.colors));
+  const ownLabel = (row: LegendRow<T>) => named.has(row.value.network) && row.colors.every((color) => drawn.has(color) || isPaleColor(color));
+  const counted = new Set([...inColumn, ...singles.filter((row) => found.includes(row) || !ownLabel(row))]);
+  return { found, rows: rows.filter((row) => counted.has(row)) };
 }
 
 /**
@@ -317,7 +347,7 @@ function columnRows<T>(rows: readonly LegendRow<T>[], allowSingleCode: boolean) 
  */
 export function labelLegendBoxes(model: PageModel): Box[] {
   return [0, 1].flatMap((axis) => (["after", "before"] as const).flatMap((side) =>
-    legendBoxes(columnRows(legendRowsAlong(model, axis, legendValue, side), false), axis)));
+    legendBoxes(columnRows(legendRowsAlong(model, axis, legendValue, side), false).rows, axis)));
 }
 
 const NON_PROJECT_STATUS = /\b(?:EXIST(?:ANT(?:E)?S?)?|CONSERVE(?:E)?S?|A\s+(?:DEPOSER|CONSERVER))\b\.?/g;
@@ -343,9 +373,12 @@ function legendColor(color: string, networks: readonly NetworkCode[]): LegendCol
   return { color, network: commonNetwork(networks), candidates: [...new Set(networks)].sort() };
 }
 
+/** `networks` and `different`: the networks and the different rows of its legend found (columnRows), 0 without one. */
+type LegendReading = { networks: number; different: number; rows: number; legend: PageLegend };
+
 /** The legend read with the sheet's horizontal along page x (axis 0) or page y (axis 1), its samples after or before its texts. */
-function readLegendAlong(model: PageModel, axis: number, side: SampleSide, candidates?: ReadonlySet<VectorText>): { rows: number; legend: PageLegend } {
-  const rows = columnRows(legendRowsAlong(model, axis, legendValue, side, candidates), side === "after");
+function readLegendAlong(model: PageModel, axis: number, side: SampleSide, candidates?: ReadonlySet<VectorText>): LegendReading {
+  const { rows, found } = columnRows(legendRowsAlong(model, axis, legendValue, side, candidates), side === "after");
   const entries: LegendEntry[] = [];
   const nonProject: NonProjectStroke[] = [];
   for (const row of rows) {
@@ -364,7 +397,8 @@ function readLegendAlong(model: PageModel, axis: number, side: SampleSide, candi
   }
   const colors = [...byColor.entries()].map(([color, networks]) => legendColor(color, networks))
     .sort((left, right) => (left.color < right.color ? -1 : 1));
-  return { rows: rows.length, legend: { version: LEGEND_RULE_VERSION, entries, colors, nonProject, boxes: legendBoxes(rows, axis) } };
+  return { networks: networksOf(found).size, different: differentRows(found), rows: rows.length,
+    legend: { version: LEGEND_RULE_VERSION, entries, colors, nonProject, boxes: legendBoxes(rows, axis) } };
 }
 
 /** The air-duct rows of a page's legend (TI-704): their codes and the colours of their samples, sorted. */

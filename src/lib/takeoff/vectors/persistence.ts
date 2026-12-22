@@ -110,6 +110,8 @@ export const VectorPageRecordSchema = z.object({
     reason: text(64).nullable(),
     denominator: finite.positive().nullable(),
     cartouche: z.object({ denominator: finite.positive(), text: text(120), labelled: z.boolean() }).strict().nullable(),
+    /** The labels of pipes that proved the scale; absent when a dimension, a format or a member did. */
+    pipes: z.object({ matched: count, labels: count }).strict().optional(),
     format: z.object({ cartouche: text(40).nullable(), page_mm: z.tuple([finite, finite]), matches: z.boolean().nullable() }).strict(),
     cotes: z.array(storedCoteSchema).max(VECTOR_PAGE_LIMITS.cotes),
     calibration: z.object({
@@ -212,6 +214,7 @@ export function vectorPageRecord(reading: VectorPageReading, location: VectorPag
         cotes: [...zone.cotes].sort((a, b) => Number(a.consistent) - Number(b.consistent)).slice(0, VECTOR_PAGE_LIMITS.cotes)
           .map(cote => ({ ...cote, text: cutToCodeUnits(cote.text, 40) })) })) }),
       ...(reading.scale.crossings && { crossings: reading.scale.crossings }),
+      ...(reading.scale.pipes && { pipes: reading.scale.pipes }),
       // Texts are cut to their bounds: a long scale note never fails the page (the extraction keeps up to 500 characters).
       cartouche: reading.scale.cartouche === null ? null : { ...reading.scale.cartouche, text: cutToCodeUnits(reading.scale.cartouche.text, 120) },
       format: { cartouche: cutOrNull(reading.scale.format.cartouche, 40), page_mm: reading.scale.format.page_mm, matches: reading.scale.format.matches },

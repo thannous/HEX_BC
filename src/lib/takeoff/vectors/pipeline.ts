@@ -6,11 +6,13 @@ import { type SegmentGrid, boxContains } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { LEGEND_RULE_VERSION, readLegend, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/takeoff/vectors/measure";
+import { isRasterExtraction, isScannedPage } from "@/lib/takeoff/vectors/page-images";
 import { buildPageModel, pageScaleIndex, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
-import { readPageScale, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
+import { readPageScale, scaleProvenByPipes, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
 import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones } from "@/lib/takeoff/vectors/scale-regions";
+import { provePageScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The vector reading of one page (TI-662 steps 1 to 4):
@@ -18,9 +20,10 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // Decisions answers when given (group-decisions-server.ts), then document or
 // user correspondences → network centrelines, labels, DN → room surfaces
 // (rings, else the floor filled between walls).
-// A page whose raster images cover ≥ 90 % of it is « raster »: its vectors are
-// read (texts, scale) but no network is measured from them; the level C
-// reading stays the source (TI-658 pipeline step 5).
+// A page whose raster images cover ≥ 90 % of it, with no drawing over them
+// (page-images.ts isScannedPage), is « raster »: its vectors are read (texts,
+// scale) but no network is measured from them; the level C reading stays the
+// source (TI-658 pipeline step 5).
 
 // 11 (TI-683): runs and totals keep the notation their labels print a size in.
 // 12: physical fluids outside the nomenclature are recognised before a document assigns an estimate network.
@@ -52,13 +55,12 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // axis (measure rule 24), as evidence only: never matched to a poste nor sent to an estimate.
 // 34: pipe crossings, inline labels and elbows between dash series (measure rule 25, extraction 8).
 // 35: recover paired half ticks on CAD dimensions (scale rule 8).
-export const VECTOR_READING_VERSION = 35;
-export const RASTER_COVERAGE = 0.9;
-
-/** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
-export function isRasterExtraction(extraction: Pick<VectorPageExtraction, "counts">) {
-  return extraction.counts.imageCoverage >= RASTER_COVERAGE;
-}
+// 36: pipes drawn at their true width are measured on their axis and sized by it (tubes/, measure rule 26), and prove the
+// scale of a page without a dimension (scale rule 9); a page covered by images whose drawing is strokes is measured
+// (page-images.ts isScannedPage); EUH joins the networks; a legend in columns wins over the codes printed along the pipes,
+// and a lone code row no longer adds its colour to a network it names (legend rule 7).
+export const VECTOR_READING_VERSION = 36;
+export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
   length_pt: number;
@@ -145,7 +147,7 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
 
 function pageContext(model: PageModel, options: ReadOptions, index: () => SegmentGrid) {
   const { extraction } = model;
-  const mode: VectorPageReading["mode"] = isRasterExtraction(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
+  const mode: VectorPageReading["mode"] = isScannedPage(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
   const pageScale = readPageScale({ texts: extraction.texts, get index() { return index(); },
     width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
@@ -153,7 +155,8 @@ function pageContext(model: PageModel, options: ReadOptions, index: () => Segmen
   const mergedLines = mode === "raster" ? undefined : mergeTextLines(extraction.texts);
   const labels = !mergedLines ? [] : readMergedLabelBlocks(mergedLines, { air: true })
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre)));
-  return { model, mode, pageScale, legend, labels, mergedLines } as const;
+  const scale = options.sheet || !labels.length ? pageScale : scaleProvenByPipes(pageScale, (printed) => provePageScale(model, labels, printed));
+  return { model, mode, pageScale: scale, legend, labels, mergedLines } as const;
 }
 
 function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOptions) {
@@ -205,8 +208,8 @@ function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions
   const { model, mode, legend } = page;
   const { extraction } = model;
   const { classes, local, scale, measurementDenominator, networks, groups } = measureDrawing(page, options, index);
-  // Raster pages give no wall to fill between.
-  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes, mergedLines: page.mergedLines });
+  // The walls of a page covered by images are in the images: none to fill between, even where its pipes are strokes.
+  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, isRasterExtraction(extraction) ? undefined : { model, classes, mergedLines: page.mergedLines });
   const reading: VectorPageReading = {
     version: VECTOR_READING_VERSION, page: extraction.page, mode, size_pt: [round(extraction.width), round(extraction.height)],
     userUnit: extraction.userUnit, rotate: extraction.rotate,

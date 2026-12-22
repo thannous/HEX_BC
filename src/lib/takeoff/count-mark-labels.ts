@@ -7,7 +7,7 @@ import { boxArea } from "./vectors/geometry";
 import { labelLegendBoxes } from "./vectors/legend";
 import { mergeTextLineRuns, stackedLineGroups, type MergedTextRun } from "./vectors/labels";
 import { buildPageModel, type PageModel } from "./vectors/page-model";
-import { isRasterExtraction } from "./vectors/pipeline";
+import { drawingTextOverImages, isRasterExtraction } from "./vectors/page-images";
 import { isNetworkToken } from "./vectors/vocabulary";
 
 /**
@@ -319,26 +319,6 @@ export function labelKeep(extraction: VectorPageExtraction, model?: PageModel) {
     ? { ...extraction, layers: [], groups: extraction.groups.map((group) => ({ ...group, layer: null })) } : extraction;
   const legend = { boxes: labelLegendBoxes(model?.extraction === byColour ? model : buildPageModel(byColour)) };
   return installationRegions(extraction, { legend, networks: null }).onInstallation;
-}
-
-/**
- * The text runs that make a page covered by images a drawing rather than a scan: at least this many in the middle of the
- * sheet (15 to 85 % of its width and height), in at least three of that middle's quarters with DRAWING_TEXT_PER_QUARTER
- * each. A scan's own text (its title block, a notes column, a stamp, a page number) sits on the sheet's edges or in one
- * place; a drawing's labels spread over its middle. A real plan drawn over a full-page picture held 543 runs there, in its
- * four quarters (104 to 180 each); the vector plans of the same affaire held 113 to 406, in three or four quarters.
- */
-export const DRAWING_TEXT_MIN_RUNS = 40;
-const DRAWING_TEXT_PER_QUARTER = 5;
-
-/** Whether the text layer of a page covered by images is a drawing's (DRAWING_TEXT_MIN_RUNS). */
-export function drawingTextOverImages(extraction: Pick<VectorPageExtraction, "texts" | "width" | "height">) {
-  const { width, height } = extraction;
-  const middle = extraction.texts.filter((text) => text.str.trim() && text.x > 0.15 * width && text.x < 0.85 * width
-    && text.y > 0.15 * height && text.y < 0.85 * height);
-  const quarters = [0, 0, 0, 0];
-  for (const text of middle) quarters[(text.x < width / 2 ? 0 : 1) + (text.y < height / 2 ? 0 : 2)] += 1;
-  return middle.length >= DRAWING_TEXT_MIN_RUNS && quarters.filter((count) => count >= DRAWING_TEXT_PER_QUARTER).length >= 3;
 }
 
 /**

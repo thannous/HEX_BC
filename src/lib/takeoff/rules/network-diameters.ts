@@ -83,6 +83,7 @@ export const NETWORK_MATERIALS: Record<NetworkCode, readonly MaterialCode[]> = {
   EV: DRAINAGE,
   EUV: DRAINAGE,
   EUG: DRAINAGE,
+  EUH: DRAINAGE,
   EP: DRAINAGE,
   VP: DRAINAGE,
   COND: ["pvc", "pvc-pression", "pp", "pehd", ...STAINLESS],
@@ -115,7 +116,7 @@ export const NETWORK_MATERIALS: Record<NetworkCode, readonly MaterialCode[]> = {
   AND: AIR_DUCT,
 };
 
-const DRAINAGE_NETWORKS: readonly NetworkCode[] = ["EU", "EV", "EUV", "EUG", "EP", "VP"];
+const DRAINAGE_NETWORKS: readonly NetworkCode[] = ["EU", "EV", "EUV", "EUG", "EUH", "EP", "VP"];
 
 /** A condition belongs to the whole network/material family, not just its generic spelling. */
 function conditionOf(network: NetworkCode, material: MaterialCode): string | null {

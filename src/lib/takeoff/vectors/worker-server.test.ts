@@ -91,11 +91,11 @@ function cartouche(): VectorText[] {
 
 /**
  * `count` groups of distinct colours (none shares a colour, so nothing propagates), the first the longest; a raster
- * page when `raster`; after them, when asked: a group on a layer hidden in the document's default configuration, `tiny`
+ * page when `raster`, with a drawing's labels and hatches over its picture when `drawn`; after them, when asked: a group on a layer hidden in the document's default configuration, `tiny`
  * groups 0.5 pt long, a 50 pt group on a visible layer FICTIF_EF (classified EF by keyword) and, with `sameColour`, a
  * stroke of that layer's colour outside it (the rules class it EF), `grey` grey groups (kept out by the filter).
  */
-function page(number: number, count: number, options: { raster?: boolean; scale?: boolean; hidden?: boolean; tiny?: number; keyword?: boolean;
+function page(number: number, count: number, options: { raster?: boolean; drawn?: boolean; scale?: boolean; hidden?: boolean; tiny?: number; keyword?: boolean;
   sameColour?: boolean; grey?: number } = {}): VectorPageExtraction {
   const groups: VectorGroupKey[] = [];
   const paths: VectorPath[] = [];
@@ -117,11 +117,20 @@ function page(number: number, count: number, options: { raster?: boolean; scale?
   extra("ef-layer", 50, options.keyword || options.sameColour ? 1 : 0, 800);
   extra(null, 400, options.sameColour ? 1 : 0, 820);
   extra(null, 400, options.grey ?? 0, 600, "#808080");
+  if (options.drawn) {
+    groups.push({ layer: null, color: "#606060", width: 0.3, dash: null });
+    for (let index = 0; index < 1_600; index += 1) {
+      const x = 185 + (index % 40) * 20, y = 135 + Math.floor(index / 40) * 14;
+      paths.push({ group: groups.length - 1, start: coordinates.length / 2, count: 2, closed: false });
+      coordinates.push(x, y, x + 3, y + 3);
+    }
+  }
+  const labels = options.drawn ? Array.from({ length: 60 }, (_, index) => text(`Local ${index}`, 200 + (index % 10) * 80, 140 + Math.floor(index / 10) * 90)) : [];
   const layers = [...(options.hidden ? [{ id: "hidden-layer", name: "FICTIF_MASQUE", visible: false }] : []),
     ...(options.keyword || options.sameColour ? [{ id: "ef-layer", name: "FICTIF_EF", visible: true }] : [])];
   return {
     page: number, pages: 3, width: A3.width, height: A3.height, userUnit: 1, rotate: 0, layers, groups,
-    texts: options.scale ? cartouche() : [], paths, points: Float32Array.from(coordinates),
+    texts: [...(options.scale ? cartouche() : []), ...labels], paths, points: Float32Array.from(coordinates),
     counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: options.raster ? 1 : 0, imageCoverage: options.raster ? 0.95 : 0 },
     timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 },
   };
@@ -392,7 +401,7 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     // The item names the groups it measures: never the proposal under the margin.
     expect(network[0].geometry).toMatchObject({ network: "EU", groups: [first.id] });
     expect(network[0].geometry.length_m).toBeCloseTo((900 * 25.4 / 72) * 50 / 1000, 2);
-    expect(record.decisions).toEqual({ prompt_version: "takeoff-vector-groups-v2", rules_version: 6, filtered: { grey: 2 },
+    expect(record.decisions).toEqual({ prompt_version: "takeoff-vector-groups-v3", rules_version: 6, filtered: { grey: 2 },
       ruled: { same_colour: 0, band: 0, propagated: 0 }, candidates: 2, eligible: 2, left_out: 0, dedicated_left_out: 0, answered: 2,
       calls: { batch: 1, dedicated: 0, failed: 0 }, total_tokens: 1000, latency_ms: 17, stop: null });
     // The proposal under the margin and the two grey groups stay « à revoir ».
@@ -458,6 +467,16 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(seen).toHaveLength(0);
     expect(outcome.record?.mode).toBe("raster");
     expect(outcome.record?.decisions).toBeUndefined();
+  });
+
+  it("asks about the groups of a drawing stroked over a full-page picture, its image drawn", async () => {
+    const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
+    const drawings = fakeRender();
+    const [outcome] = await read([[page(1, 5, { raster: true, drawn: true })]], hook(decide, { render: drawings.render }));
+    expect(outcome.record?.mode).toBe("colours");
+    expect(seen.map(({ names }) => names.length)).toEqual([5]);
+    expect(drawings.calls).toEqual({ drawings: 1 });
+    expect(outcome.record?.groups.filter((group) => group.class === "EU")).toHaveLength(5);
   });
 
   it("stops drawing for the job without canvas", async () => {
@@ -567,12 +586,13 @@ describe("the page's drawing in the worker (TI-704 latency)", () => {
     const { render, sessions } = loggedRender(log);
     const call: LocalGroupsCall = async ({ prompt }) => ({ totalTokens: 10,
       data: { groupes: [...prompt.matchAll(/"groupe":"(groupe_\d+)"/g)].map((match) => ({ groupe: match[1], classe: "EU", probabilite: 0.9 })) } });
-    const { source, extract } = loggedJob([page(1, 3), page(2, 3, { raster: true })], log);
+    // The third page is a drawing stroked over a picture: its image is kept.
+    const { source, extract } = loggedJob([page(1, 3), page(2, 3, { raster: true }), page(3, 3, { raster: true, drawn: true })], log);
     const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
     await readTakeoffVectorPages(source, { extract, decisions: hook(decide, { render, local: { call: async () => call } }) });
     expect(seen).toHaveLength(0);
-    expect(log).toEqual(["render p1", "extract p1", "extracted p1", "render p2", "extract p2", "extracted p2"]);
-    expect(sessions).toEqual({ started: 2, drawn: 1, cancelled: 1 });
+    expect(log).toEqual([1, 2, 3].flatMap((number) => [`render p${number}`, `extract p${number}`, `extracted p${number}`]));
+    expect(sessions).toEqual({ started: 3, drawn: 2, cancelled: 1 });
   });
 
   it("cancels a local job's drawing when the job's own check fails before the plan is read", async () => {
@@ -612,7 +632,7 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
     const record = VectorPageRecordSchema.parse(outcomes[0].record);
     expect(record.groups.filter((group) => group.source === "chatgpt")).toHaveLength(10);
     expect(record.groups[0]).toMatchObject({ class: "EU", source: "chatgpt", confidence: 0.9 });
-    expect(record.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v2-local", calls: { batch: 2, failed: 0 }, answered: 10, total_tokens: 100 });
+    expect(record.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v3-local", calls: { batch: 2, failed: 0 }, answered: 10, total_tokens: 100 });
     expect(outcomes[0].items.some((item) => item.geometry.network === "EU")).toBe(true);
   });
 
@@ -623,12 +643,12 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
     expect(seen).toHaveLength(0);
     expect(outcomes.map((outcome) => outcome.error)).toEqual([null, null]);
     expect(outcomes[0].record?.groups.find((group) => group.source === "rule")).toMatchObject({ class: "EF" });
-    expect(outcomes[0].record?.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v2-local",
+    expect(outcomes[0].record?.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v3-local",
       stop: { reason: "local_model_unavailable", message: "Le forfait ChatGPT ne propose pas le modèle mesuré : les groupes suivent les règles ou restent à revoir.",
         from_earlier_page: false } });
     // A later page takes the same fallback (the rules alone), never Decisions.
     expect(outcomes[1].record?.groups.find((group) => group.source === "rule")).toMatchObject({ class: "EF" });
-    expect(outcomes[1].record?.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v2-local", calls: { batch: 0 },
+    expect(outcomes[1].record?.decisions).toMatchObject({ prompt_version: "takeoff-vector-groups-v3-local", calls: { batch: 0 },
       stop: { reason: "local_model_unavailable", from_earlier_page: true } });
   });
 

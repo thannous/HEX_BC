@@ -142,6 +142,7 @@ export function connectPipeRuns({ runs, raw, attached, result, edits, index, nea
       absorbed.add(j);
     }
   }
-  return { measuredRuns: rows.flatMap((row, id) => edits.get(id) ?? (absorbed.has(id) ? [] : [row])),
+  const kept = rows.map((row, id) => edits.get(id) ?? (absorbed.has(id) ? [] : [row]));
+  return { measuredRuns: kept.flat(), /** The run each comes from. */ origins: kept.flatMap((list, id) => list.map(() => id)),
     extraLabels: newlyAttached.size };
 }

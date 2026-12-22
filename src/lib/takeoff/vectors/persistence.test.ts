@@ -96,6 +96,22 @@ describe("locationFromFileName, free printed levels of the scope (TI-687)", () =
   });
 });
 
+describe("vectorPageRecord, a scale proven by the pipes (scale rule 9)", () => {
+  it("keeps how many labels proved it, and says nothing of them when a dimension did", () => {
+    const proven = reading({});
+    proven.scale.pipes = { matched: 14, labels: 17 };
+    expect(vectorPageRecord(proven, location).scale).toMatchObject({ status: "verified", denominator: 50, pipes: { matched: 14, labels: 17 } });
+    expect(vectorPageRecord(reading({}), location).scale).not.toHaveProperty("pipes");
+  });
+
+  it("refuses a stored proof that is not two counts", () => {
+    const record = vectorPageRecord(reading({}), location);
+    const read = (pipes: unknown) => VectorPageRecordSchema.safeParse({ ...record, scale: { ...record.scale, pipes } }).success;
+    expect(read({ matched: 14, labels: 17 })).toBe(true);
+    for (const pipes of [null, { matched: 14 }, { matched: -1, labels: 17 }, { matched: 1.5, labels: 17 }, { matched: 14, labels: 17, note: "fiction" }]) expect(read(pipes)).toBe(false);
+  });
+});
+
 describe("vectorItemRecords over the segment limit of a geometry", () => {
   it("keeps a total up to the segment limit as one record of all its centrelines", () => {
     // 4,000 runs of 10 pt at 1/50: 40,000 pt, 705.556 m.

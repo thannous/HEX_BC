@@ -455,6 +455,13 @@ export default function TakeoffReviewPage({
     if (!hasRequiredData) void loadDpgfComparison(nextMode);
   }, [activeTab, currentReviewMode, hasRequiredData, loadDpgfComparison, nextMode]);
 
+  /** The lines read again after a gesture made outside the list; those being edited or saved keep what is typed. */
+  const readLinesAgain = useCallback(async () => {
+    const detail = await fetchTakeoffReview(jobId);
+    const fresh = new Map(detail.items.data.map((item) => [item.id, item]));
+    setItems((previous) => previous.map((item) => item._dirty || item._saving ? item : { ...item, ...fresh.get(item.id) }));
+  }, [jobId]);
+
   // TI-721: the comparison stays shown while it is read again, so the decision being typed in it is kept. Emptying it
   // showed the loading state in its place and started a second read beside this one.
   // A save can finish after navigation. Only refresh the same job and version,
@@ -1012,11 +1019,7 @@ export default function TakeoffReviewPage({
       {jobLevel === "C" && <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={jobPlanSetId} sourcePlanFileId={file?.id} sourceName={file?.name ?? undefined} attestedPlan={!versionId}
         editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={visibleItems}
         calibrationDisabled={hasDirtyOrSaving}
-        onCalibrationSaved={canEdit && jobStatus === "completed" ? async () => {
-          const detail = await fetchTakeoffReview(jobId);
-          const fresh = new Map(detail.items.data.map(item => [item.id, item]));
-          setItems(previous => previous.map(item => item._dirty || item._saving ? item : { ...item, ...fresh.get(item.id) }));
-        } : undefined}
+        onCalibrationSaved={canEdit && jobStatus === "completed" ? readLinesAgain : undefined}
         onRoomOutlineSaved={canEdit && jobStatus === "completed" ? async () => {
           const detail = await fetchTakeoffReview(jobId);
           setItems((previous) => {
@@ -1161,7 +1164,8 @@ export default function TakeoffReviewPage({
       /> : null}
 
       {applyWizardOpen && !versionId ? <TakeoffSendDialog open={applyWizardOpen} jobId={jobId} isAdmin={isAdmin} jobLevel={jobLevel}
-        targetedReviewHref={targetedReviewHref} onOpenChange={setApplyWizardOpen} onSent={handleApplied} /> : null}
+        targetedReviewHref={targetedReviewHref} onOpenChange={setApplyWizardOpen} onSent={handleApplied}
+        onLinesChanged={() => void readLinesAgain().catch(() => setItems((previous) => previous.map((item) => item.rules_evaluated_at ? { ...item, rules_stale: true } : item)))} /> : null}
 
       {evidencePanelItemId != null && (() => {
         const panelItem = items.find((i) => i.id === evidencePanelItemId);

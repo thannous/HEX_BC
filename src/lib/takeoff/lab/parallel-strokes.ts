@@ -1,4 +1,3 @@
-import { drawingTextOverImages } from "@/lib/takeoff/count-mark-labels";
 import { checkNetworkDiameter } from "@/lib/takeoff/rules/network-diameters";
 import { isDarkColor, isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
 import {
@@ -7,9 +6,9 @@ import {
 } from "@/lib/takeoff/vectors/geometry";
 import { readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { labelLegendBoxes } from "@/lib/takeoff/vectors/legend";
+import { drawingTextOverImages, isRasterExtraction } from "@/lib/takeoff/vectors/page-images";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { pipeIdentity, pipeTip } from "@/lib/takeoff/vectors/pipe-gaps";
-import { isRasterExtraction } from "@/lib/takeoff/vectors/pipeline";
 import { cartoucheScale } from "@/lib/takeoff/vectors/scale";
 import { printedSize } from "@/lib/takeoff/vectors/vocabulary";
 import type { LabSideHint } from "./contracts";

@@ -23,7 +23,7 @@ export type VectorClass = NetworkCode | OtherClass;
 
 const NETWORK_TOKENS: Record<string, NetworkCode> = {
   EF: "EF", EFS: "EF", EFSG: "EF", EFAR: "EF", EFF: "EF", AEP: "EF", EFA: "EFA",
-  ECS: "ECS", RECS: "RECS", EU: "EU", EV: "EV", EUV: "EUV", EUEV: "EUV", EUG: "EUG",
+  ECS: "ECS", RECS: "RECS", EU: "EU", EV: "EV", EUV: "EUV", EUEV: "EUV", EUG: "EUG", EUH: "EUH",
   EP: "EP", EPR: "EP", EPL: "EP", CS: "CS", COND: "COND", VP: "VP", GAZ: "GAZ", RIA: "RIA", SPK: "SPK",
   CHW: "CHW", EG: "CHW", EGVC: "CHW", CHWS: "CHW-S", CHWR: "CHW-R", EGA: "CHW-S", EGD: "CHW-S", EGR: "CHW-R",
   HW: "HW", EC: "HW", ECVC: "HW", HWS: "HW-S", HWR: "HW-R", ECA: "HW-S", ECD: "HW-S", ECR: "HW-R",
@@ -176,7 +176,7 @@ const AIR_NAMES: Readonly<Record<string, AirNetworkCode>> = {
 
 /** The air network a legend row names in full (AIR_NAMES), or null. */
 function airNetworkOfName(text: string): AirNetworkCode | null {
-  const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+  const words = nameWords(text);
   const name = (["GAINE", "GAINES", "RESEAU"].includes(words[0]) ? words.slice(1) : words).join(" ");
   return AIR_NAMES[name] ?? null;
 }
@@ -205,14 +205,23 @@ const NETWORK_NAMES: ReadonlyArray<[words: readonly string[], network: NetworkCo
   ["RETOUR EAU CHAUDE SANITAIRE", "RECS"], ["RETOUR ECS", "RECS"],
   ["EAUX USEES", "EU"], ["EAU USEE", "EU"], ["EAUX VANNES", "EV"], ["EAU VANNE", "EV"],
   ["EAUX USEES GRASSES", "EUG"], ["EAUX GRASSES", "EUG"], ["EAUX PLUVIALES", "EP"], ["EAU PLUVIALE", "EP"],
+  ["EAUX USEES HYDROCARBURES", "EUH"], ["EAUX USEES HYDROCARBUREES", "EUH"], ["EAUX HYDROCARBUREES", "EUH"],
   ["COLONNE SECHE", "CS"], ["COLONNES SECHES", "CS"], ["CONDENSATS", "COND"],
   ["VENTILATION PRIMAIRE", "VP"], ["VENTILATIONS PRIMAIRES", "VP"], ["GAZ", "GAZ"], ["GAZ NATUREL", "GAZ"],
   ["ROBINET INCENDIE ARME", "RIA"], ["ROBINETS INCENDIE ARMES", "RIA"], ["SPRINKLER", "SPK"], ["SPRINKLERS", "SPK"],
   ["EAU GLACEE", "CHW"], ["EAU CHAUDE CHAUFFAGE", "HW"], ["CHAUFFAGE", "HW"], ["EAU GLYCOLEE", "GLY"],
 ] as const).map(([name, network]): [string[], NetworkCode] => [name.split(" "), network]).sort((left, right) => right[0].length - left[0].length);
+const FULL_NAMES = new RegExp(`\\b(?:${NETWORK_NAMES.map(([words]) => words.join(" ")).join("|")})\\b`, "g");
 const NAME_LINK_WORDS = new Set(["D", "DE", "DES", "L", "LES"]);
+/** What carries the fluid: « Réseau de gaz » names the gas, « Réseau sanitaire ECS » the hot water. */
+const NAME_CARRIERS = new Set(["RESEAU", "RESEAUX", "CANALISATION", "CANALISATIONS", "TUYAUTERIE", "TUYAUTERIES"]);
 const NAME_SUPPLY = new Set(["ALLER", "DEPART"]);
 const NAME_RETURN = new Set(["RETOUR"]);
+
+/** The words of a text as names are compared: capitals, without accents, apostrophes nor link words. */
+function nameWords(text: string) {
+  return normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+}
 
 /** EU with EV is EUV, as for segments; a directed network refines its family; any other pair of networks is two networks. */
 function combinedNetwork(networks: ReadonlySet<NetworkCode>): NetworkCode | "two" {
@@ -233,12 +242,14 @@ function combinedNetwork(networks: ReadonlySet<NetworkCode>): NetworkCode | "two
  * The network a description names in full (« Eau froide », « Retour eau glacée », « Eaux usées et eaux vannes »):
  * every word belongs to a name, a direction or « et », longest name first. Null when a word is left over (« Eau froide
  * existante »), « two » when it names two networks (« Eau froide et eau chaude sanitaire »).
+ * Without `whole`, reading stops at the first word left over: the caller reads the rest (networkOfLabelName).
  */
-function networkOfName(text: string): NetworkCode | "two" | null {
-  const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+function networkOfName(text: string, whole = true): NetworkCode | "two" | null {
+  const words = nameWords(text);
   const found = new Set<NetworkCode>();
   let supply = false, back = false;
-  for (let index = 0; index < words.length;) {
+  const carried = whole && NAME_CARRIERS.has(words[0]);
+  for (let index = carried ? 1 : 0; index < words.length;) {
     const name = NETWORK_NAMES.find(([parts]) => parts.every((part, offset) => words[index + offset] === part));
     if (name) {
       found.add(name[1]);
@@ -247,7 +258,11 @@ function networkOfName(text: string): NetworkCode | "two" | null {
     }
     if (NAME_SUPPLY.has(words[index])) supply = true;
     else if (NAME_RETURN.has(words[index])) back = true;
-    else if (words[index] !== "ET") return null;
+    else if (carried && NETWORK_TOKENS[words[index]]) found.add(NETWORK_TOKENS[words[index]]);
+    else if (words[index] !== "ET" && !(carried && words[index] === "SANITAIRE")) {
+      if (whole) return null;
+      break;
+    }
     index += 1;
   }
   if (found.size === 0) return null;
@@ -258,6 +273,43 @@ function networkOfName(text: string): NetworkCode | "two" | null {
   return supply === back ? network : supply ? directed.supply : directed.return;
 }
 
+// What the words of a pipe's label say beside its network's name, once every full name is out of them. A fluid named
+// short (« Eaux usées et pluviales », « Eau froide - chaude »: « eau chaude » alone is domestic or heating) or an air duct:
+const OTHER_FLUID = /\b(?:EAUX?|FROIDE|CHAUDE|MITIGEE|ADOUCIE|USEES?|VANNES?|GRASSES|PLUVIALES?|HYDROCARBURE\w*|GLACEE|GLYCOLEE|BOUCL\w+|RECYCL\w+|RECIRCULATION|INCENDIE|VENTILATION|SOUFFLAGE|REPRISE|EXTRACTION|DESENFUMAGE)\b/;
+// A pipe that is there already, or goes away:
+const NOT_TO_LAY = /\b(?:EXIST(?:ANTE?S?)?|DEPOS\w+|CONSERV\w+|MAINTENUE?S?|SUPPRIM\w+|ABANDONN\w+|DESAFFECTE\w*)\b/;
+// A work that is no pipe, whose own size the label prints (« fourreau Ø 63 »):
+const OTHER_WORK = String.raw`\b(?:FOURREAU|GAINE|CAROTTAGE|PERCEMENT|RESERVATION|TREMIE|TRAVERSEE|REGARD|CHAMBRE|TAMPON|SIPHON|AVALOIR|CANIVEAU|GRILLE|CUVE|FOSSE|BALLON|POMPE|COMPTEUR|CLAPET|ROBINET|DISCONNECTEUR|MANCHON|COUDE|REDUCTION|BRIDE)[SX]?\b`;
+const WORK_BEFORE_SIZE = new RegExp(OTHER_WORK);
+/** After the pipe's size, a work may also say where the pipe runs (« PER Ø 16 sous fourreau », « Ø 100 vers regard »). */
+const WORK_AFTER_SIZE = new RegExp(String.raw`(?<!\b(?:SOUS|DANS|EN|VERS|AUX?|SUR) (?:L[AE] )?)${OTHER_WORK}`);
+/** From here on a label says what its pipe serves: « Chauffage retour CTA EC EG Ø 25 » is one heating pipe. */
+const SERVED = /\b(?:UTAC?|CTA|VCV?|PAC|VENTILO\w*|BATTERIES?|RADIATEURS?|PRODUCTION|VERS|POUR)\b.*$/i;
+/** What may follow « et », « / », « + » or « & » besides neutralSegment: a size, a slope (« 1 cm/ml »), insulation. */
+const JOINED_WORD = /^(?:DN\d*|[CM]M|ML|MIN|PENTE|CALO\w*|ISOL\w*)$/;
+
+/**
+ * The network a pipe's label names in full at its head (« Chauffage aller vestiaires Ø 25 mm »), its size at `sizeAt`:
+ * null when any other word says it is not this pipe alone — another network, by its name even short or its code (« Eau
+ * froide / eau chaude », « Eau froide et ECS »), an unknown word joined by « et », « / », « + » or « & », a pipe not to
+ * lay, or a work whose size it prints (« Eau froide : fourreau Ø 63 »).
+ */
+function networkOfLabelName(label: string, sizeAt: number): NetworkCode | null {
+  const start = label.slice(0, sizeAt), before = start.replace(SERVED, ""), after = label.slice(sizeAt);
+  // « ép. » is a thickness, never the code EP.
+  const codes = (part: string) => networksNamedIn(part.replace(HEAD_THICKNESS_STOP, " "), true);
+  const head = networkOfName(before, false);
+  if (head === null || head === "two") return null;
+  const network = combinedNetwork(new Set([head, ...codes(before)]));
+  // After the size, a second network is another pipe's, even EV after EU (« Eaux usées DN 40, eaux vannes DN 100 »).
+  if (network === "two" || combinedNetwork(new Set([network, ...codes(after)])) !== network) return null;
+  const [owned, noted] = [before, after].map((part) => nameWords(part.replace(/[/+&]/g, " et ")).join(" ").replace(FULL_NAMES, "0"));
+  const rest = `${owned} ${noted}`;
+  if (OTHER_FLUID.test(rest) || NOT_TO_LAY.test(nameWords(label).join(" ")) || WORK_BEFORE_SIZE.test(nameWords(start).join(" ")) || WORK_AFTER_SIZE.test(noted)) return null;
+  const joined = [...rest.matchAll(/\bET (?!ET\b)(\w+)/g)].map(([, word]) => word);
+  return joined.every((word) => !/[A-Z]{2}/.test(word) || NETWORK_TOKENS[word] !== undefined || JOINED_WORD.test(word) || neutralSegment(word)) ? network : null;
+}
+
 /**
  * Whether a text names a network anywhere in it, however it is laid out (« B2 · ECS - cuivre DN 16 », « Eau chaude
  * sanitaire sous dalle »): one of its words is a network's code, or consecutive words a network's name. Wider than
@@ -265,7 +317,7 @@ function networkOfName(text: string): NetworkCode | "two" | null {
  * keeps a guard from taking a network's row for another thing's (group-evidence.ts otherLegendRow, TI-704).
  */
 export function mentionsNetwork(text: string) {
-  const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+  const words = nameWords(text);
   return words.some((word, index) => NETWORK_TOKENS[word] !== undefined || NETWORK_NAMES.some(([parts]) => parts.every((part, offset) => words[index + offset] === part)));
 }
 
@@ -292,7 +344,7 @@ export function networksNamedInFull(text: string): NetworkCode[] {
 }
 
 function networksNamedIn(text: string, codes: boolean) {
-  const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+  const words = nameWords(text);
   const found = new Set<NetworkCode>();
   for (let index = 0; index < words.length;) {
     const name = NETWORK_NAMES.find(([parts]) => parts.every((part, offset) => words[index + offset] === part));
@@ -468,6 +520,8 @@ export function parsePipeLabel(text: string, options: { air?: boolean } = {}): P
   const headSegments = head.split(/[\s\-/.]+/).slice(0, 3).map(normalizeToken).filter(Boolean);
   let network = networkOfSegments(headSegments.slice(0, 2));
   if (!network && headSegments.length > 0) network = networkOfSegments(headSegments.slice(0, 1));
+  const size = /\bDN\s*\d|[Øø⌀∅]\s*\d{2}/i.exec(clean);
+  if (!network && size) network = networkOfLabelName(clean, size.index);
   const material = MATERIAL_PATTERNS.find((entry) => entry.pattern.test(clean)) ?? null;
   const nominal = /\bDN\s*(\d{1,4}(?:[.,]\d)?)\b/i.exec(clean);
   const dnMatch = nominal ?? /[Øø⌀∅]\s*(\d{2,4}(?:[.,]\d)?)\b/.exec(clean);

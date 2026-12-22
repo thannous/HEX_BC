@@ -4,8 +4,11 @@ import { pageSurfaceBasisResultSchema, type PageSurfaceBasis } from "@/lib/takeo
 import { redistributionResponseSchema, type RedistributionRequest } from "@/lib/takeoff/item-redistribution-contracts";
 import { parseTakeoffApplyResponse, parseTakeoffPreviewConversionResponse } from "@/lib/takeoff/apply-response-contracts";
 import {
+  takeoffSendDuplicatesResponseSchema,
   takeoffSendPreviewResponseSchema,
   takeoffSendResponseSchema,
+  type TakeoffSendDuplicatesRequest,
+  type TakeoffSendDuplicatesResponse,
   type TakeoffSendPreviewRequest,
   type TakeoffSendPreviewResponse,
   type TakeoffSendRequest,
@@ -425,6 +428,17 @@ export async function previewTakeoffSend(jobId: string, payload: TakeoffSendPrev
     true
   );
   return validateTakeoffResponse(jobId, () => parseTakeoffResponse(takeoffSendPreviewResponseSchema, response));
+}
+
+/** The duplicates of the preview shown, counted once in the takeoff; nothing goes to the estimate. */
+export async function settleTakeoffSendDuplicates(jobId: string, payload: TakeoffSendDuplicatesRequest): Promise<TakeoffSendDuplicatesResponse> {
+  const response = await requestTakeoffJson<unknown>(
+    `/api/takeoff/jobs/${encodeURIComponent(jobId)}/send-to-estimate/duplicates`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
+    "Impossible de retirer les doublons.",
+    true
+  );
+  return validateTakeoffResponse(jobId, () => parseTakeoffResponse(takeoffSendDuplicatesResponseSchema, response));
 }
 
 /** Lot 2 M2: sends what the preview showed; the same request_id replayed returns the receipt. */

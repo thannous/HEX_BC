@@ -473,7 +473,9 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       // TI-686 D12: an entry is a quantity attested with its category, which survives the deletion of its author.
       quantity_entered: item.quantity_entry_category != null,
       quantity_entry_note: item.quantity_entry_note,
-      quantity_reductions: quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [],
+      // A line set aside whole at a send keeps its quantity: nothing of it is removed.
+      quantity_reductions: (quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [])
+        .filter((entry) => entry.reason !== "duplicate" || entry.at_send !== "set_aside"),
       inputs,
       // A line read by the model belongs to the vector page of its own document and page, when the job read one (scale rule).
       page_key: stored?.page ?? appliedGeometry?.page ?? ruleLinePage(item, candidates),
@@ -711,6 +713,8 @@ export async function evaluateTakeoffRulesForDestination(input: {
   transforms: Array<{ item_id: string; transform: TakeoffFrameTransform | null }>;
   /** The results of the evaluated lines of this takeoff. */
   results: Map<string, TakeoffRuleResult[]>;
+  /** The lines of the other takeoffs compared, with their results beside this one's (shown, never written). */
+  others: Array<Pick<ItemRow, "id" | "job_id" | "designation" | "unit" | "quantity" | "is_excluded" | "quantity_reductions"> & { rule_results: TakeoffRuleResult[] }>;
   /** The pages of this takeoff whose own level contradicts the operator's for their plan revision (shown, not used). */
   levelContradictions: TakeoffPageLevelContradiction[];
 }> {
@@ -734,7 +738,7 @@ export async function evaluateTakeoffRulesForDestination(input: {
   if (contextError || !parsedContext.success) failed("Impossible de lire les autres plans de l’affaire pour les règles.", contextError);
   const context = parsedContext.data;
   const empty = { jobStamp: jobStamp as string | null, peersStamp, context, writes: [], transforms: [], results: new Map(),
-    levelContradictions: [] };
+    others: [], levelContradictions: [] };
   if (jobStamp === null) return empty;
   const planLevels = takeoffSendPlanLevels(context);
   const levelContradictions = await readPageLevelContradictions(supabase, input.tenantId, input.jobId, planLevels);
@@ -784,5 +788,8 @@ export async function evaluateTakeoffRulesForDestination(input: {
     writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at,
       surface_quantity: pageSurfaceQuantity(item, current) });
   }
-  return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, levelContradictions };
+  const others = items.flatMap(({ item }) => item.job_id === input.jobId ? [] : [{ id: item.id, job_id: item.job_id, designation: item.designation, unit: item.unit,
+    quantity: Number(item.quantity), is_excluded: item.is_excluded, quantity_reductions: item.quantity_reductions,
+    rule_results: evaluation.results.get(item.id) ?? [] }]);
+  return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, others, levelContradictions };
 }

@@ -634,8 +634,8 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   const run = JSON.parse(await readFile(path.join(labOutputDir, "runs", runFiles[0]), "utf8"));
   const reseau = keywordGroups[decisions.layer];
   expect(run).toMatchObject({ status: "complete", stop: null, crop: null, task: { id: "classe-de-calque", kind: "choice" },
-    document: { id: LAB_VECTOR_DOCUMENT, source: "dataset", pages: 1 }, prompt: { base: "takeoff-vector-groups-v2" } });
-  expect(run.prompt.version).toMatch(/^takeoff-vector-groups-v2\+[0-9a-f]{64}$/);
+    document: { id: LAB_VECTOR_DOCUMENT, source: "dataset", pages: 1 }, prompt: { base: "takeoff-vector-groups-v3" } });
+  expect(run.prompt.version).toMatch(/^takeoff-vector-groups-v3\+[0-9a-f]{64}$/);
   expect(run.configs).toHaveLength(1);
   expect(run.configs[0]).toMatchObject({ provider: "decisions", model: "gpt-6-luna", status: "ok", usage: { total: 1 } });
   expect(run.configs[0].elements.map((element: { kind: string; key: string; label: string; detail: string; json: { answer: unknown } }) =>

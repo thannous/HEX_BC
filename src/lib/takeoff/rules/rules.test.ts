@@ -226,6 +226,7 @@ describe("DN × network reference", () => {
     expect(checkNetworkDiameter("CS", "acier-galvanise", "DN 65").status).toBe("compatible");
     expect(checkNetworkDiameter("EUV", "pvc", "DN 100").status).toBe("compatible");
     expect(checkNetworkDiameter("EUG", "fonte", "DN 125").status).toBe("compatible");
+    expect(checkNetworkDiameter("EUH", "fonte", "DN 125").status).toBe("compatible");
   });
 
   it("tells PVC drainage from PVC pressure sizes, and knows the standard sizes and materials the first table missed", () => {
@@ -439,6 +440,55 @@ describe("registration of two plans of one level", () => {
         ...Array.from({ length: 10 }, (_, index): [string, number, number] => [`Cartouche ${index}`, 60, 30 + index * 0.4])],
     });
     expect(registerPages(wing("A"), wing("B"))).toMatchObject({ status: "unregistered", reason: "no_building_text" });
+  });
+
+  describe("two sheets that share a narrow band of the building", () => {
+    type Line = [number, number, number, number];
+    type Text = [string, number, number];
+    const SHIFT = [35, 2] as const;
+    // The building lines of a wing 30 m wide (`step` tells two wings apart) and of the 6 m band both sheets show.
+    const wing = (x: number, step: number) => Array.from({ length: 30 }, (_, index): Line =>
+      [x, 5 + index * step, x + 20 + (index % 10), 5 + index * step]);
+    const band = (x: number, y: number) => Array.from({ length: 25 }, (_, index): Line =>
+      [x, y + index * 0.8, x + 3 + (index % 4), y + index * 0.8]);
+    // The grid bubbles stand 4 m above the band, off every building line.
+    const bubbles = (x: number, y: number): Text[] => [["File 12", x + 1, y - 4], ["File 13", x + 5, y - 4]];
+    const cartouche = (x: number, y: number, name = "Cartouche") => Array.from({ length: 10 }, (_, index): Text =>
+      [`${name} ${index}`, x, y + index * 0.4]);
+    const west = (step = 0.6): PageAnchors => ({ version: 1, lines: [...wing(10, step), ...band(40, 5)],
+      texts: [...bubbles(40, 5), ...cartouche(80, 30)] });
+    const east = (step = 0.7): PageAnchors => ({ version: 1, lines: [...band(40 - SHIFT[0], 5 - SHIFT[1]), ...wing(10, step)],
+      texts: [...bubbles(40 - SHIFT[0], 5 - SHIFT[1]), ...cartouche(80, 30)] });
+
+    it("registers them on the grid bubbles printed around the band", () => {
+      expect(registerPages(west(), east())).toMatchObject({ status: "registered", dx: SHIFT[0], dy: SHIFT[1], texts: 2, lines: 25 });
+      expect(registerPages(east(), west())).toMatchObject({ status: "registered", dx: -SHIFT[0], dy: -SHIFT[1] });
+    });
+
+    it("refuses them when the building lands as well at one sheet place", () => {
+      expect(registerPages(west(), east(0.6))).toMatchObject({ status: "unregistered", reason: "ambiguous", lines: 25, runner_up_lines: 30 });
+    });
+
+    it("never lets a legend that moved between the sheets change what the texts printed on the band say", () => {
+      // The legend's own shift, 37.4 m, also sets the drawings side by side and lands more lines than the true band.
+      const rooms = (x: number, y: number): Text[] => [["Local 1", x + 1, y + 1], ["Local 2", x + 2, y + 3]];
+      const legend = (x: number) => cartouche(x, 2, "Légende").slice(0, 4);
+      const facade = (x: number) => Array.from({ length: 60 }, (_, index): Line => [x + (index % 3), 40 + index * 0.35, x + 3 + (index % 3) + (index % 5), 40 + index * 0.35]);
+      const withLegend = (sheet: PageAnchors, x: number, y: number, at: number, side: number): PageAnchors => ({ ...sheet,
+        lines: [...sheet.lines, ...facade(side)], texts: [...rooms(x, y), ...legend(at), ...cartouche(80, 30)] });
+      expect(registerPages(withLegend(west(), 40, 5, 75, 46), withLegend(east(), 40 - SHIFT[0], 5 - SHIFT[1], 37.6, 8.6)))
+        .toMatchObject({ status: "registered", dx: SHIFT[0], dy: SHIFT[1], texts: 2, lines: 25 });
+    });
+
+    it("still refuses two identical wings, whatever the title block prints and wherever it stands", () => {
+      const sheetOf = (name: string, x: number, texts: Text[]): PageAnchors => ({ version: 1, lines: wing(x, 0.6),
+        texts: [[`${name} 101`, x + 2, 6], [`${name} 102`, x + 4, 8], ...texts] });
+      // A title block whose second block moved by 30 cm: neither proposal sets the wings side by side.
+      expect(registerPages(sheetOf("A", 10, [...cartouche(80, 30), ...cartouche(80, 36, "Indice")]),
+        sheetOf("B", 10, [...cartouche(80, 30), ...cartouche(80.3, 36, "Indice")]))).toMatchObject({ reason: "no_building_text" });
+      // Two sheet widths, drawing and title block both set against the right edge.
+      expect(registerPages(sheetOf("A", 50, cartouche(120, 30)), sheetOf("B", 10, cartouche(80, 30)))).toMatchObject({ reason: "no_building_text" });
+    });
   });
 
   it("refuses two translations the building lines support alike", () => {
