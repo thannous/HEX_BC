@@ -2,7 +2,7 @@ import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { notFound, redirect } from "next/navigation";
 
-import { CommercialEstimateDocument } from "@/components/estimate-document/CommercialEstimateDocument";
+import { CommercialEstimateDocument } from "@/components/estimate-document/CommercialEstimateHtml";
 import { PortalActions } from "@/components/portal/PortalActions";
 import { PortalHeader } from "@/components/portal/PortalHeader";
 import { lookupPortalCapability, loadPortalOffer } from "@/lib/estimates/portal-offer";

@@ -24,6 +24,7 @@ type RenderAPI = {
   renderCommercialEstimatePdf: (input: Props & { draftMissingQuantities?: ReadonlySet<string> }) => Promise<Buffer>;
 };
 const MODULE = path.resolve("src/components/estimate-document/CommercialEstimateDocument.tsx");
+const HTML_MODULE = path.resolve("src/components/estimate-document/CommercialEstimateHtml.tsx");
 const mutableCompany = COMPANY_INFO as unknown as ClientContract1["company"];
 const originalCompany = structuredClone(mutableCompany);
 const companyB: ClientContract1["company"] = {
@@ -132,7 +133,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     Object.assign(mutableCompany, structuredClone(companyB));
     try { frozenCompanyB = structuredClone(mutableCompany); }
     finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
-    const actual = await import(/* @vite-ignore */ MODULE) as RenderAPI;
+    const actual = { ...await import(/* @vite-ignore */ MODULE), ...await import(/* @vite-ignore */ HTML_MODULE) } as RenderAPI;
     renderer = {
       CommercialEstimateDocument: props => createElement(actual.CommercialEstimateDocument, { templateA: true, ...props }),
       renderCommercialEstimatePdf: props => actual.renderCommercialEstimatePdf({ templateA: true, ...props }),

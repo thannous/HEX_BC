@@ -1,6 +1,6 @@
-import { ESTABLISHMENT_DATE_LABEL, OfferAgreement, OfferConditions, OfferDelay, OfferEstablishmentDate, OfferSummary } from "@/components/estimate-document/OfferSections";
+import { ESTABLISHMENT_DATE_LABEL } from "@/components/estimate-document/OfferSections";
 import { offerSections } from "@/lib/estimates/commercial-document-text";
-import { PreliminaryNotice } from "./PreliminaryNotice";
+import { EstimatePdfRefusal } from "@/lib/estimates/commercial-pdf-refusal";
 import { estimateDocumentTitle, PRELIMINARY_LABEL, PRELIMINARY_DOCUMENT_TEXT, PRELIMINARY_STATUS, PRELIMINARY_TITLE, preliminaryOffer } from "@/lib/estimates/preliminary";
 import { BASIS_TITLE, readReference, referenceLabel } from "@/lib/estimates/offer-basis";
 import { fullyIncludedKitIds, kitComponentIds } from "@/lib/estimates/kit-presentation";
@@ -9,7 +9,7 @@ import {
 } from "@react-pdf/renderer";
 import { Fragment, type ReactNode } from "react";
 
-import { BusinessDocumentFrame, BusinessDocumentBrandHeader, EstimateCoverBrand, BusinessDocumentFooter, estimateCoverContact, estimateFooterLines } from "@/components/documents/BusinessDocumentPrimitives";
+import { estimateCoverContact, estimateFooterLines } from "@/lib/documents/company-lines";
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
 import {
   commercialBlocks, formatOfferDate, offerRunningHeader, offerValidUntil,
@@ -37,15 +37,18 @@ import {
   describeEstimateV3Rates,
   ESTIMATE_V3_STATUS_DOCUMENT_LABELS,
   footerFromClientContract2,
-  formatEstimateV3FooterAmount,
   formatEstimateV3Rate,
-  type EstimateV3FooterRow,
 } from "@/lib/estimates/v3-document-presentation";
 import { formatCurrency } from "@/lib/money";
 
 type PresentedRow2 = CommercialRow2 & { includedKit?: true };
 type CommercialRow = CommercialRow1 | PresentedRow2;
 
+/**
+ * The PDF of a commercial offer. Its thread bundles this module (lib/estimates/commercial-pdf-work.ts), which therefore
+ * imports no client component, next/image included: Turbopack cannot build one into a thread. The same offer in HTML,
+ * for the portal, is in CommercialEstimateHtml.tsx.
+ */
 export type CommercialEstimateDocumentProps = {
   /** Contrat client 1 (moteur 1) ou contrat client 2 (moteur 3, sous-lot 2.7). */
   /** Selected server-side from the authorized tenant, never a layout option. */
@@ -61,17 +64,17 @@ const colors = BUSINESS_DOCUMENT_THEME.colors;
 const quantityFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 
-function validate(input: CommercialEstimateDocumentProps): OfferPresentation {
+export function validate(input: CommercialEstimateDocumentProps): OfferPresentation {
   return parseOfferPresentation({ contract: input.contract, layout: input.layout, terms: input.terms }, {
     allowDevelopmentTerms: input.allowDevelopmentTerms === true,
   });
 }
 
-function formatDate(value: string): string {
+export function formatDate(value: string): string {
   return dateFormatter.format(new Date(value));
 }
 
-function visibleRows({ contract, layout }: OfferPresentation): CommercialRow[] {
+export function visibleRows({ contract, layout }: OfferPresentation): CommercialRow[] {
   const depth = layout.detailLevel;
   const rows: CommercialRow[] = contract.rows;
   const items = rows.map(row => ({ id: row.id, parent_id: row.parentId, item_type: row.kind,
@@ -115,7 +118,7 @@ function rowValuesV3(row: PresentedRow2, model: OfferPresentation & DraftPdfCell
     priced ? money(row.saleHtCents) : status];
 }
 
-function rowValues(row: CommercialRow, model: OfferPresentation & DraftPdfCells): string[] {
+export function rowValues(row: CommercialRow, model: OfferPresentation & DraftPdfCells): string[] {
   if (model.contract.schemaVersion === 2) return rowValuesV3(row as PresentedRow2, model);
   const { layout, contract } = model;
   const historical = row as CommercialRow1;
@@ -134,151 +137,24 @@ function rowValues(row: CommercialRow, model: OfferPresentation & DraftPdfCells)
   return values;
 }
 
-function headings(layout: EstimatePdfLayoutOptions): string[] {
+export function headings(layout: EstimatePdfLayoutOptions): string[] {
   return ["Désignation", "Qté", "Unité", ...(layout.priceMode === "unit_and_total" ? ["PU HT"] : []),
     ...(layout.priceMode === "fo_mo_and_total" ? ["FO HT", "MO HT"] : []), "Total HT"];
 }
 
-type FooterRow = { label: string; amount: string; emphasis?: EstimateV3FooterRow["emphasis"] };
-
-function coverAmount(c: ClientContract1 | ClientContract2) {
+export function coverAmount(c: ClientContract1 | ClientContract2) {
   return formatCurrency(c.schemaVersion === 2 ? c.totals.netHtCents : c.totals.saleHtCents, c.version.currency);
 }
 
-function preliminarySummary(c: ClientContract1 | ClientContract2, compactPreliminary: boolean) {
+export function preliminarySummary(c: ClientContract1 | ClientContract2, compactPreliminary: boolean) {
   return compactPreliminary && c.schemaVersion === 2
     ? preliminaryReverseChargeSummary(footerFromClientContract2(c.totals), c.version.currency)
     : null;
 }
 
-/** Pied HTML : contrat 2 (pied v3 du gel, avec l'emphase de chaque ligne) ou contrat 1 (inchangé). */
-function footerRows(contract: ClientContract1 | ClientContract2): FooterRow[] {
-  if (contract.schemaVersion === 2) {
-    const currency = contract.version.currency;
-    return buildEstimateV3FooterRows(footerFromClientContract2(contract.totals), currency)
-      .map((row) => ({ label: row.label, amount: formatEstimateV3FooterAmount(row, currency), emphasis: row.emphasis }));
-  }
-  return totalRows(contract).map((entry) => ({ label: entry.label, amount: formatCurrency(entry.cents, contract.version.currency) }));
-}
-
-/**
- * Revue Codex de 3d78d662 : le contrat 2 suit l'emphase de buildEstimateV3FooterRows (HT net en bandeau, TTC
- * en gras), comme le PDF et l'impression, et non la position (sa première ligne est le brut). Contrat 1 :
- * inchangé, sa première ligne (Total HT) en bandeau.
- */
-function footerRowStyle(entry: FooterRow, index: number): string {
-  if (entry.emphasis === undefined) return index === 0 ? "bg-brand-blue font-bold text-white" : "border-t border-border";
-  if (entry.emphasis === "net") return "bg-brand-blue font-bold text-white";
-  return [index === 0 ? null : "border-t border-border", entry.emphasis === "payable" ? "font-bold" : null].filter(Boolean).join(" ");
-}
-
-/** Taux d'en-tête : celui de la version (contrat 1) ou ceux du récapitulatif figé (contrat 2). */
-function validityTax(contract: ClientContract1 | ClientContract2): string {
-  // Sans ligne chiffrée, le récapitulatif est vide : le taux par défaut de la version reste affiché.
-  if (contract.schemaVersion === 2 && contract.totals.taxByRate.length > 0) return `TVA : ${describeEstimateV3Rates(contract.totals)}`;
-  return `TVA : ${contract.version.taxRateBp / 100} %`;
-}
-
-function totalRows(contract: ClientContract1): Array<{ label: string; cents: number }> {
-  const amounts = contract.totals;
-  const totals = [{ label: "Total HT", cents: amounts.saleHtCents }];
-  if (contract.version.contractorRole === "subcontractor") return totals;
-  if (contract.version.taxRateBp > 0) totals.push({ label: "TVA", cents: amounts.taxCents });
-  if (amounts.roundingAdjustmentCents !== 0) {
-    totals.push({ label: "TTC calculé", cents: amounts.calculatedTtcCents },
-      { label: "Arrondi commercial", cents: amounts.roundingAdjustmentCents });
-  }
-  totals.push({ label: amounts.roundingAdjustmentCents !== 0 ? "Montant à payer" : "Total TTC", cents: amounts.payableTtcCents });
-  return totals;
-}
-
-function termsReview(terms: OfferTermsSnapshot): string {
+export function termsReview(terms: OfferTermsSnapshot): string {
   return "isDraft" in terms ? `Maquette CGV - version ${terms.version} - à valider, non contractuelle.`
     : `Version des conditions : ${terms.version} du ${formatDate(terms.legalReviewedAt)}`;
-}
-
-/** Server-only presentation: no original items, pricing props or current identity. */
-export function CommercialEstimateDocument(input: CommercialEstimateDocumentProps & { issuedCopy?: boolean }) {
-  const model = validate(input);
-  const { contract: c, layout, terms } = model;
-  const templateA = input.templateA === true;
-  const offerText = offerTextFor(templateA);
-  const padding = layout.density === "compact" ? "py-1.5" : layout.density === "comfortable" ? "py-3.5" : "py-2.5";
-  const { limits, references, preliminary } = preliminaryOffer(c.exclusions);
-  // The portal must preserve any annex already sealed with a historical copy.
-  const compactPreliminary = templateA && preliminary;
-  const summary = preliminarySummary(c, compactPreliminary && !input.issuedCopy);
-  const showTerms = layout.includeTerms && (!compactPreliminary || input.issuedCopy);
-  return (
-    <BusinessDocumentFrame estimate company={c.company}>
-      <header className="mb-6">{templateA ? <EstimateCoverBrand company={c.company} />
-        : <BusinessDocumentBrandHeader estimate company={c.company} />}</header>
-      <div className="mb-5 grid gap-4 sm:grid-cols-[1fr_2fr_1fr] wrap-anywhere">
-        <div className="text-sm"><p className="text-xs font-semibold uppercase">Émis par</p>
-          <p className="text-lg font-bold text-brand-blue">{offerText(c.issuer.displayName)}</p>
-          {c.issuer.displayRole ? <p>{offerText(c.issuer.displayRole)}</p> : null}
-          {c.issuer.phone ? <p>{c.issuer.phone}</p> : null}{c.issuer.email ? <p>{c.issuer.email}</p> : null}
-        </div>
-        <div className="text-center"><h1 className="text-xl uppercase font-bold text-brand-blue">{estimateDocumentTitle(preliminary, templateA)}</h1>
-          {c.project.estimateReference ? <p className="font-semibold">{offerText(c.project.estimateReference)}</p> : null}
-          {!templateA && <p>Le {formatDate(c.version.dateDevis)}</p>}<p>Version : V{c.version.number}</p>
-        </div>
-      </div>
-      {preliminary && <PreliminaryNotice templateA={templateA} />}
-      <p className="mb-4 text-center text-xs">{!preliminary && <>Validité : {c.version.validiteJours} jours. </>}{c.version.contractorRole === "subcontractor"
-        ? "Autoliquidation" : validityTax(c)}</p>
-      <h2 className="mb-4 bg-brand-blue p-1 text-center font-bold text-white wrap-anywhere">{offerText(c.project.name)}</h2>
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 wrap-anywhere">
-        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Client</h2>
-          <p className="font-bold">{offerText(c.project.clientName ?? "Client à renseigner")}</p>
-          {offerClientContactLines(c.project.clientContact).map((line, index) => <p key={`${index}:${line}`}>{offerText(line)}</p>)}
-          {!templateA && c.project.reference ? <p>Référence projet : {offerText(c.project.reference)}</p> : null}
-        </section>
-        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">{offerText("Informations de l’offre")}</h2>
-          {templateA && <OfferEstablishmentDate dateDevis={c.version.dateDevis} />}
-          {templateA && c.project.reference && <p>Référence interne : {offerText(c.project.reference)}</p>}
-          {compactPreliminary && !input.issuedCopy
-            ? <p>Montant HT : <strong>{coverAmount(c)}</strong></p>
-            : <p>Montant et conditions en fin de chiffrage.</p>}
-          {showTerms && terms && <p>Conditions générales de vente en annexe.</p>}<p>{offerText(c.project.siteAddress ?? "Adresse du chantier non renseignée")}</p>
-        </section>
-      </div>
-      <OfferSummary templateA={templateA} limits={limits} references={references} version={c.version.number} date={templateA ? null : formatDate(c.version.dateDevis)}
-        lots={visibleRows(model).filter(row => row.kind === "section" && row.depth === 0).map(row => row.title)} />
-      {!preliminary && <h2 className="mb-2 text-lg font-bold text-brand-blue">Devis</h2>}
-      <div className="overflow-x-auto"><table className="mb-5 w-full text-sm">
-        <thead className="bg-brand-blue text-white"><tr>{headings(layout).map((label, index) =>
-          <th key={label} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}>{label}</th>)}</tr></thead>
-        <tbody>{visibleRows(model).map((row) => <tr key={row.id} className={row.kind === "section" ? "bg-surface-subtle font-bold" : "border-b border-border"}>
-          {rowValues(row, model).map((value, index) => <td key={index} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}
-            style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{offerText(value)}</td>)}
-        </tr>)}</tbody>
-      </table></div>
-      <OfferConditions templateA={templateA} limits={limits} preliminary={preliminary} newPage={layout.conditionsPlacement === "new_page"} />
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 print:grid-cols-2 print:break-inside-avoid">
-        <div>
-          <h3 className="bg-brand-blue py-1 text-center text-xs font-bold text-white">{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</h3>
-      <dl className="mb-6 ml-auto w-full max-w-xs rounded-control border border-border bg-surface-subtle">
-        {(summary ?? footerRows(c)).map((entry, index) => <div key={entry.label} data-emphasis={entry.emphasis}
-          className={`flex justify-between px-4 py-2 ${footerRowStyle(entry, index)}`}>
-          <dt>{entry.label}</dt><dd>{entry.amount}</dd>
-        </div>)}
-      </dl>
-      {!summary && c.version.contractorRole === "subcontractor" ? <p className="mb-5 text-xs">{estimateReverseChargeNotice(compactPreliminary && !input.issuedCopy)}</p> : null}
-          <OfferDelay templateA={templateA} limits={limits} />
-        </div>
-        {!preliminary && <OfferAgreement templateA={templateA} />}
-      </div>
-      {showTerms && terms ? <section className="mb-5 wrap-anywhere print:break-before-page">
-        <h2 className="font-bold">{offerText(estimateTermsHeading(terms.title))}</h2><p>{offerText(c.project.estimateReference ?? "")} {offerText(c.project.name)}</p><p className="mb-3 text-xs">{termsReview(terms)}</p>
-        {"isDraft" in terms ? <p className="mb-3 text-xs">{ESTIMATE_DRAFT_TERMS_NOTICE}</p> : null}
-        {parseEstimateTermsClauses(terms.body).map((clause, index) => <div key={index} className="mb-3 text-sm">
-          {clause.heading ? <h3 className="font-bold">{offerText(clause.heading)}</h3> : null}<p className="whitespace-pre-wrap">{offerText(clause.text)}</p>
-        </div>)}
-      </section> : null}
-      <BusinessDocumentFooter estimate templateA={templateA} company={c.company} />
-    </BusinessDocumentFrame>
-  );
 }
 
 /** Hauteur d'une page A4 en points PDF. */
@@ -451,7 +327,7 @@ const overflowMessages = {
   terms: "Les CGV dépassent une page A4. Utilisez des CGV plus courtes et validées. Si elles sont déjà figées, créez une nouvelle version du devis.",
 };
 
-export class EstimateSheetOverflow extends Error {
+export class EstimateSheetOverflow extends EstimatePdfRefusal {
   constructor(sheet: FixedSheet) {
     super(overflowMessages[sheet]);
   }
@@ -460,7 +336,7 @@ export class EstimateSheetOverflow extends Error {
 /** A node of the laid-out document that react-pdf hands to `onRender`, before it returns the bytes. */
 type LaidOutNode = { type: string; box?: { top?: number; height?: number }; style?: { position?: string; height?: number | string }; children?: LaidOutNode[] };
 
-export class EstimatePdfClipped extends Error {
+export class EstimatePdfClipped extends EstimatePdfRefusal {
   constructor() {
     super("Le contenu du devis ne tient pas dans les pages du PDF : des lignes manqueraient. Le PDF n’a pas été préparé.");
   }

@@ -39,6 +39,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
 
 import { EstimatePdfClipped, EstimateSheetOverflow } from "@/components/estimate-document/CommercialEstimateDocument";
 import { renderToBuffer } from "@react-pdf/renderer";
+import { layOutPdfInProcess } from "./commercial-pdf-thread.test-utils";
 
 import {
   generateEstimatePdfNow,
@@ -493,6 +494,7 @@ function usePdfClients(input?: PdfMockInput) {
 describe("estimate pdf generator", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    layOutPdfInProcess();
     vi.mocked(createServiceRoleClient).mockImplementation(() => {
       throw new Error(
         "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.",
