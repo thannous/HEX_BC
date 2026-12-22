@@ -35,6 +35,8 @@ assert.equal(backend.protocol, "http:");
 assert.equal(backend.hostname, process.env.E2E_ALLOWED_SUPABASE_HOST);
 assert(!["45585", "33485"].includes(backend.port) && !["45585", "33485"].includes(database.port), "Long-lived recipe stack is not a worker target.");
 await import("./coverage-network-guard.mjs");
+// The port is part of the instance a development server signs its requests with (src/lib/supabase/local-instance.ts).
+if (process.env.NODE_ENV === "development") process.env.PORT = new URL(process.env.E2E_ARMY_BASE_URL ?? "").port;
 assert(!process.env.OPENAI_DECISIONS_API_KEY, "The owned worker holds no Decisions key.");
 process.env.SENTRY_DSN = "";
 const modes = JSON.parse(process.env.ARMY_TAKEOFF_PLAN_MODES ?? "{}");

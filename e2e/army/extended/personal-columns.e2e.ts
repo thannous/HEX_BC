@@ -72,9 +72,10 @@ armyTest("COL01 personal column order and width survive reload and another estim
   }
   await ui.screen.getByText("Ordre des colonnes, par groupe", { exact: true }).click();
   const moveLeft = ui.screen.getByRole("button", "Déplacer K FO vers la gauche", { exact: true });
+  // Prix FO and Famille FO stand before it: « Provision FO » shares the group without being a column the member orders.
   await moveLeft.click();
   await moveLeft.click();
-  await moveLeft.click();
+  await expect(moveLeft).toBeDisabled();
   await display.click();
   const designationWidth = () => ui.browser.evaluate(() =>
     document.querySelector('[data-testid="estimate-editor-table-head"] [data-estimate-column="designation"]')

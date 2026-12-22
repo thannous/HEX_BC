@@ -70,6 +70,21 @@ function walkFiles(root, relativeDir, filter = () => true, out = []) {
   return out;
 }
 
+// Words that may stand right before an expression, or right after one, on the same line of code.
+const BEFORE_EXPRESSION = new Set(["await", "case", "default", "delete", "do", "else", "extends", "in", "instanceof", "of", "return",
+  "throw", "typeof", "void", "yield"]);
+const AFTER_EXPRESSION = new Set(["as", "in", "instanceof", "of", "satisfies"]);
+
+/**
+ * JSX text such as « 2 import(s) à reprendre »: no code puts a plain word or a number beside a call on the same line, so
+ * these parentheses cannot run. Anything else, `{count} import(s)` alone on its line included, stays refused.
+ */
+function isProse(text, start, end) {
+  const before = /([\p{L}\p{N}_$]+)[ \t]+$/u.exec(text.slice(Math.max(0, start - 80), start))?.[1];
+  const after = /^[ \t]+([\p{L}\p{N}_$]+)/u.exec(text.slice(end, end + 80))?.[1];
+  return Boolean(before && !BEFORE_EXPRESSION.has(before)) || Boolean(after && !AFTER_EXPRESSION.has(after));
+}
+
 /**
  * Strips comments while preserving string/template literals and scans for
  * local module specifiers. Fails closed on dynamic non-literal import()/require().
@@ -155,6 +170,7 @@ export function scanModuleSpecifiers(source, filePath) {
   for (const match of clean.matchAll(/(?<![.\w$])import\s*\(([^)]*)\)/gu)) {
     const firstArg = match[1].split(",")[0].trim();
     const value = readString(firstArg);
+    if (value === null && isProse(clean, match.index, match.index + match[0].length)) continue;
     if (value === null) throw new Error(`Dynamic non-literal import() in ${filePath}: import(${match[1].trim().slice(0, 60)})`);
     specifiers.add(value);
   }

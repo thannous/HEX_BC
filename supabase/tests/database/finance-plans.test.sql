@@ -114,7 +114,10 @@ reset role;
 update public.tenant_memberships set is_default=false where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
 update public.tenant_memberships set is_default=true where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(11);
 update public.tenant_memberships set role='admin' where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
-insert into public.tenant_memberships(tenant_id,user_id,role,is_default) values (pg_temp.f(11),pg_temp.f(2),'admin',false);
+-- Joined after sign-up, as in real life: without a default company the oldest membership is the active one, and this
+-- transaction would otherwise give both the same date (#1528).
+insert into public.tenant_memberships(tenant_id,user_id,role,is_default,created_at)
+  values (pg_temp.f(11),pg_temp.f(2),'admin',false,now()+interval '1 minute');
 set local role service_role;
 select isnt_empty($$select * from public.save_finance_plan(pg_temp.f(11),pg_temp.f(1),pg_temp.sheet())$$,
   'after switching, the admin of the active company creates its worksheet');

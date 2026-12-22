@@ -503,8 +503,11 @@ describe("buildTakeoffItemAnswersPublication", () => {
       is_excluded: false, exclusion_reason: null, metadata: { source_document: { kind: "plan_file", plan_file_id: PLAN },
         poste: { item_id: LAVABO.id, list_revision_id: REVISION, exchange: "v5", chunk_id: "f1-b1", method: "symbol_count" } } });
     expect(observations.filter((entry) => entry.role !== "contribution").every((entry) => entry.takeoff_item_id === null)).toBe(true);
-    // No row carries a reference quantity of the DPGF.
-    expect(JSON.stringify(built)).not.toContain("9876");
+    // No row carries a reference quantity of the DPGF. An identifier drawn at random may hold the same digits (#1517).
+    const written = (value: unknown) => JSON.stringify(value).replaceAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "id");
+    expect(written({ page: "00000000-9876-4000-8000-000000000001" })).not.toContain("9876");
+    expect(written({ quantity: 9876.5 })).toContain("9876");
+    expect(written(built)).not.toContain("9876");
   });
 
   it("names the vector row it inserts in each vector observation, every vector row excluded and none selected", async () => {

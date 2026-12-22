@@ -127,7 +127,9 @@ async function mountDetail(allowed = true, outcome: "applied" | "stale" = "appli
   );
   const { rerender } = render(tree());
   await waitFor(() => expect(screen.getByTestId("tool")).toHaveTextContent(allowed ? "circle" : "ready"));
-  act(() => { store.read().planMark!.preview(mark); });
+  // The view that knows the shapes' revision is published by an effect, after the screen it was drawn with (#1592).
+  await act(async () => {});
+  act(() => { expect(store.read().planMark!.preview(mark)).toBe(true); });
   expect(client.edit).not.toHaveBeenCalled();
   return { client, store, view, place: (placement: Placement) => rerender(tree(placement)) };
 }
@@ -154,7 +156,8 @@ describe("Confirmation d’une forme dans le détail", () => {
       gestures: [expect.objectContaining({ type: "add", kind: "diamond", label: "Sanitaires", box: [0.1, 0.2, 0.2, 0.4], item_id: null })],
     }));
     expect(screen.getByTestId("tool")).toHaveTextContent("circle");
-    expect(store.read().planMark!.current()).toBeNull();
+    // While it is written, the sheet takes no mark: its view comes back once the write has ended.
+    await waitFor(() => expect(store.read().planMark?.current()).toBeNull());
   });
 
   it("attend le rendu du repère hors champ avant de proposer de l’enregistrer", async () => {
@@ -204,6 +207,7 @@ describe("Confirmation d’une forme dans le détail", () => {
     client.read.mockResolvedValueOnce({ ...view, viewerId: "e0000000-0000-4000-8000-000000000001" });
     fireEvent.click(screen.getByRole("button", { name: "Relire les formes" }));
     await waitFor(() => expect(screen.getByTestId("tool")).toHaveTextContent("circle"));
+    await act(async () => {});
     expect(screen.queryByRole("button", { name: save })).toBeNull();
     expect(store.read().planMark!.current()).toBeNull();
     expect(before.preview(mark)).toBe(false);

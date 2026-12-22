@@ -16,8 +16,7 @@ updates:
     # The Supabase CLI is upgraded by hand, as 3.0.0 was: package.json, the
     # CLI and PostgreSQL bundle pinned in src/test/supabase-cli.ts, and the
     # generated types (npm run supabase:types), which record the CLI version,
-    # change together (docs/testing/tester-army-ci.md, "Mise à jour du CLI
-    # Supabase"). A pull request Dependabot opens changes only package.json, so
+    # change together. A pull request Dependabot opens changes only package.json, so
     # every database and Army job refuses it (« Supabase CLI must be exactly
     # … »): 3.1.0 and 3.2.0 cost 4 red runs from 16 to 23/11/2026.
     ignore:
