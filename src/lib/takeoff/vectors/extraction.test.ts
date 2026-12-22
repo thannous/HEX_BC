@@ -87,11 +87,11 @@ import { countLegendSymbols, DOUBTFUL_COPY } from "@/lib/takeoff/bench/count-pin
 import {
   degrees, PDFDocument, PDFName, PDFNumber, PDFString, StandardFonts, type PDFFont, type PDFObject, type PDFPage,
 } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { parseHexColor } from "@/lib/takeoff/vectors/colors";
 import {
-  createVectorDocumentReader, extractVectorPage, extractVectorPageForZones, vectorPathOfRun,
+  createVectorDocumentReader, extractVectorPage, extractVectorPageForZones, IN_PROCESS_PORT_SOURCE, vectorPathOfRun,
   VECTOR_EXTRACTION_LIMITS, VectorExtractionError, type VectorPageExtraction,
 } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres, polylineLength } from "@/lib/takeoff/vectors/geometry";
@@ -339,6 +339,71 @@ it("keeps a large page compact past either index limit, preserving paths, fills,
   const pending = extractVectorPageForZones(bytes, 1, { signal: controller.signal }, { paths: 0, points: 0 });
   controller.abort();
   await expect(pending).rejects.toMatchObject({ reason: "timeout" });
+});
+
+/**
+ * Failure modes, on every version of pdfjs: a block of operators handed over without a clone (1) emptied, refilled or
+ * altered by the worker once sent, on this page or on a later one sharing its form, pattern and image; or (2) cloned
+ * after all because pdfjs names its lists otherwise, which costs seconds on an A0 plan and shows nowhere else.
+ */
+it("reads the operators pdfjs's own port gives, without cloning their blocks", async () => {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  // @ts-expect-error pdfjs-dist publishes no declaration for its worker.
+  const { WorkerMessageHandler } = await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+  const bytes = await buildPdf(async (doc) => {
+    const font = await doc.embedFont(StandardFonts.Helvetica), context = doc.context;
+    const form = context.register(context.formXObject([], { BBox: context.obj([0, 0, 40, 40]), Matrix: context.obj([1, 0, 0, 1, 5, 5]) }));
+    context.assign(form, context.stream("1 0 0 RG 0 0 m 20 0 l 20 20 l S", { Type: "XObject", Subtype: "Form", BBox: [0, 0, 40, 40], Matrix: [1, 0, 0, 1, 5, 5] }));
+    const tile = context.register(context.stream("0 0 m 4 4 l S", { Type: "Pattern", PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 5, 5], XStep: 5, YStep: 5, Resources: {} }));
+    const image = context.register(context.stream(new Uint8Array(12).fill(120), { Type: "XObject", Subtype: "Image", Width: 2, Height: 2, ColorSpace: "DeviceRGB", BitsPerComponent: 8 }));
+    for (const offset of [0, 3]) {
+      addRawPage(doc, [400, 400], [
+        ...Array.from({ length: 1_600 }, (_, index) => `${index % 7} w ${offset + index % 300} 10 m ${offset + index % 300} 60 l ${index} 80 l S`),
+        "/Fm1 Do q 2 0 0 2 100 100 cm /Fm1 Do Q /Pattern cs /P1 scn 200 200 50 50 re f",
+        "q 20 0 0 20 300 300 cm /Im1 Do Q q 8 0 0 8 10 300 cm BI /W 2 /H 2 /BPC 8 /CS /G ID abcd EI Q",
+        "BT /F1 12 Tf 1 0 0 1 20 350 Tm (Plan 01) Tj ET",
+        "q 100 100 80 80 re W n 90 90 m 200 200 l S Q",
+      ], { ...fontResources(doc, font), XObject: context.obj({ Fm1: form, Im1: image }), Pattern: context.obj({ P1: tile }) });
+    }
+  });
+  const read = async (options: object) => {
+    const task = pdfjs.getDocument({ data: bytes.slice(), verbosity: 0, fontExtraProperties: true, ...options });
+    const pdf = await task.promise, lists = [];
+    for (const number of [1, 2, 1]) {
+      const page = await pdf.getPage(number);
+      lists.push(await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE }));
+      page.cleanup();
+    }
+    // Written down once every page is read: a block altered after it was sent shows here.
+    const written = JSON.stringify(lists.map(({ fnArray, argsArray }) => ({ fnArray, argsArray })),
+      (_key, value) => ArrayBuffer.isView(value) ? Array.from(value as Float32Array) : value)
+      // The number of the document in this process, in the names pdfjs gives its fonts and images.
+      .replaceAll(/_d\d+_/g, "_d_");
+    await task.destroy();
+    return { written, operators: lists[0].fnArray.length };
+  };
+  const expected = await read({});
+  // Several blocks a page: pdfjs sends about 1,000 operators at a time.
+  expect(expected.operators).toBeGreaterThan(2_000);
+
+  const port = (0, eval)(`(${IN_PROCESS_PORT_SOURCE})`)();
+  WorkerMessageHandler.initializeFromPort(port);
+  const longestList = (value: unknown, depth = 0): number => value === null || typeof value !== "object" || ArrayBuffer.isView(value) || depth > 3 ? 0
+    : Math.max(Array.isArray(value) ? value.length : 0, ...Object.values(value).slice(0, 50).map((entry) => longestList(entry, depth + 1)));
+  const cloned: number[] = [], realClone = structuredClone;
+  const clone = vi.spyOn(globalThis, "structuredClone").mockImplementation((message, options) => {
+    cloned.push(longestList(message));
+    return realClone(message, options);
+  });
+  try {
+    const actual = await read({ worker: new pdfjs.PDFWorker({ port, verbosity: 0 } as never) });
+    // Not toEqual: a difference would print both lists.
+    expect(actual.written === expected.written).toBe(true);
+    expect(cloned.length).toBeGreaterThan(0);
+    expect(Math.max(...cloned)).toBeLessThan(500);
+  } finally {
+    clone.mockRestore();
+  }
 });
 
 describe("extractVectorPage", () => {
