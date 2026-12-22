@@ -7,6 +7,7 @@ export const lineTruthSchema = z.object({
     label: z.string(), detail: z.string().nullable(),
   }),
   qtyStatus: z.object({
+    measurement: z.object({ quantity: z.number().finite(), unit: z.string() }).optional(),
     code: z.enum(["imported_unverified", "measured", "assumed", "provisional", "to_confirm", "missing",
       "internal_provision", "hypothesis"]),
     label: z.string(), detail: z.string().nullable(),
