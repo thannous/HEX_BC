@@ -149,12 +149,15 @@ describe("pipes drawn at their true width", () => {
   });
 
   it("crosses a passage something else covers in one pipe and says so, never an opening nor the foot of a loop", () => {
-    const wall: Part = { strokes: [axis(GREY, [3_300, 11_000], [3_300, 13_000]), axis(GREY, [3_500, 11_000], [3_500, 13_000])] };
+    const wall: Part = { strokes: [axis(GREY, [3_050, 11_000], [3_050, 13_000]), axis(GREY, [3_750, 11_000], [3_750, 13_000])] };
     const both = [tube(ORANGE, 110, [0, 12_000], [3_000, 12_000]), tube(ORANGE, 110, [3_800, 12_000], [6_000, 12_000])];
     const hidden = read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...both, wall]);
     expect(pipes(hidden)).toEqual([...LABELLED_PIPES, "EU DN 100: 6"].sort());
     expect(bridgeSummary(hidden.networks!.runs.find((run) => run.bridges?.length)!.bridges!)).toBe("1 passage masqué");
     expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...both]))).toEqual([...LABELLED_PIPES, "EU DN 100: 3", "EU DN 100: 2.2"].sort());
+    // A line across the opening, much thinner than it, hides none of it.
+    const line: Part = { strokes: [axis(GREY, [3_400, 11_000], [3_400, 13_000])] };
+    expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...both, line]))).toEqual([...LABELLED_PIPES, "EU DN 100: 3", "EU DN 100: 2.2"].sort());
     // A pipe going around a column: its two ends face each other, each with an elbow of its own.
     const loop = [tube(BLUE, 54, [12_000, 0], [14_940, 0]), tube(BLUE, 54, [15_000, 60], [15_000, 740]), tube(BLUE, 54, [15_060, 800], [15_840, 800]),
       tube(BLUE, 54, [15_900, 740], [15_900, 60]), tube(BLUE, 54, [15_960, 0], [18_000, 0])];
@@ -167,6 +170,33 @@ describe("pipes drawn at their true width", () => {
     // 22 mm pipes, their edges 28 mm apart.
     const pair = [tube(BLUE, 22, [12_000, 0], [20_000, 0]), tube(BLUE, 22, [12_000, 50], [20_000, 50])];
     expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...pair]))).toEqual([...LABELLED_PIPES, "EF DN 22: 8", "EF DN 22: 8"].sort());
+  });
+
+  // Second review of #1671: pipes in a row taken for the space between others, for half a pipe, or for a grating.
+  it("reads every pipe of a row, whatever the space between two of them", () => {
+    const row = (outer: number, step: number, count: number, jacket = 0) => Array.from({ length: count }, (_, id): Part => ({ strokes: [
+      ...edges(BLUE, outer / 2, [12_000, step * id], [20_000, step * id]), ...(jacket ? edges(BLUE, outer / 2 + jacket, [12_000, step * id], [20_000, step * id]) : [])] }));
+    const eight = (dn: number, count: number) => Array.from({ length: count }, () => `EF DN ${dn}: 8`);
+    // Insulated: from the jacket of a pipe to that of the next but one, 54 mm; bare: as far apart as they are wide.
+    expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...row(22, 102, 5, 25)]))).toEqual([...LABELLED_PIPES, ...eight(22, 5)].sort());
+    expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...row(28, 56, 2)]))).toEqual([...LABELLED_PIPES, ...eight(28, 2)].sort());
+    const mixed = [tube(BLUE, 54, [12_000, 0], [20_000, 0], true), tube(BLUE, 22, [12_000, 60], [20_000, 60], true)];
+    expect(pipes(read([titleBlock("1/50"), NETWORKS, ...labelled(true), ...mixed]))).toEqual([...LABELLED_PIPES, "EF DN 54: 8", "EF DN 22: 8"].sort());
+  });
+
+  it("reads a row of short branches, all alike", () => {
+    const branches = Array.from({ length: 8 }, (_, id) => tube(BLUE, 22, [12_000 + 400 * id, 27], [12_000 + 400 * id, 427]));
+    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, tube(BLUE, 54, [11_800, 0], [15_200, 0]), ...branches]);
+    expect(pipes(reading)).toEqual([...LABELLED_PIPES, "EF DN 54: 3.4", ...branches.map(() => "EF DN 22: 0.4")].sort());
+    expect(review(reading)).toEqual([]);
+  });
+
+  it("leaves to a member a pipe drawn against another one, when its label alone says it is there", () => {
+    // The strokes of its neighbours lie where those of a wider pipe around it would.
+    const row = ([[28, 0], [54, 81], [42, 169]] as const).flatMap(([outer, y], id) => [tube(BLUE, outer, [12_000, y], [20_000, y], true), label(`EF - Cuivre DN ${outer}`, [13_000 + 1_200 * id, y])]);
+    const reading = read([titleBlock("1/50"), NETWORKS, ...labelled(true), ...row]);
+    expect(pipes(reading)).toEqual([...LABELLED_PIPES, "EF DN 28: 8", "EF DN 42: 8"].sort());
+    expect(reading.networks!.runs.filter((run) => run.reviewExtent).map(({ dn, attached }) => [dn, attached])).toEqual([[54, "label"]]);
   });
 
   it("makes no pipe of a hatch drawn in the colour of a network", () => {
@@ -190,6 +220,30 @@ describe("pipes drawn at their true width", () => {
     const unknown = reading.networks!.runs.filter((run) => !run.network && metres(run.length_pt) === 3);
     expect(unknown).toHaveLength(1);
     expect(unknown[0].candidates).toEqual(["EU", "EP"]);
+  });
+
+  it("believes the label of a pipe before the colour's network, and before the other labels of its size", () => {
+    const drain = (code: string, y: number) => [tube(ORANGE, 110, [0, y], [6_000, y]), label(`${code} - PVC Ø 110`, [3_000, y])];
+    for (const [waste, soil] of [[2, 3], [3, 2]]) {
+      const drains = [...Array.from({ length: waste }, (_, id) => drain("EU", 1_500 * id)), ...Array.from({ length: soil }, (_, id) => drain("EV", 6_000 + 1_500 * id))].flat();
+      const small = [0, 1_500, 3_000].flatMap((y) => [tube(ORANGE, 50, [12_000, y], [18_000, y]), label("EU - PVC Ø 50", [15_000, y])]);
+      // The legend gives the colour to waste water alone.
+      expect(pipes(read([titleBlock("1/50"), NETWORKS, ...drains, ...small])))
+        .toEqual([...Array.from({ length: waste }, () => "EU Ø 110: 6"), ...Array.from({ length: soil }, () => "EV Ø 110: 6"), ...small.slice(3).map(() => "EU Ø 50: 6")].sort());
+    }
+  });
+
+  it("finds the nearest label of a long network at once", () => {
+    // One pipe of 2 000 stretches joined by elbows, no label of its size on it.
+    const turns: Site[] = [[0, 13_000]];
+    for (let id = 0; id < 2_000; id += 1) { const [x, y] = turns[id]; turns.push(id % 2 ? [x, y + (id % 4 === 1 ? 600 : -600)] : [x + 600, y]); }
+    const joints = turns.slice(1).map((to, id) => { const from = turns[id], along = to[0] > from[0]; return along ? [[from[0] + 14, from[1]], [to[0] - 14, to[1]]] as const
+      : [[from[0], from[1] + 14 * Math.sign(to[1] - from[1])], [to[0], to[1] - 14 * Math.sign(to[1] - from[1])]] as const; });
+    const page = sheet([titleBlock("1/50"), NETWORKS, ...LABELLED, ...joints.map(([from, to]) => tube(BLUE, 28, from, to))]);
+    const started = performance.now(), reading = readVectorPage(page);
+    // 60 s when each stretch searched the whole network; well under one now.
+    expect(performance.now() - started).toBeLessThan(15_000);
+    expect(reading.networks!.runs.length).toBeGreaterThan(1_900);
   });
 
   it("keeps the lines of the networks a mixed sheet draws in single line, and those of its rectangular ducts", () => {

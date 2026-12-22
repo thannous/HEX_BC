@@ -206,9 +206,9 @@ export function tubeRuns({ tubes, landings, shared, strokes: { penOfStyle } }: T
   };
   const read = chains.flatMap(({ tube, segment, length, bridges }, id): Array<{ run: NetworkRun; pen: number }> => {
     const { pen, outer } = tube, sharing = shared.get(pen) ?? [];
-    // In a colour several networks share, a pipe is its own labels', else that of the pipes it meets, else the only one
-    // printed at its size; none: a question.
-    const network = !sharing.length ? tube.network : printed[id].length ? networkOn(id)
+    // A pipe is its own labels' network, whatever its colour draws elsewhere. In a colour several networks share, else that
+    // of the pipes it meets, else the only one printed at its size; none: a question.
+    const network = !sharing.length ? networkOn(id) ?? tube.network : printed[id].length ? networkOn(id)
       : alongPipes(id, "network", networkOn) ?? (tube.votes >= 2 && tube.others.every((one) => one.network === tube.network) ? tube.network : null);
     const identities = [tube as TubeIdentity, ...tube.others].filter((one) => one.network === network);
     const same = printed[id].find((one) => one.network === network)
@@ -309,8 +309,10 @@ export function runsBesideTubes(strokes: ReadonlyArray<{ run: NetworkRun; styles
       if (index.near(at, widest).some((id) => {
         const { segment, width_pt } = tubes[id], other = segmentLength(segment);
         const cross = ((x1 - x0) * (segment.y1 - segment.y0) - (y1 - y0) * (segment.x1 - segment.x0)) / (length * other || 1);
-        const near = distanceToSegment(at, segment) <= width_pt / 2 + COVER_MARGIN_MM / mm;
-        return near && (Math.abs(cross) <= COVER_ANGLE || length <= 2 * width_pt + (2 * COVER_MARGIN_MM) / mm) && (own.has(pens[id]) || sharesNetwork(run, tubes[id]));
+        const away = distanceToSegment(at, segment);
+        // A stroke whose own label prints another size than the tube beside it is that of another pipe.
+        if (away > width_pt / 2 + (run.attached === "label" && run.dn !== null && run.dn !== tubes[id].dn ? 0.5 : COVER_MARGIN_MM / mm)) return false;
+        return (Math.abs(cross) <= COVER_ANGLE || length <= 2 * width_pt + (2 * COVER_MARGIN_MM) / mm) && (own.has(pens[id]) || sharesNetwork(run, tubes[id]));
       })) covered += 1;
     }
     return covered >= 0.5 * steps;

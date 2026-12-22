@@ -212,8 +212,12 @@ function readPenSizes(pens: readonly Pen[], labels: readonly SizedLabel[], votes
       // A single label beside its pen's usual network is a leader ending on a crossing tube, unless its network shares the pen.
       const stray = main !== null && family !== main.key && !sharing.some((network) => familyOf(network) === family) && (family === null || (first.count < 2 && (names ? !names.has(family) : main.count >= 3)));
       const most = { ...size, ...named(stray ? usual : fluid) };
-      const others = [...counts.keys()].filter((key) => key !== first.key).map(identityOf)
-        .filter(({ fluid: other, network }) => other !== null && (other === most.fluid || (network !== null && sharing.includes(network))));
+      // What a pipe of this size may be all the same, where its own label says so.
+      const others = [...counts].flatMap(([key, count]): TubeIdentity[] => {
+        const other = identityOf(key), { network } = other;
+        const drawn = network !== null && (count >= 2 || sharing.includes(network) || said.get(pen)?.has(network) === true);
+        return key !== first.key && other.fluid !== null && (other.fluid === most.fluid || drawn) ? [other] : [];
+      });
       sizes.push({ outer, ...most, votes: list.length, others });
     }
     for (const size of printed.values()) {
@@ -240,7 +244,7 @@ const HATCH_STEP_PT = 0.15;
 
 type Candidate = { pen: number; pair: RailPair; size: Size; error: number; length: number };
 
-/** How many strokes run along a rail between two distances across it, one drawn twice counted once. */
+/** How far across a rail strokes run along it, between two distances: one drawn twice counted once. */
 function strokesAlong({ x0, y0, ux, uy }: Rail, [from, to]: Interval, [low, high]: Interval, around: readonly Rail[]) {
   const met: number[] = [];
   for (const rail of around) {
@@ -250,7 +254,7 @@ function strokesAlong({ x0, y0, ux, uy }: Rail, [from, to]: Interval, [low, high
     const t0 = (rail.x0 - x0) * ux + (rail.y0 - y0) * uy, t1 = (rail.x1 - x0) * ux + (rail.y1 - y0) * uy;
     if (Math.min(to, Math.max(t0, t1)) - Math.max(from, Math.min(t0, t1)) >= 0.7 * (to - from)) met.push(across);
   }
-  return met.length;
+  return met;
 }
 
 /** Within the width of a small tube on both sides, more strokes than two of them would have. */
@@ -261,18 +265,18 @@ function withoutHatches(index: RailIndex, mm: number): RailIndex {
   const reach = HATCH_MM / mm;
   return new RailIndex(index.rails.filter((rail) => {
     const around = index.near({ x: (rail.x0 + rail.x1) / 2, y: (rail.y0 + rail.y1) / 2 }, reach);
-    return around.length < HATCH_STROKES || strokesAlong(rail, [0, rail.length], [-reach, reach], around.map((id) => index.rails[id])) < HATCH_STROKES;
+    return around.length < HATCH_STROKES || strokesAlong(rail, [0, rail.length], [-reach, reach], around.map((id) => index.rails[id])).length < HATCH_STROKES;
   }));
 }
 
-/** A row of short equal strokes: a grating, a stair. */
-function isGrating(rail: Rail, around: readonly Rail[]) {
+/** A row of short equal strokes, each closer to the next than the widest tube of its pen: a grating, a stair. */
+function isGrating(rail: Rail, around: readonly Rail[], reach: number) {
   if (rail.length >= 25) return false;
   let alike = 0;
   for (const other of around) {
     if (other === rail || Math.abs(other.length - rail.length) >= 0.12 * rail.length) continue;
     const pair = pairOf(rail, other);
-    if (pair && Math.abs(pair.gap) > GAP_MIN_PT && pair.to - pair.from > 0.8 * rail.length) alike += 1;
+    if (pair && Math.abs(pair.gap) > GAP_MIN_PT && Math.abs(pair.gap) <= reach && pair.to - pair.from > 0.8 * rail.length) alike += 1;
   }
   return alike >= 4;
 }
@@ -285,14 +289,28 @@ const LADDER_STROKES = 8;
  * it is one of a hatch when the strokes go on at the same step past its edges.
  */
 function isHatched({ a, gap, from, to }: RailPair, around: readonly Rail[], index: RailIndex, aside: number) {
-  const between = strokesAlong(a, [from, to], gap > 0 ? [HATCH_STEP_PT, gap - HATCH_STEP_PT] : [gap + HATCH_STEP_PT, -HATCH_STEP_PT], around);
+  const between = strokesAlong(a, [from, to], gap > 0 ? [HATCH_STEP_PT, gap - HATCH_STEP_PT] : [gap + HATCH_STEP_PT, -HATCH_STEP_PT], around).length;
   if (between >= 3) return true;
   const step = gap / (between + 1), middle = (from + to) / 2;
   const goesOn = (by: number) => strokesAlong(a, [from, to], [by - aside, by + aside],
-    index.near({ x: a.x0 + a.ux * middle - a.uy * by, y: a.y0 + a.uy * middle + a.ux * by }, aside).map((id) => index.rails[id])) > 0;
+    index.near({ x: a.x0 + a.ux * middle - a.uy * by, y: a.y0 + a.uy * middle + a.ux * by }, aside).map((id) => index.rails[id])).length > 0;
   let strokes = 1;
   for (const way of [1, -1]) for (let k = 1; strokes < LADDER_STROKES && goesOn(way * k * step); k += 1) strokes += 1;
   return strokes >= LADDER_STROKES;
+}
+
+/**
+ * An edge and the axis of something wider, not a tube beside another one as far from it as it is wide: the pen draws
+ * tubes twice as wide, or a tube of its own runs around that axis, inside its insulation.
+ */
+function isHalf(pair: RailPair, width: number, around: readonly Rail[], sizes: readonly Size[], axes: RailIndex | null, rounding: number) {
+  if (!isHalfTube(pair, around)) return false;
+  const isSize = (wide: number) => sizes.some(({ outer }) => Math.abs(wide - outer) <= widthTolerance(outer, rounding));
+  if (isSize(2 * width)) return true;
+  if (!axes) return false;
+  const { a, gap, from, to } = pair, mm = width / Math.abs(gap);
+  const at = (across: number) => strokesAlong(a, [from, to], [across - AXIS_OFFSET_PT, across + AXIS_OFFSET_PT], around);
+  return [1.5 * gap, -0.5 * gap].some((far) => at(far).some((edge) => at(0.5 * gap).some((other) => isSize(Math.abs(edge - other) * mm))));
 }
 
 /** The pairs of a pen's rails spaced by one of its sizes. */
@@ -306,7 +324,7 @@ function pairRails(pen: number, sizes: readonly Size[], index: RailIndex, axes: 
   const beside = (id: number) => index.near({ x: (rails[id].x0 + rails[id].x1) / 2, y: (rails[id].y0 + rails[id].y1) / 2 }, reach + rails[id].length / 2).map((other) => rails[other]);
   const grating = (id: number) => {
     let known = gratings.get(id);
-    if (known === undefined) gratings.set(id, known = rails[id].length < 25 && isGrating(rails[id], beside(id)));
+    if (known === undefined) gratings.set(id, known = rails[id].length < 25 && isGrating(rails[id], beside(id), reach));
     return known;
   };
   const step = index.cell;
@@ -330,7 +348,7 @@ function pairRails(pen: number, sizes: readonly Size[], index: RailIndex, axes: 
           if (axes && !hasAxis(pair, axes)) break;
           const middle = axisPoint(pair, (pair.from + pair.to) / 2);
           const around = index.near(middle, 1.6 * Math.abs(pair.gap)).map((near) => rails[near]);
-          if (isHatched(pair, around, index, Math.max(0.1, rounding / mm)) || isHalfTube(pair, around)) break;
+          if (isHatched(pair, around, index, Math.max(0.1, rounding / mm)) || isHalf(pair, width, around, sizes, axes, rounding)) break;
           found.push({ pen, pair, size, error: error / size.outer, length: pair.to - pair.from });
         }
       }
@@ -435,12 +453,15 @@ function jacketRails(tube: Tube, rails: ReadonlyMap<number, RailIndex>, mm: numb
   return found;
 }
 
+/** How well a pair is proven, the lower the better: labels of its size, a length of its own, the exact width. */
+const doubts = ({ size, length, error }: Candidate) => (size.votes > 1 ? 0 : 4) + (length >= 6 ? 0 : 2) + (error > 0.012 ? 1 : 0);
+
 /** The two edges of a pair each make up this much of another tube's, on its other side. */
 const BETWEEN_SHARE = 0.6;
 
 /**
  * The pairs that are the space between two pipes side by side: each of their edges is also the edge of a tube on the
- * other side. A label ending there says it is a tube, and so does a page of insulated pipes for a tube between two
+ * other side, at least as well proven. A label ending there says it is a tube, and so does a page of insulated pipes for a tube between two
  * strokes as far on both sides.
  */
 function spacesBetween(candidates: readonly Candidate[], labelled: ReadonlyArray<RailPair | null>, insulated: boolean): Set<Candidate> {
@@ -452,14 +473,14 @@ function spacesBetween(candidates: readonly Candidate[], labelled: ReadonlyArray
   }
   const tips = new Set(labelled.flatMap((pair) => (pair ? [`${pair.a.x0},${pair.a.y0},${pair.b.x0},${pair.b.y0}`, `${pair.b.x0},${pair.b.y0},${pair.a.x0},${pair.a.y0}`] : [])));
   /** How much of a pair faces tubes on the far side of one of its edges, and how wide they are. */
-  const beyond = ({ pair }: Candidate, rail: Rail) => {
-    const { a, gap, from, to } = pair, inner = rail === a ? 0 : gap, outward = rail === a ? -Math.sign(gap) : Math.sign(gap);
+  const beyond = (own: Candidate, rail: Rail) => {
+    const { pair } = own, { a, gap, from, to } = pair, inner = rail === a ? 0 : gap, outward = rail === a ? -Math.sign(gap) : Math.sign(gap);
     let width = 0;
     let free: Interval[] = [[from, to]];
     for (const other of byRail.get(rail)!) {
       const far = other.pair.a === rail ? other.pair.b : other.pair.a;
       const mx = (far.x0 + far.x1) / 2 - a.x0, my = (far.y0 + far.y1) / 2 - a.y0;
-      if (other.pair === pair || (my * a.ux - mx * a.uy - inner) * outward <= 0) continue;
+      if (other.pair === pair || doubts(other) > doubts(own) || (my * a.ux - mx * a.uy - inner) * outward <= 0) continue;
       const t0 = (far.x0 - a.x0) * a.ux + (far.y0 - a.y0) * a.uy, t1 = (far.x1 - a.x0) * a.ux + (far.y1 - a.y0) * a.uy;
       const taken: Interval = [Math.min(t0, t1), Math.max(t0, t1)];
       free = free.flatMap(([start, end]) => freeParts([taken], start, end));
@@ -477,12 +498,9 @@ function spacesBetween(candidates: readonly Candidate[], labelled: ReadonlyArray
 
 /** Each stroke is the edge of one tube only: the best proven pairs take theirs first. */
 function assignRails(candidates: Candidate[], pens: readonly Pen[], rails: ReadonlyMap<number, RailIndex>, spaces: ReadonlySet<Candidate>, mm: number): Tube[] {
-  const rank = (candidate: Candidate) => {
-    const { size, length, error } = candidate;
-    return [spaces.has(candidate) ? 1 : 0, size.votes > 1 ? 0 : 1, length >= 6 ? 0 : 1, error > 0.012 ? 1 : 0, -length];
-  };
+  const rank = (candidate: Candidate) => [spaces.has(candidate) ? 1 : 0, doubts(candidate), -candidate.length];
   const ranked = candidates.map((candidate) => ({ candidate, rank: rank(candidate) }))
-    .sort((left, right) => { for (let k = 0; k < 5; k += 1) if (left.rank[k] !== right.rank[k]) return left.rank[k] - right.rank[k]; return 0; });
+    .sort((left, right) => { for (let k = 0; k < 3; k += 1) if (left.rank[k] !== right.rank[k]) return left.rank[k] - right.rank[k]; return 0; });
   const taken = new Map<Rail, Interval[]>();
   const take = (rail: Rail, part: Interval) => { const list = taken.get(rail); if (list) list.push(part); else taken.set(rail, [part]); };
   const tubes: Tube[] = [];
@@ -536,9 +554,17 @@ export const fittingReach = (outer: number) => 2 * outer + 60;
 const BRIDGE_PT = { min: 0.5, max: 60 } as const;
 type Passage = { tube: Tube; from: Point; to: Point };
 
-/** The passages something else is drawn over: with nothing there, two pipes face each other and nothing says they are one. */
+/** What hides a pipe may be drawn this much narrower than the gap it leaves in it. */
+const HIDDEN_MARGIN_PT = 12;
+
+/**
+ * The passages something else is drawn over, as wide as they are: with nothing there, or a thin line across, two pipes
+ * face each other and nothing says they are one.
+ */
 function hiddenPassages(passages: readonly Passage[], { strokes, texts }: { strokes: Strokes; texts: PageModel["extraction"]["texts"] }, mm: number): Passage[] {
-  const cell = 24, cells = new Map<number, number[]>(), hidden = new Set<number>();
+  const cell = 24, cells = new Map<number, number[]>();
+  /** From where to where along each passage something is drawn over it. */
+  const covered = passages.map(({ from, to }) => ({ start: Infinity, end: -Infinity, length: distance(from, to) }));
   const key = (x: number, y: number) => Math.floor(y / cell) * 2097152 + Math.floor(x / cell);
   passages.forEach(({ from, to }, id) => {
     for (let x = Math.min(from.x, to.x) - cell; x < Math.max(from.x, to.x) + 2 * cell; x += cell) {
@@ -549,23 +575,31 @@ function hiddenPassages(passages: readonly Passage[], { strokes, texts }: { stro
       }
     }
   });
-  const cover = (over: Segment, half: number, pen: number) => {
-    const { x0, y0, x1, y1 } = over, steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (cell / 2)));
-    for (let step = 0; step <= steps; step += 1) for (const id of cells.get(key(x0 + ((x1 - x0) * step) / steps, y0 + ((y1 - y0) * step) / steps)) ?? []) {
-      const { tube, from, to } = passages[id];
-      if (!hidden.has(id) && tube.pen !== pen && apart(over, { x0: from.x, y0: from.y, x1: to.x, y1: to.y }) <= tube.outer / 2 / mm + half) hidden.add(id);
+  const cover = ({ x0, y0, x1, y1 }: Segment, half: number, pen: number) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (cell / 2)));
+    const near = new Set<number>();
+    for (let step = 0; step <= steps; step += 1) for (const id of cells.get(key(x0 + ((x1 - x0) * step) / steps, y0 + ((y1 - y0) * step) / steps)) ?? []) near.add(id);
+    for (const id of near) {
+      const { tube, from, to } = passages[id], over = covered[id];
+      if (tube.pen === pen) continue;
+      const ux = (to.x - from.x) / over.length, uy = (to.y - from.y) / over.length, reach = tube.outer / 2 / mm + half;
+      const along = [(x0 - from.x) * ux + (y0 - from.y) * uy, (x1 - from.x) * ux + (y1 - from.y) * uy];
+      const aside = [(y0 - from.y) * ux - (x0 - from.x) * uy, (y1 - from.y) * ux - (x1 - from.x) * uy];
+      // The part of the stroke within the width of the pipe.
+      const slope = aside[1] - aside[0];
+      const [enter, leave] = Math.abs(slope) < 1e-6 ? (Math.abs(aside[0]) <= reach ? [0, 1] : [1, 0])
+        : [(-reach - aside[0]) / slope, (reach - aside[0]) / slope].sort((left, right) => left - right).map((t) => Math.min(1, Math.max(0, t)));
+      if (enter > leave || (enter === leave && Math.min(...aside.map(Math.abs)) > reach)) continue;
+      const ends = [enter, leave].map((t) => along[0] + (along[1] - along[0]) * t);
+      const start = Math.max(0, Math.min(...ends) - half), end = Math.min(over.length, Math.max(...ends) + half);
+      if (start > end) continue;
+      over.start = Math.min(over.start, start);
+      over.end = Math.max(over.end, end);
     }
   };
-  for (let id = 0; id < strokes.penOf.length && hidden.size < passages.length; id += 1) cover(strokes.at(id), 0, strokes.penOf[id]);
+  for (let id = 0; id < strokes.penOf.length; id += 1) cover(strokes.at(id), 0, strokes.penOf[id]);
   for (const { x, y, width, height, angle } of texts) cover({ x0: x, y0: y, x1: x + width * Math.cos(angle), y1: y + width * Math.sin(angle) }, height, -1);
-  return passages.filter((_, id) => hidden.has(id));
-}
-
-function apart(left: Segment, right: Segment) {
-  const side = ({ x0, y0, x1, y1 }: Segment, x: number, y: number) => (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0);
-  if (side(left, right.x0, right.y0) * side(left, right.x1, right.y1) < 0 && side(right, left.x0, left.y0) * side(right, left.x1, left.y1) < 0) return 0;
-  return Math.min(distanceToSegment({ x: left.x0, y: left.y0 }, right), distanceToSegment({ x: left.x1, y: left.y1 }, right),
-    distanceToSegment({ x: right.x0, y: right.y0 }, left), distanceToSegment({ x: right.x1, y: right.y1 }, left));
+  return passages.filter((_, id) => covered[id].length <= covered[id].end - covered[id].start + HIDDEN_MARGIN_PT);
 }
 
 function bridgeTubes(tubes: readonly Tube[], inkOf: (tube: Tube) => SegmentGrid, rings: readonly Ring[], page: Parameters<typeof hiddenPassages>[1], mm: number): Tube[] {
