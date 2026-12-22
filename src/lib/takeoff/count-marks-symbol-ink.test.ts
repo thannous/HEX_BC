@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { drawFixture, type FixtureCopy } from "@/lib/takeoff/count-marks-symbol-fixture.test-utils";
 import { indexInkPage, inkPattern, inkSymbolHits, withPrintedCopies, type InkPage } from "@/lib/takeoff/count-marks-symbol-ink";
 import { COPY_FAMILIES, fictionalCopySheets } from "@/lib/takeoff/bench/count-pins/fiction-copies";
-import { vectorPattern } from "@/lib/takeoff/count-marks-symbol-vector";
+import { vectorPattern, vectorSymbolHits } from "@/lib/takeoff/count-marks-symbol-vector";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 
 // The copies of a fictional fixture (count-marks-symbol-fixture.test-utils.ts), one kind of difference a row.
@@ -115,15 +115,47 @@ describe("inkSymbolHits", () => {
     expect(inkSymbolHits(page, pattern, { deadline: Infinity, aborted: () => true })).toMatchObject({ limited: true });
   });
 
-  it("keeps the vertex matcher's judgement where it has one, and never brings back a copy it set aside", () => {
-    const [first, second, third] = search().hits.filter(({ doubts }) => !doubts.length);
-    const asked = { x: first.x + 1, y: first.y, box: first.box, method: "symbol_vector" as const, confidence: 0.4, doubts: ["stroke" as const] };
-    expect(withPrintedCopies({ hits: [asked], setAsideAt: [{ x: second.x, y: second.y }] }, [first, second, third])).toEqual([
-      { x: third.x, y: third.y, box: third.box, method: "symbol_vector", confidence: 1, doubts: [] }, asked,
-    ]);
-    // Centred elsewhere by a part only one of them takes (a lead leaving the frame), it is still the same copy.
-    const off = { ...asked, x: first.x + 0.9 * (first.box.x1 - first.x) };
-    expect(withPrintedCopies({ hits: [off], setAsideAt: [] }, [first])).toEqual([off]);
+  it("adds to the vertex matcher's copies those it did not answer for, wherever each centres them", async () => {
+    // A square with its lead, a separate path: the vertex matcher takes both, this one leaves out the lead, which goes on.
+    const pdf = await PDFDocument.create(), sheet = pdf.addPage([400, 300]);
+    const line = (x0: number, y0: number, x1: number, y1: number) =>
+      sheet.drawLine({ start: { x: x0, y: 300 - y0 }, end: { x: x1, y: 300 - y1 }, thickness: 0.4, color: rgb(0, 0, 0) });
+    for (const x of [60, 150, 240]) {
+      for (const size of [8, 4]) sheet.drawRectangle({ x: x - size / 2, y: 200 - size / 2, width: size, height: size, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+      line(x + 4, 100, x + 20, 100);
+    }
+    for (const x of [60, 150, 240]) line(x + 20, 100, x + 56, 100);
+    // And one the vertex matcher cannot pair: its sides are cut in two.
+    for (const h of [4, 2]) for (const [a, b, u, v] of [[-h, -h, 0, -h], [0, -h, h, -h], [-h, h, 0, h], [0, h, h, h], [-h, -h, -h, 0], [-h, 0, -h, h], [h, -h, h, 0], [h, 0, h, h]]) {
+      line(60 + a, 200 + b, 60 + u, 200 + v);
+    }
+    const page = await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }), ink = indexInkPage(page)!;
+    const model = { x0: 54, y0: 92, x1: 82, y1: 108 };
+    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 54 / 400, y0: 92 / 300, x1: 82 / 400, y1: 108 / 300 })!, performance.now() + 20_000);
+    const { hits } = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged });
+    const merged = withPrintedCopies(paired.hits, hits).map(({ x, y }) => [Math.round(x), Math.round(y)]);
+    expect(merged.sort((a, b) => a[1] - b[1] || a[0] - b[0])).toEqual([[68, 100], [158, 100], [248, 100], [60, 200]]);
+  });
+
+  it("counts a turned row of long symbols, whichever matcher finds each", async () => {
+    const pdf = await PDFDocument.create(), sheet = pdf.addPage([400, 300]);
+    const put = (x: number, y: number, angle: number, whole: boolean) => {
+      for (const [w, h] of [[15, 4], [10, 2]]) {
+        const at = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => ({ x: x + a * Math.cos(angle) - b * Math.sin(angle), y: y + a * Math.sin(angle) + b * Math.cos(angle) }));
+        if (whole) sheet.drawSvgPath(at.map((p, i) => (i ? "L" : "M") + p.x + " " + p.y).join(" ") + " Z", { x: 0, y: 300, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+        else for (const i of [0, 2, 1, 3]) sheet.drawLine({ start: { x: at[i].x, y: 300 - at[i].y }, end: { x: at[(i + 1) % 4].x, y: 300 - at[(i + 1) % 4].y }, thickness: 0.4, color: rgb(0, 0, 0) });
+      }
+    };
+    put(50, 50, 0, true);
+    const row = Array.from({ length: 9 }, (_, i) => ({ x: 250 - 11 * i * Math.SQRT1_2, y: 80 + 11 * i * Math.SQRT1_2 }));
+    row.forEach(({ x, y }, i) => put(x, y, Math.PI / 4, i % 2 === 0));
+    const page = await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }), ink = indexInkPage(page)!;
+    const model = box(50, 50);
+    const paired = vectorSymbolHits(page, vectorPattern(page, { x0: 33 / 400, y0: 33 / 300, x1: 67 / 400, y1: 67 / 300 })!, performance.now() + 20_000);
+    const { hits } = inkSymbolHits(ink, inkPattern(ink, model)!, { deadline: performance.now() + 20_000, model, taken: paired.judged });
+    const merged = withPrintedCopies(paired.hits, hits);
+    expect(merged).toHaveLength(10);
+    for (const copy of row) expect(merged.filter((hit) => Math.hypot(hit.x - copy.x, hit.y - copy.y) < 1)).toHaveLength(1);
   });
 
   describe("on small drawings of a few strokes", () => {
@@ -154,6 +186,19 @@ describe("inkSymbolHits", () => {
       });
       const { hits } = find(sheet, { x0: 57, y0: 48, x1: 63, y1: 72 });
       expect(hits.filter(({ doubts }) => !doubts.length).map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual(at);
+    });
+
+    it("counts copies standing edge to edge, or against a wall", async () => {
+      const at = [...Array.from({ length: 5 }, (_, i) => ({ x: 120 + 20 * i, y: 60 })), { x: 120, y: 150 }, { x: 180, y: 150 }];
+      const sheet = await drawing((page, line) => {
+        for (const { x, y } of [{ x: 60, y: 60 }, ...at]) {
+          page.drawRectangle({ x: x - 10, y: 300 - y - 6, width: 20, height: 12, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+          page.drawEllipse({ x, y: 300 - y, xScale: 4, yScale: 4, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+        }
+        line(80, 144, 300, 144);
+      });
+      const { hits } = find(sheet, box(60, 60, 13));
+      for (const copy of at) expect(near(hits, copy)?.doubts, JSON.stringify(copy)).toEqual([]);
     });
 
     it("asks about the cells of a grid of the symbol's size", async () => {

@@ -1,6 +1,6 @@
 import { isNearWhite } from "./vectors/colors";
 import { shownGroups, type VectorPageExtraction } from "./vectors/extraction";
-import { boxContains, emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
+import { emptyBox, extendBox, pointInRing, textCentre, type Box, type Point } from "./vectors/geometry";
 import {
   copyLikelihood, normalizedLettering, PEN_DIFFERENCE, penDifference, referenceScale, sizeRatio, SYMBOL_DOUBTS, withSizeDoubt, type SymbolDoubt,
 } from "./bench/count-pins/symbol-doubts";
@@ -50,9 +50,9 @@ const EXTRA_INK = 0.05;
 /**
  * The share of a copy lying on lines that go on straight past it, to ask: the cell of a ceiling grid, of a table, of a
  * tiling is no luminaire. The example may stand against a wall or in such a grid itself: what counts is the share in plus
- * of its own, or almost all of the copy.
+ * of its own, or almost all of the copy. Fixtures standing edge to edge share less than that with their neighbours.
  */
-const PASSING_IN_PLUS = 0.3;
+const PASSING_IN_PLUS = 0.6;
 const PASSING_MOST = 0.7;
 /** The sizes looked for around the example's, as the page's other matcher does. */
 const MIN_SCALE = 0.4;
@@ -63,8 +63,8 @@ const STRAIGHT = Math.cos((2.5 * Math.PI) / 180);
 const JOINT = 0.06;
 
 type Ink = {
-  /** x0, y0, x1, y1 per stroke, its pen (a group of the page) and its run: strokes drawn one after the other, end to end. */
-  xy: Float32Array; pen: Uint32Array; run: Uint32Array; count: number;
+  /** x0, y0, x1, y1 per stroke, its pen (a group of the page), its subpath and its run: strokes drawn one after the other, end to end. */
+  xy: Float32Array; pen: Uint32Array; path: Uint32Array; run: Uint32Array; count: number;
   /**
    * What a copy is found by, sorted by length: the straight stretches of the runs, and the chord of each curved one (from
    * its start to its end, or to its farthest point when it closes). The same four numbers per line, its length, its pen
@@ -97,7 +97,9 @@ export type InkPattern = {
 type Pose = { a: number; b: number; mirror: 1 | -1; x: number; y: number; scale: number };
 export type InkHit = { x: number; y: number; box: Box; scale: number; coverage: number; doubts: SymbolDoubt[]; model: boolean;
   /** The size the page's copies are measured against (referenceScale). */
-  reference: number };
+  reference: number;
+  /** Drawn mostly by subpaths the vertex matcher already answered for. */
+  taken: boolean };
 
 /** The page's printed strokes and where they are; null when stopped, or past what a grid of them may hold. */
 export function indexInkPage(page: VectorPageExtraction, stopped: () => boolean = () => false): InkPage | null {
@@ -106,9 +108,9 @@ export function indexInkPage(page: VectorPageExtraction, stopped: () => boolean 
   const drawn = page.groups.map((group, g) => shown[g] && !isNearWhite(group.color));
   let total = 0;
   for (const path of page.paths) if (drawn[path.group]) total += path.count;
-  const xy = new Float32Array(total * 4), pen = new Uint32Array(total), run = new Uint32Array(total);
+  const xy = new Float32Array(total * 4), pen = new Uint32Array(total), from = new Uint32Array(total), run = new Uint32Array(total);
   let count = 0, runs = 0;
-  for (const path of page.paths) {
+  for (const [id, path] of page.paths.entries()) {
     if (!drawn[path.group]) continue;
     const steps = path.count - 1 + Number(path.closed && path.count > 2);
     for (let i = 0; i < steps; i++) {
@@ -120,6 +122,7 @@ export function indexInkPage(page: VectorPageExtraction, stopped: () => boolean 
       if (!joins) runs++;
       xy[k] = x0; xy[k + 1] = y0; xy[k + 2] = x1; xy[k + 3] = y1;
       pen[count] = path.group;
+      from[count] = id;
       run[count++] = runs;
     }
   }
@@ -227,7 +230,7 @@ export function indexInkPage(page: VectorPageExtraction, stopped: () => boolean 
       x0: x - Math.abs(dx), y0: y - Math.abs(dy), x1: x + Math.abs(dx), y1: y + Math.abs(dy) }];
   }).sort((a, b) => a.y0 - b.y0);
   const trace = inkTrace(page, xy, count, stopped);
-  return trace && { page, samePens, fills, texts, ink: { xy, pen, run, count, lines, lengths, linePen, lineRun, near, grid: { cell, columns, rows, starts, held }, trace } };
+  return trace && { page, samePens, fills, texts, ink: { xy, pen, path: from, run, count, lines, lengths, linePen, lineRun, near, grid: { cell, columns, rows, starts, held }, trace } };
 }
 
 /** The cells of the trace's side, in points: finer, the trace of an A0 sheet would weigh more than its drawing. */
@@ -283,7 +286,7 @@ function inkTrace(page: VectorPageExtraction, xy: Float32Array, count: number, s
 }
 
 /** The stroke printed under a point in a direction (modulo a half turn), in the pens allowed; -1 when the page prints none. */
-function strokeUnder({ xy, pen, grid }: Ink, x: number, y: number, dx: number, dy: number, reach: number, allowed?: Uint8Array) {
+function strokeUnder({ xy, pen, grid }: Pick<Ink, "xy" | "pen" | "grid">, x: number, y: number, dx: number, dy: number, reach: number, allowed?: Uint8Array) {
   // Asked millions of times on a dense sheet: the loops are written out, the direction is checked first.
   const { cell, columns, rows, starts, held } = grid;
   const left = Math.max(0, Math.floor((x - reach) / cell)), right = Math.min(columns - 1, Math.floor((x + reach) / cell));
@@ -318,9 +321,10 @@ function leavesBox(ink: Ink, line: ArrayLike<number>, box: Box, reach: number) {
   const dx = (line[2] - line[0]) / length, dy = (line[3] - line[1]) / length;
   const past = 6 * reach;
   for (const [x, y, sign] of [[line[2], line[3], 1], [line[0], line[1], -1]]) {
-    for (let step = reach; ; step += reach) {
+    // From the line's own end, which may lie past the box already.
+    for (let step = 0; ; step += reach) {
       const px = x + sign * dx * step, py = y + sign * dy * step;
-      if (strokeUnder(ink, px, py, dx, dy, reach / 2) < 0) break;
+      if (step && strokeUnder(ink, px, py, dx, dy, reach / 2) < 0) break;
       if (px < box.x0 - past || px > box.x1 + past || py < box.y0 - past || py > box.y1 + past) return true;
     }
   }
@@ -563,13 +567,17 @@ export type InkSearch = {
   scale?: number;
   /** The example's own place, when this is its page. */
   model?: Box;
+  /** The subpaths of the copies the vertex matcher found or set aside: it has judged them. */
+  taken?: Iterable<number>;
   maxHits?: number;
 };
+
+const none: readonly number[] = [];
 
 /** The copies of the example on the page, each once, the surest first. `limited`: time or places ran out. */
 export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: InkSearch) {
   const { ink, page } = target;
-  const { deadline, aborted, keep = () => true, scale: expected = 1, model, maxHits = 1200 } = options;
+  const { deadline, aborted, keep = () => true, scale: expected = 1, model, taken = none, maxHits = 1200 } = options;
   const { lines, lengths } = ink;
   type Placed = { t: Pose; coverage: number };
   const found: Placed[] = [];
@@ -660,7 +668,9 @@ export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: Ink
   found.sort((a, b) => b.coverage - a.coverage || Math.abs(Math.log(a.t.scale / expected)) - Math.abs(Math.log(b.t.scale / expected)));
   let hits: InkHit[] = [];
   let setAside = 0;
-  const judgedAt: Pose[] = [];
+  const judgedAt: Pose[] = [], known = new Uint8Array(page.paths.length);
+  for (const id of taken) known[id] = 1;
+  const byPath = { xy: ink.xy, pen: ink.path, grid: ink.grid };
   for (const { t } of found) {
     if (past(deadline)) { limited = true; break; }
     if (!keep({ x: t.x, y: t.y })) continue;
@@ -668,8 +678,15 @@ export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: Ink
     const judged = judge(target, pattern, t, model);
     if (!judged) continue;
     judgedAt.push(t);
-    if (judged === "lettering") setAside++;
-    else hits.push(judged);
+    const reach = reachFor(pattern.diagonal * t.scale);
+    // Whose drawing it is tells the same copy better than its centre: each matcher may take another part of the example.
+    const own = taken === none ? 0 : pattern.samples.filter((s) => {
+      const { x, y } = place(t, s.x, s.y);
+      return strokeUnder(byPath, x, y, (t.a * s.dx - t.mirror * t.b * s.dy) / t.scale, (t.b * s.dx + t.mirror * t.a * s.dy) / t.scale, reach, known) >= 0;
+    }).length;
+    const answered = own >= 0.5 * pattern.samples.length;
+    if (judged !== "lettering") hits.push({ ...judged, taken: answered });
+    else if (!answered) setAside++;
   }
   const reference = referenceScale(hits.filter(({ coverage }) => coverage >= WHOLE_COVERAGE));
   hits = withSizeDoubt(hits, reference).map((hit) => ({ ...hit, reference }))
@@ -713,18 +730,14 @@ export type PrintedSymbolHit = Point & { box: Box; method: "symbol_vector"; conf
 
 /**
  * The copies of both matchers of the drawing: those paired vertex for vertex keep their judgement, a copy found by its ink
- * is added where they found none and set none aside. The copies without doubt first, then the most probable questions.
+ * is added unless they answered for it. The copies without doubt first, then the most probable questions.
  */
-export function withPrintedCopies<T extends PrintedSymbolHit>(paired: { hits: readonly T[]; setAsideAt: readonly Point[] },
-  printed: readonly InkHit[]): PrintedSymbolHit[] {
-  const known = [...paired.hits, ...paired.setAsideAt];
-  const added = printed.filter(({ x, y, box }) => {
-    const near = 0.35 * Math.hypot(box.x1 - box.x0, box.y1 - box.y0);
-    // The two matchers may take the example differently (a lead leaving the frame), hence its centre elsewhere.
-    return !known.some((other) => Math.hypot(other.x - x, other.y - y) < near || boxContains(box, other));
-  }).map(({ x, y, box, coverage, scale, reference, doubts }) => ({ x, y, box, method: "symbol_vector" as const, doubts,
-    confidence: doubts.length ? Math.round(1000 * coverage * copyLikelihood(doubts, sizeRatio(scale, reference))) / 1000 : 1 }));
-  return [...paired.hits, ...added].sort((a, b) => Number(a.doubts.length > 0) - Number(b.doubts.length > 0) || b.confidence - a.confidence);
+export function withPrintedCopies<T extends PrintedSymbolHit>(paired: readonly T[], printed: readonly InkHit[]): PrintedSymbolHit[] {
+  const added = printed.filter(({ taken }) => !taken).map(({ x, y, box, coverage, scale, reference, doubts }) => ({
+    x, y, box, method: "symbol_vector" as const, doubts,
+    confidence: doubts.length ? Math.round(1000 * coverage * copyLikelihood(doubts, sizeRatio(scale, reference))) / 1000 : 1,
+  }));
+  return [...paired, ...added].sort((a, b) => Number(a.doubts.length > 0) - Number(b.doubts.length > 0) || b.confidence - a.confidence);
 }
 
 /** What a placement prints that the example does, does not, or prints otherwise; null when it is no copy after all. */
@@ -756,7 +769,7 @@ function judge(target: InkPage, pattern: InkPattern, t: Pose, model?: Box): InkH
     if (passing > PASSING_MOST || passing > pattern.passing + PASSING_IN_PLUS) doubts.add("stroke");
     if (extraInk(ink, samePens(pattern.pen), pattern, t, box, reach) > EXTRA_INK * pattern.ink * t.scale) doubts.add("text");
   }
-  return { x: t.x, y: t.y, box, scale: t.scale, coverage, doubts: SYMBOL_DOUBTS.filter((doubt) => doubts.has(doubt)), model: isModel, reference: 1 };
+  return { x: t.x, y: t.y, box, scale: t.scale, coverage, doubts: SYMBOL_DOUBTS.filter((doubt) => doubts.has(doubt)), model: isModel, reference: 1, taken: false };
 }
 
 /** The length of ink in the example's pen, inside the copy and on strokes that do not go past it, that no point of the example explains. */

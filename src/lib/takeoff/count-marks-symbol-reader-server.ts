@@ -222,11 +222,11 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       const keep = (centre: Point) => eligible({ x: centre.x / width, y: centre.y / height }) && onInstallation(centre);
       const paired = pairs
         ? vectorSymbolHits(vector, pattern, pageDeadline, { aborted: pageStop?.aborted, keep })
-        : { hits: [], setAside: 0, setAsideAt: [], limited: false };
+        : { hits: [], setAside: 0, judged: [], limited: false };
       const inked = printed && ink ? inkSymbolHits(ink, printed, { aborted: pageStop?.aborted, keep,
-        deadline: pageDeadline, model: samePage ? framed : undefined }) : { hits: [], setAside: 0, limited: !!printed };
-      const found = { hits: withPrintedCopies(paired, inked.hits), limited: paired.limited || inked.limited,
-        setAside: Math.max(paired.setAside, inked.setAside) };
+        deadline: pageDeadline, model: samePage ? framed : undefined, taken: paired.judged }) : { hits: [], setAside: 0, limited: !!printed };
+      const found = { hits: withPrintedCopies(paired.hits, inked.hits), limited: paired.limited || inked.limited,
+        setAside: paired.setAside + inked.setAside };
       // The copies without doubt first, then the questions, the most probable first (vectorSymbolHits): at most
       // QUESTIONS_PRESENTED of them are proposed, the page's limit keeps the copies first, and every question left out
       // by either limit is announced.
