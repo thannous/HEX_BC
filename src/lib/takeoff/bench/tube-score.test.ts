@@ -45,6 +45,13 @@ describe("the tube score of the takeoff bench", () => {
     expect(summary.real).toBeCloseTo(21);
     expect(summary.read_right).toBeCloseTo(1);
     expect(summary.read_far).toBeCloseTo(7);
+    expect([summary.read, summary.review]).toEqual([expect.closeTo(1 + 2 + 3 + 4 + 7), expect.closeTo(5)]);
+  });
+
+  it("counts no metre the reading leaves to a member, whatever network and diameter it proposes", () => {
+    const { summary, lines } = score([tube("EF", 22, [0, 0, 10, 0])], [{ ...tube("EF", 22, [0, 0, 10, 0]), review: true }]);
+    expect(summary).toMatchObject({ right: 0, read: 0, read_right: 0, wrong_network: expect.closeTo(10), review: expect.closeTo(10), lines: 1, lines_10: 0 });
+    expect(lines).toEqual([{ network: "EF", dn: 22, real_m: expect.closeTo(10), read_m: 0 }]);
   });
 
   it("finds the right tube among parallel ones, and otherwise names the nearest of its network", () => {

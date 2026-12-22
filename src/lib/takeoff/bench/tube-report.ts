@@ -28,7 +28,7 @@ const PreviousReportSchema = z.object({
     reference: z.string(),
     failure: z.string().nullable(),
     summary: z.object({
-      real: count, read: count, found: count, right_network: count, right: count, no_dn: count, wrong_dn: count, wrong_network: count,
+      real: count, read: count, review: count, found: count, right_network: count, right: count, no_dn: count, wrong_dn: count, wrong_network: count,
       unread: count, read_right: count, read_far: count, lines: count, lines_5: count, lines_10: count,
     }),
   })),
@@ -72,13 +72,13 @@ export function formatTubeReport(report: TubeReport) {
   return [
     `Tubes lus comparés à la référence (lecture ${report.reading_version}, commit ${report.revision})`,
     table([
-      ["feuille", "réels m", "lus m", "retrouvés", "bon réseau", "bon réseau et DN", "juste parmi le lu", "lignes à ±5 %", "à ±10 %"],
-      ...rows.map(([name, s]) => [name, decimal(s.real), decimal(s.read), percent(s.found, s.real), percent(s.right_network, s.real), percent(s.right, s.real),
+      ["feuille", "réels m", "lus m", "à revoir m", "retrouvés", "bon réseau", "bon réseau et DN", "juste parmi le lu", "lignes à ±5 %", "à ±10 %"],
+      ...rows.map(([name, s]) => [name, decimal(s.real), decimal(s.read), decimal(s.review), percent(s.found, s.real), percent(s.right_network, s.real), percent(s.right, s.real),
         percent(s.read_right, s.read), `${s.lines_5}/${s.lines}`, `${s.lines_10}/${s.lines}`]),
     ]),
     "Où vont les mètres réels, et les mètres lus loin de tout tube",
     table([
-      ["feuille", "juste", "sans DN", "DN faux", "réseau faux ou absent", "non lu", "lus loin m"],
+      ["feuille", "juste", "sans DN", "DN faux", "réseau faux ou à revoir", "non lu", "lus loin m"],
       ...rows.map(([name, s]) => [name, ...[s.right, s.no_dn, s.wrong_dn, s.wrong_network, s.unread].map((metres) => percent(metres, s.real)), decimal(s.read_far)]),
     ]),
     ...(notes.length > 0 ? [notes.join("\n")] : []),

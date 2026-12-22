@@ -5,7 +5,9 @@ import { type Point, pointInRing, pointsToMetres, type Segment, segmentLength } 
 // is matched with the samples of the other side within the tolerance and within ANGLE_TOLERANCE of its direction:
 // - a real metre is right when one of them has its network and its diameter. Otherwise the nearest of its network
 //   says why (no diameter, wrong diameter); without one it was read on another network or none, or not read at all;
-// - a read metre is right when it finds its network and diameter in the reference, far when it finds no tube.
+// - a read metre is right when it finds its network and diameter in the reference, far when it finds no tube. A stroke
+//   the reading leaves to a member (no network, or an extent to review) is no quantity: its metres stand apart, and a
+//   real tube under it was read on no network.
 // A line is a network × diameter of one sheet, as an estimate prices it: its total read against its real total,
 // wherever its tubes lie. Networks the reference does not tell apart (`sameNetworks`) are one network throughout.
 
@@ -14,12 +16,14 @@ const ANGLE_TOLERANCE = (12 * Math.PI) / 180;
 /** Shorter lines are left out of the share of lines: a rounding moves them past any tolerance. */
 const MIN_LINE_M = 1;
 
-export type Tube = { network: string | null; dn: number | null; segment: Segment };
+export type Tube = { network: string | null; dn: number | null; segment: Segment; /** Left to a member, not counted. */ review?: boolean };
 
 /** What a sheet is worth. Every field adds up from one sheet to the next. In metres, but for the lines. */
 export type TubeSummary = {
   real: number;
   read: number;
+  /** Metres left to a member, not in `read`. */
+  review: number;
   /** Real metres read as a tube, then on the right network. */
   found: number;
   right_network: number;
@@ -42,7 +46,7 @@ export type TubeSummary = {
 export type TubeLine = { network: string; dn: number | null; real_m: number; read_m: number };
 export type TubeScore = { summary: TubeSummary; lines: TubeLine[] };
 
-type Sample = Point & { angle: number; metres: number; network: string | null; dn: number | null };
+type Sample = Point & { angle: number; metres: number; network: string | null; dn: number | null; review: boolean };
 type Verdict = "right" | "no_dn" | "wrong_dn" | "wrong_network" | "unread";
 
 function networkNames(sameNetworks: ReadonlyArray<readonly string[]>) {
@@ -52,12 +56,12 @@ function networkNames(sameNetworks: ReadonlyArray<readonly string[]>) {
 
 function sampleTubes(tubes: readonly Tube[], denominator: number, name: (network: string | null) => string | null) {
   const samples: Sample[] = [];
-  for (const { network, dn, segment } of tubes) {
+  for (const { network, dn, segment, review = false } of tubes) {
     const length = segmentLength(segment);
     if (length === 0) continue;
     const count = Math.max(1, Math.round(length / SAMPLE_STEP_PT));
     const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
-    const common = { angle: Math.atan2(dy, dx), metres: pointsToMetres(length / count, denominator), network: name(network), dn };
+    const common = { angle: Math.atan2(dy, dx), metres: pointsToMetres(length / count, denominator), network: review ? null : name(network), dn, review: review || network === null };
     for (let index = 0; index < count; index += 1) {
       const share = (index + 0.5) / count;
       samples.push({ x: segment.x0 + share * dx, y: segment.y0 + share * dy, ...common });
@@ -131,11 +135,16 @@ export function scoreTubes(input: {
     byLine.set(key, line);
   };
   const inReading = judge(read, input.tolerance), inTruth = judge(truth, input.tolerance);
+  let review = 0;
   for (const sample of truth.filter(counted)) {
     real[inReading(sample)] += sample.metres;
     addToLine(sample, "real_m");
   }
   for (const sample of read.filter(counted)) {
+    if (sample.review) {
+      review += sample.metres;
+      continue;
+    }
     readAs[inTruth(sample)] += sample.metres;
     addToLine(sample, "read_m");
   }
@@ -147,7 +156,7 @@ export function scoreTubes(input: {
   const rightNetwork = real.right + real.no_dn + real.wrong_dn;
   return {
     summary: {
-      real: total(real), read: total(readAs), found: rightNetwork + real.wrong_network, right_network: rightNetwork, ...real,
+      real: total(real), read: total(readAs), review, found: rightNetwork + real.wrong_network, right_network: rightNetwork, ...real,
       read_right: readAs.right, read_far: readAs.unread,
       lines: judged.length, lines_5: within(0.05), lines_10: within(0.1),
     },
@@ -156,7 +165,7 @@ export function scoreTubes(input: {
 }
 
 export function sumTubeSummaries(summaries: readonly TubeSummary[]): TubeSummary {
-  const total: TubeSummary = { real: 0, read: 0, found: 0, right_network: 0, right: 0, no_dn: 0, wrong_dn: 0, wrong_network: 0, unread: 0,
+  const total: TubeSummary = { real: 0, read: 0, review: 0, found: 0, right_network: 0, right: 0, no_dn: 0, wrong_dn: 0, wrong_network: 0, unread: 0,
     read_right: 0, read_far: 0, lines: 0, lines_5: 0, lines_10: 0 };
   for (const summary of summaries) for (const field of Object.keys(total) as Array<keyof TubeSummary>) total[field] += summary[field];
   return total;
