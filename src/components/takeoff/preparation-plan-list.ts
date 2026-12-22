@@ -78,8 +78,12 @@ function planLocation(plan: Plan) {
   const pages = triage && retained ? triage.pages.filter(page => retained.has(page.page)) : [];
   const levels = new Set(pages.flatMap(page => levelLabels(page.level ?? "")));
   const identity = plan.plan_identity?.level?.trim();
+  // A restored title block may contain a project phase instead of a usable floor.
+  if (!levels.size && identity) {
+    for (const label of levelLabels(identity)) levels.add(label);
+  }
   if (!levels.size) {
-    for (const label of levelLabels(identity || plan.document_name)) levels.add(label);
+    for (const label of levelLabels(plan.document_name)) levels.add(label);
   }
   const level = [...levels].join(", ") || identity || "";
   if (levels.size !== 1) return { level, rank: null, zone: null };
