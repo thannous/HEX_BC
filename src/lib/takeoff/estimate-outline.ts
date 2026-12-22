@@ -1,6 +1,6 @@
 import type { BranchDialogue } from "./estimate-outline-dialogue";
-import { foldText } from "@/lib/text/fold";
 import { normalizeTakeoffDpgfUnit } from "./dpgf-unit";
+import { normalizedTitle } from "./outline-tree";
 import type { Poste } from "./poste-list";
 import { sha256Hex } from "./sha256";
 
@@ -60,13 +60,10 @@ export type EstimateOutline = {
   limited: boolean;
 };
 
-export const normalizedTitle = (title: string) => foldText(title.trim().replace(/\s+/gu, " "));
 const identity = (title: string, unit: string | null) => JSON.stringify([normalizedTitle(title), normalizeTakeoffDpgfUnit(unit)]);
 export const outlineMatch = (row: Pick<OutlineObservation,"label"|"unit"|"itemId">) => outlineKey(row.itemId ? "item:" + row.itemId : identity(row.label, row.unit));
 /** The opaque key the browser gets in place of an id or a title. */
 export const outlineKey = (value: string) => sha256Hex(value).slice(0, 24);
-/** Every chapter of the structure, each before its own sub-chapters. */
-export const sectionNodes = (nodes: OutlineSection[]): OutlineSection[] => nodes.flatMap(node => [node, ...sectionNodes(node.children)]);
 const families = new Map([["ml", "Longueurs"], ["m2", "Surfaces"], ["m3", "Volumes"], ["u", "Comptages"], ["ens", "Ensembles"]]);
 
 /** Use a linked estimate's path only for an unambiguous exact match. This never establishes a send target. */

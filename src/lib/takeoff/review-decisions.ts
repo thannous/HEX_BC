@@ -1,4 +1,5 @@
-import { sectionNodes, type EstimateOutline } from "./estimate-outline";
+import type { EstimateOutline } from "./estimate-outline";
+import { sectionNodes } from "./outline-tree";
 
 export const REVIEW_DECISION_UNITS = ["u", "ml", "m²", "m³", "ens", "kg", "t", "h"] as const;
 export type ReviewDecisionUnit = (typeof REVIEW_DECISION_UNITS)[number];

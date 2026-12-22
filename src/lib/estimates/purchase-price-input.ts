@@ -105,12 +105,12 @@ export function parseMeasureFormula(input: string, perUnit: boolean): number | n
 export const MEASURE_FORMULA_ERROR =
   "Calcul invalide. Utilisez des nombres et les opérateurs +, -, *, / ou %. Le résultat doit être positif ou nul.";
 
-/** Only the calculated unit cost in cents enters the estimate's existing save/undo path. */
 /** A quantity as typed or pasted in the grid: a plain number or a formula. */
 export function parseQuantityEntry(text: string): number | null {
   return isFormula(text) ? parseMeasureFormula(text, false) : parseQuantityInput(text);
 }
 
+/** Only the calculated unit cost in cents enters the estimate's existing save/undo path. */
 export function parsePurchasePriceCents(input: string, currency: SupportedEstimateCurrency): number | null {
   const text = input.trim();
   if (text === "") return 0;

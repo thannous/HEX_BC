@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { badRequest, conflict } from "@/lib/http/api-error";
-import { normalizedTitle, sectionNodes, type EstimateOutline, type OutlineSection } from "./estimate-outline";
+import type { EstimateOutline, OutlineSection } from "./estimate-outline";
+import { normalizedTitle, sectionNodes } from "./outline-tree";
 import { suggestDecision } from "./outline-decision";
 
 const key = z.string().regex(/^[a-f0-9]{24}$/);
