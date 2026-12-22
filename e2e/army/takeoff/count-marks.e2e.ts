@@ -1,4 +1,4 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 import { seedPublishedItemTable } from "./item-table-support";
 import { COUNT_MARKS_GEOMETRY } from "./count-marks-support";
 import { randomUUID } from "node:crypto";
@@ -382,14 +382,16 @@ describe("Propositions de repères", () => {
       const sheet = pdf.addPage(page === 2 ? [width, height] : [842, 595]);
       sheet.drawText(`Plan fictif - page ${page}`, { x: 30, y: 30, size: 12 });
       if (page !== 2) continue;
+      // Outlines only: a shape given no colour of its own is filled with ink.
+      const borderColor = rgb(0.2, 0.2, 0.2);
       for (let column = 0; column < 10; column++) for (let row = 0; row < 6; row++) {
         const room = { x: 120 + column * 312, y: 140 + row * 360, width: 312, height: 360 };
-        sheet.drawRectangle({ ...room, borderWidth: 5 });
+        sheet.drawRectangle({ ...room, borderWidth: 5, borderColor });
         sheet.drawText(`Local ${row + 1}.${column + 1}`, { x: room.x + 24, y: room.y + 24, size: 16 });
         sheet.drawLine({ start: { x: room.x + 200, y: room.y }, end: { x: room.x + 250, y: room.y + 50 }, thickness: 2 });
       }
       for (const { x, y } of [...basins, ...doubled, unknown]) {
-        sheet.drawEllipse({ x: x * width, y: height - y * height, xScale: 13, yScale: 9, borderWidth: 2 });
+        sheet.drawEllipse({ x: x * width, y: height - y * height, xScale: 13, yScale: 9, borderWidth: 2, borderColor });
         sheet.drawCircle({ x: x * width, y: height - y * height, size: 2 });
       }
     }

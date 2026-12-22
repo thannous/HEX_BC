@@ -56,7 +56,7 @@ describe("a sheet reviewed zone by zone", () => {
     expect(screen.getByTestId("reperes-zone-plan")).toHaveAttribute("data-zone", "A1");
     expect(screen.queryByTestId("reperes-liste")).toBeNull();
     expect(cell("A1")).toHaveAttribute("data-left", "3");
-    expect(cell("A2")).toHaveAccessibleName("Zone A2, aucun repère à relire");
+    expect(cell("A2")).toHaveAccessibleName("Zone A2, aucun repère");
     expect(cell("A1")).toHaveFocus();
   });
 
@@ -71,7 +71,7 @@ describe("a sheet reviewed zone by zone", () => {
     key(cell("A1"), "r");
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /distinct/i }));
     expect(stateOf(3)).toBe("retained");
-    expect(cell("A1")).toHaveAccessibleName("Zone A1, relue, 4 repères retenus");
+    expect(cell("A1")).toHaveAccessibleName("Zone A1, relue, 4 retenus");
     press("Zone suivante");
     press(/^Garder 2/);
     // Nothing left in B1: the next zone that waits.
@@ -88,6 +88,7 @@ describe("a sheet reviewed zone by zone", () => {
     press(/^Écarter 3/);
     expect([1, 2, 3, 4, 5].map(stateOf)).toEqual(["removed", "removed", "removed", "retained", "proposed"]);
     expect(review()).toHaveAttribute("data-zone", "B1");
+    expect(cell("A1")).toHaveAccessibleName("Zone A1, relue, 1 retenu, 3 retirés");
     await act(async () => {
       fireEvent.click(within(screen.getByTestId("reperes-session")).getByRole("button", { name: /^Enregistrer/ }));
     });
@@ -132,7 +133,7 @@ describe("a sheet reviewed zone by zone", () => {
     press(/^Écarter 3/);
     press(/^Écarter 2/);
     expect(within(panel()).queryByRole("button", { name: /^Page 7 vérifiée/ })).toBeNull();
-    press(/^1 à vérifier/);
+    press(/^Vérifier 1/);
     fireEvent.click(gesture("Retenir"));
     expect(review()).toHaveTextContent("feuille relue");
     expect(within(panel()).getByRole("button", { name: /^Page 7 vérifiée/ })).toBeInTheDocument();
@@ -144,6 +145,20 @@ describe("a sheet reviewed zone by zone", () => {
     fireEvent.click(await within(await screen.findByTestId("reperes-panneau")).findByRole("button", { name: "Revoir par zones" }));
     await waitFor(() => expect(served.reads.some(({ after }) => after === id(7))).toBe(true));
     await waitFor(() => expect(within(review()).getByRole("button", { name: /^Garder 2/ })).toBeEnabled());
+  });
+
+  it("keeps a crowded zone up to one save's size, then asks to save before it goes on", async () => {
+    const crowd = Array.from({ length: 520 }, (_, n) => mark(n + 1, { x: 0.01 + (n % 26) * 0.012, y: 0.01 + Math.floor(n / 26) * 0.02 }));
+    const { served } = await open([...crowd, mark(600, { x: 0.9, y: 0.9 })], { summary: summary({ proposed: 521 }) });
+    press(/^Garder 500/);
+    expect(review()).toHaveAttribute("data-zone", "A1");
+    expect(cell("A1")).toHaveAttribute("data-left", "20");
+    expect(screen.getByTestId("reperes-zones-plein")).toBeInTheDocument();
+    expect(within(review()).queryByRole("button", { name: /^(Garder|Écarter)/ })).toBeNull();
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId("reperes-session")).getByRole("button", { name: /^Enregistrer \(500\)/ }));
+    });
+    expect(served.edits[0]!.gestures).toHaveLength(500);
   });
 
   it("is not offered to a reader, nor for a few marks", async () => {

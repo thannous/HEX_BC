@@ -4,7 +4,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/CountMarksScope";
+import { useCountMarksWaiting } from "@/components/takeoff/count-marks/CountMarksTools";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { CountZoneReviewButton } from "@/components/takeoff/count-marks/CountZoneReview";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { DefinitionList } from "@/components/ui/definition-list";
@@ -75,6 +77,7 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
   after?: ReactNode;
 }) {
   const symbolSearch = useCountSymbolSearch();
+  const waiting = useCountMarksWaiting();
   const summary = marks.summary;
   if (!summary) return null;
   const historicalCount = Boolean(symbolSearch?.historicalCounts.includes(marks.answer?.answerId ?? ""));
@@ -143,6 +146,9 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
           ]} />
         </span>
       ) : null}
+      {/* What waits, right under its count, in view as soon as the window opens; the one ink button while nothing else asks
+          for it (a mark selected, gestures to save). */}
+      {waiting ? null : <CountZoneReviewButton primary={!marks.activeId && !preview} />}
       {detailed ? (
         <DefinitionList className="text-xs" items={[
           { term: "Pages vérifiées", value: `${summary.verifiedPages} sur ${summary.scopePages}` },

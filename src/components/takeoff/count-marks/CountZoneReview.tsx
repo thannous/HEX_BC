@@ -5,9 +5,11 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/countMarksContext";
 import { KeyChip } from "@/components/takeoff/count-marks/CountMarksFoot";
+import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/CountMarksTools";
 import { useCountZoneReview, useStartCountZoneReview, type CountZoneReviewValue } from "@/components/takeoff/count-marks/CountZoneReviewScope";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { revealWorkspaceWindow } from "@/components/workspace";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { isDrawnCountMark, symbolSearchDoubts, type CountMarkPageSize, type CountMarkShown } from "@/lib/takeoff/count-marks-view";
 import { countMarkZoneQuestions, reviewZoneGrid, reviewZoneLeft, type CountMarkQuestionKind, type ReviewZone } from "@/lib/takeoff/count-marks-zones";
@@ -16,9 +18,9 @@ import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 /**
- * The review by zones in « Repères du poste »: the sheet itself, small, cut in its zones, each with what it still holds;
- * then the zone shown on the plan and its gestures, « Garder », « Écarter », and the marks looked at alone. The plan and the
- * map say the rest: the foot under it keeps the mark selected, the save and « Page n vérifiée ».
+ * The review by zones in « Repères du poste »: the zone shown on the plan and its gestures, « Garder », « Écarter », and
+ * the marks looked at alone; then the sheet itself, small, cut in its zones, each with what it still holds. The plan and
+ * the map say the rest: the foot under it keeps the mark selected, the save and « Page n vérifiée ».
  */
 
 /** How wide the sheet's picture is painted on the map, twice its size on screen so it stays sharp. */
@@ -29,7 +31,7 @@ export function CountZoneReviewButton({ primary }: { primary: boolean }) {
   const start = useStartCountZoneReview();
   if (!start) return null;
   return (
-    <Button size="md" variant={primary ? "primary" : "outline"} className="h-11 flex-1 gap-2 px-4" onClick={start}>
+    <Button size="md" variant={primary ? "primary" : "outline"} className="h-11 w-full shrink-0 gap-2 px-4" onClick={start}>
       <LayoutGrid aria-hidden="true" className="size-4" />Revoir par zones
     </Button>
   );
@@ -60,10 +62,14 @@ function SheetPicture({ size }: { size: CountMarkPageSize }) {
 
 const zoneState = (zone: ReviewZone) => {
   const left = reviewZoneLeft(zone);
-  return left ? `${left} à relire` : zone.retained ? `relue, ${plural(zone.retained, "repère retenu", "repères retenus")}` : "aucun repère à relire";
+  if (left) return `${left} à relire`;
+  const done = [zone.retained ? plural(zone.retained, "retenu", "retenus") : null, zone.removed ? plural(zone.removed, "retiré", "retirés") : null];
+  return done.some(Boolean) ? `relue, ${done.filter(Boolean).join(", ")}` : "aucun repère";
 };
 
-function ZoneMap({ review, size }: { review: CountZoneReviewValue; size: CountMarkPageSize }) {
+function ZoneMap({ review, size, tall }: { review: CountZoneReviewValue; size: CountMarkPageSize;
+  /** While a zone waits; once the sheet is reviewed, what remains is under it: verified, saved. */
+  tall: boolean }) {
   const map = useRef<HTMLDivElement>(null);
   const { zones, zone, go } = review;
   const { columns, rows } = reviewZoneGrid(size);
@@ -78,7 +84,7 @@ function ZoneMap({ review, size }: { review: CountZoneReviewValue; size: CountMa
   return (
     <div ref={map} role="group" aria-label="Zones de la feuille" data-testid="reperes-zones-carte"
       className="relative grid max-w-full shrink-0 grow basis-56 self-start overflow-hidden rounded-tag border border-border-strong"
-      style={{ aspectRatio: `${size.width} / ${size.height}`, maxWidth: `calc(17rem * ${size.width / size.height})`,
+      style={{ aspectRatio: `${size.width} / ${size.height}`, maxWidth: `calc(${tall ? 17 : 8}rem * ${size.width / size.height})`,
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
       <SheetPicture size={size} />
       {zones.map((each) => {
@@ -92,7 +98,8 @@ function ZoneMap({ review, size }: { review: CountZoneReviewValue; size: CountMa
               "hover:bg-primary/10 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
               shown && "z-10 bg-primary/10 ring-2 ring-inset ring-primary")}>
             {left ? <span className="min-w-6 rounded-full border border-warning bg-paper px-1 py-px text-center text-foreground">{left}</span>
-              : each.retained ? <span className="flex size-6 items-center justify-center rounded-full bg-success text-success-foreground">
+              : each.retained || each.removed ? <span className={cn("flex size-6 items-center justify-center rounded-full",
+                each.retained ? "bg-success text-success-foreground" : "border border-border-strong bg-paper text-muted-foreground")}>
                 <Check aria-hidden="true" className="size-4" /></span> : null}
           </button>
         );
@@ -115,62 +122,74 @@ function questionWords(mark: CountMarkShown, kind: CountMarkQuestionKind | undef
   }
 }
 
+/** An icon alone: its words are its name and its tooltip. */
+const named = (words: string) => ({ "aria-label": words, title: words });
+
+/** « Annuler B2 · 6 gardés ». */
+const undoWords = ({ name, count, kind }: { name: string; count: number; kind: "kept" | "dismissed" }) =>
+  `Annuler ${name} · ${count} ${kind === "kept" ? "gardé" : "écarté"}${count > 1 ? "s" : ""}`;
+
 export function CountZoneReview() {
   const review = useCountZoneReview();
   const marks = useCountMarks();
+  // Its window may stand under others in a column that scrolls: brought into view as the review opens.
+  useEffect(() => revealWorkspaceWindow(COUNT_MARKS_PANEL_ID), []);
   const size = marks?.pageSize;
   if (!review || !marks || !size) return null;
-  const { zone, held, last, left, next } = review;
+  const { zone, keeps, dismisses, full, held, last, left, next } = review;
   const active = zone.look.includes(marks.activeId ?? "") ? marks.shown.find(({ markId }) => markId === marks.activeId) : undefined;
   const question = active && questionWords(active, countMarkZoneQuestions(marks.shown, size).get(active.markId), marks.itemLabels);
   const big = "h-11 min-w-0 flex-1 gap-2 px-2";
+  // The marks « Garder » leaves: beside « Écarter » when nothing else is left in the zone.
+  const look = zone.look.length ? (
+    <Button size="md" variant={zone.clear.length || active || full ? "outline" : "primary"} className={big} title="Un par un" onClick={() => review.look(1)}>
+      <Search aria-hidden="true" className="size-4" />Vérifier {zone.look.length}<KeyChip>↓</KeyChip>
+    </Button>
+  ) : null;
   return (
-    <div className="flex flex-wrap gap-4 border-b border-border px-4 py-3" data-testid="reperes-zones" data-zone={zone.name}>
-      <ZoneMap review={review} size={size} />
-      <div className="flex min-w-0 grow-[2] basis-56 flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 text-sm text-muted-foreground" role="status">
+    <div className="flex flex-wrap gap-x-4 gap-y-3 px-4 pt-1 pb-3" data-testid="reperes-zones" data-zone={zone.name}>
+      {/* The gestures first: in a short window they are what must be seen, and the plan already shows the zone. */}
+      <div className="flex min-w-0 grow-[2] basis-56 flex-col gap-2">
+        <div className="flex items-center">
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground" role="status">
             <span className="text-md font-semibold text-foreground">Zone {zone.name}</span>{" · "}
             {left ? zoneState(zone) : "feuille relue"}
           </p>
-          <Button size="icon" variant="ghost" className="size-11 shrink-0" aria-label="Quitter la revue par zones" onClick={review.stop}>
+          {last ? (
+            <Button size="icon" variant="ghost" className="size-11 shrink-0" disabled={held} onClick={review.undo} {...named(undoWords(last))}>
+              <Undo2 aria-hidden="true" className="size-4" />
+            </Button>
+          ) : null}
+          <Button size="icon" variant="ghost" className="-mr-3 size-11 shrink-0" onClick={review.stop} {...named("Quitter la revue par zones")}>
             <X aria-hidden="true" className="size-4" />
           </Button>
         </div>
         {marks.loaded?.nextAfter ? <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Spinner aria-label="Chargement" className="size-3" />Lecture de tous les repères de la feuille…</p> : null}
-        {zone.clear.length || zone.dismissed.length ? (
+        {full && left ? <p className="text-sm text-foreground" data-testid="reperes-zones-plein">Enregistrez vos gestes pour continuer.</p> : null}
+        {keeps.length || dismisses.length ? (
           <div role="group" aria-label={`Gestes sur la zone ${zone.name}`} className="flex gap-2">
-            {zone.clear.length ? (
+            {keeps.length ? (
               <Button size="md" className={big} disabled={held} onClick={review.keep}>
-                <Check aria-hidden="true" className="size-4" />Garder {zone.clear.length}<KeyChip>G</KeyChip>
+                <Check aria-hidden="true" className="size-4" />Garder {keeps.length}<KeyChip>G</KeyChip>
               </Button>
-            ) : null}
-            {zone.dismissed.length ? (
+            ) : look}
+            {dismisses.length ? (
               <Button size="md" variant="outline" className={big} disabled={held} onClick={review.dismiss}>
-                <Trash2 aria-hidden="true" className="size-4" />Écarter {zone.dismissed.length}<KeyChip>X</KeyChip>
+                <Trash2 aria-hidden="true" className="size-4" />Écarter {dismisses.length}<KeyChip>X</KeyChip>
               </Button>
             ) : null}
           </div>
         ) : null}
-        {zone.look.length ? (
-          <Button size="md" variant={zone.clear.length || active ? "outline" : "primary"} className="h-11 gap-2 px-2" onClick={() => review.look(1)}>
-            <Search aria-hidden="true" className="size-4" />{zone.look.length} à vérifier un par un<KeyChip>↓</KeyChip>
-          </Button>
-        ) : null}
+        {keeps.length && look ? <div className="flex">{look}</div> : null}
         {question ? <p className="text-sm text-foreground" data-testid="reperes-zones-question">{question}</p> : null}
         {!reviewZoneLeft(zone) && next !== null ? (
           <Button size="md" className="h-11 gap-2 px-2" onClick={() => review.go(next)}>
             Zone suivante<ArrowRight aria-hidden="true" className="size-4" />
           </Button>
         ) : null}
-        {last ? (
-          <Button size="md" variant="ghost" className="h-11 w-fit gap-2 px-2" disabled={held} onClick={review.undo}>
-            <Undo2 aria-hidden="true" className="size-4" />Annuler {last.name} · {last.count} {last.kind === "kept"
-              ? (last.count > 1 ? "gardés" : "gardé") : (last.count > 1 ? "écartés" : "écarté")}
-          </Button>
-        ) : null}
       </div>
+      <ZoneMap review={review} size={size} tall={left > 0} />
     </div>
   );
 }

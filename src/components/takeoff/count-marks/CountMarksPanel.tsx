@@ -277,7 +277,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
       </div>
       {marks.status === "ready" && loaded ? (
         <CountMarksFoot marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} capped={sheet && !windowed} empty={empty}
-          quiet={Boolean(zones?.left)}
+          review={zones && (zones.left && !zones.full ? "open" : "reviewed")}
           onFocusLost={() => continueInPanel(panel.current, heading.current)} />
       ) : null}
     </>
@@ -288,7 +288,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
       {...(tabbed ? { role: "tabpanel", "aria-labelledby": tab.tabId, tabIndex: -1 } : { "aria-label": "Repères du poste" })}
       onKeyDown={zones ? onZoneKey : undefined}
       className={cn("flex flex-col border-t border-border bg-surface", !windowed && "max-h-[28rem] shrink-0", className)}
-      data-testid="reperes-panneau" data-workspace-tabbed={tabbed ? "" : undefined}
+      data-testid="reperes-panneau" data-workspace-tabbed={tabbed ? "" : undefined} data-zone-review={zones ? "" : undefined}
       {...(windowed && !tabbed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1, "data-workspace-window": "", ...link } : {})}>
       {/* A panel of its own (a sheet, a window) scrolls under its heading in a box of its own, clipped to its corners: the
           window's grip stands outside it, in the gap under the window, and the foot under that scroll, beside it. */}

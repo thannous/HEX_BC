@@ -249,6 +249,13 @@
   --workspace-zone-min-block-size: 11.25rem;
 }
 
+/* The review by zones (CountZoneReview) is the work under way: its gestures and the sheet's map are seen whole, over half
+   of the column, the poste keeping its heading and its figures. */
+.tabsZone:has([data-zone-review]:not([hidden])) {
+  --workspace-zone-share: 95;
+  --workspace-zone-min-block-size: min(25rem, 60dvh);
+}
+
 /* The ink line from the row chosen to the poste docked under the list (ItemDetailEndColumn): in the list's gutter,
    placed by the screen. */
 .posteConnector {

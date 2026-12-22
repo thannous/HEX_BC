@@ -6,7 +6,6 @@ import { useCountMarks, type CountMarksContextValue } from "@/components/takeoff
 import { NewPosteButton, useNewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { KeyChip } from "@/components/takeoff/count-marks/CountMarksFoot";
-import { CountZoneReviewButton } from "@/components/takeoff/count-marks/CountZoneReview";
 import { Button } from "@/components/ui/button";
 import { WorkspaceRailWindow, WorkspaceToolbarSeparator, WorkspaceToolButton } from "@/components/workspace";
 import { TAKEOFF_COUNT_MARKS_READ_ONLY_LABELS } from "@/lib/takeoff/count-marks-contracts";
@@ -140,8 +139,6 @@ export function CountMarksWindowTools({ bare = false }: {
   return (
     <div className={bare ? "flex flex-col gap-2 px-4 pt-2" : "flex flex-col gap-2 border-b border-border px-4 py-2"} data-testid="reperes-outils">
       <div role="group" aria-label="Outils des repères" className="flex flex-wrap gap-2">
-        {/* What waits first; the one ink button while nothing else asks for it (a mark selected, gestures to save). */}
-        {pointing ? null : <CountZoneReviewButton primary={!marks.activeId && !marks.draft?.entries.length} />}
         <Button size="md" variant={adding ? "primary" : "outline"} aria-pressed={adding} className="h-11 flex-1 gap-2 px-4"
           disabled={Boolean(marks.pointingBlocked) || !marks.planFrame}
           onClick={() => (adding ? marks.cancelMode() : marks.startAdd())}>

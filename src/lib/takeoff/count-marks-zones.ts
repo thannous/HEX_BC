@@ -108,19 +108,21 @@ export type ReviewZone = {
   look: string[];
   /** The waiting marks « Écarter » removes: all of them but those of a newer reading, not attributed yet. */
   dismissed: string[];
-  /** The marks already kept there. */
+  /** The marks already kept there, and those already removed. */
   retained: number;
+  removed: number;
 };
 
 /** The sheet's zones, each with its marks. */
 export function reviewZones(shown: readonly CountMarkShown[], size: CountMarkPageSize): ReviewZone[] {
   const grid = reviewZoneGrid(size);
   const zones = Array.from({ length: grid.columns * grid.rows }, (_, index): ReviewZone => ({ index, name: reviewZoneName(index, grid),
-    box: reviewZoneBox(index, grid), clear: [], look: [], dismissed: [], retained: 0 }));
+    box: reviewZoneBox(index, grid), clear: [], look: [], dismissed: [], retained: 0, removed: 0 }));
   const questions = countMarkZoneQuestions(shown, size);
   for (const mark of shown) {
     const zone = zones[reviewZoneAt(mark, grid)]!;
     if (mark.state === "retained") zone.retained += 1;
+    if (mark.state === "removed") zone.removed += 1;
     if (!isOpenCountMark(mark)) continue;
     (questions.has(mark.markId) ? zone.look : zone.clear).push(mark.markId);
     if (mark.state !== "pending") zone.dismissed.push(mark.markId);

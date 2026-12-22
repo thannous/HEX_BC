@@ -652,7 +652,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     const next = targets.reduce((draft, mark) => draftDecide(draft, { id: newKey(), op: "retain", markId: mark.markId, page,
       state: mark.state, restoredTo: mark.state, word: null }, intent), session.draft);
     if (!countMarksEditRequestSchema.safeParse(draftCommand(next)).success) {
-      setNotice("Cette zone dépasse la taille d’un enregistrement. Enregistrez les modifications en cours, puis gardez-la.");
+      setNotice("Cette zone dépasse la taille d’un enregistrement : enregistrez les modifications en cours, puis reprenez.");
       return false;
     }
     if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return false;

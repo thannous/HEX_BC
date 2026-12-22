@@ -205,7 +205,13 @@ function MarkProof({ marks, selected, open, onToggle }: { marks: CountMarksConte
   );
 }
 
-function DraftBar({ marks, numbers, bar, onSave, quiet }: { marks: CountMarksContextValue; numbers: Record<string, number>; quiet: boolean;
+/**
+ * The review by zones over the foot: `open` while a zone waits (it holds the main action, the foot's buttons stay plain
+ * and the gestures to save are one button), `reviewed` once the sheet is, or once the gestures must be saved to go on.
+ */
+type FootReview = "open" | "reviewed" | null;
+
+function DraftBar({ marks, numbers, bar, onSave, review }: { marks: CountMarksContextValue; numbers: Record<string, number>; review: FootReview;
   bar: RefObject<HTMLDivElement | null>; onSave: () => void }) {
   const entries = marks.draft?.entries ?? [];
   // The gestures stay folded, unless one of them waits for the member's word or changed under them.
@@ -215,6 +221,18 @@ function DraftBar({ marks, numbers, bar, onSave, quiet }: { marks: CountMarksCon
     if (needsLook) setOpen(true);
   }, [needsLook]);
   if (!entries.length) return null;
+  const save = (
+    <Button size="md" variant={review === "open" ? "outline" : "primary"} className="h-11 flex-1 px-4" disabled={!marks.canEdit || marks.saving} onClick={onSave}>
+      {marks.saving ? <Spinner aria-label="Enregistrement" className="mr-1 size-3" /> : null}Enregistrer ({entries.length})
+    </Button>
+  );
+  // The review above undoes its own gestures: here only the save, a plain button while zones wait.
+  const folded = review !== null && !needsLook;
+  if (folded && review === "open") {
+    return (
+      <div ref={bar} className="flex shrink-0" data-testid="reperes-session">{save}</div>
+    );
+  }
   const preview = marks.summary ? draftCountPreview(marks.summary, marks.draft,
     new Map(marks.shown.flatMap((mark) => (mark.mark ? [[mark.markId, mark.mark.state] as const] : [])))) : null;
   return (
@@ -225,7 +243,7 @@ function DraftBar({ marks, numbers, bar, onSave, quiet }: { marks: CountMarksCon
           {" · après enregistrement : "}{plural(preview.retained, "retenu", "retenus")}, {preview.proposed} à relire
         </span> : null}
       </p>
-      <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      {folded ? null : <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="flex min-h-9 cursor-pointer items-center font-medium text-foreground-secondary pointer-coarse:min-h-11">
           {entries.length > 1 ? `Voir les ${entries.length} gestes` : "Voir le geste"}
         </summary>
@@ -245,23 +263,20 @@ function DraftBar({ marks, numbers, bar, onSave, quiet }: { marks: CountMarksCon
             </li>
           ))}
         </ul>
-      </details>
+      </details>}
       <div className="flex flex-wrap gap-2">
-        <Button size="md" variant={quiet ? "outline" : "primary"} className="h-11 flex-1 px-4" disabled={!marks.canEdit || marks.saving} onClick={onSave}>
-          {marks.saving ? <Spinner aria-label="Enregistrement" className="mr-1 size-3" /> : null}Enregistrer ({entries.length})
-        </Button>
-        <Button size="md" variant="outline" className="h-11 px-4" disabled={marks.saving} onClick={marks.discard}>Abandonner</Button>
+        {save}
+        {folded ? null : <Button size="md" variant="outline" className="h-11 px-4" disabled={marks.saving} onClick={marks.discard}>Abandonner</Button>}
       </div>
     </div>
   );
 }
 
-export function CountMarksFoot({ marks, numbers, bar, onSave, capped = false, quiet = false, onFocusLost, empty }: { marks: CountMarksContextValue;
+export function CountMarksFoot({ marks, numbers, bar, onSave, capped = false, review = null, onFocusLost, empty }: { marks: CountMarksContextValue;
   numbers: Record<string, number>; bar: RefObject<HTMLDivElement | null>; onSave: () => void;
   /** A bottom sheet (under 64rem): the foot takes half the sheet at most. Everywhere it gives way to the list first. */
   capped?: boolean;
-  /** The review by zones above holds the main action while a zone waits: the foot's buttons stay plain. */
-  quiet?: boolean;
+  review?: FootReview;
   /** No mark at all: no foot (« Page n vérifiée » follows the tools in the body). */
   empty: boolean;
   /** Where the keyboard goes when a gesture took away the button it was on and left none: the list, else the heading. */
@@ -292,6 +307,7 @@ export function CountMarksFoot({ marks, numbers, bar, onSave, capped = false, qu
     else onFocusLost();
   });
   const selected = selectedMark(marks);
+  const quiet = review === "open";
   const listed = listedCountMarks(marks.shown).length > 0;
   const editing = marks.canEdit && marks.status === "ready";
   const counted = Boolean(marks.summary?.counted);
@@ -303,11 +319,11 @@ export function CountMarksFoot({ marks, numbers, bar, onSave, capped = false, qu
         <MarkProof marks={marks} selected={selected} open={proofOpen} onToggle={setProofOpen} />
         {editing ? <MarkGestures marks={marks} selected={selected} held={held} quiet={quiet} /> : null}
       </div>
-    ) : editing && listed && !quiet ? <p key="none" className="truncate text-xs text-muted-foreground">Choisissez un repère pour agir.</p> : null,
+    ) : editing && listed && !review ? <p key="none" className="truncate text-xs text-muted-foreground">Choisissez un repère pour agir.</p> : null,
     showVerify ? <VerifyPage key="verify" marks={marks} /> : null,
-    <DraftBar key="draft" marks={marks} numbers={numbers} bar={bar} onSave={onSave} quiet={quiet} />,
+    <DraftBar key="draft" marks={marks} numbers={numbers} bar={bar} onSave={onSave} review={review} />,
   ];
-  if (!selected && !(editing && listed && !quiet) && !showVerify && !marks.draft?.entries.length) return null;
+  if (!selected && !(editing && listed && !review) && !showVerify && !marks.draft?.entries.length) return null;
   return (
     // The foot follows the scroll region, beside it, never over it, and never covers a row. When the window is short it
     // gives way (the list keeps its minimum) and its own parts scroll inside it.
@@ -315,7 +331,9 @@ export function CountMarksFoot({ marks, numbers, bar, onSave, capped = false, qu
       "bg-surface px-4 py-2", capped && "max-h-[max(9.5rem,calc(var(--workspace-sheet-max-block-size)/2))]",
       // A proof unfolded is read in full: the foot stops giving way to the body above, up to half the window (a sheet keeps
       // its own cap).
-      selected && proofOpen && cn("shrink-0", !capped && "max-h-[50%]"))}
+      selected && proofOpen ? cn("shrink-0", !capped && "max-h-[50%]")
+        // The review by zones above it gives way first: its map, last, is what the window cuts.
+        : review && cn("shrink-0", !capped && "max-h-[60%]"))}
       data-testid="reperes-pied">
       {parts}
     </div>

@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { COUNT_MARKS_EDIT_LIMIT } from "@/lib/takeoff/count-marks-contracts";
 import { inCountRegion } from "@/lib/takeoff/count-marks-view";
 import {
   isOpenCountMark,
@@ -28,6 +29,11 @@ type ZoneGesture = { zone: number; kind: "kept" | "dismissed"; markIds: readonly
 export type CountZoneReviewValue = {
   zones: readonly ReviewZone[];
   zone: ReviewZone;
+  /** What « Garder » and « Écarter » take now: the zone's marks, up to what one save still holds. */
+  keeps: readonly string[];
+  dismisses: readonly string[];
+  /** Whether the session holds all one save takes: it is saved before the review goes on. */
+  full: boolean;
   /** How many marks of the sheet still wait. */
   left: number;
   /** The next zone with a mark waiting, or null. */
@@ -125,6 +131,8 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
     const held = marks.saving || marks.reloading || Boolean(nextAfter) || marks.question !== null || marks.dialog !== null
       || marks.refusedQuestion !== null || marks.mode.kind !== "idle";
     const next = nextOpenReviewZone(zones, zone.index);
+    const room = Math.max(0, COUNT_MARKS_EDIT_LIMIT - (entries?.length ?? 0));
+    const keeps = zone.clear.slice(0, room), dismisses = zone.dismissed.slice(0, room);
     const go = (index: number, done = current.done) => {
       const target = zones[index];
       if (!target) return;
@@ -132,27 +140,21 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
       marks.select(null);
       bring(target);
     };
-    /** After a zone's gesture: its marks to look at alone, else the next zone that waits, else where it is. */
-    const after = (gesture: ZoneGesture, rest: readonly string[]) => {
-      const done = [...current.done, gesture];
-      if (!rest.length && next !== null) {
+    /** A gesture on the zone's marks, then those it leaves to look at alone, else the next zone that waits. */
+    const decide = (kind: ZoneGesture["kind"], markIds: readonly string[], made: () => boolean) => {
+      const before = new Set((entries ?? []).map(({ id }) => id));
+      if (held || !markIds.length || !made()) return;
+      const done = [...current.done, { zone: zone.index, kind, markIds, before }];
+      const left = [...zone.clear, ...zone.look].filter((markId) => !markIds.includes(markId));
+      if (!left.length && next !== null) {
         go(next, done);
         return;
       }
       setOpened({ ...current, done });
-      select(rest[0] ?? null);
+      select(left.find((markId) => zone.look.includes(markId)) ?? null);
     };
-    const before = () => new Set((entries ?? []).map(({ id }) => id));
-    const keep = () => {
-      const made = { zone: zone.index, kind: "kept" as const, markIds: zone.clear, before: before() };
-      if (!held && marks.retainMarks(zone.clear)) after(made, zone.look);
-    };
-    const dismiss = () => {
-      const made = { zone: zone.index, kind: "dismissed" as const, markIds: zone.dismissed, before: before() };
-      if (!held && marks.removeMarks(zone.dismissed, "not_this_item")) {
-        after(made, zone.look.filter((markId) => !zone.dismissed.includes(markId)));
-      }
-    };
+    const keep = () => decide("kept", keeps, () => marks.retainMarks(keeps));
+    const dismiss = () => decide("dismissed", dismisses, () => marks.removeMarks(dismisses, "not_this_item"));
     const undo = () => {
       if (held || !lastDone || !marks.withoutEntries(undoneBy(lastDone).map(({ id }) => id))) return;
       go(lastDone.zone, current.done.slice(0, current.done.indexOf(lastDone)));
@@ -185,8 +187,8 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
           case "Escape": stop(); return true;
         }
         switch (event.key.toLowerCase()) {
-          case "g": if (!event.repeat && zone.clear.length) keep(); return true;
-          case "x": if (!event.repeat && zone.dismissed.length) dismiss(); return true;
+          case "g": if (!event.repeat) keep(); return true;
+          case "x": if (!event.repeat) dismiss(); return true;
           default: return false;
         }
       };
@@ -196,7 +198,7 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
       return true;
     };
     value = {
-      zones, zone, next, held, keep, dismiss, undo, look, stop, onKey, go: (index) => go(index),
+      zones, zone, keeps, dismisses, full: room === 0, next, held, keep, dismiss, undo, look, stop, onKey, go: (index) => go(index),
       left: zones.reduce((sum, each) => sum + reviewZoneLeft(each), 0),
       last: lastDone && { name: zones[lastDone.zone]!.name, kind: lastDone.kind, count: lastDone.markIds.length },
     };
