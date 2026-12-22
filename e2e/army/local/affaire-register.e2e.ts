@@ -252,6 +252,8 @@ armyTest("REG04 a motivated decision enters one review and the user chooses the 
   await dialog.getByRole("textbox").fill("Seuls les réseaux du hall sont demandés.");
   await close.click();
   await expect(dialog).toBeHidden();
+  // The dialog closes before the decision is saved: the count is read again once it is.
+  await expect(register.getByTestId("register-open-count")).toHaveText("4 points ouverts");
   // Use the real reservation and locked publication with a fixed, fictional model response.
   // Never run an external analysis in a browser test.
   const upload = randomUUID();
@@ -269,6 +271,7 @@ armyTest("REG04 a motivated decision enters one review and the user chooses the 
       if press.outcome<>'brief_only' then raise exception 'expected a brief only'; end if;
       perform public.claim_affaire_intake_analysis_launch(lease,press.launch_id);
       s:=public.read_affaire_intake_brief_inputs('${f.projectId}');
+      if s#>'{register_decisions,0}' is null then raise exception 'expected the saved decision'; end if;
       draft:=jsonb_build_object('summary','Synthèse','project_object','Atelier','last_generated_at',now(),
         'generation_metadata',jsonb_build_object('input_revision',s->>'revision',
           'decision_review',jsonb_build_object('method','ai','items',jsonb_build_array(
