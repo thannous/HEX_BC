@@ -35,6 +35,7 @@ export type EstimateLineTruth = {
   };
   qtyStatus: {
     code: EstimateLineTruthQtyStatus;
+    measurement?: { quantity: number; unit: string };
     label: string;
     detail: string | null;
   };
@@ -49,6 +50,7 @@ export type EstimateLineTruth = {
 type EstimateLineTruthCarrier = {
   item_type?: "section" | "line" | null;
   quantity?: number | null;
+  unit_code?: string | null;
   source_provider?: string | null;
   source_file_name?: string | null;
   source_level?: string | null;
@@ -426,7 +428,8 @@ function resolveConfidence(input: {
 }
 
 export function resolveEstimateLineTruth(
-  item: EstimateLineTruthCarrier
+  item: EstimateLineTruthCarrier,
+  sentQuantity?: EstimateLineTruth["qtyStatus"]
 ): EstimateLineTruth | null {
   if (item.item_type === "section") {
     return null;
@@ -440,11 +443,24 @@ export function resolveEstimateLineTruth(
     fileName,
     metadata: item.source_metadata,
   });
-  const qtyStatus = resolveQtyStatus({
+  const baseStatus = resolveQtyStatus({
     quantity,
     provider,
     metadata: item.source_metadata,
   });
+  let qtyStatus = baseStatus;
+  if (isRecord(item.source_metadata) && item.source_metadata.takeoff_item_send) {
+    // A DPGF line can retain its original quantity even after a smaller measurement.
+    if (baseStatus.code === "measured" || (baseStatus.code === "imported_unverified" && sentQuantity?.code === "hypothesis")) {
+      // A stale editor row cannot certify a new quantity or unit with the previous server read.
+      const current = sentQuantity?.code !== "measured" ||
+        (sentQuantity.measurement?.quantity === quantity && sentQuantity.measurement?.unit === item.unit_code);
+      qtyStatus = current && sentQuantity
+        ? sentQuantity
+        : { code: "to_confirm", label: "À vérifier", detail: "Vérifiez la quantité au métré." };
+      source.detail = fileName ? `Poste transmis depuis le métré de ${fileName}.` : "Poste transmis depuis le métré.";
+    }
+  }
   const confidence = resolveConfidence({
     quantity,
     provider,

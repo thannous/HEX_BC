@@ -1,4 +1,5 @@
 import "server-only";
+import { readSentQuantityStatuses } from "./sent-quantity-status-server";
 import { applyLaborRoleDefault } from "@/lib/estimates/version-creation-plan";
 import { readVerticalLineSources } from "@/lib/takeoff/vertical-line-source-server";
 import { parseEstimateEditorResponse } from "@/lib/estimates/editor-read-contracts";
@@ -310,7 +311,7 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
   versionApplications?: VersionApplicationReads;
 }): Promise<EstimateItemWithTruthRow[]> {
   if (input.items.length === 0) return [];
-  const [withTakeoff, withAiStructure, withGeneratedOuvrage, withVersionZero, verticals] = await Promise.all([
+  const [withTakeoff, withAiStructure, withGeneratedOuvrage, withVersionZero, verticals, sentQuantities] = await Promise.all([
     enrichEstimateItemsWithTakeoffProvenance(input),
     enrichEstimateItemsWithAiStructureProvenance({
       supabase: input.supabase,
@@ -332,6 +333,7 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
       items: input.items,
     }),
     readVerticalLineSources(input.supabase, input.tenantId, input.projectId, input.targetVersionId),
+    readSentQuantityStatuses(input),
   ]);
 
   const layers: ReadonlyArray<readonly EstimateItemWithProvenanceRow[]> = [
@@ -360,7 +362,7 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
     }
     return {
       ...finalItem, source_metadata:metadata,
-      line_truth: resolveEstimateLineTruth(finalItem),
+      line_truth: resolveEstimateLineTruth(finalItem, sentQuantities.get(baseItem.id)),
     };
   });
 }

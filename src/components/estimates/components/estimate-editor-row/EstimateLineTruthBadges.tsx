@@ -51,6 +51,8 @@ function getConfidenceTone(item: NonNullable<ReturnType<typeof resolveEstimateLi
 function getCompactSourceLabel(
   item: NonNullable<ReturnType<typeof resolveEstimateLineTruth>>
 ) {
+  if (item.qtyStatus.code === "hypothesis") return "Hypothèse";
+  if (item.source.kind === "plan" && item.qtyStatus.code === "to_confirm") return item.qtyStatus.label;
   switch (item.source.kind) {
     case "manual":
       return "Manuelle";
@@ -78,7 +80,7 @@ type EstimateLineTruthBadgesProps = {
 export function EstimateLineTruthBadges({
   item,
 }: EstimateLineTruthBadgesProps) {
-  const lineTruth = resolveEstimateLineTruth(item);
+  const lineTruth = resolveEstimateLineTruth(item, item.line_truth?.qtyStatus);
   if (!lineTruth) {
     return null;
   }

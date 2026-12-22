@@ -93423,6 +93423,22 @@
                             "qtyStatus": {
                               "type": "object",
                               "properties": {
+                                "measurement": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quantity": {
+                                      "type": "number"
+                                    },
+                                    "unit": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "quantity",
+                                    "unit"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "code": {
                                   "type": "string",
                                   "enum": [
@@ -94779,6 +94795,22 @@
                                 "qtyStatus": {
                                   "type": "object",
                                   "properties": {
+                                    "measurement": {
+                                      "type": "object",
+                                      "properties": {
+                                        "quantity": {
+                                          "type": "number"
+                                        },
+                                        "unit": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "quantity",
+                                        "unit"
+                                      ],
+                                      "additionalProperties": false
+                                    },
                                     "code": {
                                       "type": "string",
                                       "enum": [
@@ -96901,6 +96933,22 @@
                             "qtyStatus": {
                               "type": "object",
                               "properties": {
+                                "measurement": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quantity": {
+                                      "type": "number"
+                                    },
+                                    "unit": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "quantity",
+                                    "unit"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "code": {
                                   "type": "string",
                                   "enum": [
@@ -106432,6 +106480,22 @@
                           "qtyStatus": {
                             "type": "object",
                             "properties": {
+                              "measurement": {
+                                "type": "object",
+                                "properties": {
+                                  "quantity": {
+                                    "type": "number"
+                                  },
+                                  "unit": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "quantity",
+                                  "unit"
+                                ],
+                                "additionalProperties": false
+                              },
                               "code": {
                                 "type": "string",
                                 "enum": [
@@ -108020,6 +108084,22 @@
                           "qtyStatus": {
                             "type": "object",
                             "properties": {
+                              "measurement": {
+                                "type": "object",
+                                "properties": {
+                                  "quantity": {
+                                    "type": "number"
+                                  },
+                                  "unit": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "quantity",
+                                  "unit"
+                                ],
+                                "additionalProperties": false
+                              },
                               "code": {
                                 "type": "string",
                                 "enum": [
