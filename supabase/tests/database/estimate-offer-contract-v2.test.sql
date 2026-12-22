@@ -758,6 +758,38 @@ select is(
   'F27-03 a line or section altered by 1 c is invalid: Σ lines ≠ gross, section ≠ Σ of its lines, or PT ≠ ⌈Q × PU⌋ (even with the sums kept)'
 );
 
+-- Le même contrat avec ses parts FO et MO (MO = le quart de chaque ligne, au centime inférieur), et une section vide.
+create function pg_temp.c2_portions_valid(p_section_fo_delta integer, p_empty_section_cents integer)
+returns boolean
+language sql
+stable
+as $$
+  with contract as (
+    select pg_temp.c2_contract('a3270000-0000-4000-8000-000000000120', 'S2') as value
+  ), line as (
+    select entry.ord, entry.value || jsonb_build_object('moSaleHtCents', (entry.value ->> 'saleHtCents')::integer / 4,
+      'foSaleHtCents', (entry.value ->> 'saleHtCents')::integer - (entry.value ->> 'saleHtCents')::integer / 4) as value
+    from contract, jsonb_array_elements(contract.value -> 'rows') with ordinality entry(value, ord)
+    where entry.value ->> 'kind' = 'line'
+  )
+  select public.estimate_offer_client_valid_v2(jsonb_set(contract.value, '{rows}', jsonb_build_array(
+      (contract.value #> '{rows,0}') || jsonb_build_object(
+        'foSaleHtCents', (select sum((line.value ->> 'foSaleHtCents')::integer) from line) + p_section_fo_delta,
+        'moSaleHtCents', (select sum((line.value ->> 'moSaleHtCents')::integer) from line) - p_section_fo_delta))
+      || (select jsonb_agg(line.value order by line.ord) from line)
+      || jsonb_build_array(jsonb_build_object('kind', 'section', 'id', pg_temp.c2_item('a3270000-0000-4000-8000-000000000120', 9),
+        'parentId', null, 'position', 2, 'depth', 0, 'title', 'Lot vide', 'number', '02', 'saleHtCents', p_empty_section_cents,
+        'foSaleHtCents', p_empty_section_cents, 'moSaleHtCents', 0))),
+    pg_temp.c2_layout() || '{"priceMode":"fo_mo_and_total"}')
+  from contract
+$$;
+
+select is(
+  array[pg_temp.c2_portions_valid(0, 0), pg_temp.c2_portions_valid(1, 0), pg_temp.c2_portions_valid(0, 1)],
+  array[true, false, false],
+  'F27-03 with the FO and MO shares: 1 c moved between the shares of a section, or 1 c on a section without lines, is invalid'
+);
+
 select is(
   array[
     pg_temp.c2_valid(pg_temp.c2_add(pg_temp.c2_contract('a3270000-0000-4000-8000-000000000120', 'S2'), '{totals,commercialDiscountCents}', 1)),

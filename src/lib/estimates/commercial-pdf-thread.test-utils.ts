@@ -1,6 +1,6 @@
 import { Worker } from "node:worker_threads";
 
-import { setCommercialPdfThreadFactory, type CommercialPdfThread } from "./commercial-pdf-thread-server";
+import { commercialPdfThreadOf, setCommercialPdfThreadFactory, type CommercialPdfThread } from "./commercial-pdf-thread-server";
 import type { CommercialPdfAnswer, CommercialPdfRequest } from "./commercial-pdf-work";
 
 /**
@@ -22,6 +22,7 @@ export function inProcessPdfThread(): CommercialPdfThread {
     },
     onAnswer: (listener) => void answers.push(listener),
     onExit: () => undefined,
+    holdProcess: () => undefined,
     terminate: () => undefined,
   };
 }
@@ -32,17 +33,7 @@ export function sourceWorkerThread(): CommercialPdfThread & { worker: Worker } {
     execArgv: ["--import", "tsx"],
     env: { PATH: process.env.PATH ?? "", NODE_ENV: "test" },
   });
-  worker.unref();
-  return {
-    worker,
-    postMessage: (request) => worker.postMessage(request),
-    onAnswer: (listener) => worker.on("message", listener),
-    onExit: (listener) => {
-      worker.once("error", listener);
-      worker.once("exit", (code) => listener(new Error(`exit ${code}`)));
-    },
-    terminate: () => void worker.terminate(),
-  };
+  return { worker, ...commercialPdfThreadOf(worker) };
 }
 
 /** The PDF of the module under test laid out in this process (false: in worker threads again). */

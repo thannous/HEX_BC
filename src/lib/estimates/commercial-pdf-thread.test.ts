@@ -78,30 +78,62 @@ describe("commercial PDF thread", () => {
     });
     const waiting = renderCommercialPdf(offer(1));
     await threads[0]!.worker.terminate();
-    await expect(waiting).rejects.toThrow("exit");
+    await expect(waiting).rejects.toThrow("s’est arrêté");
     expect((await renderCommercialPdf(offer(1))).subarray(0, 5).toString()).toBe("%PDF-");
     expect(threads).toHaveLength(2);
   }, 60_000);
 
-  it("stops a thread left without an offer, never one that works", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const answers: Array<(answer: { id: number; ok: false; refused: boolean; message: string }) => void> = [];
-    const terminate = vi.fn();
-    const requests: number[] = [];
-    setCommercialPdfThreadFactory(() => ({
-      postMessage: ({ id }) => void requests.push(id),
-      onAnswer: (listener) => void answers.push(listener),
-      onExit: () => undefined,
-      terminate,
-    }));
-    prepareCommercialPdfThread();
-    vi.advanceTimersByTime(50_000);
-    const working = renderCommercialPdf(offer(1));
-    vi.advanceTimersByTime(300_000);
-    expect(terminate).not.toHaveBeenCalled();
-    answers[0]!({ id: requests[0]!, ok: false, refused: false, message: "Erreur fictive." });
-    await expect(working).rejects.toThrow("Erreur fictive.");
-    vi.advanceTimersByTime(60_000);
-    expect(terminate).toHaveBeenCalledTimes(1);
+  describe("over a thread the test answers for", () => {
+    function answeredThread() {
+      const answers: Array<(answer: { id: number; ok: false; refused: boolean; message: string }) => void> = [];
+      const requests: number[] = [];
+      const thread = { terminate: vi.fn(), holdProcess: vi.fn(), postMessage: ({ id }: { id: number }) => void requests.push(id),
+        onAnswer: (listener: (typeof answers)[number]) => void answers.push(listener), onExit: () => undefined };
+      const answer = (message: string) => answers[0]!({ id: requests.shift()!, ok: false, refused: false, message });
+      return { thread, answer };
+    }
+
+    it("stops a thread left without an offer, never one that works, and holds the process only meanwhile", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const { thread, answer } = answeredThread();
+      setCommercialPdfThreadFactory(() => thread);
+      prepareCommercialPdfThread();
+      vi.advanceTimersByTime(50_000);
+      expect(thread.holdProcess).toHaveBeenLastCalledWith(false);
+      const working = renderCommercialPdf(offer(1));
+      vi.advanceTimersByTime(100_000);
+      expect(thread.terminate).not.toHaveBeenCalled();
+      expect(thread.holdProcess).toHaveBeenLastCalledWith(true);
+      answer("Erreur fictive.");
+      await expect(working).rejects.toThrow("Erreur fictive.");
+      expect(thread.holdProcess).toHaveBeenLastCalledWith(false);
+      vi.advanceTimersByTime(60_000);
+      expect(thread.terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails the offers of a layout that never ends, and starts another thread for the next one", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const [hung, next] = [answeredThread(), answeredThread()];
+      const start = vi.fn().mockReturnValueOnce(hung.thread).mockReturnValueOnce(next.thread);
+      setCommercialPdfThreadFactory(start);
+      const first = renderCommercialPdf(offer(1));
+      vi.advanceTimersByTime(90_000);
+      const second = renderCommercialPdf(offer(1));
+      const failed = Promise.allSettled([first, second]);
+      vi.advanceTimersByTime(30_000);
+      expect(await failed).toEqual([1, 2].map(() => ({ status: "rejected", reason: new Error("La mise en page du PDF n’a pas abouti dans le temps prévu.") })));
+      expect(hung.thread.terminate).toHaveBeenCalledTimes(1);
+
+      const served = renderCommercialPdf(offer(1));
+      next.answer("Erreur fictive.");
+      await expect(served).rejects.toThrow("Erreur fictive.");
+      expect(start).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets the freeze go on when no thread can start: only the offer reports it", async () => {
+      setCommercialPdfThreadFactory(() => { throw new Error("Aucun fil disponible."); });
+      expect(() => prepareCommercialPdfThread()).not.toThrow();
+      await expect(renderCommercialPdf(offer(1))).rejects.toThrow("Aucun fil disponible.");
+    });
   });
 });
