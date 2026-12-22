@@ -13,10 +13,11 @@ create extension if not exists dblink with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
 -- M4 patched exactly the definition main left (its guard stops on any other source): only its affaire lock changed.
--- 20261208025932_estimate_imposed_pu then added the imposed PU to the copied columns (two anchored lines).
+-- 20261208025932_estimate_imposed_pu then added the imposed PU to the copied columns (two anchored lines), and
+-- 20261222092000 replays the effects of the copied lines in one pass (no new lock outside the new version).
 select is((select md5(p.prosrc) from pg_catalog.pg_proc p
   where p.oid = 'public.duplicate_estimate_version_without_product_id(uuid,boolean)'::regprocedure),
-  '62bfe28034a409dcdc5c7078ed83e5d0', 'the copy is main''s definition with its affaire held FOR NO KEY UPDATE');
+  '71ec9d9b78b96287814eb52af484e634', 'the copy is main''s definition with its affaire held FOR NO KEY UPDATE');
 
 create function pg_temp.fx(n integer) returns uuid language sql immutable as $$
   select ('d4800000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
