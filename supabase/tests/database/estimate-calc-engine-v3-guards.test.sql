@@ -72,6 +72,7 @@ values
   ('public.save_estimate_settings_atomic', 'branches historique et courante ; branche v3 sous contrat d''écrivain (M4)'),
   ('public.commit_estimate_batch', 'branche v3 sous contrat d''écrivain (M4)'),
   ('public.atomic_create_estimate_item', 'branches historique et courante ; branche v3 sous contrat d''écrivain (M4)'),
+  ('private.generated_ouvrage_insert_line', 'ouvrage généré : le K FO relu d''une ligne avec fourniture est marqué manuel, en v3 seulement (#1604)'),
   ('public.finalize_estimate_assembly_calculation', 'branche historique ; une v3 reçoit ses montants à l''insertion de l''ouvrage (M6), le contrat d''écrivain refuse ce finaliseur'),
   ('public.commit_generated_ouvrages', 'branche historique ; branche v3 sous contrat d''écrivain, h/u et montants du moteur v3 par le pont d''entrée (M6)'),
   ('public.create_estimate_template_from_version', 'TI-534: snapshots the effective unified supply coefficient only for engine 3; historical model inputs unchanged'),
