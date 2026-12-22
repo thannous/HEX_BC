@@ -20,6 +20,7 @@ import { formatEstimateV3FooterAmount, formatEstimateV3Rate } from "@/lib/estima
 type Props = { templateA?: boolean; contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean; issuedCopy?: boolean };
 type RenderAPI = {
   CommercialEstimateDocument: ComponentType<Props>;
+  assertNothingClipped: (document: unknown) => void;
   renderCommercialEstimatePdf: (input: Props & { draftMissingQuantities?: ReadonlySet<string> }) => Promise<Buffer>;
 };
 const MODULE = path.resolve("src/components/estimate-document/CommercialEstimateDocument.tsx");
@@ -135,6 +136,7 @@ describe("captured commercial company — real HTML/PDF integration before rende
     renderer = {
       CommercialEstimateDocument: props => createElement(actual.CommercialEstimateDocument, { templateA: true, ...props }),
       renderCommercialEstimatePdf: props => actual.renderCommercialEstimatePdf({ templateA: true, ...props }),
+      assertNothingClipped: actual.assertNothingClipped,
     };
   });
 
@@ -745,6 +747,39 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const words = new Set(pages.join(" ").split(" "));
     for (const line of [...lines("SECTION", 35), ...lines("CHILD", 35), ...lines("LONG", 90)]) expect(words).toContain(line);
   }, 20_000);
+
+  // #1642: past about 16,000 pt of table, positions rounded to float32 made the engine take stacked rows for columns, lay
+  // the whole table over one page and lose the rest, without an error.
+  it.each([["the company's template", true], ["the standard template", false]] as const)("prints every row of a quote of 61 pages, with %s", async (_, templateA) => {
+    const contract = captured();
+    const filler = captured().rows[0]!;
+    const lots = 50, perLot = 20;
+    contract.rows = Array.from({ length: lots }, (_, lot) => {
+      const id = `cccccccc-cccc-4ccc-8ccc-${String(lot).padStart(12, "0")}`;
+      return [
+        { kind: "section", id, parentId: null, position: lot, depth: 0, number: String(lot + 1), title: `CAPTURED LOT ${lot + 1}`, saleHtCents: perLot * 15000 },
+        ...Array.from({ length: perLot }, (_, index) => ({ ...filler, id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(lot * perLot + index).padStart(12, "0")}`,
+          parentId: id, depth: 1, position: index, title: `ROW-${lot * perLot + index + 1} ${"CAPTURED DESIGNATION ".repeat(index % 6)}` })),
+      ];
+    }).flat() as ClientContract1["rows"];
+    contract.totals = { saleHtCents: 15000000, taxCents: 3000000, calculatedTtcCents: 18000000, payableTtcCents: 18000000, roundingAdjustmentCents: 0 };
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null, templateA };
+    const pages = await pdfText(await renderer.renderCommercialEstimatePdf(input));
+    expect(pages.length).toBeGreaterThan(55);
+    expectChromeOnEveryPage(pages);
+    const printed = pages.join(" ").match(/(?<= )ROW-\d+(?= )/gu) ?? [];
+    expect(printed).toEqual(Array.from({ length: lots * perLot }, (_, index) => `ROW-${index + 1}`));
+  }, 60_000);
+
+  it("refuses a document whose content runs off a page, instead of printing it incomplete", () => {
+    const page = (height: number) => ({ type: "PAGE", children: [
+      { type: "VIEW", style: { position: "absolute" }, box: { top: 0, height: 5000 } },
+      { type: "VIEW", box: { top: 44, height: 700 }, children: [{ type: "VIEW", box: { top: 20, height } }] },
+    ] });
+    expect(() => renderer.assertNothingClipped({ type: "DOCUMENT", children: [page(680), page(777)] })).not.toThrow();
+    expect(() => renderer.assertNothingClipped({ type: "DOCUMENT", children: [page(680), page(52501)] })).toThrow(/des lignes manqueraient/u);
+    expect(() => renderer.assertNothingClipped(undefined)).toThrow(/layout/u);
+  });
 
   function manyRates(count: number): ClientContract2 {
     const base = captured();

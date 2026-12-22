@@ -296,6 +296,15 @@ const ROW_FONT_PT = 8.5;
  * le transmet tel quel, même aux rangées en 8,5 pt (une désignation de 90 lignes mesure 90 × 12,825 pt).
  */
 const PAGE_LINE_PT = 9.5 * LINE_HEIGHT;
+/**
+ * Interligne du tableau des prix, un multiple exact de 1/16 pt (#1642). Yoga donne les positions en float32 : avec
+ * l'interligne de la page (12,825), elles s'arrondissent, et au-delà d'environ 16 000 pt de tableau l'écart dépasse
+ * la tolérance de @react-pdf/paginate (0,001 pt). Il prend alors deux rangées voisines pour des colonnes qui se
+ * chevauchent, ne coupe plus le tableau et le rogne sur une seule page. Des hauteurs exactes en binaire ne
+ * s'arrondissent pas : toute hauteur ajoutée à une rangée ou à l'en-tête doit rester un multiple de 1/16.
+ */
+const TABLE_LINE_PT = 12.8125;
+const TABLE_LINE_HEIGHT = `${TABLE_LINE_PT}pt`;
 const PAGE_THEME = BUSINESS_DOCUMENT_THEME.page;
 /** Largeur utile et hauteur utile des pages qui suivent la couverture. */
 const CONTENT_WIDTH_PT = A4_WIDTH_PT - (PAGE_THEME.sidePaddingPt + 8) - PAGE_THEME.sidePaddingPt;
@@ -369,12 +378,12 @@ const companyStyles = StyleSheet.create({
   infoLabel: { width: "34%", fontSize: 8.7, color: "#415570" },
   infoValue: { width: "66%", fontFamily: "Helvetica-Bold" },
   infoDetail: { fontFamily: "Helvetica" },
-  heading: { flexDirection: "row", backgroundColor: colors.ink, color: colors.white, fontWeight: 700, paddingVertical: 6 },
+  heading: { flexDirection: "row", backgroundColor: colors.ink, color: colors.white, fontWeight: 700, paddingVertical: 6, lineHeight: TABLE_LINE_HEIGHT },
   /**
    * Cellules à leur hauteur propre : étirée à la hauteur de la rangée, une cellule d'une ligne (« 2 », « u ») ne se
    * coupe pas, et une rangée plus haute qu'une page ne se couperait jamais.
    */
-  row: { flexDirection: "row", alignItems: "flex-start", borderBottom: `1px solid ${colors.border}`, fontSize: 8.5 },
+  row: { flexDirection: "row", alignItems: "flex-start", borderBottom: `1px solid ${colors.border}`, fontSize: 8.5, lineHeight: TABLE_LINE_HEIGHT },
   section1: { backgroundColor: colors.brandBlue, color: colors.white, fontWeight: 700 },
   section2: { backgroundColor: colors.brandBlueLight, color: colors.brandBlue, fontWeight: 700 },
   section3: { color: colors.brandBlue, fontWeight: 700 },
@@ -414,9 +423,6 @@ const companyStyles = StyleSheet.create({
   reverseCharge: { marginTop: 8, fontSize: 9, color: colors.muted },
 });
 
-/** Hauteur d'une ligne de rangée du tableau : l'interligne de la page, pas celui de la police 8,5 pt. */
-const ROW_LINE_PT = PAGE_LINE_PT;
-
 const standardStyles = {
   ...companyStyles,
   ...StyleSheet.create({
@@ -453,6 +459,32 @@ const overflowMessages = {
 export class EstimateSheetOverflow extends Error {
   constructor(sheet: FixedSheet) {
     super(overflowMessages[sheet]);
+  }
+}
+
+/** A node of the laid-out document that react-pdf hands to `onRender`, just before it draws it. */
+type LaidOutNode = { type: string; box?: { top?: number; height?: number }; style?: { position?: string; height?: number | string }; children?: LaidOutNode[] };
+
+export class EstimatePdfClipped extends Error {
+  constructor() {
+    super("Le contenu du devis ne tient pas dans les pages du PDF : des lignes manqueraient. Le PDF n’a pas été préparé.");
+  }
+}
+
+function lowestPoint(node: LaidOutNode, parentTop: number): number {
+  if (node.style?.position === "absolute") return 0;
+  const top = parentTop + (node.box?.top ?? 0);
+  return (node.children ?? []).reduce((lowest, child) => Math.max(lowest, lowestPoint(child, top)), top + (node.box?.height ?? 0));
+}
+
+/**
+ * The pagination engine only logs a block that it could not cut: it lays it over one page and the rest is lost, while the
+ * totals stay right (#1642, a quote published on 4 pages out of 78). An incomplete offer is refused instead.
+ */
+export function assertNothingClipped(document: LaidOutNode | undefined) {
+  if (!document?.children) throw new Error("react-pdf no longer hands its layout to onRender.");
+  for (const page of document.children) {
+    if ((page.children ?? []).some((child) => lowestPoint(child, 0) > A4_HEIGHT_PT + 1)) throw new EstimatePdfClipped();
   }
 }
 
@@ -525,7 +557,7 @@ function tableBlocks(rows: MeasuredRow[], rowPadding: number, { maxBlock, maxGro
         continue;
       }
       // Rangée insécable : fenêtre minimale, la rangée entière suit. Rangée coupée : deux de ses lignes, padding compris.
-      const part = 2 * rowPadding + 2 * ROW_LINE_PT + 1;
+      const part = 2 * rowPadding + 2 * TABLE_LINE_PT + 1;
       const nextBreaks = next.heightPt > maxBlock;
       if (heightPt + (nextBreaks ? part : next.heightPt) <= maxGroup) presencePt = nextBreaks ? part : KEEP_WITH_NEXT_PT;
       break;
@@ -767,7 +799,7 @@ function createPdfTemplate(templateA: boolean) {
       const values = entryValues(entry, model, closed).map(pdfText);
       const lines = Math.max(...values.map((value, index) =>
         maxPdfTextLines(value, (widths[index]! / 100) * CONTENT_WIDTH_PT - cellPadding(row, index) - 5, ROW_FONT_PT)));
-      return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, heightPt: lines * ROW_LINE_PT + 2 * rowPadding + 1 };
+      return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, heightPt: lines * TABLE_LINE_PT + 2 * rowPadding + 1 };
     });
     const presence = (presencePt: number) => presencePt > 0 ? { minPresenceAhead: presencePt } : {};
     // Une rangée reste entière tant que son majorant tient dans une demi-page ; plus haute, elle se coupe entre deux lignes.
@@ -950,7 +982,8 @@ function createPdfTemplate(templateA: boolean) {
     const separateRates = templateA && Boolean(footer && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS);
     const title = `${preliminary ? PRELIMINARY_LABEL : "Devis"} ${c.project.estimateReference ?? c.project.name}`;
     return <Document title={pdfText(title)} author={pdfText(c.company.name)}
-      creationDate={new Date(c.version.dateDevis + "T00:00:00Z")}>
+      creationDate={new Date(c.version.dateDevis + "T00:00:00Z")}
+      onRender={(rendered) => assertNothingClipped((rendered as { _INTERNAL__LAYOUT__DATA_?: LaidOutNode })._INTERNAL__LAYOUT__DATA_)}>
       <Page size="A4" style={[page, pdfStyles.cover]}>
         <PdfChrome lines={lines} extra={extra} onOverflow={() => onOverflow?.("cover")} />
         {pdfCover(model, cover, separateRates)}
