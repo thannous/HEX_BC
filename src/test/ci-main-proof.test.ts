@@ -131,6 +131,7 @@ describe("ci-main-proof cryptographic reuse", () => {
       "return import(name);", "await import(name)", "for (const part of import(name)) {}", "ready && import(name)",
       "if (ready) {} import(name)", "const page = import(name) as Promise<Page>;", "import(name)\nnext();", "previous\nimport(name)",
       "<Lazy load={() => import(name)} />", "<p>{import(name)}</p>",
+      "import(name) /* comment\n*/ const next = 1;", "previous /* comment\n*/ import(name)",
     ]) expect(() => scanModuleSpecifiers(code, "bad.tsx"), code).toThrow(/Dynamic non-literal import\(\)/u);
   });
 

@@ -109,10 +109,12 @@ export function scanModuleSpecifiers(source, filePath) {
     }
     // Block comment
     if (ch === "/" && next === "*") {
+      const from = i;
       i += 2;
       while (i < n && !(source[i] === "*" && source[i + 1] === "/")) i += 1;
       i += 2;
-      clean += " ";
+      // A comment over several lines ends a statement as a line break does: isProse must still see it.
+      clean += /[\n\r\u2028\u2029]/.test(source.slice(from, i)) ? "\n" : " ";
       continue;
     }
     // Single or double quoted string (JS/TS single/double strings cannot span unescaped newlines;
