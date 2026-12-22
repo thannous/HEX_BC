@@ -38,8 +38,8 @@ export function SaleForm({ query, currency, unit, cancel, saved }: {
     }
   }
   return <form onSubmit={submit}>
-    <fieldset disabled={saving} className="grid min-w-0 gap-3">
-      <legend className="mb-3 text-base font-semibold">Ajouter un prix de vente</legend>
+    <fieldset disabled={saving} className="grid min-w-0 gap-2">
+      <legend className="mb-2 text-base font-semibold">Ajouter un prix de vente</legend>
       <label>Affaire<Input name="project" required maxLength={120} /></label>
       <label>Devis et ligne source<Input name="source" required maxLength={160} placeholder="N° du devis, version, poste" /></label>
       <div className="grid grid-cols-2 gap-2">
@@ -47,8 +47,8 @@ export function SaleForm({ query, currency, unit, cancel, saved }: {
         <label>État<NativeSelect name="status" defaultValue="internal">
           {Object.entries(statusLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </NativeSelect></label>
-        <label>PU HT avant remise ({currency}/{unit})<Input name="pu" required inputMode="decimal" /></label>
-        <label>Quantité ({unit})<Input name="quantity" required inputMode="decimal" /></label>
+        <label className="flex flex-col justify-between">PU HT avant remise ({currency}/{unit})<Input name="pu" required inputMode="decimal" /></label>
+        <label className="flex flex-col justify-between">Quantité ({unit})<Input name="quantity" required inputMode="decimal" /></label>
       </div>
       <label>Prestations et limites<Textarea name="note" rows={2} required maxLength={400}
         placeholder="Pose, supportage, isolation, exclusions…" /></label>

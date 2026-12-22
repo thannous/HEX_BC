@@ -49,8 +49,8 @@ export default function SalePanel(props: Props) {
   return <Sheet open onOpenChange={open => { if (!open) close(); }}>
     <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       overlayProps={{ className: "bg-slate-950/15 supports-backdrop-filter:backdrop-blur-none" }}>
-      <SheetHeader className="gap-3 border-b px-5">
-        <div className="flex items-center justify-between gap-2 pr-9">
+      <SheetHeader className="gap-2 border-b px-4">
+        <div className="flex items-center justify-between gap-2 pr-12">
           <SheetTitle className="font-serif text-2xl">Prix de vente</SheetTitle>
           {current && result.canRecord && !adding && <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Plus /> Ajouter
@@ -61,10 +61,10 @@ export default function SalePanel(props: Props) {
           {item.description}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid gap-4 p-5">
+      <div className="grid gap-4 p-4">
         {!subject ? <p role="status">Vérifiez le lien au catalogue, l’unité, la quantité et les composants chiffrés de cette ligne.</p>
           : result === undefined ? <p role="status">Recherche des prix…</p>
-          : !current ? <div className="grid gap-3"><p role="alert">Historique indisponible. Vérifiez que le devis est enregistré.</p>
+          : !current ? <div className="grid gap-2"><p role="alert">Historique indisponible. Vérifiez que le devis est enregistré.</p>
             <Button type="button" variant="outline" onClick={refresh}>Réessayer</Button></div>
           : adding ? <SaleForm query={query} unit={subject.unit} currency={currency} cancel={() => setAdding(false)} saved={() => { setSaved(true); refresh(); }} />
           : <Comparison {...props} result={result} subject={subject} saved={saved} />}
@@ -129,7 +129,7 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
         const active = selected?.id === row.id;
         return <div key={row.id} className={active ? "rounded-control border border-primary bg-primary/5" : "rounded-control border border-transparent"}>
           <Button type="button" variant="ghost" disabled={busy} aria-expanded={active}
-            className="h-auto w-full justify-start gap-2 px-2 py-3 text-left whitespace-normal" onClick={() => choose(active ? undefined : row)}>
+            className="h-auto w-full justify-start gap-2 px-2 py-2 text-left whitespace-normal" onClick={() => choose(active ? undefined : row)}>
             {!row.comparable ? <ArrowLeftRight aria-hidden="true" /> : <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-border-strong">
               {active && <Check className="size-3" />}
             </span>}
@@ -147,7 +147,7 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
             </span>
             <ChevronDown className={active ? "rotate-180" : ""} />
           </Button>
-          {active && <div className="grid gap-1 px-3 pb-3 text-xs wrap-anywhere">
+          {active && <div className="grid gap-1 px-2 pb-2 text-xs wrap-anywhere">
             {row.link ? <a href={row.link} className="underline" target="_blank" rel="noreferrer">{row.source}</a>
               : <span>Saisie · {row.visibility === "personal" ? "Moi uniquement" : "Entreprise"} · {row.source}</span>}
             <span>{row.note}</span>
@@ -156,7 +156,7 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
         </div>;
       }}</RecentSales>
     </div>
-    <div className="grid gap-3 border-t pt-4">
+    <div className="grid gap-2 border-t pt-4">
       <div className="flex justify-between gap-2">
         <div>Quantité du devis<strong className="block">{QUANTITY_FORMAT.format(subject.quantity)} {subject.unit}</strong></div>
         <div className="text-right">Total HT simulé<strong className="block text-xl tabular-nums" aria-live="polite">
