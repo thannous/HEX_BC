@@ -2547,6 +2547,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"estimate_sale_references": {
+                  Row: {
+                    "author_id": string,"created_at": string,"currency": string,"id": string,"project_label": string,"pu_ht_cents": number,"quantity": number,"sale_date": string,"sale_status": string,"scope_confirmed": boolean,"scope_hash": string,"scope_note": string,"source_label": string,"subject_id": string,"subject_kind": string,"tenant_id": string,"unit": string,"visibility": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id"?: string,"created_at"?: string,"currency": string,"id"?: string,"project_label": string,"pu_ht_cents": number,"quantity": number,"sale_date": string,"sale_status": string,"scope_confirmed"?: boolean,"scope_hash": string,"scope_note": string,"source_label": string,"subject_id": string,"subject_kind": string,"tenant_id": string,"unit": string,"visibility"?: string
+                  }
+                  Update: {
+                    "author_id"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"project_label"?: string,"pu_ht_cents"?: number,"quantity"?: number,"sale_date"?: string,"sale_status"?: string,"scope_confirmed"?: boolean,"scope_hash"?: string,"scope_note"?: string,"source_label"?: string,"subject_id"?: string,"subject_kind"?: string,"tenant_id"?: string,"unit"?: string,"visibility"?: string
+                  }
+                  Relationships: [
+
+                  ]
                 },"estimate_structure_draft_applications": {
                   Row: {
                     "applied_action": string,"applied_by": string | null,"created_at": string,"draft_id": string,"draft_node_id": string,"estimate_item_id": string,"id": string,"target_version_id": string,"tenant_id": string

@@ -574,6 +574,7 @@
     "20261222092000_estimate_copy_set_based_item_effects.sql": "c848a74d996a15d4dd6d5398ef37b3fd9c0638965ca9d95d2a2b5391561dad07",
     "20261222094500_estimate_pdf_publication_set_based.sql": "57c845606ff1a4a312644614f31a60d8aea778e9b0a12c62758c3af27bc2f667",
     "20261222100000_dpgf_import_rows_checked_once.sql": "5b0131a6f1f216a6349fe8fdd3c50c987b125b61a0fc88801aba3712fbb06b0b",
-    "20261222103000_catalogue_titles_read_once.sql": "73c9fd3ff4a88f25c32264360d5f6a5130d1ad5f8eaac6fa510bb2f745686c14"
+    "20261222103000_catalogue_titles_read_once.sql": "73c9fd3ff4a88f25c32264360d5f6a5130d1ad5f8eaac6fa510bb2f745686c14",
+    "20261222114100_estimate_sale_references.sql": "386c4f6f25da13a6ae63399029d64207f7cacd4392179f3c6df96e22183abb98"
   }
 }

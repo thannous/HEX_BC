@@ -56,6 +56,7 @@ import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggest
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { resolveSuggestedKfo } from "@/lib/estimates/bulk-suggest";
 import { ESTIMATE_V3_LINE_TO_SECTION_NOTICE, ESTIMATE_V3_SECTION_TO_LINE_NOTICE, resolveEstimateArticleSheetUnit, resolveEstimateRuleUnitPatch, resolveEstimateV3ArticleAssociation, resolveEstimateV3MobileLineMeta } from "@/lib/estimates/v3-editor";
+import { LineSales } from "@/components/estimates/sale-references/LineSales";
 import { useEstimateV3IsActive, useEstimateV3ReverseCharge } from "@/components/estimates/v3/V3LineCells";
 import type { EstimateTypeOption } from "@/lib/estimates/type-search";
 import type { EstimateOutlierFlagKey } from "@/lib/estimates/outlier-detection";
@@ -499,6 +500,7 @@ export { resolveEstimateViewportColumns } from "./editor/grid-column-context";
 export function EstimateEditorTable({
   comparableLine,
   projectId,
+  saleSession,
   projectIsArchived = false,
   versionId,
   currency = "EUR",
@@ -2273,6 +2275,9 @@ export function EstimateEditorTable({
     <WorkshopColumnsHiddenContext value={hideWorkshop}>
     <EstimateColumnOrderContext.Provider value={columnOrder.order}>
     <EstimateEditorProvider value={estimateEditorContextValue}>
+      <LineSales session={isV3Grid && !isViewerMode && !isReadOnly && !projectIsArchived && saleSession?.versionId === versionId
+        ? saleSession : undefined} items={items} currency={currency} flags={qualityFlagsByItemId}
+        apply={applyCellPatchesWithSuggestionTracking}>
       <EstimateEditorRowActionsProvider value={rowActionsContextValue}>
         <EstimateSpreadsheetProvider navigation={spreadsheetNavigation}>
           <EstimateEditorTableChrome
@@ -2626,6 +2631,7 @@ export function EstimateEditorTable({
 
         </EstimateSpreadsheetProvider>
       </EstimateEditorRowActionsProvider>
+      </LineSales>
     </EstimateEditorProvider>
     </EstimateColumnOrderContext.Provider>
     </WorkshopColumnsHiddenContext>

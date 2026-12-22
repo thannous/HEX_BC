@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { recordSaleReference, readSaleReferences } from "./sale-references";
 import { readStudySales } from "./study-sales";
 
 const mock = vi.hoisted(() => ({
@@ -64,5 +65,36 @@ describe("Historique commercial privé", () => {
       return [reference];
     });
     expect((await readStudySales(request))?.references).toEqual([]);
+  });
+});
+
+describe("Prix de vente saisis", () => {
+  const query = { owner, versionId: request.versionId, projectId: request.projectId, subjectId: request.subjectId, token: request.token };
+  const draft = { ...query, status: "internal", project: "Site", source: "D1", visibility: "personal",
+    cents: 2500, date: "2025-11-01", quantity: 8, note: "Sans isolation", confirmed: true };
+  it("déduit cible, devise et signature côté serveur, refuse les signatures fournies et les changements de compte", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn().mockReturnValue({ insert });
+    mock.auth.mockResolvedValue({ ...owner, tenantRole: "engineer", supabase: { from } });
+    expect(await recordSaleReference({ ...draft, subject_id: crypto.randomUUID() })).toBe(false);
+    expect(await recordSaleReference({ ...draft, cents: 1.5 })).toBe(false);
+    expect(await recordSaleReference({ ...draft, owner: { ...owner, userId: crypto.randomUUID() } })).toBe(false);
+    expect(await recordSaleReference(draft)).toBe(true);
+    expect(from).toHaveBeenCalledWith("estimate_sale_references");
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+      tenant_id: owner.tenantId, subject_kind: "product", subject_id: product.product_id, unit: "u", currency: "EUR",
+      scope_hash: expect.stringMatching(/^[a-f0-9]{64}$/), scope_confirmed: true, pu_ht_cents: 2500,
+    }));
+  });
+  it("trie ensemble les sources, sans permettre la reprise d’un autre périmètre", async () => {
+    const chain = { select: vi.fn().mockReturnThis(), match: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ error: null, data: [{ id: "saisie", project_label: "Chantier", sale_date: "2025-12-23",
+        scope_hash: "different", scope_confirmed: true, unit: "u", visibility: "personal", pu_ht_cents: 1600 }] }) };
+    mock.auth.mockResolvedValue({ ...owner, tenantRole: "engineer", supabase: { from: () => chain } });
+    mock.access.mockResolvedValueOnce({ project: { name: "Site" }, version: previous });
+    mock.read.mockResolvedValueOnce([reference]);
+    const result = await readSaleReferences(query);
+    expect(result?.rows.map(r => [r.id, r.comparable])).toEqual([["saisie", false], [previous.id, true]]);
   });
 });

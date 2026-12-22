@@ -1,5 +1,6 @@
 "use client";
 
+import { RecentSales } from "../sale-references/RecentSales";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -59,7 +60,7 @@ function References({ session, subject, status, money, disabled }: Pick<Props, "
         <strong className="block text-base tabular-nums">{value}</strong>
       </div>)}
     </div>}
-    {refs.map(ref => <div key={ref.version} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-2">
+    <RecentSales rows={refs}>{ref => <div key={ref.version} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-2">
       <a className="mr-auto text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
         href={"/dashboard/estimates/" + ref.version + "/edit?focusItemId=" + encodeURIComponent(ref.lineId)}>
         {ref.project} · V{ref.number}
@@ -67,7 +68,7 @@ function References({ session, subject, status, money, disabled }: Pick<Props, "
       <span>Devis du {frenchDateOnly(ref.date)}</span>
       <span>{QUANTITY_FORMAT.format(ref.quantity)} {subject.unit} · {ref.occurrences} poste(s)</span>
       <strong className="tabular-nums">{perUnit(ref.cents)}</strong>
-    </div>)}
+    </div>}</RecentSales>
   </div>;
 }
 

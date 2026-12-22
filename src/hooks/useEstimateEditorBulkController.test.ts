@@ -267,6 +267,17 @@ afterEach(() => {
 });
 
 describe("useEstimateEditorBulkController", () => {
+  it("rejects an outdated sale after the save barrier, before changing any PU", async () => {
+    const item = createLine("line-1");
+    const harness = createHarness({ items: [item], version: { ...createVersion(), updated_at: "2026-01-01T12:00:00.000002Z" } });
+    await act(async () => {
+      expect(await harness.result.current.actions.applyBulkCellPatches([{ itemId: item.id,
+        expectedVersion: { id: "version-1", token: "2026-01-01T12:00:00.000001Z" }, patch: { imposed_pu_ht_cents: 3150 },
+      }])).toBe(false);
+    });
+    expect(harness.setItems).not.toHaveBeenCalled();
+  });
+
   it("lets the grouped-action barrier block every bulk mutation", async () => {
     const line = createLine("line-1");
     const harness = createHarness({ items: [line] });
