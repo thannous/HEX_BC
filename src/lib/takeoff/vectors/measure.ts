@@ -484,6 +484,8 @@ export function measureNetworks(input: {
   // tubes are read by that width (tubes/read-tubes.ts), and the runs of its strokes only stand where no tube does. A pen
   // that draws no tube, single lines beside pipes of another colour, keeps its runs as they are.
   const byWidth = input.denominator === null ? null : measureTubes({ model, labels: readLabels, denominator: input.denominator, classes, excluded: excludedBoxes });
+  // The edges of a tube are the undashed strokes of its pen: a size printed with its material in the legend alone has it.
+  if (byWidth) completeLegendMaterials(input.legend, model.extraction.groups, byWidth.pens.map((pen) => ({ styles: byWidth.edgeStyles[pen] })), byWidth.runs);
   const beside = byWidth && runsBesideTubes(strokeRuns.map((run, id) => ({ run, styles: runs[origins[id]].styles })), byWidth, input.denominator as number);
   if (beside) excluded += beside.dropped;
   const measuredRuns = byWidth && beside ? [...byWidth.runs, ...beside.runs] : strokeRuns;

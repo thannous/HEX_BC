@@ -16,6 +16,8 @@ export type Strokes = {
   pens: Pen[];
   /** Pen of each ink of the extraction, −1 for one no tube is drawn with. */
   penOfStyle: number[];
+  /** The inks of each pen that may draw the edge of a tube: those without dashes. */
+  edgeStyles: number[][];
   /** Pen of each stroke of the model, −1 for ink no tube is drawn with. */
   penOf: Int16Array;
   /** 1 for a whole stroke, 0 for one of a dashed pen: an axis or an insulation, never the edge of a tube. */
@@ -74,7 +76,8 @@ export function readPenStrokes(model: PageModel): Strokes {
     const { x0, y0, x1, y1 } = at(id);
     length[id] = Math.hypot(x1 - x0, y1 - y0);
   }
-  return { pens, penOfStyle: styles.map(({ pen }) => pen), penOf, solid, length, grid: gridOf(penOf, length, at), at };
+  const edgeStyles = pens.map((_, pen) => styles.flatMap((style, id) => (style.pen === pen && style.solid ? [id] : [])));
+  return { pens, penOfStyle: styles.map(({ pen }) => pen), edgeStyles, penOf, solid, length, grid: gridOf(penOf, length, at), at };
 }
 
 /** A straight stroke, from left to right (from top to bottom when upright), with its direction. */

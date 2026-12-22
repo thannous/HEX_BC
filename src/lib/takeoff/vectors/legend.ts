@@ -3,7 +3,7 @@ import { isGrey, isNearWhite, isPaleColor, parseHexColor } from "@/lib/takeoff/v
 import type { VectorGroupKey, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { GroupStats, PageModel } from "@/lib/takeoff/vectors/page-model";
-import type { NetworkRun, Run } from "@/lib/takeoff/vectors/measure";
+import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, networkOfLegendText, normalizeToken } from "@/lib/takeoff/vectors/vocabulary";
 
 // Legend of a page without layers (TI-662 step 3, keywords): an entry is a
@@ -107,7 +107,7 @@ function dashPattern(dash: string | null) {
 
 /** Match only an exact, unambiguous legend sample. A simple code or a
  * retained network drawn with the same pen makes its material uncertain. */
-export function completeLegendMaterials(legend: PageLegend, groups: readonly VectorGroupKey[], geometry: readonly Run[], measured: NetworkRun[]) {
+export function completeLegendMaterials(legend: PageLegend, groups: readonly VectorGroupKey[], geometry: ReadonlyArray<{ readonly styles: readonly number[] }>, measured: NetworkRun[]) {
   type Specification = NonNullable<ReturnType<typeof legendPipeSpecification>> & { source: string };
   const byInk = new Map<string, Specification | null>();
   const ink = (color: string, dash: string | null) => color + ":" + (dash ?? "");

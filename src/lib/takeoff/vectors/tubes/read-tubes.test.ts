@@ -334,6 +334,15 @@ describe("pipes drawn at their true width", () => {
     expect(pipes(readVectorPage(page, { decisions: new Map(walls.map(({ id }) => [id, { class: "mur", confidence: 1 } as const])) }))).toEqual(pipesToo);
   });
 
+  it("takes from the legend the material of a size only the legend prints it with", () => {
+    const row = (specification: string): Part => ({ texts: [text(specification, 40, 100, 8)], strokes: [{ color: GREEN, points: [260, 96, 300, 96] }] });
+    const bare = [0, 1_000].flatMap((y) => [tube(GREEN, 22, [14_000, y], [20_000, y], true), label("EF DN 22", [17_000, y])]);
+    const materials = (specification: string) => read([titleBlock("1/50"), NETWORKS, row(specification), ...LABELLED, ...bare]).networks!.runs
+      .filter((run) => run.label === "EF DN 22").map(({ material, materialLegend }) => [material, materialLegend]);
+    expect(materials("EF · cuivre · DN 22")).toEqual([["cuivre", "EF · cuivre · DN 22"], ["cuivre", "EF · cuivre · DN 22"]]);
+    expect(materials("EF · cuivre · DN 28")).toEqual([[null, undefined], [null, undefined]]);
+  });
+
   it("names a pen by the code printed along its pipes, against a legend that says otherwise", () => {
     const mislabelled = legend(["EF", BLUE], ["ECS", RED], ["EU", ORANGE], ["EP", GREEN]);
     // No label points at the green pipes; the page draws the axis of each pipe.

@@ -188,9 +188,17 @@ function printedIdentities(tube: Tube, landings: readonly TubeLanding[]): TubeId
   });
 }
 
-export type TubeRuns = { runs: NetworkRun[]; labels: Set<LabelBlock>; /** The pen of each run. */ pens: number[]; penOfStyle: readonly number[] };
+export type TubeRuns = {
+  runs: NetworkRun[];
+  labels: Set<LabelBlock>;
+  /** The pen of each run. */
+  pens: number[];
+  penOfStyle: readonly number[];
+  /** The inks each pen draws the edges of its tubes with. */
+  edgeStyles: ReadonlyArray<readonly number[]>;
+};
 
-export function tubeRuns({ tubes, landings, shared, strokes: { penOfStyle } }: TubeReading, denominator: number): TubeRuns {
+export function tubeRuns({ tubes, landings, shared, strokes: { penOfStyle, edgeStyles } }: TubeReading, denominator: number): TubeRuns {
   const mm = MM_PER_POINT * denominator;
   const chains = joinFittings(chainTubes(tubes), mm), own = landingsOf(chains, landings, mm), links = connections(chains, mm);
   const labels = new Set(own.flat().map(({ label }) => label.block));
@@ -225,7 +233,7 @@ export function tubeRuns({ tubes, landings, shared, strokes: { penOfStyle } }: T
       ...(bridges.length && { bridges }) };
     return [{ run, pen }];
   });
-  return { runs: read.map(({ run }) => run), labels, pens: read.map(({ pen }) => pen), penOfStyle };
+  return { runs: read.map(({ run }) => run), labels, pens: read.map(({ pen }) => pen), penOfStyle, edgeStyles };
 }
 
 /**
