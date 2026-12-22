@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 // card. Fictional page of 1000 × 500 points; its title block reads 1/50, which no dimension checked.
 
 import { planTraceCommandSchema } from "@/lib/takeoff/plan-traces/api-contracts";
+import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import type { PlanTraceHandScale } from "@/lib/takeoff/plan-traces/contracts";
 import { HAND_SCALE_RATIO_AXIS, handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
@@ -222,6 +223,46 @@ describe("the title block's ratio in one gesture", () => {
     fireEvent.click(panel().getByRole("button", { name: "Utiliser 1/50" }));
     await waitFor(() => expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50"));
     expect(state.commands[0].gestures[0]).toMatchObject(cartoucheGesture);
+  });
+
+  /** The plan's own text layer, where no automatic reading gave the page a scale (#1189). */
+  const printed = (...texts: string[]): ItemDetailPageFrame["printedLabels"] => async () => ({ status: "read", labels: [], lines: texts,
+    texts: texts.map((str, index) => ({ str, x: 700, y: 300 + 60 * index, width: 90, height: 8, angle: 0 })) });
+
+  it("is read from the plan's own text where the automatic reading failed (#1189)", async () => {
+    const { state, client } = double({ pages: [page({ scale: null, traces: [trace(1, [at(100, 400), at(300, 400)])] })] });
+    mount(client, { frame: frame({ printedLabels: printed("PLOMBERIE", "Échelle 1/50", "Page 1/2") }) });
+    await openPanel();
+    expect(await panel().findByText("Le cartouche indique 1/50, non vérifié par une cote.")).toBeInTheDocument();
+    expect(panel().getByRole("button", { name: "Poser sur une cote" })).toBeInTheDocument();
+    fireEvent.click(panel().getByRole("button", { name: "Utiliser 1/50" }));
+    await waitFor(() => expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50"));
+    expect(state.commands[0].gestures[0]).toMatchObject(cartoucheGesture);
+    expect(posedAt(state.commands[0].gestures[0])).toBeCloseTo(50, 9);
+  });
+
+  it("lists every scale the plan prints and chooses none (#1189)", async () => {
+    const { state, client } = double({ pages: [page({ scale: null, traces: [trace(1, [at(100, 400), at(300, 400)])] })] });
+    mount(client, { frame: frame({ printedLabels: printed("Échelle : 1/100", "Détail A - Ech. 1:20") }) });
+    await openPanel();
+    expect(await panel().findByText("Plusieurs échelles sur le plan : celle choisie vaut pour toute la page.")).toBeInTheDocument();
+    expect(panel().getAllByRole("button", { name: /^Utiliser/ }).map((button) => button.textContent)).toEqual(["Utiliser 1/100", "Utiliser 1/20"]);
+    expect(state.commands).toHaveLength(0);
+    fireEvent.click(panel().getByRole("button", { name: "Utiliser 1/100" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(posedAt(state.commands[0].gestures[0])).toBeCloseTo(100, 9);
+  });
+
+  it("offers nothing more than a dimension where the plan's text names no scale or cannot be read (#1189)", async () => {
+    for (const printedLabels of [printed("PLOMBERIE", "Page 1/2"), async () => ({ status: "none", reason: "no_text" } as const),
+      async () => { throw new Error("lecture perdue"); }]) {
+      const { unmount } = mount(double({ pages: [page({ scale: null, traces: [trace(1, [at(100, 400), at(300, 400)])] })] }).client,
+        { frame: frame({ printedLabels }) });
+      await openPanel();
+      expect(await panel().findByRole("button", { name: "Poser l’échelle" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Utiliser/ })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("is offered once, in the card, while the scale is asked first with the panel open", async () => {

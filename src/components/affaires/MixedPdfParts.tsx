@@ -14,6 +14,7 @@ import {
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import { downloadBlob } from "@/lib/browser-download";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 import type { SourcePdf } from "./PlanSheetAssembly";
 
 type Part = { file: File; category: AffaireIntakeDocumentKind; id?: string; classified?: boolean };
@@ -40,7 +41,7 @@ export function MixedPdfParts({
     try {
       await action();
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Opération impossible.");
+      setMessage(actionErrorMessage(e, "Opération impossible."));
     } finally {
       setBusy(false);
     }
@@ -105,7 +106,7 @@ export function MixedPdfParts({
         setParts([...progress]);
       }
       if (!part.classified && part.category !== "a_classer") {
-        await reclassifyAffaireDocument({ projectId, documentId: part.id, category: part.category });
+        accepted(await reclassifyAffaireDocument({ projectId, documentId: part.id, category: part.category }));
       }
       part.classified = true;
       setParts([...progress]);

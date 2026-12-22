@@ -75,7 +75,7 @@ import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHre
 import { useReviewPlanMenu } from "./useReviewPlanMenu";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
-  ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail, PlanAnnotationLayer,
+  ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanBars, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail, PlanAnnotationLayer,
   PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
@@ -1452,7 +1452,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           {notice || (line && !hideItem ? `${line.label} : ${describeItemLineState(line)}` : "")}
         </p>
         <NewPosteOnPlanProvider value={newPoste}>
-        <CountMarksScope key={address.marksRevision === undefined ? revisionVersion ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}
+        <CountMarksScope key={address.marksRevision === undefined ? address.versionId ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}
           armAddFor={armFor} onArmed={clearArm}
           reader={revisionMarks} revisionVersion={revisionVersion} sentRevision={address.marksRevision} projectId={projectId} defaultPanelOpen={false}
           answer={blocked || (address.marksRevision !== undefined && address.answerId !== marksAnswer?.answerId) ? null : marksAnswer} page={opening.page}
@@ -1580,6 +1580,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />, send: analysis ? reviewAction?.("rail") : null,
                       steps: blocked || queueIndex === null ? null : { ...steps, index: queueIndex, total: navigationTotal } }} /> : null}
                 onNarrowChange={setNarrow} keepPanels
+                aboveSheets={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanBars plan={plan} />}</WithItemPlan> : null}
                 bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}

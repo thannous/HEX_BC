@@ -450,9 +450,9 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
                         {existing && measured ? `Retenir ce tracé · ${formatPlanTraceValue(measured)}` : "Retenir au métré"}
                       </Button>}
                     {requireScale && <Button size="sm" variant="outline" onClick={() => { setScaling(true); hand.setTool("scale"); frame.bring({ x0: 0, y0: 0, x1: 1, y1: 1 }); }}>Étalonner ici</Button>}
-                    {requireScale && hand.cartoucheScale && <Button size="sm" variant="outline" onClick={hand.applyCartoucheScale}>
-                      Utiliser {hand.cartoucheScale.ratio} du cartouche
-                    </Button>}
+                    {requireScale && hand.cartoucheScales.map(scale => <Button key={scale.denominator} size="sm" variant="outline" onClick={() => hand.applyCartoucheScale(scale)}>
+                      Utiliser {scale.ratio} du cartouche
+                    </Button>)}
                     {search.dn && search.dn !== route.dn && reserveKey && !mustChoose && <Button size="sm" variant="outline" disabled={Boolean(isReserved)}
                       onClick={() => {
                         try { setReserves(keepPipeReserve(reserveKey, { dn: search.dn!, network: route.network, printed: route.dn, points: route.points })); }

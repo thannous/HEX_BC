@@ -31,7 +31,7 @@ export const scaleEntryAsked = (hand: HandMeasuresContextValue) =>
  * The panel then leaves it to the card, never offering it twice.
  */
 export function cardOffersScale(hand: HandMeasuresContextValue) {
-  if (hand.tool === "scale" && hand.scaleFirst) return hand.cartoucheScale !== null;
+  if (hand.tool === "scale" && hand.scaleFirst) return hand.cartoucheScales.length > 0;
   const offer = hand.scaleOffer;
   return Boolean(hand.notice?.scale && offer?.kind === "none" && !offer.views && offer.canPose && hand.canEdit && !hand.scaleFrozen
     && hand.tool !== "scale" && !scaleEntryAsked(hand));
@@ -63,28 +63,33 @@ export function SavedTraceScales({ hand }: { hand: HandMeasuresContextValue }) {
 
 /**
  * The page's scale offered where it is missing: « Utiliser 1/50 » with where that ratio comes from, when the title block
- * gives one the page may take (hand.cartoucheScale), and, with `point`, pointing a dimension instead (« Poser sur une
+ * gives one the page may take (hand.cartoucheScales; one button each where the plan names several), and, with `point`, pointing a dimension instead (« Poser sur une
  * cote » beside the ratio, « Poser l’échelle » alone). Nothing where neither is offered.
  */
 export function HandScaleChoice({ hand, point, size = "xs", className }: { hand: HandMeasuresContextValue; point: boolean;
   size?: "xs" | "sm"; className?: string }) {
-  const cartouche = hand.cartoucheScale;
-  if (!cartouche && !point) return null;
+  const offered = hand.cartoucheScales;
+  if (!offered.length && !point) return null;
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)} data-testid="mesures-main-echelle-choix">
-      {cartouche ? (
+      {offered.length ? (
         <>
           <p className="text-xs text-foreground-secondary">
-            <UiText value="Le cartouche indique {ratio}, non vérifié par une cote." values={{ ratio: cartouche.ratio }} />
+            {offered.length === 1
+              ? <UiText value="Le cartouche indique {ratio}, non vérifié par une cote." values={{ ratio: offered[0].ratio }} />
+              : "Plusieurs échelles sur le plan : celle choisie vaut pour toute la page."}
           </p>
-          <Button size={size} className={touch} disabled={hand.busy} onClick={hand.applyCartoucheScale}>
-            <UiText value="Utiliser {ratio}" values={{ ratio: cartouche.ratio }} />
-          </Button>
+          {offered.map((scale) => (
+            <Button key={scale.denominator} size={size} variant={offered.length > 1 ? "outline" : undefined} className={touch}
+              disabled={hand.busy} onClick={() => hand.applyCartoucheScale(scale)}>
+              <UiText value="Utiliser {ratio}" values={{ ratio: scale.ratio }} />
+            </Button>
+          ))}
         </>
       ) : null}
       {point ? (
         <Button size={size} variant="outline" className={touch} onClick={() => hand.setTool("scale")}>
-          {cartouche ? "Poser sur une cote" : "Poser l’échelle"}
+          {offered.length ? "Poser sur une cote" : "Poser l’échelle"}
         </Button>
       ) : null}
     </div>

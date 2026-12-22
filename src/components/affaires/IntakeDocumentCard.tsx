@@ -32,6 +32,7 @@ import { IntakePlanRevision } from "./IntakePlanRevision";
 import { PLAN_EXPORT_SOURCES, isPlanExportDrawing } from "@/lib/affaires/plan-export-origin";
 import { PlanExportProvenance } from "./PlanExportProvenance";
 import { classificationChoice, dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 
 export type IntakeDocumentData = {
   documentId: string;
@@ -142,15 +143,15 @@ export function IntakeDocumentCard({
     setError(null);
     startTransition(async () => {
       try {
-        await reclassifyAffaireDocument({
+        accepted(await reclassifyAffaireDocument({
           projectId,
           documentId: doc.documentId,
           ...classificationChoice(selectedCategory, doc),
-        });
+        }));
         setIsEditing(false);
         onReclassified();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur lors de la reclassification.");
+        setError(actionErrorMessage(err, "Erreur lors de la reclassification."));
       }
     });
   }, [selectedCategory, doc, projectId, onReclassified]);
@@ -159,17 +160,13 @@ export function IntakeDocumentCard({
     setError(null);
     startTransition(async () => {
       try {
-        await setAffaireDocumentAsPrimary({
+        accepted(await setAffaireDocumentAsPrimary({
           projectId,
           documentId: doc.documentId,
-        });
+        }));
         onReclassified();
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Erreur lors du changement de document principal."
-        );
+        setError(actionErrorMessage(err, "Erreur lors du changement de document principal."));
       }
     });
   }, [doc.documentId, onReclassified, projectId]);
@@ -184,10 +181,10 @@ export function IntakeDocumentCard({
     setError(null);
     startTransition(async () => {
       try {
-        await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, category: proposal.category });
+        accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, category: proposal.category }));
         setSelectedCategory(proposal.category);
         onReclassified();
-      } catch (cause) { setError(cause instanceof Error ? cause.message : "Impossible d’appliquer cette catégorie."); }
+      } catch (cause) { setError(actionErrorMessage(cause, "Impossible d’appliquer cette catégorie.")); }
     });
   };
   const hasMetadata = meta.documentNature || meta.projectName || meta.clientName || meta.deadlineAt || meta.detectedLots.length > 0 || meta.detectedVariants.length > 0;

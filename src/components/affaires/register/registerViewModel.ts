@@ -1,3 +1,4 @@
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 import {
   AFFAIRE_REGISTER_REVALIDATION_CAUSE_LABELS,
   AFFAIRE_REGISTER_REVALIDATION_IMPACTED_STAGE_LABELS,
@@ -76,11 +77,8 @@ export function formatDateTime(value: string) {
 }
 
 export function getErrorMessage(error: unknown) {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-
-  return "Une erreur est survenue sur le registre affaire.";
+  const fallback = "Une erreur est survenue sur le registre affaire.";
+  return actionErrorMessage(error, fallback).trim() || fallback;
 }
 
 function hasAcceptedContinuationDecision(

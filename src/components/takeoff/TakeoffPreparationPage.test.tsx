@@ -2055,9 +2055,9 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     const user = userEvent.setup();
     renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} launchDisabled
       launchNotice="Le métré de l’affaire n’a pas encore démarré : il reprendra vos options à son démarrage."
-      launchWaiting={{ label: "Déjà lancé", itemList: true, reason: null }} />);
+      launchWaiting={{ label: "En attente", itemList: true, reason: null }} />);
     await steps();
-    expect(step("Vérifier et lancer")).toHaveAccessibleDescription(expect.stringContaining("Déjà lancé"));
+    expect(step("Vérifier et lancer")).toHaveAccessibleDescription(expect.stringContaining("En attente"));
     await user.click(step("Vérifier et lancer"));
     const launch = within(screen.getByRole("region", { name: "Lancement" }));
     expect(launch.getByText(/Le métré lancé attend la liste des postes : choisissez-la dans la rubrique Postes\./)).toBeVisible();
@@ -2073,7 +2073,7 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     const cancel = <button type="button">Annuler ce lancement</button>;
     const user = userEvent.setup();
     const { rerender } = renderFresh(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled launchNotice={notice}
-      launchWaiting={{ label: "Déjà lancé", itemList: false, reason: null, cancel }} />);
+      launchWaiting={{ label: "En attente", itemList: false, reason: null, cancel }} />);
     await steps();
     expect(screen.getByText(notice)).toBeVisible();
     expect(screen.getByRole("button", { name: "Annuler ce lancement" })).toBeVisible();
@@ -2110,7 +2110,7 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     readItemList.mockReset().mockImplementation(async () => success(await read.held));
     const user = userEvent.setup();
     renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} launchDisabled
-      launchWaiting={{ label: "Déjà lancé", itemList: true, reason: null }} />);
+      launchWaiting={{ label: "En attente", itemList: true, reason: null }} />);
     await steps();
     await user.click(step("Vérifier et lancer"));
     const launch = within(screen.getByRole("region", { name: "Lancement" }));

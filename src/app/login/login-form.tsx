@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useIsHydrated } from "@/hooks/useIsHydrated";
+import { askedPage } from "@/lib/auth/asked-page";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { signInAsLocalAccount } from "./local-sign-in";
 
@@ -141,9 +142,9 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
           return;
         }
 
-        // Keep the pending state while Next.js opens the dashboard.
+        // Keep the pending state while Next.js opens the page asked before signing in (src/proxy.ts), or the dashboard.
         startSignIn(() => {
-          router.push("/dashboard");
+          router.push(askedPage(new URLSearchParams(window.location.search).get("next")));
           router.refresh();
         });
       } catch {

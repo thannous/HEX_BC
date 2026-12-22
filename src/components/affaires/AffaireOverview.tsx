@@ -351,7 +351,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
     ["Pièces", documents === null ? "Indisponibles" : journey.waitingCount ? `${journey.waitingCount} à classer`
       : journey.reviewCount ? `${journey.reviewCount} à vérifier`
       : journey.processingCount ? "En traitement" : plural(keptDocuments(documents).length, "reçue", "reçues")],
-    ["Brief", intakeWorkspace?.briefOutdated ? "À actualiser" : journey.briefConfirmed ? "Confirmé" : intakeWorkspace?.briefDraft ? "À relire" : "À préparer"],
+    ["Brief", documents === null ? "Indisponible" : intakeWorkspace?.briefOutdated ? "À actualiser" : journey.briefConfirmed ? "Confirmé" : intakeWorkspace?.briefDraft ? "À relire" : "À préparer"],
     [props.takeoffEnabled && reading.phase === "none" ? "Plans" : "Métré", !props.takeoffEnabled ? "Non utilisé" : props.plansError ? "Indisponible"
       : reading.phase === "running" ? "En cours" : reading.phase === "done" ? "Lecture terminée"
         : `${plansReceived} reçu${plansReceived > 1 ? "s" : ""} · ${plansReady} synchronisé${plansReady > 1 ? "s" : ""}`],

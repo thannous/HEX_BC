@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { indexSymbolPage } from "./bench/count-pins/symbols";
-import { vectorSymbolHits, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
+import { indexSymbolPage, SYMBOL_MAX_FAILED_ANCHORS } from "./bench/count-pins/symbols";
+import { vectorSymbolHits, vectorSymbolHitsInSlices, vectorSymbolHitsInZones } from "./count-marks-symbol-vector";
 import type { VectorPageExtraction } from "./vectors/extraction";
 
 // Five squares with a stem inside: the model, a copy, a grey copy, a « 4 » (a bar added across the stem), another copy.
@@ -153,4 +153,18 @@ it("reserves the match budget for exact copies before trying any repairs", async
 it("does not recover an empty frame from hatch alone", () => {
   const { drawing, index, pattern } = framedDrawings([hatch, []]);
   expect(vectorSymbolHits(drawing, pattern, performance.now() + 5000, { index }).hits).toHaveLength(1);
+});
+
+// Frames without the stem: each one an anchor that fails, and none a question. The model's own frame fails too, turned
+// a quarter: it counts among them.
+it.each([[0, false], [1, true]])("says a reading is cut short at the same count of failed frames, page or zones (%i past the most)", async (past, limited) => {
+  const empty = SYMBOL_MAX_FAILED_ANCHORS - 1 + past;
+  const { drawing, index, pattern } = framedDrawings([[stem], ...Array.from({ length: empty }, () => [])]);
+  const wide = { ...drawing, width: 40 * (empty + 1) } as VectorPageExtraction;
+  const page = await vectorSymbolHitsInSlices(wide, pattern, Infinity, { index, aborted: () => false });
+  const zones = await vectorSymbolHitsInZones(wide, pattern, [0, 1], Infinity, async function* (retry) {
+    yield { page: wide, index, anchors: wide.paths.flatMap(({ start }, id) => !retry || retry.has(start) ? [id] : []) };
+  }, () => false);
+  expect([page.limited, zones.limited]).toEqual([limited, limited]);
+  expect([page.hits.length, zones.hits.length]).toEqual([1, 1]);
 });

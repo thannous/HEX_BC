@@ -21,6 +21,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import type { ChatGptAvailableModel, ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { chatGptSignInErrorMessage } from "@/lib/ai/chatgpt-sign-in-errors";
 import { isLocalRuntimeBuild } from "@/lib/local-runtime";
+import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
 
 type Connection = NonNullable<
   Awaited<ReturnType<typeof loadChatGptConnection>>
@@ -49,7 +50,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
       models: [], preferences: state.model ? { model: state.model, reasoningEffort: state.reasoningEffort } : null,
     } : null);
     if (state?.sharing) {
-      const models = await loadChatGptModels();
+      const models = accepted(await loadChatGptModels());
       state = await loadChatGptConnection();
       if (state?.sharing) onOptionsChange?.({
         models,
@@ -106,7 +107,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
       await effect();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "La demande ChatGPT a échoué.",
+        actionErrorMessage(cause, "La demande ChatGPT a échoué."),
       );
     } finally {
       setBusy(false);
@@ -224,7 +225,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                const result = await connectChatGpt(selected?.id);
+                const result = accepted(await connectChatGpt(selected?.id));
                 window.location.assign(result.url);
               })
             }
@@ -263,7 +264,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
                 value={connection.selectedId ?? ""}
                 onChange={(event) =>
                   void run(async () => {
-                    await chooseChatGptAccount(event.target.value);
+                    accepted(await chooseChatGptAccount(event.target.value));
                     await reload();
                   })
                 }
@@ -291,7 +292,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
                   disabled={busy || !(selectedModel ?? connection.model)}
                   onClick={() =>
                     void run(async () => {
-                      const result = await testChatGptConnection();
+                      const result = accepted(await testChatGptConnection());
                       if (result.success)
                         setMessage(
                           `Connexion vérifiée avec ${result.model}. Cette vérification a utilisé votre forfait.`,
@@ -324,7 +325,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    const result = await connectChatGpt(selected?.id);
+                    const result = accepted(await connectChatGpt(selected?.id));
                     window.location.assign(result.url);
                   })
                 }
@@ -339,7 +340,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    const result = await connectChatGpt();
+                    const result = accepted(await connectChatGpt());
                     window.location.assign(result.url);
                   })
                 }
@@ -355,7 +356,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    const result = await disconnectChatGpt();
+                    const result = accepted(await disconnectChatGpt());
                     await reload();
                     setWelcome(false);
                     setMessage(

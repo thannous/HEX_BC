@@ -955,6 +955,8 @@ export function useEstimateEditorStatusController({
     }
     updateStateForScope(controllerScopeKey, (current) => ({
       ...current,
+      // Its answer stood for the dialog only: the alert follows the check read after each write (#1544).
+      workflowSendGating: null,
       isSendGatingDialogOpen: false,
     }));
   }, [controllerScopeKey, isDocumentScopeCurrent, routeVersionId, updateStateForScope]);

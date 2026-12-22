@@ -193,6 +193,12 @@
   justify-content: center;
 }
 
+.aboveSheets {
+  grid-area: above;
+  align-items: end;
+  justify-content: center;
+}
+
 /* ---------- the corners beside the toolbar: « Plan seul » before it, the assistant's entry after it ----------
    Three columns: the toolbar centred while the room allows, each corner in the room on its side, which keeps the
    corner's least width only while the corner shows. A toolbar too wide for the rest scrolls in its own column. */
@@ -460,6 +466,80 @@
       "top"
       "notice"
       "assistant"
+      "start"
+      "end"
+      "bottom";
+  }
+}
+
+/* The bars a tool lays over the plan, in a row of their own (`aboveSheets`): above the toolbar and, under 64rem, above
+   the sheets, which keep their place from the bottom edge whatever comes or goes there. */
+.overlay:has(> .aboveSheets) {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "top top top"
+    "start notice end"
+    "start above end"
+    "start bottom end";
+}
+
+.overlay:has(> .assistantPlace):has(> .aboveSheets) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "top top top"
+    "start notice end"
+    "start assistant end"
+    "start above end"
+    "start bottom end";
+}
+
+/* No toolbar under them (from 64rem the rails hold it): the bars stand on the bottom edge, without its row's gap. */
+:where([data-workspace]:not([data-workspace-narrow])) .aboveSheets:has(+ .bottom:empty) {
+  margin-block-end: calc(-1 * var(--workspace-inset));
+}
+
+@container (width < 64rem) {
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:has(> .aboveSheets) {
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, auto) auto;
+    grid-template-areas:
+      "top top"
+      "notice notice"
+      "above above"
+      "start end"
+      "bottom bottom";
+  }
+
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:has(> .assistantPlace):has(> .aboveSheets) {
+    grid-template-rows: auto auto minmax(0, 1fr) auto minmax(0, auto) auto;
+    grid-template-areas:
+      "top top"
+      "notice notice"
+      "assistant assistant"
+      "above above"
+      "start end"
+      "bottom bottom";
+  }
+}
+
+@container (width < 40rem) {
+  .overlay:has(> .aboveSheets) {
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, auto) minmax(0, auto) auto;
+    grid-template-areas:
+      "top"
+      "notice"
+      "above"
+      "start"
+      "end"
+      "bottom";
+  }
+
+  .overlay:has(> .assistantPlace):has(> .aboveSheets) {
+    grid-template-rows: auto auto minmax(0, 1fr) auto minmax(0, auto) minmax(0, auto) auto;
+    grid-template-areas:
+      "top"
+      "notice"
+      "assistant"
+      "above"
       "start"
       "end"
       "bottom";
@@ -854,6 +934,12 @@
   max-inline-size: var(--workspace-tab-max-inline-size);
   border-radius: var(--radius-tag);
   color: var(--muted-foreground);
+}
+
+/* A lone tab gives way with an ellipsis: there is no other tab to scroll to. */
+.tabItem:only-child {
+  flex: 0 1 auto;
+  min-inline-size: 0;
 }
 
 .tabItem:hover {
@@ -1425,6 +1511,27 @@ a.tab {
   min-block-size: var(--workspace-panel-heading-block-size);
   padding: var(--space-1) var(--space-2);
   line-height: calc(var(--workspace-panel-heading-block-size) - 2 * var(--space-1));
+}
+
+/* Beside a count and a control, a narrow column leaves the title a letter: it is then read, not shown. The icon of its
+   rail button and the count name the window. */
+[data-workspace-window] > .panelClip > .panelHeader[data-actions]:has(> .panelCount) {
+  container: window-heading / inline-size;
+}
+
+@container window-heading (width < 25rem) {
+  .panelHeading {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .panelCount {
+    margin-inline-end: auto;
+  }
 }
 
 .windowClose {

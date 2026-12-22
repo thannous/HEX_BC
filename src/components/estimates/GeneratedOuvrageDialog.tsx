@@ -51,6 +51,7 @@ import { GeneratedOuvrageDraftReview } from "./GeneratedOuvrageDraftReview";
 import { GeneratedOuvrageFooterBar } from "./GeneratedOuvrageFooterBar";
 import { GeneratedOuvrageDraftPicker } from "./GeneratedOuvrageDraftPicker";
 import type { GeneratedOuvrageDialogProps } from "@/hooks/estimate-editor-view-props";
+import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 type DialogStep = "input" | "generating" | "review" | "inserting" | "error";
 
@@ -310,7 +311,7 @@ function GeneratedOuvrageDialogSession({
       if (!isOpenRef.current || generateRequestRef.current !== requestId) return;
       setResumeError({
         draftId: requestedDraftId,
-        message: error instanceof Error ? error.message : "Réessayez ou actualisez la liste.",
+        message: actionErrorMessage(error, "Réessayez ou actualisez la liste."),
       });
       if (failureCode && [
         "GENERATED_OUVRAGE_NOT_RESUMABLE", "CONFLICT", "READ_ONLY",
@@ -363,7 +364,7 @@ function GeneratedOuvrageDialogSession({
           return;
         }
         setErrorMessage(
-          err instanceof Error ? err.message : "Erreur lors de la génération."
+          actionErrorMessage(err, "Erreur lors de la génération.")
         );
         setStep("error");
       } finally {
@@ -396,7 +397,7 @@ function GeneratedOuvrageDialogSession({
       } catch (err) {
         if (!isOpenRef.current || generateRequestRef.current !== requestId) return;
         setStatusMessage(
-          err instanceof Error ? err.message : "Erreur lors du rejet."
+          actionErrorMessage(err, "Erreur lors du rejet.")
         );
       } finally {
         if (isOpenRef.current && generateRequestRef.current === requestId) setRejectingCandidateId(null);

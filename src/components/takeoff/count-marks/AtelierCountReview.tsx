@@ -15,7 +15,7 @@ import { CountSymbolReviewProvider } from "./CountSymbolReviewQueue";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, useCountSymbolSearch } from "./CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "../identical-symbols/IdenticalSymbolsLayer";
 import { ItemDetailPlanFrame, ItemDetailPlanMessage, useItemDetailPlan, type ItemDetailPlanResolution } from "../item-detail/ItemDetailPlanPane";
-import { ItemDetailPlanToolbar } from "../item-detail/ItemDetailWorkspaceParts";
+import { ItemDetailPlanBars, ItemDetailPlanToolbar } from "../item-detail/ItemDetailWorkspaceParts";
 import { useWorkspaceFreeArea } from "../workshop/useWorkspaceFreeArea";
 import styles from "../AtelierTypography.module.css";
 import type { ItemDetailAnswer, ItemDetailLine, ItemDetailReading } from "@/lib/takeoff/item-detail";
@@ -133,7 +133,7 @@ function CountWorkspace({ projectId, line, reading, page, scopePages, resolution
         <IdenticalSymbolsLayer frame={pageFrame} projectId={projectId} /></>} />
     </div>}
     end={<>{frame.poste}<CountPanel line={line} answer={reading.answer} sent={reading.sent} confirmationHref={frame.confirmationHref} /></>}
-    bottom={<ItemDetailPlanToolbar plan={plan} />} />;
+    aboveSheets={<ItemDetailPlanBars plan={plan} />} bottom={<ItemDetailPlanToolbar plan={plan} />} />;
 }
 
 /** What the workshop lays around the count: its top row and notes, and the post's panel at the top of the end column. */

@@ -280,17 +280,26 @@ export function inReadingOrder(occurrences: readonly Occurrence[], example: Box 
 export type IdenticalSymbolsReading = { status: IdenticalSymbolsStatus; example: Box | null; occurrences: Occurrence[];
   setAside?: number; unpresented?: number };
 
+/** The copy whose centre the example holds. */
+function holds(example: Box, box: Box) {
+  const x = (box.x0 + box.x1) / 2, y = (box.y0 + box.y1) / 2;
+  return x >= example.x0 && x <= example.x1 && y >= example.y0 && y <= example.y1;
+}
+
+/** The same four edges, within a hundredth of the example's side: a smaller or shifted drawing is another one. */
+function atSamePlace(box: Box, example: Box) {
+  const dx = 0.01 * (example.x1 - example.x0), dy = 0.01 * (example.y1 - example.y0);
+  return Math.abs(box.x0 - example.x0) <= dx && Math.abs(box.x1 - example.x1) <= dx
+    && Math.abs(box.y0 - example.y0) <= dy && Math.abs(box.y1 - example.y1) <= dy;
+}
+
 /**
  * The copies as answered: the symbol tapped or framed always among them, added from its own box when the matcher stopped
  * (at its cap of matches, its time) before it reached it, else another copy would be shown as the one tapped; then
  * ordered from it, and only then cut to the answer's limit, so it stays first in a partial answer.
  */
 function withTheExample(occurrences: readonly Occurrence[], example: Box | null, exampleLegend: boolean) {
-  const holdsExample = (box: Box) => {
-    const x = (box.x0 + box.x1) / 2, y = (box.y0 + box.y1) / 2;
-    return example !== null && x >= example.x0 && x <= example.x1 && y >= example.y0 && y <= example.y1;
-  };
-  const all = example && !occurrences.some(({ box }) => holdsExample(box)) ? [...occurrences, { box: example, legend: exampleLegend }]
+  const all = example && !occurrences.some(({ box }) => holds(example, box)) ? [...occurrences, { box: example, legend: exampleLegend }]
     : occurrences;
   return inReadingOrder(all, example).slice(0, IDENTICAL_SYMBOLS_LIMITS.occurrences);
 }
@@ -323,8 +332,12 @@ async function vectorReading({ page, index, onInstallation, matchZones }: Vector
     || copies.length + Math.min(questions.length, QUESTIONS_PRESENTED) > IDENTICAL_SYMBOLS_LIMITS.occurrences;
   const shown = example ? normalised(example, width, height) : null;
   const exampleLegend = example ? legendAt((example.x0 + example.x1) / 2, (example.y0 + example.y1) / 2) : false;
+  // A question asked at the example's own place is the example: shown once, first, with its doubt (#1552).
+  const own = questions.filter(({ box }) => shown && atSamePlace(box, shown));
+  const asked = own.length && !copies.some(({ box }) => holds(shown!, box)) ? [own[0]] : [];
   // Every question the list leaves out, by the questions' limit or the list's, is announced.
-  const listed = presentQuestions(withTheExample(copies, shown, exampleLegend), questions, IDENTICAL_SYMBOLS_LIMITS.occurrences);
+  const listed = presentQuestions(withTheExample([...copies, ...asked], shown, exampleLegend),
+    questions.filter((question) => !own.includes(question)), IDENTICAL_SYMBOLS_LIMITS.occurrences);
   return { status: limited ? "limited" : "vector", example: shown, occurrences: listed.shown,
     ...(found.setAside ? { setAside: found.setAside } : {}),
     ...(listed.unpresented ? { unpresented: listed.unpresented } : {}) };

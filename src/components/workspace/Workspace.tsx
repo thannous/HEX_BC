@@ -235,6 +235,9 @@ export type WorkspaceProps = {
   end?: React.ReactNode;
   /** Bottom centre: the WorkspaceToolbar. */
   bottom?: React.ReactNode;
+  /** The bars and cards a tool lays over the plan: above the toolbar and, under 64rem, above the bottom sheets, so that
+   *  they come and go without moving a sheet under the member's finger. */
+  aboveSheets?: React.ReactNode;
   /** Top edge: the WorkspaceTabs of the open documents. */
   top?: React.ReactNode;
   /** Top end, opposite the tabs: a WorkspaceStrip with the screen's name and its main action. */
@@ -300,7 +303,7 @@ export type WorkspaceProps = {
  * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, top, topEnd, topTools, notice, endResize, endZones = false, sizesKey, planOnly: offersPlanOnly = true,
+  canvasLabel, canvas, start, end, bottom, aboveSheets, top, topEnd, topTools, notice, endResize, endZones = false, sizesKey, planOnly: offersPlanOnly = true,
   startRail, endRail, onNarrowChange, keepPanels = false, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -387,6 +390,11 @@ export function Workspace({
   const planOnlyCorner = offersPlanOnly && !railPlanOnly;
   // A :has() followed by the universal child selector invalidates large tables on every text edit.
   const hasCorners = assistantEntry || planOnlyCorner;
+  // The same slot whatever the width, placed by the stylesheet: a length being typed in a card survives the frame
+  // crossing 64rem (a window resized, a tablet turned).
+  const aboveSheetsSlot = aboveSheets ? (
+    <div key="above-sheets" className={cn(styles.slot, styles.aboveSheets)} data-workspace-slot="above-sheets">{aboveSheets}</div>
+  ) : null;
   const bottomSlot = bottom || hasCorners ? (
     <div key="bottom" className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom"
       data-workspace-corners={hasCorners ? "" : undefined}>
@@ -429,7 +437,7 @@ export function Workspace({
       {notice}
     </div>
   ) : null,
-  startSlot, endSlot, endGripRoom, ...(keptPanels ? [keptPanels] : []), bottomSlot, assistantSlot);
+  startSlot, endSlot, endGripRoom, ...(keptPanels ? [keptPanels] : []), aboveSheetsSlot, bottomSlot, assistantSlot);
   return (
     <WorkspaceContext.Provider value={context}>
       <WorkspaceWindowLinkScope>

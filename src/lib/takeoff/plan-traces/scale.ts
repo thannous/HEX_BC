@@ -4,7 +4,8 @@ import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
 import { activeCalibrationChecks, calibrationPerimeter, surfaceScaleUsable } from "@/lib/takeoff/vectors/calibration-check";
 import { MM_PER_POINT, pointScaleZone, pointsToGeometryMetres, segmentEntersBox, segmentScaleZone, type Box } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
-import { excludedScaleView, formatDenominator, toLengthMetres } from "@/lib/takeoff/vectors/scale";
+import type { VectorText } from "@/lib/takeoff/vectors/extraction";
+import { excludedScaleView, formatDenominator, printedScales, toLengthMetres } from "@/lib/takeoff/vectors/scale";
 
 /**
  * Which scale a hand measure may use, and why not (TI-662's rules, applied to a tracé). The verdict on a page's reading
@@ -123,12 +124,26 @@ export function planTraceRatio(denominator: number) {
  * whose several scales are not said, at another denominator, included). Nor without a cartouche ratio. Whether the
  * page needs a scale at all is the caller's (handScaleOffer « none »).
  */
-export function cartoucheHandScale(scale: PageScale | null, size: PlanPageSize):
-  { denominator: number; ratio: string; hand: PlanTraceHandScale } | null {
+export function cartoucheHandScale(scale: PageScale | null, size: PlanPageSize): RatioHandScale | null {
   const denominator = scale?.cartouche?.denominator;
   if (!scale || !denominator || severalScales(scale) || scale.reason === "dimension_mismatch" || scale.calibration) return null;
+  return ratioHandScale(denominator, size);
+}
+
+/** A printed ratio, its words and the hand scale that carries it on the page's physical size. */
+export type RatioHandScale = { denominator: number; ratio: string; hand: PlanTraceHandScale };
+
+function ratioHandScale(denominator: number, size: PlanPageSize): RatioHandScale | null {
   const hand = handScaleForDenominator(denominator, size);
   return hand ? { denominator, ratio: planTraceRatio(denominator), hand } : null;
+}
+
+/**
+ * The same offer on a page no automatic reading gave a scale to (its reading failed, or was never asked): the ratios its
+ * printed text names (#1189). Several (a detail view beside the plan) are all given, none chosen for the member.
+ */
+export function printedHandScales(texts: readonly VectorText[], size: PlanPageSize): RatioHandScale[] {
+  return printedScales(texts).flatMap((denominator) => ratioHandScale(denominator, size) ?? []);
 }
 
 /** The frames of a zoned page's detail views, in page points; the main view (zone 0) is outside all of them. */

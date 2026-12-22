@@ -176,7 +176,7 @@ describe("AffaireTakeoffZone", () => {
     expect(launch.getByText(/Si son périmètre a déjà été fixé/)).toBeVisible();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: { kind: "save_only", reason:
       "La clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion.",
-      waiting: { label: "Déjà lancé", itemList: false, reason: null } } }));
+      waiting: { label: "En attente", itemList: false, reason: null } } }));
     expect(save).not.toHaveBeenCalled();
     expect(assume).not.toHaveBeenCalled();
     await user.click(resume);
@@ -190,6 +190,25 @@ describe("AffaireTakeoffZone", () => {
     expect(save.mock.invocationCallOrder[1]).toBeLessThan(assume.mock.invocationCallOrder[0]!);
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("region", { name: "Métré de l’affaire" })).toBeVisible();
+  });
+
+  it("offers the waiting request's own resume with the key chosen since the plan was disconnected, and starts nothing by itself (#1577)", async () => {
+    const data = blocked({ reason: "CHATGPT_NOT_CONNECTED", action: "resume", hasPayer: true, payerIsViewer: true });
+    read.mockResolvedValue({ ok: true, data });
+    payment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
+    assume.mockResolvedValue({ ok: true, data: { requestId, state: "evaluating", reason: null, message: null, action: "none", actionLabel: null } });
+    show(data);
+    const user = userEvent.setup();
+    const launch = await openPreparation(user);
+    const resume = await launch.findByRole("button", { name: "Reprendre avec ma clé API" });
+    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: { kind: "save_only",
+      reason: "La demande de métré est en attente : reprenez-la dans « Vérifier et lancer ».",
+      waiting: { label: "En attente", itemList: false, reason: null } } }));
+    expect(launch.queryByText(/avec votre forfait/)).toBeNull();
+    expect(assume).not.toHaveBeenCalled();
+    await user.click(resume);
+    expect(assume).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestId, action: "resume",
+      paymentChoice: expect.objectContaining({ source: "personal_api_key", expectedMaxCostCents: 2500 }) }));
   });
 
   // « Annuler ce lancement »: one confirmation, then the zone reads itself at once and its options launch again, with no
@@ -359,7 +378,7 @@ describe("AffaireTakeoffZone", () => {
     show(waiting);
     await openPreparation();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: expect.objectContaining({ kind: "save_only",
-      waiting: expect.objectContaining({ label: "Déjà lancé", itemList: true }) }) }));
+      waiting: expect.objectContaining({ label: "En attente", itemList: true }) }) }));
     cleanup();
     show(blocked({ reason: "OPERATOR_REQUIRED", action: "none" }), false);
     expect(screen.getByText("Prise en charge par un métreur requise.")).toBeInTheDocument();

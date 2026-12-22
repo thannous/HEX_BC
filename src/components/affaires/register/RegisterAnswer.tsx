@@ -14,6 +14,7 @@ import type { AffaireRegisterEntry, RegisterAnswerSource } from "@/lib/affaires/
 import { documentSlots, documentStatus, outstandingChoices } from "@/lib/affaires/register-documents";
 import { clientSuggestion, registerAnswerTool } from "@/lib/affaires/register-answer";
 import type { AffaireRegisterCardProps } from "./registerTypes";
+import { accepted } from "@/lib/http/action-refusal";
 import { getErrorMessage } from "./registerViewModel";
 
 const RegisterPlanCheckDialog = dynamic(() => import("./RegisterPlanCheckDialog"), { ssr: false });
@@ -56,12 +57,12 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
       try {
         const documents = missing ? outstandingChoices(entry.code, retained?.choices,
           { reason: "answered", answer: answer.trim() }) : undefined;
-        await updateAffaireRegisterEntryStatusAction({
+        accepted(await updateAffaireRegisterEntryStatusAction({
           projectId, versionId, entryId: entry.id, status: documents ? documentStatus(documents) : "validated",
           ...(documents && { documents }),
           ...(synced && { answerSource: synced }),
           comment: documents ? retained?.comment ?? null : answer.trim(), expectedUpdatedAt: entry.updatedAt,
-        });
+        }));
         toast.success({ title: "Réponse enregistrée", description: "Décision ajoutée à l’historique." });
         router.refresh();
       } catch (cause) {

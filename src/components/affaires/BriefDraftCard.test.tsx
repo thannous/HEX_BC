@@ -657,3 +657,18 @@ it("reopens the perimeter when only the pricing synthesis changes", async () => 
   expect(await screen.findByText("À relire · Périmètre")).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
 });
+
+it("dit pourquoi une modification est refusée, et garde la saisie", async () => {
+  vi.mocked(updateAffaireBrief).mockResolvedValueOnce({ ok: false, message: "Le brief a changé. Actualisez avant d’enregistrer vos modifications." })
+    .mockRejectedValueOnce(Object.assign(new Error("Minified React error #441"), { digest: "fictif" }));
+  const user = renderCard();
+  await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
+  const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
+  await user.type(field, "Plomberie uniquement");
+  await user.click(screen.getByRole("button", { name: "Enregistrer la consigne" }));
+  expect(await screen.findByText("Le brief a changé. Actualisez avant d’enregistrer vos modifications.")).toBeVisible();
+  expect(field).toHaveValue("Plomberie uniquement");
+  await user.click(screen.getByRole("button", { name: "Enregistrer la consigne" }));
+  expect(await screen.findByText("Impossible d’enregistrer la modification.")).toBeVisible();
+  expect(screen.queryByText(/Minified/)).toBeNull();
+});

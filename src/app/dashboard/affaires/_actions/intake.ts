@@ -10,6 +10,8 @@ import { intakeAiChoiceSchema, intakeLaunchPhaseSchema, type IntakeAiChoice, typ
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { buildIntakeAnalysisFeedback, type IntakeAnalysisAttempt } from "@/lib/affaires/intake-analysis-feedback";
 import { ApiError, badRequest, internalError, notFound } from "@/lib/http/api-error";
+import { answerRefusal } from "@/lib/http/action-refusal";
+import { DriveStoreError } from "@/lib/affaires/google-drive/store";
 import { isIntakeDecisionsSelected } from "@/lib/affaires/intake-decisions";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { revalidatePath } from "next/cache";
@@ -190,12 +192,14 @@ export async function reclassifyAffaireDocument(
   input: ReclassifyAffaireDocumentInput
 ) {
   const parsed = reclassifyAffaireDocumentInputSchema.parse(input);
-  const result = await reclassifyAffaireDocumentServer(parsed);
+  return answerRefusal(async () => {
+    const result = await reclassifyAffaireDocumentServer(parsed);
 
-  revalidatePath("/dashboard/affaires");
-  revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
+    revalidatePath("/dashboard/affaires");
+    revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
 
-  return result;
+    return result;
+  });
 }
 
 /** One response for the selection. Each item keeps its access check, concurrency guard
@@ -369,16 +373,28 @@ export async function setAffaireDocumentAsPrimary(
   input: SetAffaireDocumentAsPrimaryInput
 ) {
   const parsed = affaireDocumentIdSchema.parse(input);
-  const result = await setAffaireDocumentAsPrimaryServer(parsed);
+  return answerRefusal(async () => {
+    const result = await setAffaireDocumentAsPrimaryServer(parsed);
 
-  revalidatePath("/dashboard/affaires");
-  revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
+    revalidatePath("/dashboard/affaires");
+    revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
 
-  return result;
+    return result;
+  });
 }
 
 export async function deleteAffaireIntakeDocument(input: { projectId: string; documentId: string }) {
   const parsed = affaireDocumentIdSchema.parse(input);
+  try {
+    return await answerRefusal(() => deleteDocument(parsed));
+  } catch (cause) {
+    // Its texts say what was removed and how to resume: written for the member, interruptions included.
+    if (cause instanceof DriveStoreError) return { ok: false, message: cause.message } as const;
+    throw cause;
+  }
+}
+
+async function deleteDocument(parsed: z.infer<typeof affaireDocumentIdSchema>) {
   const access = await requireAffaireAccess(parsed.projectId, "write");
   const syncPriorities = () => syncAffaireIntakeDocumentPriorities({ supabase: access.context.supabase, projectId: parsed.projectId });
   let result: Awaited<ReturnType<typeof deleteIntakeDocumentCopy>>;
@@ -413,19 +429,23 @@ export async function resolveAffaireBriefPlanGap(input: { projectId: string; ent
     projectId: z.string().uuid(), entryIndex: z.number().int().min(0).max(11),
     expectedUpdatedAt: z.string().datetime({ offset: true }),
   }).strict().parse(input);
-  const result = await resolveAffaireBriefPlanGapServer(parsed);
-  revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
-  return result;
+  return answerRefusal(async () => {
+    const result = await resolveAffaireBriefPlanGapServer(parsed);
+    revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
+    return result;
+  });
 }
 
 export async function updateAffaireBrief(input: UpdateAffaireBriefInput) {
   const parsed = updateAffaireBriefInputSchema.parse(input);
-  const result = await updateAffaireBriefServer(parsed);
+  return answerRefusal(async () => {
+    const result = await updateAffaireBriefServer(parsed);
 
-  revalidatePath("/dashboard/affaires");
-  revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
+    revalidatePath("/dashboard/affaires");
+    revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
 
-  return result;
+    return result;
+  });
 }
 
 /** The payer notice the brief's confirmation dialog shows, read when it opens; it changes nothing. */

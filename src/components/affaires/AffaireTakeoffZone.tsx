@@ -230,16 +230,18 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   }
 
   const options = model?.options;
-  const keyRecovery = options?.mode === "save_only" && shown?.request?.reason === "API_KEY_CONNECTION_CHANGED"
-    && model?.gesture?.kind === "resume" ? model.gesture : null;
+  // The request waiting can be resumed: the last step offers it with the source chosen now, as the zone does (#1577).
+  const recovery = options?.mode === "save_only" && !shown?.unrequestedRunning && model?.gesture?.kind === "resume" ? model.gesture : null;
+  const keyReplaced = recovery && shown?.request?.reason === "API_KEY_CONNECTION_CHANGED";
   const dialogMode: LaunchMetreDialogMode | null = !options ? null : options.mode === "version" ? { kind: "version" }
     : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
-    : { kind: "save_only", reason: keyRecovery && model?.message ? takeoffReason(model.message) : options.reason,
+    : { kind: "save_only", reason: !recovery ? options.reason : keyReplaced && model?.message ? takeoffReason(model.message)
+      : "La demande de métré est en attente : reprenez-la dans « Vérifier et lancer ».",
       // Launched and not started yet (no analysis runs): the page names it and says why it waits, from the request.
       ...(shown?.request && shown.request.state !== "admitted" && !shown.unrequestedRunning && { waiting: {
-        label: "Déjà lancé", itemList: shown.request.reason === "ITEM_LIST_TO_PREPARE",
-        // The key's recovery already says the request's reason as the options' own: it is not said twice.
-        reason: model?.message && !keyRecovery ? takeoffReason(model.message) : null,
+        label: shown.request.state === "evaluating" ? "En préparation" : "En attente", itemList: shown.request.reason === "ITEM_LIST_TO_PREPARE",
+        // The recovery says why the request waits, beside its button and for the source chosen: it is not said twice.
+        reason: model?.message && !recovery ? takeoffReason(model.message) : null,
         // Canceled, the zone is read again at once: its options then launch with the current preparation.
         ...(model?.cancel && { cancel: <TakeoffLaunchCancelControl key={model.cancel.requestId} projectId={projectId}
           requestId={model.cancel.requestId} disabled={leaving || preparing || resuming} onCanceled={() => {
@@ -321,12 +323,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         pageNavigating={leaving || resuming}
         onRegisterSave={registerSave}
         onBusyChange={setPreparing}
-        launchRecovery={keyRecovery && <div className="space-y-2">
+        launchRecovery={recovery && <div className="space-y-2">
           <h4 className="text-sm font-semibold">Reprendre la demande existante</h4>
           <p className="text-sm text-muted-foreground">Si son périmètre a déjà été fixé, la demande le conserve. Vos options modifiées s’appliqueront alors à un prochain métré.</p>
-          <TakeoffAssumeControls key={`${keyRecovery.requestId}:${keyRecovery.revision}`}
-            projectId={projectId} requestId={keyRecovery.requestId} revision={keyRecovery.revision} action="resume"
-            label={keyRecovery.label} busyLabel="Reprise du métré…" disabled={leaving || preparing} requireExplicitPayment onBusyChange={setResuming}
+          <TakeoffAssumeControls key={`${recovery.requestId}:${recovery.revision}`}
+            projectId={projectId} requestId={recovery.requestId} revision={recovery.revision} action="resume"
+            waitingReason={!keyReplaced && model?.message && shown?.request?.reason ? { code: shown.request.reason, message: model.message } : undefined}
+            label={recovery.label} busyLabel="Reprise du métré…" disabled={leaving || preparing} requireExplicitPayment onBusyChange={setResuming}
             beforeConfirm={async () => {
               const save = savePreparation.current;
               if (!save) throw new Error("Préparation non chargée.");

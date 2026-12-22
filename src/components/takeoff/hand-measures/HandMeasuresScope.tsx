@@ -51,7 +51,7 @@ import {
   type HandMeasure,
   type HandMeasurePointer,
 } from "@/lib/takeoff/plan-traces/hand-measures";
-import { cartoucheHandScale, handScaleDenominator, planTraceView } from "@/lib/takeoff/plan-traces/scale";
+import { cartoucheHandScale, handScaleDenominator, planTraceView, type RatioHandScale } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue, planTraceValue, previewSurface, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { TRACE_PICK_SENTENCES, tracePickUnavailableReason, type TracePicked } from "@/lib/takeoff/plan-traces/trace-pick";
 
@@ -71,6 +71,7 @@ import { useHandBandExclusion } from "@/components/takeoff/shared-bands/sharedBa
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 import { HandTipScope } from "./HandTipScope";
+import { usePrintedHandScales } from "./usePrintedHandScales";
 import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
 import { draftForTool, liveUndoIds, remainingUndo, type PendingUndo, type StrokeDraft, type UndoBatch } from "./handMeasureTransitions";
 import { useHandCarry, type HandCarry } from "./useHandCarry";
@@ -449,8 +450,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     scale: basisScale, hand, size: offerSize, measure }) : null, [basisScale, hand, measure, offerSize, registered, status]);
   // The title block's ratio, in one gesture, where a scale is to be posed and may be: never over a page's own usable scale
   // or a hand one, on a contradicted page (canPose), by a member who may not draw, or under a scale a sent poste froze.
-  const cartouche = scaleOffer?.kind === "none" && scaleOffer.canPose && canEdit && !scaleFrozen && basisSize
-    ? cartoucheHandScale(basisScale, basisSize) : null;
+  // Where no automatic reading gave the page a scale, its printed text says the ratio (usePrintedHandScales).
+  const scaleSize = scaleOffer?.kind === "none" && scaleOffer.canPose && canEdit && !scaleFrozen ? basisSize : null;
+  const printedScales = usePrintedHandScales(scaleSize && !basisScale ? shownFrame?.printedLabels : undefined, scaleSize);
+  const cartoucheScales = useMemo(() => {
+    if (!scaleSize || !basisScale) return printedScales;
+    const offered = cartoucheHandScale(basisScale, scaleSize);
+    return offered ? [offered] : [];
+  }, [basisScale, printedScales, scaleSize]);
 
   /** The page a command writes on: the copy, the page and its geometry, registered or as the screen shows it. */
   const commandPage = useCallback(() => (target && shownFrame ? handMeasureCommandPage({ plan: target.plan, page,
@@ -1323,23 +1330,22 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    * it serves (cartoucheHandScale): on a contradicted page planTraceScale would ignore a hand scale anyway. Once it is
    * written, on the page and poste it was asked for, the tool asked first goes on, or pointing a dimension, if on, stops.
    */
-  const applyCartoucheScale = useCallback(() => {
-    if (!cartouche) return;
+  const applyCartoucheScale = useCallback((offered: RatioHandScale) => {
     if (busy) {
       sayBusy();
       return;
     }
-    const command = commandOf([{ type: "set_scale", ...cartouche.hand }]);
+    const command = commandOf([{ type: "set_scale", ...offered.hand }]);
     if (!command) return;
     const asked = { identity, page };
-    const said = uiFill(uiText("Échelle {ratio} du cartouche posée : les tracés de cette page ont leur valeur."), { ratio: cartouche.ratio });
+    const said = uiFill(uiText("Échelle {ratio} du cartouche posée : les tracés de cette page ont leur valeur."), { ratio: offered.ratio });
     void run(command, { kind: "scale" }).then((applied) => {
       if (!applied || !stillAsked(asked)) return;
       if (!resumeAfterScale(asked) && toolRef.current === "scale") applyTool(null);
       setNotice({ text: said, tone: "success" });
       setAnnouncement(said);
     });
-  }, [applyTool, busy, cartouche, commandOf, identity, page, resumeAfterScale, run, sayBusy, stillAsked, uiText]);
+  }, [applyTool, busy, commandOf, identity, page, resumeAfterScale, run, sayBusy, stillAsked, uiText]);
 
   const retry = useCallback(() => {
     if (!failed || busy) return;
@@ -1557,7 +1563,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     finish, undoVertex, escape,
     cancelStroke, snap, setSnap, strokes: pageStrokes, retryStrokes, scaleOffer, poseScale,
     scaleDraft: scaleDraft.page === page ? scaleDraft : { page, from: null, to: null }, scaleFrozen, setScale, clearScale,
-    cartoucheScale: cartouche ? { ratio: cartouche.ratio } : null, applyCartoucheScale, scaleEntryInCard: entryHosts > 0, hostScaleEntry,
+    cartoucheScales, applyCartoucheScale, scaleEntryInCard: entryHosts > 0, hostScaleEntry,
     cancelScale: () => {
       setScaleDraft({ page, from: null, to: null });
       if (tool === "scale") applyTool(null);

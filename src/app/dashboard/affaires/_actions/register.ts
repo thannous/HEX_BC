@@ -1,6 +1,7 @@
 "use server";
 
 import { documentChoicesSchema } from "@/lib/affaires/register-documents";
+import { answerRefusal } from "@/lib/http/action-refusal";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -116,11 +117,13 @@ export async function createAffaireRegisterEntryAction(
       ? normalizeAffaireRegisterText(input.sourceFileName, 255)
       : null,
   });
-  const result = await createAffaireRegisterEntry(parsed);
+  return answerRefusal(async () => {
+    const result = await createAffaireRegisterEntry(parsed);
 
-  revalidateAffaireRegisterPaths(parsed.projectId, parsed.versionId ?? result.entry.versionId);
+    revalidateAffaireRegisterPaths(parsed.projectId, parsed.versionId ?? result.entry.versionId);
 
-  return result;
+    return result;
+  });
 }
 
 export async function updateAffaireRegisterEntryStatusAction(
@@ -130,19 +133,21 @@ export async function updateAffaireRegisterEntryStatusAction(
     ...input,
     comment: input.comment ? normalizeAffaireRegisterText(input.comment, 320) : null,
   });
-  const result = await updateAffaireRegisterEntryStatus({
-    projectId: parsed.projectId,
-    entryId: parsed.entryId,
-    status: parsed.status,
-    documents: parsed.documents,
-    answerSource: parsed.answerSource,
-    expectedUpdatedAt: parsed.expectedUpdatedAt,
-    comment: parsed.comment ?? null,
+  return answerRefusal(async () => {
+    const result = await updateAffaireRegisterEntryStatus({
+      projectId: parsed.projectId,
+      entryId: parsed.entryId,
+      status: parsed.status,
+      documents: parsed.documents,
+      answerSource: parsed.answerSource,
+      expectedUpdatedAt: parsed.expectedUpdatedAt,
+      comment: parsed.comment ?? null,
+    });
+
+    revalidateAffaireRegisterPaths(parsed.projectId, parsed.versionId ?? result.entry.versionId);
+
+    return result;
   });
-
-  revalidateAffaireRegisterPaths(parsed.projectId, parsed.versionId ?? result.entry.versionId);
-
-  return result;
 }
 
 export async function requestAffaireRegisterRevalidationAction(
@@ -155,20 +160,22 @@ export async function requestAffaireRegisterRevalidationAction(
       : null,
     comment: input.comment ? normalizeAffaireRegisterText(input.comment, 320) : null,
   });
-  const result = await requestAffaireRegisterRevalidation({
-    expectedUpdatedAt: parsed.expectedUpdatedAt,
-    projectId: parsed.projectId,
-    entryId: parsed.entryId,
-    cause: parsed.cause,
-    impactedStages: parsed.impactedStages,
-    triggerDocumentId: parsed.triggerDocumentId ?? null,
-    triggerFileName: parsed.triggerFileName ?? null,
-    comment: parsed.comment ?? null,
+  return answerRefusal(async () => {
+    const result = await requestAffaireRegisterRevalidation({
+      expectedUpdatedAt: parsed.expectedUpdatedAt,
+      projectId: parsed.projectId,
+      entryId: parsed.entryId,
+      cause: parsed.cause,
+      impactedStages: parsed.impactedStages,
+      triggerDocumentId: parsed.triggerDocumentId ?? null,
+      triggerFileName: parsed.triggerFileName ?? null,
+      comment: parsed.comment ?? null,
+    });
+
+    revalidateAffaireRegisterPaths(parsed.projectId, parsed.versionId ?? result.entry.versionId);
+
+    return result;
   });
-
-  revalidateAffaireRegisterPaths(parsed.projectId, parsed.versionId ?? result.entry.versionId);
-
-  return result;
 }
 
 export async function continueAffaireRegisterWithHypothesisAction(
@@ -178,16 +185,18 @@ export async function continueAffaireRegisterWithHypothesisAction(
     ...input,
     comment: input.comment ? normalizeAffaireRegisterText(input.comment, 320) : null,
   });
-  const result = await continueAffaireRegisterWithHypothesis({
-    expectedUpdatedAt: parsed.expectedUpdatedAt,
-    projectId: parsed.projectId,
-    entryId: parsed.entryId,
-    comment: parsed.comment ?? null,
+  return answerRefusal(async () => {
+    const result = await continueAffaireRegisterWithHypothesis({
+      expectedUpdatedAt: parsed.expectedUpdatedAt,
+      projectId: parsed.projectId,
+      entryId: parsed.entryId,
+      comment: parsed.comment ?? null,
+    });
+
+    revalidateAffaireRegisterPaths(parsed.projectId, parsed.versionId ?? result.entry.versionId);
+
+    return result;
   });
-
-  revalidateAffaireRegisterPaths(parsed.projectId, parsed.versionId ?? result.entry.versionId);
-
-  return result;
 }
 
 export async function fetchAffaireRegisterReviewExportAction(

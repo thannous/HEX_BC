@@ -26,7 +26,7 @@ test(
   { tags: ["smoke", "anonymous"], platforms: ["web"] },
   async ({ app, screen, browser }) => {
     await app.open("/dashboard/affaires");
-    await expect(browser).toHaveURL("/login");
+    await expect(browser).toHaveURL("/login?next=%2Fdashboard%2Faffaires");
     await expect(screen.getByRole("heading", "Connexion", { exact: true })).toBeVisible();
 
     const email = screen.getByLabel("Email", { exact: true });
@@ -48,7 +48,7 @@ test(
     await expect(hide).toHaveAttribute("aria-pressed", "true");
     await hide.tap();
     await expect(show).toHaveAttribute("aria-pressed", "false");
-    await expect(browser).toHaveURL("/login");
+    await expect(browser).toHaveURL("/login?next=%2Fdashboard%2Faffaires");
     await app.screenshot("anonymous-login-hydrated");
   }
 );

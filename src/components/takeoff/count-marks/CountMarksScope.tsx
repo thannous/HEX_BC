@@ -224,17 +224,24 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   frameRef.current = planFrame;
 
   // What is shown: a completion touches it only while it is still what started it.
-  const screen = projectId;
+  // Another quote version is another screen: a read started before it, by another reader, never lands on its marks.
+  const screen = revisionVersion ? `${projectId}/${revisionVersion}` : projectId;
   const start = useCompletions({ screen, item: answerId, reading: String(page) });
   const shownRef = useRef({ answerId, page, inScope });
   useLayoutEffect(() => {
     shownRef.current = { answerId, page, inScope };
   });
 
-  // A refusal belongs to the answer it was met on; a new answer is read from nothing.
-  const [refusedFor, setRefusedFor] = useState(answerId);
-  if (refusedFor !== answerId) {
-    setRefusedFor(answerId);
+  // A refusal belongs to the answer it was met on; a new answer is read from nothing. So is the same one when the quote
+  // version it was sent to arrives or changes, without mounting the screen around it again (#1200).
+  const [refusedFor, setRefusedFor] = useState({ answerId, revisionVersion });
+  if (refusedFor.answerId !== answerId || refusedFor.revisionVersion !== revisionVersion) {
+    setRefusedFor({ answerId, revisionVersion });
+    if (refusedFor.revisionVersion !== revisionVersion) {
+      setEditStopped(false);
+      setDialog(null);
+      setDestinations({});
+    }
     setRefused(false);
     setLoaded(null);
     setRemoved(null);

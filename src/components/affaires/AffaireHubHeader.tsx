@@ -38,7 +38,8 @@ export function affaireVersionLabel(version: Pick<AffaireHubVersionSummary, "ver
 
 /** The overview's head, as the board: the affaire's status, its scope and its remise date, and the page's two actions. */
 export type AffaireOverviewHead = {
-  status: { label: string; variant: "neutral" | "info" | "success" | "warning" };
+  /** Null while it is unknown: the dossier could not be read. */
+  status: { label: string; variant: "neutral" | "info" | "success" | "warning" } | null;
   /** The lots of the brief: « Plomberie sanitaire, R+1 ». */
   scope: string | null;
   /** The remise date the dossier states. */
@@ -113,7 +114,7 @@ export function AffaireHubHeader({
     }
     return (
       <AffairePageHead projectId={projectId} projectName={saved.projectName}
-        tag={<Badge variant={overview.status.variant}>{overview.status.label}</Badge>}
+        tag={overview.status ? <Badge variant={overview.status.variant}>{overview.status.label}</Badge> : null}
         context={addressee}
         facts={factsLine([
           saved.reference.trim(), saved.clientName.trim(), saved.projectType && PROJECT_ICONS[saved.projectType].label,

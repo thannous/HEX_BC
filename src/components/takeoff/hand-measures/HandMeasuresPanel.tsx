@@ -112,6 +112,10 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
   const pointed = hand.scaleDraft.from && hand.scaleDraft.to;
   // A page carrying a live tracé of a sent poste keeps its hand scale: the database refuses any change of it.
   const mayPose = hand.canEdit && !hand.scaleFrozen;
+  // The title block's ratio in one gesture where it may serve, a dimension pointed otherwise or instead; left to the
+  // stroke card while it offers them.
+  const offersScale = mayPose && offer?.kind === "none" && offer.canPose && !views && !pointed
+    && !(hand.scaleEntryInCard && cardOffersScale(hand));
   return (
     <section className={workspaceContent.section} aria-labelledby="mesures-main-echelle">
       <h3 id="mesures-main-echelle" className={workspaceContent.sectionTitle}>
@@ -145,11 +149,10 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <p className="text-sm" data-testid="mesures-main-echelle"><UiText value="Sans échelle : {reason}" values={{ reason: uiText(offer.reason) }} /></p>
-              {/* The title block's ratio in one gesture where it may serve, a dimension pointed otherwise or instead; left to
-                  the stroke card while it offers them. */}
-              {mayPose && offer.canPose && !views && !pointed && !(hand.scaleEntryInCard && cardOffersScale(hand))
-                ? <HandScaleChoice hand={hand} point /> : null}
+              {/* Beside a ratio offered, whose line says where it comes from, the reason would only say it again. */}
+              <p className="text-sm" data-testid="mesures-main-echelle">{offersScale && hand.cartoucheScales.length ? "Sans échelle"
+                : <UiText value="Sans échelle : {reason}" values={{ reason: uiText(offer.reason) }} />}</p>
+              {offersScale ? <HandScaleChoice hand={hand} point /> : null}
             </div>
           )}
       {views?.posed ? (

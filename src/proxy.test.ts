@@ -77,6 +77,12 @@ describe("session refresh response security with the installed SSR SDK", () => {
     expect(login.status).toBe(307);
     expect(login.headers.get("location")).toBe("https://app.example.invalid/dashboard");
     expect(authCalls).toEqual(["/auth/v1/.well-known/jwks.json", "/auth/v1/user"]);
+
+    // Already signed in, in another tab: the page asked opens at once; never another site's.
+    const asked = async (next: string) => (await proxy(new NextRequest(
+      `https://app.example.invalid/login?next=${encodeURIComponent(next)}`, { headers: { cookie } }))).headers.get("location");
+    expect(await asked("/dashboard/affaires?page=2")).toBe("https://app.example.invalid/dashboard/affaires?page=2");
+    expect(await asked("//evil.invalid/dashboard")).toBe("https://app.example.invalid/dashboard");
   });
 
   it("keeps the login page open for a deleted account whose token is still validly signed", async () => {
@@ -100,7 +106,7 @@ describe("session refresh response security with the installed SSR SDK", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "refresh_token_not_found", msg: "Invalid Refresh Token" }, { status: 400 })));
     const response = await proxy(request("/dashboard/memberships"));
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("https://app.example.invalid/login");
+    expect(response.headers.get("location")).toBe("https://app.example.invalid/login?next=%2Fdashboard%2Fmemberships");
     expect(response.cookies.getAll().length).toBeGreaterThan(0);
     expect(response.cookies.getAll().every((cookie) => cookie.maxAge === 0 && cookie.secure)).toBe(true);
     expect(response.headers.get("cache-control")).toContain("no-store");

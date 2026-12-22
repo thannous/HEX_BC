@@ -254,6 +254,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     marginAnalysis?: string;
     plansSummary?: string;
     register?: string;
+    dossier?: string;
   } = {};
 
   if (timelineResult.status === "rejected") {
@@ -278,11 +279,16 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       "Impossible de charger le registre affaire pour le moment.";
   }
 
-  const intakeWorkspace: AffaireIntakeWorkspace | null =
+  const intakeWorkspace: AffaireIntakeWorkspace | null | undefined =
     intakeWorkspaceResult.status === "fulfilled"
       ? intakeWorkspaceResult.value
-      : null;
+      : undefined;
   const hasIntakeWorkspaceError = intakeWorkspaceResult.status === "rejected";
+  if (intakeWorkspaceResult.status === "rejected") {
+    // Said on the page: a dossier that could not be read must never look like an empty one (#1653).
+    console.error("Impossible de lire le dossier de l’affaire.", { projectId, cause: intakeWorkspaceResult.reason });
+    sectionErrors.dossier = "Vos pièces et votre brief n’ont pas pu être affichés. Rien n’a été modifié.";
+  }
 
   if (takeoffEnabled) {
     const takeoffData = await takeoffDataPromise;
@@ -352,7 +358,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     registerSummary: effectiveRegisterSummary,
     approvalSummary: effectiveApprovalSummary,
     hasIntakeWorkspaceError,
-    intakeWorkspace: effectiveIntakeWorkspace,
+    intakeWorkspace: effectiveIntakeWorkspace ?? null,
     versionZeroSummary: effectiveVersionZeroSummary,
     currentVersion: effectiveSummary.currentVersion
       ? {

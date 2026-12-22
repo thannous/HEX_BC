@@ -163,6 +163,23 @@ function tablet(width: { current: number }) {
   };
 }
 
+describe("the tools' cards (aboveSheets)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keep what is typed in them when the frame crosses 64rem, both ways", async () => {
+    const turn = tablet({ current: 1280 });
+    const user = userEvent.setup();
+    render(<Workspace canvasLabel="Plan" canvas={null} aboveSheets={<input aria-label="Longueur réelle" />} bottom={<p>Outils</p>} />);
+    const length = () => screen.getByRole("textbox", { name: "Longueur réelle" });
+    await user.type(length(), "12,40");
+    for (const [width, narrow] of [[820, true], [1280, false]] as const) {
+      turn(width);
+      expect(document.querySelector("[data-workspace]")!.hasAttribute("data-workspace-narrow")).toBe(narrow);
+      expect(length()).toHaveValue("12,40");
+    }
+  });
+});
+
 // A tool's own panel (no WorkspacePanel) whose task waits for a gesture on the plan: folded by another sheet, it hid the
 // task's instruction while the plan still waited for the gesture.
 describe("useWorkspaceToolSheet under 64rem", () => {

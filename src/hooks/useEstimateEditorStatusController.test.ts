@@ -720,6 +720,9 @@ describe("useEstimateEditorStatusController current send gating", () => {
 
     harness.rerender(defaultProps({ preloadGating: true, version: createVersion("draft", "version-1", second) }));
     await waitFor(() => expect(harness.result.current.meta.currentSendGating).toEqual(blocked));
+    // The alert at the top of the page and the assistant's badge read the same current answer (#1544).
+    expect(harness.result.current.state.sendGating).toEqual(blocked);
+    expect(harness.result.current.meta.sendBlockingFlags).toEqual(blocked.blockingFlags);
     expect(harness.result.current.meta.isCurrentSendGatingPending).toBe(false);
   });
 

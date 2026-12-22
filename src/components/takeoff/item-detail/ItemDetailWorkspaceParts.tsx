@@ -301,39 +301,12 @@ function PlanZoomReset({ plan, className }: { plan: Pick<ItemDetailPlan, "zoom" 
 }
 
 /**
- * What stands at the bottom of the plan. Under 64rem, the plan's toolbar: the zoom (« Ajuster » fits the page in what the
- * panels leave free), then the hand measures' set (worded where it fits), « Forme », the marks' and the symbol search's
- * commands, the screen's « Actions » (with the workshop's room tool and the surface deductions), and the page being
- * drawn. From 64rem the tools are in the start rail
- * (ItemDetailPlanRail) and the windows' buttons in the end one. At every width, the cards a tool lays there: the symbol
- * search's own commands and messages, the stroke in progress's controls, the shape tool's, « Symboles identiques »'s bar (kept in « Plan
- * seul »).
+ * The cards and bars a tool lays over the plan: the symbol search's own commands and messages, the stroke in progress's
+ * controls, the shape tool's, « Symboles identiques »'s bar (kept in « Plan seul »). From 64rem, beside their tool's button
+ * or at the bottom of the plan; under it, just above the sheets (Workspace `aboveSheets`), so that a bar that comes with a
+ * poste never moves the list under the member's finger (#1548).
  */
-export function ItemDetailPlanToolbar({
-  plan,
-  posteHighlight = false,
-  alreadyTaken = false,
-  handUnavailable = null,
-  countMarksUnavailableReason = null,
-  symbolUnavailableReason = null,
-  posteHighlightReason = null,
-  onDisabledTool,
-  actions,
-}: {
-  plan: ItemDetailPlan;
-  /** Under 64rem, at the toolbar's end: « Actions » (ItemDetailActionsMenu), the end rail's own from 64rem. */
-  actions?: ReactNode;
-  /** « Surbrillance du poste » is offered for the poste shown: its toggle stands beside « Symboles identiques ». */
-  posteHighlight?: boolean;
-  /** « Déjà pris » is offered on the copy shown: its toggle follows « Surbrillance du poste ». */
-  alreadyTaken?: boolean;
-  handUnavailable?: HandMeasuresUnavailable | null;
-  countMarksUnavailableReason?: string | null;
-  symbolUnavailableReason?: string | null;
-  posteHighlightReason?: string | null;
-  onDisabledTool?: (reason: string) => void;
-}) {
-  const narrow = useWorkspaceNarrow();
+export function ItemDetailPlanBars({ plan }: { plan: ItemDetailPlan }) {
   const annotations = useAnnotations();
   const reviewing = useCountZoneReview() !== null;
   return (
@@ -361,46 +334,79 @@ export function ItemDetailPlanToolbar({
         avoid={annotations?.selected ? "[data-annotation-selected]" : undefined}>
         <AnnotationPalette sheetWidth={(plan.pageFrame?.size.width ?? 1) * (plan.pageFrame?.scale ?? 1)} />
       </WorkspaceToolFlyout>
-      {narrow ? (
-        <WorkspaceToolbar label="Outils du plan" className={styles.planToolbar}>
-          <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
-            <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
-            <PlanZoomReset plan={plan} className={styles.zoomReset} />
-            <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
-            {/* A spinner on a row of its own would resize the sheet on every render and start another refit. */}
-            <WorkspaceToolButton label="Ajuster" onClick={plan.fit}
-              icon={plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : <Maximize2 />} />
-            <PlanAnnotationButton tool={WorkspaceToolButton} owner={plan.owner} />
-          </ToolbarGroup>
-          <PlanPointerTools plan={plan} narrow />
-          <PlanAnnotationTool plan={plan} narrow unavailable={handUnavailable} inform={onDisabledTool} />
-          {(plan.symbolTool.available || symbolUnavailableReason || posteHighlight || posteHighlightReason || alreadyTaken) ? (
-            <ToolbarGroup aria-label="Analyse et affichage" className="flex items-center gap-1">
-              {plan.symbolTool.available ? (
-                <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
-                  pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction>
-              ) : symbolUnavailableReason ? (
-                <WorkspaceToolButton label={`Symboles identiques · ${symbolUnavailableReason}`} text="Symboles"
-                  icon={<Shapes />} disabled
-                  onDisabledPress={() => onDisabledTool?.(symbolUnavailableReason)} onClick={() => {}} />
-              ) : null}
-              {posteHighlight ? (
-                <PosteHighlightToggle />
-              ) : posteHighlightReason ? (
-                <WorkspaceToolButton label={`${POSTE_HIGHLIGHT_WORDS.tool} · ${posteHighlightReason}`} text="Surbrillance"
-                  icon={<Highlighter />} disabled
-                  onDisabledPress={() => onDisabledTool?.(posteHighlightReason)} onClick={() => {}} />
-              ) : null}
-              {alreadyTaken ? <AlreadyTakenToggle /> : null}
-            </ToolbarGroup>
-          ) : null}
-          <HandMeasuresToolbarTools unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
-          <PlanShapesToolButton onDisabledPress={onDisabledTool} />
-          <CountMarksToolbarTools unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
-          {actions}
-        </WorkspaceToolbar>
-      ) : null}
     </div>
+  );
+}
+
+/**
+ * The plan's toolbar under 64rem: the zoom (« Ajuster » fits the page in what the panels leave free), then the hand
+ * measures' set (worded where it fits), « Forme », the marks' and the symbol search's commands, the screen's « Actions »
+ * (with the workshop's room tool and the surface deductions), and the page being drawn. From 64rem the tools are in the
+ * start rail (ItemDetailPlanRail) and the windows' buttons in the end one.
+ */
+export function ItemDetailPlanToolbar({
+  plan,
+  posteHighlight = false,
+  alreadyTaken = false,
+  handUnavailable = null,
+  countMarksUnavailableReason = null,
+  symbolUnavailableReason = null,
+  posteHighlightReason = null,
+  onDisabledTool,
+  actions,
+}: {
+  plan: ItemDetailPlan;
+  /** Under 64rem, at the toolbar's end: « Actions » (ItemDetailActionsMenu), the end rail's own from 64rem. */
+  actions?: ReactNode;
+  /** « Surbrillance du poste » is offered for the poste shown: its toggle stands beside « Symboles identiques ». */
+  posteHighlight?: boolean;
+  /** « Déjà pris » is offered on the copy shown: its toggle follows « Surbrillance du poste ». */
+  alreadyTaken?: boolean;
+  handUnavailable?: HandMeasuresUnavailable | null;
+  countMarksUnavailableReason?: string | null;
+  symbolUnavailableReason?: string | null;
+  posteHighlightReason?: string | null;
+  onDisabledTool?: (reason: string) => void;
+}) {
+  if (!useWorkspaceNarrow()) return null;
+  return (
+    <WorkspaceToolbar label="Outils du plan" className={styles.planToolbar}>
+      <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
+        <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
+        <PlanZoomReset plan={plan} className={styles.zoomReset} />
+        <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
+        {/* A spinner on a row of its own would resize the sheet on every render and start another refit. */}
+        <WorkspaceToolButton label="Ajuster" onClick={plan.fit}
+          icon={plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : <Maximize2 />} />
+        <PlanAnnotationButton tool={WorkspaceToolButton} owner={plan.owner} />
+      </ToolbarGroup>
+      <PlanPointerTools plan={plan} narrow />
+      <PlanAnnotationTool plan={plan} narrow unavailable={handUnavailable} inform={onDisabledTool} />
+      {(plan.symbolTool.available || symbolUnavailableReason || posteHighlight || posteHighlightReason || alreadyTaken) ? (
+        <ToolbarGroup aria-label="Analyse et affichage" className="flex items-center gap-1">
+          {plan.symbolTool.available ? (
+            <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
+              pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction>
+          ) : symbolUnavailableReason ? (
+            <WorkspaceToolButton label={`Symboles identiques · ${symbolUnavailableReason}`} text="Symboles"
+              icon={<Shapes />} disabled
+              onDisabledPress={() => onDisabledTool?.(symbolUnavailableReason)} onClick={() => {}} />
+          ) : null}
+          {posteHighlight ? (
+            <PosteHighlightToggle />
+          ) : posteHighlightReason ? (
+            <WorkspaceToolButton label={`${POSTE_HIGHLIGHT_WORDS.tool} · ${posteHighlightReason}`} text="Surbrillance"
+              icon={<Highlighter />} disabled
+              onDisabledPress={() => onDisabledTool?.(posteHighlightReason)} onClick={() => {}} />
+          ) : null}
+          {alreadyTaken ? <AlreadyTakenToggle /> : null}
+        </ToolbarGroup>
+      ) : null}
+      <HandMeasuresToolbarTools unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
+      <PlanShapesToolButton onDisabledPress={onDisabledTool} />
+      <CountMarksToolbarTools unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
+      {actions}
+    </WorkspaceToolbar>
   );
 }
 
@@ -669,11 +675,15 @@ export function ItemDetailNarrowFacts({ reading, place, progress, actions = null
   progress: string | null;
   actions?: ReactNode;
 }) {
-  const said = [progress ?? (place ? `Poste ${place.index + 1} sur ${place.total}` : null), reading].filter(Boolean).join(" · ");
-  if (!said && !actions) return null;
+  const at = progress ?? (place ? `Poste ${place.index + 1} sur ${place.total}` : null);
+  if (!at && !reading && !actions) return null;
   return (
-    <div className="flex min-w-0 items-center gap-2" data-testid="poste-detail-repere-etroit">
-      {said ? <p className="typo-data m-0 min-w-0 truncate px-2 text-muted-foreground">{said}</p> : null}
+    <div className={cn("flex items-center gap-2", reading ? "min-w-0" : "shrink-0")} data-testid="poste-detail-repere-etroit">
+      {/* The place stays whole: cut, « Poste 2 … » says nothing. Its row's other parts, and the reading, give way. */}
+      {at || reading ? <p className="typo-data m-0 flex min-w-0 overflow-hidden px-2 text-muted-foreground">
+        {at ? <span className="shrink-0 whitespace-pre">{reading ? `${at} · ` : at}</span> : null}
+        {reading ? <span className="min-w-0 truncate">{reading}</span> : null}
+      </p> : null}
       {actions}
     </div>
   );
