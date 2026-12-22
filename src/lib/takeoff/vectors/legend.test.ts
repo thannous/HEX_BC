@@ -96,16 +96,18 @@ describe("legend rows whose sample comes before the text, or whose text names th
     expect(read([
       "EAU FROIDE", "Eaux usées grasses", "Bouclage d’eau chaude", "Eau glacée aller", "Départ chauffage", "Eau froide (EF)", "Alimentation (EF)",
       "Eau glacée (EG-R)", "Eaux usées (EU/EV)", "Eaux usées hydrocarbures", "Eaux hydrocarburées (EUH)", "EUH",
+      "Eaux usées relevées", "EUR", "EURH", "Recyclage ECS",
     ])).toEqual({
       "EAU FROIDE": "EF", "Eaux usées grasses": "EUG", "Bouclage d’eau chaude": "RECS", "Eau glacée aller": "CHW-S", "Départ chauffage": "HW-S",
       "Eau froide (EF)": "EF", "Alimentation (EF)": "EF", "Eau glacée (EG-R)": "CHW-R", "Eaux usées (EU/EV)": "EUV",
       "Eaux usées hydrocarbures": "EUH", "Eaux hydrocarburées (EUH)": "EUH", EUH: "EUH",
+      "Eaux usées relevées": "EUR", EUR: "EUR", EURH: "EUR", "Recyclage ECS": "RECS",
     });
     expect(read(["Réseau de gaz", "Canalisation eaux usées", "Réseau sanitaire ECS", "Réseau existant", "Réseau"])).toEqual({
       "Réseau de gaz": "GAZ", "Canalisation eaux usées": "EU", "Réseau sanitaire ECS": "ECS", "Réseau existant": null, Réseau: null,
     });
-    expect(read(["Eau froide existante", "Eau chaude", "Retour eau froide", "Eau froide et eau chaude sanitaire", "Eau froide (PVC)", "EUR", "EURH"])).toEqual({
-      "Eau froide existante": null, "Eau chaude": null, "Retour eau froide": null, "Eau froide et eau chaude sanitaire": null, "Eau froide (PVC)": null, EUR: null, EURH: null,
+    expect(read(["Eau froide existante", "Eau chaude", "Retour eau froide", "Eau froide et eau chaude sanitaire", "Eau froide (PVC)", "EUX", "REC"])).toEqual({
+      "Eau froide existante": null, "Eau chaude": null, "Retour eau froide": null, "Eau froide et eau chaude sanitaire": null, "Eau froide (PVC)": null, EUX: null, REC: null,
     });
   });
 

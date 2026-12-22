@@ -159,9 +159,10 @@ select ok(public.remove_takeoff_vector_correspondence(pg_temp.id(101), pg_temp.i
 select is(pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'ECS') ->> 'network', 'ECS', 'the pen can be said again once withdrawn');
 select is(pg_temp.rows(), 2::bigint, 'the history keeps both rows');
 select is(pg_temp.say(1, 'c:#ff8080|w:0.7|d:', 'EUH') ->> 'network', 'EUH', 'a pen can be said EUH');
+select is(pg_temp.say(1, 'c:#80ff80|w:0.7|d:', 'EUR') ->> 'network', 'EUR', 'a pen can be said EUR');
 
 -- A page takes at most 40 pens at a time.
-select ok((select bool_and(pg_temp.say(1, 'c:#00' || lpad(to_hex(n), 4, '0') || '|w:1|d:', 'EU') is not null) from generate_series(1, 38) n),
+select ok((select bool_and(pg_temp.say(1, 'c:#00' || lpad(to_hex(n), 4, '0') || '|w:1|d:', 'EU') is not null) from generate_series(1, 37) n),
   'a page takes 40 pens');
 select throws_ok($$ select pg_temp.say(1, 'c:#abcdef|w:1|d:', 'EU') $$, '54000', 'TAKEOFF_VECTOR_CORRESPONDENCE_LIMIT',
   'a 41st pen on the page is refused');

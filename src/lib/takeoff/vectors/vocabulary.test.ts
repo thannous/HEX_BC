@@ -24,6 +24,10 @@ describe("the network a pipe's label names in full", () => {
     expect(networks(["Eaux usées hydrocarbures DN 100", "Eaux usées / eaux vannes Ø 100", "Eaux usées / EV Ø 100", "Chauffage aller/retour DN 20", "Chauffage A/R DN 20"]))
       .toEqual({ "Eaux usées hydrocarbures DN 100": "EUH", "Eaux usées / eaux vannes Ø 100": "EUV", "Eaux usées / EV Ø 100": "EUV",
         "Chauffage aller/retour DN 20": "HW", "Chauffage A/R DN 20": "HW" });
+    expect(networks(["EUR - Acier galva DN 65", "EUR-G - Acier galva DN 65", "EURH - Fonte DN 100", "Eaux usées relevées PVC Ø 63", "Recyclage eau chaude sanitaire cuivre DN 16"])).toEqual({
+      "EUR - Acier galva DN 65": "EUR", "EUR-G - Acier galva DN 65": "EUR", "EURH - Fonte DN 100": "EUR", "Eaux usées relevées PVC Ø 63": "EUR",
+      "Recyclage eau chaude sanitaire cuivre DN 16": "RECS",
+    });
     expect(parsePipeLabel("Eau froide calorifugée DN 32")).toMatchObject({ dn: 32, notation: "DN", insulated: true });
   });
 

@@ -361,7 +361,7 @@ describe("pipes drawn at their true width", () => {
   });
 
   it("counts no fluid the estimate has no network for", () => {
-    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, tube(GREEN, 110, [12_000, 0], [20_000, 0]), label("EUR - Fonte DN 100", [16_000, 0])]);
+    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, tube(GREEN, 110, [12_000, 0], [20_000, 0]), label("EUX - Fonte DN 100", [16_000, 0])]);
     expect(pipes(reading)).toEqual(LABELLED_PIPES);
   });
 

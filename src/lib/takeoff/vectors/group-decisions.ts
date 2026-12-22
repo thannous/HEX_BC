@@ -8,7 +8,7 @@ import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // Decisions questions on the vector groups of one page (TI-662 L3c; TI-704
-// prompt takeoff-vector-groups-v3), pure: which groups are candidates, the
+// prompt takeoff-vector-groups-v4), pure: which groups are candidates, the
 // questions and how answers are read. The evidence is group-evidence.ts, the
 // rules group-rules.ts, the calls group-decisions-server.ts, the images
 // group-evidence-render-server.ts.
@@ -42,8 +42,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 6 (TI-704, held-out fictional draw of 4/12/2026): a band gives no family to a group the legend names otherwise than
 // a network, on a row sampled in its own colour, nor to the stroke drawn on that group's axis.
 export const GROUP_DECISIONS_VERSION = 6;
-/** Version of the questions and evidence sent per call; bump on any change. v3: EUH among the networks. */
-export const GROUP_DECISIONS_PROMPT_VERSION = "takeoff-vector-groups-v3";
+/** Version of the questions and evidence sent per call; bump on any change. v4: EUR among the networks. */
+export const GROUP_DECISIONS_PROMPT_VERSION = "takeoff-vector-groups-v4";
 export const GROUP_DECISIONS_LIMITS = {
   /** Candidates of a page the evidence and rules read, longest first. */
   maxCandidates: 360,

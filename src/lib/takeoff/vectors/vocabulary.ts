@@ -1,4 +1,4 @@
-import { MATERIALS, PIPE_NETWORKS, type AirNetworkCode, type KeyInfo, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { aliasPattern, MATERIALS, PIPE_NETWORKS, type AirNetworkCode, type KeyInfo, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { stripAccents } from "@/lib/text/fold";
 
 // Classes and generic keywords of the vector reading (TI-662 step 3). Only
@@ -23,12 +23,21 @@ export type VectorClass = NetworkCode | OtherClass;
 
 const NETWORK_TOKENS: Record<string, NetworkCode> = {
   EF: "EF", EFS: "EF", EFSG: "EF", EFAR: "EF", EFF: "EF", AEP: "EF", EFA: "EFA",
-  ECS: "ECS", RECS: "RECS", EU: "EU", EV: "EV", EUV: "EUV", EUEV: "EUV", EUG: "EUG", EUH: "EUH",
+  ECS: "ECS", RECS: "RECS", EU: "EU", EV: "EV", EUV: "EUV", EUEV: "EUV", EUG: "EUG", EUH: "EUH", EUR: "EUR", EURG: "EUR", EURH: "EUR",
   EP: "EP", EPR: "EP", EPL: "EP", CS: "CS", COND: "COND", VP: "VP", GAZ: "GAZ", RIA: "RIA", SPK: "SPK",
   CHW: "CHW", EG: "CHW", EGVC: "CHW", CHWS: "CHW-S", CHWR: "CHW-R", EGA: "CHW-S", EGD: "CHW-S", EGR: "CHW-R",
   HW: "HW", EC: "HW", ECVC: "HW", HWS: "HW-S", HWR: "HW-R", ECA: "HW-S", ECD: "HW-S", ECR: "HW-R",
   GLY: "GLY", GLYS: "GLY-S", GLYR: "GLY-R", HRC: "HRC", HRCS: "HRC-S", HRCR: "HRC-R", CW: "CW", CWS: "CW-S", CWR: "CW-R",
 };
+
+/** Codes naming a part of their network, whose own letters are its sub-network: « EURH », as « EUR-G » (networkOfHead). */
+const PART_CODES = new Set(["EURG", "EURH"]);
+
+/**
+ * Codes that name another network at another design office: « REC » is the return of the hot water, or recovered or recycled
+ * water. A label alone never names their network: its fluid is the code itself until the page bears it out (page-codes.ts).
+ */
+export const PAGE_CODES: Readonly<Record<string, NetworkCode>> = { REC: "RECS" };
 
 const DIRECTED: Partial<Record<NetworkCode, { supply: NetworkCode; return: NetworkCode }>> = {
   CHW: { supply: "CHW-S", return: "CHW-R" }, HW: { supply: "HW-S", return: "HW-R" }, GLY: { supply: "GLY-S", return: "GLY-R" },
@@ -203,8 +212,10 @@ const NETWORK_NAMES: ReadonlyArray<[words: readonly string[], network: NetworkCo
   ["EAU CHAUDE SANITAIRE", "ECS"],
   ["BOUCLAGE EAU CHAUDE SANITAIRE", "RECS"], ["BOUCLAGE EAU CHAUDE", "RECS"], ["BOUCLAGE ECS", "RECS"],
   ["RETOUR EAU CHAUDE SANITAIRE", "RECS"], ["RETOUR ECS", "RECS"],
+  ["RECYCLAGE EAU CHAUDE SANITAIRE", "RECS"], ["RECYCLAGE ECS", "RECS"], ["RECIRCULATION EAU CHAUDE SANITAIRE", "RECS"], ["RECIRCULATION ECS", "RECS"],
   ["EAUX USEES", "EU"], ["EAU USEE", "EU"], ["EAUX VANNES", "EV"], ["EAU VANNE", "EV"],
   ["EAUX USEES GRASSES", "EUG"], ["EAUX GRASSES", "EUG"], ["EAUX PLUVIALES", "EP"], ["EAU PLUVIALE", "EP"],
+  ["EAUX USEES RELEVEES", "EUR"], ["EAU USEE RELEVEE", "EUR"], ["EAUX USEES REFOULEES", "EUR"], ["REFOULEMENT EAUX USEES", "EUR"],
   ["EAUX USEES HYDROCARBURES", "EUH"], ["EAUX USEES HYDROCARBUREES", "EUH"], ["EAUX HYDROCARBUREES", "EUH"],
   ["COLONNE SECHE", "CS"], ["COLONNES SECHES", "CS"], ["CONDENSATS", "COND"],
   ["VENTILATION PRIMAIRE", "VP"], ["VENTILATIONS PRIMAIRES", "VP"], ["GAZ", "GAZ"], ["GAZ NATUREL", "GAZ"],
@@ -404,7 +415,7 @@ const MATERIAL_PATTERNS: Array<{ code: MaterialCode; label: string; pattern: Reg
   { code: "multicouche", label: "multicouche", pattern: /\bmulticouche\b|\bPER-?Al\b/i },
   { code: "per", label: "PER", pattern: /\bPE-?X\b|\bPER\b/ },
   { code: "pehd", label: "PEHD", pattern: /\bPEHD\b|\bPE100\b/ },
-  { code: "cuivre", label: "cuivre", pattern: /\bcuivre\b|\bCu\b/ },
+  { code: "cuivre", label: "cuivre", pattern: /\b[Cc]uivre\b|\bCUIVRE\b|\bCu\b/ },
   { code: "fonte", label: "fonte SMU", pattern: /\bfonte\b|\bSMU\b/i },
   { code: "acier-galvanise", label: "acier galvanisé", pattern: /\bgalva(?:nis[ée])?\b/i },
   { code: "acier-noir", label: "acier noir", pattern: /\bacier\s+noir\b|\btube\s+noir\b/i },
@@ -534,7 +545,10 @@ export function parsePipeLabel(text: string, options: { air?: boolean } = {}): P
   // An air duct's code in capitals (« AEX - galva Ø 250 ») is no unlisted fluid's.
   const air = options.air && network === null && nominal === null ? airNetworkOfHead(head) : null;
   let unlistedFluid: string | null = null;
-  if (/^(?:EAU\s+MITIGEE|E[-.]M\.?)(?=$|[\s–—-])/u.test(normalizeToken(clean))) {
+  // A code only its page can read (« REC-Lot2 - Inox DN 18 »), on a label that is a pipe's: with a material and a size.
+  if (network === null && material && dn !== null && Object.hasOwn(PAGE_CODES, headSegments[0] ?? "")) {
+    unlistedFluid = headSegments[0];
+  } else if (/^(?:EAU\s+MITIGEE|E[-.]M\.?)(?=$|[\s–—-])/u.test(normalizeToken(clean))) {
     unlistedFluid = "eau mitigée";
   } else if (network === null && air === null && dn !== null && code && !/^(?:DN|AXE|TYPE|REP|NOTE|NOTA|VOIR|COUPE|DETAIL|TUBE)$/.test(code[1])
     && !MATERIAL_PATTERNS.some(({ pattern }) => pattern.test(code[1]))
@@ -622,10 +636,8 @@ const HEAD_MATERIAL_STOP = /(?<![\p{L}\p{N}])(?:fluxo|pvc[a-z]*|cu\s*\d|pe)(?![\
 function aliasPatterns<T extends string>(vocabulary: Record<T, KeyInfo>) {
   return (Object.keys(vocabulary) as T[]).flatMap((code) => [...new Set([code, ...vocabulary[code].aliases])].map((raw) => {
     const alias = stripAccents(raw);
-    const caseSensitive = alias.replace(/[^A-Za-z]/g, "").length <= 2;
     const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-    return { code, length: alias.length,
-      pattern: new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, caseSensitive ? "gu" : "giu") };
+    return { code, length: alias.length, pattern: aliasPattern(alias, escaped) };
   })).sort((left, right) => right.length - left.length);
 }
 const NETWORK_ALIAS_PATTERNS = aliasPatterns(PIPE_NETWORKS);
@@ -717,19 +729,23 @@ function withoutPlaces(head: string) {
  * - it is kept as printed (case and separators), at most SUB_NETWORK_MAX_LENGTH characters.
  * A head naming no network, or two, is null. A head that would read as another network once folded (« EU-G » is EUG), or
  * that names another network (« EF-Incendie »), keeps its network without a sub-network: the line reads as before.
+ * A code only its page can read (PAGE_CODES) names `known`, the network the page gave it; « read » for a text the reading
+ * itself kept: its page bore the code out.
  */
-export function networkOfHead(text: string): NetworkHead | null {
+export function networkOfHead(text: string, known: NetworkCode | "read" | null = null): NetworkHead | null {
+  const pageCode = (token: string) => (known === "read" || PAGE_CODES[token] === known ? PAGE_CODES[token] : undefined);
+  const tokenOf = (token: string) => NETWORK_TOKENS[token] ?? pageCode(token);
   const clean = cleanLabelText(text);
   const stopped = clean.slice(0, headStop(clean)).replace(/[\s\-/.]+$/, "");
   // Only what follows a network's code can name a sub-network: words before it are the article's (« Canalisations EF »,
   // « Collecteur EP », « Évacuation EV »).
-  const code = headWords(stopped).find((word) => NETWORK_TOKENS[word.token] !== undefined);
+  const code = headWords(stopped).find((word) => tokenOf(word.token) !== undefined);
   const head = code ? stopped.slice(code.start) : stopped;
   const { printed, segments } = withoutPlaces(head);
-  const network = segments.length === 0 ? null : networkOfSegments(segments);
+  const network = segments.length === 0 ? null : networkOfSegments(segments) ?? pageCode(segments[0]) ?? null;
   if (!network) return null;
   const directed = isDirected(network);
-  const vocabularyOnly = segments.every((segment) => NETWORK_TOKENS[segment] !== undefined
+  const vocabularyOnly = segments.every((segment) => (tokenOf(segment) !== undefined && !PART_CODES.has(segment))
     || (directed && (SUPPLY.has(segment) || RETURN.has(segment))) || neutralSegment(segment));
   const folded = foldSubNetwork(printed);
   const readsOther = [...(NAMED_BY.get(folded) ?? [])].some((code) => code !== network) || (NETWORK_TOKENS[folded] ?? network) !== network
@@ -780,7 +796,7 @@ export function subNetworkOfLabel(label: string | null | undefined, network: Net
   const key = `${network}\u0000${label}`;
   const known = subNetworks.get(key);
   if (known !== undefined) return known;
-  const head = networkOfHead(pipeLabelHead(label));
+  const head = networkOfHead(pipeLabelHead(label), network);
   const subNetwork = head?.network === network ? head.subNetwork : null;
   if (subNetworks.size > 10_000) subNetworks.clear();
   subNetworks.set(key, subNetwork);

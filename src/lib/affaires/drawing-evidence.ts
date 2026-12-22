@@ -12,7 +12,7 @@ type Page = { page: number; text: string; textTruncated: boolean };
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/\s+/g, " ").trim();
 
 const equipment = /\b(VANNE|CLAPET|POMPE|COMPTEUR|BALLON|SURPRESSEUR|ADOUCISSEUR|FILTRE|DISCONNECTEUR|REDUCTEUR|PURGEUR|ECHANGEUR|SOUPAPE|COLLECTEUR|MITIGEUR|ROBINET|REGULATEUR|RESERVOIR|MANOMETRE|GROUPE|CIRCULATEUR|CHAUDIERE|BAC|PRESSOSTAT|EVACUATION|SIPHON|RADIATEUR|VENTILATEUR)S?\b/;
-const network = /\b(EFS|ECS|AEP|EF|EC|RECS|ECSB|EU|EV|EP|EUG|EUH|RIA|EFC|ECG|CHAUFFAGE)\b/;
+const network = /\b(EFS|ECS|AEP|EF|EC|RECS|ECSB|EU|EV|EP|EUG|EUH|EUR|RIA|EFC|ECG|CHAUFFAGE)\b/;
 const tag = /\b([A-Z]{1,6})[-_.]?(\d{1,5}[A-Z]?)\b/g;
 const excludedPrefix = /^(DN|PN|DIAM|DE|MM|NF|EN|SS|R|PAGE|FIG|LOT|ISO|QTE|NIVEAU)$/;
 

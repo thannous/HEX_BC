@@ -2,7 +2,7 @@ import { NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { agreesWithLabels, isNetworkClass, LABEL_AGREEMENT } from "@/lib/takeoff/vectors/classify";
 import { GROUP_EVIDENCE, labelHeadCode, OTHER_ANSWERS, type CandidateEvidence, type PageEvidence } from "@/lib/takeoff/vectors/group-evidence";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
-import { parsePipeLabel, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
+import { PAGE_CODES, parsePipeLabel, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The classification of a page's candidates around the model (TI-704, option
 // A of 12/11/2026), pure:
@@ -52,13 +52,17 @@ const single = (value: CandidateEvidence["rules"]["same_colour"]) => (typeof val
  * (« E-M. »), else the fluid parsePipeLabel reads (« eau mitigée »), the most frequent; null when none names one, or
  * when the labels naming a network reach LABEL_AGREEMENT of those naming a fluid (a neighbour's stray leader).
  */
-export function unlistedFluidOf(candidate: Pick<CandidateEvidence, "pointed_labels">): string | null {
+export function unlistedFluidOf(candidate: Pick<CandidateEvidence, "pointed_labels" | "labelNetworks">): string | null {
   const fluids = new Map<string, number>();
   let named = 0;
   let unlisted = 0;
   for (const entry of candidate.pointed_labels) {
     const label = parsePipeLabel(entry.text);
-    if (label.unlistedFluid && label.dn !== null) {
+    // A code the page bears out (page-codes.ts) already voted its network.
+    const read = label.unlistedFluid ? PAGE_CODES[label.unlistedFluid] : undefined;
+    if (read && candidate.labelNetworks?.includes(read)) {
+      named += entry.count;
+    } else if (label.unlistedFluid && label.dn !== null) {
       const code = codeOf(entry.text);
       const printed = code && /^[A-Z0-9][A-Z0-9./-]*$/.test(code) ? code : label.unlistedFluid;
       fluids.set(printed, (fluids.get(printed) ?? 0) + entry.count);
@@ -75,7 +79,7 @@ export function unlistedFluidOf(candidate: Pick<CandidateEvidence, "pointed_labe
  * What a candidate held « à revoir » proposes in words, or null: its labels name a fluid outside the nomenclature. No rule
  * gives it a network, Decisions is not asked, and the local plan's answer is set aside.
  */
-export function heldProposal(candidate: Pick<CandidateEvidence, "pointed_labels">) {
+export function heldProposal(candidate: Pick<CandidateEvidence, "pointed_labels" | "labelNetworks">) {
   const fluid = unlistedFluidOf(candidate);
   return fluid === null ? null : `canalisation hors nomenclature : ${fluid}`;
 }
@@ -84,7 +88,7 @@ export function heldProposal(candidate: Pick<CandidateEvidence, "pointed_labels"
  * Whether the rules and the propagation may give this candidate a network: never a grey group nor a pale one, nor one
  * whose own labels name a fluid outside the nomenclature.
  */
-export function mayTakeRule(candidate: Pick<CandidateEvidence, "stats" | "pale" | "pointed_labels">) {
+export function mayTakeRule(candidate: Pick<CandidateEvidence, "stats" | "pale" | "pointed_labels" | "labelNetworks">) {
   return !candidate.stats.grey && !candidate.pale && unlistedFluidOf(candidate) === null;
 }
 
