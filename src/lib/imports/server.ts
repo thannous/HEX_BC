@@ -42,13 +42,12 @@ import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 
 const DPGF_IMPORTS_BUCKET = "dpgf-imports";
 export const MAX_IMPORT_FILE_SIZE_BYTES = 50 * 1024 * 1024;
-const IMPORT_ROWS_BATCH_SIZE = 500;
+const IMPORT_ROWS_BATCH_SIZE = 5_000;
 
 type Supabase = SupabaseClient<Database>;
 type ImportRow = Database["public"]["Tables"]["dpgf_imports"]["Row"];
 type ImportInsert = Database["public"]["Tables"]["dpgf_imports"]["Insert"];
 type ImportUpdate = Database["public"]["Tables"]["dpgf_imports"]["Update"];
-type RawRowInsert = Database["public"]["Tables"]["dpgf_rows_raw"]["Insert"];
 type JsonRecord = Record<string, unknown>;
 type ImportSourceKind = "tabular" | "tabular_pdf";
 type PersistedImportSourceFormat = ImportSourceFormat | "pdf";
@@ -745,20 +744,18 @@ async function markImportAsFailed(
 
 async function insertRawRows(
   supabase: Supabase,
+  tenantId: string,
   importId: string,
   rows: NormalizedImportRow[]
 ) {
-  if (rows.length === 0) return;
-
   for (let offset = 0; offset < rows.length; offset += IMPORT_ROWS_BATCH_SIZE) {
-    const rowsBatch = rows.slice(offset, offset + IMPORT_ROWS_BATCH_SIZE);
-    const payload: RawRowInsert[] = rowsBatch.map((row, index) => ({
-      import_id: importId,
-      row_index: offset + index,
-      payload: row,
-    }));
-
-    const { error } = await supabase.from("dpgf_rows_raw").insert(payload);
+    // The import's right is checked once in the database, not once per row.
+    const { error } = await supabase.rpc("write_dpgf_import_rows", {
+      p_tenant_id: tenantId,
+      p_import_id: importId,
+      p_first_row_index: offset,
+      p_payloads: rows.slice(offset, offset + IMPORT_ROWS_BATCH_SIZE),
+    });
     if (error) {
       throw mapSupabaseError(error, "Impossible d'enregistrer les lignes importées.");
     }
@@ -897,7 +894,7 @@ export async function createImportFromJsonBody(body: unknown, admittedContext?: 
       project_id: projectId,
     });
 
-    await insertRawRows(supabase, importRecord.id, normalizedRows);
+    await insertRawRows(supabase, tenantId, importRecord.id, normalizedRows);
 
     return await updateImportRecord(
       supabase,
@@ -1104,7 +1101,7 @@ export async function createImportFromMultipartFormData(
         }))
       : parsed.rows;
     requireImportRows(rows);
-    await insertRawRows(supabase, importRecord.id, rows);
+    await insertRawRows(supabase, tenantId, importRecord.id, rows);
 
     return await updateImportRecord(
       supabase,

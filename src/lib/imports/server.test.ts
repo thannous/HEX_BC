@@ -119,19 +119,17 @@ function createImportCreationSupabaseMock(
         return importsTable;
       }
 
-      if (table === "dpgf_rows_raw") {
-        return {
-          insert: vi.fn(async (payload: unknown) => {
-            rawRowBatches.push(Array.isArray(payload) ? payload : [payload]);
-            return {
-              data: null,
-              error: null,
-            };
-          }),
-        };
-      }
-
       throw new Error(`Unexpected table: ${table}`);
+    }),
+    rpc: vi.fn(async (name: string, args: { p_tenant_id: string; p_import_id: string; p_first_row_index: number; p_payloads: unknown[] }) => {
+      if (name !== "write_dpgf_import_rows") throw new Error(`Unexpected function: ${name}`);
+      expect(args.p_tenant_id).toBe(TENANT_ID);
+      rawRowBatches.push(args.p_payloads.map((payload, index) => ({
+        import_id: args.p_import_id,
+        row_index: args.p_first_row_index + index,
+        payload,
+      })));
+      return { data: args.p_payloads.length, error: null };
     }),
     storage: {
       from: vi.fn((bucket: string) => ({

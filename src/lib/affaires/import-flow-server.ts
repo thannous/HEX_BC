@@ -260,49 +260,20 @@ export async function fetchProjectOwnerLaborRoles(input: {
   }));
 }
 
+/** The rows of the import's mapping, read in one snapshot: a mapping written meanwhile gives all its rows or none. */
 export async function fetchMappedRowsForImport(input: {
   supabase: Supabase;
   importId: string;
   tenantId: string;
 }) {
-  const pageSize = 500;
-  const rows: Array<{ id: string; raw_row_id: string | null; status: string; payload: Json }> = [];
-  const ids = new Set<string>();
-  let expectedCount: number | null = null;
-
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error, count } = await input.supabase
-      .from("dpgf_rows_mapped")
-      .select("id, raw_row_id, status, payload", { count: "exact" })
-      .eq("tenant_id", input.tenantId)
-      .eq("import_id", input.importId)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })
-      .range(offset, offset + pageSize - 1);
-
-    if (error) {
-      throw new Error("Impossible de charger les lignes mappées.");
-    }
-    if (count === null || !Number.isSafeInteger(count) || count < 0 ||
-      (expectedCount !== null && count !== expectedCount)) {
-      throw new Error("Les lignes mappées ont changé. Rechargez l'import avant de continuer.");
-    }
-    expectedCount = count;
-    const batch = data ?? [];
-    for (const row of batch) {
-      if (ids.has(row.id)) {
-        throw new Error("Les lignes mappées ont changé. Rechargez l'import avant de continuer.");
-      }
-      ids.add(row.id);
-      rows.push({ id: row.id, raw_row_id: row.raw_row_id, status: row.status, payload: row.payload });
-    }
-    if (batch.length < pageSize) {
-      if (rows.length !== expectedCount) {
-        throw new Error("La lecture des lignes mappées est incomplète. Rechargez l'import avant de continuer.");
-      }
-      return rows;
-    }
+  const { data, error } = await input.supabase.rpc("read_dpgf_mapped_rows", {
+    p_tenant_id: input.tenantId,
+    p_import_id: input.importId,
+  });
+  if (error) {
+    throw new Error("Impossible de charger les lignes mappées.");
   }
+  return data as Array<{ id: string; raw_row_id: string | null; status: string; payload: Json }>;
 }
 
 /** What the member reads when the rows of the import are no longer those of the mapping they reviewed. */

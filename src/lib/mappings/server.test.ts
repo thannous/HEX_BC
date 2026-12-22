@@ -18,7 +18,7 @@ import { parseImportFile } from "@/lib/imports/parser";
 import { normalizeHeaderValue } from "@/lib/imports/tabular-normalization";
 import { parseWorkbook } from "@/workers/xlsx-parser.worker";
 import {
-  findPerUnitDurationsMappedToLineHours, guessTargetFieldFromColumn, previewImportStructure, previewMapping, suggestMapping,
+  createMapping, findPerUnitDurationsMappedToLineHours, guessTargetFieldFromColumn, previewImportStructure, previewMapping, suggestMapping,
   validateMapping,
 } from "@/lib/mappings/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -60,32 +60,6 @@ function createImportAccessBuilder(importId: string) {
     data: { id: importId, row_count: 12 },
     error: null,
   });
-
-  return builder;
-}
-
-function createRawRowsBuilder(rows: Array<{ row_index: number; payload: unknown }>) {
-  const builder = {
-    eq: vi.fn(),
-    order: vi.fn(),
-    limit: vi.fn(),
-    range: vi.fn(),
-  };
-
-  builder.eq.mockReturnValue(builder);
-  builder.order.mockReturnValue(builder);
-  builder.limit.mockImplementation((limit: number) =>
-    Promise.resolve({
-      data: rows.slice(0, limit),
-      error: null,
-    })
-  );
-  builder.range.mockImplementation((from: number, to: number) =>
-    Promise.resolve({
-      data: rows.slice(from, to + 1),
-      error: null,
-    })
-  );
 
   return builder;
 }
@@ -222,12 +196,6 @@ function createSupabaseMock(input?: {
         };
       }
 
-      if (table === "dpgf_rows_raw") {
-        return {
-          select: vi.fn(() => createRawRowsBuilder(rawRows)),
-        };
-      }
-
       if (table === "dpgf_mappings") {
         return {
           select: vi.fn(() => createMappingsBuilder(mappings)),
@@ -248,10 +216,10 @@ function createSupabaseMock(input?: {
 
       throw new Error(`Unexpected table: ${table}`);
     }),
-    rpc: vi.fn().mockResolvedValue({
-      data: [],
+    rpc: vi.fn(async (name: string) => ({
+      data: name === "read_dpgf_import_rows" ? rawRows : [],
       error: null,
-    }),
+    })),
   };
 }
 
@@ -904,5 +872,38 @@ describe("the structure preview of an import", () => {
     const preview = await previewImportStructure({ import_id: IMPORT_ID, mapping: { Libelle: "notes" } });
     expect(preview.footer_row_indexes).toEqual([]);
     expect(preview).toMatchObject({ rows_digest: DIGEST, rows_mapping_id: null });
+  });
+});
+
+// One database function records a mapping and its rows, which replace those of the previous mapping.
+describe("the rows a mapping writes", () => {
+  function writingStub(refusal: { code: string; message: string } | null = null) {
+    const rawRows = [0, 1].map((index) => ({ id: `raw-${index}`, row_index: index, payload: { Libelle: `Ligne ${index}`, Qte: "2", Interne: "x" } }));
+    const supabase = createSupabaseMock({ rawRows });
+    const write = vi.fn((args: { p_rows: Array<{ raw_row_id: string }> }) => refusal ? { data: null, error: refusal }
+      : { data: { mapping: { id: "mapping-1" }, mapped_row_ids: args.p_rows.map((row) => `mapped-${row.raw_row_id}`) }, error: null });
+    const others = supabase.rpc;
+    supabase.rpc = vi.fn(async (name: string, args: never) => name === "write_dpgf_mapping" ? write(args) : others(name)) as never;
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    return write;
+  }
+  const create = () => createMapping({ import_id: IMPORT_ID, mapping: { Libelle: "designation", Qte: "quantity" }, notes: "Relu", save_template: false });
+
+  it("go with their mapping in one call, each naming its raw row, whose position and content the database adds", async () => {
+    const write = writingStub();
+    const created = await create();
+    expect(write).toHaveBeenCalledOnce();
+    expect(write.mock.calls[0]![0]).toEqual({ p_tenant_id: TENANT_ID, p_import_id: IMPORT_ID,
+      p_mapping: { template_id: null, column_mapping: { Libelle: "designation", Qte: "quantity" }, duplicate_count: 0, notes: "Relu" },
+      p_rows: [0, 1].map((index) => ({ raw_row_id: `raw-${index}`, payload: {
+        mapped_row: { designation: `Ligne ${index}`, quantity: "2" }, designation: `Ligne ${index}`, quantity: "2",
+        reference: null, hex_code: null, supply_type: null, h_mo_majoration: null,
+      } })) });
+    expect(created).toMatchObject({ mapping: { id: "mapping-1" }, mapped_rows_count: 2, mapped_row_ids: ["mapped-raw-0", "mapped-raw-1"] });
+  });
+
+  it("report a refused write", async () => {
+    writingStub({ code: "42501", message: "DPGF_IMPORT_FORBIDDEN" });
+    await expect(create()).rejects.toMatchObject({ status: 403 });
   });
 });
