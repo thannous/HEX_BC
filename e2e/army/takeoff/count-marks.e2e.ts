@@ -426,7 +426,7 @@ describe("Propositions de repères", () => {
     // Dismissed whole, then undone: the zone is back with what it held, the first zone still kept.
     await screen.getByRole("button", "Écarter 2").click();
     await expect(review).toHaveAttribute("data-zone", "E4");
-    await screen.getByRole("button", "Annuler D2").click();
+    await screen.getByRole("button", "Annuler D2 · 2 écartés").click();
     await expect(review).toHaveAttribute("data-zone", "D2");
     await expect(cell("D2")).toHaveAttribute("data-left", "2");
     await expect(cell("B1")).toHaveAttribute("data-left", "0");
