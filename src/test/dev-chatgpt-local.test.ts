@@ -45,7 +45,7 @@ async function launchWithNextOutput(output: string, waitForSignal: boolean, args
       setTimeout(() => process.stdout.write(output.slice(boundary)), 30);
     `);
     try {
-      const result = await launch(process.execPath, [launcher, ...args], { cwd, env: localEnv, timeout: 3000 });
+      const result = await launch(process.execPath, [launcher, ...args], { cwd, env: localEnv, timeout: 25_000 });
       return { ...result, code: 0 };
     } catch (error) {
       const result = error as { stdout: string; stderr: string; code: number | null };
@@ -177,7 +177,7 @@ async function withCacheFixture(run: (fixture: {
     `);
     const start = (preload?: string, args: string[] = [], env = localEnv) => launch(process.execPath, [
       ...(preload ? ["--require", preload] : []), launcher, ...args,
-    ], { cwd, env, timeout: 3500 });
+    ], { cwd, env, timeout: 25_000 });
     await run({ cwd, cacheDir, start, commit });
   } finally {
     await rm(cwd, { recursive: true, force: true });

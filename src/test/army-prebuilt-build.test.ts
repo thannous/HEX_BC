@@ -530,7 +530,7 @@ describe("prebuilt build workflow wiring", () => {
       fs.writeFileSync(path.join(work, "build.log"), "private stack finished");
       if (status !== undefined) fs.writeFileSync(path.join(work, "status"), status);
       const run = spawnSync("bash", ["-ec", script], {
-        encoding: "utf8", timeout: 5000,
+        encoding: "utf8", timeout: 25_000,
         env: { NODE_ENV: "test", PATH: process.env.PATH, WORK: work, WORKER: "99999999" },
       });
       expect(run.status, run.stderr).toBe(status === "0" ? 0 : 1);

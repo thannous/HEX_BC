@@ -58,7 +58,7 @@ afterEach(async () => {
 });
 
 describe("takeoff:bench:check command", () => {
-  it("exits 0 on a consistent dataset and 1 once a byte changes", { timeout: 40_000 }, async () => {
+  it("exits 0 on a consistent dataset and 1 once a byte changes", async () => {
     const passed = await runCheck(["--dataset", dataset.root]);
     expect(passed.code, passed.stderr).toBe(0);
     expect(passed.stdout).toMatch(/passed.*11 documents.*6 binaries/);
@@ -73,7 +73,7 @@ describe("takeoff:bench:check command", () => {
     expect(failed.stderr).toMatch(/1 error/);
   });
 
-  it("exits 3, not 1, when the check itself crashes", { timeout: 20_000 }, async () => {
+  it("exits 3, not 1, when the check itself crashes", async () => {
     const result = await runCheck(["--dataset", dataset.root], [CRASHING_RAW_READS]);
     expect(result.code, result.stderr).toBe(3);
     expect(result.stderr).toMatch(/crashed.*Fictional internal failure/);
@@ -86,7 +86,7 @@ describe("takeoff:bench:check command", () => {
     [["--dataset", "a", "--dataset", "b"]],
     [["--unknown"]],
     [["--dataset", path.join(os.tmpdir(), "takeoff-bench-missing-fixture-directory")]],
-  ])("exits 2 on a usage error %j", { timeout: 20_000 }, async (args) => {
+  ])("exits 2 on a usage error %j", async (args) => {
     const result = await runCheck(args);
     expect(result.code).toBe(2);
     expect(result.stderr).toMatch(/Usage|not a directory/);

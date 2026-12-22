@@ -203,7 +203,7 @@ describe.runIf(ENABLED)("plan presence through stored_object_sizes, against per-
       service: countedClient(env("SUPABASE_SERVICE_ROLE_KEY"), calls),
       member: countedClient(env("NEXT_PUBLIC_SUPABASE_ANON_KEY"), calls, members.a.accessToken),
     };
-  }, 60_000);
+  });
 
   it("answers as per-file info for every kind of standalone plan file, for the server and for a member", async () => {
     const otherTenantSet = await planSet("b", await project("b"));

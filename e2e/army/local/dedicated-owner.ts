@@ -48,7 +48,7 @@ export async function signUpDedicatedOwner(
   });
   const signUp = async (email: string) => {
     const startedAt = Date.now();
-    const answer = await client.auth.signUp({ email, password: role.password ?? `Army-${randomUUID()}-A1!` });
+    const answer = await client.auth.signUp({ email, password: role.password ?? `${randomUUID()}-Aa1!` });
     return { ...answer, email, duration: Date.now() - startedAt };
   };
   const address = `${runPrefix.toLowerCase()}-${role.tag.toLowerCase()}-owner`;

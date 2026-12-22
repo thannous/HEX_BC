@@ -88,7 +88,7 @@ describe("npm signature audit", () => {
         expect((await attempt(options)).root).toEqual(Buffer.from("first trust root"));
         expect(verified).toBe(1);
         return attempt;
-      }, { timeout: 4_000, interval: 10 });
+      }, { interval: 10 });
 
       writeFileSync(target, "changed trust root");
       expect((await check(options)).root).toEqual(Buffer.from("changed trust root"));

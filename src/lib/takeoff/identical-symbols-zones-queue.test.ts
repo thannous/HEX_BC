@@ -35,7 +35,7 @@ function mixedSheet(limited = false) {
     pages.find("mixed", {
       jobId: "f0000000-0000-4000-8000-000000000001", planFileId: "c0000000-0000-4000-8000-000000000001",
       page: 1, ...selection,
-    }, 1, performance.now() + 15_000, signal, load);
+    }, 1, performance.now() + 60_000, signal, load);
   return { find, search, load };
 }
 

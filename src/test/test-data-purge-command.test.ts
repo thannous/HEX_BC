@@ -19,7 +19,7 @@ async function runCommand(origin: string, overrides: Partial<NodeJS.ProcessEnv> 
     let output = "";
     child.stdout.on("data", (chunk) => { output += chunk.toString(); });
     child.stderr.on("data", (chunk) => { output += chunk.toString(); });
-    const watchdog = setTimeout(() => { child.kill(); reject(new Error("Purge fixture subprocess exceeded its deadline.")); }, 5_000);
+    const watchdog = setTimeout(() => { child.kill(); reject(new Error("Purge fixture subprocess exceeded its deadline.")); }, 25_000);
     child.on("error", (error) => { clearTimeout(watchdog); reject(error); });
     child.on("close", (code) => { clearTimeout(watchdog); resolve({ code, output }); });
   });

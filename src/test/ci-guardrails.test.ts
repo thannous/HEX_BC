@@ -288,7 +288,7 @@ describe("CI and local quality guardrails", () => {
     const { bundleComponentFixture } = await import("../../e2e/army/extended/component-fixture");
     const bundle = await bundleComponentFixture({ entry: "ui-polish" });
     expect(bundle.outputFiles.some((file) => !file.path.endsWith(".css") && file.contents.length > 0)).toBe(true);
-  }, 15_000);
+  });
 
   it("only installs a verifier attested for the exact run, attempt, merge, platform and bytes", () => {
     const file = ".github/workflows/e2e-army-critical.yml";
@@ -463,7 +463,7 @@ describe("CI and local quality guardrails", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 15_000);
+  });
 
   it("reserves the six protected check names for qualifying revisions and runs verify:fast in draft", () => {
     const drafts = read(".github/workflows/pr-draft.yml");
@@ -749,7 +749,7 @@ describe("CI and local quality guardrails", () => {
       const presentPath = process.platform === "win32" ? path.dirname(probe.stdout.trim()) : directory;
       if (process.platform !== "win32") fs.symlinkSync(probe.stdout.trim(), path.join(directory, pythonCommand));
       const run = (interpreterPath: string) => spawnSync(process.execPath, ["scripts/tester-army/check-cctp-rmo.mjs"], {
-        cwd: root, encoding: "utf8", timeout: 20_000,
+        cwd: root, encoding: "utf8", timeout: 25_000,
         env: { NODE_ENV: "test", PATH: interpreterPath, SystemRoot: process.env.SystemRoot },
       });
       const present = run(presentPath);
@@ -1348,7 +1348,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     } finally {
       fs.rmSync(temporary, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("does not let manual refs execute release credentials", () => {
     const workflow = read(".github/workflows/release-please.yml");
@@ -1593,5 +1593,5 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
       expect(runVitestStep(nodeScript, { ...fullCase, shard: "2" }), JSON.stringify(fullCase))
         .toEqual({ status: 0, calls: ["run test:ci:node -- --shard=2/2"] });
     }
-  }, 30_000);
+  });
 });

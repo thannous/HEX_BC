@@ -203,7 +203,7 @@ async function question(text = "De combien la V4 dépasse-t-elle la V3 ?", turn 
     const result = socket.sent.find(({ type, delegation_id }) => type === "session.commentary.append" && delegation_id === id);
     expect(result).toBeDefined();
     return result;
-  }, { timeout: 2_000 });
+  });
 }
 
 async function personalKey(payload: Record<string, unknown> = start, assistantMessage = DEFAULT_AI_CEILINGS.assistantMessage,

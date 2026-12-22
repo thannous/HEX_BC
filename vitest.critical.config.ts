@@ -18,6 +18,11 @@ export default defineConfig({
     environment: "node",
     pool: "forks",
     maxWorkers: 2,
+    // As in vitest.config.ts: a busy runner is waited for.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
+    expect: { poll: { timeout: 10_000 } },
+    setupFiles: ["src/test/vitest.wait.ts"],
     include: criticalCoverageTests,
     coverage: {
       provider: "v8",

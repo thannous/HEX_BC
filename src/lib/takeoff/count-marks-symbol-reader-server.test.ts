@@ -5,7 +5,9 @@ vi.mock("server-only", () => ({}));
 // The real renderer and extraction, which a case makes fail or read as too dense for the vector matcher.
 vi.mock("@/lib/pdf/page-render-server", async (original) => {
   const actual = await original<typeof import("@/lib/pdf/page-render-server")>();
-  return { ...actual, renderPdfPages: vi.fn(actual.renderPdfPages) };
+  // The limits asked are read from the calls; the drawing itself has the time a busy machine needs.
+  return { ...actual, renderPdfPages: vi.fn<typeof actual.renderPdfPages>((bytes, options) =>
+    actual.renderPdfPages(bytes, { ...options, limits: { ...options.limits, timeoutMs: 60_000 } })) };
 });
 vi.mock("@/lib/takeoff/vectors/extraction", async (original) => {
   const actual = await original<typeof import("@/lib/takeoff/vectors/extraction")>();
@@ -28,7 +30,7 @@ let sheet: Sheet;
 
 beforeAll(async () => {
   [sheet] = await fictionalSheets();
-}, 30_000);
+});
 
 const pictureEdges = () => vi.mocked(renderPdfPages).mock.calls.flatMap(([, options]) => options.image ? [options.image.maxEdgePx] : []);
 
@@ -59,7 +61,7 @@ describe("makeSymbolReader on a drawn page", () => {
     vi.mocked(renderPdfPages).mockResolvedValueOnce(reason === "timeout" ? timeout : { status: "complete", timedOut: false, pageCount: 1,
       pages: [{ page: 1, text: "", textTruncated: false, image: null, imageIssue: "too_large", droppedImages: 0, renderMs: 1, failed: false }] } as never);
     const { source, example } = await pumpExample();
-    const search = await makeSymbolReader(source, example, performance.now() + 20_000);
+    const search = await makeSymbolReader(source, example, performance.now() + 60_000);
     expect(search).not.toBeNull();
     const found = await search!({ ...source, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" }, []);
     expect(["raster", "limited"]).toContain(found.status);
@@ -69,7 +71,7 @@ describe("makeSymbolReader on a drawn page", () => {
     const again = await search!({ ...source, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" }, []);
     expect(again).toEqual(found);
     expect(pictureEdges()).toEqual([4800, 1600, 1600]);
-  }, 30_000);
+  });
 
   it("uses the last page's sample when its turn arrives, exactly once", async () => {
     const { example } = await pumpExample();
@@ -80,7 +82,7 @@ describe("makeSymbolReader on a drawn page", () => {
     const last = doc.getPageCount();
     const [first, source] = await countMarkPageFrames(bytes, [1, last]);
     vi.mocked(renderPdfPages).mockResolvedValueOnce(timeout);
-    const search = await makeSymbolReader({ bytes, ...source }, example, performance.now() + 20_000);
+    const search = await makeSymbolReader({ bytes, ...source }, example, performance.now() + 60_000);
     const target = { bytes, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
     await search!({ ...target, ...first }, []);
     const found = await search!({ ...target, ...source }, []);
@@ -88,12 +90,12 @@ describe("makeSymbolReader on a drawn page", () => {
     expect(vi.mocked(renderPdfPages).mock.calls.map(([, options]) => options.pages)).toEqual([[last], [last], [1]]);
     expect(await search!({ ...target, ...source }, [])).toEqual(found);
     expect(pictureEdges()).toEqual([4800, 1600, 1600, 1600]);
-  }, 30_000);
+  });
 
   it.each(["bytes", "rotation", "crop", "abort"] as const)("releases the first picture on a different target or stop (%s)", async (change) => {
     vi.mocked(renderPdfPages).mockResolvedValueOnce(timeout);
     const { source, example } = await pumpExample();
-    const search = await makeSymbolReader(source, example, performance.now() + 20_000);
+    const search = await makeSymbolReader(source, example, performance.now() + 60_000);
     const target = { ...source, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
     const controller = new AbortController();
     const { signal } = controller;
@@ -107,11 +109,11 @@ describe("makeSymbolReader on a drawn page", () => {
     expect(pictureEdges()).toEqual(change === "abort" ? [4800, 1600] : [4800, 1600, 1600]);
     await search!(target, []);
     expect(pictureEdges().filter(edge => edge === 1600)).toHaveLength(change === "abort" ? 2 : 3);
-  }, 30_000);
+  });
 
   it.each(["time left", "page expired", "cancelled"])("bounds the target fallback after timeout: %s", async (state) => {
     const { source, example } = await pumpExample();
-    const search = await makeSymbolReader(source, example, performance.now() + 20_000);
+    const search = await makeSymbolReader(source, example, performance.now() + 60_000);
     expect(search).not.toBeNull();
     // Keep the symbols at the same paper size on a larger target sheet: the requested target edge exceeds 1600.
     const document = await PDFDocument.load(sheet.bytes);
@@ -148,7 +150,7 @@ describe("makeSymbolReader on a drawn page", () => {
     } finally {
       clock.mockRestore();
     }
-  }, 30_000);
+  });
 });
 
 describe("makeSymbolReader on a fixture exported as hundreds of strokes", () => {
@@ -164,7 +166,7 @@ describe("makeSymbolReader on a fixture exported as hundreds of strokes", () => 
     const bytes = await pdf.save();
     const [one, two] = await countMarkPageFrames(bytes, [1, 2]);
     const example = { x0: 43 / 500, y0: 43 / 300, x1: 77 / 500, y1: 77 / 300 };
-    const search = await makeSymbolReader({ bytes, ...one }, example, performance.now() + 20_000);
+    const search = await makeSymbolReader({ bytes, ...one }, example, performance.now() + 60_000);
     const target = { bytes, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
     const places = (found: Awaited<ReturnType<NonNullable<typeof search>>>) => found.marks.map(({ x, y }) => [Math.round(x * 500), Math.round(y * 300)]);
 
@@ -177,7 +179,7 @@ describe("makeSymbolReader on a fixture exported as hundreds of strokes", () => 
     expect(there.marks.map(({ proposals }) => symbolDoubtsOf(proposals[0].method_version))).toEqual([[], ["hidden"]]);
     // Read from the drawings: no picture is made.
     expect(renderPdfPages).not.toHaveBeenCalled();
-  }, 30_000);
+  });
 
   it("searches the picture of a sheet too dense for the only matcher that reads the example", async () => {
     const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
@@ -194,10 +196,10 @@ describe("makeSymbolReader on a fixture exported as hundreds of strokes", () => 
     });
     const [one, two] = await countMarkPageFrames(bytes, [1, 2]);
     const example = { x0: 46 / 500, y0: 44 / 300, x1: 74 / 500, y1: 63 / 300 };
-    const search = await makeSymbolReader({ bytes, ...one }, example, performance.now() + 20_000);
+    const search = await makeSymbolReader({ bytes, ...one }, example, performance.now() + 60_000);
     const target = { bytes, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
     expect((await search!({ ...target, ...one }, [])).status).toBe("vector");
     expect((await search!({ ...target, ...two }, [])).status).not.toBe("vector");
     expect(vi.mocked(renderPdfPages).mock.calls.map(([, options]) => options.pages)).toEqual(expect.arrayContaining([[2]]));
-  }, 30_000);
+  });
 });

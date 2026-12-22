@@ -52,5 +52,5 @@ describe("the tenant boundary in a react-server command", () => {
     expect(JSON.parse(stdout)).toEqual({
       userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", tenantId: "22222222-2222-4222-8222-222222222222", authCalls: 1,
     });
-  }, 60_000);
+  });
 });

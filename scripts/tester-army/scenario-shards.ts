@@ -25,7 +25,7 @@ const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, 
   },
   // Max per case across #1430, #1434 and #1437. A single slow worker bounds its serial group.
   "e2e/army/takeoff/worker-lifecycle.e2e.ts": {
-    sha256: "e95acd9d6734918a0ae5065a56a0179f7bc8828765b7c261dabf1096734ab6ca",
+    sha256: "89858294256adc2548b144882c7aef4fbdc6c1b8e9b9e2e50c4208e3cde3d0e8",
     seconds: { TKW01: 27.1, TKW12: 6.8, TKW02: 10, TKW03: 7.2, TKW04: 8.8, TKW05: 9.9, TKW06: 1.5,
       TKW07: 3.9, TKW13: 5.4, TKW08: 17.4, TKW09: 7.4, TKW20: 11.8, TKW11: 8 },
   },

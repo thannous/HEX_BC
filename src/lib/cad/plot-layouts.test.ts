@@ -22,7 +22,7 @@ it("traces active and inactive sheets in tab order and clips each model without 
     expect(points).toHaveLength(4);
     expect(Math.abs(points[2] - points[0]) * MM_PER_POINT).toBeCloseTo(70, 1);
   }
-}, 30_000);
+});
 
 it("keeps a native mixed-scale presentation ambiguous through the PDF takeoff reader", async () => {
   const bytes = paperLayoutFixture({ mixed: true }), model = readDxf(bytes);

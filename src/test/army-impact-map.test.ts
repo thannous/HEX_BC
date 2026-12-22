@@ -134,7 +134,7 @@ beforeAll(async () => {
   const critical = { E2E_ARMY_SUITE: "critical", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" };
   criticalSuite = await runnerJourneys(critical);
   fullSelection = await runnerJourneys({ ...critical, E2E_ARMY_CRITICAL_SELECTION: "full" });
-}, 30_000);
+});
 
 function select(paths: string[], event = "pull_request") {
   return selectJourneys({ map, graph, event, paths });
@@ -326,7 +326,7 @@ describe("TesterArmy critical impact map", () => {
         .rejects.toThrow(`Unknown E2E_ARMY_CRITICAL_SELECTION "${name}": expected full, development or polish.`);
     }
     expect(await runnerJourneys({ ...critical, E2E_ARMY_CRITICAL_SELECTION: "" })).toEqual(criticalSuite);
-  }, 30_000);
+  });
 
   it("maps exactly the takeoff journeys only the runner's full selection runs, each reachable from a rule", () => {
     const fullOnly = takeoffJourneys();
@@ -754,7 +754,7 @@ describe("TesterArmy critical impact map", () => {
     expect(run(["--event", "pull_request", "--force-full"]).status).toBe(2);
     expect(run(["--event", "pull_request", "--unknown", "x"]).status).toBe(2);
     // Four selector processes: the 5 s default does not hold on a loaded runner (PR #75, run 39176050241).
-  }, 30_000);
+  });
 });
 
 describe("TesterArmy shard plans", () => {
@@ -823,7 +823,7 @@ describe("TesterArmy shard plans", () => {
     expect(none.fullOnly.mode).toBe("none");
     expect(none.takeoffShards).toMatchObject({ files: [], shards: [] });
     // Every critical, takeoff and full plan in-process: timed out at 5,06 s on a loaded runner (PR #71, run 39178555436).
-  }, 30_000);
+  });
 
   it("splits partial PR selections on their shorter budget without changing the model decision or files", () => {
     const critical = ["e2e/army/critical/hub-launch-metre.e2e.ts", "e2e/army/local/intake-cad.e2e.ts"];
@@ -1030,7 +1030,7 @@ describe("TesterArmy shard plans", () => {
       [map.suite.journeys.filter((journey) => journey !== setup).slice(0, durations.suites.critical.maxShards + 1)]]) {
       expect(problems(refused), JSON.stringify(refused).slice(0, 120)).not.toEqual([]);
     }
-  }, 30_000);
+  });
 
   it("gives a shard of its own to a file that switches a database-wide setting, where shards run several workers", () => {
     // The registry: the journeys of the critical suite, run two files at a time, that reach an activation statement.
@@ -1085,7 +1085,7 @@ describe("TesterArmy shard plans", () => {
       map.suite.journeys.filter((journey) => journey !== setup).slice(0, durations.suites.critical.maxShards)]) {
       expect(problems(refused).some((problem) => problem.includes("aloneInShard")), JSON.stringify(refused).slice(0, 120)).toBe(true);
     }
-  }, 30_000);
+  });
 
   it("shards the nightly full suite from the runner's full selection and the working tree, its development phase in its own job", () => {
     const added = "e2e/army/extended/zz-unregistered-journey.e2e.ts";
@@ -1157,7 +1157,7 @@ describe("TesterArmy shard plans", () => {
       fs.rmSync(directory, { recursive: true, force: true });
     }
     // Four selector processes and two in-process plans: timed out at 5,3 s on a loaded runner (PR #75, run 39176050241).
-  }, 30_000);
+  });
 });
 
 describe("TesterArmy critical workflow wiring", () => {

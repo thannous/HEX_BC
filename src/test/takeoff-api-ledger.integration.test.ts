@@ -217,5 +217,4 @@ it.runIf(process.env.MERGEONE_TEST_TAKEOFF_API_LEDGER === "1").each(["before com
       await rm(directory, { recursive: true, force: true });
     }
   },
-  60_000,
 );

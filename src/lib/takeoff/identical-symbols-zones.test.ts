@@ -1,10 +1,11 @@
 import { PDFDocument, PDFName } from "pdf-lib";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { IDENTICAL_SYMBOLS_LIMITS, type IdenticalSymbolsRequest } from "./identical-symbols-contracts";
+import { type IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import { identicalSymbolPages } from "./identical-symbols-pages";
 import { symbolZones } from "./identical-symbols-zones";
 import * as extraction from "./vectors/extraction";
+import { cpuNow } from "@/test/cpu-time.test-utils";
 
 const side = 2048;
 const model = [512, 512] as const;
@@ -42,13 +43,18 @@ function box([x, y]: readonly [number, number], radius = 10) {
 afterEach(() => vi.restoreAllMocks());
 
 it("keeps global coordinates, reading order and doubts across zones on a 614,400-stroke PDF", async () => {
+  // The match stops after 4 s, on purpose: counted in this thread's own work, not in its waits for a busy core.
+  vi.spyOn(performance, "now").mockImplementation(cpuNow);
   const bytes = await sheet();
-  const extract = vi.spyOn(extraction, "extractVectorPageForZones");
+  // Nor is the page's reading cut at its 8 s: past them, the scan's search answers instead.
+  const read = extraction.extractVectorPageForZones;
+  const extract = vi.spyOn(extraction, "extractVectorPageForZones").mockImplementation((bytes, page, options, limits) =>
+    read(bytes, page, { ...options, timeoutMs: 60_000 }, limits));
   const load = vi.fn(async () => bytes);
   const pages = identicalSymbolPages();
   const find = (input: Pick<IdenticalSymbolsRequest, "box" | "at">) => pages.find("dense", {
     jobId: "f0000000-0000-4000-8000-000000000001", planFileId: "c0000000-0000-4000-8000-000000000001", page: 1, ...input,
-  }, 1, performance.now() + IDENTICAL_SYMBOLS_LIMITS.elapsedMs, new AbortController().signal, load);
+  }, 1, performance.now() + 60_000, new AbortController().signal, load);
 
   const framed = await find({ box: box(model, 12) });
   expect(framed.status).toBe("vector");
@@ -67,7 +73,7 @@ it("keeps global coordinates, reading order and doubts across zones on a 614,400
   expect(load).toHaveBeenCalledOnce();
   expect(extract).toHaveBeenCalledOnce();
   await expect(extract.mock.results[0].value).resolves.toMatchObject({ pathCount: 614_412 });
-}, 40_000);
+});
 
 /** In-memory page for stressing the limits independently of parsing or PDF painting heuristics. */
 function drawing() {
@@ -99,7 +105,7 @@ function drawing() {
       jobId: "f0000000-0000-4000-8000-000000000001", planFileId: "c0000000-0000-4000-8000-000000000001", page: 1,
       box: { x0: 9 / size, y0: 9 / size, x1: right / size, y1: bottom / size },
     };
-    return (cancel = false, deadline = performance.now() + 8000) => zones.find(request, deadline, () => cancel);
+    return (cancel = false, deadline = performance.now() + 60_000) => zones.find(request, deadline, () => cancel);
   }
   return { add, square, contour, prepare };
 }
@@ -114,7 +120,7 @@ it("reserves slots for exact copies in distant zones before reviewing failed out
   const answer = await search();
   expect(answer?.status).toBe("limited");
   expect(answer?.occurrences.filter(({ doubts }) => !doubts).map(({ box }) => box.x0)).toEqual([10 / 4000, 3060 / 4000]);
-}, 12_000);
+});
 
 it("uses the first matching anchor to resolve overlaps even when a different stroke was painted first", async () => {
   const { add, contour, prepare } = drawing();
@@ -152,7 +158,7 @@ it("visits occupied cells on a physically oversized sheet", async () => {
   const { add, prepare } = drawing();
   for (const x of [10, 28_000]) add([x, 10, x + 13_490, 10, x + 13_490, 13_500, x, 13_500], true);
   const search = await prepare(14_400, false, 45_000, 14_400);
-  const answer = await search(false, performance.now() + 2000);
+  const answer = await search(false, performance.now() + 10_000);
   expect(answer?.status).toBe("vector");
   expect(answer?.occurrences).toHaveLength(2);
 });

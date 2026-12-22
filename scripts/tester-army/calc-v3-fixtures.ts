@@ -160,7 +160,7 @@ export type Actor = { userId: string; tenantId: string; membershipId: string; bo
 /** A new ordinary account with its own bootstrap tenant, as created by sign-up. */
 export async function createActor(context: CalcV3FixtureContext, campaign: string, label: string, options: { rmo4000?: boolean } = {}): Promise<Actor> {
   const email = `army-calc-v3-${campaign}-${label}-${randomUUID().slice(0, 8)}@example.test`;
-  const password = `Army-${randomBytes(24).toString("base64url")}-A1!`;
+  const password = `${randomBytes(24).toString("base64url")}-Aa1!`;
   context.remember(email);
   context.remember(password);
   const created = await context.admin.auth.admin.createUser({ email, password, email_confirm: true,

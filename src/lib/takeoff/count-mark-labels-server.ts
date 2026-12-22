@@ -3,7 +3,7 @@ import "server-only";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 
 import { schematicTargets, type PageBlockTargets, type Schematic } from "./count-mark-blocks";
-import type { OcrText } from "./count-mark-label-ocr";
+import { LABEL_OCR_TIMEOUT_MS_PER_PAGE, type OcrText } from "./count-mark-label-ocr";
 import { readPageImageWords } from "./count-mark-label-ocr-server";
 import {
   COUNT_MARK_LABEL_OCR_METHOD, labelKeep, labelLines, marksOnReadablePage, labelPageMissesTerms, labelPageReadable, locatableObservations, ocrLabelLines, prepareLabelSearch,
@@ -178,7 +178,7 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
     const key = `${digest}:${read.frame.page}`;
     let pending = ocrCache.get(key);
     if (!pending) {
-      pending = readImages(input.bytes, read.frame.page, { timeoutMs: left })
+      pending = readImages(input.bytes, read.frame.page, { timeoutMs: Math.min(left, LABEL_OCR_TIMEOUT_MS_PER_PAGE) })
         .catch((error: unknown) => ({ texts: [], complete: false, failure: error instanceof Error ? error.message : String(error) }));
       ocrCache.set(key, pending);
     }

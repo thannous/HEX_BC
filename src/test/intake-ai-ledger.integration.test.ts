@@ -188,5 +188,4 @@ it.runIf(process.env.MERGEONE_TEST_INTAKE_AI_LEDGER === "1")(
       await rm(directory, { recursive: true, force: true });
     }
   },
-  30_000,
 );

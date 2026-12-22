@@ -75,7 +75,7 @@ describe("local PDF proposals before dossier analysis", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  it("keeps a renamed schedule out of the drawings even under rules alone, and retains a manual override", { timeout: 30_000 }, async () => {
+  it("keeps a renamed schedule out of the drawings even under rules alone, and retains a manual override", async () => {
     vi.stubEnv("MERGEONE_INTAKE_DECISIONS", "0");
     const pdf = await PDFDocument.create();
     const sheet = pdf.addPage([600, 450]);

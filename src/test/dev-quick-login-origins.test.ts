@@ -38,7 +38,7 @@ async function start(variables: Record<string, string>, args = ["--supabase=loca
     if (!(key in variables)) delete env[key];
   }
   try {
-    const result = await launch(process.execPath, [launcher, ...args], { cwd, env, timeout: 4000 });
+    const result = await launch(process.execPath, [launcher, ...args], { cwd, env, timeout: 25_000 });
     return { ...result, code: 0 };
   } catch (error) {
     return error as { code: number | null; stdout: string; stderr: string };

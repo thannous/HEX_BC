@@ -1137,7 +1137,7 @@ describe("TakeoffPreparationPanel as a page", () => {
     await steps();
     fireEvent.click(screen.getByText("Filtres, zones et exclusions"));
     fireEvent.change(screen.getByLabelText("Exclusions"), { target: { value: "RDC" } });
-    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/L.enregistrement a échoué/);
     expect(openStep()).toContainElement(alert);
     expect(screen.getByRole("button", { name: "Reprendre la dernière préparation" })).toBeVisible();

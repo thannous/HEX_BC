@@ -24,7 +24,7 @@ import {
 } from "@/lib/takeoff/vectors/glyph-index-text.test-fixtures";
 
 const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-const SPAWN = { timeout: 30_000, concurrent: true } as const;
+const SPAWN = { timeout: 90_000, concurrent: true } as const;
 
 const LINES = ["ECHELLE 1/100ème", "14.02 m²", "Lot 3 : sanitaires"];
 const DRAWN = contoursFor(LINES.join(""), 241);

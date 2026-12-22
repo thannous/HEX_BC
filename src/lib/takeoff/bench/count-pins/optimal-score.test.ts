@@ -96,4 +96,4 @@ it("matches exhaustive cardinality, distance and least favourable family figures
       expect(byFamily(result.drawingByFamily), "families in order of case " + i).toEqual(byFamily(expected.families));
     }
   }
-}, 15_000);
+});

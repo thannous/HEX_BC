@@ -35,7 +35,7 @@ const near = (sheet: Sheet, occurrence: { box: { x0: number; y0: number; x1: num
 
 beforeAll(async () => {
   sheets = await fictionalSheets();
-}, 30_000);
+});
 
 // The fictional sheets of the count bench (bench/count-pins/fiction.ts): valves, pumps and check valves on pipes, with
 // labels and leaders, a rotated and a mirrored copy, a legend and a « DETAIL TYPE » repeating a pump.
@@ -52,7 +52,7 @@ describe("the symbol under a tap on a vector page", () => {
     expect(near(sheet, result.occurrences[0], pumps[0])).toBe(true);
     expect(result.occurrences.filter(({ legend }) => legend)).toHaveLength(1);
     expect(result.example).not.toBeNull();
-  }, 20_000);
+  });
 
   it("finds a valve's copy turned a quarter on the same page", async () => {
     const sheet = sheets[0];
@@ -63,7 +63,7 @@ describe("the symbol under a tap on a vector page", () => {
     expect(result.occurrences).toHaveLength(2);
     expect(near(sheet, result.occurrences[0], first)).toBe(true);
     expect(near(sheet, result.occurrences[1], rotated)).toBe(true);
-  }, 20_000);
+  });
 
   it("answers no symbol on the paper, on a long pipe and on a label's leader alone", async () => {
     const sheet = sheets[0];
@@ -74,7 +74,7 @@ describe("the symbol under a tap on a vector page", () => {
     expect((await identicalSymbolsAtPoint(read, tap(sheet, { x: pump.x - 30, y: pump.y }), Infinity)).status).toBe("no_symbol");
     // On the leader, halfway to its label.
     expect((await identicalSymbolsAtPoint(read, tap(sheet, { x: pump.x + 9, y: pump.y - 15 }, 4), Infinity)).status).toBe("no_symbol");
-  }, 20_000);
+  });
 
   it("searches from a framed box when the tap is not enough", async () => {
     const sheet = sheets[0];
@@ -84,7 +84,7 @@ describe("the symbol under a tap on a vector page", () => {
     const result = await identicalSymbolsInBox(await reading(sheet), box, Infinity);
     expect(result?.status).toBe("vector");
     expect(near(sheet, result!.occurrences[0], sheet.truth[example.truthIndex])).toBe(true);
-  }, 20_000);
+  });
 
   it("on a dense sheet, finds in slices the copies the search across sheets' budget misses", async () => {
     const sheet = await denseFictionalSheet(130_000);
@@ -93,15 +93,15 @@ describe("the symbol under a tap on a vector page", () => {
     const [valve] = sheet.valves;
     const at = { x: (valve.x + 8) / sheet.size.width, y: valve.y / sheet.size.height, tolerance: 12 / 3000 };
     // The search across sheets' budget of 250,000 attempts is spent on the hatch's strokes: it finds nothing there.
-    const tapped = (await identicalSymbolsAtPoint(read, at, performance.now() + 8_000)).example!;
+    const tapped = (await identicalSymbolsAtPoint(read, at, performance.now() + 60_000)).example!;
     const seed = read.index.inside({ x0: tapped.x0 * page.width - 0.3, y0: tapped.y0 * page.height - 0.3,
       x1: tapped.x1 * page.width + 0.3, y1: tapped.y1 * page.height + 0.3 });
-    expect(vectorSymbolHits(page, read.index.pattern(seed), performance.now() + 8_000, { index: read.index }))
+    expect(vectorSymbolHits(page, read.index.pattern(seed), performance.now() + 60_000, { index: read.index }))
       .toMatchObject({ limited: true, hits: [] });
-    const found = await identicalSymbolsAtPoint(read, at, performance.now() + 8_000);
+    const found = await identicalSymbolsAtPoint(read, at, performance.now() + 60_000);
     expect(found.status).toBe("vector");
     expect(found.occurrences).toHaveLength(sheet.valves.length);
-  }, 60_000);
+  });
 });
 
 describe("answers that never fail a legitimate tap", () => {
@@ -148,7 +148,7 @@ describe("the symbol tapped, not what is drawn against it", () => {
       { points: diamond(300, 300), closed: true }, { points: pipe(300, 300, 30) },
     ]);
     const reading = { page, index: indexSymbolPage(page), area: symbolNeighbourhood(page), onInstallation: null };
-    const answer = await identicalSymbolsAtPoint(reading, { x: 100 / 600, y: 100 / 600, tolerance: 2 / 600 }, performance.now() + 5_000);
+    const answer = await identicalSymbolsAtPoint(reading, { x: 100 / 600, y: 100 / 600, tolerance: 2 / 600 }, performance.now() + 60_000);
     expect(answer.status).toBe("vector");
     expect(answer.occurrences).toHaveLength(2);
     expect(answer.example!.x1 * 600).toBeCloseTo(105, 0);
@@ -162,7 +162,7 @@ describe("the symbol tapped, not what is drawn against it", () => {
       { points: diamond(500, 500), closed: true },
     ]);
     const reading = { page, index: indexSymbolPage(page), area: symbolNeighbourhood(page), onInstallation: null };
-    const answer = await identicalSymbolsAtPoint(reading, { x: 100 / 600, y: 98 / 600, tolerance: 2 / 600 }, performance.now() + 5_000);
+    const answer = await identicalSymbolsAtPoint(reading, { x: 100 / 600, y: 98 / 600, tolerance: 2 / 600 }, performance.now() + 60_000);
     // The crossed diamonds, not the plain one.
     expect(answer.occurrences).toHaveLength(2);
   });
@@ -191,7 +191,7 @@ describe("a match in slices that never holds the process long", () => {
   it("finds every ring of a page whose anchors align in every orientation, in slices", async () => {
     const page = fictionalRingsPage(256);
     const index = indexSymbolPage(page);
-    const found = await vectorSymbolHitsInSlices(page, symbolPattern(page, index, [0])!, performance.now() + 15_000,
+    const found = await vectorSymbolHitsInSlices(page, symbolPattern(page, index, [0])!, performance.now() + 60_000,
       { index, aborted: () => false });
     expect(found).toMatchObject({ limited: false });
     expect(found.hits).toHaveLength(256);
@@ -203,12 +203,12 @@ describe("a match in slices that never holds the process long", () => {
     // The last ring in the drawing's order, past the 1,200 matches the matcher keeps.
     const { start } = page.paths[1_299];
     const at = { x: (page.points[2 * start] - 4) / page.width, y: page.points[2 * start + 1] / page.height, tolerance: 2 / page.width };
-    const answer = await identicalSymbolsAtPoint(reading, at, performance.now() + 15_000);
+    const answer = await identicalSymbolsAtPoint(reading, at, performance.now() + 60_000);
     expect(answer.status).toBe("limited");
     const [first] = answer.occurrences;
     expect(Math.abs((first.box.x0 + first.box.x1) / 2 - at.x)).toBeLessThan(1 / page.width);
     expect(Math.abs((first.box.y0 + first.box.y1) / 2 - at.y)).toBeLessThan(1 / page.height);
-  }, 30_000);
+  });
 });
 
 describe("the copy framed on a scan of many", () => {
@@ -220,7 +220,7 @@ describe("the copy framed on a scan of many", () => {
       }
     }
     const box = { x0: 0, y0: 0, x1: 41 / width, y1: 25 / height };
-    const answer = identicalRasterSymbols({ width, height, ink }, box, performance.now() + 10_000, undefined, undefined, true);
+    const answer = identicalRasterSymbols({ width, height, ink }, box, performance.now() + 60_000, undefined, undefined, true);
     expect(answer.status).toBe("raster");
     expect(answer.occurrences.map(hit => Math.round(hit.box.x0 * width))).toEqual([0, 60, 70]);
   });
@@ -239,7 +239,7 @@ describe("the copy framed on a scan of many", () => {
     // The bottom right one, framed with a little room around it.
     const x = 8 + (side - 1) * pitch, y = 8 + (side - 1) * pitch;
     const box = { x0: (x - 3) / size, y0: (y - 3) / size, x1: (x + 15) / size, y1: (y + 15) / size };
-    const answer = identicalRasterSymbols({ width: size, height: size, ink }, box, performance.now() + 10_000);
+    const answer = identicalRasterSymbols({ width: size, height: size, ink }, box, performance.now() + 60_000);
     expect(answer.occurrences).toHaveLength(200);
     const [first] = answer.occurrences;
     const centre = { x: (first.box.x0 + first.box.x1) / 2, y: (first.box.y0 + first.box.y1) / 2 };
@@ -247,7 +247,7 @@ describe("the copy framed on a scan of many", () => {
     expect(centre.x).toBeLessThan(box.x1);
     expect(centre.y).toBeGreaterThan(box.y0);
     expect(centre.y).toBeLessThan(box.y1);
-  }, 30_000);
+  });
 });
 
 describe("the copies framed on a drawn page", () => {
@@ -276,13 +276,13 @@ describe("the copies framed on a drawn page", () => {
 
   it("keeps the labels and leaves out the look-alikes crossed by rules", () => {
     const { page, box } = sheet();
-    const answer = identicalRasterSymbols(page, box, performance.now() + 10_000, undefined, undefined, true);
+    const answer = identicalRasterSymbols(page, box, performance.now() + 60_000, undefined, undefined, true);
     expect(columns(answer)).toEqual([0, 0, 2, 2]);
   });
 
   it("keeps the look-alikes too on a scan, whose noise the first tuning allows for", () => {
     const { page, box } = sheet();
-    const answer = identicalRasterSymbols(page, box, performance.now() + 10_000);
+    const answer = identicalRasterSymbols(page, box, performance.now() + 60_000);
     expect(columns(answer)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
   });
 });

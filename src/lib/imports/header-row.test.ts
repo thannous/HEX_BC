@@ -99,7 +99,7 @@ describe("parseImportFile with header-row options", () => {
     const parsed = await parseImportFile(file, { headerRowNumber: 4 });
     expect(parsed.headers).toEqual(["Tube_DN15", "Tube", "10"]);
     expect(parsed.rows).toHaveLength(1);
-  }, 15_000);
+  });
 
   it("times out when workbook parsing does not complete in time", async () => {
     vi.useFakeTimers();

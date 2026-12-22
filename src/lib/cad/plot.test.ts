@@ -9,7 +9,7 @@ import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
-const SPAWN = { timeout: 30_000 } as const;
+const SPAWN = { timeout: 90_000 } as const;
 const read = (fixture: DxfFixture) => readDxf(dxfBytes(fixture));
 const room = (width: number, height: number) => lwpolyline("MURS", [[0, 0], [width, 0], [width, height], [0, height]], true);
 

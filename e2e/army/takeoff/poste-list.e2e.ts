@@ -265,7 +265,7 @@ describe("Aperçu des postes à mesurer", () => {
     expect(entries.join("\n")).not.toMatch(disclosed);
 
     // A director of the tenant reads the affaire, never the import: the list answers without the notes.
-    const password = `Army-${randomUUID()}-D1!`;
+    const password = `${randomUUID()}-Aa1!`;
     const director = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "NOTED", password });
     await querySql(`update public.tenant_memberships set is_default = false where user_id = '${director.userId}';
       insert into public.tenant_memberships (tenant_id, user_id, role, is_default)

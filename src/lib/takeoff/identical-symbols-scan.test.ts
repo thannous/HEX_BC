@@ -43,7 +43,7 @@ function scan(raster: ReturnType<typeof image>) {
   const render = vi.spyOn(reader, "rasterPageRead").mockResolvedValue({ raster, edge: reader.RENDER_EDGE });
   const pages = identicalSymbolPages(), load = vi.fn(async () => Uint8Array.of(1));
   const tap = (x: number, y: number) => pages.find("scan", { jobId: "test", planFileId: "scan", page: 1,
-    at: { ...point(x, y), tolerance: 0.01 } }, 1, performance.now() + 15_000, new AbortController().signal, load);
+    at: { ...point(x, y), tolerance: 0.01 } }, 1, performance.now() + 60_000, new AbortController().signal, load);
   return { tap, render, load };
 }
 

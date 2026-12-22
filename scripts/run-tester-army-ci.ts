@@ -491,7 +491,9 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
     return new SafeDiagnosticError(`${summary} [step ${step}: ${detail}]`);
   };
   const email = `army-ci-${randomUUID()}@example.test`;
-  const password = `Army-${randomUUID()}-A1!`;
+  // TesterArmy masks any 8 characters in a row a text shares with the password: beginning it like the journeys' own names
+  // (« ARMY-<time> ») masked those names in the reports and downloads of a run in 4,096 (#1667).
+  const password = `${randomUUID()}-Aa1!`;
   rememberSecret(email, password);
   const { data: user, error: userError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (userError || !user.user) throw provisioningFailure("create account", "Could not create the local ARMY account.", userError);

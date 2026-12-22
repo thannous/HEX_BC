@@ -31,7 +31,7 @@ beforeAll(async () => {
   setSymbolThreadFactory(sourceWorkerThread);
   thread = new SymbolThread(LONG);
   sheets = await fictionalSheets();
-}, 30_000);
+});
 
 afterAll(() => {
   thread.terminate();
@@ -45,7 +45,7 @@ describe("symbol thread", () => {
       expect(await thread.call("frames", { bytes: sharedBytes(sheet.bytes), pages, omitUnreadable: true }))
         .toEqual(await countMarkPageFrames(sheet.bytes, pages, { omitUnreadable: true }));
     }
-  }, 60_000);
+  });
 
   it("finds the same copies of each example, drawn or scanned, as the reader in the server's process", async () => {
     let compared = 0;
@@ -96,7 +96,7 @@ describe("symbol thread", () => {
     } finally {
       await shared?.close();
     }
-  }, 60_000);
+  });
 
   it("answers « Symboles identiques » as the server's process did, asking it for the bytes once", async () => {
     const sheet = sheets[0];
@@ -113,7 +113,7 @@ describe("symbol thread", () => {
     expect(await call()).toEqual(here);
     expect(await call()).toEqual(here);
     expect(asked).toBe(1);
-  }, 60_000);
+  });
 
   it("stops a match whose request aborts, and keeps answering", async () => {
     const sheet = await denseFictionalSheet(130_000);
@@ -130,7 +130,7 @@ describe("symbol thread", () => {
     expect((await aborted).occurrences).toEqual([]);
     expect(performance.now() - started).toBeLessThan(5_000);
     expect((await thread.call("frames", { bytes: sharedBytes(sheet.bytes), pages: [1] }))).toEqual([frame]);
-  }, 60_000);
+  });
 });
 
 describe("searches at once", () => {

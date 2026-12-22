@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { materialRequestLineInputSchema, type MaterialRequestLineInput } from "./contracts";
 import { splitSourceText } from "./source-text";
 import corpus from "./source-text.corpus.json";
+import { cpuNow } from "@/test/cpu-time.test-utils";
 
 /**
  * Failure modes, written before the code (TI-690). The messages are fictional, in the shapes technicians
@@ -351,9 +352,9 @@ describe("splitSourceText", () => {
     ["« et » before figures", " et 1".repeat(4_000)],
   ])("stays fast on %s", (_label, text) => {
     expect(text.length).toBeLessThanOrEqual(20_000);
-    const started = performance.now();
+    const started = cpuNow();
     const drafts = splitSourceText(text);
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(cpuNow() - started).toBeLessThan(1_000);
     expect(Array.isArray(drafts)).toBe(true);
   });
 });

@@ -595,7 +595,7 @@ describe("an import without lines", () => {
       .rejects.toMatchObject({ status: 400, message: UNREADABLE_IMPORT_FILE_MESSAGE });
     expect(state.storageUploads).toHaveLength(0);
     expect(state.importInsertPayloads).toHaveLength(0);
-  }, 20_000);
+  });
 });
 
 describe("createImportFromMultipartFormData", () => {

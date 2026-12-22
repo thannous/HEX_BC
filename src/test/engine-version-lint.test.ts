@@ -26,11 +26,11 @@ async function engineLiteralMessages(code: string, filePath: string) {
 describe("ESLint calculation-engine literal guard", () => {
   it.each(rawComparisons)("refuses a raw engine comparison in application code: %s", async (code) => {
     expect(await engineLiteralMessages(code, "src/lib/estimates/v3-guard-probe.ts")).toHaveLength(1);
-  }, 60_000);
+  });
 
   it("refuses it in route handlers, whose rule options replace the src-wide block", async () => {
     expect(
       await engineLiteralMessages(rawComparisons[0], "src/app/api/estimates/[versionId]/v3-guard-probe/route.ts")
     ).toHaveLength(1);
-  }, 60_000);
+  });
 });

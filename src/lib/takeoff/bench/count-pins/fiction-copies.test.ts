@@ -19,4 +19,4 @@ it("counts every true copy and no lookalike: other lettering set aside, another 
   expect(doubts("boite-texte")).toEqual(["notext"]);
   // « 2 » and « 12 » in the bubble, « VMR » and « EXT » in the box, the two « 4 » sharing the stem of the « 1 ».
   expect([byId["bulle-texte"].setAside, byId["boite-texte"].setAside, byId["bulle-traits"].setAside]).toEqual([3, 2, 2]);
-}, 30_000);
+});

@@ -201,7 +201,7 @@ export default {
       ])),
       prehydration: {
         username: "army-prehydration@example.invalid",
-        password: () => "ARMY-synthetic-unused-password",
+        password: () => "q7Vx-2mLw-9RtK-Aa1!",
       },
       army: {
         username: process.env.E2E_LOGIN_EMAIL ?? "unconfigured@example.invalid",

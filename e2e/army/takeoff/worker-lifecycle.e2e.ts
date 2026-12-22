@@ -13,6 +13,7 @@ import { ownedEstimateContext, querySql } from "../local/calculation-gate-suppor
 import { TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "../../../src/lib/takeoff/hypothesis";
+import { pressPlanPoint } from "./plan-pointing-support";
 import { CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "./vector-plan-fixture";
 import { activateOwnedTakeoffNotices, openWorkerNotice, readOwnedTakeoffNotice, startTakeoffEmailCollector } from "./completion-support";
 import {
@@ -1032,8 +1033,7 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
     await expect(start).toBeEnabled({ timeout: 30_000 });
     await start.click();
     await control.getByRole("checkbox", "Délimiter une zone d’échelle").check();
-    // Exact viewport positions of the fixture's known line endpoints. This sends the same pointer events
-    // as a plan click while keeping subpixels reproducible at every browser width.
+    // The fixture's known line endpoints.
     const points = [
       { x: 100, y: 85, label: "Premier coin de la zone d’échelle" },
       { x: 950, y: 410, label: "Coin opposé de la zone d’échelle" },
@@ -1042,19 +1042,7 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
     ];
     for (const point of points) {
       await expect(control.getByText(point.label, { exact: true })).toBeVisible();
-      await browser.evaluate(({ point, width }) => {
-        const frame = document.querySelector<HTMLElement>('[aria-label="Pointage de la cote sur le plan"]');
-        const overlay = frame?.querySelector("svg");
-        if (!frame || !overlay) throw new Error("The measurement page is not rendered.");
-        const rect = overlay.getBoundingClientRect();
-        const scale = rect.width / width;
-        const coord = { clientX: rect.left + point.x * scale, clientY: rect.top + point.y * scale, button: 0, bubbles: true,
-          // One primary mouse: the workshop ignores a pointer that is not primary, and matches the release to its press.
-          pointerId: 1, pointerType: "mouse", isPrimary: true };
-        frame.dispatchEvent(new PointerEvent("pointerdown", coord));
-        frame.dispatchEvent(new PointerEvent("pointerup", coord));
-        return null;
-      }, { point, width: VECTOR_PLAN.pageSize[0] });
+      await pressPlanPoint(browser, point, VECTOR_PLAN.pageSize[0]);
     }
     await control.getByLabel("Longueur attendue de la seconde cote").fill(expected);
     await control.getByRole("button", "Enregistrer le contrôle", { exact: true }).click();

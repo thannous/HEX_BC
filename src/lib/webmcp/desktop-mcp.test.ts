@@ -95,4 +95,4 @@ it("reads only granted files and round-trips the paired screen over real MCP std
     });
     await rm(root, { recursive: true, force: true });
   }
-}, 20_000);
+});

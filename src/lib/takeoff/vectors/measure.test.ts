@@ -1673,7 +1673,7 @@ describe("third Codex round of PR #145 (3/11/2026)", () => {
     return doc.save();
   }
 
-  it("reads a legend as drawn under /Rotate 90, 180 and 270, never an inline tag across the sheet", { timeout: 60_000 }, async () => {
+  it("reads a legend as drawn under /Rotate 90, 180 and 270, never an inline tag across the sheet", async () => {
     const bytes = await turnedLegendPdf([0, 90, 180, 270]);
     const readings = [];
     for (const pageNumber of [1, 2, 3, 4]) {
@@ -1694,7 +1694,7 @@ describe("third Codex round of PR #145 (3/11/2026)", () => {
 });
 
 describe("review of the third Codex round of PR #145", () => {
-  it("keeps the horizontal legend of an upright page whose vertical labels outnumber it, never a vertical inline tag", { timeout: 60_000 }, async () => {
+  it("keeps the horizontal legend of an upright page whose vertical labels outnumber it, never a vertical inline tag", async () => {
     const doc = await PDFDocument.create();
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const sheet = doc.addPage([1190.55, 841.89]);
