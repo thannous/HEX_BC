@@ -290,6 +290,8 @@ armyTest("REG04 a motivated decision enters one review and the user chooses the 
   await expect(proposed).toHaveValue("Limiter les réseaux au hall.");
   await proposed.fill("Limiter les réseaux au hall nord.");
   await brief.getByRole("button", "Appliquer ma sélection au brief").click();
+  // The field already holds this text before the save: only the saved selection counts as retained.
+  await expect(brief.getByRole("button", /1 proposition retenue/)).toBeVisible();
   await expect(brief.getByText("Limiter les réseaux au hall nord.", { exact:true })).toBeVisible();
   await browser.reload();
   await expect(brief.getByText("Limiter les réseaux au hall nord.", { exact:true })).toBeVisible();
