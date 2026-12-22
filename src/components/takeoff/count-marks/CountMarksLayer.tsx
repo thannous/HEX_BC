@@ -91,6 +91,12 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
     const shown = now();
     return visibleCountRegion({ frame: shown.frame, offset: shown.offset, scale: shown.scale, size: shown.size });
   }, [now]);
+  const clear = useCallback(() => {
+    const shown = now();
+    return visibleCountRegion({ frame: shown.free, offset: { x: shown.offset.x - shown.free.x, y: shown.offset.y - shown.free.y },
+      scale: shown.scale, size: shown.size });
+  }, [now]);
+  const movedAt = useCallback(() => now().movedAt?.() ?? 0, [now]);
   const fittedByUser = useCallback(() => !!now().fittedByUser, [now]);
   const { free } = frame;
   const placement = `${frame.page}:${frame.size.width}x${frame.size.height}:${frame.frame.width}x${frame.frame.height}`
@@ -98,9 +104,9 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const canBring = Boolean(frame.bring);
   useEffect(() => {
     setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre, bring: canBring ? bring : undefined, visible: visibleNow,
-      placement, painted: frame.painted, drawing: frame.drawing, fittedByUser });
-  }, [bring, canBring, centre, fittedByUser, frame.drawing, frame.geometry, frame.page, frame.painted, frame.size, placement, setPlanFrame,
-    visibleNow]);
+      clear, movedAt, placement, painted: frame.painted, drawing: frame.drawing, fittedByUser });
+  }, [bring, canBring, centre, clear, fittedByUser, frame.drawing, frame.geometry, frame.page, frame.painted, frame.size, movedAt, placement,
+    setPlanFrame, visibleNow]);
   // A pointing mode takes the keyboard on the plan, wherever it was started from (the toolbar, the list).
   const pointing = marks?.mode.kind !== undefined && marks.mode.kind !== "idle";
   useEffect(() => {

@@ -412,13 +412,16 @@ describe("Propositions de repères", () => {
     await screen.getByRole("button", "Revoir par zones").click();
     const review = ui.locator('[data-testid="reperes-zones"]');
     const cell = (name: string) => ui.locator(`[data-testid="reperes-zones-carte"] [data-zone="${name}"]`);
+    // A zone just reached by a gesture takes none for a moment (a double click is one press).
+    const settled = () => expect(ui.locator('[data-testid="reperes-zones"] [aria-disabled="true"]')).toHaveCount(0);
     // The first zone that waits, not an empty one; its sheet is on the map.
     await expect(review).toHaveAttribute("data-zone", "B1");
     await expect(cell("B1")).toHaveAttribute("data-left", "6");
     const shots = { zone: await app.screenshot("reperes03-zone") };
     await screen.getByRole("button", "Garder 6").click();
-    // D2: the pair drawn at one place is never kept with the zone; its first mark is dismissed alone, the other kept.
+    // D2: the pair drawn at one place is never kept with the zone: its two marks are left to be looked at.
     await expect(review).toHaveAttribute("data-zone", "D2");
+    await settled();
     await screen.getByRole("button", "Garder 1", { exact: true }).click();
     await expect(cell("D2")).toHaveAttribute("data-left", "2");
     await expect(ui.locator('[data-testid="reperes-zones-question"]')).toContainText("au même endroit");
@@ -431,6 +434,8 @@ describe("Propositions de repères", () => {
     await expect(cell("D2")).toHaveAttribute("data-left", "2");
     await expect(cell("B1")).toHaveAttribute("data-left", "0");
     await screen.getByRole("button", "Écarter 2").click();
+    await expect(review).toHaveAttribute("data-zone", "E4");
+    await settled();
     await screen.getByRole("button", "Écarter 1").click();
     await expect(review).toContainText("feuille relue");
     await screen.getByRole("button", "Page 2 vérifiée").click();

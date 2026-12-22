@@ -148,11 +148,11 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       title: "Métré · revue par zones",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
       shortcuts: [
-        { keys: ["G"], label: "Garder les repères sûrs de la zone" },
+        { keys: ["C"], label: "Garder les repères sûrs de la zone" },
         { keys: ["X"], label: "Écarter les repères de la zone" },
         { keys: ["←", "→"], label: "Zone précédente ou suivante" },
         { keys: ["↑", "↓"], label: "Repère à vérifier précédent ou suivant" },
-        { keys: [mod, "Z"], label: "Annuler la dernière zone gardée ou écartée" },
+        { keys: [mod, "Z"], label: "Annuler le dernier geste de la revue" },
         { keys: ["Échap"], label: "Quitter la revue par zones" },
       ],
     }, {

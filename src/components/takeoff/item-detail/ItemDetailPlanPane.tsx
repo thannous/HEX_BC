@@ -123,6 +123,8 @@ export type ItemDetailPageFrame = {
   /** Whether the sheet is drawn: this page's render at this scale completed (a known size alone is not a page seen). */
   painted: boolean;
   fittedByUser?: boolean;
+  /** When the view was last moved on the member's word (performance.now()): by them, or brought where they asked. */
+  movedAt?: () => number;
   /** Pixels of the attested reading, shared with the symbol review on this page. */
   drawing?: { answerId: string; canvas: RefObject<HTMLCanvasElement | null> };
   /** Reads the printed strokes of this page in the browser (the hand measures' snapping and runs), when pdf.js has it. */
@@ -652,9 +654,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       : { ...drawn, scale: at.scale, offset: { x: at.x, y: at.y } };
   }, [live]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
-    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser, drawnStrokes,
+    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser, movedAt, drawnStrokes,
       printedLabels, hold, pinchedSince, attested, bring, bringOn, free: freeArea, overlay: overlayElement, listenTaps, symbols, latest, leaveSelection: selecting ? leaveSelection : undefined } : null),
-  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes, printedLabels, hold,
+  [centre, offset, fittedByUser, movedAt, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes, printedLabels, hold,
     pinchedSince, attested, bring, bringOn, freeArea, overlayElement, listenTaps, symbols, latest, selecting, leaveSelection]);
   if (pageFrame) latestFrame.current = pageFrame;
   // A pen on the plan, and when it last lifted: a touch then is the palm resting beside it (the shared arbitration's rule).

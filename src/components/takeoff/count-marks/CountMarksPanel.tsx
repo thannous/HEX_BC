@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/countMarksContext";
 import { CountSymbolDoubtReview } from "@/components/takeoff/count-marks/CountSymbolDoubtReview";
 import { CountSymbolPositionReview } from "@/components/takeoff/count-marks/CountSymbolPositionReview";
 import { CountSymbolLegendReview, CountSymbolReview } from "@/components/takeoff/count-marks/CountSymbolReview";
@@ -16,9 +17,9 @@ import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHi
 import { CountMarksList, listedCountMarks, removedOnPage } from "@/components/takeoff/count-marks/CountMarksList";
 import { CountMarksSummary, noMarkYet, type CountMarksMeasure } from "@/components/takeoff/count-marks/CountMarksSummary";
 import {
-  COUNT_MARKS_HOLD, COUNT_MARKS_PANEL_ID, COUNT_MARKS_WINDOW_ICON, CountMarksWindowTools, useCountMarksWaiting,
+  COUNT_MARKS_HOLD, COUNT_MARKS_WINDOW_ICON, CountMarksWindowTools, useCountMarksWaiting,
 } from "@/components/takeoff/count-marks/CountMarksTools";
-import { CountZoneReview } from "@/components/takeoff/count-marks/CountZoneReview";
+import { CountZoneReview, focusLost } from "@/components/takeoff/count-marks/CountZoneReview";
 import { useCountZoneReview } from "@/components/takeoff/count-marks/CountZoneReviewScope";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -64,15 +65,13 @@ function HistoryFold({ numbers }: { numbers: Record<string, number> }) {
   );
 }
 
-/** Whether the keyboard was left on nothing: the element that held it went away. */
-function focusLost() {
-  const focused = document.activeElement;
-  return !focused || focused === document.body || !focused.isConnected;
-}
-
-/** Where the member continues in the panel: the list's current row (the grid holds it), else the panel's heading. */
+/**
+ * Where the member continues in the panel: the list's current row (the grid holds it) or, during the review by zones, the
+ * zone shown on the sheet's map; else the panel's heading.
+ */
 function continueInPanel(panel: HTMLElement | null, heading: HTMLElement | null) {
-  (panel?.querySelector<HTMLElement>("[data-testid='reperes-liste']") ?? heading)?.focus({ preventScroll: true });
+  (panel?.querySelector<HTMLElement>("[data-testid='reperes-liste'], [data-testid='reperes-zones-carte'] [aria-current]") ?? heading)
+    ?.focus({ preventScroll: true });
 }
 
 export function CountMarksPanel({ sent = false, confirmationHref = null, sheet = false, measured = null, className }: {

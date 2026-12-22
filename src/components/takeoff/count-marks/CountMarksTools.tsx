@@ -6,12 +6,11 @@ import { useCountMarks, type CountMarksContextValue } from "@/components/takeoff
 import { NewPosteButton, useNewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { KeyChip } from "@/components/takeoff/count-marks/CountMarksFoot";
+import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/countMarksContext";
 import { Button } from "@/components/ui/button";
 import { WorkspaceRailWindow, WorkspaceToolbarSeparator, WorkspaceToolButton } from "@/components/workspace";
 import { TAKEOFF_COUNT_MARKS_READ_ONLY_LABELS } from "@/lib/takeoff/count-marks-contracts";
 
-/** The panel « Repères du poste » opens: the list, the count and the history of the item's marks. */
-export const COUNT_MARKS_PANEL_ID = "poste-detail-reperes";
 /** The icon of « Repères du poste »: its buttons (toolbar, end rail) and its window's heading (CountMarksPanel). */
 export const COUNT_MARKS_WINDOW_ICON = <MapPin />;
 

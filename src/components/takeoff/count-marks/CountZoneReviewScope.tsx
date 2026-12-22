@@ -3,32 +3,56 @@
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { useWorkspaceWindowTab } from "@/components/workspace";
 import { COUNT_MARKS_EDIT_LIMIT } from "@/lib/takeoff/count-marks-contracts";
-import { inCountRegion } from "@/lib/takeoff/count-marks-view";
+import { inCountRegion, retainedNeighbours, type CountMarkDraftEntry } from "@/lib/takeoff/count-marks-view";
 import {
   isOpenCountMark,
   nextOpenReviewZone,
   offersReviewZones,
+  reviewZoneAt,
+  reviewZoneGrid,
   reviewZoneLeft,
   reviewZones,
   type ReviewZone,
 } from "@/lib/takeoff/count-marks-zones";
-import { PLAN_BRING } from "@/lib/takeoff/plan-bring";
 
-import { useCountMarks } from "./countMarksContext";
+import { COUNT_MARKS_PANEL_ID, useCountMarks, type CountMarksGestures } from "./countMarksContext";
 
 /**
  * The review of a sheet's proposed marks zone by zone (count-marks-zones.ts), shared by the marks' window (the sheet's map
  * and the gestures, CountZoneReview) and the plan (the zone shown, CountZoneLayer). It holds only which zone is shown and
- * the last gestures on a zone, to undo them: the marks, the session and its save stay the marks' own (CountMarksScope).
+ * which gestures were made together, to undo them so: the marks, the session and its save stay the marks' own
+ * (CountMarksScope).
  */
 
-/** A zone kept or dismissed: what undoing it takes back, every gesture made on its marks from then on. */
-type ZoneGesture = { zone: number; kind: "kept" | "dismissed"; markIds: readonly string[]; before: ReadonlySet<string> };
+/** A zone kept or dismissed: the gestures of the session undone together. */
+type ZoneGesture = { zone: number; ids: readonly string[] };
+
+type Opened = {
+  sheet: string;
+  index: number;
+  /** Moves on each time a zone is asked for, the one shown included: the plan brings it. */
+  asked: number;
+  /** The gestures the session already held: the review undoes only its own. */
+  before: ReadonlySet<string>;
+  done: readonly ZoneGesture[];
+  /** The zones that had a mark waiting at some time of the review: once none waits, they are reviewed. */
+  waited: ReadonlySet<number>;
+};
+
+/**
+ * How long a zone just reached by a gesture takes none: the second press of a double click, or a key pressed twice, was
+ * meant for the zone before it.
+ */
+export const ZONE_SETTLE_MS = 400;
 
 export type CountZoneReviewValue = {
   zones: readonly ReviewZone[];
   zone: ReviewZone;
+  asked: number;
+  /** Whether each zone was reviewed: a mark waited there, none does now. */
+  reviewed: (zone: ReviewZone) => boolean;
   /** What « Garder » and « Écarter » take now: the zone's marks, up to what one save still holds. */
   keeps: readonly string[];
   dismisses: readonly string[];
@@ -38,11 +62,17 @@ export type CountZoneReviewValue = {
   left: number;
   /** The next zone with a mark waiting, or null. */
   next: number | null;
-  /** The last zone kept or dismissed, while its gestures are not saved. */
-  last: { name: string; kind: ZoneGesture["kind"]; count: number } | null;
+  /** What « Annuler » takes back: the last zone kept or dismissed, or the last gesture on one mark; null once saved. */
+  last: { zone: string | null; kind: "kept" | "dismissed" | null; count: number } | null;
   /** Whether no gesture can be made now: a save or a read under way, marks of the sheet still to read, a question asked. */
   held: boolean;
+  /** Whether the zone was just reached by a gesture (ZONE_SETTLE_MS). */
+  settling: boolean;
+  /** Reads again what could not be read, the sheet's marks or the rest of them; null when nothing failed. */
+  readAgain: (() => void) | null;
   go: (index: number) => void;
+  /** « Zone suivante »: the next zone that waits. */
+  goNext: () => void;
   keep: () => void;
   dismiss: () => void;
   undo: () => void;
@@ -56,17 +86,29 @@ export type CountZoneReviewValue = {
 const ZoneReview = createContext<CountZoneReviewValue | null>(null);
 const ZoneReviewStart = createContext<(() => void) | null>(null);
 
-/** The review under way, or null. */
-export const useCountZoneReview = () => useContext(ZoneReview);
+/**
+ * The review under way, or null. It waits while the marks' window is closed or behind another tab: its veil and its keys
+ * never stay on the plan without the gestures they belong to. Reopened, the window shows the zone where it was left.
+ */
+export function useCountZoneReview() {
+  const review = useContext(ZoneReview);
+  const open = useCountMarks()?.panel.open;
+  const tab = useWorkspaceWindowTab(COUNT_MARKS_PANEL_ID);
+  return open && (tab?.shown ?? true) ? review : null;
+}
 /** Starts the review by zones, or null while it is not offered (few marks waiting, one zone, no right to edit). */
 export const useStartCountZoneReview = () => useContext(ZoneReviewStart);
+
+/** What the undo of a gesture on one mark says: kept, dismissed, or neither (added, moved, given to another item…). */
+const kindOf = ({ gesture }: CountMarkDraftEntry) => gesture.op === "retain" ? "kept" : gesture.op === "remove" ? "dismissed" : null;
 
 export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
   const marks = useCountMarks();
   const guided = Boolean(useCountSymbolReviewQueue()?.queue?.length);
-  // The zone belongs to the sheet it was opened on: another answer or page leaves the review.
+  // The zone belongs to the sheet it was opened on: another answer or page leaves the review, for good.
   const sheet = marks?.answer ? `${marks.answer.answerId}:${marks.page}` : null;
-  const [opened, setOpened] = useState<{ sheet: string; index: number; done: readonly ZoneGesture[] } | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  if (opened && sheet && opened.sheet !== sheet) setOpened(null);
   const available = Boolean(marks?.status === "ready" && marks.canEdit && marks.planFrame && !marks.pointingBlocked && marks.pageSize) && !guided;
   const current = available && opened?.sheet === sheet ? opened : null;
   const reviewing = current !== null;
@@ -74,21 +116,24 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
   const size = marks?.pageSize ?? null;
   const zones = useMemo(() => (reviewing && shown && size ? reviewZones(shown, size) : null), [reviewing, shown, size]);
   const offered = useMemo(() => Boolean(available && !reviewing && shown && offersReviewZones(shown, size)), [available, reviewing, shown, size]);
+  const waiting = zones?.filter((each) => reviewZoneLeft(each) && !current?.waited.has(each.index)) ?? [];
+  if (current && waiting.length) setOpened({ ...current, waited: new Set([...current.waited, ...waiting.map(({ index }) => index)]) });
 
-  const bring = (zone: Pick<ReviewZone, "box">) => {
-    const frame = marks?.planFrame;
-    if (frame?.bring) frame.bring(zone.box, { share: PLAN_BRING.zoneShare });
-    else frame?.centre({ x: (zone.box.x0 + zone.box.x1) / 2, y: (zone.box.y0 + zone.box.y1) / 2 });
-  };
   const start = () => {
     if (!marks || !sheet || !size) return;
-    const all = reviewZones(marks.shown, size);
-    const first = nextOpenReviewZone(all, -1) ?? 0;
     marks.panel.set(true);
     marks.select(null);
-    setOpened({ sheet, index: first, done: [] });
-    bring(all[first]!);
+    setOpened({ sheet, index: nextOpenReviewZone(reviewZones(marks.shown, size), -1) ?? 0, asked: 0,
+      before: new Set(marks.draft?.entries.map(({ id }) => id)), done: [], waited: new Set() });
   };
+
+  // The zone just reached by a gesture, while it takes none.
+  const [settlingAt, setSettlingAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (settlingAt === null) return;
+    const timer = window.setTimeout(() => setSettlingAt(null), ZONE_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [settlingAt]);
 
   // Every mark of the sheet is read before a zone is judged: a zone kept with some of its marks unread would look done.
   const nextAfter = marks?.loaded?.nextAfter ?? null;
@@ -99,65 +144,82 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
 
   const zone = zones && current ? zones[Math.min(current.index, zones.length - 1)]! : null;
   const entries = marks?.draft?.entries;
-  /** What undoing a zone's gesture takes out of the session now: the gestures made on its marks since. */
-  const undoneBy = (gesture: ZoneGesture) => (entries ?? []).filter((entry) => entry.markId && gesture.markIds.includes(entry.markId)
-    && !gesture.before.has(entry.id));
-  const lastDone = current?.done.findLast((gesture) => undoneBy(gesture).length > 0) ?? null;
+  const full = (entries?.length ?? 0) >= COUNT_MARKS_EDIT_LIMIT;
 
-  // A mark looked at alone and decided gives its place to the next one of the zone.
+  // A mark looked at alone and decided gives its place to the next one of the zone, while a gesture can still be made.
   const activeId = marks?.activeId ?? null;
   const active = activeId ? shown?.find(({ markId }) => markId === activeId) : undefined;
   const lookedAt = useRef<string | null>(null);
   const advance = useEffectEvent((decided: string) => {
-    if (zone && activeId === decided) select(zone.look[0] ?? null);
+    if (zone && activeId === decided) select(full ? null : zone.look[0] ?? null);
   });
-  const waiting = Boolean(active && isOpenCountMark(active));
+  const undecided = Boolean(active && isOpenCountMark(active));
   useEffect(() => {
     const before = lookedAt.current;
-    lookedAt.current = reviewing && waiting ? activeId : null;
-    if (reviewing && before && before === activeId && !waiting) advance(before);
-  }, [activeId, reviewing, waiting]);
+    lookedAt.current = reviewing && undecided ? activeId : null;
+    if (reviewing && before && before === activeId && !undecided) advance(before);
+  }, [activeId, reviewing, undecided]);
 
   function select(markId: string | null) {
     if (!marks) return;
     const mark = marks.shown.find((candidate) => candidate.markId === markId);
-    const region = marks.planFrame?.visible();
-    // The zone stays laid as it is: a mark already in sight moves nothing.
+    const region = marks.planFrame?.clear();
+    // The zone stays laid as it is: a mark already in sight, clear of the panels, moves nothing.
     marks.select(markId, { centre: Boolean(mark && !(region && inCountRegion(mark, region))) });
   }
 
   let value: CountZoneReviewValue | null = null;
-  if (marks && current && zones && zone) {
-    const held = marks.saving || marks.reloading || Boolean(nextAfter) || marks.question !== null || marks.dialog !== null
+  if (marks && current && zones && zone && size) {
+    const unread = !marks.reloading && (marks.readFailed ? marks.retry : nextAfter ? marks.loadMore : null);
+    const held = marks.saving || marks.reloading || marks.readFailed || Boolean(nextAfter) || marks.question !== null || marks.dialog !== null
       || marks.refusedQuestion !== null || marks.mode.kind !== "idle";
+    const settling = settlingAt !== null;
     const next = nextOpenReviewZone(zones, zone.index);
     const room = Math.max(0, COUNT_MARKS_EDIT_LIMIT - (entries?.length ?? 0));
     const keeps = zone.clear.slice(0, room), dismisses = zone.dismissed.slice(0, room);
-    const go = (index: number, done = current.done) => {
-      const target = zones[index];
-      if (!target) return;
-      setOpened({ ...current, index, done });
+    const go = (index: number, done = current.done, settle = false) => {
+      if (!zones[index]) return;
+      const asked = current.asked + 1;
+      setOpened({ ...current, index, done, asked });
+      setSettlingAt(settle ? asked : null);
       marks.select(null);
-      bring(target);
+    };
+    const goNext = (done = current.done) => {
+      if (next !== null) go(next, done, true);
     };
     /** A gesture on the zone's marks, then those it leaves to look at alone, else the next zone that waits. */
-    const decide = (kind: ZoneGesture["kind"], markIds: readonly string[], made: () => boolean) => {
-      const before = new Set((entries ?? []).map(({ id }) => id));
-      if (held || !markIds.length || !made()) return;
-      const done = [...current.done, { zone: zone.index, kind, markIds, before }];
+    const decide = (markIds: readonly string[], made: () => CountMarksGestures) => {
+      if (held || settling || !markIds.length) return;
+      const ids = made();
+      if (!ids) return;
+      const done = [...current.done, { zone: zone.index, ids }];
       const left = [...zone.clear, ...zone.look].filter((markId) => !markIds.includes(markId));
       if (!left.length && next !== null) {
-        go(next, done);
+        goNext(done);
         return;
       }
       setOpened({ ...current, done });
-      select(left.find((markId) => zone.look.includes(markId)) ?? null);
+      select(markIds.length < room ? left.find((markId) => zone.look.includes(markId)) ?? null : null);
     };
-    const keep = () => decide("kept", keeps, () => marks.retainMarks(keeps));
-    const dismiss = () => decide("dismissed", dismisses, () => marks.removeMarks(dismisses, "not_this_item"));
+    const keep = () => decide(keeps, () => marks.retainMarks(keeps));
+    // A proposal standing where a mark is kept is its double: the reason says it, for who reads the history.
+    const dismiss = () => decide(dismisses, () => marks.removeLegendMarks(dismisses, { reason: "not_this_item", note: null,
+      duplicates: new Set(dismisses.filter((markId) => {
+        const mark = marks.shown.find((candidate) => candidate.markId === markId);
+        return mark && retainedNeighbours(marks.shown, mark, size, markId).length > 0;
+      })) }));
+
+    // The last gesture made during the review and not saved yet; with it, those of the zone it was made with.
+    const lastEntry = entries?.findLast((entry) => !current.before.has(entry.id) && entry.page === marks.page);
+    const lastDone = lastEntry && current.done.findLast(({ ids }) => ids.includes(lastEntry.id));
+    const undone = lastDone ? entries!.filter(({ id }) => lastDone.ids.includes(id)).map(({ id }) => id) : lastEntry ? [lastEntry.id] : [];
+    const lastMark = lastEntry?.markId ? marks.shown.find(({ markId }) => markId === lastEntry.markId) : undefined;
+    const lastZone = lastDone ? lastDone.zone : lastMark ? reviewZoneAt(lastMark, reviewZoneGrid(size)) : null;
     const undo = () => {
-      if (held || !lastDone || !marks.withoutEntries(undoneBy(lastDone).map(({ id }) => id))) return;
-      go(lastDone.zone, current.done.slice(0, current.done.indexOf(lastDone)));
+      if (held || !undone.length || !marks.withoutEntries(undone)) return;
+      go(lastZone ?? zone.index, current.done.filter((gesture) => gesture !== lastDone));
+      // A mark decided alone is looked at again.
+      if (!lastDone && lastMark) select(lastMark.markId);
     };
     const look = (step: 1 | -1 = 1) => {
       const at = activeId ? zone.look.indexOf(activeId) : -1;
@@ -175,7 +237,7 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
         const command = event.ctrlKey || event.metaKey;
         if (event.altKey || event.shiftKey) return false;
         if (command) {
-          if (event.key.toLowerCase() !== "z" || !lastDone) return false;
+          if (event.key.toLowerCase() !== "z" || !undone.length) return false;
           if (!event.repeat) undo();
           return true;
         }
@@ -187,7 +249,7 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
           case "Escape": stop(); return true;
         }
         switch (event.key.toLowerCase()) {
-          case "g": if (!event.repeat) keep(); return true;
+          case "c": if (!event.repeat) keep(); return true;
           case "x": if (!event.repeat) dismiss(); return true;
           default: return false;
         }
@@ -198,9 +260,11 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
       return true;
     };
     value = {
-      zones, zone, keeps, dismisses, full: room === 0, next, held, keep, dismiss, undo, look, stop, onKey, go: (index) => go(index),
+      zones, zone, asked: current.asked, keeps, dismisses, full, next, held, settling, readAgain: unread || null, keep, dismiss, undo, look, stop, onKey,
+      go: (index) => go(index), goNext: () => goNext(),
+      reviewed: (each) => !reviewZoneLeft(each) && current.waited.has(each.index),
       left: zones.reduce((sum, each) => sum + reviewZoneLeft(each), 0),
-      last: lastDone && { name: zones[lastDone.zone]!.name, kind: lastDone.kind, count: lastDone.markIds.length },
+      last: lastEntry ? { zone: lastZone === null ? null : zones[lastZone]!.name, kind: kindOf(lastEntry), count: undone.length } : null,
     };
   }
   return (

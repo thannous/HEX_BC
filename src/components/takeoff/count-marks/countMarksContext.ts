@@ -29,6 +29,9 @@ import type { PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
  * tools and the history read through useCountMarks, and the values the scope's hooks use with it.
  */
 
+/** The panel « Repères du poste » opens: the list, the count and the history of the item's marks. */
+export const COUNT_MARKS_PANEL_ID = "poste-detail-reperes";
+
 /** The states a member still decides on a page before declaring it verified. */
 export const UNDECIDED_STATES: readonly string[] = ["proposed", "to_attribute"];
 
@@ -56,6 +59,10 @@ export type CountMarksPlanFrame = {
   bring?: ItemDetailPageFrame["bring"];
   /** The part of the page the frame shows now, normalised: where a mark placed by the keyboard starts; null when none is. */
   visible: () => CountRegion | null;
+  /** The part of the page seen between the panels laid over the plan, as `visible`. */
+  clear: () => CountRegion | null;
+  /** When the member last moved the view, or it was brought where they asked (ItemDetailPageFrame). */
+  movedAt: () => number;
   /**
    * Where the page is laid: the frame's size, the part the panels leave free, the page shown and its size. It changes when
    * the frame is resized or a panel moves, never with a pan or a zoom (the guided review centres its candidate again).
@@ -107,6 +114,12 @@ export type Session = { viewerId: string; draft: CountMarkDraft };
 export type Removed = { marks: TakeoffCountMark[]; total: number; nextAfter: string | null; revision: number };
 export const removedOf = (read: CountMarksView): Removed => ({ marks: read.marks, total: read.total, nextAfter: read.nextAfter,
   revision: read.revision });
+
+/** Why several marks are removed at once; `duplicates`: those of them removed as the double of a retained mark. */
+export type CountMarksRemoval = { reason: TakeoffCountMarkRemovalReason; note: string | null; duplicates?: ReadonlySet<string> };
+
+/** The gestures a batch put in the session (their ids, to undo them together), or null when nothing was changed. */
+export type CountMarksGestures = readonly string[] | null;
 
 export type CountMarksContextValue = {
   status: CountMarksStatus;
@@ -176,14 +189,14 @@ export type CountMarksContextValue = {
    * Removes the marks in one batch (the legend's by default, a shared band's duplicates, a symbol search's doubtful
    * copies), or none when the draft would pass one save's limit or one of them cannot be.
    */
-  removeLegendMarks: (markIds: readonly string[], removal?: { reason: TakeoffCountMarkRemovalReason; note: string | null }) => boolean;
+  removeLegendMarks: (markIds: readonly string[], removal?: CountMarksRemoval) => CountMarksGestures;
   /** Removes these marks of the page shown at once, each with the reason, as one change to save: removeLegendMarks. */
-  removeMarks: (markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") => boolean;
+  removeMarks: (markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") => CountMarksGestures;
   /**
    * Retains these proposals of the page shown at once, as one change to save; none when one of them holds a question the
    * member answers alone (countMarkZoneQuestions), or when the draft would pass one save's limit.
    */
-  retainMarks: (markIds: readonly string[]) => boolean;
+  retainMarks: (markIds: readonly string[]) => CountMarksGestures;
   decide: (op: "retain" | "restore", markId?: string | null) => void;
   reattribute: (markId: string, target: CountMarksTarget) => Promise<void>;
   verifyPage: () => void;
