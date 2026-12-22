@@ -54,6 +54,8 @@ const EXTRA_INK = 0.05;
  */
 const PASSING_IN_PLUS = 0.6;
 const PASSING_MOST = 0.7;
+/** The turns kept at one place, besides the fullest. */
+const MAX_TURNS = 8;
 /** The sizes looked for around the example's, as the page's other matcher does. */
 const MIN_SCALE = 0.4;
 const MAX_SCALE = 2.5;
@@ -579,7 +581,11 @@ export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: Ink
   const { ink, page } = target;
   const { deadline, aborted, keep = () => true, scale: expected = 1, model, taken = none, maxHits = 1200 } = options;
   const { lines, lengths } = ink;
-  type Placed = { t: Pose; coverage: number };
+  /** A place, its fullest placement, and the other turns that fit it as well: a square's four, mirrored or not. */
+  type Placed = { t: Pose; coverage: number; turns: Pose[] };
+  // Only lettering and fills tell the turns of a symmetrical outline apart.
+  const turned = pattern.text !== "" || pattern.fills.some(Boolean);
+  const sameTurn = (t: Pose, other: Pose) => t.mirror === other.mirror && Math.abs(t.a - other.a) + Math.abs(t.b - other.b) < 0.05 * t.scale;
   const found: Placed[] = [];
   // Places already held, by a coarse grid, so a copy found by one baseline is not measured again by the others.
   const spacing = 0.25 * pattern.diagonal * Math.min(1, expected);
@@ -619,7 +625,8 @@ export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: Ink
         if (t.x < 0 || t.y < 0 || t.x > page.width || t.y > page.height) continue;
         const known = around(t.x, t.y);
         const here = (other: Placed, x: number, y: number) => covers(other.t, x, y, 0.6);
-        if (known.some((other) => other.coverage >= 0.985 && here(other, t.x, t.y))) continue;
+        if (known.some((other) => other.coverage >= 0.985 && here(other, t.x, t.y)
+          && (!turned || other.turns.length >= MAX_TURNS || [other.t, ...other.turns].some((held) => sameTurn(held, t))))) continue;
         if (!plausible(ink, pattern, t, ASKED_COVERAGE - 0.05)) continue;
         if (coverageOf(ink, pattern, t, 1.5 * reach, ASKED_COVERAGE - 0.05) < 0) continue;
         const settled = settle(ink, pattern, t, 1.5 * reach);
@@ -627,10 +634,13 @@ export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: Ink
         if (coverage < 0) continue;
         const better = known.find((other) => here(other, settled.x, settled.y));
         if (better) {
-          if (coverage > better.coverage) { better.t = settled; better.coverage = coverage; }
+          const fuller = coverage > better.coverage, [best, other] = fuller ? [settled, better.t] : [better.t, settled];
+          if (turned && Math.abs(coverage - better.coverage) < 0.02 && !sameTurn(best, other)) better.turns.push(other);
+          better.t = best;
+          better.coverage = Math.max(coverage, better.coverage);
           continue;
         }
-        const placed = { t: settled, coverage };
+        const placed: Placed = { t: settled, coverage, turns: [] };
         found.push(placed);
         const key = Math.floor(settled.x / spacing) + "/" + Math.floor(settled.y / spacing);
         held.set(key, [...held.get(key) ?? [], placed]);
@@ -671,11 +681,19 @@ export function inkSymbolHits(target: InkPage, pattern: InkPattern, options: Ink
   const judgedAt: Pose[] = [], known = new Uint8Array(page.paths.length);
   for (const id of taken) known[id] = 1;
   const byPath = { xy: ink.xy, pen: ink.path, grid: ink.grid };
-  for (const { t } of found) {
+  for (const { t: fullest, turns } of found) {
+    let t = fullest;
     if (past(deadline)) { limited = true; break; }
     if (!keep({ x: t.x, y: t.y })) continue;
     if (judgedAt.some((other) => covers(other, t.x, t.y, 0.95) || covers(t, other.x, other.y, 0.7))) continue;
-    const judged = judge(target, pattern, t, model);
+    let judged = judge(target, pattern, t, model);
+    for (const turn of turns) {
+      if (judged && judged !== "lettering" && !judged.doubts.length) break;
+      const other = judge(target, pattern, turn, model);
+      if (!other || other === "lettering" || (judged && judged !== "lettering" && judged.doubts.length <= other.doubts.length)) continue;
+      judged = other;
+      t = turn;
+    }
     if (!judged) continue;
     judgedAt.push(t);
     const reach = reachFor(pattern.diagonal * t.scale);

@@ -215,6 +215,24 @@ describe("inkSymbolHits", () => {
       expect(cells.every(({ doubts }) => doubts.includes("stroke"))).toBe(true);
     });
 
+    it("reads the lettering of a symmetrical symbol in the turn that fits it", async () => {
+      const pdf = await PDFDocument.create();
+      const sheet = pdf.addPage([400, 300]), font = await pdf.embedFont(StandardFonts.Helvetica);
+      const corners = [[-10, -10], [10, -10], [10, 10], [-10, 10]];
+      for (const [x, order] of [[60, [0, 1, 2, 3, 0]], [160, [0, 3, 2, 1, 0]], [260, [2, 1, 0, 3, 2]]] as const) {
+        for (let i = 1; i < order.length; i++) {
+          const [p, q] = [corners[order[i - 1]], corners[order[i]]];
+          sheet.drawLine({ start: { x: x + p[0], y: 240 - p[1] }, end: { x: x + q[0], y: 240 - q[1] }, thickness: 0.4, color: rgb(0, 0, 0) });
+        }
+        sheet.drawText("R1", { x: x - 4, y: 242, size: 5, font });
+        sheet.drawText("R2", { x: x - 4, y: 233, size: 5, font });
+      }
+      const page = indexInkPage(await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }))!;
+      const { hits, setAside } = find(page, box(60, 60, 13));
+      expect(setAside).toBe(0);
+      for (const x of [160, 260]) expect(near(hits, { x, y: 60 })?.doubts, String(x)).toEqual([]);
+    });
+
     it("reads the lettering of a turned copy in its own outline, not in the page's box around it", async () => {
       const pdf = await PDFDocument.create();
       const sheet = pdf.addPage([400, 300]), font = await pdf.embedFont(StandardFonts.Helvetica);
