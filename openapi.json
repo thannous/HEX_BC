@@ -59057,7 +59057,7 @@
                     "doubts": {
                       "description": "Copie à vérifier en raison de la couleur, de la taille, du remplissage, du texte, de hachures ou de traits fragmentés. Présentée à part, jamais comptée.",
                       "minItems": 1,
-                      "maxItems": 6,
+                      "maxItems": 7,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -59067,7 +59067,8 @@
                           "fill",
                           "notext",
                           "text",
-                          "stroke"
+                          "stroke",
+                          "hidden"
                         ]
                       }
                     }
