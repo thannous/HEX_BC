@@ -713,6 +713,8 @@ export async function evaluateTakeoffRulesForDestination(input: {
   transforms: Array<{ item_id: string; transform: TakeoffFrameTransform | null }>;
   /** The results of the evaluated lines of this takeoff. */
   results: Map<string, TakeoffRuleResult[]>;
+  /** The lines of the other takeoffs compared, with their results beside this one's (shown, never written). */
+  others: Array<Pick<ItemRow, "id" | "designation" | "unit" | "quantity" | "is_excluded" | "quantity_reductions"> & { rule_results: TakeoffRuleResult[] }>;
   /** The pages of this takeoff whose own level contradicts the operator's for their plan revision (shown, not used). */
   levelContradictions: TakeoffPageLevelContradiction[];
 }> {
@@ -736,7 +738,7 @@ export async function evaluateTakeoffRulesForDestination(input: {
   if (contextError || !parsedContext.success) failed("Impossible de lire les autres plans de l’affaire pour les règles.", contextError);
   const context = parsedContext.data;
   const empty = { jobStamp: jobStamp as string | null, peersStamp, context, writes: [], transforms: [], results: new Map(),
-    levelContradictions: [] };
+    others: [], levelContradictions: [] };
   if (jobStamp === null) return empty;
   const planLevels = takeoffSendPlanLevels(context);
   const levelContradictions = await readPageLevelContradictions(supabase, input.tenantId, input.jobId, planLevels);
@@ -786,5 +788,8 @@ export async function evaluateTakeoffRulesForDestination(input: {
     writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at,
       surface_quantity: pageSurfaceQuantity(item, current) });
   }
-  return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, levelContradictions };
+  const others = items.flatMap(({ item }) => item.job_id === input.jobId ? [] : [{ id: item.id, designation: item.designation, unit: item.unit,
+    quantity: Number(item.quantity), is_excluded: item.is_excluded, quantity_reductions: item.quantity_reductions,
+    rule_results: evaluation.results.get(item.id) ?? [] }]);
+  return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, others, levelContradictions };
 }

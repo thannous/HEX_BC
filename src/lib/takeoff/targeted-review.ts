@@ -136,7 +136,7 @@ function thousandths(value: number) {
 }
 
 /** The rules' settling tolerance: 1 cm per reduced line (quantities rounded to the centimetre). */
-const SETTLE_M = 0.01;
+export const SETTLE_M = 0.01;
 
 export type ZoneOverlapGuidance = {
   kind: "pair" | "group" | "unregistered" | "resolved" | "candidate";

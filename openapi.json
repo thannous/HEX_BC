@@ -175559,11 +175559,48 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "to_check": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "designation": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "length": {
+                          "type": "number"
+                        },
+                        "other": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "designation",
+                        "unit",
+                        "length",
+                        "other"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
                   "open",
-                  "settled"
+                  "settled",
+                  "to_check"
                 ],
                 "additionalProperties": false
               },

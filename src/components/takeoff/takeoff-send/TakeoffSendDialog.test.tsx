@@ -163,10 +163,10 @@ describe("TakeoffSendDialog", () => {
 // sent to another that does not count the other line, unsaid.
 describe("TakeoffSendDialog — lengths two sheets both draw", () => {
   const whole = "00000000-0000-4000-8000-000000000110";
-  const open = { settled: [], open: [
+  const open = { settled: [], to_check: [], open: [
     { item_id: item, designation: "Tube fictif", unit: "ml", quantity: 12, keeps: 9.5, other: "« Tube fictif » (Z1)" },
     { item_id: whole, designation: "Tube court", unit: "ml", quantity: 1.5, keeps: null, other: "« Tube court » (Z1)" }] };
-  const settled = { open: [], settled: [
+  const settled = { open: [], to_check: [], settled: [
     { item_id: item, designation: "Tube fictif", unit: "ml", quantity: 9.5, updated_at: "2026-12-01T00:00:00Z", restores: 12,
       other: "« Tube fictif » (Z1)", counted: true },
     { item_id: whole, designation: "Tube court", unit: "ml", quantity: 1.5, updated_at: "2026-12-01T00:00:01Z", restores: null,
@@ -203,21 +203,56 @@ describe("TakeoffSendDialog — lengths two sheets both draw", () => {
 
   it("says what another estimate does not count, refuses the send, and puts back those lines only", async () => {
     const [reduced, aside] = settled.settled;
-    const elsewhere = { open: [], settled: [{ ...reduced, other: null, counted: false }, aside] };
+    const elsewhere = { open: [], to_check: [], settled: [{ ...reduced, other: null, counted: false }, aside] };
     let preview = response({ duplicates: elsewhere, estimate_lines: null,
       blocked: { reason: "duplicate_counted_nowhere", message: "Doublons retirés mais comptés nulle part." } });
     network.preview.mockImplementation(async () => preview);
-    network.patch.mockImplementation(async () => { preview = response({ duplicates: { open: [], settled: [aside] } }); return { results: [{ success: true }] }; });
+    network.patch.mockImplementation(async () => { preview = response({ duplicates: { ...settled, settled: [aside] } }); return { results: [{ success: true }] }; });
     render(view());
 
-    expect(await region()).toHaveTextContent(/−2,5 m · 1 ligne dont la copie n’est pas dans ce devis.*−1,5 m · 1 ligne comptée une seule fois/);
+    expect(await region()).toHaveTextContent(/−2,5 m · 1 ligne dont la copie n’est pas comptée telle quelle dans ce devis.*−1,5 m · 1 ligne comptée une seule fois/);
     expect(sendButton()).toBeDisabled();
     expect(sendButton()).toHaveAccessibleDescription("Doublons retirés mais comptés nulle part.");
-    fireEvent.click(within(await region()).getByRole("button", { name: "Rétablir", description: /n’est pas dans ce devis/ }));
+    fireEvent.click(within(await region()).getByRole("button", { name: "Rétablir", description: /n’est pas comptée/ }));
     await waitFor(() => expect(sendButton()).toBeEnabled());
     expect(network.patch).toHaveBeenCalledExactlyOnceWith(job, { items: [
       { item_id: item, updated_at: "2026-12-01T00:00:00Z", fields: { quantity: 12 } }] });
     expect(await region()).toHaveTextContent("−1,5 m · 1 ligne comptée une seule fois");
+  });
+
+  it("names the lines already sent to look at again, without a gesture nor holding the send", async () => {
+    network.preview.mockResolvedValue(response({ duplicates: { open: [], settled: [], to_check: [
+      { item_id: item, designation: "Tube fictif", unit: "ml", length: 2.5, other: "« Tube fictif » (Z1)" }] } }));
+    render(view());
+    expect(await region()).toHaveTextContent("2,5 m · 1 ligne d’un métré déjà envoyé à revoir");
+    fireEvent.click(within(await region()).getByRole("button", { name: "Détail" }));
+    expect(within(await region()).getByRole("list", { name: "Lignes à revoir" })).toHaveTextContent("Tube fictif · comptée par « Tube fictif » (Z1)2,5 ml");
+    expect(within(await region()).queryByRole("button", { name: /Compter|Rétablir/ })).toBeNull();
+    expect(sendButton()).toBeEnabled();
+  });
+
+  it("offers the gesture after the pages to decide, for the decisions made", async () => {
+    const [earlier, old, key] = ["00000000-0000-4000-8000-000000000111", "00000000-0000-4000-8000-000000000112", "page"];
+    const page_proposal: Preview["page_proposal"] = { job_id: job, version_id: version,
+      pages: [{ key, document: { plan_file_id: null, content_hash: null, logical_document_id: null, file_name: "plan-fictif.pdf" },
+        file_name: "plan-fictif.pdf", page: 1, earlier_job_ids: [earlier], lines: [{ id: line, item_ids: [old] }], new_line_ids: [item],
+        dpgf_fed_again: [], ambiguous_document: false, keep_both_refused: null }],
+      lines: [{ id: line, title: "Tube fictif", unit_key: "m", quantity: 11, measured_quantity: 11, changed_by_hand: false,
+        updated_at: "2026-12-01T00:00:00Z", unit_price_ht_cents: null, dpgf_target: false, assembly: false, outside_pages: false,
+        sources: [{ id: old, quantity: 11 }], length_factor: 1 }],
+      new_lines: [{ id: item, designation: "Tube fictif", unit: "ml", quantity: 12, unit_key: "m", candidates: [{ key, line_ids: [line] }] }],
+      pairs: [{ takeoff_item_id: item, estimate_item_id: line, reason: "same_designation", locked: false }],
+      jobs: [{ id: earlier, created_at: "2026-12-01T00:00:00Z", level: "B", source_file_name: "plan-fictif.pdf" }],
+      unidentified_count: 0, merge_required: false, dpgf_targets: [], dpgf_merge_refusals: [] };
+    network.preview.mockImplementation(async (_job: string, request: { page_decisions?: unknown[] }) => request.page_decisions
+      ? response({ page_proposal, duplicates: open }) : response({ page_proposal, estimate_lines: null, outcome_pending: "page_decisions" }));
+    network.settle.mockResolvedValue({ job_id: job, settled_count: 2 });
+    render(view());
+    const decisions = await screen.findByRole("region", { name: "Choix à faire avant l’envoi" });
+    expect(decisions.compareDocumentPosition(await region()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Compter une seule fois" }));
+    await waitFor(() => expect(network.settle).toHaveBeenCalledExactlyOnceWith(job, { fingerprint: "a".repeat(64),
+      page_decisions: [expect.objectContaining({ decision: "replace", lines: [expect.objectContaining({ action: "update", item_ids: [old] })] })] }));
   });
 
   it("settles them for the section chosen, and reads the preview again after a refusal", async () => {

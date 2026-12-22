@@ -164,6 +164,8 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
   /** The takeoff lines the lines of each version come from, and the results to write (the rules' evaluation). */
   estimateHolds?: Record<string, string[]>;
   writes?: unknown[];
+  /** Those lines as measured by their own takeoff: 1 m each, the quantity of their estimate line, unless told. */
+  others?: unknown[];
   /** The takeoff line's own fields, over the ones of the fake. */
   item?: Record<string, unknown>;
   /** What the database answers to « Compter une seule fois ». */
@@ -305,6 +307,8 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
   // The takeoff's lines carry no rule input: nothing is evaluated for any destination.
   vi.mocked(evaluateTakeoffRulesForDestination).mockResolvedValue({ jobStamp: "b".repeat(32), peersStamp: null, writes: options.writes ?? [],
     transforms: [], results: options.results ?? new Map(), context: options.context ?? NO_CONTEXT,
+    others: options.others ?? Object.values(options.estimateHolds ?? {}).flat().map((id) => ({ id, designation: "Tube", unit: "ml",
+      quantity: 1, is_excluded: false, quantity_reductions: [], rule_results: [] })),
     levelContradictions: options.levelContradictions ?? [] } as never);
   // As the comparison loader does for a takeoff not on that version.
   vi.mocked(buildTakeoffPageReplacementProposal).mockRejectedValue(Object.assign(new Error("Comparaison DPGF indisponible."), { status: 409 }));
@@ -888,7 +892,7 @@ describe("settleTakeoffSendDuplicates", () => {
     const settle = vi.fn((args: unknown) => ({ data: args ? 1 : 0, error: null }));
     const fake = scene({ settle });
     const preview = takeoffSendPreviewResponseSchema.parse(await previewTakeoffSend(JOB, { destination }));
-    expect(preview.duplicates).toEqual({ settled: [], open: [{ item_id: ITEM, designation: "Lavabo", unit: "u", quantity: 3, keeps: 2,
+    expect(preview.duplicates).toEqual({ settled: [], to_check: [], open: [{ item_id: ITEM, designation: "Lavabo", unit: "u", quantity: 3, keeps: 2,
       other: "« Tube » (Z1)" }] });
 
     await expect(settleTakeoffSendDuplicates(JOB, { destination, fingerprint: preview.fingerprint })).resolves.toEqual({ job_id: JOB, settled_count: 1 });
@@ -935,6 +939,72 @@ describe("settleTakeoffSendDuplicates", () => {
     // The same estimate, once its line that counted the band is deleted.
     scene({ ...taken, estimateHolds: {} }, { is_excluded: restores === null });
     expect((await previewTakeoffSend(JOB, { destination })).blocked?.reason).toBe("duplicate_counted_nowhere");
+  });
+
+  // Review of #1671, written before the fix: the band was removed for a line of the estimate the same send replaced (« E »:
+  // the first sheet's run stops earlier, this one takes over) or removed (« A »: the run is only on this sheet now).
+  describe("while a page of the estimate is read again", () => {
+    const LINE = "81000000-0000-4000-8000-000000000001";
+    const document = { plan_file_id: PLAN_FILE, content_hash: null, logical_document_id: null, file_name: "Z1.pdf" };
+    const decide = (action: "update" | "remove" | "keep") => ({ destination, section: { kind: "new" as const }, page_decisions: [{ document, source_page: 1, earlier_job_ids: [OTHER_JOB],
+      decision: action === "keep" ? "keep_both" as const : "replace" as const, reason_code: action === "keep" ? "other_zone" as const : null,
+      note: null, pairs: [], lines: [{ estimate_item_id: LINE, expected_updated_at: "2026-11-21T00:00:00Z", action, take: null,
+        item_ids: [PARTNER] }] }] });
+    const whole = [{ ...results[0], details: { ...results[0].details, overlap_m: 3 } }];
+    function sceneOfPage(...args: Parameters<typeof scene>) {
+      const fake = scene(...args);
+      vi.mocked(buildTakeoffPageReplacementProposal).mockResolvedValue({ pages: [{ new_line_ids: [], lines: [{ id: LINE, item_ids: [PARTNER] }] }] } as never);
+      return fake;
+    }
+
+    it.each([["E", "update", results], ["A", "remove", whole]] as const)("removes nothing for a line this send takes out (%s)", async (_case, action, found) => {
+      const settle = vi.fn(() => ({ data: 1, error: null }));
+      const fake = sceneOfPage({ settle, results: new Map([[ITEM, [...found]]]) });
+      // Not decided yet: the answer depends on it.
+      const undecided = await previewTakeoffSend(JOB, { destination });
+      expect(undecided.outcome_pending).toBe("page_decisions");
+      expect(undecided.duplicates).toBeUndefined();
+      await expect(settleTakeoffSendDuplicates(JOB, { destination, fingerprint: undecided.fingerprint })).rejects.toMatchObject({ status: 409 });
+
+      const request = decide(action);
+      const { fingerprint, duplicates } = await previewTakeoffSend(JOB, request);
+      expect(duplicates).toBeUndefined();
+      await expect(settleTakeoffSendDuplicates(JOB, { ...request, fingerprint })).rejects.toMatchObject({ status: 409 });
+      expect(settle).not.toHaveBeenCalled();
+      await sendTakeoffJob(JOB, { ...request, request_id: REQUEST, fingerprint });
+      expect(fake.history().at(-1)).toMatchObject({ mode: "send", page_decisions: request.page_decisions });
+      // Both measures kept: that line still counts the band.
+      expect((await previewTakeoffSend(JOB, decide("keep"))).duplicates?.open).toMatchObject([{ item_id: ITEM }]);
+    });
+
+    it("holds the send when the page is replaced after the gesture", async () => {
+      sceneOfPage({ results: new Map(), item: { quantity: 2, quantity_reductions: [{ ...target, removed_mm: 1000, at_send: "reduced" }] } });
+      expect((await previewTakeoffSend(JOB, decide("keep"))).blocked).toBeNull();
+      expect((await previewTakeoffSend(JOB, { destination })).outcome_pending).toBe("page_decisions");
+      const request = decide("update");
+      const preview = await previewTakeoffSend(JOB, request);
+      expect(preview.blocked?.reason).toBe("duplicate_counted_nowhere");
+      await expect(sendTakeoffJob(JOB, { ...request, request_id: REQUEST, fingerprint: preview.fingerprint }))
+        .rejects.toMatchObject({ details: { guard: "send_duplicate_counted_nowhere" } });
+    });
+
+    it("names the line already sent that gave way to the one replaced", async () => {
+      const gave = { id: "50000000-0000-4000-8000-0000000000bb", designation: "Tube", unit: "ml", quantity: 1, is_excluded: false,
+        quantity_reductions: [{ ...target, removed_mm: 1000, at_send: "reduced" }], rule_results: results };
+      sceneOfPage({ results: new Map(), estimateHolds: { [OTHER_DRAFT]: [PARTNER, gave.id] }, others: [{ ...gave, id: PARTNER, quantity_reductions: [] }, gave] });
+      expect((await previewTakeoffSend(JOB, decide("keep"))).duplicates).toBeUndefined();
+      const preview = await previewTakeoffSend(JOB, decide("update"));
+      expect(preview.duplicates).toEqual({ open: [], settled: [], to_check: [{ item_id: gave.id, designation: "Tube", unit: "ml", length: 1, other: "« Tube » (Z1)" }] });
+      expect(preview.blocked).toBeNull();
+    });
+  });
+
+  it("removes nothing for a line of the estimate whose quantity was changed by hand", async () => {
+    // The estimate holds 1 m for a run measured 2 m: someone may have removed the band there already.
+    scene({ others: [{ id: PARTNER, designation: "Tube", unit: "ml", quantity: 2, is_excluded: false, quantity_reductions: [], rule_results: [] }] });
+    const preview = await previewTakeoffSend(JOB, { destination });
+    expect(preview.duplicates).toBeUndefined();
+    await expect(settleTakeoffSendDuplicates(JOB, { destination, fingerprint: preview.fingerprint })).rejects.toMatchObject({ status: 409 });
   });
 
   it("writes nothing for a preview that is no longer the one shown", async () => {

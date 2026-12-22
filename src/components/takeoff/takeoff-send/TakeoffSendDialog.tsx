@@ -294,6 +294,9 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
                   : null;
   const noteId = `takeoff-send-note-${jobId}`;
   const decisions = !!proposal || (!!data && !data.blocked && (guardBlocking || (jobLevel === "C" && !!guardResult?.medium_items.length)));
+  // What is counted twice depends on the pages to decide: it follows them.
+  const duplicates = data?.duplicates ? <SendDuplicates id={`takeoff-send-duplicates-${jobId}`} duplicates={data.duplicates} settling={settling}
+    disabled={busy || loading} onCountOnce={() => void countOnce()} onPutBack={(lines) => void putBack(lines)} /> : null;
   const shownPlan = data?.plan_scope ? data.plan_scope.plan_name ?? "sans nom" : null;
 
   return (
@@ -325,8 +328,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
         {data ? <SendOutcome data={data} headline={headline} uncounted={uncounted} disabled={busy}
           onDestinationChange={(destination) => { setForcedDrafts({}); setPageChoices(NO_CONFIRMATION_CHOICES); readAgain({ destination }); }}
           onSectionChange={(section) => { readAgain({ destination: data.destination ?? undefined, section }); }} /> : null}
-        {data?.duplicates ? <SendDuplicates id={`takeoff-send-duplicates-${jobId}`} duplicates={data.duplicates} settling={settling} disabled={busy || loading}
-          onCountOnce={() => void countOnce()} onPutBack={(lines) => void putBack(lines)} /> : null}
+        {proposal ? null : duplicates}
         {/* The decisions come before the tables: the confirmation waits for them. */}
         {decisions ? (
           <TaskSection id={`takeoff-send-decisions-${jobId}`} title="Choix à faire avant l’envoi">
@@ -343,6 +345,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
             ) : null}
           </TaskSection>
         ) : null}
+        {proposal ? duplicates : null}
         {data ? <SendLines data={data} /> : null}
         {data ? <SendLeftOut data={data} /> : null}
         {data?.plan_scope ? <PlanScope scope={data.plan_scope} /> : null}
@@ -469,9 +472,10 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
 /**
  * The band two sheets of a level both draw: counted once by one gesture, put back by another as long as the takeoff is
  * not sent. The lengths are said before and after; the lines are listed on demand. What was taken for another estimate,
- * whose other line this one does not hold, is said apart: it is put back before the send.
+ * whose other line this one does not hold, is said apart: it is put back before the send. A line already sent whose other
+ * copy this send replaces is only named: it is looked at in its own takeoff.
  */
-function SendDuplicates({ id, duplicates: { open, settled }, settling, disabled, onCountOnce, onPutBack }: {
+function SendDuplicates({ id, duplicates: { open, settled, to_check: toCheck }, settling, disabled, onCountOnce, onPutBack }: {
   id: string; duplicates: TakeoffSendDuplicates; settling: boolean; disabled: boolean; onCountOnce: () => void;
   onPutBack: (lines: TakeoffSendDuplicates["settled"]) => void;
 }) {
@@ -481,7 +485,7 @@ function SendDuplicates({ id, duplicates: { open, settled }, settling, disabled,
     const lines = settled.filter((line) => line.counted === counted);
     return { key: counted ? "settled" : "elsewhere", figure: `−${metres(lines.map(taken))}`, action: "Rétablir", onAction: () => onPutBack(lines),
       says: counted ? plural(lines.length, "ligne comptée une seule fois", "lignes comptées une seule fois")
-        : `${plural(lines.length, "ligne", "lignes")} dont la copie n’est pas dans ce devis`,
+        : `${plural(lines.length, "ligne", "lignes")} dont la copie n’est pas comptée telle quelle dans ce devis`,
       label: counted ? "Lignes comptées une seule fois" : "Lignes à rétablir",
       lines: lines.map((line) => ({ ...line, from: line.restores ?? line.quantity, to: line.restores === null ? 0 : line.quantity })) };
   };
@@ -505,6 +509,16 @@ function SendDuplicates({ id, duplicates: { open, settled }, settling, disabled,
             figures: `${quantity.format(line.from)} → ${quantity.format(line.to)}` }))} />
         </div>
       ))}
+      {toCheck.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <p className="m-0 flex items-start gap-2 text-sm"><StateSign kind="proposed" className="mt-1" />
+            <span><span className="font-medium text-foreground">{metres(toCheck.map((line) => line.length))}</span>
+              <span className="text-muted-foreground"> · {plural(toCheck.length, "ligne", "lignes")} d’un métré déjà envoyé à revoir : cet envoi remplace la copie
+                qui comptait cette longueur</span></span></p>
+          <DuplicateLines label="Lignes à revoir" lines={toCheck.map((line) => ({ ...line, detail: line.other && `comptée par ${line.other}`,
+            figures: quantity.format(line.length) }))} />
+        </div>
+      ) : null}
     </TaskSection>
   );
 }

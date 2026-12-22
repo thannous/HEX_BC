@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
-import { openSendDuplicates, settledSendDuplicates, type SendDuplicateItem } from "@/lib/takeoff/send-duplicates";
+import {
+  openSendDuplicates,
+  orphanedSendDuplicates,
+  sendDuplicateScope,
+  settledSendDuplicates,
+  type SendDuplicateItem,
+  type SendOtherLine,
+} from "@/lib/takeoff/send-duplicates";
 
 // « Compter une seule fois »: which lines one gesture may settle when a takeoff is sent. Ways it fails: a length removed
 // although no line of the estimate counts it (its other copy not sent, excluded, deleted from the estimate, or held by
 // another estimate than the one chosen), or removed from both copies; a pair that is no plain duplicate settled with the
 // others (read differently, a group, an enlarged plan, a quantity corrected by hand); a duplicate someone accepted or a
 // quantity entered changed under them; what the review decided put back with the gesture. Fictional ids and quantities only.
+// Review of #1671, written before the fix: a length removed for a line of the estimate the same send replaces or removes,
+// or whose quantity was changed by hand; and a line already sent left alone, unsaid, once the line it gave way to is replaced.
 
 const JOB = "40000000-0000-4000-8000-000000000001";
 const SENT_JOB = "40000000-0000-4000-8000-000000000002";
@@ -30,7 +39,7 @@ function duplicateOf(partner: number, overlap: number, options: { job?: string; 
 
 /** An estimate that holds the lines 11 and 12 of the other sheet. */
 const scopeOf = (items: SendDuplicateItem[], sent = items.map((item) => item.id), inEstimate = [id(11), id(12)]) =>
-  ({ jobId: JOB, sent: new Set(sent), inEstimate: new Set(inEstimate) });
+  ({ jobId: JOB, sent: new Set(sent), inEstimate: new Set(inEstimate), replaced: new Set<string>() });
 const open = (items: SendDuplicateItem[], sent?: string[]) => openSendDuplicates(items, scopeOf(items, sent));
 
 describe("openSendDuplicates", () => {
@@ -101,5 +110,84 @@ describe("settledSendDuplicates", () => {
     const longer = line(1, { quantity: 6, quantity_reductions: [taken(2, 4000, "reduced")] });
     expect(settled([longer, line(2)])).toEqual([[id(1), 6, 10, true]]);
     expect(settled([longer, line(2, { is_excluded: true })], scopeOf([longer]))).toEqual([[id(1), 6, 10, false]]);
+  });
+});
+
+/** A line of the takeoff already sent, 3 m measured unless told. */
+const other = (n: number, overrides: Partial<SendOtherLine> = {}): SendOtherLine => ({ id: id(n), designation: `Ligne ${n}`, unit: "ml", quantity: 3,
+  is_excluded: false, quantity_reductions: [], rule_results: [], ...overrides });
+type Decision = Parameters<typeof sendDuplicateScope>[0]["decisions"][number];
+type Decided = Omit<Decision["lines"][number], "estimate_item_id" | "expected_updated_at"> & { line: number };
+/** One page of the estimate decided, its lines by number; `pairs`: the new line that feeds each. */
+const decision = (lines: Decided[], pairs: Array<[number, number]> = []): Decision => ({
+  document: { plan_file_id: null, content_hash: null, logical_document_id: null, file_name: "Z1.pdf" }, source_page: 1, earlier_job_ids: [SENT_JOB],
+  decision: "replace", reason_code: null, note: null,
+  lines: lines.map(({ line: n, ...entry }) => ({ ...entry, estimate_item_id: id(n), expected_updated_at: "2026-12-01T00:00:00Z" })),
+  pairs: pairs.map(([item, target]) => ({ takeoff_item_id: id(item), estimate_item_id: id(target) })) });
+
+describe("sendDuplicateScope", () => {
+  /** An estimate line that holds these takeoff lines, equal lengths grouped. */
+  const held = (quantity: number, ...items: number[]) => ({ quantity, unit_code: "m", description: null, source_job_id: SENT_JOB,
+    source_metadata: { takeoff_item_id: id(items[0]), takeoff_length_rounding: { job_id: SENT_JOB, item_ids: items.map(id) } } });
+  const counted = (estimateLines: ReturnType<typeof held>[], decisions: Decision[] = []) =>
+    [...sendDuplicateScope({ jobId: JOB, sent: [], estimateLines, others: [other(11), other(12, { quantity: 2.4 })], decisions }).inEstimate];
+
+  it("counts the lines the estimate holds as measured, rounded up once to the metre", () => {
+    expect(counted([held(6, 11, 12)])).toEqual([id(11), id(12)]);
+    expect(counted([held(3, 11), held(2.4, 12)])).toEqual([id(11), id(12)]);
+  });
+
+  it("counts none whose quantity was changed by hand", () => {
+    expect(counted([held(2, 11), held(3, 12)])).toEqual([id(12)]);
+    expect(counted([held(5, 11, 12)])).toEqual([]);
+  });
+
+  it("counts what this send leaves there: not what it updates or removes, but what it keeps, page by page", () => {
+    const line = { line: 90, take: null };
+    expect(counted([held(3, 11)], [decision([{ ...line, action: "update", item_ids: [id(11)] }])])).toEqual([]);
+    expect(counted([held(3, 11)], [decision([{ ...line, action: "remove", item_ids: [id(11)] }])])).toEqual([]);
+    expect(counted([held(3, 11)], [decision([{ ...line, action: "keep", item_ids: [id(11)] }])])).toEqual([id(11)]);
+    // One line grouping two sheets, one of them read again: the other sheet's length stays.
+    expect(counted([held(6, 11, 12)], [decision([{ ...line, action: "update", item_ids: [id(11)] }])])).toEqual([id(12)]);
+  });
+
+  it("does not count a line of this takeoff that feeds a quantity the estimator keeps as typed", () => {
+    const longer = line(1, { rule_results: duplicateOf(2, 4, { job: JOB }) });
+    const shorter = line(2, { quantity: 4, rule_results: duplicateOf(1, 4, { job: JOB }) });
+    const offered = (take: "new" | "keep_mine") => openSendDuplicates([longer, shorter], sendDuplicateScope({ jobId: JOB, sent: [id(1), id(2)],
+      estimateLines: [], others: [], decisions: [decision([{ line: 90, action: "update", take, item_ids: [id(11)] }], [[2, 90]])] }));
+    expect(offered("new")).toHaveLength(1);
+    expect(offered("keep_mine")).toEqual([]);
+  });
+});
+
+describe("orphanedSendDuplicates", () => {
+  const gave = { ...target(11), removed_mm: 1000, at_send: "reduced" };
+  const partner = (n: number, overlap_m: number) => ({ item_id: id(n), job_id: n < 10 ? JOB : SENT_JOB, zone: "Z1", designation: `Ligne ${n}`,
+    overlap_m, resolved: false });
+  const drawnBy = (...partners: ReturnType<typeof partner>[]): TakeoffRuleResult[] => [{ ...duplicateOf(11, 1)[0], details: { partners } }];
+  /** The line 21 gave 1 m to the line 11, which this send replaces by its line 1. */
+  const orphans = (gone: SendOtherLine, scope = {}) => orphanedSendDuplicates([gone],
+    { jobId: JOB, sent: new Set([id(1)]), inEstimate: new Set([id(21)]), replaced: new Set([id(11)]), ...scope });
+
+  it("names a line sent that gave its length to a line this send replaces, once nothing draws it", () => {
+    const reduced = other(21, { quantity: 2, quantity_reductions: [gave], rule_results: drawnBy(partner(11, 1)) });
+    expect(orphans(reduced)).toEqual([{ item_id: id(21), designation: "Ligne 21", unit: "ml", length: 1, other: "« Ligne 11 » (Z1)" }]);
+    // Reduced one by one at the review: the same length is lost. Set aside whole at the send: so is the line.
+    expect(orphans({ ...reduced, quantity_reductions: [{ ...gave, at_send: undefined }] })).toMatchObject([{ length: 1 }]);
+    const aside = other(21, { is_excluded: true, quantity_reductions: [{ ...gave, removed_mm: 3000, at_send: "set_aside" }],
+      rule_results: drawnBy(partner(11, 3)) });
+    expect(orphans(aside, { inEstimate: new Set() })).toMatchObject([{ length: 3 }]);
+    // The new reading draws a part of it: the rest is missing.
+    expect(orphans({ ...reduced, rule_results: drawnBy(partner(11, 1), partner(1, 0.4)) })).toMatchObject([{ length: 0.6 }]);
+  });
+
+  it("says nothing while the length is counted, or when the line itself left the estimate", () => {
+    const reduced = other(21, { quantity: 2, quantity_reductions: [gave], rule_results: drawnBy(partner(11, 1), partner(1, 1)) });
+    expect(orphans(reduced)).toEqual([]);
+    const alone = { ...reduced, rule_results: drawnBy(partner(11, 1)) };
+    expect(orphans(alone, { replaced: new Set() })).toEqual([]);
+    expect(orphans(alone, { inEstimate: new Set() })).toEqual([]);
+    expect(orphans({ ...alone, is_excluded: true })).toEqual([]);
   });
 });

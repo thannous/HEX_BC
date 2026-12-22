@@ -283,7 +283,7 @@ const OTHER_WORK = String.raw`\b(?:FOURREAU|GAINE|CAROTTAGE|PERCEMENT|RESERVATIO
 const WORK_BEFORE_SIZE = new RegExp(OTHER_WORK);
 /** After the pipe's size, a work may also say where the pipe runs (« PER Ø 16 sous fourreau », « Ø 100 vers regard »). */
 const WORK_AFTER_SIZE = new RegExp(String.raw`(?<!\b(?:SOUS|DANS|EN|VERS|AUX?|SUR) (?:L[AE] )?)${OTHER_WORK}`);
-/** From here on a label says what its pipe serves: « Chauffage retour UTA EC EG Ø 25 » is one heating pipe. */
+/** From here on a label says what its pipe serves: « Chauffage retour CTA EC EG Ø 25 » is one heating pipe. */
 const SERVED = /\b(?:UTAC?|CTA|VCV?|PAC|VENTILO\w*|BATTERIES?|RADIATEURS?|PRODUCTION|VERS|POUR)\b.*$/i;
 /** What may follow « et », « / », « + » or « & » besides neutralSegment: a size, a slope (« 1 cm/ml »), insulation. */
 const JOINED_WORD = /^(?:DN\d*|[CM]M|ML|MIN|PENTE|CALO\w*|ISOL\w*)$/;

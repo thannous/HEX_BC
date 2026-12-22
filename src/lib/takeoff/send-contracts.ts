@@ -134,13 +134,15 @@ export type TakeoffSendPlanScope = z.infer<typeof takeoffSendPlanScopeSchema>;
  * The lengths two sheets of a level both draw (send-duplicates.ts). Open: counted twice if the takeoff is sent as it is,
  * settled by one gesture; `keeps` is what the line keeps, null when it is set aside whole. Settled: what that gesture
  * took, for this estimate or another one; `restores` is the quantity given back, null for a line set aside, and
- * `counted` says whether this estimate counts the other line: the takeoff is not sent there while it does not.
+ * `counted` says whether this estimate counts the other line: the takeoff is not sent there while it does not. To check:
+ * the lines already sent that gave `length` to a line this send replaces, and that nothing draws any more.
  */
 const duplicateLine = { item_id: uuid, designation: z.string(), unit: z.string(), quantity: z.number() };
 export const takeoffSendDuplicatesSchema = z.object({
   open: z.array(z.object({ ...duplicateLine, keeps: z.number().nullable(), other: z.string() }).strict()),
   settled: z.array(z.object({ ...duplicateLine, restores: z.number().nullable(), other: z.string().nullable(), counted: z.boolean(),
     updated_at: z.string() }).strict()),
+  to_check: z.array(z.object({ item_id: uuid, designation: z.string(), unit: z.string(), length: z.number(), other: z.string().nullable() }).strict()),
 }).strict();
 export type TakeoffSendDuplicates = z.infer<typeof takeoffSendDuplicatesSchema>;
 

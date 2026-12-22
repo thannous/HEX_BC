@@ -25,7 +25,7 @@ import { reviewDecisions } from "./review-decisions";
 import { takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
 import { getAuthenticatedTakeoffContext, readTakeoffApplyItems, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { buildTakeoffMappingPreviewForJob } from "@/lib/takeoff/mapping-preview-server";
-import { estimateLineTakeoffItemIds } from "@/lib/takeoff/page-contributions";
+import type { TakeoffPageDecision } from "@/lib/takeoff/page-replacement-contracts";
 import { buildTakeoffPageReplacementProposal } from "@/lib/takeoff/page-replacement-server";
 import { parseApplyTakeoffPayload } from "@/lib/takeoff/query-parsers";
 import { failurePartners, isLineId, leftOutByPartners } from "@/lib/takeoff/rules/partner-exclusions";
@@ -51,7 +51,13 @@ import {
   type TakeoffSendResponse,
   type TakeoffSendSectionChoice,
 } from "@/lib/takeoff/send-contracts";
-import { openSendDuplicates, settledSendDuplicates, type SendDuplicate } from "@/lib/takeoff/send-duplicates";
+import {
+  openSendDuplicates,
+  orphanedSendDuplicates,
+  sendDuplicateScope,
+  settledSendDuplicates,
+  type SendDuplicate,
+} from "@/lib/takeoff/send-duplicates";
 import {
   defaultTakeoffSendSection,
   orderTakeoffSendSections,
@@ -87,7 +93,7 @@ const BLOCKER_MESSAGES: Record<TakeoffSendBlocker, string> = {
   review_pending: "Des ouvrages restent à confirmer ou à écarter dans la revue.",
   not_completed: "Le métré doit être terminé pour être envoyé au tableau de chiffrage.",
   already_sent: "Ce métré a déjà été envoyé au tableau de chiffrage.",
-  duplicate_counted_nowhere: "Doublons retirés mais comptés nulle part dans ce devis : rétablissez-les avant l’envoi.",
+  duplicate_counted_nowhere: "Doublons retirés, mais ce devis ne compte pas leur copie telle quelle : rétablissez-les avant l’envoi.",
   no_line: "Aucune ligne retenue à envoyer : réintégrez au moins une ligne dans la revue.",
   // Only a free reading reaches this refusal. The send item by item (item-send-plan.ts) is the one that writes into DPGF
   // lines, for a reading against the list of items; its order is the server's, not a gesture this message can promise.
@@ -320,7 +326,7 @@ type OutcomeLine = { change: "created" | "changed" | "removed"; section: string 
   quantity: number; quantity_before: number | null; unit_price_ht_cents: number | null; takeoff_item_ids: string[] };
 
 async function computeSendPreview(ctx: Context, job: SendJob, request: {
-  destination?: TakeoffSendDestination; section?: TakeoffSendSectionChoice; page_decisions?: unknown[];
+  destination?: TakeoffSendDestination; section?: TakeoffSendSectionChoice; page_decisions?: TakeoffPageDecision[];
 }): Promise<Computed> {
   const service = createServiceRoleClient();
   const { data: project, error: projectError } = await service.from("estimate_projects")
@@ -536,16 +542,20 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   })() : false;
 
   // The lengths two sheets of a level both draw, read from the controls evaluated for this destination, and what was
-  // already taken of them: it holds only where a line of the estimate, or of this send, counts the other copy.
+  // already taken of them: it holds only where a line of the estimate as this send leaves it counts the other copy. While
+  // pages are to be decided, that line may still be replaced: nothing is offered.
   const duplicateItems = guardItems.flatMap((item) => {
     const stored = byId.get(item.id);
     return stored ? [{ ...item, ...stored, is_excluded: item.is_excluded, is_verified: item.is_verified }] : [];
   });
-  const duplicateScope = destination ? { jobId: job.id, sent: new Set(sentItems.map((item) => item.item_id)),
-    inEstimate: new Set([...draftItems, ...copiedItems].flatMap((item) => item.item_type === "line"
-      ? estimateLineTakeoffItemIds(item.source_metadata, item.source_job_id) : [])) } : null;
-  const openDuplicates = rules && duplicateScope ? openSendDuplicates(duplicateItems, duplicateScope) : [];
+  const pageDecisions = request.page_decisions ?? [];
+  const pagesToDecide = (pageProposal?.pages.length ?? 0) > 0 && pageDecisions.length === 0;
+  const others = rules?.others ?? [];
+  const duplicateScope = destination ? sendDuplicateScope({ jobId: job.id, sent: sentItems.map((item) => item.item_id), others,
+    estimateLines: [...draftItems, ...copiedItems].filter((item) => item.item_type === "line"), decisions: pageDecisions }) : null;
+  const openDuplicates = rules && duplicateScope && !pagesToDecide ? openSendDuplicates(duplicateItems, duplicateScope) : [];
   const settledDuplicates = settledSendDuplicates(duplicateItems, duplicateScope);
+  const duplicatesToCheck = duplicateScope ? orphanedSendDuplicates(others, duplicateScope) : [];
   const duplicates = rules?.jobStamp && openDuplicates.length > 0
     ? { open: openDuplicates, writes: ruleWrites, job_stamp: rules.jobStamp } : undefined;
 
@@ -564,7 +574,6 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   const accumulationList = [...accumulations.entries()].map(([takeoffItemId, line]) => ({ takeoff_item_id: takeoffItemId,
     estimate_item_id: line.id, expected_updated_at: line.updated_at, expected_quantity: line.quantity }));
   const blockedItems = guard?.blocked_items ?? [];
-  const pageDecisions = request.page_decisions ?? [];
 
   // The send as the database would write it: the first draft created as « Créer un devis » creates it (same engine and
   // settings), the section created with it or in the draft, everything the preview read and the state it read it from.
@@ -593,7 +602,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   let outcome: Record<string, unknown> | null = null;
   let outcomePending: TakeoffSendPreviewResponse["outcome_pending"] = null;
   if (parts) {
-    if ((pageProposal?.pages.length ?? 0) > 0 && pageDecisions.length === 0) {
+    if (pagesToDecide) {
       outcomePending = "page_decisions";
     } else if (blockedItems.some(needsEquippedSurfaceBeforeSend) || (blockedItems.length > 0 && ctx.tenantRole !== TAKEOFF_TENANT_ADMIN_ROLE)) {
       outcomePending = "blocked";
@@ -672,9 +681,9 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     page_proposal: pageProposal,
     // Only for an analysis of one plan: a grouped or standalone one keeps the shape a page of the previous version reads.
     ...(planScope ? { plan_scope: planScope } : {}),
-    ...(openDuplicates.length + settledDuplicates.length > 0 ? { duplicates: {
+    ...(openDuplicates.length + settledDuplicates.length + duplicatesToCheck.length > 0 ? { duplicates: {
       open: openDuplicates.map(({ item_id, designation, unit, quantity, keeps, other }) => ({ item_id, designation, unit, quantity, keeps, other })),
-      settled: settledDuplicates } } : {}),
+      settled: settledDuplicates, to_check: duplicatesToCheck } } : {}),
     impact: { sent_count: sentItems.length, accumulated_count: accumulations.size,
       version_created: destination?.kind === "first_draft" || destination?.kind === "version_copy",
       section_created: route ? route.tree.some(node => !node.id) : sectionChoice.kind === "new" },
