@@ -571,6 +571,7 @@
     "20261221121100_estimate_document_references.sql": "4f89b4869906f0604921475d556030fc7168af587c8c0b57b9e92e002c8a5eda",
     "20261221150700_brief_register_decisions.sql": "4d866886a03b55ac08e76344c1fd528b32b201c7a7678c66e8a89cc3e311177f",
     "20261222083000_approve_estimate_directly_atomic.sql": "209dfc81702d31bfa8352d138d07075ed987e2a672ac44671be03c186af85473",
-    "20261222092000_estimate_copy_set_based_item_effects.sql": "c848a74d996a15d4dd6d5398ef37b3fd9c0638965ca9d95d2a2b5391561dad07"
+    "20261222092000_estimate_copy_set_based_item_effects.sql": "c848a74d996a15d4dd6d5398ef37b3fd9c0638965ca9d95d2a2b5391561dad07",
+    "20261222094500_estimate_pdf_publication_set_based.sql": "57c845606ff1a4a312644614f31a60d8aea778e9b0a12c62758c3af27bc2f667"
   }
 }

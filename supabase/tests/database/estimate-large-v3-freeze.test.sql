@@ -2,10 +2,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(8);
+select plan(12);
 \ir ../fixtures/large-v3-estimate.sql
 select pg_temp.lb29_prepare_workbook();
-create temp table freeze_samples(run integer,ms numeric,revision_delta bigint,item_audits bigint,version_steps bigint, audit_chain_valid boolean);
+create temp table freeze_samples(run integer,ms numeric,revision_delta bigint,item_audits bigint,version_steps bigint, audit_chain_valid boolean, item_audits_valid boolean);
 create function pg_temp.freeze_probe() returns void language plpgsql as $$
 declare
  target_version public.estimate_versions%rowtype;
@@ -19,7 +19,8 @@ declare
  item_audits bigint;
  version_steps bigint;
  audit_chain_valid boolean;
- audits_before timestamptz;
+ item_audits_valid boolean;
+ lines_before jsonb;
 begin
  select * into target_version from public.estimate_versions where id='29200000-0000-4000-8000-000000000101';
  computed := private.estimate_v3_compute(target_version.id);
@@ -86,6 +87,7 @@ begin
    perform set_config('request.jwt.claims','{"role":"service_role"}',true);
    perform set_config('role','service_role',true);
    delete from public.audit_logs where estimate_version_id=target_version.id;
+   select jsonb_object_agg(item.id,to_jsonb(item)) into lines_before from public.estimate_items item where item.version_id=target_version.id;
    started:=clock_timestamp();
    perform public.freeze_estimate_v3_snapshot(target_version.id,target_version.tenant_id,target_version.updated_at,
     target_version.content_revision,'29200000-0000-4000-8000-000000000001','send',expected_context,
@@ -104,10 +106,14 @@ begin
     and (before_data->>'content_revision')::bigint>=target_version.content_revision
     and (before_data->>'content_revision')::bigint<target_version.content_revision+1900
     and (after_data->>'content_revision')::bigint=(before_data->>'content_revision')::bigint+1;
+   select bool_and(log.action='UPDATE' and log.before_data=lines_before->(log.record_id::text) and log.after_data=to_jsonb(item)
+     and log.tenant_id=target_version.tenant_id and log.user_id='29200000-0000-4000-8000-000000000001') and count(distinct log.record_id)=1900
+    into item_audits_valid from public.audit_logs log left join public.estimate_items item on item.id=log.record_id
+    where log.estimate_version_id=target_version.id and log.table_name='estimate_items';
    raise exception using errcode='P0201'  ,message='rollback sample';
   exception when sqlstate 'P0201' then
    perform set_config('role','none',true);
-   insert into freeze_samples values(i,elapsed,revision_delta,item_audits,version_steps,audit_chain_valid);
+   insert into freeze_samples values(i,elapsed,revision_delta,item_audits,version_steps,audit_chain_valid,item_audits_valid);
   end;
  end loop;
 end $$;
@@ -118,6 +124,7 @@ select is((select min(item_audits) from freeze_samples),1900::bigint,'one unchan
 select is((select min(version_steps) from freeze_samples),1901::bigint,'one consecutive version audit per line and final freeze revision');
 
 select ok((select bool_and(audit_chain_valid) from freeze_samples),'version audit chain has no gap or duplicate and retains all other row fields');
+select ok((select bool_and(item_audits_valid) from freeze_samples),'each item audit holds the line before and after the freeze, under the owner of the affaire');
 -- Exercise the real trigger with real row shapes, independent of unrelated item writers.
 -- This isolates the new bypass: no fake implementation of the guard is used.
 create temp table freeze_guard_rows as select * from public.estimate_items
@@ -149,6 +156,44 @@ select is(pg_temp.freeze_guard_probe('authenticated','29200000-0000-4000-8000-00
 select is(pg_temp.freeze_guard_probe('service_role','29200000-0000-4000-8000-000000000999','snapshot'),1::bigint,'another version marker cannot suppress the revision');
 select is(pg_temp.freeze_guard_probe('service_role','29200000-0000-4000-8000-000000000101','quantity'),1::bigint,'a change outside frozen columns keeps its ordinary revision');
 select is(pg_temp.freeze_guard_probe('service_role','','snapshot'),1::bigint,'an ordinary write after the freeze keeps its ordinary revision');
+
+-- The freeze journals its lines itself and none of its amounts is technical; any other column keeps the row path.
+insert into private.estimate_source_reviews(id,tenant_id,project_id,version_id)
+ select '29200000-0000-4000-8000-000000000901',tenant_id,project_id,id from public.estimate_versions where id='29200000-0000-4000-8000-000000000101';
+insert into private.estimate_source_coverage_requirements(id,review_id,revision,prescription,expected_service,scope)
+ values('29200000-0000-4000-8000-000000000902','29200000-0000-4000-8000-000000000901',1,'Gel','Gel','{}'::jsonb);
+insert into private.estimate_source_coverage_links(id,requirement_id,kind,item_id,justification,target_key)
+ select gen_random_uuid(),'29200000-0000-4000-8000-000000000902','line',id,'Gel','line:'||id::text from freeze_guard_rows;
+create function pg_temp.freeze_effects_probe(p_marker text,p_field text) returns text language plpgsql as $$
+declare outcome text; version_id uuid:='29200000-0000-4000-8000-000000000101'; line_id uuid:=(select id from freeze_guard_rows);
+ revision_before bigint; coverage_before bigint; journaled_before bigint;
+begin
+ select content_revision into revision_before from public.estimate_versions where id=version_id;
+ select technical_revision into coverage_before from private.estimate_source_coverage_requirements where id='29200000-0000-4000-8000-000000000902';
+ select count(*) into journaled_before from public.audit_logs where record_id=line_id and action='UPDATE';
+ begin
+  perform set_config('miaouffrage.estimate_v3_writer',version_id::text,true);
+  perform set_config('miaouffrage.estimate_snapshot_freeze','on',true);
+  perform set_config('miaouffrage.estimate_v3_freeze_items',p_marker,true);
+  perform set_config('role','service_role',true);
+  if p_field='quantity' then update public.estimate_items set quantity=quantity+1 where id=line_id;
+  else update public.estimate_items set line_tax_cents=line_tax_cents+1 where id=line_id; end if;
+  perform set_config('role','none',true);
+  select format('revision %s, item audit %s, coverage %s',
+   (select content_revision-revision_before from public.estimate_versions where id=version_id),
+   (select count(*)-journaled_before from public.audit_logs where record_id=line_id and action='UPDATE'),
+   (select technical_revision-coverage_before from private.estimate_source_coverage_requirements where id='29200000-0000-4000-8000-000000000902')) into outcome;
+  raise exception using errcode='P0203',message='rollback effects probe';
+ exception when sqlstate 'P0203' then null;
+ end;
+ return outcome;
+end $$;
+select is(pg_temp.freeze_effects_probe('29200000-0000-4000-8000-000000000101','amount'),'revision 0, item audit 0, coverage 0',
+ 'an amount written by the freeze leaves its revision and its audit row to the freeze');
+select is(pg_temp.freeze_effects_probe('29200000-0000-4000-8000-000000000101','quantity'),'revision 1, item audit 0, coverage 1',
+ 'any other column changed during the freeze keeps its revision and invalidates its source coverage');
+select is(pg_temp.freeze_effects_probe('29200000-0000-4000-8000-000000000999','amount'),'revision 1, item audit 1, coverage 0',
+ 'an amount written outside the freeze of its version is journaled by its trigger');
 
 select * from finish();
 rollback;

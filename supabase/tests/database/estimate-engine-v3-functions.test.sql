@@ -347,6 +347,29 @@ select is(
   array[1, 0]::bigint[],
   'F6 the index-keyed variant breaks a tie by position (fo before mo)'
 );
+-- Two parts (FO/MO, workshop/site) take a direct path: a third part of weight zero sends the same amounts through the
+-- general one. The weights are the exact ones a line gives: unit price x coefficient, hours x rate x coefficient.
+select is_empty(
+  $$with samples as (
+      select (n * 7919 % 100003)::bigint as amount,
+        case when n % 11 = 0 then 0 else (n * 104729 % 9973) * 1.0137 end as first_weight,
+        case when n % 7 = 0 then 0 when n % 5 = 0 then (n * 104729 % 9973) * 1.0137 else (n * 15485863::bigint % 7919) * 0.98765 end as second_weight
+      from generate_series(1, 4000) as n
+    )
+    select * from samples
+    where first_weight + second_weight > 0
+      and private.estimate_allocate_exact(amount, array[first_weight, second_weight])
+        is distinct from (private.estimate_allocate_exact(amount, array[first_weight, second_weight, 0]))[1:2]$$,
+  'F6 two parts receive what the general allocation gives them, ties and zero weights included'
+);
+select is(
+  private.estimate_allocate_exact(5, array[0, 0]::numeric[]), array[3, 2]::bigint[],
+  'F6 two parts of weight zero split equally, the remainder going to the first'
+);
+select throws_ok(
+  $$select private.estimate_allocate_exact(5, array[1, -1]::numeric[])$$, '22023', 'ESTIMATE_V3_INPUT_INVALID',
+  'F6 a negative part is refused'
+);
 select is(
   private.estimate_allocate_exact(3, array[0, 0]::numeric[]),
   array[2, 1]::bigint[],
