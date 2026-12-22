@@ -105,6 +105,8 @@ describe("AffaireRegisterCard", () => {
     fireEvent.click(submit);
     await screen.findByText("Le point a changé");
     expect(field()).toHaveValue(answer);
+    // The error shows a moment before the save ends: a press on a button still busy is lost.
+    await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
     await waitFor(() => expect(updateStatus).toHaveBeenCalledTimes(2));
     expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({
