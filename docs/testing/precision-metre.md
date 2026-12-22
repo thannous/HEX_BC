@@ -1,0 +1,193 @@
+# Précision du métré : ce qui a été essayé
+
+À lire avant de vouloir améliorer la lecture des plans. Cette page garde les
+résultats des essais du 22 décembre 2026, les voies écartées et les pièges
+de mesure, pour ne pas refaire le même chemin.
+
+L’objectif est de 95 % sur les longueurs et de 95 % sur les objets comptés.
+**Aucun des deux n’est prouvé.** Sauf mention contraire, les taux viennent
+d’un seul bâtiment, qui a aussi servi à régler le lecteur de tuyaux. Ce sont
+des meilleurs cas, pas ce qu’un nouveau plan donnera.
+
+Les chemins partent de `src/lib/takeoff/`.
+
+## Par où commencer
+
+1. Demander au métreur ses règles : mesurer jusqu’à l’axe de la colonne ?
+   Compter à part les petites vannes d’un mitigeur ?
+2. Obtenir un second bâtiment, avec un métré fait à la main. Figer les règles
+   avant d’ouvrir ses plans.
+3. Prendre ensuite les lignes « À faire » des tableaux. Ne pas refaire les
+   lignes « Écarté ».
+
+Mettre un modèle de vision en production demande l’accord du propriétaire :
+fournisseur, plans envoyés, dépense. Les scripts d’essai et le correcteur sont
+dans les fichiers privés du projet, dossier `metre-comptage-vision`.
+
+## Juger un changement
+
+```sh
+npm run -s takeoff:bench:tubes -- \
+  --dataset <dossier privé> --out <dossier privé> --compare <ancien rapport>
+```
+
+Le dossier contient `raw/<id>.pdf` et `truth/tubes/<id>.json`. Lire « bon
+réseau et DN », « juste parmi le lu » et « lus loin m ». Les plans, les
+références et les rapports restent hors du dépôt. Les plans de réserve ne
+servent ni à regarder, ni à régler. Pour les objets, il n’y a pas de banc sur
+de vrais plans : `scripts/run-takeoff-count-pins-bench.ts` ne lit que des
+plans fictifs.
+
+- **Compter les mètres en place** : bon réseau, bon diamètre, bon endroit.
+  Le nombre de lignes à 10 % près trompe : allonger tout de 5 %, sans rien
+  lire de plus, le fait monter autant que de vraies corrections. Donner aussi
+  le total du bâtiment.
+- **Dire quelle référence.** Face à la maquette 3D complète, raccords compris
+  et à 3 points près, 85 % des mètres horizontaux sont justes. Le banc annonce
+  90 % : il oublie les raccords et accepte 6 à 12 points d’écart. Il ne note ni
+  les verticales ni le sprinkler, et confond EU, EV et EUV, ainsi que ECS et
+  RECS.
+- **Compter aussi ce qui est lu en trop**, là où la référence n’a rien.
+- **Ne pas corriger la référence d’après les erreurs d’un lecteur.** Elle
+  l’avantage alors. Faire contrôler des endroits tirés au sort, sans montrer
+  les réponses.
+- **Pour les objets, comparer les positions.** Un total juste peut désigner
+  de mauvais objets. Publier les trouvés, les faux et les questions qui
+  restent.
+- **Un bâtiment ne compte que pour un.** Pour promettre « 95 % quand le
+  lecteur est sûr », il faudrait 59 plans indépendants sans un seul échec.
+
+## Longueurs
+
+Un tuyau dessiné à l’échelle est fait de deux bords parallèles. Leur écart
+est le vrai diamètre extérieur, ce qui prouve l’échelle et le diamètre sans IA
+(`vectors/tubes/`).
+
+| Voie | Résultat | Avis |
+| --- | --- | --- |
+| Apprendre REC, EUR et ses variantes (`vectors/vocabulary.ts`) | +3,5 points de mètres justes | À faire |
+| Prolonger un tuyau jusqu’à l’axe de la colonne | +1 point | À faire si le métreur mesure ainsi |
+| Colonnes verticales, par les ronds étiquetés en haut et en bas | 82 % des mètres calculés sont réels, mais cela couvre 15 % des verticales. 6 ronds sur 10 sont à 10 % près, avec les hauteurs d’étage de la maquette | À faire, avec confirmation du métreur |
+| Mesurer par les traits, nommer par un modèle de vision | 92 % des mètres, contre 84 % pour le lecteur seul et 89 % pour l’image seule. 16 morceaux d’un seul bureau d’études, clé des couleurs fournie | À essayer sur les réseaux douteux |
+| Décider tous les réseaux et diamètres par un calcul global | +0,4 point, impossible à distinguer de zéro | Écarté |
+| Lire les teintes et les fluides absents de la légende | Prend l’intérieur d’un clapet pour un tuyau | Écarté |
+
+- Les deux premières lignes portent l’essentiel du passage de 85 à 90 % face
+  à la maquette. Les mètres faux augmentent aussi de 10 %. Sur quatre plans
+  publics, le gain est presque nul.
+- Les verticales font près de 30 % des mètres. Plus de la moitié sont des
+  morceaux de moins de 2 m : ils demandent une règle de hauteur, pas un
+  chaînage d’étages. Ne pas brancher tels quels les ronds de
+  `vectors/tubes/rings.ts` sur `reperage/chain-passages.ts` : essayé, cela
+  ajoute 58 à 93 % de mètres en trop.
+- Juger ligne par ligne sur chaque feuille ne peut pas atteindre 95 % avec le
+  PDF seul : des tuyaux de la maquette n’y sont pas dessinés.
+- La bande commune à deux feuilles est déjà traitée par « Compter une seule
+  fois ». Cas restant : [#1673](https://github.com/thannous/HEX_BC/issues/1673).
+
+## Objets
+
+Le produit cherche un symbole à partir d’un exemple encadré, ou envoie des
+morceaux de plan à un modèle (`count-mark-worker-server.ts`). Ce modèle reçoit
+le libellé du poste et ses précisions, sans image d’exemple. Sur une feuille
+A0, un symbole de 3 mm y mesure environ 13 pixels, un WC environ 43. Aucun
+modèle n’est qualifié (`count-mark-schedule.ts`).
+
+Sur 59 morceaux de plans de plusieurs bureaux d’études, la recherche par
+exemple encadré place 18 % des objets seule et 35 % après questions. Deux
+modèles de vision, de deux fournisseurs, en trouvent 97 % et 99 %. Ces
+morceaux ont été choisis autour des objets, sans les cas douteux : ce sont des
+meilleurs cas. Le produit refuse 3 feuilles sur 9. Sans ces refus techniques,
+il proposerait 61 % des objets, surtout en questions.
+
+Sur cinq feuilles entières d’un même bâtiment, presque tout le gain vient
+d’une seule petite vanne, plus du tiers des objets. La première règle ne la
+demandait pas. La ligne a été corrigée après le premier essai, sur les mêmes
+feuilles. Le modèle A regarde chaque morceau une fois. Le modèle B peut
+agrandir, et sa seconde consigne le lui demandait. Ils ne se comparent donc
+pas à égalité.
+
+| Consigne | A | A sans cette vanne | B | B sans cette vanne |
+| --- | --- | --- | --- | --- |
+| Règle de départ, quelques images | 53 % | 84 % | 58 % | 92 % |
+| Une ligne corrigée : compter cette vanne | 73 % | 88 % | 97 % | 94 % |
+| Règle corrigée et phrases, sans images | 84 % | 90 % | non essayé | non essayé |
+| Règle corrigée et images, sans phrases | 88 % | 89 % | non essayé | non essayé |
+| Règle corrigée et carnet complet | 91 % | 91 % | 97 % | 94 % |
+
+Seuls les objets visibles sur la feuille comptent. La référence a été corrigée
+après les réponses, et aucune personne ne l’a contrôlée. Pour B, le carnet
+n’ajoute rien de mesurable sur ce bâtiment.
+
+Sur une feuille d’un autre bureau d’études, A et B trouvent environ neuf
+objets sur dix. Près de la moitié des réponses de A y sont mauvaises, contre
+une sur cinq au plus pour B. La ligne corrigée pour le premier bâtiment y a
+fait apparaître de fausses vannes chez A.
+
+Ce qu’il faut reprendre dans un essai :
+
+- **Faire valider la règle par le métreur avant l’essai**, sorte par sorte :
+  ce qui compte, ce qui ne compte pas.
+- **Faire un carnet par affaire** : une image encadrée et une phrase par
+  sorte d’objet, prises dans les plans de ce bureau, hors des zones notées.
+  Images et phrases aident chacune à trouver. Seules les deux ensemble ont
+  réduit les faux, de moitié environ.
+- **Montrer le symbole assez grand.** Les essais utilisent environ 157 pixels
+  par mètre réel et une image deux fois plus fine. Une étude conseille
+  48 pixels par symbole, avec une marge. Essayer aussi 24 : le coût suit le
+  carré de la taille.
+- **Couvrir la feuille bout à bout.** Un objet compte dans le morceau qui
+  contient son centre. Une marge grisée d’un mètre montre ce qui est coupé.
+- **Se méfier d’un décalage constant.** Un modèle peut mesurer depuis le bord
+  du dessin au lieu du bord de l’image. Ses points semblent alors tous faux.
+- **Une réponse vide n’est pas zéro.** Trop d’images dans une même demande
+  donnent des listes vides. Les traiter comme non lues.
+- **Croiser deux modèles pour trier, pas pour trouver plus.** À deux, ils
+  trouvent 97 % des objets, comme B seul. Accord : l’objet est compté.
+  Désaccord : une question au métreur, environ six par feuille ici, sept fois
+  plus sur la feuille de l’autre bureau. Leur accord n’y est pas toujours juste.
+- **Réduire le coût, à essayer.** Avec le carnet, A coûte environ 9 $ et
+  3 minutes par feuille. Les trois quarts paient des morceaux sans objet.
+  Placer le carnet au début de la demande pour le cache.
+
+## Moteur PDF
+
+PDFium donne la même précision que pdf.js : le changer ne rapproche pas des
+95 %. Il extrait 7 fois plus vite en programme compilé et 3 fois en
+WebAssembly, avec 9 et 2 fois moins de mémoire. Chaque clic dans une pièce
+relit toute la page : le propriétaire a donc choisi de passer à PDFium pour le
+confort, le 22 décembre 2026.
+
+- Passer par WebAssembly dans un processus Node, avec `@hyzyla/pdfium` (MIT).
+  `@embedpdf/pdfium` n’expose pas la fonction qui repère les calques cachés.
+- Remplacer pdf.js sans rien adapter fait échouer 27 des 51 tests
+  d’extraction, dont une dizaine pour de vraies différences : unité de page,
+  calques cachés, transparence, page abîmée acceptée. Sur 316 autres pages
+  publiques, 20 diffèrent, en général peu.
+- Refuser une page lue en partie sans alerte :
+  [#1675](https://github.com/thannous/HEX_BC/issues/1675). Surveiller l’erreur
+  de pdf.js ne suffit pas, un flux coupé n’en produit aucune.
+- Si pdf.js reste quelque part, traiter les opérateurs par blocs au lieu de
+  garder toute la liste de `getOperatorList`. Un plan public qui dépasse
+  `VECTOR_EXTRACTION_HEAP_MB` se lit alors en 10 à 12 s, pour une limite de
+  15 s.
+
+## Autres voies
+
+| Voie | Constat | Avis |
+| --- | --- | --- |
+| Demander le DWG | Les calques nomment les réseaux. Retirer le numéro ajouté par Revit aux noms de blocs regroupe les objets par famille | À faire |
+| Demander l’IFC des fluides et celui de l’architecte | Longueur, réseau et diamètre, verticales comprises. Contrôler le fichier : dans un autre, 30 % des tuyaux seulement ont une longueur écrite | À faire |
+| Lire les commentaires « AutoCAD SHX Text » du PDF | Sur certaines feuilles étrangères, les diamètres n’existent que là. `vectors/extraction.ts` les ignore. Absent du banc, qui ne montrera aucun gain | À faire |
+| Lire l’échelle de chaque vue laissée par AutoCAD | Deux feuilles marquées 1:50 sont au 1:51. Absent du banc, qui ne montrera aucun gain | À faire |
+| Redresser une étiquette penchée avant de la lire en image | Diamètres lus : de 4 à 81 %, sur des images propres dont l’angle est connu | Utile pour les scans |
+| PP-OCRv6 | Pas meilleur que le modèle actuel | Écarté |
+| Entraîner un détecteur (RF-DETR) | Demande des plans annotés de plusieurs bureaux | Plus tard |
+| SAM 3 | Cherché par le nom de l’objet : moins de la moitié trouvés, dans un essai publié. Avec un exemple encadré, aucun essai sur des plans | Écarté par le nom |
+
+**Licences.** OpenTakeoff est sous AGPL : reprendre des idées, jamais du code.
+MuPDF et YOLO sont sous AGPL ou payants. T-Rex2 et GeCo3 sont réservés à la
+recherche. Les dessins de LegendSpot sont interdits d’usage commercial.
+
+**Taux annoncés ailleurs.** Aucun outil trouvé ne publie un taux de mètres par
+réseau et par diamètre sur de vrais plans.
