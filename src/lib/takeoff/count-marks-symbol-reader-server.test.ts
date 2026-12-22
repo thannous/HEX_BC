@@ -1,4 +1,4 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -14,7 +14,9 @@ vi.mock("@/lib/takeoff/vectors/extraction", async (original) => {
 
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { fictionalSheets } from "@/lib/takeoff/bench/count-pins/fiction";
+import { symbolDoubtsOf } from "@/lib/takeoff/bench/count-pins/symbol-doubts";
 import { countMarkPageFrames } from "@/lib/takeoff/count-mark-geometry-server";
+import { drawFixture } from "@/lib/takeoff/count-marks-symbol-fixture.test-utils";
 import { makeSymbolReader } from "@/lib/takeoff/count-marks-symbol-reader-server";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 
@@ -36,7 +38,7 @@ beforeEach(async () => {
   const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
   vi.mocked(extractVectorPage).mockImplementation(async (...args) => {
     const page = await actual.extractVectorPage(...args);
-    return { ...page, paths: Object.assign([...page.paths], { length: 100_000 }) };
+    return { ...page, paths: Object.assign([...page.paths], { length: 700_000 }) };
   });
 });
 
@@ -146,5 +148,56 @@ describe("makeSymbolReader on a drawn page", () => {
     } finally {
       clock.mockRestore();
     }
+  }, 30_000);
+});
+
+describe("makeSymbolReader on a fixture exported as hundreds of strokes", () => {
+  it("counts its copies on both sheets, turned ones included, and asks about the one a part of which is missing", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
+    vi.mocked(extractVectorPage).mockImplementation(actual.extractVectorPage);
+    const pdf = await PDFDocument.create();
+    const first = pdf.addPage([500, 300]), second = pdf.addPage([500, 300]);
+    drawFixture(first, { x: 60, y: 60 });
+    drawFixture(first, { x: 200, y: 60, angle: 90 });
+    drawFixture(second, { x: 100, y: 200, angle: 25, chords: 77 });
+    drawFixture(second, { x: 300, y: 200, without: "seat" });
+    const bytes = await pdf.save();
+    const [one, two] = await countMarkPageFrames(bytes, [1, 2]);
+    const example = { x0: 43 / 500, y0: 43 / 300, x1: 77 / 500, y1: 77 / 300 };
+    const search = await makeSymbolReader({ bytes, ...one }, example, performance.now() + 20_000);
+    const target = { bytes, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
+    const places = (found: Awaited<ReturnType<NonNullable<typeof search>>>) => found.marks.map(({ x, y }) => [Math.round(x * 500), Math.round(y * 300)]);
+
+    const here = await search!({ ...target, ...one }, []);
+    expect(here).toMatchObject({ status: "vector", doubtful: 0 });
+    expect(places(here)).toEqual(expect.arrayContaining([[60, 60], [200, 60]]));
+    const there = await search!({ ...target, ...two }, []);
+    expect(there).toMatchObject({ status: "vector", doubtful: 1 });
+    expect(places(there)).toEqual([[100, 200], [300, 200]]);
+    expect(there.marks.map(({ proposals }) => symbolDoubtsOf(proposals[0].method_version))).toEqual([[], ["hidden"]]);
+    // Read from the drawings: no picture is made.
+    expect(renderPdfPages).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it("searches the picture of a sheet too dense for the only matcher that reads the example", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
+    const pdf = await PDFDocument.create();
+    // A shallow V of three vertices: a symbol for the vertex matcher, too little ink for the other.
+    for (const x of [60, 200]) {
+      const page = pdf.addPage([500, 300]);
+      page.drawSvgPath(`M ${x - 9} 50 L ${x} 57 L ${x + 9} 50`, { x: 0, y: 300, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+    }
+    const bytes = await pdf.save();
+    vi.mocked(extractVectorPage).mockImplementation(async (...args) => {
+      const page = await actual.extractVectorPage(...args);
+      return args[1] === 1 ? page : { ...page, paths: Array.from({ length: 100_000 }, () => page.paths[0]) };
+    });
+    const [one, two] = await countMarkPageFrames(bytes, [1, 2]);
+    const example = { x0: 46 / 500, y0: 44 / 300, x1: 74 / 500, y1: 63 / 300 };
+    const search = await makeSymbolReader({ bytes, ...one }, example, performance.now() + 20_000);
+    const target = { bytes, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
+    expect((await search!({ ...target, ...one }, [])).status).toBe("vector");
+    expect((await search!({ ...target, ...two }, [])).status).not.toBe("vector");
+    expect(vi.mocked(renderPdfPages).mock.calls.map(([, options]) => options.pages)).toEqual(expect.arrayContaining([[2]]));
   }, 30_000);
 });

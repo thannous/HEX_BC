@@ -30,7 +30,7 @@ import { isRasterExtraction } from "./vectors/pipeline";
  * first, read with that request's own rights.
  *
  * One page is read here, not twelve as by the search across sheets: an A0 sheet of a real affaire holds over 400,000
- * subpaths, past that search's caps, and its common two-point strokes spend that search's budget of attempts before the
+ * subpaths, too many for that search to pair them: its common two-point strokes spend the budget of attempts before the
  * symbol's copies are reached; here the match has MATCH_MS of time instead.
  */
 
