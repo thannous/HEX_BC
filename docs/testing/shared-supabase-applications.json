@@ -2097,9 +2097,7 @@
     {
       "date": "2026-12-11",
       "title": "Dossier · comparaison des jeux de plans",
-      "migrations": [
-        "20261211003135_affaire_plan_comparisons"
-      ],
+      "migrations": ["20261211003135_affaire_plan_comparisons"],
       "checks": [
         "La PR #1253 a été revue et fusionnée dans main au commit dd01b5a04c7bd0ab317be81fdccd1079adb0e361 après réussite des six contrôles requis. https://github.com/thannous/HEX_BC/pull/1253",
         "La cible était ACTIVE_HEALTHY. Avant application, le rapprochement des 513 fichiers de main avec les 565 entrées distantes a retrouvé les deux migrations d’octobre sous leurs alias historiques. La décision d’abandon 20261201083015 et la migration hors périmètre 20261210055241 restent consignées. La table de comparaison et son entrée de registre étaient absentes. La clé (id, tenant_id) d’estimate_projects et private.can_access_takeoff_scope existaient. Aucun verrou n’attendait sur estimate_projects.",
@@ -2111,9 +2109,7 @@
     {
       "date": "2026-12-11",
       "title": "Nomenclature des documents et validation interne des commandes",
-      "migrations": [
-        "20261211220747_document_nomenclature"
-      ],
+      "migrations": ["20261211220747_document_nomenclature"],
       "checks": [
         "La PR #1318 a été revue et fusionnée dans main au commit 9f0a385e1b3b31378709da335dc1021e32a675e7 avec les six contrôles obligatoires au vert. https://github.com/thannous/HEX_BC/pull/1318",
         "La comparaison des 514 fichiers de main avec les 566 entrées distantes a retrouvé les objets historiques des deux migrations d’octobre. La décision d’abandon de 20261201083015 et la migration hors périmètre 20261210055241 restent inchangées. Les fonctions d’accès et de confirmation, la contrainte de référence et la migration d’envoi étaient présentes. Aucun verrou en attente sur les trois tables vérifiées.",
@@ -2125,9 +2121,7 @@
     {
       "date": "2026-12-12",
       "title": "Bons de commande et modèles par entreprise",
-      "migrations": [
-        "20261211221129_purchase_order_templates"
-      ],
+      "migrations": ["20261211221129_purchase_order_templates"],
       "checks": [
         "La PR #1319 a été revue et fusionnée dans main au commit 20394ff8c1fc0ebe7cd8115bea466d5f9ee31430 après réussite des six contrôles obligatoires. https://github.com/thannous/HEX_BC/pull/1319",
         "Le rapprochement de 515 fichiers et 567 entrées distantes a retrouvé les deux migrations d’octobre sous leurs alias historiques. La décision d’abandon 20261201083015 et la migration hors périmètre 20261210055241 restent inchangées. Les fonctions de création, de contrôle d’accès et de validation interne étaient présentes. Aucun verrou en attente sur purchase_orders.",
@@ -2139,9 +2133,7 @@
     {
       "date": "2026-12-12",
       "title": "Dossier · reprise d’un devis accepté hors MergeOne",
-      "migrations": [
-        "20261211221451_affaire_accepted_quotes"
-      ],
+      "migrations": ["20261211221451_affaire_accepted_quotes"],
       "checks": [
         "La PR #1316 a été revue et fusionnée dans main au commit d00d20c81891aea0a98606a9eaecfb0d21a81444 après réussite des six contrôles requis. https://github.com/thannous/HEX_BC/pull/1316",
         "La cible était ACTIVE_HEALTHY. Le rapprochement des 516 fichiers de main avec les 568 entrées du registre a confirmé les deux applications précédentes de nomenclature et de modèles de commande. Les alias historiques, la migration abandonnée 20261201083015 et la migration hors périmètre 20261210055241 ont été laissés en l’état. La table et la fonction de contrôle étaient absentes. La clé composite de l’affaire et la fonction de contrôle du périmètre existaient. Aucun verrou en attente sur affaire_intake_documents.",
@@ -2154,9 +2146,7 @@
     {
       "date": "2026-12-12",
       "title": "Bons manuels · affaire, frais généraux et livraison modifiable",
-      "migrations": [
-        "20261212005624_manual_order_delivery"
-      ],
+      "migrations": ["20261212005624_manual_order_delivery"],
       "checks": [
         "La PR #1335 a été revue et fusionnée dans main au commit b87d5ddbbe1acf54e3a52dee05c668905579348d après réussite des six contrôles obligatoires. https://github.com/thannous/HEX_BC/pull/1335",
         "Le rapprochement de 517 fichiers avec 569 entrées distantes a retrouvé les deux migrations d’octobre sous leurs alias historiques. La décision d’abandon de 20261201083015 et la migration hors périmètre 20261210055241 restent inchangées. Les huit fragments attendus étaient présents une seule fois chacun, les deux contraintes existaient et aucun verrou n’était en attente sur les deux tables.",
