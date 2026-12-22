@@ -987,7 +987,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       {itemListSend.dialog}
       {wizardOpen && job && !versionId ? (
         <TakeoffSendDialog open={wizardOpen} jobId={jobId} isAdmin={isAdmin} jobLevel={level} onOpenChange={setWizardOpen}
-          onSent={handleApplied} />
+          onSent={handleApplied} onLinesChanged={() => void fetchTakeoffReview(jobId).then((detail) => setItems(detail.items.data),
+            () => setItems((previous) => previous.map((line) => line.rules_evaluated_at ? { ...line, rules_stale: true } : line)))} />
       ) : null}
       {wizardOpen && job && versionId ? (
         <TakeoffApplyWizard open={wizardOpen} jobId={jobId} versionId={versionId}

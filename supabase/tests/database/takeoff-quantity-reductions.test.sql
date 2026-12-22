@@ -256,5 +256,85 @@ reset role;
 select is((select count(*) from public.audit_logs where tenant_id = pg_temp.f(10) and record_id = pg_temp.f(40)
   and after_data #>> '{metadata,reduction,reason}' in ('coverage', 'duplicate')), 2::bigint,
   'both targets remain in the audit after the manual edit');
+-- « Compter une seule fois »: the band two sheets both draw, settled by one gesture in a takeoff not sent yet (43), its
+-- other sheet being applied to an estimate of the affaire (40, 41). A sheet read but not sent (45), or attached to an
+-- estimate and not applied yet, counts nothing.
+set local session_replication_role = replica;
+insert into public.takeoff_jobs(id, tenant_id, project_id, plan_set_id, level, status, created_by, execution_provider,
+  execution_host_id, processing_strategy, preparation_snapshot)
+select pg_temp.f(45), tenant_id, project_id, plan_set_id, level, 'completed', created_by, execution_provider, execution_host_id,
+  processing_strategy, preparation_snapshot from public.takeoff_jobs where id = pg_temp.f(43);
+set local session_replication_role = origin;
+insert into public.takeoff_items(id, tenant_id, job_id, designation, unit, quantity, rules_evaluated_at, rule_results, updated_at) values
+  (pg_temp.f(80), pg_temp.f(10), pg_temp.f(43), 'EF bande', 'ml', 9, '2026-11-30', jsonb_build_array(pg_temp.offer('duplicate', 71)), '2026-11-29'),
+  (pg_temp.f(81), pg_temp.f(10), pg_temp.f(43), 'EF bande entière', 'ml', 4, '2026-11-30', jsonb_build_array(pg_temp.offer('duplicate', 73)), '2026-11-29'),
+  (pg_temp.f(82), pg_temp.f(10), pg_temp.f(43), 'EF non envoyée', 'ml', 9, '2026-11-30', jsonb_build_array(pg_temp.offer('duplicate', 84)), '2026-11-29'),
+  (pg_temp.f(83), pg_temp.f(10), pg_temp.f(43), 'EF hors affaire', 'ml', 9, '2026-11-30', jsonb_build_array(pg_temp.offer('duplicate', 75)), '2026-11-29'),
+  (pg_temp.f(84), pg_temp.f(10), pg_temp.f(45), 'EF autre feuille lue', 'ml', 4, '2026-11-30', '[]', '2026-11-29');
+create function pg_temp.once(line integer, partner integer, revision timestamptz default '2026-11-29') returns jsonb language sql stable as $$
+  select jsonb_build_object('item_id', pg_temp.f(line), 'updated_at', revision, 'rules_evaluated_at', '2026-11-30', 'quantity', 5,
+    'target', pg_temp.reduction('duplicate', partner), 'exclusion_reason', null)
+$$;
+create function pg_temp.whole(line integer, revision timestamptz default '2026-11-29') returns jsonb language sql stable as $$
+  select jsonb_build_object('item_id', pg_temp.f(line), 'updated_at', revision, 'rules_evaluated_at', '2026-11-30', 'quantity', null,
+    'target', pg_temp.reduction('duplicate', 73), 'exclusion_reason', 'Entièrement en double : tronçon déjà compté par « EF historique ».')
+$$;
+create function pg_temp.settle(variadic lines jsonb[]) returns integer language sql as $$
+  select public.settle_takeoff_duplicates_for_review(pg_temp.f(10), pg_temp.f(43), to_jsonb(lines))
+$$;
+create function pg_temp.band() returns text language sql stable as $$
+  select string_agg(concat_ws(' ', quantity, is_excluded, quantity_reductions #>> '{0,at_send}',
+    case quantity_reductions #>> '{0,partner_item_id}' when pg_temp.f(71)::text then 71 when pg_temp.f(73)::text then 73 end, exclusion_reason), ' | ' order by id)
+  from public.takeoff_items where id in (pg_temp.f(80), pg_temp.f(81))
+$$;
+set local role authenticated;
+select throws_ok($$select public.settle_takeoff_duplicates_for_review(pg_temp.f(10), pg_temp.f(43), '[]')$$,
+  '22023', 'TAKEOFF_ITEM_PATCH_INVALID', 'a gesture on no line is refused');
+select throws_ok($$select pg_temp.settle(pg_temp.once(80, 71))$$,
+  '22023', 'TAKEOFF_REDUCTION_INVALID', 'a takeoff attached to an estimate and not applied yet takes nothing away');
+reset role;
+set local session_replication_role = replica;
+update public.takeoff_jobs set status = 'applied' where id in (pg_temp.f(40), pg_temp.f(41));
+set local session_replication_role = origin;
+set local role authenticated;
+select throws_ok($$select pg_temp.settle(pg_temp.once(80, 71), pg_temp.whole(81, '2026-11-28'))$$,
+  'PT409', 'TAKEOFF_REDUCTION_REVISION_CONFLICT', 'one line changed since it was shown refuses the whole gesture');
+select throws_ok($$select pg_temp.settle(pg_temp.once(80, 71), pg_temp.once(82, 84))$$,
+  '22023', 'TAKEOFF_REDUCTION_INVALID', 'a sheet read but not sent takes nothing away');
+select throws_ok($$select pg_temp.settle(pg_temp.once(80, 71), pg_temp.once(83, 75))$$,
+  '22023', 'TAKEOFF_REDUCTION_INVALID', 'a line of another affaire takes nothing away');
+select throws_ok($$select pg_temp.settle(pg_temp.whole(81), pg_temp.whole(80) || jsonb_build_object('target', pg_temp.reduction('duplicate', 71)))$$,
+  '22023', 'TAKEOFF_REDUCTION_INVALID', 'a line the other sheet draws in part is never set aside whole');
+select is(pg_temp.band(), '9.000 f | 4.000 f', 'a refused gesture writes no line');
+select is(pg_temp.settle(pg_temp.once(80, 71), pg_temp.whole(81)), 2, 'one gesture settles every line shown');
+select is(pg_temp.band(), '5.000 f reduced 71 | 4.000 t set_aside 73 Entièrement en double : tronçon déjà compté par « EF historique ».',
+  'the band is counted once: the shared length leaves one line, the line drawn whole is set aside, each naming the line it gave way to');
+select throws_ok($$select pg_temp.settle(pg_temp.once(80, 71), pg_temp.whole(81))$$,
+  'PT409', 'TAKEOFF_REDUCTION_REVISION_CONFLICT', 'the same gesture sent twice removes nothing more');
+create function pg_temp.put_back(line integer, fields jsonb) returns text language sql as $$
+  select concat_ws(' ', quantity, is_excluded, quantity_reductions) from public.update_takeoff_item_for_review(pg_temp.f(10), pg_temp.f(43),
+    pg_temp.f(line), (select updated_at from public.takeoff_items where id = pg_temp.f(line)), fields)
+$$;
+select is(pg_temp.put_back(80, '{"quantity": 9}'), '9.000 f []', 'the measured length can be put back');
+select is(pg_temp.put_back(81, '{"is_excluded": false, "exclusion_reason": null}'), '4.000 f []', 'and so can the line set aside');
+reset role;
+-- The line reduced by the gesture (4 m), then for an enlarged plan by the review (3 m).
+set local session_replication_role = replica;
+update public.takeoff_items set quantity = 2, quantity_reductions = jsonb_build_array(
+  pg_temp.reduction('duplicate', 71) || '{"removed_mm": 4000, "at_send": "reduced"}', pg_temp.reduction('coverage', 62) || '{"removed_mm": 3000}')
+where id = pg_temp.f(80);
+set local session_replication_role = origin;
+set local role authenticated;
+select is(pg_temp.put_back(80, '{"quantity": 6}'), '6.000 f ' || jsonb_build_array(pg_temp.reduction('coverage', 62) || '{"removed_mm": 3000}')::text,
+  'what the gesture took is put back alone: the withdrawal decided at the review stays, with its reason');
+select is(pg_temp.put_back(80, '{"quantity": 8}'), '8.000 f []', 'any other quantity clears every reduction, as before');
+select set_config('request.jwt.claim.sub', pg_temp.f(2)::text, true);
+select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.f(2), 'role', 'authenticated')::text, true);
+select throws_ok($$select pg_temp.settle(pg_temp.once(80, 71))$$,
+  'PT409', 'TAKEOFF_REDUCTION_REVISION_CONFLICT', 'a member of another tenant settles nothing');
+reset role;
+select is((select count(*) from public.audit_logs where tenant_id = pg_temp.f(10) and record_id = pg_temp.f(43)
+  and after_data #>> '{metadata,item_id}' in (pg_temp.f(80)::text, pg_temp.f(81)::text)), 6::bigint,
+  'each line keeps its own journal entries, for the gesture and for what was put back');
 select * from finish();
 rollback;

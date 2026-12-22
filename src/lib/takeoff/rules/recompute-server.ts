@@ -473,7 +473,9 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       // TI-686 D12: an entry is a quantity attested with its category, which survives the deletion of its author.
       quantity_entered: item.quantity_entry_category != null,
       quantity_entry_note: item.quantity_entry_note,
-      quantity_reductions: quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [],
+      // A line set aside whole at a send keeps its quantity: nothing of it is removed.
+      quantity_reductions: (quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [])
+        .filter((entry) => entry.reason !== "duplicate" || entry.at_send !== "set_aside"),
       inputs,
       // A line read by the model belongs to the vector page of its own document and page, when the job read one (scale rule).
       page_key: stored?.page ?? appliedGeometry?.page ?? ruleLinePage(item, candidates),

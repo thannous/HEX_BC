@@ -61,7 +61,7 @@ vi.mock("@/lib/estimates/canonical-creation", () => ({
 }));
 vi.mock("@/lib/takeoff/mapping-preview-server", () => ({ buildTakeoffMappingPreviewForJob: vi.fn() }));
 vi.mock("@/lib/takeoff/rules/recompute-server", () => ({
-  evaluateTakeoffRulesForDestination: vi.fn(), recomputeTakeoffRulesQuietly: vi.fn(),
+  evaluateTakeoffRulesForDestination: vi.fn(), recomputeTakeoffRulesQuietly: vi.fn(), writeTakeoffRuleResultChunks: vi.fn(),
 }));
 vi.mock("@/lib/takeoff/feature-flags", () => ({ getTakeoffLowConfidenceThresholdForTenant: vi.fn(async () => 0.5) }));
 vi.mock("@/lib/takeoff/apply-repository", () => ({
@@ -83,10 +83,10 @@ import { logTakeoffAuditEvent } from "@/lib/takeoff/audit";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { buildTakeoffMappingPreviewForJob } from "@/lib/takeoff/mapping-preview-server";
 import { buildTakeoffPageReplacementProposal } from "@/lib/takeoff/page-replacement-server";
-import { evaluateTakeoffRulesForDestination, recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
+import { evaluateTakeoffRulesForDestination, recomputeTakeoffRulesQuietly, writeTakeoffRuleResultChunks } from "@/lib/takeoff/rules/recompute-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { takeoffSendPreviewResponseSchema } from "@/lib/takeoff/send-contracts";
-import { mapSendTakeoffRpcError, previewTakeoffSend, sendTakeoffJob } from "@/lib/takeoff/send-server";
+import { mapSendTakeoffRpcError, previewTakeoffSend, sendTakeoffJob, settleTakeoffSendDuplicates } from "@/lib/takeoff/send-server";
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
 const PROJECT = "20000000-0000-4000-8000-000000000001";
@@ -161,6 +161,13 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
   requestManifest?: Record<string, unknown>;
   /** Lot 4: the revision of the affaire's list of items the job's launch request was read against (none by default). */
   itemListRevision?: string;
+  /** The takeoff lines the lines of each version come from, and the results to write (the rules' evaluation). */
+  estimateHolds?: Record<string, string[]>;
+  writes?: unknown[];
+  /** The takeoff line's own fields, over the ones of the fake. */
+  item?: Record<string, unknown>;
+  /** What the database answers to « Compter une seule fois ». */
+  settle?: (args: unknown) => { data: unknown; error: unknown };
 } = {}) {
   // What the service staged, by request: the member's session runs it as public.send_takeoff_job does.
   const staged = new Map<string, Record<string, unknown>>();
@@ -185,13 +192,14 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
         launch_request_id: options.context?.display ? REQUEST : null, ...options.job },
         error: null }),
       takeoff_items: (query) => {
-        expect(query.filters).toEqual([
+        expect(query.filters.slice(0, 2)).toEqual([
           { kind: "eq", column: "tenant_id", value: TENANT },
           { kind: "eq", column: "job_id", value: JOB },
         ]);
         return servedRows([{ tenant_id: TENANT, job_id: JOB, id: ITEM, designation: "Lavabo", quantity: 3, unit: "u",
           is_excluded: false, source_file_name: "plan.pdf", source_page: 1, quantity_entry_category: null, metadata: {},
-          confidence: 0.95, is_verified: false }], query);
+          confidence: 0.95, is_verified: false, updated_at: "2026-11-21T00:00:00Z", rules_evaluated_at: "2026-11-21T00:01:00Z",
+          quantity_reductions: [], ...options.item }], query);
       },
       // The receipt of a committed request, as the session reads it before sending again.
       takeoff_send_receipts: (query) => {
@@ -202,11 +210,19 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
       // As « Créer un devis » reads them: the affaire, and its latest version (none).
       estimate_projects: () => ({ data: { id: PROJECT, user_id: USER }, error: null }),
       estimate_versions: () => ({ data: null, error: null }),
-      estimate_items: () => ({ data: [{ id: "80000000-0000-4000-8000-000000000001", parent_id: null, item_type: "section", position: 1,
-        title: "Lot", unit_code: null, pricing_status: null, description: null, quantity: null, updated_at: "2026-11-21T00:00:00Z",
-        source_provider: null, source_job_id: null, source_metadata: null }], error: null, count: 1 }),
+      estimate_items: (query) => {
+        const section = { id: "80000000-0000-4000-8000-000000000001", parent_id: null, item_type: "section", position: 1,
+          title: "Lot", unit_code: null, pricing_status: null, description: null, quantity: null, updated_at: "2026-11-21T00:00:00Z",
+          source_provider: null, source_job_id: null, source_metadata: null };
+        const held = options.estimateHolds?.[query.filters.find((filter) => filter.column === "version_id")?.value as string] ?? [];
+        const rows = [section, ...held.map((item, index) => ({ ...section, id: `81000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+          item_type: "line", title: "Tube", quantity: 1, source_provider: "takeoff", source_job_id: OTHER_JOB,
+          source_metadata: { takeoff_item_id: item } }))];
+        return { data: rows, error: null, count: rows.length };
+      },
     },
     rpc: {
+      ...(options.settle ? { settle_takeoff_duplicates_for_review: options.settle } : {}),
       send_takeoff_job: (args) => {
         const command = staged.get((args as { p_request: { request_id: string } }).p_request.request_id) ?? {};
         if (command.mode === "dry_run" && options.dryRunError) return { data: null, error: options.dryRunError };
@@ -279,14 +295,15 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
   vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({ supabase: supabase.client, tenantId: TENANT, userId: USER,
     tenantRole: "engineer" } as never);
   vi.mocked(createServiceRoleClient).mockReturnValue(service.client as never);
-  const state = { designation: "Lavabo", quantity: 3, unit: "u", is_excluded: false, category_id: null, unit_price_cents: null, assembly_id: null };
+  const state = { designation: "Lavabo", quantity: 3, unit: "u", is_excluded: options.item?.is_excluded === true, category_id: null,
+    unit_price_cents: null, assembly_id: null };
   vi.mocked(buildTakeoffMappingPreviewForJob).mockResolvedValue({ job_id: JOB, strategy: "append", target_section_id: null,
     summary: { total_count: 1, included_count: 1, transformed_count: 0, overridden_count: 0, excluded_by_mapping_count: 0,
       assembly_insertions_count: 0 },
     items: [{ item_id: ITEM, source_order: 0, rule_id: null, rule_name: null, action: "none", action_params: {}, applied_by: "none",
       original: state, transformed: state }] });
   // The takeoff's lines carry no rule input: nothing is evaluated for any destination.
-  vi.mocked(evaluateTakeoffRulesForDestination).mockResolvedValue({ jobStamp: "b".repeat(32), peersStamp: null, writes: [],
+  vi.mocked(evaluateTakeoffRulesForDestination).mockResolvedValue({ jobStamp: "b".repeat(32), peersStamp: null, writes: options.writes ?? [],
     transforms: [], results: options.results ?? new Map(), context: options.context ?? NO_CONTEXT,
     levelContradictions: options.levelContradictions ?? [] } as never);
   // As the comparison loader does for a takeoff not on that version.
@@ -838,5 +855,101 @@ describe("sendTakeoffJob — what follows the commit, decided on what the databa
     expect([vi.mocked(ensureDefaultEstimateCategories).mock.calls.length, vi.mocked(ensureDefaultLaborRoles).mock.calls.length,
       vi.mocked(recomputeTakeoffRulesQuietly).mock.calls.length]).toEqual([1, 1, 2]);
     expect(fake.completions()).toEqual([`${REQUEST}:defaults`, `${REQUEST}:all`]);
+  });
+});
+
+// Two sheets of one level, each read by its own takeoff: the band both draw is only compared at the send, and nothing
+// there could settle it. Ways the gesture fails: it settles other lines than those shown (an older preview), it writes
+// the estimate or half of the lines, it leaves the takeoff's own controls replaced by those of the destination, or the
+// band ends up counted nowhere (the other line gone from the estimate, or the takeoff sent to another estimate).
+describe("settleTakeoffSendDuplicates", () => {
+  const PARTNER = "50000000-0000-4000-8000-0000000000aa";
+  const THIRD_DRAFT = "30000000-0000-4000-8000-000000000003";
+  const target = { reason: "duplicate", partner_item_id: PARTNER, geometry_key: "a".repeat(64) };
+  const results = [{ rule: "zone_overlap", status: "fail", code: "ZONE_OVERLAP_DUPLICATE", version: 101, acceptable: true, reason: "Doublon.",
+    details: { overlap_m: 1, duplicate_reduction_uncertain: false, reduction_target: target,
+      partners: [{ item_id: PARTNER, job_id: OTHER_JOB, zone: "Z1", designation: "Tube", overlap_m: 1, resolved: false }] } }];
+  const write = { id: ITEM, results, expected_updated_at: "2026-11-21T00:00:00Z", expected_stale_at: null };
+  const other = { ...write, id: PARTNER };
+  const destination = { kind: "existing_draft" as const, version_id: OTHER_DRAFT };
+  function scene(options: Parameters<typeof setUp>[1] = {}, guard: Record<string, unknown> = {}) {
+    const fake = setUp([{ id: OTHER_DRAFT, dpgf: false }, { id: THIRD_DRAFT, dpgf: false }], { results: new Map([[ITEM, results]]),
+      writes: [write, other], estimateHolds: { [OTHER_DRAFT]: [PARTNER] }, settle: () => ({ data: 1, error: null }), ...options });
+    vi.mocked(buildTakeoffPageReplacementProposal).mockResolvedValue(null as never);
+    vi.mocked(listTakeoffApplyGuardItems).mockResolvedValue([{ id: ITEM, designation: "Lavabo", confidence: 0.95, evidence: "Plan",
+      source_page: 1, is_verified: false, is_excluded: false, rule_results: [], rules_stale: false,
+      override_state: { quantity: 3 }, ...guard }] as never);
+    vi.mocked(writeTakeoffRuleResultChunks).mockResolvedValue({ written: 1, reopened: 0 });
+    return fake;
+  }
+  const scope = { tenantId: TENANT, projectId: PROJECT, jobId: JOB };
+
+  it("settles the duplicates shown on their controls for the destination, then computes the takeoff's own again", async () => {
+    const settle = vi.fn((args: unknown) => ({ data: args ? 1 : 0, error: null }));
+    const fake = scene({ settle });
+    const preview = takeoffSendPreviewResponseSchema.parse(await previewTakeoffSend(JOB, { destination }));
+    expect(preview.duplicates).toEqual({ settled: [], open: [{ item_id: ITEM, designation: "Lavabo", unit: "u", quantity: 3, keeps: 2,
+      other: "« Tube » (Z1)" }] });
+
+    await expect(settleTakeoffSendDuplicates(JOB, { destination, fingerprint: preview.fingerprint })).resolves.toEqual({ job_id: JOB, settled_count: 1 });
+
+    expect(writeTakeoffRuleResultChunks).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...scope, writes: [write], transforms: [],
+      stamp: "b".repeat(32) }));
+    expect(settle).toHaveBeenCalledExactlyOnceWith({ p_tenant_id: TENANT, p_job_id: JOB, p_lines: [{ item_id: ITEM,
+      updated_at: "2026-11-21T00:00:00Z", rules_evaluated_at: "2026-11-21T00:01:00Z", quantity: 2, target, exclusion_reason: null }] });
+    expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledExactlyOnceWith({ ...scope, context: "send_duplicates" });
+    expect(fake.history().every((command) => command.mode === "dry_run")).toBe(true);
+  });
+
+  it("takes a line accepted before this duplicate was known: the send reopens it too", async () => {
+    scene({}, { is_verified: true });
+    expect((await previewTakeoffSend(JOB, { destination })).duplicates?.open).toMatchObject([{ item_id: ITEM, keeps: 2 }]);
+    // The duplicate itself accepted: the line stays as it was decided.
+    scene({}, { is_verified: true, rule_results: results });
+    expect((await previewTakeoffSend(JOB, { destination })).duplicates).toBeUndefined();
+  });
+
+  it("offers nothing while no line of the estimate holds the other copy, though its takeoff is compared", async () => {
+    scene({ estimateHolds: {} });
+    const preview = await previewTakeoffSend(JOB, { destination });
+    expect(preview.duplicates).toBeUndefined();
+    await expect(settleTakeoffSendDuplicates(JOB, { destination, fingerprint: preview.fingerprint })).rejects.toMatchObject({ status: 409 });
+    expect(writeTakeoffRuleResultChunks).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["reduced for a first estimate", { quantity: 2, quantity_reductions: [{ ...target, removed_mm: 1000, at_send: "reduced" }] }, 3],
+    ["set aside for a first estimate", { is_excluded: true, exclusion_reason: "Entièrement en double.",
+      quantity_reductions: [{ ...target, removed_mm: 3000, at_send: "set_aside" }] }, null],
+  ])("refuses to send a line %s to another that does not count its copy", async (_name, item, restores) => {
+    const taken = { results: new Map(), item };
+    scene(taken, { is_excluded: restores === null });
+    const first = takeoffSendPreviewResponseSchema.parse(await previewTakeoffSend(JOB, { destination }));
+    expect(first.duplicates?.settled).toMatchObject([{ item_id: ITEM, restores, counted: true }]);
+    expect(first.blocked?.reason).toBe(restores === null ? "no_line" : undefined);
+
+    const second = await previewTakeoffSend(JOB, { destination: { kind: "existing_draft", version_id: THIRD_DRAFT } });
+    expect(second.duplicates?.settled).toMatchObject([{ item_id: ITEM, restores, counted: false }]);
+    expect(second.blocked?.reason).toBe("duplicate_counted_nowhere");
+    expect(second.estimate_lines).toBeNull();
+    // The same estimate, once its line that counted the band is deleted.
+    scene({ ...taken, estimateHolds: {} }, { is_excluded: restores === null });
+    expect((await previewTakeoffSend(JOB, { destination })).blocked?.reason).toBe("duplicate_counted_nowhere");
+  });
+
+  it("writes nothing for a preview that is no longer the one shown", async () => {
+    const settle = vi.fn(() => ({ data: 1, error: null }));
+    scene({ settle });
+    await expect(settleTakeoffSendDuplicates(JOB, { destination, fingerprint: "f".repeat(64) })).rejects.toMatchObject({ status: 409 });
+    expect(writeTakeoffRuleResultChunks).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it("asks for a new preview when the database refuses, the takeoff's own controls computed again all the same", async () => {
+    scene({ settle: () => ({ data: null, error: { code: "PT409", message: "TAKEOFF_REDUCTION_REVISION_CONFLICT" } }) });
+    const { fingerprint } = await previewTakeoffSend(JOB, { destination });
+    await expect(settleTakeoffSendDuplicates(JOB, { destination, fingerprint })).rejects.toMatchObject({ status: 409,
+      details: { guard: "send_preview_stale", reason: "takeoff_changed" } });
+    expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledTimes(1);
   });
 });

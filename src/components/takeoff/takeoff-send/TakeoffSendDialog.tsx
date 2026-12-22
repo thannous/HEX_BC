@@ -21,24 +21,27 @@ import { sendVersionOf, TAKEOFF_SEND_NAME } from "@/components/takeoff/send-dial
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
-import { isTakeoffApiError, previewTakeoffSend, sendTakeoffJobToEstimate } from "@/lib/takeoff/client";
+import { isTakeoffApiError, patchTakeoffItems, previewTakeoffSend, sendTakeoffJobToEstimate, settleTakeoffSendDuplicates } from "@/lib/takeoff/client";
 import { FORCE_MESSAGES, needsEquippedSurfaceBeforeSend } from "@/lib/takeoff/force-reasons";
-import type { ApplyGuardResult } from "@/lib/takeoff/guards";
+import { MEDIUM_CONFIDENCE_CEILING, type ApplyGuardResult } from "@/lib/takeoff/guards";
 import type { TakeoffPageDecision } from "@/lib/takeoff/page-replacement-contracts";
 import type {
   TakeoffSendDestination,
+  TakeoffSendDuplicates,
   TakeoffSendEstimateLine,
   TakeoffSendPlanScope,
   TakeoffSendPreviewResponse,
   TakeoffSendResponse,
   TakeoffSendSectionChoice,
 } from "@/lib/takeoff/send-contracts";
+import { TAKEOFF_ITEM_BATCH_MAX } from "@/lib/takeoff/types";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
@@ -72,6 +75,8 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** The review's own state once sent, before the landing. */
   onSent: (response: TakeoffSendResponse) => void;
+  /** Lines of the takeoff changed from here (duplicates counted once, or put back): the review behind reads them again. */
+  onLinesChanged?: () => void;
 };
 
 /**
@@ -89,13 +94,14 @@ export function TakeoffSendDialog(props: Props) {
   return <TakeoffSendScreen key={props.jobId} {...props} />;
 }
 
-function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref, onOpenChange, onSent }: Props) {
+function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref, onOpenChange, onSent, onLinesChanged }: Props) {
   const toast = useToast();
   const router = useRouter();
   const [request, setRequest] = useState<{ destination?: TakeoffSendDestination; section?: TakeoffSendSectionChoice;
     page_decisions?: TakeoffPageDecision[]; read: number }>({ read: 0 });
   const [preview, setPreview] = useState<{ read: number; data: TakeoffSendPreviewResponse | null; error: string | null } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [settling, setSettling] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [forcedDrafts, setForcedDrafts] = useState<ForcedDrafts>({});
   const [pageChoices, setPageChoices] = useState<RevisedConfirmationDraft>(NO_CONFIRMATION_CHOICES);
@@ -145,16 +151,24 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     setRequest((currentRequest) => ({ ...currentRequest, page_decisions: decided, read: currentRequest.read + 1 }));
   }, [decided, request.page_decisions]);
 
-  const guardResult = useMemo<ApplyGuardResult | null>(() => (data ? {
-    passed: data.controls.blocked_items.length === 0,
-    // The server's own guard result for this destination, its codes as it wrote them.
-    blocked_items: data.controls.blocked_items as unknown as ApplyGuardResult["blocked_items"],
-    medium_items: data.controls.medium_items as unknown as ApplyGuardResult["medium_items"],
-    threshold: data.controls.threshold,
-  } : null), [data]);
+  const guardResult = useMemo<ApplyGuardResult | null>(() => {
+    if (!data) return null;
+    // A line whose only doubt is a duplicate offered to be counted once is said there, not a second time here.
+    const offered = new Set(data.duplicates?.open.map((line) => line.item_id));
+    return {
+      passed: data.controls.blocked_items.length === 0,
+      // The server's own guard result for this destination, its codes as it wrote them.
+      blocked_items: data.controls.blocked_items as unknown as ApplyGuardResult["blocked_items"],
+      medium_items: data.controls.medium_items.filter((item) => !offered.has(item.item_id)
+        || item.confidence === null || item.confidence < Math.max(data.controls.threshold, MEDIUM_CONFIDENCE_CEILING)
+        || item.rule_failures?.some((failure) => failure.code !== "ZONE_OVERLAP_DUPLICATE")) as unknown as ApplyGuardResult["medium_items"],
+      threshold: data.controls.threshold,
+    };
+  }, [data]);
   const guardBlocking = guardResult !== null && !guardResult.passed;
   // Only an outcome the dry run computed is confirmed: the lines the member sees are the ones written.
-  const sendable = !!data && !data.blocked && data.impact.sent_count > 0 && !submitting && pagesReady && data.estimate_lines !== null;
+  const busy = submitting || settling;
+  const sendable = !!data && !data.blocked && data.impact.sent_count > 0 && !busy && pagesReady && data.estimate_lines !== null;
   const canConfirm = sendable && !guardBlocking;
   const canOverride = sendable && isAdmin && guardBlocking;
 
@@ -213,8 +227,38 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     router.push(landingHref(response));
   };
 
+  /** One gesture on the lines two sheets both draw; the preview, read again, shows what the takeoff now holds. */
+  const settle = async (gesture: () => Promise<unknown>) => {
+    if (pending.current) return;
+    pending.current = true;
+    setSettling(true);
+    setSubmitError(null);
+    try {
+      await gesture();
+    } catch (error) {
+      setSubmitError(isTakeoffApiError(error) || error instanceof Error ? error.message : "Les doublons n’ont pas pu être enregistrés.");
+    } finally {
+      pending.current = false;
+      setSettling(false);
+      onLinesChanged?.();
+      readAgain();
+    }
+  };
+  const countOnce = () => settle(() => settleTakeoffSendDuplicates(jobId, { fingerprint: data!.fingerprint,
+    ...(request.destination ? { destination: request.destination } : {}), ...(request.section ? { section: request.section } : {}),
+    ...(request.page_decisions ? { page_decisions: request.page_decisions } : {}) }));
+  const putBack = (lines: TakeoffSendDuplicates["settled"]) => settle(async () => {
+    for (let offset = 0; offset < lines.length; offset += TAKEOFF_ITEM_BATCH_MAX) {
+      const { results } = await patchTakeoffItems(jobId, { items: lines.slice(offset, offset + TAKEOFF_ITEM_BATCH_MAX).map((line) => ({
+        item_id: line.item_id, updated_at: line.updated_at,
+        fields: line.restores === null ? { is_excluded: false, exclusion_reason: null } : { quantity: line.restores } })) });
+      const refused = results.find((result) => !result.success);
+      if (refused) throw new Error(refused.error ?? "Des longueurs n’ont pas pu être rétablies.");
+    }
+  });
+
   const handleOpenChange = (next: boolean) => {
-    if (submitting && !next) return;
+    if (busy && !next) return;
     onOpenChange(next);
   };
   const sentCount = data?.impact.sent_count ?? 0;
@@ -253,8 +297,8 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   const shownPlan = data?.plan_scope ? data.plan_scope.plan_name ?? "sans nom" : null;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!submitting}>
-      <TaskDialogContent showCloseButton={!submitting} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
+    <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!busy}>
+      <TaskDialogContent showCloseButton={!busy} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
         meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : !data ? null : uncounted ? "Métré de l’affaire"
           : `Métré de l’affaire · ${plural(data.lines.length, "mesure retenue", "mesures retenues")}`}
         bodyLabel="Contenu de l’envoi" footerNote={note} footerNoteId={noteId}
@@ -266,7 +310,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
           </p>
         ) : null}
         actions={<>
-          <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
+          <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={busy}>Annuler</Button>
           <Button className="h-10" onClick={() => void confirm(false)} disabled={!canConfirm} aria-describedby={noteId}>{confirmLabel}</Button>
         </>}>
         {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l’aperçu de l’envoi…</p> : null}
@@ -278,14 +322,16 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
             </div>
           </Alert>
         ) : null}
-        {data ? <SendOutcome data={data} headline={headline} uncounted={uncounted} disabled={submitting}
+        {data ? <SendOutcome data={data} headline={headline} uncounted={uncounted} disabled={busy}
           onDestinationChange={(destination) => { setForcedDrafts({}); setPageChoices(NO_CONFIRMATION_CHOICES); readAgain({ destination }); }}
           onSectionChange={(section) => { readAgain({ destination: data.destination ?? undefined, section }); }} /> : null}
+        {data?.duplicates ? <SendDuplicates id={`takeoff-send-duplicates-${jobId}`} duplicates={data.duplicates} settling={settling} disabled={busy || loading}
+          onCountOnce={() => void countOnce()} onPutBack={(lines) => void putBack(lines)} /> : null}
         {/* The decisions come before the tables: the confirmation waits for them. */}
         {decisions ? (
           <TaskSection id={`takeoff-send-decisions-${jobId}`} title="Choix à faire avant l’envoi">
             {proposal ? (
-              <TakeoffPageDecisionsPanel proposal={proposal} error={null} loading={false} draft={pageDraft} disabled={submitting}
+              <TakeoffPageDecisionsPanel proposal={proposal} error={null} loading={false} draft={pageDraft} disabled={busy}
                 onDraftChange={(next) => setPageChoices((choices) => recordConfirmationChoices(choices, next, proposal))}
                 onRetry={() => readAgain()} />
             ) : null}
@@ -293,7 +339,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
               <TakeoffApplyGuardSection guardBlocking={guardBlocking} guardResult={guardResult} isAdmin={isAdmin} canOverride={canOverride}
                 forcedDrafts={forcedDrafts} onForcedDraftsChange={setForcedDrafts} onOverrideConfirm={() => void confirm(true)}
                 onReturnToReview={() => handleOpenChange(false)} targetedReviewHref={targetedReviewHref} isLevelC={jobLevel === "C"}
-                disabled={submitting} />
+                disabled={busy} />
             ) : null}
           </TaskSection>
         ) : null}
@@ -417,6 +463,67 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
         {/* Nothing is compared for a draft the server refuses before reading it. */}
         {uncounted && data.destination ? null : <p className="m-0 text-xs text-muted-foreground">{crossTakeoffSummary(data)}</p>}
     </TaskOutcome>
+  );
+}
+
+/**
+ * The band two sheets of a level both draw: counted once by one gesture, put back by another as long as the takeoff is
+ * not sent. The lengths are said before and after; the lines are listed on demand. What was taken for another estimate,
+ * whose other line this one does not hold, is said apart: it is put back before the send.
+ */
+function SendDuplicates({ id, duplicates: { open, settled }, settling, disabled, onCountOnce, onPutBack }: {
+  id: string; duplicates: TakeoffSendDuplicates; settling: boolean; disabled: boolean; onCountOnce: () => void;
+  onPutBack: (lines: TakeoffSendDuplicates["settled"]) => void;
+}) {
+  const taken = (line: TakeoffSendDuplicates["settled"][number]) => line.restores === null ? line.quantity : line.restores - line.quantity;
+  const metres = (lengths: number[]) => `${quantity.format(lengths.reduce((total, length) => total + length, 0))} m`;
+  const settledRow = (counted: boolean) => {
+    const lines = settled.filter((line) => line.counted === counted);
+    return { key: counted ? "settled" : "elsewhere", figure: `−${metres(lines.map(taken))}`, action: "Rétablir", onAction: () => onPutBack(lines),
+      says: counted ? plural(lines.length, "ligne comptée une seule fois", "lignes comptées une seule fois")
+        : `${plural(lines.length, "ligne", "lignes")} dont la copie n’est pas dans ce devis`,
+      label: counted ? "Lignes comptées une seule fois" : "Lignes à rétablir",
+      lines: lines.map((line) => ({ ...line, from: line.restores ?? line.quantity, to: line.restores === null ? 0 : line.quantity })) };
+  };
+  const rows = [settledRow(false),
+    { key: "open", figure: metres(open.map((line) => line.quantity - (line.keeps ?? 0))), says: plural(open.length, "ligne", "lignes"),
+      action: "Compter une seule fois", onAction: onCountOnce, label: "Lignes en double",
+      lines: open.map((line) => ({ ...line, from: line.quantity, to: line.keeps ?? 0 })) },
+    settledRow(true)].filter((row) => row.lines.length > 0);
+  return (
+    <TaskSection id={id} title="En double sur une autre feuille">
+      {rows.map((row) => (
+        <div key={row.key} className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p id={`${id}-${row.key}`} className="m-0 min-w-0 text-sm"><span className="font-medium text-foreground">{row.figure}</span>
+              <span className="text-muted-foreground"> · {row.says}</span></p>
+            <Button type="button" variant="outline" className="h-10" disabled={disabled} aria-describedby={`${id}-${row.key}`} onClick={row.onAction}>
+              {settling ? "Enregistrement…" : row.action}
+            </Button>
+          </div>
+          <DuplicateLines label={row.label} lines={row.lines.map((line) => ({ ...line, detail: line.other && `aussi ${line.other}`,
+            figures: `${quantity.format(line.from)} → ${quantity.format(line.to)}` }))} />
+        </div>
+      ))}
+    </TaskSection>
+  );
+}
+
+function DuplicateLines({ label, lines }: {
+  label: string; lines: Array<{ item_id: string; designation: string; unit: string; detail: string | null; figures: string }>;
+}) {
+  return (
+    <Disclosure label="Détail">
+      <ul aria-label={label} className="m-0 flex list-none flex-col p-0 text-sm">
+        {lines.map((line) => (
+          <li key={line.item_id} className={ROW}>
+            <span className="min-w-0"><span className="font-medium text-foreground">{line.designation}</span>
+              {line.detail ? <span className="text-muted-foreground [overflow-wrap:anywhere]"> · {line.detail}</span> : null}</span>
+            <span className={FIGURE}>{line.figures} {line.unit}</span>
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
   );
 }
 

@@ -25,6 +25,7 @@ import { reviewDecisions } from "./review-decisions";
 import { takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
 import { getAuthenticatedTakeoffContext, readTakeoffApplyItems, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { buildTakeoffMappingPreviewForJob } from "@/lib/takeoff/mapping-preview-server";
+import { estimateLineTakeoffItemIds } from "@/lib/takeoff/page-contributions";
 import { buildTakeoffPageReplacementProposal } from "@/lib/takeoff/page-replacement-server";
 import { parseApplyTakeoffPayload } from "@/lib/takeoff/query-parsers";
 import { failurePartners, isLineId, leftOutByPartners } from "@/lib/takeoff/rules/partner-exclusions";
@@ -32,20 +33,25 @@ import { ruleFailuresReopen, ruleOverrideFailureKeys } from "@/lib/takeoff/rules
 import {
   evaluateTakeoffRulesForDestination,
   recomputeTakeoffRulesQuietly,
+  writeTakeoffRuleResultChunks,
+  type RuleResultWrite,
   type TakeoffPageLevelContradiction,
   type TakeoffSendContext,
 } from "@/lib/takeoff/rules/recompute-server";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import {
+  takeoffSendDuplicatesRequestSchema,
   takeoffSendPreviewRequestSchema,
   takeoffSendRequestSchema,
   type TakeoffSendBlocker,
   type TakeoffSendDestination,
+  type TakeoffSendDuplicatesResponse,
   type TakeoffSendPlanScope,
   type TakeoffSendPreviewResponse,
   type TakeoffSendResponse,
   type TakeoffSendSectionChoice,
 } from "@/lib/takeoff/send-contracts";
+import { openSendDuplicates, settledSendDuplicates, type SendDuplicate } from "@/lib/takeoff/send-duplicates";
 import {
   defaultTakeoffSendSection,
   orderTakeoffSendSections,
@@ -81,6 +87,7 @@ const BLOCKER_MESSAGES: Record<TakeoffSendBlocker, string> = {
   review_pending: "Des ouvrages restent à confirmer ou à écarter dans la revue.",
   not_completed: "Le métré doit être terminé pour être envoyé au tableau de chiffrage.",
   already_sent: "Ce métré a déjà été envoyé au tableau de chiffrage.",
+  duplicate_counted_nowhere: "Doublons retirés mais comptés nulle part dans ce devis : rétablissez-les avant l’envoi.",
   no_line: "Aucune ligne retenue à envoyer : réintégrez au moins une ligne dans la revue.",
   // Only a free reading reaches this refusal. The send item by item (item-send-plan.ts) is the one that writes into DPGF
   // lines, for a reading against the list of items; its order is the server's, not a gesture this message can promise.
@@ -212,11 +219,12 @@ async function readVersions(service: Service, tenantId: string, projectId: strin
 }
 
 type SendItem = { id: string; designation: string; quantity: number; unit: string; is_excluded: boolean; exclusion_reason?: string | null; source_file_name: string | null;
-  source_page: number | null; quantity_entry_category: string | null; metadata: unknown; confidence: number | null; is_verified: boolean };
+  source_page: number | null; quantity_entry_category: string | null; metadata: unknown; confidence: number | null; is_verified: boolean;
+  updated_at: string; quantity_reductions: unknown };
 
 async function readSendItems(ctx: Context, jobId: string): Promise<SendItem[]> {
   const { data, error } = await readAllRows(() => readTakeoffApplyItems({ supabase: ctx.supabase, tenantId: ctx.tenantId, jobId })
-    .select("id, designation, quantity, unit, is_excluded, exclusion_reason, source_file_name, source_page, quantity_entry_category, metadata, confidence, is_verified"));
+    .select("id, designation, quantity, unit, is_excluded, exclusion_reason, source_file_name, source_page, quantity_entry_category, metadata, confidence, is_verified, updated_at, quantity_reductions"));
   if (error) failed(error as { message?: string }, "Impossible de lire les lignes du métré.", jobId);
   return ((data ?? []) as unknown as SendItem[]).map((item) => ({ ...item, quantity: Number(item.quantity) }));
 }
@@ -262,6 +270,8 @@ type Computed = {
     threshold: number;
     engine: number | null;
   }) | null;
+  /** What « Compter une seule fois » settles, with the results it rests on; absent when there is nothing to settle. */
+  duplicates?: { open: SendDuplicate[]; writes: RuleResultWrite[]; job_stamp: string };
 };
 
 const DRY_RUN_JUSTIFICATION = "Aperçu de l’envoi : motif provisoire, jamais enregistré.";
@@ -366,6 +376,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
 
   // The section: a new one in a created version, else one of the draft's (the one the last send filled by default).
   const draftItems = targetVersionId ? await readDraftItems(ctx, targetVersionId) : [];
+  const copiedItems = destination?.kind === "version_copy" ? await readDraftItems(ctx, destination.source_version_id) : [];
   const ordered = orderTakeoffSendSections(draftItems.filter((item) => item.item_type === "section"));
   let lastSentSectionId: string | null = null;
   if (targetVersionId && !request.section) {
@@ -400,6 +411,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     return quantity === undefined ? item : { ...item, original: { ...item.original, quantity },
       transformed: { ...item.transformed, quantity } };
   });
+  const ruleWrites = rules?.writes ?? [];
   const sentItems = preview.items.filter((item) => !item.original.is_excluded && item.action !== "skip");
   const outline = job.execution_provider !== "hand"
     ? await readEstimateOutline(job.project_id, { kind: "job", id: job.id }, ctx.tenantId + ":" + ctx.userId) : null;
@@ -522,9 +534,26 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     if (error) failed(error, "Impossible de lire les métrés du brouillon.", job.id);
     return (data ?? []).length > 0;
   })() : false;
+
+  // The lengths two sheets of a level both draw, read from the controls evaluated for this destination, and what was
+  // already taken of them: it holds only where a line of the estimate, or of this send, counts the other copy.
+  const duplicateItems = guardItems.flatMap((item) => {
+    const stored = byId.get(item.id);
+    return stored ? [{ ...item, ...stored, is_excluded: item.is_excluded, is_verified: item.is_verified }] : [];
+  });
+  const duplicateScope = destination ? { jobId: job.id, sent: new Set(sentItems.map((item) => item.item_id)),
+    inEstimate: new Set([...draftItems, ...copiedItems].flatMap((item) => item.item_type === "line"
+      ? estimateLineTakeoffItemIds(item.source_metadata, item.source_job_id) : [])) } : null;
+  const openDuplicates = rules && duplicateScope ? openSendDuplicates(duplicateItems, duplicateScope) : [];
+  const settledDuplicates = settledSendDuplicates(duplicateItems, duplicateScope);
+  const duplicates = rules?.jobStamp && openDuplicates.length > 0
+    ? { open: openDuplicates, writes: ruleWrites, job_stamp: rules.jobStamp } : undefined;
+
   let blocker: TakeoffSendBlocker | null = !destination ? "choose_destination"
     : destination.kind === "version_copy" && (pageProposal?.pages.length ?? 0) > 0 ? "copy_pages_already_in_estimate"
-      : sameLaunch ? "preparation_already_sent" : undecided ? "review_pending" : sentItems.length === 0 ? "no_line"
+      : sameLaunch ? "preparation_already_sent" : undecided ? "review_pending"
+        : settledDuplicates.some((line) => !line.counted) ? "duplicate_counted_nowhere"
+        : sentItems.length === 0 ? "no_line"
         : !proposed && ((structured && !request.section) || (request.section?.kind === "new" && request.section.outline))
           ? "outline_conflict" : null;
 
@@ -532,7 +561,6 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   const expectedVersions = [...versions].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
     .map((version) => ({ id: version.id, status: version.status, updated_at: version.updated_at }));
   const mappingPlan = buildTakeoffAtomicMappingPlan(preview.items);
-  const ruleWrites = rules?.writes ?? [];
   const accumulationList = [...accumulations.entries()].map(([takeoffItemId, line]) => ({ takeoff_item_id: takeoffItemId,
     estimate_item_id: line.id, expected_updated_at: line.updated_at, expected_quantity: line.quantity }));
   const blockedItems = guard?.blocked_items ?? [];
@@ -579,14 +607,12 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   }
 
   // The lines of the estimate as the send leaves them, each in its section by its title.
-  const sourceSections = destination?.kind === "version_copy" ? (await readDraftItems(ctx, destination.source_version_id))
-    .filter((item) => item.item_type === "section") : [];
   const sectionTitleOf = (ref: string | null) => {
     if (ref === null) return null;
     if (ref === "new") return newSectionTitle;
     if (ref.startsWith("outline:")) return route?.tree[Number(ref.slice(8))]?.path ?? null;
     const [kind, id] = ref.split(":");
-    const found = (kind === "copy" ? sourceSections : draftItems).find((item) => item.id === id);
+    const found = (kind === "copy" ? copiedItems : draftItems).find((item) => item.id === id);
     return found?.title ?? null;
   };
   const estimateLines = outcome ? ((outcome.lines ?? []) as OutcomeLine[]).map((line) => ({ change: line.change,
@@ -646,12 +672,15 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     page_proposal: pageProposal,
     // Only for an analysis of one plan: a grouped or standalone one keeps the shape a page of the previous version reads.
     ...(planScope ? { plan_scope: planScope } : {}),
+    ...(openDuplicates.length + settledDuplicates.length > 0 ? { duplicates: {
+      open: openDuplicates.map(({ item_id, designation, unit, quantity, keeps, other }) => ({ item_id, designation, unit, quantity, keeps, other })),
+      settled: settledDuplicates } } : {}),
     impact: { sent_count: sentItems.length, accumulated_count: accumulations.size,
       version_created: destination?.kind === "first_draft" || destination?.kind === "version_copy",
       section_created: route ? route.tree.some(node => !node.id) : sectionChoice.kind === "new" },
   };
-  if (blocker || !destination || !parts || !outcome) return { response, command: null };
-  return { response, command: { ...parts, target: destination, outcome, blocked_items: blockedItems, guard_items: guardItems, threshold,
+  if (blocker || !destination || !parts || !outcome) return { response, command: null, duplicates };
+  return { response, duplicates, command: { ...parts, target: destination, outcome, blocked_items: blockedItems, guard_items: guardItems, threshold,
     engine } };
 }
 
@@ -781,6 +810,49 @@ export function mapSendTakeoffRpcError(error: ApplyTakeoffRpcError, jobId: strin
       if (error.code === "55P03" || error.code === "40P01") return busyError(jobId);
       return mapApplyTakeoffRpcError(error, { jobId });
   }
+}
+
+/**
+ * POST /api/takeoff/jobs/[jobId]/send-to-estimate/duplicates: the lengths the preview shows counted twice, counted once
+ * by one gesture. It writes in the takeoff only, all the lengths or none, and only what the member was shown (the preview
+ * is computed again and its fingerprint compared). The database settles a line on its stored controls, and those of a
+ * takeoff not sent yet only read its own sheets: the lines' controls for this destination are stored first, then the
+ * takeoff's own are computed again, whatever happened. Storing them reopens a line accepted (V) before this duplicate
+ * was known, as the send does: it is to accept again, even when the lengths are then refused.
+ */
+export async function settleTakeoffSendDuplicates(jobId: string, body: unknown): Promise<TakeoffSendDuplicatesResponse> {
+  const ctx = await contextOf();
+  const normalizedJobId = parseWithSchema(takeoffJobIdSchema, jobId, "Identifiant job invalide.");
+  const { fingerprint, ...request } = parseWithSchema(takeoffSendDuplicatesRequestSchema, body, "Doublons à compter une seule fois invalides.");
+  const job = await readSendJob(ctx, normalizedJobId);
+  const { response, duplicates } = await computeSendPreview(ctx, job, request);
+  if (response.fingerprint !== fingerprint || !duplicates) throw staleError(null, normalizedJobId);
+  const open = new Map(duplicates.open.map((line) => [line.item_id, line]));
+  const scope = { tenantId: ctx.tenantId, projectId: job.project_id, jobId: normalizedJobId };
+  try {
+    const { written } = await writeTakeoffRuleResultChunks({ ...scope, supabase: createServiceRoleClient(),
+      writes: duplicates.writes.filter((write) => open.has(write.id)), transforms: [], stamp: duplicates.job_stamp });
+    if (written !== open.size) throw staleError("takeoff_changed", normalizedJobId);
+    const { data, error } = await readAllRowsInChunks([...open.keys()], (chunk) => ctx.supabase.from("takeoff_items")
+      .select("id, updated_at, rules_evaluated_at", { count: "exact" }).eq("tenant_id", ctx.tenantId).eq("job_id", normalizedJobId).in("id", chunk));
+    if (error) failed(error as { message?: string }, "Impossible de relire les lignes du métré.", normalizedJobId);
+    const lines = ((data ?? []) as Array<{ id: string; updated_at: string; rules_evaluated_at: string | null }>).map((row) => {
+      const line = open.get(row.id)!;
+      return { item_id: row.id, updated_at: row.updated_at, rules_evaluated_at: row.rules_evaluated_at, quantity: line.keeps, target: line.target,
+        exclusion_reason: line.exclusion_reason };
+    });
+    if (lines.length !== open.size) throw staleError("takeoff_changed", normalizedJobId);
+    const { error: settleError } = await ctx.supabase.rpc("settle_takeoff_duplicates_for_review", {
+      p_tenant_id: ctx.tenantId, p_job_id: normalizedJobId, p_lines: lines });
+    // A line, its other copy or its controls moved since they were read: nothing is settled, the preview is read again.
+    if (settleError && ["TAKEOFF_REDUCTION_REVISION_CONFLICT", "TAKEOFF_REDUCTION_INVALID"].includes(settleError.message)) {
+      throw staleError("takeoff_changed", normalizedJobId);
+    }
+    if (settleError) failed(settleError, "Les doublons n’ont pas pu être retirés.", normalizedJobId);
+  } finally {
+    await recomputeTakeoffRulesQuietly({ ...scope, context: "send_duplicates" });
+  }
+  return { job_id: normalizedJobId, settled_count: open.size };
 }
 
 /** The override as the audit stores it, bound to the state of each blocked line as evaluated for the destination. */

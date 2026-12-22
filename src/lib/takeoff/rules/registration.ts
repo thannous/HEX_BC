@@ -33,6 +33,14 @@ import type { Perimeter } from "@/lib/takeoff/rules/zone-overlap";
 //   lands (inside the box of its landed lines, within buildingMargin_m): the
 //   title block, away from the drawing, never proposes the frame alone, even
 //   when two identical wings are plotted at one sheet place.
+// - Two sheets that share only a narrow band of the building may print no
+//   common text on it, only grid bubbles around it. When the texts printed on
+//   the building decide nothing (none, or too few lines landed), and only
+//   then, texts off the building propose a translation if it brings the two
+//   drawings side by side (sideBySide): the title block, printed at one sheet
+//   place, lays one drawing over the other. The largest group of texts off the
+//   building stays the title block's, and any other proposal counts against
+//   this one.
 // - Only translations: a plan drawn rotated or at another scale than its
 //   page's (a view turned on its sheet) is not registered.
 // - Anchors fit takeoff_vector_pages.rule_anchors (262,144 bytes of jsonb
@@ -43,6 +51,10 @@ import type { Perimeter } from "@/lib/takeoff/rules/zone-overlap";
 //   overview): the translation composed through it is only a proposal, kept
 //   when the two pages' own building lines land on it (confirmTranslation).
 
+/**
+ * Goes up when a pair already registered gets another answer: every verified line that names it is then checked again.
+ * A pair registered for the first time needs no new version: its lines get another code, or a partner.
+ */
 export const REGISTRATION_VERSION = 1;
 
 export const REGISTRATION = {
@@ -58,6 +70,8 @@ export const REGISTRATION = {
   minTexts: 2,
   /** A text within this distance of the box of the building lines a translation lands is printed on the building. */
   buildingMargin_m: 1,
+  /** Two drawings are side by side when they share less than this part of the width, or of the height, of each. */
+  sideBySide: 0.5,
   /** A line lands on another when both its ends are within this distance. */
   lineTolerance_m: 0.05,
   /** Lines that must land for a translation to be kept. */
@@ -296,6 +310,27 @@ function textsOnBuilding(candidate: Candidate, landing: Landing) {
   return candidate.at.filter(([x, y]) => x >= box[0] - margin && x <= box[2] + margin && y >= box[1] - margin && y <= box[3] + margin).length;
 }
 
+/** The box of a page's building lines. */
+function buildingBox({ lines }: PageAnchors) {
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x0, y0, x1, y1] of lines) {
+    box[0] = Math.min(box[0], x0, x1);
+    box[1] = Math.min(box[1], y0, y1);
+    box[2] = Math.max(box[2], x0, x1);
+    box[3] = Math.max(box[3], y0, y1);
+  }
+  return box;
+}
+
+/** Whether a translation leaves the two drawings side by side: a narrow band in common, in width or in height. */
+function sideBySide(reference: PageAnchors, other: PageAnchors, dx: number, dy: number) {
+  const left = buildingBox(reference), right = buildingBox(other);
+  return [dx, dy].some((shift, axis) => {
+    const shared = Math.min(left[axis + 2], right[axis + 2] + shift) - Math.max(left[axis], right[axis] + shift);
+    return shared < REGISTRATION.sideBySide * Math.min(left[axis + 2] - left[axis], right[axis + 2] - right[axis]);
+  });
+}
+
 /**
  * The translation (dx, dy) that brings `other`'s page metres onto `reference`'s (x + dx, y + dy), or why there is
  * none. Deterministic: the same anchors always give the same answer.
@@ -308,21 +343,26 @@ export function registerPages(reference: PageAnchors, other: PageAnchors): Regis
   if (proposals.length === 0) return { status: "unregistered", reason: "no_candidate" };
   const ends = reference.lines.flatMap(([x0, y0, x1, y1]) => [[x0, y0], [x1, y1]] as Array<readonly [number, number]>);
   const index = new EndIndex(ends, Math.max(REGISTRATION.lineTolerance_m * 4, 0.2));
+  const landings = proposals.map((proposal) => {
+    const landing = land(reference, other, index, proposal.dx, proposal.dy);
+    return { proposal, landing, onBuilding: textsOnBuilding(proposal, landing) >= REGISTRATION.minTexts };
+  });
+  const decide = (kept: typeof landings, compared: typeof landings): Registration => {
+    if (kept.length === 0) return { status: "unregistered", reason: "no_building_text" };
+    const [best] = [...kept].sort((left, right) => right.landing.lines - left.landing.lines || right.proposal.texts - left.proposal.texts);
+    const lines = best.landing.lines;
+    const runnerUp = Math.max(0, ...compared.filter((entry) => entry !== best).map(({ landing }) => landing.lines));
+    if (lines < REGISTRATION.minLines) return { status: "unregistered", reason: "too_few_lines", lines, runner_up_lines: runnerUp };
+    if (lines < REGISTRATION.dominance * runnerUp) return { status: "unregistered", reason: "ambiguous", lines, runner_up_lines: runnerUp };
+    return refine(reference, other, index, best.landing, best.proposal.texts, runnerUp);
+  };
   // A translation only the title block proposes (its texts away from the building lines it lands) is no candidate.
-  const scored = proposals
-    .map((proposal) => ({ proposal, landing: land(reference, other, index, proposal.dx, proposal.dy) }))
-    .filter(({ proposal, landing }) => textsOnBuilding(proposal, landing) >= REGISTRATION.minTexts)
-    .sort((left, right) => right.landing.lines - left.landing.lines || right.proposal.texts - left.proposal.texts);
-  if (scored.length === 0) return { status: "unregistered", reason: "no_building_text" };
-  const [best, next] = scored;
-  const runnerUp = next?.landing.lines ?? 0;
-  if (best.landing.lines < REGISTRATION.minLines) {
-    return { status: "unregistered", reason: "too_few_lines", lines: best.landing.lines, runner_up_lines: runnerUp };
-  }
-  if (best.landing.lines < REGISTRATION.dominance * runnerUp) {
-    return { status: "unregistered", reason: "ambiguous", lines: best.landing.lines, runner_up_lines: runnerUp };
-  }
-  return refine(reference, other, index, best.landing, best.proposal.texts, runnerUp);
+  const printed = landings.filter(({ onBuilding }) => onBuilding);
+  const first = decide(printed, printed);
+  if (first.status === "registered" || (first.reason !== "no_building_text" && first.reason !== "too_few_lines")) return first;
+  const [, ...around] = landings.filter(({ onBuilding }) => !onBuilding);
+  const beside = around.filter(({ proposal }) => sideBySide(reference, other, proposal.dx, proposal.dy));
+  return beside.length > 0 ? decide(beside, landings) : first;
 }
 
 /**

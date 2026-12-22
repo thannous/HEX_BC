@@ -24,7 +24,7 @@ import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
 // instead (5 → 7) and confirms; each receipt names the line changed and its real target. TKAW04 (point 4): takeoff A
 // sent to a first draft, the draft copied (A stays on the version it was applied to, carried over to the copy), takeoff
 // B of the next zone sent to the copy: its duplicate with A is found only against that destination and shown before the
-// administrator confirms (a zone duplicate is a recommended control, not a blocker). Written before the fix: red on
+// administrator confirms (a zone duplicate is a recommended control, not a blocker), counted once then put back. Written before the fix: red on
 // 986aea27 (B's page was not found, historical and copied drafts compared nothing, the preview showed the measures, not the
 // lines). TKAW05 (a follow-up of the send): takeoff B of zone Z2 reads a PE gas run whose technical failure the member
 // accepted with a justification; sent to a copy that carries takeoff A of zone Z1, its overlap with A is found, which by
@@ -278,9 +278,19 @@ armyTest("TKAW04 a copied draft compares a takeoff with the takeoff carried over
       .toBeVisible();
     await dialog.getByLabel("Devis qui reçoit le métré", { exact: true }).selectOption({ value: `draft:${copyId}` });
     await expect(dialog.getByText(/vérifiés avec les métrés de ce brouillon/)).toBeVisible({ timeout: 30_000 });
-    await expect(dialog).toContainText(/Doublon entre zones : .*1,00 m avec « EF Inox 316L DN 22 » \(Z1\)/);
-    await expect(dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", ZONE_PLANS.designation, { exact: true }))
-      .toContainText(/3 ml?$/);
+    const band = dialog.getByRole("region", "En double sur une autre feuille", { exact: true });
+    const sentRun = dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", ZONE_PLANS.designation, { exact: true });
+    await expect(band).toContainText("1 m · 1 ligne");
+    await band.getByRole("button", "Détail", { exact: true }).click();
+    await expect(band).toContainText("« EF Inox 316L DN 22 » (Z1)");
+    await expect(sentRun).toContainText(/3 ml?$/);
+    // One gesture counts the shared length once, another puts it back: here the administrator keeps both.
+    await band.getByRole("button", "Compter une seule fois", { exact: true }).click();
+    await expect(band).toContainText("1 ligne comptée une seule fois", { timeout: 60_000 });
+    await expect(sentRun).toContainText(/2 ml?$/);
+    await band.getByRole("button", "Rétablir", { exact: true }).click();
+    await expect(band.getByRole("button", "Compter une seule fois", { exact: true })).toBeEnabled({ timeout: 60_000 });
+    await expect(sentRun).toContainText(/3 ml?$/);
     const shown = await ui.app.screenshot("takeoff-affaire-send-copy-carried-duplicate");
     expect(await confirmAndLand(ui, dialog, CONFIRM_SEND, b.jobId)).toBe(copyId);
 

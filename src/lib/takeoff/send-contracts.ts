@@ -33,6 +33,14 @@ export const takeoffSendPreviewRequestSchema = z.object({
 }).strict();
 export type TakeoffSendPreviewRequest = z.infer<typeof takeoffSendPreviewRequestSchema>;
 
+/** « Compter une seule fois »: the duplicates of the preview shown, counted once in the takeoff (nothing goes to the estimate). */
+export const takeoffSendDuplicatesRequestSchema = takeoffSendPreviewRequestSchema.extend({
+  fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+}).strict();
+export type TakeoffSendDuplicatesRequest = z.infer<typeof takeoffSendDuplicatesRequestSchema>;
+export const takeoffSendDuplicatesResponseSchema = z.object({ job_id: uuid, settled_count: z.number().int().positive() }).strict();
+export type TakeoffSendDuplicatesResponse = z.infer<typeof takeoffSendDuplicatesResponseSchema>;
+
 export const takeoffSendRequestSchema = z.object({
   /** One per confirmation, kept by the screen across a timeout: a replay returns the receipt. */
   request_id: uuid,
@@ -57,7 +65,7 @@ export const TAKEOFF_SEND_BLOCKERS = [
   "preparation_already_sent", "choose_destination", "read_only", "rules_unbounded", "draft_locked",
   // Sent by the previous server only (#448: the send of one analysis per plan was closed); accepted so that a page of this
   // application reading a preview from that server during a deployment still shows its message.
-  "plan_send_pending", "review_pending", "outline_conflict",
+  "plan_send_pending", "review_pending", "outline_conflict", "duplicate_counted_nowhere",
 ] as const;
 export type TakeoffSendBlocker = (typeof TAKEOFF_SEND_BLOCKERS)[number];
 
@@ -122,6 +130,20 @@ export const takeoffSendPlanScopeSchema = z.object({
 }).strict();
 export type TakeoffSendPlanScope = z.infer<typeof takeoffSendPlanScopeSchema>;
 
+/**
+ * The lengths two sheets of a level both draw (send-duplicates.ts). Open: counted twice if the takeoff is sent as it is,
+ * settled by one gesture; `keeps` is what the line keeps, null when it is set aside whole. Settled: what that gesture
+ * took, for this estimate or another one; `restores` is the quantity given back, null for a line set aside, and
+ * `counted` says whether this estimate counts the other line: the takeoff is not sent there while it does not.
+ */
+const duplicateLine = { item_id: uuid, designation: z.string(), unit: z.string(), quantity: z.number() };
+export const takeoffSendDuplicatesSchema = z.object({
+  open: z.array(z.object({ ...duplicateLine, keeps: z.number().nullable(), other: z.string() }).strict()),
+  settled: z.array(z.object({ ...duplicateLine, restores: z.number().nullable(), other: z.string().nullable(), counted: z.boolean(),
+    updated_at: z.string() }).strict()),
+}).strict();
+export type TakeoffSendDuplicates = z.infer<typeof takeoffSendDuplicatesSchema>;
+
 const ruleFailureSchema = z.object({ rule: z.enum(TAKEOFF_RULE_IDS), code: z.string(), reason: z.string(), acceptable: z.boolean() }).strict();
 const guardReasonSchema = z.enum(["low_confidence", "missing_evidence", "missing_source_page", "rule_failed", "rules_stale"]);
 
@@ -182,6 +204,8 @@ export const takeoffSendPreviewResponseSchema = z.object({
   page_proposal: takeoffPageReplacementResponseSchema.nullable(),
   /** Absent for a grouped or standalone analysis (the shape a previous page expects), and from a previous server. */
   plan_scope: takeoffSendPlanScopeSchema.optional(),
+  /** Absent when there is none (the shape a previous page expects), and from a previous server. */
+  duplicates: takeoffSendDuplicatesSchema.optional(),
   impact: z.object({ sent_count: z.number().int().nonnegative(), accumulated_count: z.number().int().nonnegative(),
     version_created: z.boolean(), section_created: z.boolean() }).strict(),
 }).strict();

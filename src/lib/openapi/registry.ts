@@ -23,7 +23,7 @@ import { pageSurfaceBasisResultSchema, savePageSurfaceBasisSchema } from "@/lib/
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
 import { takeoffLaunchPageContributionsRequestSchema, takeoffPageContributionsResponseSchema } from "@/lib/takeoff/page-contributions-contracts";
 import { takeoffPageReplacementRequestSchema, takeoffPageReplacementResponseSchema } from "@/lib/takeoff/page-replacement-contracts";
-import { takeoffSendPreviewRequestSchema, takeoffSendPreviewResponseSchema, takeoffSendRequestSchema, takeoffSendResponseSchema } from "@/lib/takeoff/send-contracts";
+import { takeoffSendDuplicatesRequestSchema, takeoffSendDuplicatesResponseSchema, takeoffSendPreviewRequestSchema, takeoffSendPreviewResponseSchema, takeoffSendRequestSchema, takeoffSendResponseSchema } from "@/lib/takeoff/send-contracts";
 import {
   itemSendConfirmRequestSchema,
   itemSendConfirmResponseSchema,
@@ -2046,6 +2046,15 @@ const takeoffSendPreviewBody = jsonBody({
   description: "Destination et section choisies pour l'aperçu ; absentes, celles que l'aperçu propose.",
   schema: takeoffSendPreviewRequestSchema,
 });
+const takeoffSendDuplicatesBody = jsonBody({
+  name: "TakeoffSendDuplicatesRequest",
+  description: "Les choix de l'apercu affiche et son empreinte.",
+  schema: takeoffSendDuplicatesRequestSchema,
+});
+const apiTakeoffSendDuplicatesSchemaDefinition = successResponseSchemaDefinition(
+  "ApiTakeoffSendDuplicatesResponse",
+  takeoffSendDuplicatesResponseSchema
+);
 const apiTakeoffItemSendPreviewSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffItemSendPreviewResponse",
   itemSendPreviewResponseSchema
@@ -3451,6 +3460,20 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     requestBody: takeoffSendPreviewBody,
     responses: {
       "200": jsonResponse("Apercu de l'envoi.", apiTakeoffSendPreviewSchemaDefinition),
+      ...takeoffJobsErrorResponses,
+    },
+  },
+  {
+    method: "post",
+    path: "/api/takeoff/jobs/{jobId}/send-to-estimate/duplicates",
+    summary: "Compter une seule fois les longueurs dessinees sur deux feuilles",
+    description:
+      "Recalcule l'apercu de l'envoi, le refuse (409) si son empreinte differe de celle affichee, puis reduit ou ecarte dans le metre, ensemble ou pas du tout, les lignes en double certain que l'apercu montre (public.settle_takeoff_duplicates_for_review). N'ecrit rien dans un devis. Chaque ligne garde son motif et peut etre retablie avant l'envoi.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter],
+    requestBody: takeoffSendDuplicatesBody,
+    responses: {
+      "200": jsonResponse("Lignes comptees une seule fois.", apiTakeoffSendDuplicatesSchemaDefinition),
       ...takeoffJobsErrorResponses,
     },
   },
