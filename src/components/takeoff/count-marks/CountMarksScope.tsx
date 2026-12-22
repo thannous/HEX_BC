@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 
 import { CountMarksDisplayProvider } from "@/components/takeoff/count-marks/CountMarkSign";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { CountZoneReviewProvider } from "@/components/takeoff/count-marks/CountZoneReviewScope";
 import { useWorkspacePanelState } from "@/components/workspace";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
@@ -19,6 +20,7 @@ import {
   type Loaded,
 } from "@/components/takeoff/count-marks/countMarksReads";
 import {
+  COUNT_MARKS_EDIT_LIMIT,
   countMarkDuplicateDetailSchema,
   countMarksEditRequestSchema,
   TAKEOFF_COUNT_MARKS_PLAN_SENT_MESSAGE,
@@ -53,6 +55,8 @@ import {
   type CountMarkPoint,
   type CountMarkShown,
 } from "@/lib/takeoff/count-marks-view";
+import { countMarkZoneQuestions } from "@/lib/takeoff/count-marks-zones";
+import { plural } from "@/lib/text/plural";
 
 import {
   CountMarksContext,
@@ -63,16 +67,18 @@ import {
   type CountMarksAnswer,
   type CountMarksContextValue,
   type CountMarksDialog,
+  type CountMarksGestures,
   type CountMarksMode,
   type CountMarksPlanFrame,
   type CountMarksQuestion,
   type CountMarksRefusedQuestion,
+  type CountMarksRemoval,
   type CountMarksStatus,
   type CountMarksTarget,
   type Removed,
   type Session,
 } from "./countMarksContext";
-import { IN_FLIGHT_NOTICE, NOTHING_IN_FRAME_NOTICE, UNSAVED_REATTRIBUTION_NOTICE } from "./countMarksNotices";
+import { IN_FLIGHT_NOTICE, NOTHING_IN_FRAME_NOTICE, SESSION_FULL_NOTICE, UNSAVED_REATTRIBUTION_NOTICE } from "./countMarksNotices";
 import { useCountMarksPageVerification } from "./useCountMarksPageVerification";
 import { useCountMarksRefusals } from "./useCountMarksRefusals";
 import { useCountMarksRemoved } from "./useCountMarksRemoved";
@@ -374,6 +380,11 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setNotice(IN_FLIGHT_NOTICE);
       return false;
     }
+    // One save's limit holds for every path: a gesture more would make a session no save takes.
+    if (!options.bySave && next.entries.length > COUNT_MARKS_EDIT_LIMIT && next.entries.length > base.entries.length) {
+      setNotice(SESSION_FULL_NOTICE);
+      return false;
+    }
     storeSession(value.viewerId, next);
     writeSession({ ...value, draft: next });
     return true;
@@ -510,30 +521,32 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const others = useCallback((mark: CountMarkShown) =>
     Object.fromEntries((mark.mark?.others ?? []).map((other) => [other.answerId, other.revision])), []);
 
+  /** Puts a gesture in the session; whether it took it (its reason is said when it did not: updateDraft). */
   const commit = useCallback((kind: CountMarksQuestion["kind"], mark: CountMarkShown | null, point: CountMarkPoint,
     word: CountMarkObjectAnswer) => {
     const intentKey = newKey();
     if (kind === "add") {
       const key = newKey();
-      updateDraft((value) => draftAdd(value, { key, page, point, geometry: geometryForAdd(), distinct: word?.object === "distinct" }, intentKey));
+      if (!updateDraft((value) => draftAdd(value, { key, page, point, geometry: geometryForAdd(), distinct: word?.object === "distinct" }, intentKey))) return false;
       setActiveId(`draft:${key}`);
       setAnnouncement(`Repère ajouté page ${page}, non enregistré.`);
-      return;
+      return true;
     }
-    if (!mark) return;
+    if (!mark) return false;
     if (kind === "move") {
-      updateDraft((value) => draftMove(value, { id: newKey(), markId: mark.markId, page, state: mark.state, point,
-        distinct: word?.object === "distinct", others: others(mark) }, intentKey));
+      if (!updateDraft((value) => draftMove(value, { id: newKey(), markId: mark.markId, page, state: mark.state, point,
+        distinct: word?.object === "distinct", others: others(mark) }, intentKey))) return false;
       setAnnouncement(`Repère déplacé page ${page}, non enregistré.`);
-      return;
+      return true;
     }
     const restoredTo = mark.mark?.priorState ?? "proposed";
     // A removed mark restored from the removed list is not in the page's lots: the session keeps it as read, to show it.
     const asRead = kind === "restore" && mark.mark && !current?.marks.some(({ markId }) => markId === mark.markId) ? mark.mark : null;
-    updateDraft((value) => draftDecide(value, { id: newKey(), op: kind, markId: mark.markId, page, state: mark.state, restoredTo,
-      word, mark: asRead, symbolCandidate: kind === "retain" && symbolSearchProposal(mark.mark) ? true : undefined }, intentKey));
+    if (!updateDraft((value) => draftDecide(value, { id: newKey(), op: kind, markId: mark.markId, page, state: mark.state, restoredTo,
+      word, mark: asRead, symbolCandidate: kind === "retain" && symbolSearchProposal(mark.mark) ? true : undefined }, intentKey))) return false;
     setAnnouncement(word?.object === "same" ? "Même objet qu’un repère retenu, non enregistré."
       : kind === "retain" ? "Repère retenu, non enregistré." : "Repère rétabli, non enregistré.");
+    return true;
   }, [current, geometryForAdd, others, page, updateDraft]);
 
   /** A gesture near a retained mark asks the member's word first; elsewhere it goes into the session at once. */
@@ -543,8 +556,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setQuestion({ kind, mark, point, neighbours });
       return "asked" as const;
     }
-    commit(kind, mark, point, null);
-    return "added" as const;
+    return commit(kind, mark, point, null) ? "added" as const : null;
   }, [commit, pageSize, shown]);
 
   const place = useCallback((point?: CountMarkPoint) => {
@@ -602,39 +614,59 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (refuseGesture() || touchesInFlight(markId)) return;
     const mark = markOf(markId);
     if (!mark) return;
-    updateDraft((value) => draftRemove(value, { id: newKey(), markId, page, state: mark.state, reason, note,
+    const removed = updateDraft((value) => draftRemove(value, { id: newKey(), markId, page, state: mark.state, reason, note,
       symbolCandidate: symbolSearchProposal(mark.mark) ? true : undefined }, newKey()));
-    setAnnouncement(`Repère retiré page ${page}, non enregistré.`);
+    if (removed) setAnnouncement(`Repère retiré page ${page}, non enregistré.`);
   }, [markOf, page, refuseGesture, touchesInFlight, updateDraft]);
 
   // Several marks removed at once (the legend's, a shared band's duplicates, a symbol search's doubtful copies): one batch,
   // refused whole when the draft it makes would pass one save's limit, so no mark disappears that could not be saved.
-  const removeLegendMarks = useCallback((markIds: readonly string[], removal?: { reason: TakeoffCountMarkRemovalReason; note: string | null }) => {
-    if (!markIds.length || refuseGesture() || pointingBlocked || savingRef.current) return false;
+  const removeLegendMarks = useCallback((markIds: readonly string[], removal?: CountMarksRemoval): CountMarksGestures => {
+    if (!markIds.length || refuseGesture() || pointingBlocked || savingRef.current) return null;
     const selected = new Set(markIds);
     const targets = listed.filter(({ markId, mark, state }) => mark && canRemoveRecordedCountMark(state) && selected.has(markId));
     const session = sessionRef.current;
-    if (!session || session.draft.answerId !== answerId || targets.length !== selected.size) return false;
-    const intent = newKey();
-    const removeAll = (draft: CountMarkDraft) => targets.reduce((next, mark) => draftRemove(next, {
-      id: newKey(), markId: mark.markId, page, state: mark.state, reason: removal?.reason ?? "legend_or_detail",
-      note: removal?.note ?? null,
-    }, intent), draft);
-    const next = removeAll(session.draft);
+    if (!session || session.draft.answerId !== answerId || targets.length !== selected.size) return null;
+    const intent = newKey(), ids = targets.map(newKey);
+    const next = targets.reduce((draft, mark, index) => draftRemove(draft, {
+      id: ids[index]!, markId: mark.markId, page, state: mark.state,
+      reason: removal?.duplicates?.has(mark.markId) ? "duplicate" : removal?.reason ?? "legend_or_detail", note: removal?.note ?? null,
+    }, intent), session.draft);
     if (!countMarksEditRequestSchema.safeParse(draftCommand(next)).success) {
       setNotice(removal ? "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours, puis retirez ces repères."
         : "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite.");
-      return false;
+      return null;
     }
-    if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return false;
+    if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return null;
     const removed = `${targets.length} repère${targets.length > 1 ? "s" : ""}`;
     setAnnouncement(removal?.reason === "not_this_item"
-      ? `${removed} ${targets.length > 1 ? "écartés" : "écarté"} avec le motif Pas ce poste, à enregistrer.`
+      ? `${removed} ${targets.length > 1 ? "écartés" : "écarté"}${removal.duplicates?.size ? "" : " avec le motif Pas ce poste"}, à enregistrer.`
       : `${removed} ${targets.length > 1 ? "retirés" : "retiré"}${removal ? "" : " dans la légende"}, à enregistrer.`);
-    return true;
+    return ids;
   }, [answerId, listed, page, pointingBlocked, refuseGesture, updateDraft]);
   const removeMarks = useCallback((markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") =>
     removeLegendMarks(markIds, reason === "legend_or_detail" ? undefined : { reason, note: null }), [removeLegendMarks]);
+
+  // Several proposals retained at once (a zone of the sheet kept): the batch's rule is the removals', and a proposal that
+  // holds a question (a possible twin, a doubt, another item's) is never decided for the member.
+  const retainMarks = useCallback((markIds: readonly string[]): CountMarksGestures => {
+    const session = sessionRef.current;
+    if (!markIds.length || refuseGesture() || pointingBlocked || savingRef.current || !pageSize) return null;
+    const selected = new Set(markIds);
+    const questions = countMarkZoneQuestions(shown, pageSize);
+    const targets = shown.filter((mark) => mark.mark && selected.has(mark.markId) && mark.state === "proposed" && !questions.has(mark.markId));
+    if (!session || session.draft.answerId !== answerId || targets.length !== selected.size) return null;
+    const intent = newKey(), ids = targets.map(newKey);
+    const next = targets.reduce((draft, mark, index) => draftDecide(draft, { id: ids[index]!, op: "retain", markId: mark.markId, page,
+      state: mark.state, restoredTo: mark.state, word: null }, intent), session.draft);
+    if (!countMarksEditRequestSchema.safeParse(draftCommand(next)).success) {
+      setNotice(SESSION_FULL_NOTICE);
+      return null;
+    }
+    if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return null;
+    setAnnouncement(`${plural(targets.length, "repère gardé", "repères gardés")}, à enregistrer.`);
+    return ids;
+  }, [answerId, page, pageSize, pointingBlocked, refuseGesture, shown, updateDraft]);
 
   const removedMarks = removed?.marks;
   const decide = useCallback((op: "retain" | "restore", markId?: string | null) => {
@@ -751,7 +783,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     });
   }, [activeId, answerId, destinations, markOf, page, reader, refuseGesture, refusedBy, screen, start]);
 
-  const { withoutEntry, giveDistinct, answerRefused, discard } = useCountMarksSessionEntries({ answerId, current, refusedQuestion,
+  const { withoutEntry, withoutEntries, giveDistinct, answerRefused, discard } = useCountMarksSessionEntries({ answerId, current, refusedQuestion,
     setRefusedQuestion, setAskWords, setNotice, undecidedOn, updateDraft, sessionRef, inFlightRef, savingRef });
 
   const { rebase, loadNamed } = useCountMarksSaveRecovery({ reader, readLots, reload, refusedBy, withdrawForRight, updateDraft,
@@ -960,14 +992,14 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setAttempt((value) => value + 1);
     },
     dialog, panel, proofAsked, openDialog, closeDialog: () => setDialog(null),
-    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, addAt, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
-    verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
+    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, addAt, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, retainMarks, decide, reattribute,
+    verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, withoutEntries, giveDistinct, save, discard, loadMore, showRemoved,
     dismissNotice: () => setNotice(""),
     start, screen, readAgain,
   };
   return (
     <CountMarksContext.Provider value={value}>
-      <CountMarksDisplayProvider>{children}</CountMarksDisplayProvider>
+      <CountMarksDisplayProvider><CountZoneReviewProvider>{children}</CountZoneReviewProvider></CountMarksDisplayProvider>
     </CountMarksContext.Provider>
   );
 }

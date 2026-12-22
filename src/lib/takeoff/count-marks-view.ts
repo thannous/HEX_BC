@@ -464,6 +464,11 @@ export function countMarkBringBox(point: CountMarkPoint & { box?: readonly numbe
   return countMarkBox({ x: point.x, y: point.y, box: source?.box, boxAt: source?.at }, page);
 }
 
+/** Whether the readings that proposed a mark disagree: on the item drawn there (« neighbours »), or on its diameter. */
+export const countMarkReadingsDisagree = (sources: readonly Pick<TakeoffCountMark["proposals"][number], "sourceKey" | "diameterMm">[]) =>
+  sources.some((source) => source.sourceKey.startsWith("neighbours:"))
+  || new Set(sources.map((source) => source.diameterMm).filter((dn) => dn !== null)).size > 1;
+
 /** Where a mark comes from and who corrected it: « Ajouté par vous », « Proposé par l’analyse · Corrigé par … ». */
 export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "createdBy" | "movedBy"> & Partial<Pick<TakeoffCountMark, "proposals">>, names: Names,
   viewerId: string | null) {
@@ -475,7 +480,7 @@ export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "cr
   const parts = [origin];
   if (sources.length) {
     const readers = new Set(sources.map((p) => p.method));
-    if (sources.some((p) => p.sourceKey.startsWith("neighbours:")) || new Set(sources.map((p) => p.diameterMm).filter((dn) => dn !== null)).size > 1) {
+    if (countMarkReadingsDisagree(sources)) {
       parts.push("Lectures en désaccord");
     } else if (readers.has("vector") && readers.has("tile")) parts.push("Deux lectures concordantes");
     for (const source of sources) {

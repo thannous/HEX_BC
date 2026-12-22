@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // pdfjs is replaced by a one-page document; the count's scopes by what each case needs of them.
 const { getDocument, tools } = vi.hoisted(() => ({
   getDocument: vi.fn(),
-  tools: { marks: null as null | Record<string, unknown>, search: null as null | { selecting: string | null },
+  tools: { marks: null as null | Record<string, unknown>, zones: null as null | object, search: null as null | { selecting: string | null },
     hand: null as null | { tool: string | null; laid: number; busy: boolean; setTool: (tool: null) => void } },
 }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 vi.mock("@/components/takeoff/count-marks/CountMarksScope", () => ({ useCountMarks: () => tools.marks }));
 vi.mock("@/components/takeoff/count-marks/countMarksContext", async (original) => ({
   ...(await original<typeof import("@/components/takeoff/count-marks/countMarksContext")>()), useCountMarks: () => tools.marks }));
+vi.mock("@/components/takeoff/count-marks/CountZoneReviewScope", () => ({ useCountZoneReview: () => tools.zones }));
 vi.mock("@/components/takeoff/count-marks/CountSymbolSearch", () => ({ useCountSymbolSearch: () => tools.search }));
 vi.mock("@/components/takeoff/hand-measures/handMeasuresContext", () => ({ useHandMeasures: () => tools.hand }));
 // How often a mark's box is computed: once per read of the page's marks, never per step of a pan.
@@ -123,6 +124,7 @@ beforeEach(() => {
   tools.marks = scope(ANSWER_A, ROOMS);
   tools.search = { selecting: null };
   tools.hand = null;
+  tools.zones = null;
   onPage.mockReset();
   pageText.index = null;
   pageText.asked = [];
@@ -212,13 +214,14 @@ describe("« Surbrillance du poste »", () => {
     expect(bar()).toBeNull();
   });
 
-  it.each(["add", "move"])("keeps the bar's space without its controls during %s", async (kind) => {
+  it.each(["add", "move", "review by zones"])("keeps the bar's space without its controls during %s", async (kind) => {
     const { rerender } = render(<Plan />);
     await settle();
     const slot = screen.getByTestId("highlight-slot");
     const visible = bar()!;
     expect(slot).toContainElement(visible);
-    tools.marks = { ...tools.marks, mode: { kind } };
+    if (kind === "review by zones") tools.zones = {};
+    else tools.marks = { ...tools.marks, mode: { kind } };
     rerender(<Plan />);
     expect(bar()).toBeNull();
     expect(rings()).toHaveLength(0);
@@ -226,6 +229,7 @@ describe("« Surbrillance du poste »", () => {
     expect(visible.closest("[inert]")).toHaveStyle({ visibility: "hidden" });
 
     tools.marks = { ...tools.marks, mode: { kind: "idle" } };
+    tools.zones = null;
     rerender(<Plan />);
     expect(bar()).toBe(visible);
     expect(visible.closest("[inert]")).toBeNull();

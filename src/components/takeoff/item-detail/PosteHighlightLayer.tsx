@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from "react-dom";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { useCountZoneReview } from "@/components/takeoff/count-marks/CountZoneReviewScope";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { IdenticalSymbolsDisplayPicker, useIdenticalSymbolsDisplay } from "@/components/takeoff/identical-symbols/IdenticalSymbolsDisplayPicker";
@@ -36,7 +37,7 @@ import { useItemDetailPlanPageText, type ItemDetailPlanText } from "./ItemDetail
  * they were located (the schematic's labels, the rooms' fixtures), lets the member keep one group, visits them one by one,
  * turns to the page that holds them, or offers « Situer sur le plan » when none is located. Its toolbar toggle (pressed by
  * default) and the group chosen are kept on this device. One veil at a time: it hides while « Symboles identiques » is
- * engaged or another plan tool takes the plan, and comes back after.
+ * engaged, another plan tool takes the plan or the marks are reviewed by zones, and comes back after.
  *
  * An answer with no mark anywhere and none ever on the page shown (a reading from before positions were recorded) is not
  * left without a place: the text its observations on the page cite, found in the page's text layer (read in the browser
@@ -153,7 +154,9 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
   const hand = useHandMeasures();
   const shownDisplay = useIdenticalSymbolsDisplay();
   const { choice, change } = usePosteHighlight();
-  const pointing = Boolean(marks && marks.mode.kind !== "idle");
+  // The review by zones veils the plan its own way: the marks alone show in the zone.
+  const reviewing = useCountZoneReview() !== null;
+  const pointing = Boolean(marks && marks.mode.kind !== "idle") || reviewing;
   const unavailable = !choice.on || symbolsEngaged || anotherPlanToolActive(null, search, hand);
   const hidden = unavailable || pointing;
   const page = frame.page;

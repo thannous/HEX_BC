@@ -1,10 +1,11 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/countMarksContext";
 import { CountSymbolDoubtReview } from "@/components/takeoff/count-marks/CountSymbolDoubtReview";
 import { CountSymbolPositionReview } from "@/components/takeoff/count-marks/CountSymbolPositionReview";
 import { CountSymbolLegendReview, CountSymbolReview } from "@/components/takeoff/count-marks/CountSymbolReview";
@@ -16,8 +17,10 @@ import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHi
 import { CountMarksList, listedCountMarks, removedOnPage } from "@/components/takeoff/count-marks/CountMarksList";
 import { CountMarksSummary, noMarkYet, type CountMarksMeasure } from "@/components/takeoff/count-marks/CountMarksSummary";
 import {
-  COUNT_MARKS_HOLD, COUNT_MARKS_PANEL_ID, COUNT_MARKS_WINDOW_ICON, CountMarksWindowTools, useCountMarksWaiting,
+  COUNT_MARKS_HOLD, COUNT_MARKS_WINDOW_ICON, CountMarksWindowTools, useCountMarksWaiting,
 } from "@/components/takeoff/count-marks/CountMarksTools";
+import { CountZoneReview, focusLost } from "@/components/takeoff/count-marks/CountZoneReview";
+import { useCountZoneReview } from "@/components/takeoff/count-marks/CountZoneReviewScope";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -30,6 +33,8 @@ import {
   TAKEOFF_COUNT_MARKS_READ_CHANGING_MESSAGE,
   TAKEOFF_COUNT_MARKS_READ_ONLY_LABELS,
 } from "@/lib/takeoff/count-marks-contracts";
+import { countMarksListKey } from "@/lib/takeoff/count-marks-view";
+import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
 import { cn } from "@/lib/utils";
 
 export type { CountMarksMeasure } from "@/components/takeoff/count-marks/CountMarksSummary";
@@ -39,7 +44,8 @@ export type { CountMarksMeasure } from "@/components/takeoff/count-marks/CountMa
  * apply, the tools to add a mark or search by example, the marks of the page under a filter (CountMarksList), the
  * history folded, and at the foot the mark selected with its gestures, the page's verification and the gestures not saved
  * yet (CountMarksFoot). Every gesture has a labelled button; its key only accelerates it. With no mark at all, the fiche
- * says what a mark is for and offers the tools alone. The focus stays on the list through a reload.
+ * says what a mark is for and offers the tools alone. The focus stays on the list through a reload. During the review by
+ * zones (CountZoneReview), the sheet's map and the zone's gestures take the place of all that, over the same foot.
  */
 
 /** « Historique », closed at first: the journal is read once it is opened. */
@@ -59,15 +65,13 @@ function HistoryFold({ numbers }: { numbers: Record<string, number> }) {
   );
 }
 
-/** Whether the keyboard was left on nothing: the element that held it went away. */
-function focusLost() {
-  const focused = document.activeElement;
-  return !focused || focused === document.body || !focused.isConnected;
-}
-
-/** Where the member continues in the panel: the list's current row (the grid holds it), else the panel's heading. */
+/**
+ * Where the member continues in the panel: the list's current row (the grid holds it) or, during the review by zones, the
+ * zone shown on the sheet's map; else the panel's heading.
+ */
 function continueInPanel(panel: HTMLElement | null, heading: HTMLElement | null) {
-  (panel?.querySelector<HTMLElement>("[data-testid='reperes-liste']") ?? heading)?.focus({ preventScroll: true });
+  (panel?.querySelector<HTMLElement>("[data-testid='reperes-liste'], [data-testid='reperes-zones-carte'] [aria-current]") ?? heading)
+    ?.focus({ preventScroll: true });
 }
 
 export function CountMarksPanel({ sent = false, confirmationHref = null, sheet = false, measured = null, className }: {
@@ -92,6 +96,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const symbolReview = Boolean(search?.result);
   const guideQueue = useCountSymbolReviewQueue()?.queue;
   const guiding = Boolean(guideQueue?.length);
+  const zones = useCountZoneReview();
   const refusal = useRef<HTMLParagraphElement>(null);
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -139,11 +144,29 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
     else if (status === "ready") continueInPanel(panel.current, heading.current);
     else (readAgain.current ?? stateLine.current)?.focus({ preventScroll: true });
   }, [status]);
+  // The review by zones left: a keyboard left on nothing goes where the member continues, as after a save.
+  const reviewingZones = zones !== null;
+  const reviewedZones = useRef(false);
+  useEffect(() => {
+    if (reviewedZones.current && !reviewingZones && focusLost()) continueInPanel(panel.current, heading.current);
+    reviewedZones.current = reviewingZones;
+  }, [reviewingZones]);
   const numbers = useMemo(() => Object.fromEntries((marks?.shown ?? []).map((mark, index) => [mark.markId, index + 1])), [marks?.shown]);
   if (!marks || marks.status === "none") return null;
   if (marks.status === "sent-changed") {
     return <p ref={stateLine} tabIndex={-1} role="status" className={cn("border-t border-border px-4 py-2 text-sm", className)}>Repères corrigés après l’envoi.</p>;
   }
+  /** The keys of the review by zones, then those of the mark selected: its list, which hears them otherwise, is put away. */
+  const onZoneKey = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!zones || !(event.target instanceof Node) || !event.currentTarget.contains(event.target) || isItemDetailFieldTarget(event.target)
+      || zones.onKey(event)) return;
+    const action = event.defaultPrevented || !marks.activeId ? null : countMarksListKey({ key: event.key, ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey, altKey: event.altKey, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing }, false);
+    if (action?.kind !== "retain" && action?.kind !== "remove") return;
+    event.preventDefault();
+    if (action.kind === "retain") marks.decide("retain");
+    else marks.openDialog("remove");
+  };
   const loaded = marks.loaded;
   const empty = noMarkYet(marks);
   const pageHasMarks = listedCountMarks(marks.shown).length > 0 || removedOnPage(marks) > 0;
@@ -226,6 +249,11 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
             </header>
           )}
           {marks.reloading ? <p className="px-4 pt-2"><Spinner aria-label="Rechargement des repères" className="size-3" /></p> : null}
+          {zones ? <>
+            <CountZoneReview />
+            {notices}
+            {marks.mode.kind !== "idle" ? <CountMarksWindowTools /> : null}
+          </> : <>
           <CountSymbolLegendReview key={`${loaded.answerId}:${marks.page}`} returnFocus={heading} />
           <CountSymbolDoubtReview key={`doubts:${loaded.answerId}:${marks.page}`} returnFocus={heading} />
           {marks.panel.open && !guiding && symbolReview ? <CountSymbolPositionReview key={`positions:${loaded.answerId}:${marks.page}`} /> : null}
@@ -242,11 +270,13 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
               : empty ? null : <p className="px-4 py-2 text-xs text-muted-foreground" data-testid="reperes-page-vide">Aucun repère sur cette page.</p>}
           </> : null}
           {hasHistory ? <HistoryFold numbers={numbers} /> : null}
+          </>}
         </>
       )}
       </div>
       {marks.status === "ready" && loaded ? (
         <CountMarksFoot marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} capped={sheet && !windowed} empty={empty}
+          review={zones && (zones.left && !zones.full ? "open" : "reviewed")}
           onFocusLost={() => continueInPanel(panel.current, heading.current)} />
       ) : null}
     </>
@@ -255,8 +285,9 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   return (
     <section ref={panel} id={COUNT_MARKS_PANEL_ID} hidden={tabbed ? !tab.shown : !marks.panel.open}
       {...(tabbed ? { role: "tabpanel", "aria-labelledby": tab.tabId, tabIndex: -1 } : { "aria-label": "Repères du poste" })}
+      onKeyDown={zones ? onZoneKey : undefined}
       className={cn("flex flex-col border-t border-border bg-surface", !windowed && "max-h-[28rem] shrink-0", className)}
-      data-testid="reperes-panneau" data-workspace-tabbed={tabbed ? "" : undefined}
+      data-testid="reperes-panneau" data-workspace-tabbed={tabbed ? "" : undefined} data-zone-review={zones ? "" : undefined}
       {...(windowed && !tabbed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1, "data-workspace-window": "", ...link } : {})}>
       {/* A panel of its own (a sheet, a window) scrolls under its heading in a box of its own, clipped to its corners: the
           window's grip stands outside it, in the gap under the window, and the foot under that scroll, beside it. */}

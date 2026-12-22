@@ -76,8 +76,7 @@ export function useCountMarksPageVerification({ current, page, draft, drawn, poi
         : TAKEOFF_COUNT_MARK_EDIT_REFUSALS.TAKEOFF_MARKS_UNDECIDED);
       return;
     }
-    updateDraft((value) => draftVerify(value, { id: newKey(), page }, newKey()));
-    setAnnouncement(`Page ${page} déclarée vérifiée, non enregistrée.`);
+    if (updateDraft((value) => draftVerify(value, { id: newKey(), page }, newKey()))) setAnnouncement(`Page ${page} déclarée vérifiée, non enregistrée.`);
   }, [draft, drawn, page, pointingBlocked, refuseGesture, setAnnouncement, setNotice, shown, undecidedOn, updateDraft]);
   return { undecidedOn, verifyPage };
 }
