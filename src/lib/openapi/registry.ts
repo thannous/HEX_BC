@@ -920,6 +920,8 @@ const estimateAssemblySummarySchema = z
     review_data: z.record(z.string(), z.unknown()),
     review_issues: z.array(z.string()).optional(),
     review_parents: z.array(z.string()).optional(),
+    line_cost_cents: z.number().int().nullable().optional()
+      .describe("Coût direct recalculé depuis les lignes et les sous-ouvrages. Il peut différer de ds_cents, le montant enregistré, pour un ouvrage historique ou après un changement de taux ; null : non calculable pour ce lecteur."),
     items_without_reference_price: z.number().int().nonnegative()
       .describe("Lignes directes sans prix de référence, chiffrées à 0 : liées à un article sans prix de référence, ou lignes libres à 0 laissées « à choisir » par une déclinaison de dimensions (source_metadata.article_to_choose)."),
   })

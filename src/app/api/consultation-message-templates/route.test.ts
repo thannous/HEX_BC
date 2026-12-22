@@ -61,13 +61,13 @@ function seed(actor: string, role: Role, rpc: Record<string, unknown> = {}) {
 
 type Handler = (request: Request) => Promise<Response>;
 
-async function call(handler: unknown, method: string, body?: unknown) {
+async function call(handler: unknown, method: string, body?: unknown, tenantId?: string) {
   const init: RequestInit = { method };
   if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers = { "content-type": "application/json" };
   }
-  const response = await (handler as Handler)(new Request("http://localhost/api/consultation-message-templates", init));
+  const response = await (handler as Handler)(new Request(`http://localhost/api/consultation-message-templates${tenantId === undefined ? "" : `?tenant_id=${tenantId}`}`, init));
   const payload = (await response.json()) as { data?: never; error?: { code: string; message: string } };
   return { status: response.status, data: payload.data as never, error: payload.error };
 }
@@ -83,6 +83,7 @@ describe("consultation message templates", () => {
 
     expect(read.status).toBe(200);
     expect(read.data).toEqual({
+      tenant_id: TENANT,
       personal: OWN,
       company: { message_template: "Société {lignes}", line_template: "• {désignation}" },
       can_edit_company: false,
@@ -90,6 +91,7 @@ describe("consultation message templates", () => {
     });
     seed(OUTSIDER, "admin");
     expect((await call(templatesRoute.GET, "GET")).data).toEqual({
+      tenant_id: OTHER_TENANT,
       personal: null,
       company: { message_template: "Autre société {lignes}", line_template: "{désignation}" },
       can_edit_company: true,
@@ -219,7 +221,7 @@ describe("consultation message templates", () => {
     failReads(fake, { code, message });
     const read = await call(templatesRoute.GET, "GET");
     expect(read.status).toBe(200);
-    expect(read.data).toEqual({ personal: null, company: null, can_edit_company: false, available: false });
+    expect(read.data).toEqual({ tenant_id: TENANT, personal: null, company: null, can_edit_company: false, available: false });
   });
 
   it("answers any other read failure as the server's, not the caller's (7)", async () => {
@@ -235,5 +237,21 @@ describe("consultation message templates", () => {
     seed(ENGINEER, "engineer");
     const body = { message_template: "Bonjour {fournisseur},\n{lignes}\nMerci pour {fournisseur} !", line_template: "{désignation} ({désignation})" };
     expect(await call(personalRoute.PUT, "PUT", body)).toMatchObject({ status: 200, data: { personal: body } });
+  });
+
+  it("writes nothing for a screen left open on another company, and says so (#1542)", async () => {
+    const fake = seed(ADMIN, "admin", { save_tenant_consultation_message_template: () => ({ data: [OWN] }), reset_tenant_consultation_message_template: () => ({ data: true }) });
+    const before = structuredClone(fake.tables.material_request_message_templates);
+    for (const [handler, method, body] of [[personalRoute.PUT, "PUT", OWN], [personalRoute.DELETE, "DELETE", undefined],
+      [companyRoute.PUT, "PUT", OWN], [companyRoute.DELETE, "DELETE", undefined]] as const) {
+      const refused = await call(handler, method, body, OTHER_TENANT);
+      expect(refused.status).toBe(409);
+      expect(refused.error).toMatchObject({ code: "CONSULTATION_TEMPLATE_TENANT_CHANGED", message: "Vous travaillez maintenant dans une autre entreprise. Rechargez la page." });
+      expect((await call(handler, method, body, "pas-un-identifiant")).status).toBe(400);
+    }
+    expect([fake.writes, fake.rpcCalls, fake.tables.material_request_message_templates]).toEqual([[], [], before]);
+    // The company the texts were read in, still active: written.
+    expect((await call(personalRoute.PUT, "PUT", OWN, TENANT)).status).toBe(200);
+    expect((await call(companyRoute.PUT, "PUT", OWN, TENANT)).status).toBe(200);
   });
 });

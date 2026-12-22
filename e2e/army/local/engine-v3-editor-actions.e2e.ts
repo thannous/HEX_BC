@@ -1420,9 +1420,8 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
 
     // Reopen to check the original inline remedy and the send protocol.
     await openSend();
-    // No override is offered. The campaign's user is not an administrator (profiles.role), so this window never offers
-    // one to it; the refusal for an administrator is proved without a browser: ESTIMATE_GATING_NOT_FORCEABLE
-    // (version-lifecycle-plan.test.ts) and the withheld button (EstimateSendGatingDialog.test.tsx).
+    // No override is offered, though the campaign's user administers the company: this blocker is never forced
+    // (ESTIMATE_GATING_NOT_FORCEABLE, version-lifecycle-plan.test.ts).
     const override = await sendWindow.getByRole("button", "Forcer l'envoi", { exact: true }).count();
     const confirmBefore = await sendWindow.getByRole("button", "Envoyer", { exact: true }).isEnabled();
     await pause(500);

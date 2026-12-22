@@ -2,7 +2,7 @@
 
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { editorSendAlertFlags, estimateLinesInOrder, resolveEstimateDeliveryState, type SendBlockerLine } from "@/lib/estimates/send-blockers";
-import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
+import { estimateEditorRights } from "@/lib/estimates/editor-rights";
 import { useRouter } from "next/navigation";
 import { saveEstimateEditorSettings } from "@/hooks/estimate-editor-settings-save";
 import { useEstimateEditorDocument } from "@/hooks/useEstimateEditorDocument";
@@ -247,8 +247,7 @@ export function useEstimateEditorState({
   const { profile } = useUserContext();
   const readActorId = normalizeEstimateEditorIdentity(profile?.id ?? null);
   const readTenantId = normalizeEstimateEditorIdentity(profile?.tenant_id ?? null);
-  const isAdmin = profile?.role === "admin";
-  const isViewerReadOnly = profile?.tenant_role === "viewer";
+  const { isCompanyAdmin, isConsultationOnly: isViewerReadOnly, canReadJournal } = estimateEditorRights(profile);
   const { isExpert } = useUiMode();
   const { enabled: isLaborSplitEnabled } = useFeatureFlag(LABOR_SPLIT_FEATURE_FLAG_KEY);
   const {
@@ -1352,7 +1351,7 @@ export function useEstimateEditorState({
     gatingReloadToken: `${reloadNonce}:${pdfGatingNonce}`,
     getVersionSnapshot,
     applyUpdatedVersion: applyStatusVersion,
-    isAdmin,
+    isAdmin: isCompanyAdmin,
     isViewerReadOnly,
     isHistoryBlocked,
     hasPendingSettingsChanges: hasUnsavedSettings,
@@ -1388,7 +1387,7 @@ export function useEstimateEditorState({
     canAccept,
     canArchive,
     isStatusActionsDisabled,
-    isSendBlockedForCurrentUser,
+    isSendBlocked,
     sendBlockingFlags,
     assistantSendBlockers,
     isSendGatingRefreshing,
@@ -1755,8 +1754,8 @@ export function useEstimateEditorState({
       resolvedVersionId,
     ]
   );
-  // The finalisation panel names the blockers to an administrator too, whom the alert leaves to force the send.
-  const needsSendBlockerLines = isSendBlockedForCurrentUser || isSendGatingDialogOpen ||
+  // An administrator reads the blockers too: forcing is their choice, and some blockers are never forced.
+  const needsSendBlockerLines = isSendBlocked || isSendGatingDialogOpen ||
     (isFinalizationPanelOpen && sendDelivery.kind === "blocked");
   const sendBlockerLines = useMemo<readonly SendBlockerLine[]>(
     () => needsSendBlockerLines ? estimateLinesInOrder(items) : EMPTY_SEND_BLOCKER_LINES,
@@ -1764,14 +1763,12 @@ export function useEstimateEditorState({
   );
   // The open panel names each blocker beside its action: the alert above it would say them a second time.
   const alertFlags = useMemo(
-    () => canSend && isSendBlockedForCurrentUser && !isFinalizationPanelOpen
+    () => canSend && isSendBlocked && !isFinalizationPanelOpen
       ? editorSendAlertFlags(sendBlockingFlags, sendBlockerLines.length) : [],
-    [canSend, isSendBlockedForCurrentUser, isFinalizationPanelOpen, sendBlockingFlags, sendBlockerLines.length]
+    [canSend, isSendBlocked, isFinalizationPanelOpen, sendBlockingFlags, sendBlockerLines.length]
   );
   const checklistVersionId = version?.id ?? null;
   const checklistProjectId = version?.project_id ?? null;
-  // Lifting a blocker is a write: a member the server would refuse is shown the reasons, not the actions.
-  const isChecklistReadOnly = profile ? !canWriteEstimateWorkflows(profile.tenant_role) : false;
   const checklistProps = useMemo<EstimateChecklistProps | null>(
     () =>
       isFinalizationPanelOpen && checklistVersionId
@@ -1779,7 +1776,7 @@ export function useEstimateEditorState({
             checklist,
             anomalyCount: qualityCounts.totalFlagsCount,
             delivery: sendDelivery,
-            readOnly: isChecklistReadOnly,
+            readOnly: isViewerReadOnly,
             versionId: checklistVersionId,
             projectId: checklistProjectId,
             sendBlockerLines,
@@ -1798,7 +1795,7 @@ export function useEstimateEditorState({
       qualityCounts.totalFlagsCount,
       sendDelivery,
       sendBlockerLines,
-      isChecklistReadOnly,
+      isViewerReadOnly,
       checklistVersionId,
       checklistProjectId,
       flushBeforeExternalAction,
@@ -2026,7 +2023,7 @@ export function useEstimateEditorState({
       isViewerReadOnly,
       isDraftLockedByOther,
       lockHolderLabel,
-      isAdmin,
+      isAdmin: isCompanyAdmin,
       isForcingDraftUnlock,
       onForceUnlockDraftLock: handleForceUnlockDraftLock,
       isRecoveringDraftLock: isDraftLockAcquiring,
@@ -2072,7 +2069,7 @@ export function useEstimateEditorState({
       handleRestoreConflictDraft,
       handleUndoBulkSuggest,
       importSummaryMessage,
-      isAdmin,
+      isCompanyAdmin,
       isApplyingBulkSuggest,
       isDraftLockedByOther,
       isForcingDraftUnlock,
@@ -2160,7 +2157,7 @@ export function useEstimateEditorState({
             rulesError,
             onCreateSuggestionRule: handleCreateSuggestionRule,
             onUpdateSuggestionRule: handleUpdateSuggestionRule,
-            isAdmin,
+            isAdmin: canReadJournal,
             timelineEvents,
             isTimelineLoading,
             timelineError,
@@ -2180,6 +2177,7 @@ export function useEstimateEditorState({
       auditError,
       auditLogs,
       batchRecovery,
+      canReadJournal,
       canEditMarginTiers,
       categories,
       closeSettingsDrawer,
@@ -2194,7 +2192,6 @@ export function useEstimateEditorState({
       handleUpdateSuggestionRule,
       handleUpdateTier,
       hasUnsavedSettings,
-      isAdmin,
       isAuditLoading,
       isSaveBlocked,
       isSavingMarginTiers,
@@ -2349,7 +2346,7 @@ export function useEstimateEditorState({
       phaseLabel: sendWorkflowPhaseLabel,
       blockingFlags: sendGating?.blockingFlags ?? EMPTY_SEND_GATING_FLAGS,
       warningFlags: sendGating?.warningFlags ?? EMPTY_SEND_GATING_FLAGS,
-      canForce: isAdmin,
+      canForce: isCompanyAdmin,
       projectId: version?.project_id ?? null,
       statusReasonLines,
       onSaveStatusReason:
@@ -2368,7 +2365,7 @@ export function useEstimateEditorState({
     [
       closeSendGatingDialog,
       handleConfirmSend,
-      isAdmin,
+      isCompanyAdmin,
       isConflictLocked,
       isReadOnly,
       isSendGatingDialogOpen,

@@ -44,7 +44,8 @@ import { awaitingReview, pendingAssemblyControls, reviewLabels } from "@/lib/est
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AssemblyColumnFilter, columns, type ColumnFilters } from "./AssemblyColumnFilter";
-import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
+import { AssemblyCostGapNotice } from "./AssemblyCostGapNotice";
+import { assemblyCostGap } from "@/lib/estimates/assembly-metrics";
 
 type AssemblyLibraryTableProps = {
   filters?: ColumnFilters;
@@ -84,31 +85,10 @@ function formatCurrency(cents: number | null | undefined) {
   return formatEUR(cents ?? 0);
 }
 
-function computePreviewMetrics(
-  detail: EstimateAssemblyDetail,
-  laborRoles: EstimateAssemblyLaborRole[],
-) {
-  const metrics = computeAssemblyMetrics(
-    detail.items.map(({ default_quantity, unit_cost_ht_cents, cost_type, h_mo, k_fo, k_mo, labor_role_id }) => ({
-      default_quantity: default_quantity ?? 1, unit_cost_ht_cents, cost_type, h_mo, k_fo, k_mo, labor_role_id,
-    })),
-    new Map(laborRoles.map((role) => [role.id, role.hourly_rate_cents])),
-  );
-  let directCostCents = metrics.directCostCents;
-  let laborHours = metrics.laborHours ?? 0;
-
-  (detail.members ?? []).forEach((member) => {
-    const quantity = Math.max(member.quantity, 0);
-    const child = member.child_assembly;
-    if (!child) return;
-    directCostCents += quantityAmountCents(quantity, child.ds_cents);
-    laborHours += quantity * (child.avg_time_hours ?? 0);
-  });
-
-  return {
-    directCostCents,
-    laborHours,
-  };
+function previewLaborHours(detail: EstimateAssemblyDetail) {
+  const lines = detail.items.reduce((hours, item) => hours + Math.max(item.h_mo, 0), 0);
+  return (detail.members ?? []).reduce((hours, { quantity, child_assembly }) =>
+    hours + Math.max(quantity, 0) * (child_assembly?.avg_time_hours ?? 0), lines);
 }
 
 function formatCostType(value: EstimateAssemblyDetail["items"][number]["cost_type"]) {
@@ -174,7 +154,6 @@ function AssemblyContentPreview({
   error,
   onRetry,
 }: AssemblyContentPreviewProps) {
-  const metrics = detail ? computePreviewMetrics(detail, laborRoles) : null;
 
   return (
     <div className={reading.libraryPreview}>
@@ -200,13 +179,13 @@ function AssemblyContentPreview({
         <div className="rounded-control border border-border bg-surface px-4 py-2">
           <span className="text-xs text-muted-foreground">Coût direct</span>
           <p className="mt-1 text-sm font-semibold text-foreground">
-            {formatCurrency(metrics?.directCostCents ?? assembly.directCostCents)}
+            {formatCurrency(detail?.directCostCents ?? assembly.directCostCents)}
           </p>
         </div>
         <div className="rounded-control border border-border bg-surface px-4 py-2">
           <span className="text-xs text-muted-foreground">Temps MO total</span>
           <p className="mt-1 text-sm font-semibold text-foreground">
-            {formatNumber(metrics?.laborHours ?? assembly.averageTimeHours, "0")} h
+            {formatNumber(detail ? previewLaborHours(detail) : assembly.averageTimeHours, "0")} h
           </p>
         </div>
         <div className="rounded-control border border-border bg-surface px-4 py-2">
@@ -218,6 +197,8 @@ function AssemblyContentPreview({
           </p>
         </div>
       </div>
+
+      {detail ? <AssemblyCostGapNotice assembly={detail} className="mb-4" /> : null}
 
       {!isLoading && !error && detail?.members?.length ? (
         <div
@@ -493,6 +474,7 @@ export function AssemblyLibraryTable({
               const isLoadingDetail = loadingIds.has(assembly.id);
               const loadError = loadErrorById[assembly.id];
               const previewId = "assembly-preview-" + assembly.id;
+              const lineCost = assemblyCostGap(assembly);
               return (
                 <Fragment key={assembly.id}>
                   <tr className={reading.libraryRow} role="row">
@@ -564,6 +546,7 @@ export function AssemblyLibraryTable({
                     <td role="cell" data-label="Unité">{assembly.unit?.trim() || "-"}</td>
                     <td role="cell" data-label="Coût direct" className="tabular-nums whitespace-nowrap">
                       {formatDirectCost(assembly)}
+                      {lineCost !== null && <p className="text-xs text-warning">Lignes : {formatCurrency(lineCost)}</p>}
                       {awaitingReview(assembly.review) && !!assembly.review?.issues.length && <p className="text-xs text-warning">À compléter</p>}
                     </td>
                     <td role="cell" data-label="Contenu">

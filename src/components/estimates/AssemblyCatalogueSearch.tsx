@@ -35,7 +35,6 @@ function formatCatalogueOptionLabel(item: CatalogueItem) {
 
 export function toCatalogueRecoveryQuery(title: string) {
   return title
-    .replace(/[%_,]/g, " ")
     .trim()
     .split(/\s+/)
     .slice(0, 3)

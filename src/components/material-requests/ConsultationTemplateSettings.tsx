@@ -124,7 +124,7 @@ function PersonalEditor({
         resetDone={templates.company ? uiText("Modèle par défaut rétabli : celui de l’entreprise.") : uiText("Modèle par défaut rétabli : le message d’origine.")}
         onSave={async (template) => {
           try {
-            update({ personal: await savePersonalConsultationTemplate(recordOf(template)) });
+            update({ personal: await savePersonalConsultationTemplate(templates.tenant_id, recordOf(template)) });
             return { ok: true };
           } catch (error) {
             return { ok: false, message: errorText(error, "Votre modèle n’a pas pu être enregistré.") };
@@ -132,7 +132,7 @@ function PersonalEditor({
         }}
         onReset={async () => {
           try {
-            await resetPersonalConsultationTemplate();
+            await resetPersonalConsultationTemplate(templates.tenant_id);
             update({ personal: null });
             return { ok: true, template: fallback };
           } catch (error) {
@@ -167,7 +167,7 @@ export function CompanyConsultationTemplateSettings() {
         resetDone={uiText("Message d’origine rétabli pour les membres sans modèle personnel.")}
         onSave={async (template) => {
           try {
-            update({ company: await saveCompanyConsultationTemplate(recordOf(template)) });
+            update({ company: await saveCompanyConsultationTemplate(load.templates.tenant_id, recordOf(template)) });
             return { ok: true };
           } catch (error) {
             return { ok: false, message: errorText(error, "Le modèle de l’entreprise n’a pas pu être enregistré.") };
@@ -175,7 +175,7 @@ export function CompanyConsultationTemplateSettings() {
         }}
         onReset={async () => {
           try {
-            await resetCompanyConsultationTemplate();
+            await resetCompanyConsultationTemplate(load.templates.tenant_id);
             update({ company: null });
             return { ok: true, template: DEFAULT_CONSULTATION_TEMPLATE };
           } catch (error) {

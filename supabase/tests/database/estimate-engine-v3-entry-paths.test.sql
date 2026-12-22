@@ -141,17 +141,17 @@ insert into public.estimate_generated_ouvrage_candidates (id, tenant_id, project
 values ('28000000-0000-4000-8000-000000000611', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000010', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000601', 0, 'EP28 H généré', 'ep28 h genere', 'm', 1, 1, 'certain', 'pending');
 insert into public.estimate_generated_ouvrage_source_fragments (id, tenant_id, project_id, draft_id, fragment_order, source_kind, label,
   excerpt, normalized_excerpt)
-values ('28000000-0000-4000-8000-000000000621', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000010', '28000000-0000-4000-8000-000000000601', 0, 'free_text', 'Source H', 'Fourniture H trois centimes', 'fourniture h trois centimes');
+values ('28000000-0000-4000-8000-000000000621', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000010', '28000000-0000-4000-8000-000000000601', 0, 'free_text', 'Source H', 'Fourniture H douze euros cinquante', 'fourniture h douze euros cinquante');
 insert into public.estimate_generated_ouvrage_candidate_sources (id, tenant_id, draft_id, candidate_id, source_fragment_id, source_rank, rationale)
 values ('28000000-0000-4000-8000-000000000631', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000601', '28000000-0000-4000-8000-000000000611', '28000000-0000-4000-8000-000000000621', 0, 'Preuve candidat');
 insert into public.estimate_generated_ouvrage_subdetail_drafts (id, tenant_id, project_id, target_version_id, draft_id, parent_work_id,
   created_by, status, summary, generation_metadata)
 values ('28000000-0000-4000-8000-000000000641', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000010', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000601', '28000000-0000-4000-8000-000000000611', '28000000-0000-4000-8000-000000000001', 'reviewed',
-  '{"component_count":1,"ds_cents":3,"indicative_target_price_cents":3,"confidence":1,"pricing_source":"manual","risk_signals":[],"facts":[],"hypotheses":[],"inferences":[],"margin_multiplier":1}',
+  '{"component_count":1,"ds_cents":1250,"indicative_target_price_cents":1250,"confidence":1,"pricing_source":"manual","risk_signals":[],"facts":[],"hypotheses":[],"inferences":[],"margin_multiplier":1}',
   jsonb_build_object('reviewed_candidate', jsonb_build_object('designation', 'EP28 H généré', 'unit', 'm', 'quantity', 1)));
 insert into public.estimate_generated_ouvrage_subdetail_items (id, tenant_id, project_id, draft_id, subdetail_id, parent_work_id,
   source_fragment_id, component_order, status, cost_type, designation, unit, quantity, unit_cost_ht_cents, confidence)
-values ('28000000-0000-4000-8000-000000000651', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000010', '28000000-0000-4000-8000-000000000601', '28000000-0000-4000-8000-000000000641', '28000000-0000-4000-8000-000000000611', '28000000-0000-4000-8000-000000000621', 0, 'manual', 'material', 'FO H', 'm', 1, 3, 1);
+values ('28000000-0000-4000-8000-000000000651', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000010', '28000000-0000-4000-8000-000000000601', '28000000-0000-4000-8000-000000000641', '28000000-0000-4000-8000-000000000611', '28000000-0000-4000-8000-000000000621', 0, 'manual', 'material', 'FO H', 'm', 1, 1250, 1);
 
 -- Template columns -----------------------------------------------------------------------------
 
@@ -179,6 +179,25 @@ select results_eq(
     where o.case_name = 'G'$$,
   $$values ('ok'::text, 'u'::text, 4::numeric, 0.25::numeric, 1::numeric)$$,
   'a generated ouvrage line in a v3 carries its yield per unit (0,25 h/u × 4 = 1 h), never a total'
+);
+
+do $explicit_loss$
+begin
+  perform set_config('miaouffrage.estimate_v3_writer', '28000000-0000-4000-8000-000000000101', true);
+  perform private.generated_ouvrage_insert_line('28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000122',
+    jsonb_build_object('item_type', 'line', 'parent_id', '28000000-0000-4000-8000-000000000111', 'title', 'Ouvrage à perte',
+      'description', 'u', 'unit_code', 'u', 'quantity', 1, 'unit_price_ht_cents', 1000, 'k_fo', 1.08, 'source_provider', 'generated_ouvrage'),
+    jsonb_build_object('pu_ht_cents', 0, 'line_total_ht_cents', 0, 'line_tax_cents', 0, 'line_total_ttc_cents', 0));
+  perform set_config('miaouffrage.estimate_v3_writer', '', true);
+end
+$explicit_loss$;
+
+select results_eq(
+  $$select k_fo, k_fo_manual from public.estimate_items
+    where id in ('28000000-0000-4000-8000-000000000121', '28000000-0000-4000-8000-000000000122') order by k_fo_manual$$,
+  $$select k_fo, false from public.estimate_items where id = '28000000-0000-4000-8000-000000000121'
+    union all values (1.08::numeric, true)$$,
+  'a reviewed coefficient with its explicit loss is kept; a line without supply keeps the automatic mode'
 );
 
 -- Application paths (authenticated owner) ---------------------------------------------------------
@@ -298,13 +317,13 @@ begin
         'assemblyId', '28000000-0000-4000-8000-000000000672', 'applicationId', '28000000-0000-4000-8000-000000000673', 'snapshotId', '28000000-0000-4000-8000-000000000674', 'resolvedLotId', '28000000-0000-4000-8000-000000000111',
         'placementMode', 'explicit',
         'estimateItemMapping', jsonb_build_object('source', 'generated_ouvrage_subdetail_review', 'mode', 'no_labor',
-          'unitPriceHtCents', 3, 'hMo', 0, 'kFo', 1, 'kMo', 1, 'laborRoleId', null, 'laborRoleName', null,
-          'laborRoleHourlyRateCents', null, 'totalDsCents', 3, 'nonLaborDsCents', 3, 'laborDsCents', 0,
-          'costBreakdown', jsonb_build_array(jsonb_build_object('costType', 'material', 'componentCount', 1, 'quantity', 1, 'dsCents', 3)),
+          'unitPriceHtCents', 1250, 'hMo', 0, 'kFo', 1, 'kMo', 1, 'laborRoleId', null, 'laborRoleName', null,
+          'laborRoleHourlyRateCents', null, 'totalDsCents', 1250, 'nonLaborDsCents', 1250, 'laborDsCents', 0,
+          'costBreakdown', jsonb_build_array(jsonb_build_object('costType', 'material', 'componentCount', 1, 'quantity', 1, 'dsCents', 1250)),
           'laborTrace', '[]'::jsonb),
-        'componentProjections', jsonb_build_array(jsonb_build_object('componentId', '28000000-0000-4000-8000-000000000651', 'kFo', 1, 'kMo', 0, 'hMo', 0, 'dsCents', 3)),
+        'componentProjections', jsonb_build_array(jsonb_build_object('componentId', '28000000-0000-4000-8000-000000000651', 'kFo', 1, 'kMo', 0, 'hMo', 0, 'dsCents', 1250)),
         'item', jsonb_build_object('item_type', 'line', 'parent_id', '28000000-0000-4000-8000-000000000111', 'title', 'EP28 H généré', 'description', 'm',
-          'quantity', 1, 'unit_price_ht_cents', 3, 'k_fo', 1, 'h_mo', 0, 'k_mo', 1, 'labor_role_id', null,
+          'quantity', 1, 'unit_price_ht_cents', 1250, 'k_fo', 1, 'h_mo', 0, 'k_mo', 1, 'labor_role_id', null,
           'source_provider', 'generated_ouvrage', 'source_file_name', null, 'source_page', null))),
       null, '[]'::jsonb, '{}'::jsonb, context, preferred);
     insert into ep28_outcome values ('H', format('%s|%s', response ->> 'ok',
@@ -319,8 +338,30 @@ select results_eq(
   $$select o.outcome, i.unit_code, i.pricing_status::text, i.h_mo_per_unit, i.pu_ht_cents
     from ep28_outcome o left join public.estimate_items i on i.id = '28000000-0000-4000-8000-000000000671'
     where o.case_name = 'H'$$,
-  $$values ('true|closed'::text, 'ml'::text, 'priced'::text, 0::numeric, 4)$$,
-  'a generated ouvrage enters a v3: unit through the referential (m → ml), hours per unit, PU of the v3 engine (0,03 € × 1,3), contract closed'
+  $$values ('true|closed'::text, 'ml'::text, 'priced'::text, 0::numeric, 1625)$$,
+  'a generated ouvrage enters a v3: unit through the referential (m → ml), hours per unit, PU of the v3 engine (12,50 € × 1,3), contract closed'
+);
+
+-- #1604: the parent keeps the supply coefficient its review projected, at 1 or with an explicit loss, as a reuse of the
+-- same ouvrage from the library does. Without a supply the coefficient stays automatic (case G).
+do $reviewed_kfo$
+begin
+  begin
+    perform public.insert_estimate_assembly_into_version('28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000672', null);
+    insert into ep28_outcome values ('H-reuse', 'ok');
+  exception when others then
+    insert into ep28_outcome values ('H-reuse', sqlstate || ' ' || sqlerrm);
+  end;
+end
+$reviewed_kfo$;
+
+select results_eq(
+  $$select i.id = '28000000-0000-4000-8000-000000000671', i.k_fo, i.k_fo_manual, i.pu_ht_cents, i.line_total_ht_cents
+    from ep28_outcome o join public.estimate_items i on i.version_id = '28000000-0000-4000-8000-000000000101'
+    where o.case_name = 'H-reuse' and o.outcome = 'ok' and i.unit_price_ht_cents = 1250
+    order by 1 desc$$,
+  $$values (true, 1::numeric, true, 1625, 1625), (false, 1::numeric, true, 1625, 1625)$$,
+  'the reviewed cost of 12,50 € keeps its coefficient of 1 in the quote, generated directly or reused from the library'
 );
 
 -- A template saved from the v3 keeps its hours per unit and unit codes.

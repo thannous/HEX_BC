@@ -41,6 +41,7 @@ import { ApiError } from "@/lib/http/api-error";
 import { PRODUCT_REFERENCE_TAKEN, compactRecord } from "@/lib/catalogue/product-writes";
 import { productReferenceTaken, proposeStoredProductReference } from "@/lib/catalogue/product-reference-naming-server";
 import { foldWords } from "@/lib/text/fold";
+import { ilikeLiteral, orIlike } from "@/lib/supabase/ilike";
 
 type JsonRecord = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -370,14 +371,6 @@ function normalizeToken(value: unknown) {
   }
 
   return "";
-}
-
-function safeIlikeToken(value: string) {
-  return value.replace(/[%_,]/g, "");
-}
-
-function escapeIlikePattern(value: string) {
-  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }
 
 function tokenize(value: string): Set<string> {
@@ -718,7 +711,6 @@ export async function listCatalogueItems(input: CatalogueListQueryInput) {
   const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
 
   const search = input.search?.trim();
-  const safeSearch = search ? search.replace(/[%_,]/g, "") : "";
 
   const buildQuery = (excludeInactive: boolean) => {
     let query = supabase
@@ -741,10 +733,8 @@ export async function listCatalogueItems(input: CatalogueListQueryInput) {
       query = query.eq("id", input.id);
     }
 
-    if (safeSearch) {
-      query = query.or(
-        `reference.ilike.%${safeSearch}%,designation.ilike.%${safeSearch}%`,
-      );
+    if (search) {
+      query = query.or(orIlike(["reference", "designation"], `%${ilikeLiteral(search)}%`));
     }
 
     return query;
@@ -1888,8 +1878,7 @@ export async function listMaterialIndices(input: IndicesListQueryInput) {
 
   const search = input.search?.trim();
   if (search) {
-    const safe = search.replace(/[%_,]/g, "");
-    query = query.or(`index_code.ilike.%${safe}%,label.ilike.%${safe}%`);
+    query = query.or(orIlike(["index_code", "label"], `%${ilikeLiteral(search)}%`));
   }
 
   const { data, error } = await query;
@@ -2083,13 +2072,13 @@ export async function resolvePriceImportSuggestions(
   const suggestions: PriceImportSuggestion[] = [];
 
   for (const supplierInput of input.unknownSuppliers) {
-    const token = safeIlikeToken(supplierInput);
+    const token = supplierInput.trim();
     if (!token) continue;
 
     const { data, error } = await supabase
       .from("suppliers")
       .select("id, name")
-      .ilike("name", `%${token}%`)
+      .ilike("name", `%${ilikeLiteral(token)}%`)
       .limit(10);
 
     if (error) {
@@ -2117,13 +2106,13 @@ export async function resolvePriceImportSuggestions(
   }
 
   for (const productInput of input.unknownProducts) {
-    const token = safeIlikeToken(productInput);
+    const token = productInput.trim();
     if (!token) continue;
 
     const { data, error } = await supabase
       .from("products")
       .select("id, reference, designation")
-      .or(`reference.ilike.%${token}%,designation.ilike.%${token}%`)
+      .or(orIlike(["reference", "designation"], `%${ilikeLiteral(token)}%`))
       .limit(10);
 
     if (error) {
@@ -2192,7 +2181,7 @@ export async function createMissingPriceImportEntities(
   for (const supplierNameRaw of input.suppliersToCreate) {
     const supplierName = supplierNameRaw.trim();
     if (!supplierName) continue;
-    const escapedSupplierName = escapeIlikePattern(supplierName);
+    const escapedSupplierName = ilikeLiteral(supplierName);
 
     const { data: existingSuppliers, error: existingSuppliersError } =
       await supabase
@@ -2243,7 +2232,7 @@ export async function createMissingPriceImportEntities(
   for (const productReferenceRaw of input.productsToCreate) {
     const productReference = productReferenceRaw.trim();
     if (!productReference) continue;
-    const escapedProductReference = escapeIlikePattern(productReference);
+    const escapedProductReference = ilikeLiteral(productReference);
 
     const { data: existingProducts, error: existingProductsError } =
       await supabase

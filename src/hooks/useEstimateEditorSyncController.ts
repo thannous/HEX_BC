@@ -537,7 +537,8 @@ export function useEstimateEditorSyncController({
     forceUnlockAndAcquire: forceUnlockAndAcquireDraftLock,
   } = useDraftLock({
     versionId: routeVersionId,
-    enabled: Boolean(routeVersionId && isDraftVersion),
+    // A lock taken only to consult would keep out the member who can write.
+    enabled: Boolean(routeVersionId && isDraftVersion && !isViewerReadOnly),
     currentUserId,
   });
 

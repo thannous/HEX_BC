@@ -351,7 +351,7 @@ describe("useEstimateEditorStatusController send workflow", () => {
     expect(harness.result.current.state.error).toBe(
       "Les préconditions d'envoi ne sont plus remplies."
     );
-    expect(harness.result.current.meta.isSendBlockedForCurrentUser).toBe(true);
+    expect(harness.result.current.meta.isSendBlocked).toBe(true);
   });
 
   it("allows an admin to force a send after a fresh blocking check", async () => {
@@ -370,6 +370,17 @@ describe("useEstimateEditorStatusController send workflow", () => {
       "token-initial",
       { force: true }
     );
+  });
+
+  it("tells an admin too that the send is blocked", async () => {
+    clientMocks.fetchEstimateSendGating.mockResolvedValue(createGating(false));
+    const harness = renderController(defaultProps({ isAdmin: true }));
+
+    await act(async () => {
+      await harness.result.current.actions.requestSend();
+    });
+
+    expect(harness.result.current.meta.isSendBlocked).toBe(true);
   });
 
   it("never lets gating opened for V1 send V2", async () => {

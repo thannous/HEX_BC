@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CATALOGUE_SUGGESTION_LIMIT, computeCatalogueSearchRelevance, escapeIlikeToken, isSupplierBackedCatalogueSuggestion, mergeCatalogueProductSuggestions,
+  CATALOGUE_SUGGESTION_LIMIT, computeCatalogueSearchRelevance, isSupplierBackedCatalogueSuggestion, mergeCatalogueProductSuggestions,
   type CatalogueProductSuggestionRecord, type CataloguePriceSuggestion,
 } from "@/lib/estimates/catalogue-suggestions";
 import {
@@ -18,7 +18,7 @@ import { isSupplierOfferPriceEligible } from "@/lib/estimates/supplier-offer-pri
  * The reference below replays suggestEstimateCataloguePrices read by read, one row after the other.
  */
 function searchedByTheScreen({ products, suppliers, offers }: SearchedCatalogue, query: string): string | null {
-  const token = escapeIlikeToken(query).toLowerCase();
+  const token = query.toLowerCase();
   const contains = (text: string | null | undefined) => (text ?? "").toLowerCase().includes(token);
   const starts = (text: string | null | undefined) => (text ?? "").toLowerCase().startsWith(token);
   const active = products.filter((product) => product.is_active);
@@ -112,7 +112,7 @@ describe("the article a line's title names, over a catalogue already read", () =
       queries.push(text.slice(start, random() < 0.5 ? undefined : start + 2 + Math.floor(random() * 6)).trim() + (random() < 0.1 ? " x" : ""));
     }
     const answers = queries.map((query) => [query, search(query)]);
-    expect(answers).toEqual(queries.map((query) => [query, escapeIlikeToken(query).length < 2 ? null : searchedByTheScreen(catalogue, query)]));
+    expect(answers).toEqual(queries.map((query) => [query, query.length < 2 ? null : searchedByTheScreen(catalogue, query)]));
     // Both answers must occur, or the comparison proves nothing.
     expect(answers.some(([, id]) => id !== null) && answers.some(([, id]) => id === null)).toBe(true);
   });
@@ -124,6 +124,10 @@ describe("the article a line's title names, over a catalogue already read", () =
     for (const query of ["coude", "sertir", "ref-1", "raccord", "courbe", "inox", "304l", "dn 50", "10253", "négoce", "sku-77"]) expect([query, search(query)]).toEqual([query, "p1"]);
     expect(search("coude à sertir dn 50")).toBeNull();
     expect(search("ref-1 raccords")).toBeNull();
+  });
+
+  it.each(["Robinet d'arrêt", "Vanne (laiton), DN 20", "Glycol 50%", "K_Tuy"])("is found by its whole wording « %s » (#1657)", (designation) => {
+    expect(createCatalogueTitleSearch({ suppliers, offers: [offer("p1")], products: [article("p1", designation)] })(designation.toLowerCase())).toBe("p1");
   });
 
   it("leaves out an inactive supplier, an unmarked offer at 0 € and an article without an offer", () => {

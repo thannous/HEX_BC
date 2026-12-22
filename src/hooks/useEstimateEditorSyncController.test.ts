@@ -745,6 +745,15 @@ describe("useEstimateEditorSyncController buffered updates", () => {
     ).toBeNull();
   });
 
+  it("takes no draft lock for a member who only consults", () => {
+    const lockInput = () => mocks.useDraftLock.mock.lastCall?.[0];
+    const { rerender } = renderHook((input: ControllerInput) => useEstimateEditorSyncController(input),
+      { initialProps: createInput() });
+    expect(lockInput()).toMatchObject({ enabled: true });
+    rerender(createInput({ isViewerReadOnly: true }));
+    expect(lockInput()).toMatchObject({ enabled: false });
+  });
+
   it("reacquires a missing draft lock and retries the buffered save", async () => {
     const lockRequiredError = {
       __estimateApiError: true,

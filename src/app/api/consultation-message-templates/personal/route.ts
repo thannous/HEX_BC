@@ -1,6 +1,7 @@
 import { ok, toErrorResponse } from "@/lib/http/api-response";
 import { readJsonBody } from "@/lib/http/json-body";
 import {
+  expectedTenantOf,
   parseConsultationTemplateInput,
   resetPersonalConsultationTemplate,
   savePersonalConsultationTemplate,
@@ -10,15 +11,15 @@ import {
 
 export async function PUT(request: Request) {
   try {
-    return ok(await savePersonalConsultationTemplate(parseConsultationTemplateInput(await readJsonBody(request))));
+    return ok(await savePersonalConsultationTemplate(parseConsultationTemplateInput(await readJsonBody(request)), expectedTenantOf(request)));
   } catch (error) {
     return toErrorResponse(error);
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   try {
-    return ok(await resetPersonalConsultationTemplate());
+    return ok(await resetPersonalConsultationTemplate(expectedTenantOf(request)));
   } catch (error) {
     return toErrorResponse(error);
   }

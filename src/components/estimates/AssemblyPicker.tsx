@@ -22,6 +22,8 @@ import {
   type EstimateAssemblyDetail,
   type EstimateAssemblySummary,
 } from "@/lib/estimates/assemblies-client";
+import { AssemblyCostGapNotice } from "@/components/estimates/AssemblyCostGapNotice";
+import { assemblyCostGap } from "@/lib/estimates/assembly-metrics";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
 import {
   needsKitPriceReview,
@@ -408,6 +410,7 @@ export function AssemblyPicker({
               ) : (
                 filteredAssemblies.map((assembly) => {
                   const isSelected = selectedAssemblyIds.includes(assembly.id);
+                  const lineCost = assemblyCostGap(assembly);
                   return (
                     <button
                       key={assembly.id}
@@ -434,6 +437,7 @@ export function AssemblyPicker({
                             {assembly.unit ? ` / ${assembly.unit}` : ""}
                           </span>
                         ) : null}
+                        {lineCost !== null ? <span className="tabular-nums text-warning">· lignes {formatCurrency(lineCost)}</span> : null}
                         <span className="tabular-nums">· {formatAssemblyTargetPrice(assembly.targetPriceCents)}</span>
                       </span>
                     </button>
@@ -443,7 +447,7 @@ export function AssemblyPicker({
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-col">
             {priceOptions ? (
               <KitPriceSourcesForm
                 options={priceOptions}
@@ -491,6 +495,7 @@ export function AssemblyPicker({
                       </div>
                     ))}
                   </dl>
+                  <AssemblyCostGapNotice assembly={selectedDetail} className="mt-4" />
 
                   <div
                     className="mt-4 table-scroll rounded-control border border-border"

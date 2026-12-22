@@ -5,14 +5,17 @@ import { parseKitPriceOptions, type KitPriceChoice, type KitPriceOptions } from 
 
 const id = (suffix: string) => `c8a00000-0000-4000-8000-${suffix.padStart(12, "0")}`;
 
+// Recorded at 30 €, with nothing in its lines to say so.
+const { historic } = vi.hoisted(() => ({ historic: { directCostCents: 3000, lineCostCents: 0 } }));
 vi.mock("@/lib/estimates/assemblies-client", () => ({
   fetchEstimateAssemblies: vi.fn(async () => [
     { id: id("401"), name: "Kit tube", description: null, unit: "u", itemCount: 2, targetPriceCents: null, referenceCode: "K_Fictif_20", directCostCents: 4714 },
     { id: id("403"), name: "Kit raccord", description: null, unit: "u", itemCount: 1, targetPriceCents: null },
+    { id: id("405"), name: "Ancien ouvrage", description: null, unit: "u", itemCount: 2, targetPriceCents: null, ...historic },
   ]),
   fetchEstimateAssembly: vi.fn(async (assemblyId: string) => ({
     id: assemblyId, name: assemblyId === id("401") ? "Kit tube" : "Kit raccord", description: null,
-    directCostCents: 0, averageTimeHours: 0, targetPriceCents: null, items: [],
+    directCostCents: 0, averageTimeHours: 0, targetPriceCents: null, items: [], ...(assemblyId === id("405") ? historic : {}),
   })),
 }));
 
@@ -61,6 +64,14 @@ describe("AssemblyPicker, kits lot B", () => {
     const row = await screen.findByRole("button", { name: /Kit tube/ });
     expect(row.textContent?.replace(/\s/g, " ")).toContain("K_Fictif_20 ·2 composants· u· coût direct 47,14 € / u· sans prix cible");
     expect(screen.getByRole("button", { name: /Kit raccord/ }).textContent).not.toContain("coût direct");
+  });
+
+  it("says before the insertion that a recorded cost is not what the lines give (#1588)", async () => {
+    renderPicker({ tariffs: false });
+    const row = await screen.findByRole("button", { name: /Ancien ouvrage/ });
+    expect(row.textContent?.replace(/\s/g, " ")).toContain("coût direct 30,00 € / u· lignes 0,00 €");
+    fireEvent.click(row);
+    expect(await screen.findByText(/^Les lignes donnent 0,00\s€, pas le coût enregistré\./)).toBeVisible();
   });
 
   it("keeps the single-kit button and inserts at reference prices when no line has a valid tariff", async () => {

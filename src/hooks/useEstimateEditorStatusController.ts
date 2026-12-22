@@ -121,7 +121,7 @@ export type EstimateEditorStatusController = {
     canAccept: boolean;
     canArchive: boolean;
     isStatusActionsDisabled: boolean;
-    isSendBlockedForCurrentUser: boolean;
+    isSendBlocked: boolean;
     /** The blockers of the displayed gating, named by the send-blocked alert. */
     sendBlockingFlags: EstimateSendGatingFlag[];
     /** The assistant's « Ce qui bloque l’envoi » chip (TI-742). */
@@ -723,7 +723,8 @@ export function useEstimateEditorStatusController({
             // Non bloquant: le verrou expirera naturellement.
           }
         }
-        if (isOperationScopeCurrent(scope) && isAdmin) {
+        if (isOperationScopeCurrent(scope)) {
+          // The journal decides itself whether this member reads it.
           void Promise.resolve(refreshTimeline()).catch(() => undefined);
         }
         return true;
@@ -744,7 +745,6 @@ export function useEstimateEditorStatusController({
       applyUpdatedVersion,
       getVersionSnapshot,
       handleScopedError,
-      isAdmin,
       isOperationScopeCurrent,
       refreshTimeline,
       releaseDraftLock,
@@ -1027,11 +1027,10 @@ export function useEstimateEditorStatusController({
       canArchive:
         currentStatus === "sent" || currentStatus === "accepted",
       isStatusActionsDisabled,
-      isSendBlockedForCurrentUser:
+      isSendBlocked:
         displayedSendGating !== null &&
         !displayedSendGating.canSend &&
-        hasKnownBlockingSendFlags &&
-        !isAdmin,
+        hasKnownBlockingSendFlags,
       sendBlockingFlags: displayedSendGating?.blockingFlags ?? NO_SEND_BLOCKING_FLAGS,
       assistantSendBlockers: assistantSendBlockers({
         preloadRequestKey,
@@ -1050,7 +1049,6 @@ export function useEstimateEditorStatusController({
       currentSendGating,
       displayedSendGating,
       hasKnownBlockingSendFlags,
-      isAdmin,
       isCurrentSendGatingPending,
       isSendGatingRefreshing,
       isStatusActionsDisabled,

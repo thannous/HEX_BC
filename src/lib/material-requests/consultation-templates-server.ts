@@ -1,5 +1,7 @@
+import { z } from "zod";
+
 import { getAuthenticatedTenantContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { badRequest, forbidden, internalError } from "@/lib/http/api-error";
+import { badRequest, conflict, forbidden, internalError } from "@/lib/http/api-error";
 import { mapSupabaseError, type SupabaseErrorLike } from "@/lib/http/api-response";
 
 import {
@@ -25,6 +27,27 @@ const COMPANY = "tenant_consultation_message_templates";
 /** Explicit columns: members are granted these only on the company table, never its author. */
 const COLUMNS = "message_template, line_template";
 const ADMIN_ONLY = "Seuls les administrateurs de l’entreprise modifient son modèle de message.";
+
+/**
+ * The session a settings screen writes with: still in the company the screen read its texts in, when it names it
+ * (#1542, as contextOf of the client mails). Another tab may have switched the active company since.
+ */
+async function contextOf(expectedTenantId: string | undefined): Promise<AuthenticatedTenantContext> {
+  const context = await getAuthenticatedTenantContext();
+  if (expectedTenantId !== undefined && expectedTenantId.toLowerCase() !== context.tenantId) {
+    throw conflict("Vous travaillez maintenant dans une autre entreprise. Rechargez la page.", undefined, "CONSULTATION_TEMPLATE_TENANT_CHANGED");
+  }
+  return context;
+}
+
+/** The company a write names (`?tenant_id=`), or undefined for a caller that means the active one. */
+export function expectedTenantOf(request: Request): string | undefined {
+  const value = new URL(request.url).searchParams.get("tenant_id");
+  if (value === null) return undefined;
+  const parsed = z.uuid().safeParse(value);
+  if (!parsed.success) throw badRequest("L’entreprise indiquée n’est pas valide.");
+  return parsed.data;
+}
 
 function mapTemplateError(error: SupabaseErrorLike, fallback: string) {
   if (error.message?.includes("TENANT_CONSULTATION_MESSAGE_TEMPLATE_ADMIN_ONLY")) {
@@ -95,10 +118,10 @@ export async function readConsultationTemplates(expectedAccount?: string): Promi
     throw forbidden("Le compte de la consultation a changé.");
   try {
     const [personal, company] = await Promise.all([readPersonal(context), readCompany(context)]);
-    return { personal, company, can_edit_company: context.isTenantAdmin, available: true };
+    return { tenant_id: context.tenantId, personal, company, can_edit_company: context.isTenantAdmin, available: true };
   } catch (error) {
     if (error instanceof TemplatesNotInstalled) {
-      return { personal: null, company: null, can_edit_company: context.isTenantAdmin, available: false };
+      return { tenant_id: context.tenantId, personal: null, company: null, can_edit_company: context.isTenantAdmin, available: false };
     }
     throw error;
   }
@@ -107,8 +130,9 @@ export async function readConsultationTemplates(expectedAccount?: string): Promi
 /** Saves the member's own template: one row per membership, replaced by each save. */
 export async function savePersonalConsultationTemplate(
   input: ConsultationTemplateInput,
+  expectedTenantId?: string,
 ): Promise<{ personal: ConsultationTemplateRecord }> {
-  const context = await getAuthenticatedTenantContext();
+  const context = await contextOf(expectedTenantId);
   const values = { message_template: input.message_template, line_template: input.line_template };
   const update = async () => {
     const { data, error } = await context.supabase
@@ -133,8 +157,8 @@ export async function savePersonalConsultationTemplate(
 }
 
 /** « Rétablir le modèle par défaut »: the member follows the company's template again, else today's message. */
-export async function resetPersonalConsultationTemplate(): Promise<{ personal: null }> {
-  const context = await getAuthenticatedTenantContext();
+export async function resetPersonalConsultationTemplate(expectedTenantId?: string): Promise<{ personal: null }> {
+  const context = await contextOf(expectedTenantId);
   const { error } = await context.supabase
     .from(PERSONAL)
     .delete()
@@ -151,8 +175,9 @@ function requireCompanyAdmin(context: AuthenticatedTenantContext) {
 
 export async function saveCompanyConsultationTemplate(
   input: ConsultationTemplateInput,
+  expectedTenantId?: string,
 ): Promise<{ company: ConsultationTemplateRecord }> {
-  const context = await getAuthenticatedTenantContext();
+  const context = await contextOf(expectedTenantId);
   requireCompanyAdmin(context);
   const { data, error } = await context.supabase.rpc("save_tenant_consultation_message_template", {
     p_message_template: input.message_template,
@@ -165,8 +190,8 @@ export async function saveCompanyConsultationTemplate(
 }
 
 /** « Rétablir le message d’origine »: the company's members without their own template get today's message. */
-export async function resetCompanyConsultationTemplate(): Promise<{ company: null }> {
-  const context = await getAuthenticatedTenantContext();
+export async function resetCompanyConsultationTemplate(expectedTenantId?: string): Promise<{ company: null }> {
+  const context = await contextOf(expectedTenantId);
   requireCompanyAdmin(context);
   const { error } = await context.supabase.rpc("reset_tenant_consultation_message_template");
   if (error) throw mapTemplateError(error, "Impossible de rétablir le message d’origine.");

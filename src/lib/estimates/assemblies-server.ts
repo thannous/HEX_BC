@@ -1,4 +1,5 @@
 import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
+import { loadAssemblyLineCosts } from "@/lib/estimates/assembly-line-costs";
 import { countLinesWithoutReferencePrice } from "@/lib/estimates/assembly-article-link";
 import {
   attachLinkedArticles,
@@ -79,6 +80,7 @@ export async function listEstimateAssemblies(
     memberCountByAssemblyId,
     { data: laborRoles, error: laborRolesError },
     { data: supplyTypes, error: supplyTypesError },
+    lineCosts,
   ] = await Promise.all([
     query.scope && query.scope !== "options" && assemblies.length
       ? supabase.rpc("estimate_assembly_review_issues", { p_ids: assemblies.map(row => row.id) })
@@ -105,6 +107,8 @@ export async function listEstimateAssemblies(
       .select("*")
       .eq("tenant_id", tenantId)
       .order("name", { ascending: true }),
+    query.scope === "options" ? new Map<string, number | null>()
+      : loadAssemblyLineCosts({ supabase, tenantId, assemblyIds: assemblies.map((assembly) => assembly.id) }),
   ]);
 
   if (reviewInfo.error) throw mapSupabaseError(reviewInfo.error, "Impossible de contrôler les ouvrages.");
@@ -124,6 +128,7 @@ export async function listEstimateAssemblies(
     assemblies: assemblies.map((assembly) => ({
       review_issues: reviews.get(assembly.id)?.issues,
       review_parents: reviews.get(assembly.id)?.parents,
+      line_cost_cents: lineCosts.get(assembly.id) ?? null,
       ...toAssemblySummary(
         assembly,
         itemCountsByAssemblyId.get(assembly.id)?.items ?? 0,
@@ -144,7 +149,7 @@ export async function getEstimateAssembly(assemblyId: string) {
     tenantId,
     assemblyId,
   });
-  const [items, members] = await Promise.all([
+  const [items, members, lineCosts] = await Promise.all([
     loadEstimateAssemblyItems({ supabase, tenantId, assemblyId }).then((rows) => attachLinkedArticles({
       supabase,
       tenantId,
@@ -155,10 +160,12 @@ export async function getEstimateAssembly(assemblyId: string) {
       tenantId,
       assemblyId,
     }),
+    loadAssemblyLineCosts({ supabase, tenantId, assemblyIds: [assemblyId] }),
   ]);
 
   return {
     assembly: {
+      line_cost_cents: lineCosts.get(assemblyId) ?? null,
       ...toAssemblySummary(assembly, items.length, members.length, countLinesWithoutReferencePrice(items)),
       items,
       members,
@@ -308,7 +315,7 @@ export async function createEstimateAssembly(
     throw mapSupabaseError(contentsError, "Impossible de créer l'ouvrage.");
   }
 
-  const [savedAssembly, insertedItems, insertedMembers] = await Promise.all([
+  const [savedAssembly, insertedItems, insertedMembers, lineCosts] = await Promise.all([
     loadEstimateAssemblyOrThrow({
       supabase,
       tenantId,
@@ -324,10 +331,12 @@ export async function createEstimateAssembly(
       tenantId,
       assemblyId: assembly.id,
     }),
+    loadAssemblyLineCosts({ supabase, tenantId, assemblyIds: [assembly.id] }),
   ]);
 
   return {
     assembly: {
+      line_cost_cents: lineCosts.get(assembly.id) ?? null,
       ...toAssemblySummary(
         savedAssembly,
         insertedItems.length,
@@ -459,19 +468,16 @@ export async function updateEstimateAssembly(
     });
   }
 
-  const items = await attachLinkedArticles({
-    supabase,
-    tenantId,
-    items: await loadEstimateAssemblyItems({ supabase, tenantId, assemblyId }),
-  });
-  const members = await loadEstimateAssemblyMembers({
-    supabase,
-    tenantId,
-    assemblyId,
-  });
+  const [items, members, lineCosts] = await Promise.all([
+    loadEstimateAssemblyItems({ supabase, tenantId, assemblyId })
+      .then((rows) => attachLinkedArticles({ supabase, tenantId, items: rows })),
+    loadEstimateAssemblyMembers({ supabase, tenantId, assemblyId }),
+    loadAssemblyLineCosts({ supabase, tenantId, assemblyIds: [assemblyId] }),
+  ]);
 
   return {
     assembly: {
+      line_cost_cents: lineCosts.get(assemblyId) ?? null,
       ...toAssemblySummary(updatedAssembly, items.length, members.length, countLinesWithoutReferencePrice(items)),
       items,
       members,

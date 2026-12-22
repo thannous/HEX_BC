@@ -160,6 +160,26 @@ describe("AssemblyLibraryTable", () => {
     expect(loadAssembly).toHaveBeenCalledOnce();
   });
 
+  it("dit qu’un coût historique ne se retrouve pas dans les lignes, et rien pour un ouvrage complet (#1588)", async () => {
+    const historic = { ...createAssemblySummary(), unit: "u", directCostCents: 3000, lineCostCents: 0 };
+    const complete = { ...historic, id: "assembly-complete", name: "Ouvrage complet", lineCostCents: 3000 };
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [historic, complete], busyAssemblyId: null, laborRoles: [], onEdit: vi.fn(), onRename: vi.fn(),
+      onDuplicate: vi.fn(), onDelete: vi.fn(),
+      loadAssembly: async (id: string) => createAssemblyDetail(id === complete.id ? complete : historic),
+    }));
+    const cost = (name: string) => screen.getByRole("button", { name: `Modifier ${name}` }).closest("tr")!
+      .querySelector('[data-label="Coût direct"]')!.textContent!.replace(/\s/g, " ");
+    expect(cost("Faux plafond")).toBe("30,00 € / uLignes : 0,00 €");
+    expect(cost("Ouvrage complet")).toBe("30,00 € / u");
+
+    fireEvent.click(screen.getByRole("button", { name: "Afficher le contenu de Ouvrage complet" }));
+    await screen.findByRole("region", { name: "Lignes de Ouvrage complet" });
+    expect(screen.queryByText(/pas le coût enregistré/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Afficher le contenu de Faux plafond" }));
+    expect(await screen.findByText(/^Les lignes donnent 0,00\s€, pas le coût enregistré\./)).toBeVisible();
+  });
+
   it("signale les lignes liées à un article sans prix de référence", async () => {
     const assembly = { ...createAssemblySummary(), itemCount: 2, itemsWithoutReferencePrice: 1 };
     const article = {
