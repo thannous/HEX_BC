@@ -215,6 +215,7 @@ export function LaborSplitCells({
           step="0.01"
           min={0}
           value={splitFields.k_mo_atelier}
+          emptyValue={1}
           parseValue={parseCoefficientDraft}
           aria-label={`Coefficient de main-d’œuvre en atelier pour ${item.title || "sans titre"}`}
           onFocus={kMoAtelierEditorProps.onFocus}
@@ -299,6 +300,7 @@ export function LaborSplitCells({
           step="0.01"
           min={0}
           value={standard ? item.k_mo ?? 1 : splitFields.k_mo_chantier}
+          emptyValue={1}
           parseValue={parseCoefficientDraft}
           aria-label={`Coefficient de main-d’œuvre${standard ? "" : " sur chantier"} pour ${item.title || "sans titre"}`}
           onFocus={kMoChantierEditorProps.onFocus}
