@@ -34,16 +34,16 @@ import { createFixtureDataset, type FixtureDataset } from "@/lib/takeoff/bench/b
 const ROOT = path.resolve(".");
 const OWNER = "fixture-user:fixture-tenant";
 
-async function npmScript() {
+async function npmScript(name: string) {
   const scripts = (JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
-  const [node, ...args] = scripts["takeoff:bench"].split(" ");
+  const [node, ...args] = scripts[name].split(" ");
   expect(node).toBe("node");
   return args;
 }
 
-function runBench(args: string[], options: { env?: Record<string, string>; cwd?: string } = {}) {
+function runBench(args: string[], options: { env?: Record<string, string>; cwd?: string; script?: string } = {}) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-    void npmScript().then((script) => {
+    void npmScript(options.script ?? "takeoff:bench").then((script) => {
       const cwd = options.cwd ?? ROOT;
       // From another directory, tsx is loaded from this checkout, as the canonical-checkout command does.
       const resolved = cwd === ROOT ? script
@@ -112,10 +112,11 @@ describe("takeoff:bench command", () => {
     expect([existing.code, existing.stderr]).toEqual([1, expect.stringMatching(/already exists/)]);
   });
 
-  it("refuses to run when @/ would resolve to another checkout", { timeout: 30_000 }, async () => {
+  it.each(["takeoff:bench", "takeoff:bench:tubes"])("refuses to run %s when @/ would resolve to another checkout", { timeout: 30_000 }, async (script) => {
     const tsconfig = path.join(scratch, "tsconfig.json");
     await writeFile(tsconfig, JSON.stringify({ extends: path.join(ROOT, "tsconfig.json") }));
-    const result = await runBench(benchArgs(), { env: { TAKEOFF_BENCH_CHATGPT_OWNER: OWNER, TSX_TSCONFIG_PATH: tsconfig } });
+    const args = script === "takeoff:bench" ? benchArgs() : ["--dataset", dataset.root];
+    const result = await runBench(args, { script, env: { TAKEOFF_BENCH_CHATGPT_OWNER: OWNER, TSX_TSCONFIG_PATH: tsconfig } });
     expect([result.code, result.stderr]).toEqual([1, expect.stringMatching(/another checkout/)]);
   });
 

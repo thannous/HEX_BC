@@ -14,6 +14,7 @@ import {
   NoiseFileSchema,
   PageTruthFileSchema,
   TruthFileSchema,
+  TubeTruthFileSchema,
   type GroupTruthFile,
   type ManifestDocument,
   type PageTruthFile,
@@ -40,8 +41,9 @@ import { OTHER_CLASSES } from "@/lib/takeoff/vectors/vocabulary";
 // truth file validates, refers to manifest documents of its own lot and uses known
 // keys; every workbook row is numbered by a basis its download supports, one per
 // document; no devis cell is split between plans or counted twice; truth/noise.json
-// records the noise result; a hand measurement (truth/measured) names lengths its plan's truth scores. It reports every error with its file and JSON path,
-// and never writes to the dataset. A truth plan whose download failed keeps its
+// records the noise result; a hand measurement (truth/measured) names lengths its plan's truth scores; a tube
+// reference (truth/tubes) is placed on the stored PDF. It reports every error with its file and JSON path, and
+// never writes to the dataset. A truth plan whose download failed keeps its
 // devis truth: it is listed in summary.truthWithoutBinary, and the bench skips it.
 
 export type BenchIssue = { file: string; path: string; message: string };
@@ -906,6 +908,30 @@ async function checkMeasured(check: DatasetCheck) {
   }
 }
 
+/** truth/tubes: the tubes of a plan placed on its stored PDF, named after it (takeoff:bench:tubes). */
+async function checkTubes(check: DatasetCheck) {
+  for (const entry of (await check.listDirectory("truth/tubes")) ?? []) {
+    const file = `truth/tubes/${entry.name}`;
+    if (!entry.isFile() || !TRUTH_FILE_NAME.test(entry.name)) {
+      check.error(file, [], "unexpected entry: tube references are <document id>.json");
+      continue;
+    }
+    const json = await check.readJson(file);
+    if (!json) continue;
+    const parsed = TubeTruthFileSchema.safeParse(json.value);
+    if (!parsed.success) {
+      check.zodErrors(file, parsed.error);
+      continue;
+    }
+    const { document: id, sha256, page } = parsed.data;
+    const document = check.reference(file, ["document"], id);
+    if (path.posix.basename(file, ".json") !== id) check.error(file, ["document"], "a tube reference is named truth/tubes/<document id>.json");
+    if (!document) continue;
+    if (document.sha256 !== sha256) check.error(file, ["sha256"], `not the PDF of ${id} in the manifest: its tubes are placed on another file`);
+    if (document.pages !== null && page > document.pages) check.error(file, ["page"], `page ${page} is beyond the ${document.pages} pages of ${id}`);
+  }
+}
+
 async function checkTruthDirectory(check: DatasetCheck) {
   const entries = await check.listDirectory("truth");
   if (!entries) {
@@ -915,7 +941,7 @@ async function checkTruthDirectory(check: DatasetCheck) {
   }
   for (const entry of entries) {
     const file = `truth/${entry.name}`;
-    if (entry.isDirectory() && (entry.name === "pages" || entry.name === "groups" || entry.name === "measured")) continue;
+    if (entry.isDirectory() && (entry.name === "pages" || entry.name === "groups" || entry.name === "measured" || entry.name === "tubes")) continue;
     if (!entry.isFile() || !TRUTH_FILE_NAME.test(entry.name)) {
       check.error(file, [], "unexpected entry: truth files are <lowercase anonymous name>.json");
       continue;
@@ -930,6 +956,7 @@ async function checkTruthDirectory(check: DatasetCheck) {
   await checkAnnotations(check, "pages");
   await checkAnnotations(check, "groups");
   await checkMeasured(check);
+  await checkTubes(check);
 }
 
 /**

@@ -890,6 +890,25 @@ describe("takeoff bench dataset check", () => {
     expect(result.summary).toMatchObject({ pageFiles: 5, groupFiles: 1 });
   });
 
+  it("checks that a tube reference is placed on the stored PDF of its plan", async () => {
+    const manifest = JSON.parse(await readFile(path.join(dataset.root, "manifest.json"), "utf8")) as { documents: Array<{ id: string; sha256: string }> };
+    const sha = manifest.documents.find((document) => document.id === "a-plan-01")!.sha256;
+    const reference = { schema_version: 1, document: "a-plan-01", sha256: sha, scale: "1/50", method: "Fictional: traced by hand.", same_networks: [],
+      tolerance_pt: 6, tubes: [{ network: "EF", dn: 22, points: [[10, 10], [90, 10]] }] };
+    await dataset.writeJson("truth/tubes/a-plan-01.json", reference);
+    expect((await checkTakeoffBenchDataset(dataset.root)).errors).toEqual([]);
+
+    await dataset.writeJson("truth/tubes/a-plan-01.json", { ...reference, sha256: "0".repeat(64), page: 9 });
+    await dataset.writeJson("truth/tubes/a-plan-09.json", { ...reference, document: "a-plan-09" });
+    await dataset.writeJson("truth/tubes/c-plan-01.json", { ...reference, tubes: [] });
+    const result = await checkTakeoffBenchDataset(dataset.root);
+    expectIssue(result, "truth/tubes/a-plan-01.json", "sha256", /not the PDF of a-plan-01/);
+    expectIssue(result, "truth/tubes/a-plan-01.json", "page", /beyond the 2 pages/);
+    expectIssue(result, "truth/tubes/a-plan-09.json", "document", /not in the manifest/);
+    expectIssue(result, "truth/tubes/c-plan-01.json", "tubes", /./);
+    expect(result.errors).toHaveLength(4);
+  });
+
   function measuredTruth(document: string, lines: Array<Record<string, unknown>>) {
     return { schema_version: 1, document, method: "Fictional method: along the axis of the drawn pipe.", measured_by: "Fictional estimator",
       measured_on: "2026-11-12", lines };

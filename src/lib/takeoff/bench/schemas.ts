@@ -20,7 +20,8 @@ import { freeTakeoffLevelLabel, TAKEOFF_PAGE_TYPES } from "@/lib/takeoff/page-tr
 // Git (`outputs/takeoff-bench-dataset/`): `manifest.json`, `raw/<id>.<ext>`,
 // `truth/<id>.json`, `truth/noise.json`, and the optional `truth/pages/` (page
 // types, owned by TI-663), `truth/groups/` (path-group classes, owned by
-// TI-662) and `truth/measured/` (lengths measured by hand on a plan, TI-662). Objects are strict so that a misspelt field fails instead of being
+// TI-662), `truth/measured/` (lengths measured by hand on a plan, TI-662) and
+// `truth/tubes/` (every tube placed on its sheet, for takeoff:bench:tubes). Objects are strict so that a misspelt field fails instead of being
 // ignored; the pages and groups schemas stay minimal and open for their owners.
 
 type Path = Array<string | number>;
@@ -641,6 +642,45 @@ export const MeasuredTruthFileSchema = z.strictObject({
   }
 });
 
+const PagePointSchema = z.tuple([z.number(), z.number()]);
+const TubeNetworkSchema = z.string().regex(/^[A-Z][A-Z0-9-]*$/, "a network is a code like EF or HW-S");
+
+/**
+ * truth/tubes/<id>.json: the tubes of one sheet, each where the plan draws it, for `takeoff:bench:tubes`. They come
+ * from the designer's model or are traced by hand, on the whole sheet or inside `zone`. Every position is in page
+ * points of raw/<id>.pdf as displayed (1/72 in, origin at the top left, y down), whose SHA-256 is given: positions
+ * mean nothing on another revision. Plan view only: a vertical tube has no length on the sheet and is left out.
+ */
+export const TubeTruthFileSchema = z.strictObject({
+  schema_version: z.literal(1),
+  /** The name of the PDF, raw/<id>.pdf, and of this file. */
+  document: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "is made of lowercase letters, digits and hyphens"),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/, "must be a lowercase hexadecimal SHA-256"),
+  page: z.number().int().min(1).default(1),
+  /** Given to the reader, so that the comparison judges the tubes and not the reading of the scale. */
+  scale: ScaleSchema,
+  /** Where the tubes come from and what was left out. */
+  method: Text,
+  /** Networks this reference does not tell apart, e.g. [["EU", "EV", "EUV"], ["ECS", "RECS"]]; [] when it tells them all. */
+  same_networks: z.array(z.array(TubeNetworkSchema).min(2)),
+  /** How far a tube may be read from its reference and still be that tube: the accuracy of these positions. */
+  tolerance_pt: z.number().positive().max(20),
+  /** The surveyed part of the sheet, a polygon; nothing is counted outside it. Absent: the whole sheet. */
+  zone: z.array(PagePointSchema).min(3).optional(),
+  tubes: z.array(z.strictObject({
+    /** A code of trade-keys.ts, or another one for a network MergeOne does not know: its metres are never read right. */
+    network: TubeNetworkSchema,
+    /** The size the plan prints (22 for DN 22 or Ø 22); null when it prints none, and reading none is then right. */
+    dn: z.number().int().positive().nullable(),
+    /** The axis, a polyline. */
+    points: z.array(PagePointSchema).min(2),
+  })).min(1),
+}).superRefine((truth, ctx) => {
+  const codes = truth.same_networks.flat();
+  if (new Set(codes).size !== codes.length) addIssue(ctx, ["same_networks"], "a network is listed twice");
+});
+
+export type TubeTruthFile = z.infer<typeof TubeTruthFileSchema>;
 export type ManifestDocument = z.infer<typeof ManifestDocumentSchema>;
 export type TakeoffBenchManifest = z.infer<typeof ManifestSchema>;
 export type PageTruthFile = z.infer<typeof PageTruthFileSchema>;

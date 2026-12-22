@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { CHATGPT_REASONING_EFFORTS, type ChatGptReasoningEffort } from "../../ai/chatgpt-model-preferences";
 import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 
@@ -32,6 +34,15 @@ export class BenchUsageError extends Error {
 }
 
 export class BenchRefusal extends Error {}
+
+/** `@/` follows the tsconfig tsx loads: from another checkout, a script would measure that code under its own commit. */
+export function assertOwnCode(checkout: string) {
+  const expected = path.join(checkout, "tsconfig.json");
+  const effective = path.resolve(process.env.TSX_TSCONFIG_PATH ?? path.join(process.cwd(), "tsconfig.json"));
+  if (effective !== expected) {
+    throw new BenchRefusal(`@/ would resolve to another checkout (${path.dirname(effective)}): set TSX_TSCONFIG_PATH=${expected}.`);
+  }
+}
 
 export type BenchEffort = ChatGptReasoningEffort | null;
 
