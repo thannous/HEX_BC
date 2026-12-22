@@ -10,10 +10,11 @@ import { parseHexColor, type Rgb } from "../../vectors/colors";
  *   - `size`: drawn at a scale more than SIZE_TOLERANCE from the page's reference (referenceScale);
  *   - `fill`: filled where the model is hollow, or the reverse, or filled by another rule (even-odd, nonzero);
  *   - `notext`: the model holds lettering, the copy none; `text`: the copy holds lettering, the model none;
- *   - `stroke`: matching the drawing required joining strokes or discounting a hatch.
+ *   - `stroke`: matching the drawing required joining strokes or discounting a hatch;
+ *   - `hidden`: a part of the drawing is not printed there (count-marks-symbol-ink.ts), covered or missing.
  * A copy without doubt is the same symbol.
  */
-export const SYMBOL_DOUBTS = ["pen", "size", "fill", "notext", "text", "stroke"] as const;
+export const SYMBOL_DOUBTS = ["pen", "size", "fill", "notext", "text", "stroke", "hidden"] as const;
 export type SymbolDoubt = (typeof SYMBOL_DOUBTS)[number];
 
 /**
@@ -105,7 +106,7 @@ export function withSizeDoubt<T extends { scale: number; doubts: readonly Symbol
     : { ...pin, doubts: SYMBOL_DOUBTS.filter((doubt) => doubt === "size" || pin.doubts.includes(doubt)) });
 }
 
-const WEIGHTS: Record<Exclude<SymbolDoubt, "size">, number> = { pen: 0.5, fill: 0.45, notext: 0.55, text: 0.55, stroke: 0.4 };
+const WEIGHTS: Record<Exclude<SymbolDoubt, "size">, number> = { pen: 0.5, fill: 0.45, notext: 0.55, text: 0.55, stroke: 0.4, hidden: 0.6 };
 
 /**
  * How likely a copy is the model's symbol, in (0, 1]: 1 without doubt; each doubt lowers it, a size the more it strays.
@@ -123,12 +124,14 @@ export function copyLikelihood(doubts: readonly SymbolDoubt[], ratio = 1) {
  * matcher judges (lettering in another form on each side): 32 characters at most, as the proposals take.
  */
 export const SYMBOL_VECTOR_VERSION = "symbol-v2";
-// Keep the existing spelling for all historical proposals. A repaired drawing uses short
-// codes alongside "stroke" so even the longest combination fits the 32-character field.
+// Keep the existing spelling for all historical proposals. A repaired or partly hidden drawing uses short
+// codes after "stroke" or "hidden" so even the longest combination fits the 32-character field.
+const LEADING = ["stroke", "hidden"] as const;
 export function symbolDoubtVersion(doubts: readonly SymbolDoubt[]) {
   const written = SYMBOL_DOUBTS.filter((doubt) => doubts.includes(doubt) && !(doubt === "notext" && doubts.includes("text")));
-  if (written.includes("stroke")) return [SYMBOL_VECTOR_VERSION, "q", "stroke",
-    ...written.filter((doubt) => doubt !== "stroke").map((doubt) => doubt[0])].join(".");
+  const leading = LEADING.find((doubt) => written.includes(doubt));
+  if (leading) return [SYMBOL_VECTOR_VERSION, "q", leading,
+    ...written.filter((doubt) => doubt !== leading).map((doubt) => doubt[0])].join(".");
   return written.length ? [SYMBOL_VECTOR_VERSION, "q", ...written].join(".") : SYMBOL_VECTOR_VERSION;
 }
 
@@ -137,5 +140,7 @@ export function symbolDoubtsOf(methodVersion: string | null | undefined): Symbol
   const prefix = SYMBOL_VECTOR_VERSION + ".q.";
   if (!methodVersion?.startsWith(prefix)) return [];
   const codes = methodVersion.slice(prefix.length).split(".");
-  return SYMBOL_DOUBTS.filter((doubt) => codes.includes(doubt) || (codes[0] === "stroke" && codes.includes(doubt[0])));
+  // "stroke" is never shortened: its letter stands for "size".
+  const short = LEADING.some((doubt) => doubt === codes[0]);
+  return SYMBOL_DOUBTS.filter((doubt) => codes.includes(doubt) || (short && doubt !== "stroke" && codes.includes(doubt[0])));
 }

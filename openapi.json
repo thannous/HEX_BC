@@ -57536,7 +57536,7 @@
                                         "maximum": 9007199254740991
                                       },
                                       "doubtful": {
-                                        "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli ou texte à vérifier.",
+                                        "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli, texte ou partie manquante à vérifier.",
                                         "type": "integer",
                                         "minimum": 0,
                                         "maximum": 9007199254740991
@@ -59057,7 +59057,7 @@
                     "doubts": {
                       "description": "Copie à vérifier en raison de la couleur, de la taille, du remplissage, du texte, de hachures ou de traits fragmentés. Présentée à part, jamais comptée.",
                       "minItems": 1,
-                      "maxItems": 6,
+                      "maxItems": 7,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -59067,7 +59067,8 @@
                           "fill",
                           "notext",
                           "text",
-                          "stroke"
+                          "stroke",
+                          "hidden"
                         ]
                       }
                     }
@@ -59495,7 +59496,7 @@
                                     "maximum": 9007199254740991
                                   },
                                   "doubtful": {
-                                    "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli ou texte à vérifier.",
+                                    "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli, texte ou partie manquante à vérifier.",
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
@@ -60088,7 +60089,7 @@
                                 "maximum": 9007199254740991
                               },
                               "doubtful": {
-                                "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli ou texte à vérifier.",
+                                "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli, texte ou partie manquante à vérifier.",
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991

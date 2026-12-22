@@ -5,7 +5,7 @@
 
 ## Evidence
 
-- Revision, environment, checks and journey results
-- Independent review and fixes
+- Checks run and what they showed
+- Independent review and fixes, when required
 - Poids JS : +N kB, pourquoi
 - Remaining failures and limits
