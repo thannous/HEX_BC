@@ -240,6 +240,47 @@ describe("inkSymbolHits", () => {
       expect(cells.every(({ doubts }) => doubts.includes("stroke"))).toBe(true);
     });
 
+    it("measures no size against the cells of a grid", async () => {
+      const sheet = await drawing((page, line) => {
+        page.drawRectangle({ x: 40, y: 220, width: 40, height: 40, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+        for (let i = 0; i <= 6; i++) line(150, 100 + 20 * i, 350, 100 + 20 * i);
+        for (const odd of [0, 1]) for (let i = 0; i <= 10; i++) for (let j = odd; j < 6; j += 2) line(150 + 20 * i, 100 + 20 * j, 150 + 20 * i, 120 + 20 * j);
+      });
+      const source = await drawing((page) => page.drawRectangle({ x: 50, y: 230, width: 20, height: 20, borderColor: rgb(0, 0, 0), borderWidth: 0.4 }));
+      const { hits, limited, reference } = inkSymbolHits(sheet, inkPattern(source, box(60, 60, 13))!, { deadline: performance.now() + 20_000 });
+      expect(limited).toBe(false);
+      expect(reference).toBeCloseTo(2, 1);
+      expect(near(hits, { x: 60, y: 60 })?.doubts).toEqual([]);
+      expect(hits.filter(({ doubts }) => !doubts.length)).toHaveLength(1);
+    });
+
+    it("asks about an outline in another colour around the same fill", async () => {
+      const sheet = await drawing((page) => {
+        for (const [x, outline] of [[60, rgb(0, 0, 0)], [120, rgb(0, 0, 0)], [180, rgb(0.6, 0.6, 0.6)]] as const) {
+          page.drawRectangle({ x: x - 10, y: 230, width: 20, height: 20, color: rgb(1, 0, 0) });
+          const at = [[-10, 230], [10, 230], [10, 250], [-10, 250]].map(([a, y]) => ({ x: x + a, y }));
+          for (const i of [0, 2, 1, 3]) page.drawLine({ start: at[i], end: at[(i + 1) % 4], thickness: 0.4, color: outline });
+        }
+      });
+      const { hits } = find(sheet, box(60, 60, 13));
+      expect(near(hits, { x: 120, y: 60 })?.doubts).toEqual([]);
+      expect(near(hits, { x: 180, y: 60 })?.doubts).toEqual(["pen"]);
+    });
+
+    it("leaves out of a symbol's lettering an annotation taller than it", async () => {
+      const pdf = await PDFDocument.create();
+      const sheet = pdf.addPage([400, 300]), font = await pdf.embedFont(StandardFonts.Helvetica);
+      for (const x of [60, 160]) {
+        sheet.drawRectangle({ x: x - 10, y: 230, width: 20, height: 20, borderColor: rgb(0, 0, 0), borderWidth: 0.4 });
+        sheet.drawText("A", { x: x - 8, y: 238, size: 5, font });
+      }
+      sheet.drawText("I", { x: 155, y: 225, size: 40, font });
+      const page = indexInkPage(await extractVectorPage(await pdf.save(), 1, { includeFilledSymbols: true }))!;
+      const { hits, setAside } = find(page, box(60, 60, 13));
+      expect(setAside).toBe(0);
+      expect(near(hits, { x: 160, y: 60 })?.doubts).toEqual([]);
+    });
+
     it("reads the lettering of a symmetrical symbol in the turn that fits it", async () => {
       const pdf = await PDFDocument.create();
       const sheet = pdf.addPage([400, 300]), font = await pdf.embedFont(StandardFonts.Helvetica);
