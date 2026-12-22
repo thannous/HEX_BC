@@ -19,6 +19,7 @@ import { changeTakeoffObjective, getTakeoffObjectives, getUnresolvedRevisionRead
   TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS, TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES,
   TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffObjective, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { planReadingReservationReach, planReadingRole, type PlanReadingReservationReach } from "@/lib/takeoff/plan-reading-inputs";
+import { hasUnsupportedReferenceFormat } from "@/lib/takeoff/preparation-reference-format";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
 
 /**
@@ -26,7 +27,13 @@ import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
  * measure; of a reference (the CCTP) a reading receives the technical prescription alone; the DPGF, which no reading
  * receives, is compared with after once imported (the piece alone promises nothing).
  */
-export function sourceRole(kind: TakeoffPreparation["sources"][number]["kind"]) {
+export function sourceRole(source: TakeoffPreparation["sources"][number]) {
+  if (hasUnsupportedReferenceFormat(source)) {
+    return source.active
+      ? "Format non pris en charge pour la lecture des plans. Décochez cette pièce pour continuer."
+      : "Format non pris en charge pour la lecture des plans. La pièce reste disponible dans le dossier.";
+  }
+  const { kind } = source;
   const role = planReadingRole(kind);
   if (role === "measured") return "Utilisé pour mesurer";
   if (role === "reference") return "Seule sa prescription technique est transmise au lecteur de plans.";
@@ -329,7 +336,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
           <input type="checkbox" className="mt-1 size-4" checked={source.active} disabled={unresolved.has(source.document_id)} onChange={(event) => changeSource(source.document_id, { active: event.target.checked })} aria-label={`Utiliser ${source.document_name}`} />
           <span className="min-w-0 break-words">{source.document_name}{source.revision && <span className="ml-2 text-xs font-normal text-muted-foreground">Indice {source.revision}</span>}</span>
         </label>
-        {source.active && sourceRole(source.kind) && <p className="pl-6 text-xs text-muted-foreground">{sourceRole(source.kind)}</p>}
+        {source.active && sourceRole(source) && <p className="pl-6 text-xs text-muted-foreground">{sourceRole(source)}</p>}
         {draft.provenance && getUnresolvedRevisionReading(source) && <RevisionReadingChoice source={source} onChange={(patch) => changeSource(source.document_id, patch)} />}
         {source.active && <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} pageCount={source.page_count ?? null}
           entry={pageEntries[source.document_id] ?? null} onEntry={(entry) => onPageEntry(source.document_id, entry)} onChange={(pages) => changeSource(source.document_id, { pages })} />}
@@ -479,7 +486,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
           ) : <p className="font-medium">À préciser</p>}
         </dd>
       </div>
-      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${formatPageSelection(source.pages)}` : " · toutes les pages"}${sourceRole(source.kind) ? ` · ${sourceRole(source.kind)}` : ""}`).join(" ; ") || "Aucune"}</dd></div>
+      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${formatPageSelection(source.pages)}` : " · toutes les pages"}${sourceRole(source) ? ` · ${sourceRole(source)}` : ""}`).join(" ; ") || "Aucune"}</dd></div>
       <div><dt className="text-muted-foreground">Périmètre</dt><dd className="mt-1">{scopeSummary}</dd></div>
       <div><dt className="text-muted-foreground">Exclusions</dt><dd className="mt-1">{draft.scope.exclusions.join(" · ") || "Aucune exclusion déclarée"}</dd></div>
       <div><dt className="text-muted-foreground">Conventions</dt><dd className="mt-1">{({ unknown: "Base inconnue", documented: "Comptage ou quantités documentaires", dimensioned: "Cotes explicites", calibrated: "Échelle par calibration", documentary_evidence: "Cotes et preuves du dossier" })[draft.conventions.measurement_basis]} · {draft.conventions.unit_mode === "per_item" ? "Unité par ouvrage" : draft.conventions.unit ?? "unité inconnue"}</dd></div>

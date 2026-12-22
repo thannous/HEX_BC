@@ -894,7 +894,7 @@ export function TakeoffPreparationPage({
             {!plan.active ? plan.document_name + " · Hors lecture"
               : plan.kind === "plan" ? describePlanSource(plan, scope)
               : [plan.document_name, plan.pages.length ? `p. ${formatPageSelection(plan.pages)}` : "toutes les pages",
-                sourceRole(plan.kind)].filter(Boolean).join(" · ")}
+                sourceRole(plan)].filter(Boolean).join(" · ")}
           </span>
           <Button type="button" size="sm" variant="link" aria-label={`Modifier ${plan.kind === "plan" ? "le plan" : "la pièce"} ${plan.document_name}`}
             onClick={() => goTo("plans", plan.document_id)}>Modifier</Button>

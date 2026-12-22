@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createEmptyTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparationUnknown } from "@/lib/takeoff/preparation";
 
-import { PagesField, TakeoffPreparationFields } from "./TakeoffPreparationFields";
+import { PagesField, sourceRole, TakeoffPreparationFields } from "./TakeoffPreparationFields";
 
 afterEach(cleanup);
 
@@ -11,6 +11,13 @@ const source = (id: string, kind: "plan" | "dpgf" | "cctp" | "other") => takeoff
   document_id: id, document_name: `${id}.pdf`, kind, revision: "A", source_version: `${id}-a`, pages: [], active: true, confirmed: true });
 const reservation = (id: string, piece: string | null): TakeoffPreparationUnknown => ({ id, question: `Hauteur ${id} ?`,
   impact: "reservation", status: "answered", answer: "2,50 m", responsible: null, source_document_id: piece, page: null });
+
+it("explains an unsupported CCTP without promising its transmission", () => {
+  const word = { ...source("spec", "cctp"), document_name: "Specification.docx" };
+  expect(sourceRole(word)).toContain("Décochez cette pièce");
+  expect(sourceRole({ ...word, active: false })).toContain("reste disponible dans le dossier");
+  expect(sourceRole(source("spec", "cctp"))).toContain("prescription technique");
+});
 
 // TI-775: a reservation of a piece no reading receives, or of a piece the preparation no longer holds, does not reach the
 // reader of plans, answer included. The member is told so under it, from the reading rule (M653-02).

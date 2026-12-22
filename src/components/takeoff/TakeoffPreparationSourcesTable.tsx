@@ -161,7 +161,7 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
                 <span>{history === "Échec" ? "Dernière lecture en échec" : history}</span></span>}
             </div>
             <span className="plan-number" title={row.number}>{row.number || "·"}</span>
-            {isPlan ? <PlanReading row={row} compact count={count} onSelect={value => select(row, value)} /> : <span>{sourceRole(source.kind)}</span>}
+            {isPlan ? <PlanReading row={row} compact count={count} onSelect={value => select(row, value)} /> : <span>{sourceRole(source)}</span>}
             <Button variant="ghost" size="sm" type="button" className="plan-scale" disabled={!row.pdf || !row.checked || !row.canDraw}
               aria-label={"Échelle de " + label} onClick={() => start(false, { id, page: measurementPages(plan)[0] ?? first, tool: "scale" })}>{row.scale || "—"}</Button>
             {row.pdf ? <>

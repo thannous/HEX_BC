@@ -1,3 +1,4 @@
+import { hasUnsupportedReferenceFormat } from "./preparation-reference-format";
 import { compareCopies, incompatibleCopies } from "./plan-inventory";
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION, incompatiblePlanCopies } from "./scope-restrictions";
 import { isSameDocument } from "@/lib/takeoff/page-contributions";
@@ -52,7 +53,7 @@ export function buildDeducedTakeoffPreparation(input: {
     const saved = savedById.get(source.document_id);
     const result = { ...(saved ?? source) };
     if (source.kind !== "plan") {
-      result.active = saved?.active ?? isDossierDefaultSource(source, input.planSetId);
+      result.active = saved?.active ?? (isDossierDefaultSource(source, input.planSetId) && !hasUnsupportedReferenceFormat(source));
       return result;
     }
     const wasCurrentSet = preparation.provenance ? preparation.provenance.plan_set_id === source.plan_set_id : legacySelections.has(source.plan_set_id);
