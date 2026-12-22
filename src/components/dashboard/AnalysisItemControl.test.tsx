@@ -2,15 +2,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import AnalysisItemControl from "./AnalysisItemControl";
 
-const state = vi.hoisted(() => ({ decide: vi.fn(), check: { state: "running" } as {
+const state = vi.hoisted(() => ({ decide: vi.fn(), read: {} as { error?: Error; isValidating?: boolean }, check: { state: "running" } as {
   state: string; evidence?: string; quantity?: number; unit?: string;
 } }));
-vi.mock("swr", () => ({ default: () => ({ data: { updatedAt: "same-revision", designation: "Siphon de sol",
+vi.mock("swr", () => ({ default: () => ({ ...state.read, data: { updatedAt: "same-revision", designation: "Siphon de sol",
   check: state.check, canCheck: true, canEnter: true, canExclude: true, unit: "u", page: 1, quantity: 1, href: "/plan" } }) }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-item-control", () => ({ decideItemControlAction: state.decide }));
 const props = { address: { name: "R+8", viewerKey: "viewer", itemId: "item", designation: "Siphon de sol",
   jobId: "job", projectId: "project" }, onBusyChange: vi.fn(), onClose: vi.fn(), onDone: vi.fn() };
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); state.read = {}; });
 
 it("leaves the running state on expiry even with the same database revision", () => {
   state.check = { state: "running" };
@@ -62,4 +62,21 @@ it.each(["validated", "review"])("sends a single explicit attestation and handle
   expect(state.decide).toHaveBeenCalledWith(props.address, "same-revision", {
     kind: "confirm", quantity: "1", category: "documented_calculation", note,
   });
+});
+
+it("checks a cached reading once, then keeps the entry in progress through a refresh and its failure", () => {
+  state.check = { state: "matched", evidence: "1 siphon" };
+  state.read = { isValidating: true };
+  const form = render(<AnalysisItemControl {...props} />);
+  expect(screen.getByText("Lecture de la mesure enregistrée…")).toBeVisible();
+  state.read = {};
+  form.rerender(<AnalysisItemControl {...props} />);
+  fireEvent.change(screen.getByLabelText(/Preuve ou calcul/), { target: { value: "Local B, repère S1." } });
+  for (const read of [{ isValidating: true }, { error: new Error("réseau") }]) {
+    state.read = read;
+    form.rerender(<AnalysisItemControl {...props} />);
+    expect(screen.getByLabelText(/Preuve ou calcul/)).toHaveValue("Local B, repère S1.");
+  }
+  expect(screen.getByRole("alert")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Actualiser" })).toBeVisible();
 });

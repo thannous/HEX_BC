@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
+import { Breakdown } from "./Breakdown";
 import { Synthesis } from "./Synthesis";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -22,7 +23,7 @@ function show(changes: Partial<ComponentProps<typeof Synthesis>> = {}) {
       net: 2000000, lineTotal: 2000000, missingRate: false, grossLines: false,
       lots: 1, hours: 320, labor: 1360000, supplies: 100000, lines: [
         { id: "a", title: "Ouvrage", lot: "Lot test", lotId: "lot", type: "Non renseigné",
-          supplies: 100000, net: 2000000, hours: 320, labor: 1360000 },
+          supplies: 100000, net: 2000000, hours: 320 },
       ] }}
     {...changes}>Historique</Synthesis>);
 }
@@ -79,6 +80,16 @@ it("donne accès aux répartitions et aux lignes du chiffrage", () => {
   }
   fireEvent.click(screen.getByRole("button", { name: /Détail des lignes/ }));
   expect(screen.getByRole("link", { name: "Ouvrage" })).toHaveAttribute("href", "/dashboard/estimates/v/edit?focusItemId=a");
+});
+
+it.each([[5, false], [6, true]])("nomme le lot de chaque ligne seulement dans le groupe « Autres » (%i lots)", (count, grouped) => {
+  const lines = Array.from({ length: count }, (_, i) => ({ id: "l" + i, title: "Ligne " + i, lot: "Lot " + i, lotId: "lot" + i,
+    type: "Tube", supplies: 1000 - i, net: 1000, hours: 1 }));
+  render(<Breakdown base="/v" selected="" select={vi.fn()} money={String} data={{ roles: [], net: 1, lineTotal: 1,
+    missingRate: false, grossLines: false, lots: count, hours: 1, labor: 1, supplies: 1000 * count, lines }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Achats par lot" }));
+  fireEvent.click(screen.getByRole("button", { name: grouped ? /Autres \(2\)/ : /Lot 4/ }));
+  expect(screen.getByText(grouped ? "Ligne 4 · Lot 4" : "Ligne 4")).toBeVisible();
 });
 
 it("ne laisse pas croire que le devis est prêt si les contrôles manquent", () => {

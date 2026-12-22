@@ -322,6 +322,8 @@ export async function updateAffaireRegisterEntryWithEvent(input: {
     if (error.message === "AFFAIRE_REGISTER_ANSWER_STALE") throw conflict("Ce point a changé. Relisez la décision avant de répondre.");
     if (error.message === "AFFAIRE_REGISTER_CLIENT_STALE") throw conflict("Le client a changé. Vérifiez la fiche avant de confirmer.");
     if (error.message === "AFFAIRE_REGISTER_TAKEOFF_STALE") throw conflict("Le métré a changé. Rouvrez le contrôle avant de confirmer.");
+    // A decision recorded for the brief takes its lock without waiting (20261221150700).
+    if (error.code === "55P03") throw conflict("Le brief est en cours d’enregistrement. Réessayez dans un instant.");
     if (error.message === "AFFAIRE_BRIEF_REGISTER_CHANGED") {
       throw conflict("Le brief a changé. Actualisez le registre avant de décider.");
     }
