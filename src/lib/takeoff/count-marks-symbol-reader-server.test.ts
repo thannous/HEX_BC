@@ -1,4 +1,4 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -177,5 +177,27 @@ describe("makeSymbolReader on a fixture exported as hundreds of strokes", () => 
     expect(there.marks.map(({ proposals }) => symbolDoubtsOf(proposals[0].method_version))).toEqual([[], ["hidden"]]);
     // Read from the drawings: no picture is made.
     expect(renderPdfPages).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it("searches the picture of a sheet too dense for the only matcher that reads the example", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
+    const pdf = await PDFDocument.create();
+    // A shallow V of three vertices: a symbol for the vertex matcher, too little ink for the other.
+    for (const x of [60, 200]) {
+      const page = pdf.addPage([500, 300]);
+      page.drawSvgPath(`M ${x - 9} 50 L ${x} 57 L ${x + 9} 50`, { x: 0, y: 300, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+    }
+    const bytes = await pdf.save();
+    vi.mocked(extractVectorPage).mockImplementation(async (...args) => {
+      const page = await actual.extractVectorPage(...args);
+      return args[1] === 1 ? page : { ...page, paths: Array.from({ length: 100_000 }, () => page.paths[0]) };
+    });
+    const [one, two] = await countMarkPageFrames(bytes, [1, 2]);
+    const example = { x0: 46 / 500, y0: 44 / 300, x1: 74 / 500, y1: 63 / 300 };
+    const search = await makeSymbolReader({ bytes, ...one }, example, performance.now() + 20_000);
+    const target = { bytes, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
+    expect((await search!({ ...target, ...one }, [])).status).toBe("vector");
+    expect((await search!({ ...target, ...two }, [])).status).not.toBe("vector");
+    expect(vi.mocked(renderPdfPages).mock.calls.map(([, options]) => options.pages)).toEqual(expect.arrayContaining([[2]]));
   }, 30_000);
 });

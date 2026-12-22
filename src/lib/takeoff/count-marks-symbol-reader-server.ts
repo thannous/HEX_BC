@@ -161,7 +161,7 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
   const drawing = sourceVector?.paths.length && !isRasterExtraction(sourceVector) ? sourceVector : null;
   const pattern = drawing && drawing.paths.length <= MAX_PAIRED_PATHS ? vectorPattern(drawing, example) : null;
   // The example as ink; its page's index lives until that page is searched, like the first picture below.
-  let sourceInk = drawing ? indexInkPage(drawing) : undefined;
+  let sourceInk = drawing ? indexInkPage(drawing, () => !!stop?.aborted() || performance.now() >= sourceDeadline) ?? undefined : undefined;
   const framed = { x0: example.x0 * source.geometry.width, y0: example.y0 * source.geometry.height,
     x1: example.x1 * source.geometry.width, y1: example.y1 * source.geometry.height };
   const printed = sourceInk ? inkPattern(sourceInk, framed) : null;
@@ -214,13 +214,17 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       && !exclusions.some((box) => boxContains(box, centre));
     const onInstallation = installationOf(vector, pageDeadline);
     const frame = { sheet: target.fileId, generation: target.revision, page: target.page, width, height };
-    if ((pattern || printed) && vector?.paths.length && !isRasterExtraction(vector)) {
+    const drawing = vector?.paths.length && !isRasterExtraction(vector) ? vector : null;
+    const pairs = !!pattern && !!drawing && drawing.paths.length <= MAX_PAIRED_PATHS;
+    const ink = printed && drawing ? inkReady ?? indexInkPage(drawing, () => stopped(pageDeadline)) : null;
+    // A sheet neither matcher of drawings can search is left to its picture.
+    if (vector && (pairs || (printed && ink))) {
       const keep = (centre: Point) => eligible({ x: centre.x / width, y: centre.y / height }) && onInstallation(centre);
-      const paired = pattern && vector.paths.length <= MAX_PAIRED_PATHS
+      const paired = pairs
         ? vectorSymbolHits(vector, pattern, pageDeadline, { aborted: pageStop?.aborted, keep })
         : { hits: [], setAside: 0, setAsideAt: [], limited: false };
-      const inked = printed ? inkSymbolHits(inkReady ?? indexInkPage(vector), printed, { aborted: pageStop?.aborted, keep,
-        deadline: pageDeadline, model: samePage ? framed : undefined }) : { hits: [], setAside: 0, limited: false };
+      const inked = printed && ink ? inkSymbolHits(ink, printed, { aborted: pageStop?.aborted, keep,
+        deadline: pageDeadline, model: samePage ? framed : undefined }) : { hits: [], setAside: 0, limited: !!printed };
       const found = { hits: withPrintedCopies(paired, inked.hits), limited: paired.limited || inked.limited,
         setAside: Math.max(paired.setAside, inked.setAside) };
       // The copies without doubt first, then the questions, the most probable first (vectorSymbolHits): at most
