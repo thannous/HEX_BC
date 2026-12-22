@@ -93,9 +93,12 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
     COMMIT;`);
 
   // Another member's change shows at the next idle read, within two minutes, and at once when the tab regains focus.
-  await regainFocus(browser);
-  await expect(button).toBeVisible({ timeout: 40_000 });
-  await expect(button).toHaveAttribute("aria-description", "Analyse en cours");
+  // The page may still be receiving its first read: a focus that lands on a running read starts no other one, and the
+  // next idle read is far away. The tab therefore regains focus until the indicator shows the change.
+  await expect.poll(async () => {
+    await regainFocus(browser);
+    return button.getAttribute("aria-description");
+  }).toBe("Analyse en cours");
   const engineer = await apiRequest<{ data: { affaires: { id: string }[] } }>(browser, "GET", path);
   expect(engineer.status).toBe(200);
   expect(engineer.body.data.affaires.map(({ id }) => id)).toEqual([own]);
