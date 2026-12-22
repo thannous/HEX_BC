@@ -5,11 +5,7 @@ vi.mock("@/lib/estimates/version-read-server", () => ({
   listEstimateItems: vi.fn(),
 }));
 vi.mock("@/lib/estimates/supplier-comparison-server", () => ({
-  getEstimateSupplierComparisons: vi.fn(),
-}));
-vi.mock("@/lib/estimates/supplier-export-search", async (original) => ({
-  ...await original<typeof import("@/lib/estimates/supplier-export-search")>(),
-  loadSupplierExportSearch: vi.fn(async () => null),
+  getEstimateSupplierComparisonsForExport: vi.fn(),
 }));
 vi.mock("@/lib/estimates/v3-export", async (original) => ({
   ...await original<typeof import("@/lib/estimates/v3-export")>(),
@@ -19,7 +15,7 @@ vi.mock("@/lib/estimates/v3-export", async (original) => ({
 import { streamEstimateVersionBdcV11Xlsx } from "@/lib/estimates/bdc-export";
 import { streamEstimateVersionDpgfXlsx } from "@/lib/estimates/dpgf-export";
 import { streamEstimateVersionXlsx, type WorkbookWriterFactory } from "@/lib/estimates/export-stream";
-import { getEstimateSupplierComparisons } from "@/lib/estimates/supplier-comparison-server";
+import { getEstimateSupplierComparisonsForExport } from "@/lib/estimates/supplier-comparison-server";
 import { getEstimateVersionDetails, listEstimateItems } from "@/lib/estimates/version-read-server";
 import { loadEstimateV3ExportDocument } from "@/lib/estimates/v3-export";
 import { frozenV3ExportDocument, takeoffProvisionMetadata } from "@/lib/estimates/v3-export-document.fixtures";
@@ -89,7 +85,7 @@ const project = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", user_id: null, nam
 describe("client and supplier workbooks never carry the takeoff provision (TI-682)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getEstimateSupplierComparisons).mockResolvedValue({ comparisons: [] } as never);
+    vi.mocked(getEstimateSupplierComparisonsForExport).mockResolvedValue([]);
   });
 
   describe("engine 3", () => {

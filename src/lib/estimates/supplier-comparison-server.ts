@@ -1,7 +1,7 @@
 import "server-only";
 
 import { selectInChunks } from "@/lib/supabase/in-chunks";
-import { readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 
 import { type SupabaseClient } from "@supabase/supabase-js";
 
@@ -12,10 +12,12 @@ import { getFeatureFlagValueForTenant, getStalePriceDaysForTenant } from "@/lib/
 
 import {
   computeCatalogueSearchRelevance,
+  escapeIlikeToken,
   isSupplierBackedCatalogueSuggestion,
   mergeCatalogueProductSuggestions,
   type CatalogueProductSuggestionRecord,
 } from "@/lib/estimates/catalogue-suggestions";
+import { CATALOGUE_SEARCH_LIMITS, loadCatalogueTitleSearch } from "@/lib/estimates/catalogue-title-search";
 
 import { readSupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 
@@ -334,6 +336,23 @@ type ComparisonLine = {
   product_id?: string | null;
   selected_supplier_price_id: string | null;
 };
+/** The article a line's title names: its first supplier-backed suggestion, or none. */
+type FindTitledProduct = (query: string) => string | null | Promise<string | null>;
+
+const COMPARED_COLUMNS =
+  "id, item_type, title, quantity, description, unit_code, unit_price_ht_cents, product_id, selected_supplier_price_id, fo_price_origin";
+type ComparedItem = {
+  id: string;
+  item_type: Database["public"]["Enums"]["estimate_item_type"];
+  title: string;
+  quantity: number;
+  unit_price_ht_cents: number | null;
+  description: string | null;
+  unit_code?: string | null;
+  product_id: string | null;
+  selected_supplier_price_id: string | null;
+  fo_price_origin?: unknown;
+};
 
 /**
  * Search identifies an article, never the set of competing offers. A SKU search
@@ -341,7 +360,7 @@ type ComparisonLine = {
  * Read every active offer of each resolved article before ranking per line.
  */
 async function readComparisonProducts(
-  supabase: Supabase, tenantId: string, versionId: string, items: ComparisonLine[], stalePriceDays: number,
+  supabase: Supabase, tenantId: string, items: ComparisonLine[], stalePriceDays: number, findTitledProduct: FindTitledProduct,
 ) {
   const selectedIds = [...new Set(items.flatMap(item => item.selected_supplier_price_id ? [item.selected_supplier_price_id] : []))];
   const selected = await selectInChunks(selectedIds, ids => supabase.from("supplier_pricebook")
@@ -351,16 +370,13 @@ async function readComparisonProducts(
   const byId = new Map((selected.data as unknown as SupplierPricebookRow[]).map(row => [row.id, normalizeSupplierPricebookRow(row)]));
   if (selectedIds.length !== byId.size) throw conflict("Une offre retenue est introuvable. Vérifiez la sélection.");
 
-  const searches = new Map<string, Promise<string | null>>();
+  const searches = new Map<string, ReturnType<FindTitledProduct>>();
   const productIds = await Promise.all(items.map(item => {
     if (item.selected_supplier_price_id) return byId.get(item.selected_supplier_price_id)!.product_id;
     if (item.product_id) return item.product_id;
     const query = normalizeSupplierComparisonQuery(item.title);
     if (escapeIlikeToken(query).length < 2) return null;
-    if (!searches.has(query)) {
-      searches.set(query, suggestEstimateCataloguePrices(versionId, query)
-        .then(result => result.suggestions.find(isSupplierBackedCatalogueSuggestion)?.product_id ?? null));
-    }
+    if (!searches.has(query)) searches.set(query, findTitledProduct(query));
     return searches.get(query)!;
   }));
   const peers = await readAllRowsInChunks(productIds.filter(id => id !== null), ids => supabase
@@ -422,10 +438,6 @@ async function readComparisonProducts(
   return { products, conditions };
 }
 
-function escapeIlikeToken(value: string) {
-  return value.replace(/[%_,()']/g, "");
-}
-
 function normalizeSupplierComparisonQuery(value: string | null | undefined) {
   if (!value) return "";
   return value.trim().replace(/\s+/g, " ").toLowerCase();
@@ -468,6 +480,7 @@ export async function suggestEstimateCataloguePrices(
   const suggestedStatuses: Array<"draft" | "validated"> = includeDrafts
     ? ["validated", "draft"]
     : ["validated"];
+  // The exports search the same columns, limits and offers in memory (catalogue-title-search.ts): change both together.
   const productContainsFilter = `designation.ilike.%${safeSearch}%,reference.ilike.%${safeSearch}%,product_type.ilike.%${safeSearch}%,material.ilike.%${safeSearch}%,grade.ilike.%${safeSearch}%,dimensions.ilike.%${safeSearch}%,standard.ilike.%${safeSearch}%`;
   const productPrefixFilter = `designation.ilike.${safeSearch}%,reference.ilike.${safeSearch}%`;
 
@@ -481,7 +494,7 @@ export async function suggestEstimateCataloguePrices(
       .eq("supply_types.tenant_id", tenantId)
       .or(productPrefixFilter)
       .order("designation", { ascending: true })
-      .limit(40),
+      .limit(CATALOGUE_SEARCH_LIMITS.prefixProducts),
     supabase
       .from("products")
       .select(productColumns)
@@ -491,7 +504,7 @@ export async function suggestEstimateCataloguePrices(
       .eq("supply_types.tenant_id", tenantId)
       .or(productContainsFilter)
       .order("designation", { ascending: true })
-      .limit(80),
+      .limit(CATALOGUE_SEARCH_LIMITS.products),
     // Articles whose family is named by the search (« raccord » finds the fittings whatever their wording).
     supabase
       .from("products")
@@ -502,13 +515,13 @@ export async function suggestEstimateCataloguePrices(
       .eq("supply_types.tenant_id", tenantId)
       .ilike("supply_types.name", `%${safeSearch}%`)
       .order("designation", { ascending: true })
-      .limit(80),
+      .limit(CATALOGUE_SEARCH_LIMITS.familyProducts),
     supabase
       .from("suppliers")
       .select("id, name")
       .eq("tenant_id", tenantId)
       .ilike("name", `%${safeSearch}%`)
-      .limit(40),
+      .limit(CATALOGUE_SEARCH_LIMITS.suppliers),
   ]);
 
   const productError = prefixProductResult.error ?? productResult.error ?? familyProductResult.error;
@@ -573,7 +586,7 @@ export async function suggestEstimateCataloguePrices(
     // returned. Filtered here, before the cap, so the offers of draft articles cannot crowd out the others.
     .in("products.catalogue_status", suggestedStatuses)
     .order("updated_at", { ascending: false })
-    .limit(400);
+    .limit(CATALOGUE_SEARCH_LIMITS.offers);
 
   supplierPricesQuery = supplierPricesQuery.or(filterClauses.join(","));
 
@@ -638,6 +651,82 @@ export async function suggestEstimateCataloguePrices(
   };
 }
 
+type ComparedVersion = Awaited<ReturnType<typeof getVersionAccessOrThrow>>["version"];
+
+/** Every offer of each line's article, ranked for that line. */
+async function compareLines({ supabase, tenantId, version, lines, stalePriceDays, findTitledProduct }: {
+  supabase: Supabase; tenantId: string; version: ComparedVersion; lines: ComparedItem[]; stalePriceDays: number;
+  findTitledProduct: FindTitledProduct;
+}) {
+  const engine = resolveEstimateEngineVersion(version);
+  const estimateCurrency = version.currency?.trim() || "EUR";
+  const { products, conditions } = await readComparisonProducts(supabase, tenantId, lines, stalePriceDays, findTitledProduct);
+  return lines.map((item, index): EstimateSupplierComparison => {
+    const product = products[index];
+    const selectedSupplierPriceId = item.selected_supplier_price_id ?? null;
+    const unit = estimateLineUnit(item, engine)?.trim() || null;
+    const alternatives = buildEstimateSupplierComparisonAlternatives({
+      product, selectedSupplierPriceId, conditions, line: { unit, currency: estimateCurrency, quantity: item.quantity },
+    });
+    const bestSupplierPriceId = alternatives.find(offer => offer.kind === "best_price")?.supplier_price_id ?? null;
+    const selectedAlternative = findSelectedSupplierComparisonAlternative(alternatives, selectedSupplierPriceId);
+    const riskFlags = computeEstimateSupplierComparisonRiskFlags({
+      alternatives, selectedSupplierPriceId, bestSupplierPriceId, selectedAlternative,
+    });
+    return {
+      item_id: item.id,
+      quantity: item.quantity,
+      unit,
+      unit_price_ht_cents: item.unit_price_ht_cents,
+      selected_supplier_price_id: selectedSupplierPriceId,
+      best_supplier_price_id: bestSupplierPriceId,
+      coverage_status: computeEstimateSupplierComparisonCoverageStatus({ alternatives, selectedAlternative, riskFlags,
+        line: { currency: estimateCurrency, unit, quantity: item.quantity } }),
+      risk_flags: riskFlags,
+      selected_alternative: selectedAlternative,
+      alternatives,
+    };
+  });
+}
+
+/** A line save during the catalogue and conditions reads must invalidate the quote. */
+async function stampComparedVersion(supabase: Supabase, tenantId: string, version: ComparedVersion, comparisons: EstimateSupplierComparison[]) {
+  const { data: revision, error } = await supabase.from("estimate_versions")
+    .select("updated_at").eq("tenant_id", tenantId).eq("id", version.id).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de vérifier la version du chiffrage.");
+  if (!revision) throw notFound("Version de chiffrage introuvable.");
+  if (revision.updated_at !== version.updated_at) throw conflict("Le devis a changé. Relancez la comparaison.");
+  for (const comparison of comparisons) comparison.versionUpdatedAt = revision.updated_at;
+}
+
+/**
+ * The comparison of every line an export prints, however many: the lines and the catalogue are read once, and each title
+ * finds its article in the catalogue already read. The other callers compare the few lines of a screen, one search each.
+ */
+export async function getEstimateSupplierComparisonsForExport(versionId: string, lineItemIds: readonly string[]) {
+  if (!lineItemIds.length) return [];
+  const context = await getAuthenticatedContext();
+  const { supabase, tenantId } = context;
+  const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
+  const [items, stalePriceDays] = await Promise.all([
+    readAllRows(() => supabase.from("estimate_items").select(COMPARED_COLUMNS, { count: "exact" })
+      .eq("tenant_id", tenantId).eq("version_id", versionId).eq("item_type", "line"), { concurrency: 4, pageSize: 1000 }),
+    getStalePriceDaysForTenant(tenantId, { supabase }),
+  ]);
+  if (items.error) throw mapSupabaseError(items.error, "Impossible de charger les lignes.");
+  const itemById = new Map((items.data as ComparedItem[]).map((item) => [item.id, item]));
+  const lines = lineItemIds.map((id) => {
+    const item = itemById.get(id);
+    if (!item) throw conflict("Le devis a changé. Relancez l’export.");
+    return item;
+  });
+  const findTitledProduct = lines.some((line) => !line.selected_supplier_price_id && !line.product_id)
+    ? await loadCatalogueTitleSearch(supabase, tenantId) : () => null;
+  const comparisons = await compareLines({ supabase, tenantId, version, lines, stalePriceDays, findTitledProduct });
+  await stampComparedVersion(supabase, tenantId, version, comparisons);
+  return comparisons;
+}
+
 export async function getEstimateSupplierComparisons(
   versionId: string,
   itemIds: string[] | null
@@ -669,12 +758,11 @@ export async function getEstimateSupplierComparisons(
   // Devise du devis : un prix fournisseur libellé dans une autre devise ne doit
   // jamais être préselectionné automatiquement, son montant étant écrit tel quel
   // dans unit_price_ht_cents.
-  const engine = resolveEstimateEngineVersion(accessedVersion);
   const estimateCurrency = accessedVersion.currency?.trim() || "EUR";
 
   let itemsQuery = supabase
     .from("estimate_items")
-    .select("id, item_type, title, quantity, description, unit_code, unit_price_ht_cents, product_id, selected_supplier_price_id, fo_price_origin")
+    .select(COMPARED_COLUMNS)
     .eq("tenant_id", tenantId)
     .eq("version_id", versionId);
 
@@ -690,18 +778,7 @@ export async function getEstimateSupplierComparisons(
     throw mapSupabaseError(error, "Impossible de charger les lignes.");
   }
 
-  const items = (rows ?? []) as Array<{
-    id: string;
-    item_type: Database["public"]["Enums"]["estimate_item_type"];
-    title: string;
-    quantity: number;
-    unit_price_ht_cents: number | null;
-    description: string | null;
-    unit_code?: string | null;
-    product_id: string | null;
-    selected_supplier_price_id: string | null;
-    fo_price_origin?: unknown;
-  }>;
+  const items = (rows ?? []) as ComparedItem[];
   const lineItems = items.filter((item) => item.item_type === "line");
   const itemById = new Map(lineItems.map((item) => [item.id, item]));
   const resolvedItemIds = normalizedItemIds ?? lineItems.map((item) => item.id);
@@ -739,33 +816,10 @@ export async function getEstimateSupplierComparisons(
     };
   }
 
-  const lines = resolvedItemIds.map(id => itemById.get(id)!);
-  const { products, conditions } = await readComparisonProducts(supabase, tenantId, versionId, lines, stalePriceDays);
-  const comparisons = lines.map((item, index): EstimateSupplierComparison => {
-    const product = products[index];
-    const selectedSupplierPriceId = item.selected_supplier_price_id ?? null;
-    const unit = estimateLineUnit(item, engine)?.trim() || null;
-    const alternatives = buildEstimateSupplierComparisonAlternatives({
-      product, selectedSupplierPriceId, conditions, line: { unit, currency: estimateCurrency, quantity: item.quantity },
-    });
-    const bestSupplierPriceId = alternatives.find(offer => offer.kind === "best_price")?.supplier_price_id ?? null;
-    const selectedAlternative = findSelectedSupplierComparisonAlternative(alternatives, selectedSupplierPriceId);
-    const riskFlags = computeEstimateSupplierComparisonRiskFlags({
-      alternatives, selectedSupplierPriceId, bestSupplierPriceId, selectedAlternative,
-    });
-    return {
-      item_id: item.id,
-      quantity: item.quantity,
-      unit,
-      unit_price_ht_cents: item.unit_price_ht_cents,
-      selected_supplier_price_id: selectedSupplierPriceId,
-      best_supplier_price_id: bestSupplierPriceId,
-      coverage_status: computeEstimateSupplierComparisonCoverageStatus({ alternatives, selectedAlternative, riskFlags,
-        line: { currency: estimateCurrency, unit, quantity: item.quantity } }),
-      risk_flags: riskFlags,
-      selected_alternative: selectedAlternative,
-      alternatives,
-    };
+  const comparisons = await compareLines({
+    supabase, tenantId, lines: resolvedItemIds.map(id => itemById.get(id)!), stalePriceDays, version: accessedVersion,
+    findTitledProduct: async (query) => (await suggestEstimateCataloguePrices(versionId, query))
+      .suggestions.find(isSupplierBackedCatalogueSuggestion)?.product_id ?? null,
   });
 
   const itemTitleById = new Map(lineItems.map((item) => [item.id, item.title]));
@@ -782,12 +836,6 @@ export async function getEstimateSupplierComparisons(
     }),
   };
 
-  // A line save during the catalogue and conditions reads must invalidate the quote.
-  const { data: revision, error: revisionError } = await supabase.from("estimate_versions")
-    .select("updated_at").eq("tenant_id", tenantId).eq("id", versionId).maybeSingle();
-  if (revisionError) throw mapSupabaseError(revisionError, "Impossible de vérifier la version du chiffrage.");
-  if (!revision) throw notFound("Version de chiffrage introuvable.");
-  if (revision.updated_at !== accessedVersion.updated_at) throw conflict("Le devis a changé. Relancez la comparaison.");
-  for (const comparison of comparisons) comparison.versionUpdatedAt = revision.updated_at;
+  await stampComparedVersion(supabase, tenantId, accessedVersion, comparisons);
   return result;
 }

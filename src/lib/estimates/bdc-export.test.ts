@@ -4,18 +4,13 @@ vi.mock("@/lib/estimates/version-read-server", () => ({
   getEstimateVersionDetails: vi.fn(),
 }));
 vi.mock("@/lib/estimates/supplier-comparison-server", () => ({
-  getEstimateSupplierComparisons: vi.fn(),
-}));
-vi.mock("@/lib/estimates/supplier-export-search", async (original) => ({
-  ...await original<typeof import("@/lib/estimates/supplier-export-search")>(),
-  loadSupplierExportSearch: vi.fn(async () => null),
+  getEstimateSupplierComparisonsForExport: vi.fn(),
 }));
 
 import { type WorkbookWriterFactory } from "@/lib/estimates/export-stream";
-import { getSupplierComparisonsForExport, streamEstimateVersionBdcV11Xlsx } from "@/lib/estimates/bdc-export";
-import { getEstimateSupplierComparisons } from "@/lib/estimates/supplier-comparison-server";
+import { streamEstimateVersionBdcV11Xlsx } from "@/lib/estimates/bdc-export";
+import { getEstimateSupplierComparisonsForExport } from "@/lib/estimates/supplier-comparison-server";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
-import { loadSupplierExportSearch } from "@/lib/estimates/supplier-export-search";
 import {
   SENT_ENGINE_1_LINE,
   SENT_ENGINE_1_VERSION,
@@ -23,25 +18,6 @@ import {
   SENT_ESTIMATE_PROJECT,
   TODAY_LABOR_ROLE,
 } from "@/test/fixtures/sent-estimate";
-
-beforeEach(() => { vi.mocked(loadSupplierExportSearch).mockResolvedValue(null); });
-
-it("preserves retained suppliers and positive candidates while eliminating impossible bulk lookups", async () => {
-  const items = Array.from({ length: 401 }, (_, index) => index === 11
-    ? { id: `item-${index}`, title: `Ligne ${index}` }
-    : { id: `item-${index}`, title: `Ligne ${index}`, selected_supplier_price_id: index === 10 ? "retained-price" : null });
-  vi.mocked(loadSupplierExportSearch).mockResolvedValue({ ascii: ["ligne 301"], unicode: [] });
-  vi.mocked(getEstimateSupplierComparisons).mockImplementation(async (_version, ids) => ({
-    comparisons: ids!.map(id => ({ item_id: id, selected_supplier_price_id: id === "item-11" ? "unknown-retained-price" : null, alternatives: [] })),
-  }) as never);
-  const result = await getSupplierComparisonsForExport("version", items.map(item => item.id), items);
-  expect(result.map(item => item.item_id)).toEqual(items.map(item => item.id));
-  expect(getEstimateSupplierComparisons).toHaveBeenCalledOnce();
-  // "Ligne 3" is also a legitimate substring of "Ligne 301"; do not drop it.
-  expect(getEstimateSupplierComparisons).toHaveBeenCalledWith("version", ["item-3", "item-10", "item-11", "item-30", "item-301"]);
-  expect(result.find(item => item.item_id === "item-10")).toBeDefined();
-  expect(result.find(item => item.item_id === "item-11")?.selected_supplier_price_id).toBe("unknown-retained-price");
-});
 
 const VERSION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -232,9 +208,7 @@ describe("streamEstimateVersionBdcV11Xlsx", () => {
       ],
       categories: [],
     } as never);
-    vi.mocked(getEstimateSupplierComparisons).mockResolvedValue({
-      comparisons: [],
-    } as never);
+    vi.mocked(getEstimateSupplierComparisonsForExport).mockResolvedValue([]);
 
     const exportWithFlag = async (isLaborSplitEnabled: boolean) => {
       const harness = createWorkbookHarness();
@@ -261,7 +235,7 @@ describe("streamEstimateVersionBdcV11Xlsx", () => {
     expect(splitRow[16]).toBe(130);
   });
 
-  it("chunks supplier comparison requests when estimate has more than 200 lines", async () => {
+  it("compares every line of an estimate of more than 200 lines in one request", async () => {
     const lineItems = Array.from({ length: 201 }, (_, index) => ({
       id: `line-${index + 1}`,
       item_type: "line" as const,
@@ -308,42 +282,7 @@ describe("streamEstimateVersionBdcV11Xlsx", () => {
       labor_roles: [],
       categories: [],
     } as never);
-    vi.mocked(getEstimateSupplierComparisons).mockImplementation(
-      async (_versionId: string, itemIds: string[] | null) =>
-        ({
-          stale_price_days: 90,
-          coverage_summary: {
-            total_items: (itemIds ?? []).length,
-            covered_items: 0,
-            ambiguous_items: 0,
-            no_price_items: (itemIds ?? []).length,
-            stale_items: 0,
-          },
-          comparisons: (itemIds ?? []).map((itemId) => ({
-            item_id: itemId,
-            selected_supplier_price_id: null,
-            best_supplier_price_id: null,
-            coverage_status: "no_price",
-            risk_flags: [],
-            selected_alternative: null,
-            alternatives: [],
-          })),
-          bulk_preselection: {
-            summary: {
-              total_items: (itemIds ?? []).length,
-              proposed_items: 0,
-              exception_items: (itemIds ?? []).length,
-              already_selected_items: 0,
-              divergence_items: 0,
-              stale_items: 0,
-              ambiguous_items: 0,
-              no_price_items: (itemIds ?? []).length,
-            },
-            proposals: [],
-            exceptions: [],
-          },
-        }) as never
-    );
+    vi.mocked(getEstimateSupplierComparisonsForExport).mockClear().mockResolvedValue([]);
 
     const { workbookWriterFactory } = createWorkbookHarness();
     const exported = await streamEstimateVersionBdcV11Xlsx(VERSION_ID, {
@@ -353,10 +292,8 @@ describe("streamEstimateVersionBdcV11Xlsx", () => {
     const bytes = Buffer.from(await new Response(exported.stream).arrayBuffer());
     expect(bytes.byteLength).toBeGreaterThan(0);
 
-    const calls = vi.mocked(getEstimateSupplierComparisons).mock.calls;
-    expect(calls).toHaveLength(2);
-    expect(calls[0]?.[1]).toHaveLength(200);
-    expect(calls[1]?.[1]).toHaveLength(1);
+    const calls = vi.mocked(getEstimateSupplierComparisonsForExport).mock.calls;
+    expect(calls).toEqual([[VERSION_ID, lineItems.map((item) => item.id)]]);
   });
 
   it("computes FO total from line-level rounding instead of per-unit pre-rounding", async () => {
@@ -412,9 +349,7 @@ describe("streamEstimateVersionBdcV11Xlsx", () => {
       ],
       categories: [],
     } as never);
-    vi.mocked(getEstimateSupplierComparisons).mockResolvedValue({
-      comparisons: [],
-    } as never);
+    vi.mocked(getEstimateSupplierComparisonsForExport).mockResolvedValue([]);
 
     const { workbookWriterFactory, worksheets } = createWorkbookHarness();
     const exported = await streamEstimateVersionBdcV11Xlsx(VERSION_ID, {
@@ -444,7 +379,7 @@ describe("streamEstimateVersionBdcV11Xlsx", () => {
         labor_roles: [TODAY_LABOR_ROLE],
         categories: [],
       } as never);
-      vi.mocked(getEstimateSupplierComparisons).mockResolvedValue({ comparisons: [] } as never);
+      vi.mocked(getEstimateSupplierComparisonsForExport).mockResolvedValue([]);
       const { workbookWriterFactory, worksheets } = createWorkbookHarness();
       const exported = await streamEstimateVersionBdcV11Xlsx(SENT_ESTIMATE_IDS.version, {
         workbookWriterFactory,

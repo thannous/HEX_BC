@@ -210,11 +210,40 @@ export function computeCatalogueSearchRelevance(
   return primaryMatchRank * 1_000 + secondaryScore;
 }
 
+/** The text of a search as the catalogue's filters take it: their own marks are dropped, never escaped. */
+export function escapeIlikeToken(value: string) {
+  return value.replace(/[%_,()']/g, "");
+}
+
 const PRICE_SOURCE_PRIORITY: Record<CatalogueSuggestionPriceSource, number> = {
   supplier: 2,
   reference: 1,
   none: 0,
 };
+
+export const CATALOGUE_SUGGESTION_LIMIT = 10;
+export type CatalogueSuggestionRank = Pick<CataloguePriceSuggestion, "relevance_score" | "price_source" | "updated_at" | "product_designation">;
+
+/** The order of the suggestions: the closest wording, then a supplier's price, the most recent, the designation. */
+export function compareCatalogueSuggestions(left: CatalogueSuggestionRank, right: CatalogueSuggestionRank) {
+  if (right.relevance_score !== left.relevance_score) {
+    return right.relevance_score - left.relevance_score;
+  }
+
+  const pricePriorityDifference =
+    PRICE_SOURCE_PRIORITY[right.price_source] -
+    PRICE_SOURCE_PRIORITY[left.price_source];
+  if (pricePriorityDifference !== 0) return pricePriorityDifference;
+
+  const updatedAtDifference =
+    toTimestamp(right.updated_at) - toTimestamp(left.updated_at);
+  if (updatedAtDifference !== 0) return updatedAtDifference;
+
+  return left.product_designation.localeCompare(
+    right.product_designation,
+    "fr",
+  );
+}
 
 export function mergeCatalogueProductSuggestions(input: {
   query: string;
@@ -305,24 +334,6 @@ export function mergeCatalogueProductSuggestions(input: {
   });
 
   return [...suggestionByProductId.values()]
-    .sort((left, right) => {
-      if (right.relevance_score !== left.relevance_score) {
-        return right.relevance_score - left.relevance_score;
-      }
-
-      const pricePriorityDifference =
-        PRICE_SOURCE_PRIORITY[right.price_source] -
-        PRICE_SOURCE_PRIORITY[left.price_source];
-      if (pricePriorityDifference !== 0) return pricePriorityDifference;
-
-      const updatedAtDifference =
-        toTimestamp(right.updated_at) - toTimestamp(left.updated_at);
-      if (updatedAtDifference !== 0) return updatedAtDifference;
-
-      return left.product_designation.localeCompare(
-        right.product_designation,
-        "fr",
-      );
-    })
-    .slice(0, input.limit ?? 10);
+    .sort(compareCatalogueSuggestions)
+    .slice(0, input.limit ?? CATALOGUE_SUGGESTION_LIMIT);
 }
