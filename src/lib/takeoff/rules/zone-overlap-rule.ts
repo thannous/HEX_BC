@@ -106,7 +106,7 @@ function readingDifferences(left: ZoneLine, right: ZoneLine, sizes: ReadonlyMap<
  * pass. Nor do two zones read on the two pages (a revision that inserted a sheet). One takeoff reading a page twice is
  * not its own earlier measure: the page decision compares a takeoff with the others only, and Z1/Z2 stays the alarm.
  */
-function readAgain(left: RulePage | undefined, right: RulePage | undefined) {
+export function readAgain(left: RulePage | undefined, right: RulePage | undefined) {
   if (!left?.identity || !right?.identity || left.job_id === right.job_id) return false;
   if (left.identity.page === null || right.identity.page === null) return false;
   if (left.zone && right.zone && left.zone.toUpperCase() !== right.zone.toUpperCase()) return false;

@@ -166,6 +166,8 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
   writes?: unknown[];
   /** Those lines as measured by their own takeoff: 1 m each, the quantity of their estimate line, unless told. */
   others?: unknown[];
+  /** The takeoffs left out of the comparison: the estimate counts another reading of their sheets. */
+  supersededJobs?: string[];
   /** The takeoff line's own fields, over the ones of the fake. */
   item?: Record<string, unknown>;
   /** What the database answers to « Compter une seule fois ». */
@@ -309,7 +311,7 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
     transforms: [], results: options.results ?? new Map(), context: options.context ?? NO_CONTEXT,
     others: options.others ?? Object.values(options.estimateHolds ?? {}).flat().map((id) => ({ id, designation: "Tube", unit: "ml",
       quantity: 1, is_excluded: false, quantity_reductions: [], rule_results: [] })),
-    levelContradictions: options.levelContradictions ?? [] } as never);
+    supersededJobs: new Set(options.supersededJobs), levelContradictions: options.levelContradictions ?? [] } as never);
   // As the comparison loader does for a takeoff not on that version.
   vi.mocked(buildTakeoffPageReplacementProposal).mockRejectedValue(Object.assign(new Error("Comparaison DPGF indisponible."), { status: 409 }));
   // A recomputation of the rules that wrote every line it read.
@@ -377,6 +379,11 @@ describe("previewTakeoffSend — one analysis per plan", () => {
       never_read: ["plan-d.pdf"], uncompared: { grouped: 1, outside_request: 0 }, level_contradictions: [contradiction] });
     // The dry run carries the stamps the database computed, never a hash of this server's.
     expect(fake.staged()[0].expected).toMatchObject({ context: { peers: "c".repeat(32), locations: "f".repeat(32) } });
+  });
+
+  it("does not say compared a plan read again whose earlier reading the estimate counts (#1673)", async () => {
+    setUp([], { context: planContext([]), supersededJobs: [OTHER_JOB] });
+    expect((await previewTakeoffSend(JOB, {})).plan_scope?.compared).toEqual([]);
   });
 
   it("keeps its fingerprint while a plan not read progresses, and changes it when a peer was read", async () => {
@@ -986,6 +993,18 @@ describe("settleTakeoffSendDuplicates", () => {
       expect(preview.blocked?.reason).toBe("duplicate_counted_nowhere");
       await expect(sendTakeoffJob(JOB, { ...request, request_id: REQUEST, fingerprint: preview.fingerprint }))
         .rejects.toMatchObject({ details: { guard: "send_duplicate_counted_nowhere" } });
+    });
+
+    // #1673: the reading replaced stayed a partner of the controls, and the band was no longer an isolated pair.
+    it("has each sheet compared by the reading the estimate counts once this takeoff is sent", async () => {
+      sceneOfPage();
+      const told = async (action: "update" | "keep") => {
+        await previewTakeoffSend(JOB, decide(action));
+        const counted = vi.mocked(evaluateTakeoffRulesForDestination).mock.lastCall![0].counted!;
+        return { replaced: [...counted.replaced], counts: [ITEM, PARTNER, LINE].map((id) => counted.counts({ id, job_id: OTHER_JOB })) };
+      };
+      expect(await told("update")).toEqual({ replaced: [PARTNER], counts: [true, true, false] });
+      expect(await told("keep")).toEqual({ replaced: [], counts: [true, true, false] });
     });
 
     it("names the line already sent that gave way to the one replaced", async () => {

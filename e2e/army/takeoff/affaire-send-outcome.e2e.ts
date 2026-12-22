@@ -24,7 +24,9 @@ import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
 // instead (5 → 7) and confirms; each receipt names the line changed and its real target. TKAW04 (point 4): takeoff A
 // sent to a first draft, the draft copied (A stays on the version it was applied to, carried over to the copy), takeoff
 // B of the next zone sent to the copy: its duplicate with A is found only against that destination and shown before the
-// administrator confirms (a zone duplicate is a recommended control, not a blocker), counted once then put back. Written before the fix: red on
+// administrator confirms (a zone duplicate is a recommended control, not a blocker), counted once then put back; the first
+// zone is then read again and sent to the copy in A's place, which leaves the band to count once (#1673: A, out of the
+// estimate, was still compared, and the band was counted twice with no way to settle it). Written before the fix: red on
 // 986aea27 (B's page was not found, historical and copied drafts compared nothing, the preview showed the measures, not the
 // lines). TKAW05 (a follow-up of the send): takeoff B of zone Z2 reads a PE gas run whose technical failure the member
 // accepted with a justification; sent to a copy that carries takeoff A of zone Z1, its overlap with A is found, which by
@@ -299,8 +301,26 @@ armyTest("TKAW04 a copied draft compares a takeoff with the takeoff carried over
     expect(overlap).toMatchObject({ status: "fail", code: "ZONE_OVERLAP_DUPLICATE" });
     expect(overlap?.details?.cross_job_comparison).toBeUndefined();
     expect(overlap?.details?.partners?.map((partner) => partner.item_id)).toEqual([runA.id]);
+    const lengths = async () => (await linesOf(copyId)).map(([, , quantity]) => quantity).sort((left, right) => left - right);
+    expect(await lengths()).toEqual([3, 5]);
+
+    // C reads zone Z1 again and takes A's place in the copy: B's run is the only other drawing of the band the copy counts.
+    // Counted once, the copy holds the 7 m the two sheets draw together.
+    const c = await launch(ui, seed, z1, 3, { vectors: true, rules: true });
+    await retainVectorLine(ui, c.jobId);
+    dialog = await openSend(ui, seed.projectId, c.jobId);
+    await dialog.getByLabel("Devis qui reçoit le métré", { exact: true }).selectOption({ value: `draft:${copyId}` });
+    await expect(dialog.getByRole("region", PAGES, { exact: true }).getByRole("group", `Page ${z1.fileName}, page 1`, { exact: true })
+      .getByRole("radio", "Remplacer la mesure précédente (recommandé)", { exact: true })).toBeChecked({ timeout: 30_000 });
+    await expect(band).toContainText("1 m · 1 ligne", { timeout: 30_000 });
+    await band.getByRole("button", "Compter une seule fois", { exact: true }).click();
+    await expect(band).toContainText("1 ligne comptée une seule fois", { timeout: 60_000 });
+    await expect(sentRun).toContainText(/5 → 4 ml?$/);
+    const shownAgain = await ui.app.screenshot("takeoff-affaire-send-copy-sheet-read-again");
+    expect(await confirmAndLand(ui, dialog, CONFIRM_SEND, c.jobId)).toBe(copyId);
+    expect(await lengths()).toEqual([3, 4]);
     await recordEvidence(ui.army, "TKAW04-copy-carried-peer", { projectId: seed.projectId, first, copyId,
-      jobs: { a: a.jobId, b: b.jobId }, overlap, screenshots: [shown] });
+      jobs: { a: a.jobId, b: b.jobId, c: c.jobId }, overlap, screenshots: [shown, shownAgain] });
   });
 
 /** A line of the takeoff as the review reads it, its rules computed again after the last edit. */

@@ -14,6 +14,7 @@ import { pageSurfaceBasisSchema, readPageSurfaceMeasure, type PageSurfaceBasis, 
 import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { areaQuantityGroupKey } from "@/lib/takeoff/rules/area-context";
+import { supersededLines, type CountedReadings } from "@/lib/takeoff/rules/counted-readings";
 import { calibrationCheckApplies, evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
 import { surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { prepareRuleResultWrite } from "@/lib/takeoff/rules/result-identity";
@@ -374,6 +375,8 @@ async function readVersionPeerJobs(supabase: ServiceClient, tenantId: string, ve
 async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: string; jobs: JobRow[]; surfaceVersionId: string | null;
   planLevels?: ReadonlyMap<string, string>;
   arrivalCandidates?: (rows: ItemRow[]) => ReadonlySet<string>;
+  /** A send only: the takeoff sent and what the estimate counts, so that a sheet read again is compared once. */
+  counted?: CountedReadings & { jobId: string };
   calibration?: { jobId: string; pageId: string; scale: VectorPageRecord["scale"] };
   surfaceBasis?: { pageId: string; value: PageSurfaceBasis } }) {
   const { supabase, tenantId, jobs } = input;
@@ -499,7 +502,8 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     if (links.error) failed("Impossible de lire les rattachements des surfaces.", links.error);
     quantityLines = withQuantityLineGroups(lines, (targets.data ?? []) as QuantityTargetLine[], (links.data ?? []) as QuantityLineLink[]);
   }
-  const evaluation = evaluateTakeoffRules({ lines: quantityLines, pages });
+  const superseded = input.counted ? supersededLines(quantityLines, pages, input.counted.jobId, input.counted) : new Set<string>();
+  const evaluation = evaluateTakeoffRules({ lines: superseded.size > 0 ? quantityLines.filter((line) => !superseded.has(line.id)) : quantityLines, pages });
   for (const { item } of items) {
     const projectId = jobsById.get(item.job_id)?.project_id;
     const stamp = projectId ? revisionSelections.get(projectId)?.stamp : undefined;
@@ -508,7 +512,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       if (rule.details?.reduction_target) rule.details.reduction_revision_stamp = stamp;
     }
   }
-  return { items, geometries, evaluation, status, lines: quantityLines };
+  return { items, geometries, evaluation, status, lines: quantityLines, pages, superseded };
 }
 
 /** Test the exact arrival candidates together, without writing provisional warnings onto any existing takeoff. */
@@ -702,6 +706,8 @@ export async function evaluateTakeoffRulesForDestination(input: {
   projectId: string;
   jobId: string;
   destinationVersionId: string | null;
+  /** What the estimate counts once this takeoff is sent: a sheet read again is compared by that reading alone. */
+  counted?: CountedReadings;
   supabase?: ServiceClient;
 }): Promise<{
   jobStamp: string | null;
@@ -713,8 +719,14 @@ export async function evaluateTakeoffRulesForDestination(input: {
   transforms: Array<{ item_id: string; transform: TakeoffFrameTransform | null }>;
   /** The results of the evaluated lines of this takeoff. */
   results: Map<string, TakeoffRuleResult[]>;
-  /** The lines of the other takeoffs compared, with their results beside this one's (shown, never written). */
-  others: Array<Pick<ItemRow, "id" | "job_id" | "designation" | "unit" | "quantity" | "is_excluded" | "quantity_reductions"> & { rule_results: TakeoffRuleResult[] }>;
+  /**
+   * The lines of the other takeoffs, with their sheet and their results beside this one's (shown, never written). These
+   * name every reading of a sheet, the ones this send replaces included: a line already sent may have given way to them.
+   */
+  others: Array<Pick<ItemRow, "id" | "job_id" | "designation" | "unit" | "quantity" | "is_excluded" | "quantity_reductions">
+    & { zone: string | null; rule_results: TakeoffRuleResult[] }>;
+  /** The other takeoffs none of whose lines was compared: the estimate counts another reading of their sheets. */
+  supersededJobs: ReadonlySet<string>;
   /** The pages of this takeoff whose own level contradicts the operator's for their plan revision (shown, not used). */
   levelContradictions: TakeoffPageLevelContradiction[];
 }> {
@@ -738,7 +750,7 @@ export async function evaluateTakeoffRulesForDestination(input: {
   if (contextError || !parsedContext.success) failed("Impossible de lire les autres plans de l’affaire pour les règles.", contextError);
   const context = parsedContext.data;
   const empty = { jobStamp: jobStamp as string | null, peersStamp, context, writes: [], transforms: [], results: new Map(),
-    others: [], levelContradictions: [] };
+    others: [], supersededJobs: new Set<string>(), levelContradictions: [] };
   if (jobStamp === null) return empty;
   const planLevels = takeoffSendPlanLevels(context);
   const levelContradictions = await readPageLevelContradictions(supabase, input.tenantId, input.jobId, planLevels);
@@ -766,9 +778,9 @@ export async function evaluateTakeoffRulesForDestination(input: {
   }
   const jobs = [...peers, ...planPeers, ...((own.data ?? []) as unknown as JobRow[])];
   const evaluated = await evaluateRulesOfJobs({ supabase, tenantId: input.tenantId, jobs, surfaceVersionId: input.destinationVersionId,
-    planLevels });
+    planLevels, ...(input.counted ? { counted: { ...input.counted, jobId: input.jobId } } : {}) });
   if (!evaluated) return { ...empty, levelContradictions };
-  const { items, geometries, evaluation } = evaluated;
+  const { items, geometries, evaluation, lines, pages, superseded } = evaluated;
   const writes: RuleResultWrite[] = [];
   const transforms: Array<{ item_id: string; transform: TakeoffFrameTransform | null }> = [];
   const results = new Map<string, TakeoffRuleResult[]>();
@@ -788,8 +800,16 @@ export async function evaluateTakeoffRulesForDestination(input: {
     writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at,
       surface_quantity: pageSurfaceQuantity(item, current) });
   }
+  // Read for the lines that gave a length to a line this send replaces (orphanedSendDuplicates), and only then.
+  const gaveWay = superseded.size > 0 && (input.counted?.replaced.size ?? 0) > 0 && items.some(({ item }) => item.job_id !== input.jobId
+    && (quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? []).some((entry) => entry.reason === "duplicate"));
+  const everyReading = gaveWay ? evaluateTakeoffRules({ lines, pages }) : evaluation;
+  const zones = new Map(pages.map((page) => [page.key, page.zone]));
+  const sheets = new Map(lines.map((line) => [line.id, line.page_key === null ? null : zones.get(line.page_key) ?? null]));
   const others = items.flatMap(({ item }) => item.job_id === input.jobId ? [] : [{ id: item.id, job_id: item.job_id, designation: item.designation, unit: item.unit,
     quantity: Number(item.quantity), is_excluded: item.is_excluded, quantity_reductions: item.quantity_reductions,
-    rule_results: evaluation.results.get(item.id) ?? [] }]);
-  return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, others, levelContradictions };
+    zone: sheets.get(item.id) ?? null, rule_results: everyReading.results.get(item.id) ?? [] }]);
+  const compared = new Set(lines.flatMap((line) => superseded.has(line.id) ? [] : [line.job_id]));
+  const supersededJobs = new Set(lines.flatMap((line) => compared.has(line.job_id) ? [] : [line.job_id]));
+  return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, others, supersededJobs, levelContradictions };
 }

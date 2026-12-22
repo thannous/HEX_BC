@@ -54,6 +54,7 @@ import {
 import {
   openSendDuplicates,
   orphanedSendDuplicates,
+  sendCountedReadings,
   sendDuplicateScope,
   settledSendDuplicates,
   type SendDuplicate,
@@ -407,8 +408,13 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   // The controls, evaluated for this destination against the takeoffs its lines come from: those the draft holds or a
   // copy carried over to it, and its DPGF lines; for a copy, those of the version it copies; none for a first draft.
   // Nothing is shown as checked that was not evaluated here: a takeoff whose lines carry no rule inputs says so.
+  // A sheet read again is compared by the reading the estimate counts once this takeoff is sent.
+  const pageDecisions = request.page_decisions ?? [];
+  const estimateLinesHeld = [...draftItems, ...copiedItems].filter((item) => item.item_type === "line");
   const rules = destination ? await evaluateTakeoffRulesForDestination({ tenantId: ctx.tenantId, projectId: job.project_id,
-    jobId: job.id, destinationVersionId: readVersionId, supabase: service }) : null;
+    jobId: job.id, destinationVersionId: readVersionId, supabase: service, counted: sendCountedReadings({ estimateLines: estimateLinesHeld,
+      sent: original.items.flatMap((item) => item.original.is_excluded || item.action === "skip" ? [] : [item.item_id]),
+      decisions: pageDecisions }) }) : null;
   const quantities = new Map((rules?.writes ?? []).flatMap(write =>
     write.surface_quantity ? [[write.id, write.surface_quantity.quantity] as const] : []));
   const preview = withoutPriceEffects(original);
@@ -548,13 +554,12 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     const stored = byId.get(item.id);
     return stored ? [{ ...item, ...stored, is_excluded: item.is_excluded, is_verified: item.is_verified }] : [];
   });
-  const pageDecisions = request.page_decisions ?? [];
   const pagesToDecide = (pageProposal?.pages.length ?? 0) > 0 && pageDecisions.length === 0;
   const others = rules?.others ?? [];
   const duplicateScope = destination ? sendDuplicateScope({ jobId: job.id, sent: sentItems.map((item) => item.item_id), others,
-    estimateLines: [...draftItems, ...copiedItems].filter((item) => item.item_type === "line"), decisions: pageDecisions }) : null;
+    estimateLines: estimateLinesHeld, decisions: pageDecisions }) : null;
   const openDuplicates = rules && duplicateScope && !pagesToDecide ? openSendDuplicates(duplicateItems, duplicateScope) : [];
-  const settledDuplicates = settledSendDuplicates(duplicateItems, duplicateScope);
+  const settledDuplicates = settledSendDuplicates(duplicateItems, duplicateScope, others);
   const duplicatesToCheck = duplicateScope ? orphanedSendDuplicates(others, duplicateScope) : [];
   const duplicates = rules?.jobStamp && openDuplicates.length > 0
     ? { open: openDuplicates, writes: ruleWrites, job_stamp: rules.jobStamp } : undefined;
@@ -653,7 +658,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   });
 
   const planScope = rules && await isPlanUnit(service, ctx.tenantId, job)
-    ? planScopeOf(job.id, rules.context, rules.levelContradictions) : null;
+    ? planScopeOf(job.id, rules.context, rules.supersededJobs, rules.levelContradictions) : null;
   const response: TakeoffSendPreviewResponse = {
     job_id: job.id, fingerprint, destinations,
     destination: destination ?? null, destination_label: option?.label ?? null,
@@ -695,11 +700,12 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
 
 /**
  * What the preview says of the send of one plan of a request read plan by plan (null for any other takeoff): the plan,
- * the other plans read that its controls compared it with, the plans of its request not read yet, and the location an
+ * the other plans read that its controls compared it with (not a plan read again whose earlier reading the estimate
+ * counts: its own send compares it), the plans of its request not read yet, and the location an
  * operator set for its plan revision, from the context the database computed. Display only: the fingerprint holds the
  * context's stamps, never a plan's progress.
  */
-function planScopeOf(jobId: string, context: TakeoffSendContext,
+function planScopeOf(jobId: string, context: TakeoffSendContext, supersededJobs: ReadonlySet<string>,
   levelContradictions: TakeoffPageLevelContradiction[]): TakeoffSendPlanScope | null {
   if (!context.display) return null;
   const own = context.plans.find((plan) => plan.job_id === jobId && plan.location !== null)?.location ?? null;
@@ -708,7 +714,7 @@ function planScopeOf(jobId: string, context: TakeoffSendContext,
     plan_name: context.display.plan_name,
     location: own ? { building: own.building_choice === "value" ? own.building : null, level: own.level_choice === "value" ? own.level : null,
       generation: own.revision } : null,
-    compared: context.display.peers,
+    compared: context.display.peers.filter((peer) => !supersededJobs.has(peer.job_id)),
     unread: context.display.unread,
     never_read: context.display.never_read,
     uncompared: context.display.uncompared,

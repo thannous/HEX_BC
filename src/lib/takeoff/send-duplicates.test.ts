@@ -4,6 +4,7 @@ import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import {
   openSendDuplicates,
   orphanedSendDuplicates,
+  sendCountedReadings,
   sendDuplicateScope,
   settledSendDuplicates,
   type SendDuplicateItem,
@@ -124,6 +125,25 @@ const decision = (lines: Decided[], pairs: Array<[number, number]> = []): Decisi
   decision: "replace", reason_code: null, note: null,
   lines: lines.map(({ line: n, ...entry }) => ({ ...entry, estimate_item_id: id(n), expected_updated_at: "2026-12-01T00:00:00Z" })),
   pairs: pairs.map(([item, target]) => ({ takeoff_item_id: id(item), estimate_item_id: id(target) })) });
+
+describe("sendCountedReadings", () => {
+  const estimate = (source_job_id: string | null, source_metadata: unknown, source_provider: string | null = "takeoff") =>
+    ({ quantity: 3, unit_code: "m", description: null, source_provider, source_job_id, source_metadata });
+  const counts = (...estimateLines: ReturnType<typeof estimate>[]) => {
+    const counted = sendCountedReadings({ sent: [id(1)], estimateLines, decisions: [] });
+    return [1, 2, 11, 12].map((n) => counted.counts({ id: id(n), job_id: n < 10 ? JOB : SENT_JOB }));
+  };
+
+  it("counts the lines sent and those the estimate names, whatever their quantity became", () => {
+    expect(counts()).toEqual([true, false, false, false]);
+    expect(counts({ ...estimate(SENT_JOB, { takeoff_item_id: id(11) }), quantity: 40 })).toEqual([true, false, true, false]);
+  });
+
+  it("counts the whole takeoff of a line that names no source, and nothing for a line that comes from none", () => {
+    expect(counts(estimate(SENT_JOB, null))).toEqual([true, false, true, true]);
+    expect(counts(estimate(null, null, null))).toEqual([true, false, false, false]);
+  });
+});
 
 describe("sendDuplicateScope", () => {
   /** An estimate line that holds these takeoff lines, equal lengths grouped. */
