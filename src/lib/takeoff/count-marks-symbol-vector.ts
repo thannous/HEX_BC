@@ -55,22 +55,29 @@ export type VectorSymbolHit = { x: number; y: number; box: Box; pathIds: number[
   doubts: SymbolDoubt[] };
 type Found = { x: number; y: number; box: Box; pathIds: number[]; scale: number; doubts: SymbolDoubt[]; model?: boolean; order?: number };
 
+/** The copies measured against a size of reference (withSizeDoubt), then collapsed. */
+export function sizedHits(copies: readonly Found[], reference: number): VectorSymbolHit[] {
+  return collapseSymbolOccurrences(withSizeDoubt(copies, reference).map(({ x, y, box, pathIds, scale, doubts }) => ({
+    x, y, box, pathIds, method: "symbol_vector" as const, confidence: copyLikelihood(doubts, sizeRatio(scale, reference)), doubts,
+  })));
+}
+
 /**
  * The copies kept, judged and collapsed: those drawn over an ambiguous fill, or whose centre `keep` refuses, left out;
  * their size judged against the reference of the copies kept (referenceScale), each given its likelihood as its
  * confidence, so the collapse keeps a copy without doubt over a doubtful one at the same place, and the copies without
- * doubt come first. `setAside`: the copies kept whose lettering differs (symbol-doubts.ts), each counted once.
+ * doubt come first. `setAside`: the copies kept whose lettering differs (symbol-doubts.ts), each counted once. `judged`: the
+ * subpaths of all of them, for the other matcher of the drawing (count-marks-symbol-ink.ts); `copies`: those kept, before
+ * their size is judged, for sizedHits once that matcher has added its own.
  */
 function judgedHits(found: readonly Found[], setAside: readonly SetAsideCopy[],
   keep: (centre: Point) => boolean) {
   const kept = found.filter(({ x, y }) => keep({ x, y }));
   // An approximate reconstruction must never change the reference for an exact copy.
   const reference = referenceScale(kept.filter((entry) => !entry.doubts.includes("stroke")));
-  const candidates = withSizeDoubt(kept, reference).map(({ x, y, box, pathIds, scale, doubts }) => ({
-    x, y, box, pathIds, method: "symbol_vector" as const, confidence: copyLikelihood(doubts, sizeRatio(scale, reference)), doubts,
-  }));
   const keys = new Set(setAside.filter(({ x, y }) => keep({ x, y })).map(({ key }) => key));
-  return { hits: collapseSymbolOccurrences(candidates) as VectorSymbolHit[], setAside: keys.size };
+  return { hits: sizedHits(kept, reference), copies: kept, setAside: keys.size,
+    judged: [...kept.flatMap(({ pathIds }) => pathIds), ...[...keys].flatMap((key) => key.split(",").map(Number))] };
 }
 
 /**
