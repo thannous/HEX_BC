@@ -151,21 +151,33 @@ function connections(chains: readonly Chain[], mm: number): Array<Set<number>> {
   return links;
 }
 
-/** The nearest run along the pipes, itself included, that a test finds something on. */
-function alongPipes<T>(start: number, chains: readonly Chain[], links: ReadonlyArray<ReadonlySet<number>>, find: (id: number) => T | null): T | null {
-  const away = new Map([[start, 0]]), done = new Set<number>();
-  for (;;) {
-    let next = -1;
-    for (const [id, length] of away) if (!done.has(id) && (next < 0 || length < away.get(next)!)) next = id;
-    if (next < 0) return null;
-    const found = find(next);
-    if (found !== null) return found;
-    done.add(next);
-    for (const id of links[next]) {
-      const length = away.get(next)! + (next === start ? 0 : chains[next].length);
-      if (!done.has(id) && length < (away.get(id) ?? Infinity)) away.set(id, length);
+/** For each run the nearest of some, along the pipes, itself first: the lengths of the runs between them count. -1: none. */
+function nearestAlongPipes(some: readonly number[], chains: readonly Chain[], links: ReadonlyArray<ReadonlySet<number>>): Int32Array {
+  const nearest = new Int32Array(chains.length).fill(-1);
+  // A heap of the runs to reach, the closest first: how far, from which run, the run.
+  const heap: Array<readonly [number, number, number]> = [];
+  const before = (left: number, right: number) => heap[left][0] - heap[right][0] || heap[left][1] - heap[right][1];
+  const swap = (left: number, right: number) => { [heap[left], heap[right]] = [heap[right], heap[left]]; };
+  const reach = (length: number, from: number, id: number) => {
+    if (nearest[id] >= 0) return;
+    let at = heap.push([length, from, id]) - 1;
+    for (let up = (at - 1) >> 1; at > 0 && before(at, up) < 0; up = (at - 1) >> 1) { swap(at, up); at = up; }
+  };
+  for (const id of some) nearest[id] = id;
+  for (const id of some) for (const next of links[id]) reach(0, id, next);
+  while (heap.length) {
+    const [length, from, id] = heap[0], last = heap.pop()!;
+    if (heap.length) heap[0] = last;
+    for (let at = 0, down = 1; down < heap.length; at = down, down = 2 * at + 1) {
+      if (down + 1 < heap.length && before(down + 1, down) < 0) down += 1;
+      if (before(at, down) <= 0) break;
+      swap(at, down);
     }
+    if (nearest[id] >= 0) continue;
+    nearest[id] = from;
+    for (const next of links[id]) reach(length + chains[id].length, from, next);
   }
+  return nearest;
 }
 
 /** What the labels ending in a run print of it, among what its pen draws at that size. */
@@ -185,21 +197,28 @@ export function tubeRuns({ tubes, landings, shared, strokes: { penOfStyle } }: T
   const printed = chains.map(({ tube }, id) => printedIdentities(tube, own[id]));
   /** The one network the labels of a run name; null without any, or when they disagree. */
   const networkOn = (id: number) => { const names = new Set(printed[id].map(({ network }) => network)); return names.size === 1 ? [...names][0] : null; };
+  const searched = new Map<string, Int32Array>();
+  /** What a test finds on the nearest run along the pipes, itself included; the runs are searched once by test. */
+  const alongPipes = <T,>(id: number, test: string, find: (other: number) => T | null): T | null => {
+    let nearest = searched.get(test);
+    if (!nearest) searched.set(test, nearest = nearestAlongPipes(chains.flatMap((_, other) => (find(other) === null ? [] : [other])), chains, links));
+    return nearest[id] < 0 ? null : find(nearest[id]);
+  };
   const read = chains.flatMap(({ tube, segment, length, bridges }, id): Array<{ run: NetworkRun; pen: number }> => {
     const { pen, outer } = tube, sharing = shared.get(pen) ?? [];
     // In a colour several networks share, a pipe is its own labels', else that of the pipes it meets, else the only one
     // printed at its size; none: a question.
     const network = !sharing.length ? tube.network : printed[id].length ? networkOn(id)
-      : alongPipes(id, chains, links, networkOn) ?? (tube.votes >= 2 && tube.others.every((one) => one.network === tube.network) ? tube.network : null);
+      : alongPipes(id, "network", networkOn) ?? (tube.votes >= 2 && tube.others.every((one) => one.network === tube.network) ? tube.network : null);
     const identities = [tube as TubeIdentity, ...tube.others].filter((one) => one.network === network);
     const same = printed[id].find((one) => one.network === network)
-      ?? (identities.length > 1 ? alongPipes(id, chains, links, (other) => chains[other].tube.outer === outer ? printed[other].find((one) => one.network === network) ?? null : null) : null)
+      ?? (identities.length > 1 ? alongPipes(id, `${outer} ${network}`, (other) => chains[other].tube.outer === outer ? printed[other].find((one) => one.network === network) ?? null : null) : null)
       ?? { ...(identities[0] ?? tube), ...(identities.some(({ material }) => material !== identities[0].material) && { material: null }) };
     // A fluid the estimate has no network for waits for the document or a member to give it one, as its labels do.
     if (network === null && !sharing.length) return [];
-    const near = own[id][0] ?? alongPipes(id, chains, links, (other) => chains[other].tube.outer === outer ? own[other][0] ?? null : null);
+    const near = own[id][0] ?? alongPipes(id, `${outer}`, (other) => chains[other].tube.outer === outer ? own[other][0] ?? null : null);
     // No label prints this size on these pipes: they keep the sub-network of the labels they carry.
-    const block = (near ?? alongPipes(id, chains, links, (other) => own[other][0] ?? null))?.label.block ?? null;
+    const block = (near ?? alongPipes(id, "label", (other) => own[other][0] ?? null))?.label.block ?? null;
     const run: NetworkRun = { network, candidates: network === null ? [...sharing] : [], segment, length_pt: length, width_pt: outer / mm,
       dn: same.dn, notation: same.notation, material: same.material, insulated: near ? near.label.block.label.insulated : false,
       label: near ? near.label.block.text : subNetworkOfLabel(block?.text, network), attached: own[id].length ? "label" : "propagated",
