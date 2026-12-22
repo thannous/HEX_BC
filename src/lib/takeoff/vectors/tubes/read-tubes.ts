@@ -47,6 +47,8 @@ export type TubeReading = {
   labels: SizedLabel[];
   axisDrawn: boolean;
   strokes: Strokes;
+  /** The risers and drops of the page, seen from their ends. */
+  rings: readonly Ring[];
 };
 
 const tally = <K>(counts: Map<K, number>, key: K, by = 1) => counts.set(key, (counts.get(key) ?? 0) + by);
@@ -717,5 +719,5 @@ export function readTubes(input: {
   const spaces = spacesBetween(candidates, votes.map(({ pair }) => pair.pair), labels.some(({ block }) => block.label.insulated));
   const tubes = withoutCrumbs(assignRails(candidates, strokes.pens, rails, spaces, mm), mm);
   return { tubes: [...tubes, ...bridgeTubes(tubes, ({ pen }) => axes.get(pen)!, rings, { strokes, texts: input.model.extraction.texts }, mm)],
-    landings: votes.map(({ label, pen, outer, pair }) => ({ label, pen, outer, tip: pair.tip })), pens: [...sizes].map(([pen, own]) => ({ pen: strokes.pens[pen], sizes: own })), shared, labels, axisDrawn, strokes };
+    landings: votes.map(({ label, pen, outer, pair }) => ({ label, pen, outer, tip: pair.tip })), pens: [...sizes].map(([pen, own]) => ({ pen: strokes.pens[pen], sizes: own })), shared, labels, axisDrawn, strokes, rings };
 }

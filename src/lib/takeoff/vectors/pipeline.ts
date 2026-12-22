@@ -61,7 +61,7 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // (page-images.ts isScannedPage); EUH joins the networks; a legend in columns wins over the codes printed along the pipes,
 // and a lone code row no longer adds its colour to a network it names (legend rule 7).
 // 37: pumped waste water (EUR) joins the networks, and « REC » is the return of the hot water where its page bears it out
-// (page-codes.ts).
+// (page-codes.ts); a pipe is measured to the axis of its riser and of the pipe it leaves (measure rule 27).
 export const VECTOR_READING_VERSION = 37;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
