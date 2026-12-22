@@ -38,7 +38,7 @@ function measure(root: HTMLElement): WorkspaceInsets {
       if (name === "rail-start") insets.left = Math.max(insets.left, rect.right - box.left + GAP);
       else if (name === "rail-end") insets.right = Math.max(insets.right, box.right - rect.left + GAP);
       else if (name.startsWith("top")) insets.top = Math.max(insets.top, rect.bottom - box.top + GAP);
-      else if (name === "bottom" || !column) insets.bottom = Math.max(insets.bottom, box.bottom - rect.top + GAP);
+      else if (name === "bottom" || name === "above-sheets" || !column) insets.bottom = Math.max(insets.bottom, box.bottom - rect.top + GAP);
       else if (name === "start") insets.left = Math.max(insets.left, rect.right - box.left + GAP);
       else if (name === "end") insets.right = Math.max(insets.right, box.right - rect.left + GAP);
     }

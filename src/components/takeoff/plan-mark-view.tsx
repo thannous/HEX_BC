@@ -43,7 +43,7 @@ function markPlacement(box: PlanShapeBox, { size, scale, offset, free }: Frame) 
   return { above: top > bottom, inView, maxHeight: Math.max(1, (inView ? space : free.height) - 8) };
 }
 
-// The floating workspace row (including “Plan seul”) sometimes overlaps the PDF frame.
+// The floating workspace rows (the tools' bars, the toolbar, “Plan seul”) sometimes overlap the PDF frame.
 // Only reserve the part that actually covers this frame, including after a resize or full screen.
 function useBottomOverlap(visible: boolean, free?: Frame["free"]) {
   const panel = useRef<HTMLDivElement>(null);
@@ -51,17 +51,20 @@ function useBottomOverlap(visible: boolean, free?: Frame["free"]) {
   const edge = free ? free.y + free.height : 0;
   useLayoutEffect(() => {
     const parent = panel.current?.offsetParent;
-    const row = parent?.closest("[data-workspace]")?.querySelector('[data-workspace-slot="bottom"]');
-    if (!visible || !row || !parent) return;
+    const rows = [...parent?.closest("[data-workspace]")
+      ?.querySelectorAll('[data-workspace-slot="above-sheets"], [data-workspace-slot="bottom"]') ?? []];
+    if (!visible || !rows.length || !parent) return;
     function update() {
-      const strip = row!.getBoundingClientRect();
       const bounds = parent!.getBoundingClientRect();
-      const covered = strip.height > 0 && strip.left < bounds.right && bounds.left < strip.right;
-      setOverlap(covered ? Math.max(0, Math.ceil(bounds.top + edge - strip.top)) : 0);
+      setOverlap(Math.max(0, ...rows.map((row) => {
+        const strip = row.getBoundingClientRect();
+        const covered = strip.height > 0 && strip.left < bounds.right && bounds.left < strip.right;
+        return covered ? Math.ceil(bounds.top + edge - strip.top) : 0;
+      })));
     }
     update();
     const observer = new ResizeObserver(update);
-    observer.observe(row);
+    for (const row of rows) observer.observe(row);
     observer.observe(parent);
     return () => observer.disconnect();
   }, [visible, edge]);

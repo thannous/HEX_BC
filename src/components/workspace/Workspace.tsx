@@ -390,11 +390,12 @@ export function Workspace({
   const planOnlyCorner = offersPlanOnly && !railPlanOnly;
   // A :has() followed by the universal child selector invalidates large tables on every text edit.
   const hasCorners = assistantEntry || planOnlyCorner;
-  const aboveSheetsSlot = narrow && aboveSheets ? (
+  // The same slot whatever the width, placed by the stylesheet: a length being typed in a card survives the frame
+  // crossing 64rem (a window resized, a tablet turned).
+  const aboveSheetsSlot = aboveSheets ? (
     <div key="above-sheets" className={cn(styles.slot, styles.aboveSheets)} data-workspace-slot="above-sheets">{aboveSheets}</div>
   ) : null;
-  const bars = narrow ? null : aboveSheets;
-  const bottomSlot = bottom || bars || hasCorners ? (
+  const bottomSlot = bottom || hasCorners ? (
     <div key="bottom" className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom"
       data-workspace-corners={hasCorners ? "" : undefined}>
       {planOnlyCorner ? (
@@ -402,9 +403,7 @@ export function Workspace({
           <WorkspacePlanOnlyToggle on={planOnly} onToggle={togglePlanOnly} buttonRef={toggleRef} />
         </div>
       ) : null}
-      {/* Each in a list of its own: a screen may key both on what it shows, and equal keys would leave a stale bar behind. */}
-      <React.Fragment key="bars">{bars}</React.Fragment>
-      <React.Fragment key="bottom">{bottom}</React.Fragment>
+      {bottom}
       {assistantEntry ? (
         <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
           data-workspace-assistant-entry="" />

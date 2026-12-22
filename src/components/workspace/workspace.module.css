@@ -472,10 +472,34 @@
   }
 }
 
-/* The bars a tool lays over the plan, in a row of their own above the sheets (`aboveSheets`): the sheets keep their
-   place from the bottom edge, whatever comes or goes there. */
+/* The bars a tool lays over the plan, in a row of their own (`aboveSheets`): above the toolbar and, under 64rem, above
+   the sheets, which keep their place from the bottom edge whatever comes or goes there. */
+.overlay:has(> .aboveSheets) {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "top top top"
+    "start notice end"
+    "start above end"
+    "start bottom end";
+}
+
+.overlay:has(> .assistantPlace):has(> .aboveSheets) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "top top top"
+    "start notice end"
+    "start assistant end"
+    "start above end"
+    "start bottom end";
+}
+
+/* No toolbar under them (from 64rem the rails hold it): the bars stand on the bottom edge, without its row's gap. */
+:where([data-workspace]:not([data-workspace-narrow])) .aboveSheets:has(+ .bottom:empty) {
+  margin-block-end: calc(-1 * var(--workspace-inset));
+}
+
 @container (width < 64rem) {
-  .overlay:has(> .aboveSheets) {
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:has(> .aboveSheets) {
     grid-template-rows: auto minmax(0, 1fr) auto minmax(0, auto) auto;
     grid-template-areas:
       "top top"
@@ -485,7 +509,7 @@
       "bottom bottom";
   }
 
-  .overlay:has(> .assistantPlace):has(> .aboveSheets) {
+  :where([data-workspace]:not([data-workspace-sideways])) .overlay:has(> .assistantPlace):has(> .aboveSheets) {
     grid-template-rows: auto auto minmax(0, 1fr) auto minmax(0, auto) auto;
     grid-template-areas:
       "top top"
