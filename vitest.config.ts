@@ -86,6 +86,9 @@ export default defineConfig({
           // (17/10/2026). `--pool=forks` on the command line restores one
           // process per file, to rule the pool out of a failure.
           pool: "vmForks",
+          // Longer than the wait of one `findBy…` (src/test/vitest.setup.ts): the element that is
+          // missing names the failure, not the test's own limit.
+          testTimeout: 30_000,
           include: jsdomTestFiles,
           setupFiles: ["src/test/vitest.setup.ts"],
         },

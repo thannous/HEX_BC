@@ -70,7 +70,7 @@ describe("npm signature audit", () => {
       for (const role of ["root", "timestamp", "snapshot", "targets"]) writeFileSync(join(mirror, `${role}.json`), roles);
       writeFileSync(target, "first trust root");
       let verified = 0;
-      const check = reuseVerifiedTrustRoot(async () => {
+      const verifier = () => reuseVerifiedTrustRoot(async () => {
         verified += 1;
         const signed = JSON.parse(readFileSync(timestamp, "utf8")).signed;
         if (Date.now() >= Date.parse(signed.expires)) throw new Error("TUF timestamp expired");
@@ -78,10 +78,17 @@ describe("npm signature audit", () => {
       });
       const options = { cachePath, forceCache: true };
 
-      const first = await check(options);
-      first.root.fill(0);
-      expect((await check(options)).root).toEqual(Buffer.from("first trust root"));
-      expect(verified).toBe(1);
+      // The receipt covers every folder above the cache, the shared temporary folder included. Another test file that
+      // creates something there during the first check rightly costs the receipt: start again on a quiet moment (#1539).
+      const check = await vi.waitFor(async () => {
+        verified = 0;
+        const attempt = verifier();
+        const first = await attempt(options);
+        first.root.fill(0);
+        expect((await attempt(options)).root).toEqual(Buffer.from("first trust root"));
+        expect(verified).toBe(1);
+        return attempt;
+      }, { timeout: 4_000, interval: 10 });
 
       writeFileSync(target, "changed trust root");
       expect((await check(options)).root).toEqual(Buffer.from("changed trust root"));

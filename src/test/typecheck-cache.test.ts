@@ -277,4 +277,6 @@ it("reuses a published main check from the tested merge parent only for identica
     expect(changed.status, changed.stdout + changed.stderr).toBe(1);
     expect(changed.stdout).toContain("TS2322");
   });
-});
+// Six runs of the type checker and about fifteen of git, one after the other: 1.2 s on a free machine, over the default
+// 5 s on a busy runner (#1631).
+}, 60_000);

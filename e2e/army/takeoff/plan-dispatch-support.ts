@@ -237,6 +237,8 @@ type OwnedItemAnswer = { quantity: number; unit: string; page: number } | "omit"
 export async function runOwnedPlanDispatch(ui: WorkerUi, owner: WorkerOwner, projectId: string,
   options: { modes?: Record<string, "success" | "terminal" | "timeout" | "hold" | "release">; delayMs?: number; mailCollector?: string;
     items?: Record<string, OwnedPlanLine[]>; releaseFile?: string;
+    /** The pass takes a request made on the screen of a development server, which reserves it for its own instance. */
+    fromDevelopmentScreen?: boolean;
     /** Texts looked for in what each reading sends (`DispatchAnswer.calls[].promptMarkers` and `pieceMarkers`). */
     promptMarkers?: string[];
     /** Scripted item answers and out-of-list findings. Their pages are local to the copied PDF. */
@@ -254,6 +256,7 @@ export async function runOwnedPlanDispatch(ui: WorkerUi, owner: WorkerOwner, pro
     ARMY_TAKEOFF_PLAN_MODES: JSON.stringify(options.modes ?? {}), ARMY_TAKEOFF_PROVIDER_DELAY_MS: String(options.delayMs ?? 0),
     ARMY_TAKEOFF_PLAN_ITEMS: JSON.stringify(options.items ?? {}), ARMY_TAKEOFF_ITEM_ANSWERS: JSON.stringify(options.itemAnswers ?? {}),
     ARMY_TAKEOFF_PROMPT_MARKERS: JSON.stringify(options.promptMarkers ?? []),
+    ...(options.fromDevelopmentScreen ? { NODE_ENV: "development" } : {}),
     ...(options.releaseFile ? { ARMY_TAKEOFF_HOLD_RELEASE_FILE: options.releaseFile } : {}),
     ...(options.mailCollector ? {
       E2E_TAKEOFF_MAIL_COLLECTOR_ORIGIN: options.mailCollector,

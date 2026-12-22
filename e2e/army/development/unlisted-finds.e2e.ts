@@ -140,7 +140,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       expect([...(request.data?.manifest.order.list.asked_item_ids ?? [])].sort()).toEqual(selected);
       await querySql(`update private.takeoff_host_slots set job_id=null, holder_token=null, acquired_at=null, expires_at=null
         where host_id='${host}' and holder_token='${holder}';`);
-      await runOwnedPlanDispatch(ui,owner,project,{ itemAnswers: { [measured.id]: { items: {
+      await runOwnedPlanDispatch(ui,owner,project,{ fromDevelopmentScreen: true, itemAnswers: { [measured.id]: { items: {
         [finds[0].designation]: { quantity: 4,unit: "u",page: 2 }, [finds[1].designation]: { quantity: 6,unit: "u",page: 2 },
       } } } });
       await open();

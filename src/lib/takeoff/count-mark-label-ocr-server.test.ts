@@ -71,6 +71,9 @@ async function alignedCopies(count: number) {
   return document.save();
 }
 
+/** A reading stopped by its deadline has no words: a busy machine gets the time to finish (#1243). */
+const WHOLE_READING = { timeoutMs: 50_000 };
+
 describe("one page's OCR at a time", () => {
   it("lets a waiter whose deadline passes go at once, out of the line, and the next one in when the turn ends", async () => {
     const first = await waitForOcrTurn(performance.now() + 10_000);
@@ -94,14 +97,14 @@ describe("one page's OCR at a time", () => {
 
 describe("reading the labels printed in a page's images", () => {
   it("finds all three labels at their own positions in a repeated XObject", async () => {
-    const result = await readPageImageWords(await alignedCopies(3), 1, { timeoutMs: 30_000 });
+    const result = await readPageImageWords(await alignedCopies(3), 1, WHOLE_READING);
     expect(result.failure).toBeNull();
     expect(result.complete).toBe(true);
     const wc = result.texts.filter(({ text }) => text.str.trim().toUpperCase() === "WC")
       .map(({ text }) => text.x + text.width / 2).sort((a, b) => a - b);
     expect(wc).toHaveLength(3);
     wc.forEach((x, i) => expect(Math.abs(x - (300 + i * 450))).toBeLessThan(3));
-  }, 60_000);
+  }, 120_000);
 
   it("keeps the first twelve equal placements but reports that the page was not all read", async () => {
     const result = await readPageImageWords(await alignedCopies(OCR_PAGE_MAX_IMAGES + 1), 1, { timeoutMs: 60_000 });
@@ -111,7 +114,7 @@ describe("reading the labels printed in a page's images", () => {
   }, 90_000);
 
   it("finds a label drawn in an embedded raster, at its place on the visible page", async () => {
-    const result = await readPageImageWords(await planWithSchematic(), 1, { timeoutMs: 30_000 });
+    const result = await readPageImageWords(await planWithSchematic(), 1, WHOLE_READING);
     expect(result.complete).toBe(true);
     const centre = (str: string) => result.texts.filter(({ text }) => text.str.trim().toUpperCase() === str)
       .map(({ text, confidence }) => ({ x: text.x + text.width / 2, y: text.y - text.height / 2, confidence }));
@@ -122,7 +125,7 @@ describe("reading the labels printed in a page's images", () => {
     const [lavabo] = centre("LAVABO");
     expect(Math.abs(lavabo.x - 200)).toBeLessThan(3);
     expect(Math.abs(lavabo.y - 162.5)).toBeLessThan(3);
-  }, 60_000);
+  }, 120_000);
 
   it("reads every place one image is painted at, not only the first", async () => {
     const document = await PDFDocument.create();
@@ -131,14 +134,14 @@ describe("reading the labels printed in a page's images", () => {
     // The same image object painted twice: left at (100, 100), right at (550, 100) of the visible page.
     page.drawImage(image, { x: 100, y: 700 - 100 - 250, width: 400, height: 250 });
     page.drawImage(image, { x: 550, y: 700 - 100 - 250, width: 400, height: 250 });
-    const result = await readPageImageWords(await document.save(), 1, { timeoutMs: 30_000 });
+    const result = await readPageImageWords(await document.save(), 1, WHOLE_READING);
     expect(result.complete).toBe(true);
     const wcs = result.texts.filter(({ text }) => text.str.trim().toUpperCase() === "WC")
       .map(({ text }) => text.x + text.width / 2).sort((a, b) => a - b);
     expect(wcs).toHaveLength(2);
     expect(Math.abs(wcs[0] - 300)).toBeLessThan(3);
     expect(Math.abs(wcs[1] - 750)).toBeLessThan(3);
-  }, 60_000);
+  }, 120_000);
 
   it("places the labels of a turned sheet with a crop box in the visible page's frame", async () => {
     const document = await PDFDocument.create();
@@ -147,7 +150,7 @@ describe("reading the labels printed in a page's images", () => {
     page.setRotation(degrees(90));
     // Drawn a quarter turn counter-clockwise, so that the sheet turned clockwise shows it upright: 400 × 250 pt at 288 dpi.
     page.drawImage(await document.embedPng(schematicPng()), { x: 600, y: 150, width: 400, height: 250, rotate: degrees(90) });
-    const result = await readPageImageWords(await document.save(), 1, { timeoutMs: 30_000 });
+    const result = await readPageImageWords(await document.save(), 1, WHOLE_READING);
     expect(result.complete).toBe(true);
     const centre = (str: string) => result.texts.filter(({ text }) => text.str.trim().toUpperCase() === str)
       .map(({ text }) => ({ x: text.x + text.width / 2, y: text.y - text.height / 2 }));
@@ -158,7 +161,7 @@ describe("reading the labels printed in a page's images", () => {
     const [lavabo] = centre("LAVABO");
     expect(Math.abs(lavabo.x - 210)).toBeLessThan(3);
     expect(Math.abs(lavabo.y - 362.5)).toBeLessThan(3);
-  }, 60_000);
+  }, 120_000);
 
   it("stops a program whose memory passes its budget, and says the page was not all read", async () => {
     // The crops get all the memory they need; the reader, which loads its models first, is stopped before its first word.
@@ -193,12 +196,13 @@ describe("reading the labels printed in a page's images", () => {
     const document = await PDFDocument.create();
     const page = document.addPage([1000, 700]);
     page.drawImage(await document.embedPng(canvas.toBuffer("image/png")), { x: 100, y: 700 - 100 - 250, width: 400, height: 250 });
-    const result = await readPageImageWords(await document.save(), 1, { timeoutMs: 30_000 });
+    const result = await readPageImageWords(await document.save(), 1, WHOLE_READING);
+    expect(result.failure).toBeNull();
     expect(result.schematics).toHaveLength(1);
     expect(result.schematics![0].letter).toBe("E");
     const box = result.schematics![0].box;
     expect([box.x0, box.y0, box.x1, box.y1].map((value) => Math.round(value))).toEqual([100, 100, 500, 350]);
-  }, 60_000);
+  }, 120_000);
 
   it("reads an image only where its form's box shows it, and the same image whole where nothing clips it", async () => {
     const document = await PDFDocument.create();
@@ -212,13 +216,16 @@ describe("reading the labels printed in a page's images", () => {
     clippedPage.pushOperators(pushGraphicsState(), concatTransformationMatrix(1, 0, 0, 1, 100, 350), drawObject(name), popGraphicsState());
     document.addPage([1000, 700]).drawImage(image, { x: 100, y: 350, width: 400, height: 250 });
     const bytes = await document.save();
-    const words = async (page: number) => (await readPageImageWords(bytes, page, { timeoutMs: 30_000 })).texts
-      .map(({ text }) => text.str.trim().toUpperCase());
+    const words = async (page: number) => {
+      const result = await readPageImageWords(bytes, page, WHOLE_READING);
+      expect(result.failure).toBeNull();
+      return result.texts.map(({ text }) => text.str.trim().toUpperCase());
+    };
     const clipped = await words(1);
     expect(clipped).toContain("LAVABO");
     expect(clipped).not.toContain("WC");
     expect(await words(2)).toEqual(expect.arrayContaining(["LAVABO", "WC"]));
-  }, 60_000);
+  }, 120_000);
 
   it("reads no image painted at fill opacity 0, and the same image painted opaque", async () => {
     const document = await PDFDocument.create();
@@ -226,18 +233,21 @@ describe("reading the labels printed in a page's images", () => {
     // drawImage's opacity is an ExtGState ca.
     for (const opacity of [0, 1]) document.addPage([1000, 700]).drawImage(image, { x: 100, y: 350, width: 400, height: 250, opacity });
     const bytes = await document.save();
-    const words = async (page: number) => (await readPageImageWords(bytes, page, { timeoutMs: 30_000 })).texts
-      .map(({ text }) => text.str.trim().toUpperCase());
+    const words = async (page: number) => {
+      const result = await readPageImageWords(bytes, page, WHOLE_READING);
+      expect(result.failure).toBeNull();
+      return result.texts.map(({ text }) => text.str.trim().toUpperCase());
+    };
     expect(await words(1)).toEqual([]);
     expect(await words(2)).toContain("WC");
-  }, 60_000);
+  }, 120_000);
 
   it("reads nothing, and loads no model, on a page without an image or an empty page", async () => {
     const document = await PDFDocument.create();
     document.addPage([600, 400]).drawText("WC fictif", { x: 100, y: 200, size: 12 });
     document.addPage([600, 400]);
     const bytes = await document.save();
-    await expect(readPageImageWords(bytes, 1, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true, failure: null });
-    await expect(readPageImageWords(bytes, 2, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true, failure: null });
-  }, 30_000);
+    await expect(readPageImageWords(bytes, 1, WHOLE_READING)).resolves.toEqual({ texts: [], complete: true, failure: null });
+    await expect(readPageImageWords(bytes, 2, WHOLE_READING)).resolves.toEqual({ texts: [], complete: true, failure: null });
+  }, 120_000);
 });

@@ -121,6 +121,20 @@ describe("ci-main-proof cryptographic reuse", () => {
     );
   });
 
+  it("reads « import(s) » in JSX text as words and still refuses every computed import beside code", () => {
+    for (const text of [
+      "<p>Dossier partiel · {missing.length} import(s) à reprendre dans « Gérer les dépôts ».</p>",
+      "<p>\n  2 import(s)\n</p>",
+      "<p>Autres import(s)</p>",
+    ]) expect(scanModuleSpecifiers(text, "Panel.tsx"), text).toEqual([]);
+    for (const code of [
+      "return import(name);", "await import(name)", "for (const part of import(name)) {}", "ready && import(name)",
+      "if (ready) {} import(name)", "const page = import(name) as Promise<Page>;", "import(name)\nnext();", "previous\nimport(name)",
+      "<Lazy load={() => import(name)} />", "<p>{import(name)}</p>",
+      "import(name) /* comment\n*/ const next = 1;", "previous /* comment\n*/ import(name)",
+    ]) expect(() => scanModuleSpecifiers(code, "bad.tsx"), code).toThrow(/Dynamic non-literal import\(\)/u);
+  });
+
   it("invalidates the rls-matrix digest on transitive code, SQL, or runner-image changes and ignores unrelated docs", () => {
     const { root } = createRlsFixtureRepo();
     const initial = computeScopeDigest("rls-matrix", { root, runnerImage: ["ubuntu24", "20261201.1"] });

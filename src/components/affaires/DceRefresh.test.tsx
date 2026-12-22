@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { DceRefreshProvider } from "@/components/dashboard/DceRefreshProvider";
 import { AnalysisProgressIndicator } from "@/components/dashboard/AnalysisProgressIndicator";
 import { identify } from "@/lib/affaires/dce-triage";
@@ -11,6 +11,10 @@ const toast = vi.hoisted(() => ({ info: vi.fn() }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => toast }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-item-control", () => ({ moreItemControlsAction: vi.fn() }));
 vi.mock("@/components/documents/ContinuousPdfPreview", () => ({ default: () => null }));
+
+// The notifications load their list on first opening. Read it beforehand: on a cold run the import alone can outlast
+// the second a query waits (#1614).
+beforeAll(async () => { await import("@/components/dashboard/AnalysisProgressBody"); });
 
 const id = "a".repeat(64);
 const reader = "b".repeat(64);

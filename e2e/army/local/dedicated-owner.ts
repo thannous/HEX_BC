@@ -46,10 +46,22 @@ export async function signUpDedicatedOwner(
       },
     },
   });
-  const email = `${runPrefix.toLowerCase()}-${role.tag.toLowerCase()}-owner@example.test`;
-  const { data, error } = await client.auth.signUp({ email, password: role.password ?? `Army-${randomUUID()}-A1!` });
+  const signUp = async (email: string) => {
+    const startedAt = Date.now();
+    const answer = await client.auth.signUp({ email, password: role.password ?? `Army-${randomUUID()}-A1!` });
+    return { ...answer, email, duration: Date.now() - startedAt };
+  };
+  const address = `${runPrefix.toLowerCase()}-${role.tag.toLowerCase()}-owner`;
+  let answer = await signUp(`${address}@example.test`);
+  // The account is a fixture, not what the journey checks: when the runner's disk stalls (a commit held 13 s in #1494), the
+  // auth service gives up after 10 s. Ask once more, for another address since the first may have been written.
+  if (answer.error && (!answer.error.status || answer.error.status >= 500)) answer = await signUp(`${address}-2@example.test`);
+  const { data, error, email } = answer;
   const userId = data.user?.id ?? "";
-  if (error || !data.session || !UUID.test(userId)) throw new Error("The dedicated owner could not be signed up locally.");
+  // Say which of the three it was, and how long the answer took: never the account, the message or the session (#1494).
+  const refusal = error ? `refused by the auth service (status ${error.status ?? "none"}, code ${error.code ?? error.name})`
+    : !data.session ? "answered without a session" : !UUID.test(userId) ? "answered with an invalid identifier" : null;
+  if (refusal) throw new Error(`The dedicated owner could not be signed up locally: ${refusal}, after ${answer.duration} ms.`);
   if (!written.some(cookie => !cookie.remove)) throw new Error("The dedicated owner session produced no cookie.");
   await browser.setCookies(written.map((cookie): Cookie => ({
     name: cookie.name, value: cookie.remove ? "" : cookie.value, url: app.origin, sameSite: "Lax",

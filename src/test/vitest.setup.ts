@@ -1,6 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
+
+// How long a `findBy…` or a `waitFor` looks for something that is on its way. A whole screen can
+// take more than the default second to mount on a busy machine (#1243); a query that succeeds
+// returns at once, so only a real failure waits longer.
+configure({ asyncUtilTimeout: 10_000 });
 
 // Testing Library installs these hooks only when Vitest globals are enabled.
 // Our explicit imports need the same environment declaration. React act and
@@ -118,15 +123,4 @@ if (typeof globalThis.Element === "function") {
   install("hasPointerCapture", () => false);
   install("setPointerCapture", () => {});
   install("releasePointerCapture", () => {});
-}
-
-// jsdom ships no `PointerEvent`, so `userEvent`'s pointer sequences fall back to
-// mouse events and any `new PointerEvent(...)` in component code throws.
-// MouseEvent carries every property these primitives read.
-if (typeof globalThis.PointerEvent !== "function") {
-  Object.defineProperty(globalThis, "PointerEvent", {
-    writable: true,
-    configurable: true,
-    value: globalThis.MouseEvent,
-  });
 }
