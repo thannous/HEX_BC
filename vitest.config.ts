@@ -92,8 +92,9 @@ export default defineConfig({
           // process per file, to rule the pool out of a failure.
           pool: "vmForks",
           // Longer than the wait of one `findBy…` (src/test/vitest.setup.ts): the element that is
-          // missing names the failure, not the test's own limit.
-          testTimeout: 30_000,
+          // missing names the failure, not the test's own limit. The longest journeys (a workbook preview redrawn
+          // at every answer) take 45 s on a machine whose cores are shared three ways.
+          testTimeout: 60_000,
           expect: { poll: { timeout: 10_000 } },
           include: jsdomTestFiles,
           setupFiles: ["src/test/vitest.wait.ts", "src/test/vitest.setup.ts"],
