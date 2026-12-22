@@ -114,7 +114,7 @@ describe("settledSendDuplicates", () => {
 });
 
 /** A line of the takeoff already sent, 3 m measured unless told. */
-const other = (n: number, overrides: Partial<SendOtherLine> = {}): SendOtherLine => ({ id: id(n), designation: `Ligne ${n}`, unit: "ml", quantity: 3,
+const other = (n: number, overrides: Partial<SendOtherLine> = {}): SendOtherLine => ({ id: id(n), job_id: SENT_JOB, designation: `Ligne ${n}`, unit: "ml", quantity: 3,
   is_excluded: false, quantity_reductions: [], rule_results: [], ...overrides });
 type Decision = Parameters<typeof sendDuplicateScope>[0]["decisions"][number];
 type Decided = Omit<Decision["lines"][number], "estimate_item_id" | "expected_updated_at"> & { line: number };
@@ -163,12 +163,12 @@ describe("sendDuplicateScope", () => {
 
 describe("orphanedSendDuplicates", () => {
   const gave = { ...target(11), removed_mm: 1000, at_send: "reduced" };
-  const partner = (n: number, overlap_m: number) => ({ item_id: id(n), job_id: n < 10 ? JOB : SENT_JOB, zone: "Z1", designation: `Ligne ${n}`,
-    overlap_m, resolved: false });
+  const partner = (n: number, overlap_m: number, zone: string | null = "Z1") => ({ item_id: id(n), job_id: n < 10 ? JOB : SENT_JOB, zone,
+    designation: `Ligne ${n}`, overlap_m, resolved: false });
   const drawnBy = (...partners: ReturnType<typeof partner>[]): TakeoffRuleResult[] => [{ ...duplicateOf(11, 1)[0], details: { partners } }];
   /** The line 21 gave 1 m to the line 11, which this send replaces by its line 1. */
-  const orphans = (gone: SendOtherLine, scope = {}) => orphanedSendDuplicates([gone],
-    { jobId: JOB, sent: new Set([id(1)]), inEstimate: new Set([id(21)]), replaced: new Set([id(11)]), ...scope });
+  const orphans = (gone: SendOtherLine, scope = {}) => orphanedSendDuplicates([gone, other(22, { job_id: SENT_JOB })],
+    { jobId: JOB, sent: new Set([id(1)]), inEstimate: new Set([id(21), id(22)]), replaced: new Set([id(11)]), ...scope });
 
   it("names a line sent that gave its length to a line this send replaces, once nothing draws it", () => {
     const reduced = other(21, { quantity: 2, quantity_reductions: [gave], rule_results: drawnBy(partner(11, 1)) });
@@ -177,7 +177,7 @@ describe("orphanedSendDuplicates", () => {
     expect(orphans({ ...reduced, quantity_reductions: [{ ...gave, at_send: undefined }] })).toMatchObject([{ length: 1 }]);
     const aside = other(21, { is_excluded: true, quantity_reductions: [{ ...gave, removed_mm: 3000, at_send: "set_aside" }],
       rule_results: drawnBy(partner(11, 3)) });
-    expect(orphans(aside, { inEstimate: new Set() })).toMatchObject([{ length: 3 }]);
+    expect(orphans(aside, { inEstimate: new Set([id(22)]) })).toMatchObject([{ length: 3 }]);
     // The new reading draws a part of it: the rest is missing.
     expect(orphans({ ...reduced, rule_results: drawnBy(partner(11, 1), partner(1, 0.4)) })).toMatchObject([{ length: 0.6 }]);
   });
@@ -189,5 +189,35 @@ describe("orphanedSendDuplicates", () => {
     expect(orphans(alone, { replaced: new Set() })).toEqual([]);
     expect(orphans(alone, { inEstimate: new Set() })).toEqual([]);
     expect(orphans({ ...alone, is_excluded: true })).toEqual([]);
+  });
+
+  // Second review of #1671: the sheet that counted the band revised twice, and a third sheet along the same run.
+  it("follows the sheet that counts the length through its readings, and no other sheet", () => {
+    const reduced = (...partners: ReturnType<typeof partner>[]) =>
+      other(21, { quantity: 2, quantity_reductions: [gave], rule_results: drawnBy(partner(11, 1), ...partners) });
+    // The line named left the estimate with a first revision, line 12; this send replaces that one.
+    const again = { replaced: new Set([id(12)]) };
+    expect(orphans(reduced(partner(12, 1)), again)).toMatchObject([{ length: 1 }]);
+    expect(orphans(reduced(partner(12, 1), partner(1, 1)), again)).toEqual([]);
+    // Another sheet of the estimate, met at the other end of the run, counts its own band only.
+    const inEstimate = new Set([id(21), id(22), id(31)]);
+    expect(orphans(reduced(partner(31, 1, "Z3")), { inEstimate })).toMatchObject([{ length: 1 }]);
+    // That other sheet replaced: the revision that counts the length is still there.
+    expect(orphans(reduced(partner(12, 1), partner(31, 1, "Z3")), { inEstimate: new Set([id(21), id(12)]), replaced: new Set([id(31)]) })).toEqual([]);
+    // A length given to each end: the one still counted does not hide the other.
+    const both = { ...reduced(partner(31, 1, "Z3")), quantity_reductions: [gave, { ...gave, partner_item_id: id(31) }] };
+    expect(orphans(both, { inEstimate })).toMatchObject([{ length: 1, other: "« Ligne 11 » (Z1)" }]);
+    // Sheets without a name: the new reading is known by the send alone.
+    const unnamed = (...partners: ReturnType<typeof partner>[]) => ({ ...reduced(), rule_results: drawnBy(partner(11, 1, null), ...partners) });
+    expect(orphans(unnamed())).toMatchObject([{ length: 1 }]);
+    expect(orphans(unnamed(partner(1, 1, null)))).toEqual([]);
+  });
+
+  it("says nothing of a line set aside once its own sheet is read again, nor of a few centimetres", () => {
+    const aside = other(21, { is_excluded: true, quantity_reductions: [{ ...gave, removed_mm: 1500, at_send: "set_aside" }],
+      rule_results: drawnBy(partner(11, 1.5)) });
+    expect(orphans(aside)).toMatchObject([{ length: 1.5 }]);
+    expect(orphans(aside, { inEstimate: new Set([id(41)]) })).toEqual([]);
+    expect(orphans(other(21, { quantity: 2, quantity_reductions: [gave], rule_results: drawnBy(partner(11, 1), partner(1, 0.97)) }))).toEqual([]);
   });
 });

@@ -714,7 +714,7 @@ export async function evaluateTakeoffRulesForDestination(input: {
   /** The results of the evaluated lines of this takeoff. */
   results: Map<string, TakeoffRuleResult[]>;
   /** The lines of the other takeoffs compared, with their results beside this one's (shown, never written). */
-  others: Array<Pick<ItemRow, "id" | "designation" | "unit" | "quantity" | "is_excluded" | "quantity_reductions"> & { rule_results: TakeoffRuleResult[] }>;
+  others: Array<Pick<ItemRow, "id" | "job_id" | "designation" | "unit" | "quantity" | "is_excluded" | "quantity_reductions"> & { rule_results: TakeoffRuleResult[] }>;
   /** The pages of this takeoff whose own level contradicts the operator's for their plan revision (shown, not used). */
   levelContradictions: TakeoffPageLevelContradiction[];
 }> {
@@ -788,7 +788,7 @@ export async function evaluateTakeoffRulesForDestination(input: {
     writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at,
       surface_quantity: pageSurfaceQuantity(item, current) });
   }
-  const others = items.flatMap(({ item }) => item.job_id === input.jobId ? [] : [{ id: item.id, designation: item.designation, unit: item.unit,
+  const others = items.flatMap(({ item }) => item.job_id === input.jobId ? [] : [{ id: item.id, job_id: item.job_id, designation: item.designation, unit: item.unit,
     quantity: Number(item.quantity), is_excluded: item.is_excluded, quantity_reductions: item.quantity_reductions,
     rule_results: evaluation.results.get(item.id) ?? [] }]);
   return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, others, levelContradictions };

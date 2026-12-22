@@ -4,7 +4,8 @@ import { lengthFactor, replacementQuantities } from "@/lib/takeoff/page-replacem
 import type { TakeoffPageDecision } from "@/lib/takeoff/page-replacement-contracts";
 import { quantityReductionsSchema, type QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
-import { duplicateExclusionReason, SETTLE_M, zoneOverlapGuidance } from "@/lib/takeoff/targeted-review";
+import { ZONE_OVERLAP } from "@/lib/takeoff/rules/zone-overlap";
+import { duplicateExclusionReason, zoneOverlapGuidance } from "@/lib/takeoff/targeted-review";
 import type { TakeoffSendDuplicates } from "@/lib/takeoff/send-contracts";
 import { byText } from "@/lib/text/compare";
 
@@ -35,7 +36,7 @@ export type SendDuplicateScope = { jobId: string; sent: ReadonlySet<string>; inE
 export type SendEstimateLine = { quantity: number | string | null; unit_code: string | null; description: string | null;
   source_job_id: string | null; source_metadata: unknown };
 /** A line of another takeoff, with its controls evaluated beside this one's lines. */
-export type SendOtherLine = { id: string; designation: string; unit: string; quantity: number; is_excluded: boolean;
+export type SendOtherLine = { id: string; job_id: string; designation: string; unit: string; quantity: number; is_excluded: boolean;
   quantity_reductions: unknown; rule_results: readonly TakeoffRuleResult[] };
 
 export function sendDuplicateScope(input: { jobId: string; sent: readonly string[]; estimateLines: readonly SendEstimateLine[];
@@ -97,19 +98,39 @@ export function settledSendDuplicates(items: readonly SendDuplicateItem[], scope
   });
 }
 
-/** The lines already sent that gave a length to a line this send replaces, when no line it leaves in the estimate draws it. */
+/**
+ * The lines already sent that gave a length to a line this send replaces, once nothing draws it any more. Sheet by sheet:
+ * the line named counted the length when it was given, and its sheet may have been read and sent again since. A third sheet
+ * of the estimate draws another stretch of the run: it does not answer for this one. A line set aside is followed as long
+ * as its own takeoff is in the estimate: read again, its sheet speaks for itself.
+ */
 export function orphanedSendDuplicates(others: readonly SendOtherLine[], scope: SendDuplicateScope): TakeoffSendDuplicates["to_check"] {
   if (scope.replaced.size === 0) return [];
+  const inEstimateJobs = new Set(others.flatMap((item) => scope.inEstimate.has(item.id) ? [item.job_id] : []));
   return others.flatMap((item) => {
-    if (!item.is_excluded && !scope.inEstimate.has(item.id)) return [];
-    const taken = reductionsOf(item).flatMap((entry) => entry.reason === "duplicate" && scope.replaced.has(entry.partner_item_id)
-      && (!item.is_excluded || entry.at_send === "set_aside") ? [entry] : []);
+    if (item.is_excluded ? !inEstimateJobs.has(item.job_id) : !scope.inEstimate.has(item.id)) return [];
     const partners = item.rule_results.find((result) => result.rule === "zone_overlap")?.details?.partners ?? [];
-    const drawn = partners.reduce((total, partner) =>
-      total + (scope.sent.has(partner.item_id) || scope.inEstimate.has(partner.item_id) ? partner.overlap_m : 0), 0);
-    const length = Math.round(taken.reduce((total, entry) => total + entry.removed_mm, 0) - drawn * 1000) / 1000;
-    if (length <= SETTLE_M) return [];
-    const other = partners.find((partner) => taken.some((entry) => entry.partner_item_id === partner.item_id));
+    const drawn = (lines: typeof partners) => lines.reduce((total, partner) => total + partner.overlap_m, 0);
+    const sheetOf = (lineId: string) => partners.find((partner) => partner.item_id === lineId)?.zone ?? null;
+    const gave = reductionsOf(item).filter((entry) => entry.reason === "duplicate" && (!item.is_excluded || entry.at_send === "set_aside"));
+    const sheets = new Set(gave.map((entry) => sheetOf(entry.partner_item_id)));
+    const taken: string[] = [];
+    let lost = 0;
+    for (const sheet of sheets) {
+      const readings = sheet === null ? [] : partners.filter((partner) => partner.zone === sheet);
+      const replacedNow = readings.some((partner) => scope.replaced.has(partner.item_id));
+      const entries = gave.filter(({ partner_item_id: line }) => sheetOf(line) === sheet && !scope.inEstimate.has(line)
+        && (replacedNow || scope.replaced.has(line)));
+      taken.push(...entries.map((entry) => entry.partner_item_id));
+      lost += Math.max(0, entries.reduce((total, entry) => total + entry.removed_mm, 0) / 1000
+        - drawn(readings.filter(({ item_id: line }) => scope.sent.has(line) || scope.inEstimate.has(line))));
+    }
+    // A line sent now whose sheet has another name, or none, may be the new reading as well.
+    const length = Math.round((lost - drawn(partners.filter((partner) => scope.sent.has(partner.item_id)
+      && (partner.zone === null || !sheets.has(partner.zone))))) * 1000) / 1000;
+    // Under this length two sheets share nothing: a tube read again a few centimetres shorter is no lost band.
+    if (length < ZONE_OVERLAP.minLength_m) return [];
+    const other = partners.find((partner) => taken.includes(partner.item_id));
     return [{ item_id: item.id, designation: item.designation, unit: item.unit, length, other: other ? named(other) : null }];
   });
 }
