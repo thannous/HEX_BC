@@ -25,6 +25,9 @@ describe("the tube score of the takeoff bench", () => {
     expect(summary.read_right).toBeCloseTo(14);
     expect(summary).toMatchObject({ no_dn: 0, wrong_dn: 0, wrong_network: 0, unread: 0, read_far: 0, lines: 2, lines_5: 2, lines_10: 2 });
     expect(lines.map(({ network, dn }) => `${network} ${dn}`)).toEqual(["EF 22", "EU 100"]);
+    // The smallest tolerance a reference may ask for.
+    const cut = [0.02, 0.05, 0.3, 4.21, 7.777, 10].map((to, index, ends) => tube("EF", 22, [index ? ends[index - 1] : 0, 0, to, 0]));
+    expect(score(truth.slice(0, 1), cut, { tolerance: 0.25 }).summary).toMatchObject({ right: expect.closeTo(10), read_right: expect.closeTo(10) });
   });
 
   it("puts each real metre in one of right, no diameter, wrong diameter, wrong or no network, unread", () => {

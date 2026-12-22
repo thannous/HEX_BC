@@ -321,6 +321,19 @@ describe("pipes drawn at their true width", () => {
     expect(pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...drains]))).toEqual([...LABELLED_PIPES, "EUG Ø 110: 8", "EUG Ø 110: 6"].sort());
   });
 
+  it("makes no pipe of a wall as thick as a printed size, once its colour is said to draw walls", () => {
+    const page = sheet([titleBlock("1/50"), NETWORKS, ...LABELLED, ...[0, 2_000, 4_000].flatMap((y) => [
+      tube(GREEN, 110, [14_000, y], [20_000, y]), label("EU - Fonte DN 100", [17_000, y])])]);
+    const walls = readVectorPage(page).groups.filter((group) => group.colors.includes(GREEN));
+    expect(walls).toHaveLength(1);
+    const said = new Map(walls.map(({ id }) => [id, "mur"] as const));
+    expect(pipes(readVectorPage(page, { correspondences: said, correspondenceSource: "user" }))).toEqual(LABELLED_PIPES);
+    // Nobody said so: the printed size is believed, even against a model's guess.
+    const pipesToo = [...LABELLED_PIPES, ...Array.from({ length: 3 }, () => "EU DN 100: 6")].sort();
+    expect(pipes(readVectorPage(page))).toEqual(pipesToo);
+    expect(pipes(readVectorPage(page, { decisions: new Map(walls.map(({ id }) => [id, { class: "mur", confidence: 1 } as const])) }))).toEqual(pipesToo);
+  });
+
   it("names a pen by the code printed along its pipes, against a legend that says otherwise", () => {
     const mislabelled = legend(["EF", BLUE], ["ECS", RED], ["EU", ORANGE], ["EP", GREEN]);
     // No label points at the green pipes; the page draws the axis of each pipe.

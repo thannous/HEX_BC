@@ -1,6 +1,6 @@
 import { NETWORK_CODES, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { boxContains, distance, distanceToSegment, MM_PER_POINT, SegmentIndex, type SegmentGrid, type Box, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
-import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { isMeasuredNetwork, isModelSource, isNetworkClass, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { axisPoint, pairOf, PARALLEL_COS, RailIndex, railsOf, type Pen, type Rail, type RailPair, type Strokes } from "@/lib/takeoff/vectors/tubes/rails";
@@ -104,6 +104,19 @@ function saidNetworks(model: PageModel, classes: readonly GroupClass[], penOfSty
     if (named.length) said.set(pen, new Set([...(said.get(pen) ?? []), ...named]));
   });
   return said;
+}
+
+/**
+ * The pens said to draw no network on every stroke, by the name of their layer, the dossier or a member: a wall as thick
+ * as a printed size is no pipe, wherever a label ends. What a model guessed does not weigh against a printed size.
+ */
+function deniedPens(model: PageModel, classes: readonly GroupClass[], penOfStyle: readonly number[]): ReadonlySet<number> {
+  const denied = new Set(penOfStyle);
+  penOfStyle.forEach((pen, style) => {
+    const entry = classes[model.groupOf[style]];
+    if (!entry?.class || isNetworkClass(entry.class) || isModelSource(entry.source)) denied.delete(pen);
+  });
+  return denied;
 }
 
 const NAMES_MIN = 3, NAMES_SHARE = 0.8;
@@ -672,13 +685,15 @@ export function readTubes(input: {
   const { strokes, rings, labels } = readPipeDrawing(input.model, input.labels);
   const names = readPrintedNames(strokes, input.labels);
   const said = saidNetworks(input.model, input.classes ?? [], strokes.penOfStyle);
-  printedNetworks(names, strokes.pens).forEach((network, pen) => said.set(pen, new Set([network])));
+  const denied = deniedPens(input.model, input.classes ?? [], strokes.penOfStyle);
+  printedNetworks(names, strokes.pens).forEach((network, pen) => { if (!denied.has(pen)) said.set(pen, new Set([network])); });
   if (!labels.length && !said.size) return null;
   const { systems } = chooseSizeSystems(labels, denominator, strokes.grid);
   const votes = castVotes(labels.flatMap((label): Vote[][] => {
     const match = matchingPairs(label, systems.of(label), denominator, strokes.grid);
     // One vote per pen: a label's leaders may cross several strokes of its tube.
-    return match ? [[...new Map(match.pairs.map((pair) => [pair.pen, pair])).values()].map((pair) => ({ pen: pair.pen, outer: match.outer, label, pair }))] : [];
+    const pairs = match?.pairs.filter(({ pen }) => !denied.has(pen)) ?? [];
+    return match && pairs.length ? [[...new Map(pairs.map((pair) => [pair.pen, pair])).values()].map((pair) => ({ pen: pair.pen, outer: match.outer, label, pair }))] : [];
   }), said);
   const votedPens = new Set([...votes.map(({ pen }) => pen), ...said.keys()]);
   if (!votedPens.size) return null;

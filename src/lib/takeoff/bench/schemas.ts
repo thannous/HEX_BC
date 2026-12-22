@@ -663,8 +663,8 @@ export const TubeTruthFileSchema = z.strictObject({
   method: Text,
   /** Networks this reference does not tell apart, e.g. [["EU", "EV", "EUV"], ["ECS", "RECS"]]; [] when it tells them all. */
   same_networks: z.array(z.array(TubeNetworkSchema).min(2)),
-  /** How far a tube may be read from its reference and still be that tube: the accuracy of these positions. */
-  tolerance_pt: z.number().positive().max(20),
+  /** How far a tube may be read from its reference and still be that tube: the accuracy of these positions, a pen's width at least. */
+  tolerance_pt: z.number().min(0.25).max(20),
   /** The surveyed part of the sheet, a polygon; nothing is counted outside it. Absent: the whole sheet. */
   zone: z.array(PagePointSchema).min(3).optional(),
   tubes: z.array(z.strictObject({

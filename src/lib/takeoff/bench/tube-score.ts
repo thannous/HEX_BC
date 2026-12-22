@@ -1,8 +1,9 @@
 import { type Point, pointInRing, pointsToMetres, type Segment, segmentLength } from "@/lib/takeoff/vectors/geometry";
 
 // The score of a reading against a reference, tube by tube (takeoff:bench:tubes). Pure: no file, no reader.
-// Both sides are cut into samples of about SAMPLE_STEP_PT along their axes, each worth its share of metres. A sample
-// is matched with the samples of the other side within the tolerance and within ANGLE_TOLERANCE of its direction:
+// Both sides are cut into samples of about SAMPLE_STEP_PT along their axes, each worth its share of metres; closer under
+// a small tolerance, so that two samples of one tube cut two ways stay within it. A sample is matched with the samples
+// of the other side within the tolerance and within ANGLE_TOLERANCE of its direction:
 // - a real metre is right when one of them has its network and its diameter. Otherwise the nearest of its network
 //   says why (no diameter, wrong diameter); without one it was read on another network or none, or not read at all;
 // - a read metre is right when it finds its network and diameter in the reference, far when it finds no tube. A stroke
@@ -54,12 +55,12 @@ function networkNames(sameNetworks: ReadonlyArray<readonly string[]>) {
   return (network: string | null) => (network === null ? null : names.get(network) ?? network);
 }
 
-function sampleTubes(tubes: readonly Tube[], denominator: number, name: (network: string | null) => string | null) {
+function sampleTubes(tubes: readonly Tube[], denominator: number, step: number, name: (network: string | null) => string | null) {
   const samples: Sample[] = [];
   for (const { network, dn, segment, review = false } of tubes) {
     const length = segmentLength(segment);
     if (length === 0) continue;
-    const count = Math.max(1, Math.round(length / SAMPLE_STEP_PT));
+    const count = Math.max(1, Math.round(length / step));
     const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
     const common = { angle: Math.atan2(dy, dx), metres: pointsToMetres(length / count, denominator), network: review ? null : name(network), dn, review: review || network === null };
     for (let index = 0; index < count; index += 1) {
@@ -119,8 +120,9 @@ export function scoreTubes(input: {
   zone?: ReadonlyArray<readonly [number, number]>;
 }): TubeScore {
   const name = networkNames(input.sameNetworks);
-  const truth = sampleTubes(input.truth, input.denominator, name);
-  const read = sampleTubes(input.read, input.denominator, name);
+  const step = Math.min(SAMPLE_STEP_PT, input.tolerance / 2);
+  const truth = sampleTubes(input.truth, input.denominator, step, name);
+  const read = sampleTubes(input.read, input.denominator, step, name);
   const ring = input.zone?.flat();
   const counted = (sample: Sample) => !ring || pointInRing(sample, ring, 0, ring.length / 2);
 
