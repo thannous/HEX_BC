@@ -116,7 +116,13 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     await waitForIntakeLaunchToClose(client, projectId);
     await validateIntakeDocument(ui.screen, name);
     await beforePrepare?.();
+    const publishedAt = async () => (await client.from("affaire_briefs").select("last_generated_at")
+      .eq("project_id", projectId).maybeSingle()).data?.last_generated_at ?? null;
+    const previous = await publishedAt();
     await prepareIntakeBrief(ui.screen);
+    // The click returns before the launch is admitted: until then an opened dossier still reads « à confirmer » and idle
+    // with its previous brief, and an edit started on that one is refused once the new one is published (AUTO13).
+    if (dossier === "opened") await expect.poll(publishedAt, DEV_SERVER_WORK).not.toBe(previous);
   }
   /** Wait at the same dossier read the page uses. Publication can precede closure. */
   async function waitForDossierAnalysis(ui: ReturnType<typeof hydratedUi>, projectId: string,

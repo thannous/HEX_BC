@@ -60,6 +60,7 @@ import {
   planFullSuite,
   planShards,
   referenceMatchesRoute,
+  reverseClosure,
   scanApiReferences,
   selectFromRepository,
   selectJourneys,
@@ -364,12 +365,31 @@ describe("TesterArmy critical impact map", () => {
       imports: new Map([["src/app/api/new-endpoint/route.ts", new Set(["src/lib/new-endpoint.ts"])]]),
       importers: new Map([["src/lib/new-endpoint.ts", new Set(["src/app/api/new-endpoint/route.ts"])]]),
       apiCallers: new Map(),
+      serverModules: new Set(),
       namedApiRoutes: new Set(),
       runnerClosure: new Set(),
     };
     for (const file of synthetic.files) {
       expect(selectJourneys({ map, graph: synthetic, event: "pull_request", paths: [file] }).mode, file).toBe("full");
     }
+  });
+
+  it("follows a route to the browser code that calls it, not to the server code sharing its contract", () => {
+    // reader.ts answers route.ts; contract.ts names the route for panel.tsx, and store.ts only imports the contract.
+    const importers = { "reader.ts": ["route.ts"], "contract.ts": ["panel.tsx", "store.ts"], "panel.tsx": ["page.tsx"], "store.ts": ["core.ts"] };
+    const linked: SourceGraph = {
+      files: new Set(["reader.ts", "route.ts", "contract.ts", "panel.tsx", "page.tsx", "store.ts", "core.ts"]),
+      imports: new Map(), importers: new Map(Object.entries(importers).map(([file, by]) => [file, new Set(by)])),
+      apiCallers: new Map([["route.ts", new Set(["contract.ts"])]]), serverModules: new Set(["route.ts", "store.ts"]),
+      namedApiRoutes: new Set(["route.ts"]), runnerClosure: new Set(),
+    };
+    expect([...reverseClosure(linked, "reader.ts")].sort()).toEqual(["contract.ts", "page.tsx", "panel.tsx", "reader.ts", "route.ts"]);
+    // A change of the contract itself still reaches the server code that imports it.
+    expect([...reverseClosure(linked, "contract.ts")].sort()).toEqual(["contract.ts", "core.ts", "page.tsx", "panel.tsx", "store.ts"]);
+    // The real graph knows both kinds.
+    expect(graph.serverModules.has("src/lib/supabase/service-role.ts")).toBe(true);
+    expect(graph.serverModules.has("src/app/api/health/route.ts")).toBe(true);
+    expect(graph.serverModules.has("src/components/DashboardShell.tsx")).toBe(false);
   });
 
   it("runs the full suite when the CI runs a journey no rule reaches, or a rule names one the CI no longer runs", () => {

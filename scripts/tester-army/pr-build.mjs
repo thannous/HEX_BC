@@ -115,12 +115,12 @@ export async function waitForBuild({ run, attempt }, get, pause = (ms) => delay(
     if (published(page, run, attempt)) return;
     const { jobs } = page;
     const builds = jobs.filter(j => j.name === "army-build" && j.run_id === run && j.run_attempt === attempt);
-    if (builds.length !== 1 || builds[0].status === "completed" || n >= 14) return;
+    if (builds.length !== 1 || builds[0].status === "completed" || n >= 28) return;
     // Allow two final probes only while a successful compilation is being
     // published. Never use step progress as evidence for restoration.
     const compiled = builds[0].steps?.some(step =>
       step.name === "Build the production application once for this run" && successful(step));
-    if (n >= 12 && !compiled) return;
+    if (n >= 26 && !compiled) return;
     // A producer still waiting for a runner after two observations would
     // need to install, compile and publish in the time left. Probe the cache
     // now instead. Running producers retain the full head start.
@@ -128,7 +128,7 @@ export async function waitForBuild({ run, attempt }, get, pause = (ms) => delay(
     queued = builds[0].status === "queued";
     // A cached archive and a step marker cannot authorize reuse. Only adjust
     // the polling cadence. Leave the last probes for slow cache publication.
-    const publishing = !queued && compiled && fastChecks < 3 && n < 10;
+    const publishing = !queued && compiled && fastChecks < 3 && n < 24;
     if (publishing) fastChecks++;
     await pause(publishing ? 1500 : 5000);
   }
@@ -164,7 +164,7 @@ async function main([command, directory, cache], env = process.env) {
   const current = { run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT),
     workflowRef: env.GITHUB_WORKFLOW_REF, headRef: env.GITHUB_HEAD_REF };
   if (command === "wait") {
-    const deadline = AbortSignal.timeout(75_000);
+    const deadline = AbortSignal.timeout(150_000);
     await waitForBuild(current, metadata(env.GITHUB_TOKEN, deadline), ms => delay(ms, undefined, { signal: deadline }))
       .catch(() => console.log("Shared build status unavailable. Checking the cache without waiting."));
     return;

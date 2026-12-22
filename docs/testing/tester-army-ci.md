@@ -22,15 +22,7 @@ les services hors Studio et Analytics. Repli complet.
 OpenAPI et Next avant performance, PDF et Word.
 
 Calc attend le plan et la qualification. `parallelCases` indique deux
-navigateurs. Première vague Critical + Takeoff 8+6, le reste après la sélection
-(plafonds 14 et 10 dans `army-shards.json`).
-
-Les fichiers `chatgpt-local` tournent sur un second build de production, le
-runtime local MergeOne (`local-runtime-build.mjs`), fait une fois par
-`army-build` et partagé. Absent, le groupe concerné le construit.
-
-`army-shards.json` : remettre `seconds` à jour quand un groupe dépasse les
-autres. Des poids périmés avaient doublé le groupe Calc le plus long.
+navigateurs. Critical + Takeoff, 8+6 puis le reste.
 Preuves et vérificateur arrivent ensemble, sinon reprise séparée.
 
 ## Preuves partagées

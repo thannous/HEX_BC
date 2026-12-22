@@ -25,6 +25,7 @@
     "src/test/**",
     "scripts/engine-v3/**",
     "scripts/{add-supabase-migrations-to-manifest,check-architecture-budgets,check-dependency-audit,guard-supabase-migrations,run-local-supabase-ci,check-takeoff-bench,run-takeoff-provider-benchmark,sofinther-prices,supabase-migration-restamp,validate-e2e-environment,validate-supabase-migrations,verify-production-build}.ts",
+    "scripts/{count-takeoff-legend-symbols,generate-takeoff-fictional-plans,run-local-dev-supabase,run-takeoff-count-pins-bench,verify-takeoff-vertical-legacy}.ts",
     "scripts/{check-durable-recovery,extract-audit-artifact,purge-test-data,typecheck}.mjs",
     "scripts/serve-local.mjs",
     "scripts/start-local.mjs",
@@ -61,7 +62,7 @@
     "e2e/polish/**",
     "e2e/army/*.e2e.ts",
     "e2e/army/{development,exploration,extended,local,performance,polish,takeoff}/**/*.ts",
-    "e2e/fixtures/{autosave-navigation,catalogue-offer,ui-polish}.tsx",
+    "e2e/fixtures/{autosave-navigation,catalogue-offer,google-drive-connection,ui-polish}.tsx",
     "e2e/fixtures/sample.csv",
     "e2e/fixtures/.gitignore"
   ],
@@ -431,6 +432,7 @@
         "src/app/dashboard/products/**",
         "src/components/products/ProductFormModal.tsx",
         "src/app/dashboard/prices/**",
+        "src/app/dashboard/planning/**",
         "src/app/dashboard/admin/*.tsx",
         "src/app/dashboard/admin/flags/**",
         "src/app/dashboard/admin/anomaly-history/**"
@@ -1352,6 +1354,7 @@
       "paths": [
         "src/components/estimates/consultation/**",
         "src/lib/estimates/consultation/**",
+        "src/app/api/estimates/[versionId]/consultation/**",
         "src/components/estimates/EstimateEditorTable.tsx",
         "src/components/estimates/components/EstimateEditorCommandBar.tsx",
         "src/components/estimates/v3/V3SiteCostControl.tsx",
