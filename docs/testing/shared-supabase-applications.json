@@ -2376,6 +2376,22 @@
         "Avis de sécurité inchangés à 244, mêmes catégories.",
         "Aucun test métier en écriture sur la base partagée et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "Base partagée · réseau EUH et bande commune comptée une fois (#1671)",
+      "migrations": [
+        "20261222150000_takeoff_vector_network_euh",
+        "20261222153000_takeoff_duplicates_settled_at_once"
+      ],
+      "checks": [
+        "Après fusion dans main (fe5fc084f), avec l’accord permanent du propriétaire pour les migrations relues. Les deux fichiers étaient les derniers de main absents de la base, hors 20261201083015_postgrest_schema_cache_load_timeout, laissé de côté volontairement.",
+        "Chaque fichier appliqué seul, dans l’ordre, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 631 à 633 entrées, versions distantes 20261222191345 et 20261222191422. Taille et SHA-256 du SQL enregistré identiques au fichier Git pour les deux.",
+        "La contrainte des réseaux accepte EUH, sur une table vide. Le corps des deux fonctions de déclencheur est celui de Git, comparé par empreinte. La nouvelle fonction settle_takeoff_duplicates_for_review est ouverte au rôle authenticated et au rôle de service, refusée à anon, sans SECURITY DEFINER. Aucune ligne réécrite.",
+        "Avis de sécurité inchangés à 244, mêmes catégories.",
+        "Aucun test métier en écriture sur la base partagée et aucun déploiement."
+      ]
     }
   ]
 }
