@@ -127,6 +127,18 @@ export function CountZoneReviewProvider({ children }: { children: ReactNode }) {
       before: new Set(marks.draft?.entries.map(({ id }) => id)), done: [], waited: new Set() });
   };
 
+  // Reached by a link to the marks (« Vérifier », of a sheet counted), the first sheet read opens on its review, once: however
+  // few wait, or none, while the page itself is still to be declared verified.
+  const linked = useRef(false);
+  useEffect(() => { linked.current = window.location.hash === `#${COUNT_MARKS_PANEL_ID}`; }, []);
+  const arrive = useEffectEvent(() => {
+    const state = marks?.summary?.pages.find(({ page }) => page === marks.page)?.state;
+    if (linked.current && shown?.length && state !== "verified") start();
+    linked.current = false;
+  });
+  const read = available && Boolean(shown && size);
+  useEffect(() => { if (read) arrive(); }, [read]);
+
   // The zone just reached by a gesture, while it takes none.
   const [settlingAt, setSettlingAt] = useState<number | null>(null);
   useEffect(() => {

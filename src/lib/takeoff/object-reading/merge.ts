@@ -125,15 +125,24 @@ export function mergeTiles(readings: readonly TileReading[], page: PageSize, sur
   };
 }
 
+/** A find with the scale of its zone. */
+export type ScaledObject = FoundObject & { denominator: number };
+/** A mark in any state, at every place it was seen. `kinds`: it stands for the finds of those kinds only; null: of any kind. */
+export type KnownMark = { kinds: readonly string[] | null; places: readonly Point[] };
+/** What may be an object already known: a find where it was seen, or a mark that would come to the item, at every place it was seen. */
+export type SoughtObject = { kind: string; denominator: number; point: Point; places?: readonly Point[] };
+
 /**
- * The finds an item does not know yet. `marks` are those it has in any state, refused ones included: an object the
- * person refused does not come back. One mark stands for one find at most, and as many finds as possible get theirs:
- * between two valves side by side, taking the nearest first would leave one out that a mark can stand for.
+ * The mark that stands for each object, by their places in the lists; none: not in the map. One mark stands for one object
+ * at most, and as many objects as possible get theirs: between two valves side by side, taking the nearest first would
+ * leave one out that a mark can stand for. The one left out is then the farthest: never the find a mark comes from, in
+ * favour of its neighbour.
  */
-export function newObjects(objects: readonly FoundObject[], marks: ReadonlyArray<{ kind: string; point: Point }>, page: PageSize, denominator: number) {
-  const near = objects.map((object) => marks.flatMap((mark, j) => {
-    const apart = object.kind === mark.kind ? metresBetween({ ...object, denominator }, { ...mark, denominator }, page) : null;
-    return apart !== null && apart < OBJECT_MERGE.knownMarkM ? [{ j, apart }] : [];
+export function marksOf(objects: readonly SoughtObject[], marks: readonly KnownMark[], page: PageSize): Map<number, number> {
+  const near = objects.map(({ kind, denominator, point, places: seen = [point] }) => marks.flatMap(({ kinds, places }, j) => {
+    if (kinds !== null && !kinds.includes(kind)) return [];
+    const apart = Math.min(...seen.flatMap((a) => places.map((b) => metresBetween({ point: a, denominator }, { point: b, denominator }, page) ?? Infinity)));
+    return apart < OBJECT_MERGE.knownMarkM ? [{ j, apart }] : [];
   }).sort((a, b) => a.apart - b.apart));
   const findOf = new Map<number, number>();
   // A find takes a free mark, or one whose own find can take another.
@@ -145,5 +154,13 @@ export function newObjects(objects: readonly FoundObject[], marks: ReadonlyArray
     findOf.set(j, i);
     return true;
   });
-  return objects.filter((_, i) => !take(i, new Set()));
+  const first = (i: number) => near[i][0]?.apart ?? Infinity;
+  for (const i of [...objects.keys()].filter((one) => near[one].length > 0).sort((a, b) => first(a) - first(b))) take(i, new Set());
+  return new Map([...findOf].map(([j, i]) => [i, j]));
+}
+
+/** The finds an item does not know yet. `marks` are those it has in any state: an object the person refused does not come back. */
+export function newObjects<Find extends SoughtObject>(objects: readonly Find[], marks: readonly KnownMark[], page: PageSize): Find[] {
+  const known = marksOf(objects, marks, page);
+  return objects.filter((_, i) => !known.has(i));
 }

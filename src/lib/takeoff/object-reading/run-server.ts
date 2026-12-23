@@ -7,20 +7,22 @@ import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
 import type { TakeoffPaymentScope } from "@/lib/takeoff/payment-mandate-server";
 import type { Database } from "@/types/database";
 import { readTileAnswer } from "./answer";
-import { objectReadingRefusal, objectTileAnswerSchema, sealedObjectBookSchema, type ObjectReadingStop, type ObjectTileAnswer } from "./contracts";
+import { objectBookSchema, objectReadingRefusal, objectTileAnswerSchema, sealedObjectBookSchema, type ObjectReadingStop, type ObjectTileAnswer } from "./contracts";
 import { tilePicture, type NormalBox, type TilePicture } from "./grid";
 import { openAiTileReader } from "./openai-reader";
 import type { ObjectReadingPayment } from "./payment-server";
 import { drawPictures, zoneState } from "./pictures";
 import { tileParts, zoneCodes } from "./prompt";
+import { publishObjectReading, unpublished } from "./publish-server";
 import { leastBoundNanoUsd, OBJECT_READER, TileRefusal, tokensOf } from "./reader";
-import { sealedBookParts, sheetMasks, type DrawnExample, type ReadingSheet } from "./sheet-server";
+import { sealedBookParts, sheetMasks, withMasksSince, type DrawnExample, type ReadingSheet } from "./sheet-server";
 
 /**
  * Reads the zones of a sheet that still wait, on this machine, after the request that started it has been answered: one
  * alone first, so that the provider keeps the book for the others, then six at a time. Each zone is drawn, allowed (the
  * switch, the payer, the money left), counted, reserved, sent once, and saved with what it cost in one write. The
- * database holds the truth: this process can end anywhere, and whoever resumes sends only what still waits.
+ * database holds the truth: this process can end anywhere, and whoever resumes sends only what still waits. At the end,
+ * what was found is proposed on the postes.
  */
 export type ObjectReadingRun = {
   readingId: string; lease: string; scope: TakeoffPaymentScope; payment: ObjectReadingPayment;
@@ -136,7 +138,7 @@ export async function runObjectReading({ readingId, lease, scope, payment, sheet
     ]);
     const book = sealedObjectBookSchema.parse(reading?.book);
     const kinds = book.kinds.filter(({ enabled }) => enabled).map(({ key }) => key);
-    const codes = zoneCodes(readingId, tiles?.length ?? 0), masks = sheetMasks(book, sheet);
+    const codes = zoneCodes(readingId, tiles?.length ?? 0);
     const waiting = (tiles ?? []).filter(({ state }) => state === "waiting");
     for (const { tile } of waiting) left.add(tile);
     const zones = waiting.filter(({ tile }) => named?.includes(tile) ?? true).map(({ tile, frame, denominator }): Zone => (
@@ -145,6 +147,11 @@ export async function runObjectReading({ readingId, lease, scope, payment, sheet
     queue.push(...zones);
 
     const bookParts = sealedBookParts(book, examples);
+    /** Asked for each drawing: what a person masks while the sheet is read, or before it is resumed, holds from there on. */
+    async function masksNow() {
+      const now = await inDatabase(() => service.from("takeoff_object_books").select("masks").eq("project_id", scope.projectId).maybeSingle());
+      return sheetMasks(withMasksSince(book, objectBookSchema.shape.masks.parse(now?.masks ?? [])), sheet);
+    }
     // Opening a heavy plan takes longer than drawing a zone of it: the zones are drawn several at a time, in the order
     // they are sent, and the next ones while these are read. Never two drawings at once: each may take a gigabyte.
     const batches: Promise<void>[] = [];
@@ -152,7 +159,7 @@ export async function runObjectReading({ readingId, lease, scope, payment, sheet
       const own = zones.slice(index * PDF_CROP_LIMITS.count, (index + 1) * PDF_CROP_LIMITS.count);
       if (own.length === 0) return;
       batches[index] ??= (batches[index - 1] ?? Promise.resolve()).then(async () => {
-        const { images, droppedImages } = await drawPictures(sheet.pdf, sheet.page, own, masks);
+        const { images, droppedImages } = await drawPictures(sheet.pdf, sheet.page, own, await masksNow());
         own.forEach(({ tile }, i) => pictures.set(tile, { image: images[i], droppedImages }));
       });
       // Said by the zone that needs it, if one ever does.
@@ -238,4 +245,5 @@ export async function runObjectReading({ readingId, lease, scope, payment, sheet
   await inDatabase(() => service.rpc("finish_takeoff_object_reading", { p_reading: readingId, p_lease: lease,
     // Without a reason, the zones named were read, and the others still wait as the person left them.
     ...(complete ? { p_state: "done" } : { p_state: "stopped", p_reason: stop ?? "PERSON" }) })).catch(failed);
+  await publishObjectReading({ service, scope }, readingId, { geometry: async () => sheet.geometry }).catch((error: unknown) => unpublished(readingId, error));
 }

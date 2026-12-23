@@ -113,6 +113,7 @@ const sheet: PlanSheet = {
   rows: [row],
   tokenCeiling: 10000,
   handOffered: false,
+  objectsOffered: false,
   canPrepare: true,
   marker: null,
 };

@@ -1,10 +1,10 @@
-import { Ellipsis, History, MapPin, RotateCw, Ruler, Send, Split } from "lucide-react";
+import { Ellipsis, History, MapPin, RotateCw, Ruler, ScanSearch, Send, Split } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 
-export function PlanSheetMenu({ row, onLocate, onHistory, onRead, readLabel, handHref, handDisabled, send }: {
+export function PlanSheetMenu({ row, onLocate, onHistory, onRead, readLabel, handHref, handDisabled, objectsHref, send }: {
   row: PlanSheetRow;
   onLocate?: () => void;
   onHistory?: () => void;
@@ -12,9 +12,11 @@ export function PlanSheetMenu({ row, onLocate, onHistory, onRead, readLabel, han
   readLabel: string;
   handHref: string | null;
   handDisabled: boolean;
+  /** « Compter les objets » of this plan; null where it is not offered. */
+  objectsHref: string | null;
   send?: { kind: "send" | "redistribute"; open: () => void };
 }) {
-  if (!onLocate && !onHistory && !onRead && !handHref && !handDisabled && !send) return null;
+  if (!onLocate && !onHistory && !onRead && !handHref && !handDisabled && !objectsHref && !send) return null;
   const item = "min-h-9 pointer-coarse:min-h-11";
   return (
     <DropdownMenu>
@@ -41,6 +43,9 @@ export function PlanSheetMenu({ row, onLocate, onHistory, onRead, readLabel, han
             </span>
           </DropdownMenuItem>
         )}
+        {objectsHref && <DropdownMenuItem className={item} render={<Link href={objectsHref} />}>
+          <ScanSearch aria-hidden /> Compter les objets
+        </DropdownMenuItem>}
         {onRead && <DropdownMenuItem className={item} onSelect={onRead}>
           <RotateCw aria-hidden /> {readLabel}
         </DropdownMenuItem>}

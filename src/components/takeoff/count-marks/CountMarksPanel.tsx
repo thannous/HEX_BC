@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
@@ -39,6 +40,8 @@ import { cn } from "@/lib/utils";
 
 export type { CountMarksMeasure } from "@/components/takeoff/count-marks/CountMarksSummary";
 
+const ObjectZonesNotRead = dynamic(() => import("@/components/takeoff/object-reading/ObjectZonesNotRead").then((module) => module.ObjectZonesNotRead), { ssr: false });
+
 /**
  * « Repères du poste », beside the plan (lot 5), read as a fiche: what the marks give (CountMarksSummary), the notices that
  * apply, the tools to add a mark or search by example, the marks of the page under a filter (CountMarksList), the
@@ -74,7 +77,7 @@ function continueInPanel(panel: HTMLElement | null, heading: HTMLElement | null)
     ?.focus({ preventScroll: true });
 }
 
-export function CountMarksPanel({ sent = false, confirmationHref = null, sheet = false, measured = null, className }: {
+export function CountMarksPanel({ sent = false, confirmationHref = null, sheet = false, measured = null, objectsOf = null, className }: {
   sent?: boolean; confirmationHref?: string | null;
   /** Laid in a Workspace slot of its own, not in a WorkspacePanel (which already is one): under 64rem it is a bottom
    *  sheet and obeys the frame's rule, one sheet at a time: opening it folds the others, another sheet opening folds it.
@@ -86,6 +89,8 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   sheet?: boolean;
   /** What the reading measured for this poste on this plan, when the screen knows it: said beside the marks. */
   measured?: CountMarksMeasure | null;
+  /** The poste shown, where the objects of a sheet may be counted: said when the count that feeds it is not whole. */
+  objectsOf?: string | null;
   className?: string;
 } = {}) {
   const marks = useCountMarks();
@@ -249,6 +254,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
             </header>
           )}
           {marks.reloading ? <p className="px-4 pt-2"><Spinner aria-label="Rechargement des repères" className="size-3" /></p> : null}
+          {objectsOf ? <ObjectZonesNotRead itemId={objectsOf} /> : null}
           {zones ? <>
             <CountZoneReview />
             {notices}

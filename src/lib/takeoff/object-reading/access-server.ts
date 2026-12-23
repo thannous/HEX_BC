@@ -16,6 +16,7 @@ const STATUS: Partial<Record<ObjectReadingRefusal, 403 | 404 | 422>> = {
   TAKEOFF_OBJECTS_INVALID: 422, TAKEOFF_OBJECTS_NO_KIND: 422, TAKEOFF_OBJECTS_KEY_REQUIRED: 422, TAKEOFF_OBJECTS_SCALE_REQUIRED: 422,
   TAKEOFF_OBJECTS_TOO_MANY_ZONES: 422, TAKEOFF_OBJECTS_NOTHING_TO_READ: 422, TAKEOFF_OBJECTS_CEILING_TOO_HIGH: 422,
   TAKEOFF_OBJECTS_IMAGE_MISSING: 422, TAKEOFF_OBJECTS_EXAMPLE_GONE: 422, TAKEOFF_OBJECTS_EXAMPLE_UNDRAWN: 422,
+  TAKEOFF_OBJECTS_POSTE_UNKNOWN: 422,
 };
 
 export function objectReadingError(code: ObjectReadingRefusal) {
@@ -43,4 +44,14 @@ export async function openObjectReading(projectId: string, mode: "read" | "write
   const access = await requireAffaireAccess(projectId, "read");
   if (mode === "write" && !mayOperate(access)) throw objectReadingError("TAKEOFF_OBJECTS_FORBIDDEN");
   return { ...access, service, scope: { tenantId, userId, projectId: access.project.id } };
+}
+
+/** The plan as an analysis or a hand measure of the affaire recorded it: the latest one, or the one of these very bytes. */
+export async function recordedPlan({ context, project }: ObjectReadingAccess, planFileId: string, sha256?: string) {
+  const plans = context.supabase.from("takeoff_item_answers").select("job_id, plan_logical_id, plan_content_sha256")
+    .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("plan_file_id", planFileId);
+  const { data, error } = await (sha256 ? plans.eq("plan_content_sha256", sha256) : plans).order("published_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de retrouver le plan dans le métré.");
+  if (!data) throw objectReadingError("TAKEOFF_OBJECTS_PLAN_UNKNOWN");
+  return data;
 }

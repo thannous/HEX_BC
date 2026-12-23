@@ -22,6 +22,7 @@ import { HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
 import { afterRouteFocus } from "./return-focus";
 import { PlanReadingProposal } from "./PlanReadingProposal";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { objectSheetHref } from "@/lib/takeoff/object-reading/href";
 import { recoveryLabel } from "@/lib/takeoff/reading-recovery";
 import { planReviewRows, visiblePlanRows } from "@/lib/takeoff/plan-sheet-review";
 import { useAffaireFinds } from "./item-table/useAffaireFinds";
@@ -358,6 +359,7 @@ export function TakeoffPlanSheet({
                           handHref={sheet.handOffered && row.hand?.state === "analysed" && row.hand.job_id
                             ? review ?? handReviewHref(row.hand.job_id) : null}
                           handDisabled={sheet.handOffered && row.hand?.state !== "open"}
+                          objectsHref={sheet.objectsOffered ? objectSheetHref(projectId, row.id) : null}
                           send={send?.sendAction ? { kind: send.sendAction, open: () => setSending({
                             jobId: send.id, name: row.name, redistribution: send.sendAction === "redistribute",
                           }) } : undefined} />

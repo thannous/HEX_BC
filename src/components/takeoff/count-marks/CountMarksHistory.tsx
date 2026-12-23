@@ -7,7 +7,7 @@ import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions"
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { COUNT_MARKS_HISTORY_LIMIT, type CountMarkHistoryEvent } from "@/lib/takeoff/count-marks-contracts";
-import { countMarkEventActor, countMarkEventLabel } from "@/lib/takeoff/count-marks-view";
+import { countMarkEventActor, countMarkEventLabel, SHEET_OBJECT_METHOD } from "@/lib/takeoff/count-marks-view";
 import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
 
 /**
@@ -92,7 +92,7 @@ export function CountMarksHistory({ markNumbers }: { markNumbers: Record<string,
             </span>
             {event.evidence.length ? (
               <span className="block text-muted-foreground">
-                Preuve gardée : {event.evidence.map((proof) => [proof.method, proof.observation?.evidence].filter(Boolean).join(" — "))
+                Preuve gardée : {event.evidence.map((proof) => [proof.method === SHEET_OBJECT_METHOD ? "lecture de la feuille" : proof.method, proof.observation?.evidence].filter(Boolean).join(" — "))
                   .filter(Boolean).join(" ; ") || `${event.evidence.length} proposition${event.evidence.length > 1 ? "s" : ""}`}
               </span>
             ) : null}

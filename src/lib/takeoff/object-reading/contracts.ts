@@ -13,7 +13,8 @@ import { OBJECT_READER } from "./reader";
 
 /**
  * « Compter les objets », as the server and the screen exchange it: the book of an affaire, what a reading will send and
- * cost, its launch, its progress. The database (20261223040000_takeoff_object_reading.sql) decides every gesture again.
+ * cost, its launch, its progress, what became of its finds. The database (20261223040000_takeoff_object_reading.sql,
+ * 20261223064000_takeoff_object_marks.sql) decides every gesture again.
  * Boxes, frames and points are on the displayed page, normalised to 0..1 from its top left.
  */
 
@@ -29,8 +30,9 @@ const box = z.tuple([unit, unit, unit, unit]).refine(([x0, y0, x1, y1]) => x1 > 
 
 /** A picture of the book is a place on a plan, cut again from the very same bytes: no image is stored. */
 const example = z.strictObject({ planFileId: uuid, sha256, page, box, sentence: words(OBJECT_BOOK_LIMITS.sentence) });
+const kindKey = z.string().regex(OBJECT_KIND_KEY);
 const kind = z.strictObject({
-  key: z.string().regex(OBJECT_KIND_KEY),
+  key: kindKey,
   label: words(OBJECT_BOOK_LIMITS.label),
   counts: words(OBJECT_BOOK_LIMITS.rule),
   excludes: words(OBJECT_BOOK_LIMITS.rule, 0),
@@ -54,8 +56,16 @@ export const objectBookSchema = z.strictObject({
   masks: z.array(z.strictObject({ sha256, page, box })).max(OBJECT_BOOK_LIMITS.masks, `Gardez ${OBJECT_BOOK_LIMITS.masks} zones masquées au plus.`),
 });
 export type ObjectBook = z.infer<typeof objectBookSchema>;
-/** The book as a reading keeps it. */
+/** Names a framed place: the pictures of the book are given under it. */
+export const exampleKey = ({ sha256: plan, page: on, box: [x0, y0, x1, y1] }: Pick<ObjectBook["kinds"][number]["examples"][number], "sha256" | "page" | "box">) =>
+  [plan, on, x0, y0, x1, y1].join(":");
+/** The examples of the book cut to their frames, a PNG in base64 each; null: its plan is gone or cannot be drawn, the example is to be framed again. */
+export const objectBookPicturesSchema = z.record(z.string(), z.string().nullable());
+/** The book as a reading keeps it, from its launch: only what is masked later on reaches it. */
 export const sealedObjectBookSchema = objectBookSchema.omit({ revision: true });
+
+/** A ceiling as it is offered: up to the next half euro, an amount one can say. */
+export const roundCeiling = (cents: number) => Math.ceil(cents / 50) * 50;
 
 const zone = { tile: count, frame: box, denominator: z.number().positive() };
 const connectionId = z.string().min(1).max(200);
@@ -85,7 +95,8 @@ export type ObjectReadingLaunch = z.infer<typeof objectReadingLaunchSchema>;
 
 /** What a sheet is asked: what reading it would send and cost, or to be read. */
 export const objectReadingRequestSchema = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("preview"), planFileId: uuid, page }),
+  /** `readingId`: what is left of a reading already there, priced with its own book and zones, whatever the affaire's book became. */
+  z.strictObject({ action: z.literal("preview"), planFileId: uuid, page, readingId: uuid.optional() }),
   objectReadingLaunchSchema.extend({ action: z.literal("launch") }),
 ]);
 export type ObjectReadingRequest = z.infer<typeof objectReadingRequestSchema>;
@@ -95,11 +106,16 @@ export type ObjectReadingRequest = z.infer<typeof objectReadingRequestSchema>;
  * zones on their way. What the reading already cost and holds counts against it. Null: the ceiling already confirmed.
  */
 const resumed = { payment: z.strictObject(payment).nullable() };
-/** « Arrêter », « Reprendre » every zone that waits, or « Relire » the zones named and no other. */
+/**
+ * « Arrêter », « Reprendre » every zone that waits, or « Relire » the zones named and no other. `publish` proposes on
+ * their postes the finds they do not have yet, free and from anywhere; `again`: the kinds of « Proposer quand même », whose
+ * poste is already decided or verified.
+ */
 export const objectReadingCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("stop") }),
   z.strictObject({ action: z.literal("resume"), ...resumed }),
   z.strictObject({ action: z.literal("reread"), tiles: z.array(count).min(1).max(OBJECT_READER.maxTiles), ...resumed }),
+  z.strictObject({ action: z.literal("publish"), again: z.array(kindKey).max(OBJECT_BOOK_LIMITS.kinds) }),
 ]);
 export type ObjectReadingCommand = z.infer<typeof objectReadingCommandSchema>;
 
@@ -123,7 +139,7 @@ export const OBJECT_READING_STOPS = {
   PAYER_NOT_ELIGIBLE: "La personne qui paie n’a plus accès à cette affaire.",
   PLAN_REPLACED: "Le plan a été remplacé.",
   DISABLED: "Le comptage des objets a été désactivé.",
-  KEY_REFUSED: "Votre clé API OpenAI ne permet plus cette lecture : vérifiez-la dans Mon profil.",
+  KEY_REFUSED: "Votre clé API OpenAI ne permet plus cette lecture.",
   KEY_EMPTY: "Votre compte OpenAI a atteint sa limite de dépense.",
   PROVIDER_BUSY: "OpenAI ne répond pas : reprenez plus tard.",
   REQUEST_REJECTED: "OpenAI a refusé une zone : reprenez pour lire les autres.",
@@ -134,6 +150,21 @@ export type ObjectReadingStop = keyof typeof OBJECT_READING_STOPS;
 
 const unreadReason = z.enum(["truncated", "invalid", "contradiction", "code", "lost", "image_missing", "refused", "stopped"] satisfies UnreadReason[]);
 const doubt = z.enum(["confidence", "outside_frame", "same_object", "other_kind"] satisfies ObjectDoubt[]);
+
+/** Why the finds of a kind are not proposed on a poste. The last two are the person's own decision: « Proposer quand même ». */
+export const OBJECT_KIND_HOLDS = {
+  no_poste: "Sans poste.",
+  off: "Cette sorte n’est plus comptée.",
+  poste_removed: "Ce poste a été supprimé.",
+  not_on_sheet: "Ce poste n’est pas ouvert sur cette feuille.",
+  plan_replaced: "Le plan a été remplacé.",
+  not_counted: "Ce poste ne se compte pas en unités.",
+  sent: "Ce plan est déjà envoyé au devis.",
+  not_ready: "L’analyse de ce plan n’est pas terminée.",
+  decided: "Déjà décidé.",
+  verified: "Déjà vérifié.",
+} as const;
+export type ObjectKindHold = keyof typeof OBJECT_KIND_HOLDS;
 
 /** A reading as the screen follows it. */
 export const objectReadingStatusSchema = z.strictObject({
@@ -155,6 +186,22 @@ export const objectReadingStatusSchema = z.strictObject({
   })),
   /** The finds, merged (`mergeTiles`). A point asked because it lies outside its frame may lie just off the page. */
   objects: z.array(z.strictObject({ kind: z.string(), point: z.strictObject({ x: z.number(), y: z.number() }), confidence: unit, doubt: doubt.nullable(), tile: count, rank: count })),
+  /**
+   * What became of each kind that was read, for « Résultat ». The poste is the one of the affaire's present book. The finds
+   * are proposed when the reading ends and when the book links a kind: `toPropose` left without a `held` on an ended
+   * reading means that it could not be done, and `publish` does it.
+   */
+  kinds: z.array(z.strictObject({
+    key: kindKey, label: z.string(),
+    /** The finds, and those of them that are questions. */
+    objects: count, questions: count,
+    itemId: uuid.nullable(), poste: z.string().nullable(),
+    /** The finds its poste does not have yet, neither as a mark nor among those a person took away; and why not. */
+    toPropose: count,
+    held: z.enum(Object.keys(OBJECT_KIND_HOLDS) as [ObjectKindHold, ...ObjectKindHold[]]).nullable(),
+    /** The marks that wait for a person on its poste, on this sheet; `checked`: none does, and the person ended there. */
+    toCheck: count, checked: z.boolean(),
+  })),
   /** Every zone read came back empty: the sheet is to be read again, never zero. */
   nothing: z.boolean(),
   /** What it cost, what the answers of unknown cost may add to it, and the most both may reach. */
@@ -180,9 +227,11 @@ export const OBJECT_READING_REFUSALS = {
   TAKEOFF_OBJECTS_INTENT_CONFLICT: "Cette lecture a déjà été lancée avec d’autres réglages : rechargez la page.",
   TAKEOFF_OBJECTS_NOT_PAYER: "Seule la personne qui a lancé cette lecture peut la reprendre : elle se paie avec sa clé.",
   TAKEOFF_OBJECTS_ATTEMPTS_SPENT: "Cette zone a déjà été lue deux fois : comptez-la à la main.",
+  TAKEOFF_OBJECTS_MARKS_CHANGED: "Les repères viennent de changer : réessayez.",
+  TAKEOFF_OBJECTS_POSTE_UNKNOWN: "Ce poste n’est pas dans cette affaire : choisissez-en un autre.",
   TAKEOFF_OBJECTS_NOT_LOCAL: "Ouvrez MergeOne sur votre ordinateur pour lire cette feuille.",
   TAKEOFF_OBJECTS_KEY_REQUIRED: "Cette lecture se paie avec votre clé API OpenAI.",
-  TAKEOFF_OBJECTS_SCALE_REQUIRED: "Indiquez l’échelle de la feuille.",
+  TAKEOFF_OBJECTS_SCALE_REQUIRED: "L’échelle de la feuille n’est pas connue.",
   TAKEOFF_OBJECTS_TOO_MANY_ZONES: `Masquez ce qui n’est pas à lire : ${OBJECT_READER.maxTiles} zones au plus.`,
   TAKEOFF_OBJECTS_NOTHING_TO_READ: "Il n’y a rien à lire sur cette feuille.",
   TAKEOFF_OBJECTS_CEILING_TOO_HIGH: "Ce plafond dépasse le maximum de votre entreprise.",
