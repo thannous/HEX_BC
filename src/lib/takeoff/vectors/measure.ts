@@ -272,7 +272,7 @@ export function measureNetworks(input: {
   const at = readStrokes(model);
   const faded = active ? fadedStyles(model) : new Set<number>();
   /** The strokes of a network's pen that draw no pipe: seams of wide lines, framed labels. */
-  const drawn = active ? [triangleSeams(model), labelFrameStrokes(model, eligible)] : [];
+  const framed = active ? labelFrameStrokes(model, eligible) : null, drawn = framed ? [triangleSeams(model), framed.strokes] : [];
   if (active) model.segmentGroup.forEach((group, id) => {
     if (!eligible[group]) return;
     // A near-white stroke of a network layer is background drawn in that layer, never pipe.
@@ -293,7 +293,7 @@ export function measureNetworks(input: {
   const read = arrows.strokes.size ? eligibleStrokes.filter((id) => !arrows.strokes.has(id)) : eligibleStrokes;
   const width = Math.max(model.extraction.width, 1);
   const leaders = input.labels.length || input.tintHeldLabels?.length
-    ? darkLeaderIndex(model, classes, width, undefined, false, arrows.shafts) : { index: new SegmentIndex([], width) };
+    ? darkLeaderIndex(model, classes, width, undefined, false, { arrows: arrows.shafts, leaders: framed?.leaders }) : { index: new SegmentIndex([], width) };
   const { excluded: retained, review: scopeReview } = retainedExistingSegments(model, classes, input.labels, read,
     block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), LEADER_REACH_PT);
   excluded += retained.size;

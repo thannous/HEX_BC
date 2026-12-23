@@ -7,7 +7,7 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // The labels a drawing tool frames in the pen of their network (label-frames.ts), on an invented storey. Ways it could
 // fail, written before the change:
-// - the frame and its leader are counted as pipe;
+// - the frame and its leader are counted as pipe, or the size written in the frame no longer reaches the pipe its leader points at;
 // - a loop of pipe around a named room, a pipe drawn as a rectangle at its width with its size inside, or a pipe that
 //   crosses a frame, is lost;
 // - a pipe that leaves a framed appliance (a manifold, a tank) is taken for a leader, straight, with an elbow or slanted,
@@ -34,10 +34,10 @@ function sheet(lines: readonly number[][], texts: readonly VectorText[]): Vector
   };
 }
 
-function metres(lines: readonly number[][], texts: readonly VectorText[]) {
-  const { networks } = readVectorPage(sheet(lines, texts), { calibration: { page: 1, denominator: 50, source: "test" }, clock: () => 0 });
-  return Math.round((networks?.totals ?? []).reduce((sum, { length_m }) => sum + (length_m ?? 0), 0) * 10) / 10;
-}
+const networksOf = (lines: readonly number[][], texts: readonly VectorText[]) =>
+  readVectorPage(sheet(lines, texts), { calibration: { page: 1, denominator: 50, source: "test" }, clock: () => 0 }).networks;
+const metres = (lines: readonly number[][], texts: readonly VectorText[]) =>
+  Math.round((networksOf(lines, texts)?.totals ?? []).reduce((sum, { length_m }) => sum + (length_m ?? 0), 0) * 10) / 10;
 
 describe("the framed labels of a network", () => {
   // Two lines of text in 100 by 25 pt, and a leader from the frame's side to the pipe, with a landing.
@@ -48,6 +48,14 @@ describe("the framed labels of a network", () => {
     expect(metres([PIPE, FRAME, LEADER], LABEL)).toBe(5);
     // A line between its two rows, 1.8 m at this scale, is no second leader.
     expect(metres([PIPE, FRAME, LEADER, [400, 512.5, 500, 512.5]], LABEL)).toBeLessThan(7);
+  });
+
+  it("gives the pipe the size written in the frame, by its leader", () => {
+    // The leader lands on another pipe than the one below the frame.
+    const near = [100 + FIVE_M, 535, 100 + 2 * FIVE_M, 535], sizes = [text("EF PER Ø20", 405, 516)];
+    const { totals = [], labels } = networksOf([PIPE, near, box(400, 505, 442, 520), [250, 599, 380, 512, 400, 512]], sizes) ?? {};
+    expect(totals.map(({ dn, material, length_m }) => [dn, material, Math.round(length_m ?? 0)])).toEqual(expect.arrayContaining([[20, "per", 5], [null, null, 5]]));
+    expect(labels).toMatchObject({ attached: 1, unattached: 0 });
   });
 
   it("keeps a loop of pipe around a named room, with the pipe that feeds it", () => {
@@ -100,7 +108,7 @@ describe("the framed labels of a network", () => {
       const { extraction, ...model } = buildPageModel(sheet([...place.map(([x, y]) => box(x, y, x + 30, y + 12)), ...lines], place.map(([x, y]) => text("Robinet", x + 1, y + 9))));
       let count = 0;
       const points = new Proxy(extraction.points, { get: (target, key) => { count += 1; return Reflect.get(target, key); } });
-      expect(labelFrameStrokes({ ...model, extraction: { ...extraction, points } }, [true]).size).toBe(0);
+      expect(labelFrameStrokes({ ...model, extraction: { ...extraction, points } }, [true]).strokes.size).toBe(0);
       return count;
     };
     expect(reads(400) - reads(40)).toBeLessThan(100 * 360);

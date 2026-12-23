@@ -13,9 +13,12 @@ export type LeaderIndex = {
   paths?: { joins: ReadonlySet<number>; neutralStyles: readonly number[]; styles: readonly number[]; arrows?: ReadonlySet<number> };
 };
 
-/** The page's dark strokes outside its networks, with the riser arrows (riser-arrows.ts): they lead a riser's name to its pipe. */
+/**
+ * The page's dark strokes outside its networks, with what leads a name to its pipe in the pen of its network: the riser
+ * arrows (riser-arrows.ts) and the leaders of the framed labels (label-frames.ts).
+ */
 export function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width: number,
-  correspondences?: ReadonlyMap<string, VectorClass>, neutralOnly = false, arrows?: ReadonlySet<number>): LeaderIndex {
+  correspondences?: ReadonlyMap<string, VectorClass>, neutralOnly = false, { arrows, leaders }: { arrows?: ReadonlySet<number>; leaders?: ReadonlySet<number> } = {}): LeaderIndex {
   const segments: Segment[] = [];
   const pathJoins = new Set<number>();
   const neutralStyles: number[] = [];
@@ -31,9 +34,10 @@ export function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[]
     if (model.groups[groupIndex].hidden) continue;
     const start = end;
     end += path.count - 1;
-    if (arrows?.size) for (let id = start; id < end; id += 1) {
-      if (!arrows.has(id)) continue;
-      shafts.add(segments.length);
+    if (arrows?.size || leaders?.size) for (let id = start; id < end; id += 1) {
+      if (arrows?.has(id)) shafts.add(segments.length);
+      else if (!leaders?.has(id)) continue;
+      else if (id + 1 < end) pathJoins.add(segments.length);
       neutralStyles.push(-1);
       styles.push(path.group);
       segments.push(model.segments[id]);

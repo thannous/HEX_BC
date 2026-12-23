@@ -40,9 +40,9 @@ function pointIndex(points: readonly Point[], width: number) {
   return (box: Box) => index.near(boxCentre(box), Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2 + EDGE_PT);
 }
 
-/** The strokes of the framed labels of the groups `eligible`, and of their leaders, by segment of the page model. */
-export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageModel, eligible: readonly boolean[]): Set<number> {
-  const { paths, points, texts } = extraction, strokes = new Set<number>();
+/** The strokes of the framed labels of the groups `eligible` with their leaders, and those of the leaders, by segment of the page model. */
+export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageModel, eligible: readonly boolean[]): { strokes: Set<number>; leaders: Set<number> } {
+  const { paths, points, texts } = extraction, strokes = new Set<number>(), leaders = new Set<number>();
   const at = (index: number): Point => ({ x: points[2 * index], y: points[2 * index + 1] });
   const boxes = texts.filter(({ str }) => str.trim() !== "").map((text) => {
     const centre = textCentre(text), c = Math.abs(Math.cos(text.angle)), s = Math.abs(Math.sin(text.angle));
@@ -68,7 +68,7 @@ export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageMode
     const box = shut && path.count === 5 ? framed(path.start, path.count) : null;
     if (box) rectangles.push({ path: id, box });
   });
-  const take = (id: number) => { for (let k = 0; k < paths[id].count - 1; k += 1) strokes.add(pathSegment[id] + k); };
+  const take = (id: number, set: Set<number>) => { for (let k = 0; k < paths[id].count - 1; k += 1) set.add(pathSegment[id] + k); };
   const endsAround = pointIndex(rectangles.length ? open.flatMap((id) => [at(paths[id].start), at(paths[id].start + paths[id].count - 1)]) : [], extraction.width);
   for (const { path, box } of rectangles) {
     // What ends on the frame from outside; a line between two rows of a label stays in it.
@@ -79,8 +79,9 @@ export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageMode
       return line.some((point) => beyond(point, box)) ? [{ id, group, line: onEdge(line[0], box) ? line : line.reverse() }] : [];
     });
     if (leader && others.length === 0 && leader.group === paths[path].group && leader.line.slice(1).every((point) => beyond(point, box)) && isLeader(leader.line)) {
-      [path, leader.id].forEach(take);
+      for (const id of [path, leader.id]) take(id, strokes);
+      take(leader.id, leaders);
     }
   }
-  return strokes;
+  return { strokes, leaders };
 }
