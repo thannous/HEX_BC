@@ -1,56 +1,15 @@
-import { sanitizeFilenameSegment, toNullableNumber, toEuroAmount, resolveDepthByItemId, usesLaborSplit, resolveLaborRoleLabel, resolveLaborHours, resolveLaborCoefficient, resolveExportAid } from "@/lib/estimates/legacy-export-projection";
-import { PassThrough, Readable } from "node:stream";
+import { toNullableNumber, toEuroAmount, resolveDepthByItemId, usesLaborSplit, resolveLaborRoleLabel, resolveLaborHours, resolveLaborCoefficient, resolveExportAid } from "@/lib/estimates/legacy-export-projection";
 import { computeEstimateLineValues, type EstimateItemRecord, type EstimateVersionForCalc } from "@/lib/estimate-calculations";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { resolveEstimateCostingSheetSource } from "@/lib/estimates/engine/amounts-source";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { alternativePriceForLineUnit, type SupplierOfferPurchaseUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
-import { ESTIMATE_EXPORT_PROGRESS_COMPLETE, ESTIMATE_EXPORT_XLSX_CONTENT_TYPE, createWorkbookWriterFactory, type EstimateExportStreamResult, type WorkbookWriterFactory } from "@/lib/estimates/export-stream";
+import { buildEstimateExportFilename, streamWorkbook, type EstimateExportStreamResult, type WorkbookWriterFactory, type WorksheetLike, type WorksheetRowLike } from "@/lib/estimates/export-stream";
 import { getEstimateSupplierComparisonsForExport } from "@/lib/estimates/supplier-comparison-server";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { ESTIMATE_V3_STATUS_DOCUMENT_LABELS } from "@/lib/estimates/v3-document-presentation";
 import { amountsSourceLabel, currencyOf, depthsOf, documentOrder, ESTIMATE_V3_CURRENCY_FORMATS, euros, footerEntries, loadEstimateV3ExportDocument, usesEstimateV3LaborSplit, type EstimateV3ExportDocument } from "@/lib/estimates/v3-export";
 import { ESTIMATE_VAT_REVERSE_CHARGE_NOTICE } from "@/lib/estimates/document-copy";
-
-type WorksheetRowValue = Record<string, unknown> | unknown[];
-
-type WorksheetCellLike = {
-  numFmt?: string;
-  note?: string;
-  font?: {
-    bold?: boolean;
-    color?: { argb: string };
-  };
-  fill?: {
-    type: "pattern";
-    pattern: "solid";
-    fgColor: { argb: string };
-  };
-  alignment?: {
-    horizontal?: "left" | "center" | "right";
-  };
-};
-
-type WorksheetRowLike = {
-  commit: () => void;
-  font?: {
-    bold?: boolean;
-  };
-  getCell?: (index: number) => WorksheetCellLike;
-  eachCell?: (callback: (cell: WorksheetCellLike) => void) => void;
-};
-
-type WorksheetLike = {
-  columns?: Array<{ header: string; key: string; width?: number }>;
-  addRow: (value: WorksheetRowValue) => WorksheetRowLike;
-  getRow?: (index: number) => WorksheetRowLike;
-  commit: () => void;
-};
-
-type WorkbookWriterLike = {
-  addWorksheet: (name: string) => WorksheetLike;
-  commit: () => Promise<void>;
-};
 
 type SupplierAlternative = SupplierOfferPurchaseUnit & {
   supplier_price_id: string;
@@ -113,20 +72,6 @@ type BdcExportPayload = {
   /** Lot 2, sous-lot 2.7b : document v3 dont viennent les lignes (aucun montant recalculé ici). */
   v3?: { document: EstimateV3ExportDocument };
 };
-
-
-function buildFilename(input: {
-  projectReference: string | null;
-  projectName: string;
-  versionNumber: number;
-}) {
-  const sourceName =
-    input.projectReference && input.projectReference.trim().length > 0
-      ? input.projectReference
-      : input.projectName;
-  const projectToken = sanitizeFilenameSegment(sourceName, "chiffrage");
-  return `devis-${projectToken}-v${input.versionNumber}-bdc-v1_1.xlsx`;
-}
 
 function resolveLaborHourlyRateCents(input: {
   item: EstimateItemRecord;
@@ -549,7 +494,7 @@ async function writeWorkbook(input: {
   stream: NodeJS.WritableStream;
   workbookWriterFactory: WorkbookWriterFactory;
 }) {
-  const workbook = (await input.workbookWriterFactory(input.stream)) as WorkbookWriterLike;
+  const workbook = await input.workbookWriterFactory(input.stream);
   const v3 = input.payload.v3;
 
   const bdcSheet = workbook.addWorksheet("BDC_V1_1");
@@ -787,29 +732,9 @@ export async function streamEstimateVersionBdcV11Xlsx(
     versionId,
     options?.isLaborSplitEnabled === true
   );
-  const filename = buildFilename({
-    projectReference: payload.projectReference,
-    projectName: payload.projectName,
-    versionNumber: payload.versionNumber,
-  });
-
-  const output = new PassThrough();
-  const writerFactory = options?.workbookWriterFactory ?? createWorkbookWriterFactory();
-
-  writeWorkbook({
-    payload,
-    stream: output,
-    workbookWriterFactory: writerFactory,
-  }).catch((error) => {
-    output.destroy(error as Error);
-  });
-
-  const stream = Readable.toWeb(output) as unknown as ReadableStream<Uint8Array>;
-
-  return {
-    filename,
-    contentType: ESTIMATE_EXPORT_XLSX_CONTENT_TYPE,
-    progress: ESTIMATE_EXPORT_PROGRESS_COMPLETE,
-    stream,
-  };
+  return streamWorkbook(
+    buildEstimateExportFilename(payload, "-bdc-v1_1.xlsx"),
+    options?.workbookWriterFactory,
+    (target) => writeWorkbook({ payload, ...target })
+  );
 }

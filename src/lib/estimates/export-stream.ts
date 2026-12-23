@@ -37,6 +37,7 @@ type WorksheetRowValue = Record<string, unknown> | unknown[];
 
 type WorksheetCellLike = {
   numFmt?: string;
+  note?: string;
   font?: {
     bold?: boolean;
     color?: { argb: string };
@@ -51,7 +52,7 @@ type WorksheetCellLike = {
   };
 };
 
-type WorksheetRowLike = {
+export type WorksheetRowLike = {
   commit: () => void;
   font?: {
     bold?: boolean;
@@ -60,7 +61,7 @@ type WorksheetRowLike = {
   eachCell?: (callback: (cell: WorksheetCellLike) => void) => void;
 };
 
-type WorksheetLike = {
+export type WorksheetLike = {
   columns?: Array<{ header: string; key: string; width?: number }>;
   addRow: (value: WorksheetRowValue) => WorksheetRowLike;
   getRow?: (index: number) => WorksheetRowLike;
@@ -127,17 +128,42 @@ export type EstimateExportStreamResult = {
   stream: ReadableStream<Uint8Array>;
 };
 
-function buildFilename(input: {
-  projectReference: string | null;
-  projectName: string;
-  versionNumber: number;
-}) {
+/** `devis-<affaire>-v<n><suffix>` : l'affaire par sa référence, sinon par son nom. */
+export function buildEstimateExportFilename(
+  input: {
+    projectReference: string | null;
+    projectName: string;
+    versionNumber: number;
+  },
+  suffix: string
+) {
   const sourceName =
     input.projectReference && input.projectReference.trim().length > 0
       ? input.projectReference
       : input.projectName;
   const projectToken = sanitizeFilenameSegment(sourceName, "chiffrage");
-  return `devis-${projectToken}-v${input.versionNumber}.xlsx`;
+  return `devis-${projectToken}-v${input.versionNumber}${suffix}`;
+}
+
+/** Le classeur est servi pendant son écriture : un échec d'écriture interrompt le flux. */
+export function streamWorkbook(
+  filename: string,
+  workbookWriterFactory: WorkbookWriterFactory = createWorkbookWriterFactory(),
+  write: (target: {
+    stream: PassThrough;
+    workbookWriterFactory: WorkbookWriterFactory;
+  }) => Promise<void>
+): EstimateExportStreamResult {
+  const output = new PassThrough();
+  write({ stream: output, workbookWriterFactory }).catch((error) => {
+    output.destroy(error as Error);
+  });
+  return {
+    filename,
+    contentType: ESTIMATE_EXPORT_XLSX_CONTENT_TYPE,
+    progress: ESTIMATE_EXPORT_PROGRESS_COMPLETE,
+    stream: Readable.toWeb(output) as unknown as ReadableStream<Uint8Array>,
+  };
 }
 
 function buildLineRows(input: {
@@ -514,37 +540,15 @@ export async function streamEstimateVersionXlsx(
     versionId,
     options?.isLaborSplitEnabled === true
   );
-  const filename = buildFilename({
-    projectReference: payload.projectReference,
-    projectName: payload.projectName,
-    versionNumber: payload.versionNumber,
-  });
-
-  const output = new PassThrough();
-  const writerFactory = options?.workbookWriterFactory ?? createWorkbookWriterFactory();
-
-  const written = "document" in payload
-    ? writeEstimateV3Workbook({
-        identity: { ...payload, dateDevis: payload.document.version.date_devis },
-        document: payload.document,
-        stream: output,
-        workbookWriterFactory: writerFactory,
-      })
-    : writeWorkbook({
-        payload,
-        stream: output,
-        workbookWriterFactory: writerFactory,
-      });
-  written.catch((error) => {
-    output.destroy(error as Error);
-  });
-
-  const stream = Readable.toWeb(output) as unknown as ReadableStream<Uint8Array>;
-
-  return {
-    filename,
-    contentType: ESTIMATE_EXPORT_XLSX_CONTENT_TYPE,
-    progress: ESTIMATE_EXPORT_PROGRESS_COMPLETE,
-    stream,
-  };
+  return streamWorkbook(
+    buildEstimateExportFilename(payload, ".xlsx"),
+    options?.workbookWriterFactory,
+    (target) => "document" in payload
+      ? writeEstimateV3Workbook({
+          identity: { ...payload, dateDevis: payload.document.version.date_devis },
+          document: payload.document,
+          ...target,
+        })
+      : writeWorkbook({ payload, ...target })
+  );
 }

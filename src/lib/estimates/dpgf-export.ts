@@ -1,52 +1,12 @@
-import { sanitizeFilenameSegment, toNullableNumber, toEuroAmount, resolveDepthByItemId, usesLaborSplit, resolveLaborRoleLabel, resolveLaborHours, resolveLaborCoefficient, resolveExportAid } from "@/lib/estimates/legacy-export-projection";
-import { PassThrough, Readable } from "node:stream";
+import { toNullableNumber, toEuroAmount, resolveDepthByItemId, usesLaborSplit, resolveLaborRoleLabel, resolveLaborHours, resolveLaborCoefficient, resolveExportAid } from "@/lib/estimates/legacy-export-projection";
 import { type EstimateItemRecord } from "@/lib/estimate-calculations";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { resolveEstimateCostingSheetSource } from "@/lib/estimates/engine/amounts-source";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
-import { ESTIMATE_EXPORT_PROGRESS_COMPLETE, ESTIMATE_EXPORT_XLSX_CONTENT_TYPE, createWorkbookWriterFactory, setCurrencyColumns, type EstimateExportStreamResult, type WorkbookWriterFactory, styleWorksheetHeader } from "@/lib/estimates/export-stream";
+import { buildEstimateExportFilename, setCurrencyColumns, streamWorkbook, type EstimateExportStreamResult, type WorkbookWriterFactory, type WorksheetRowLike, styleWorksheetHeader } from "@/lib/estimates/export-stream";
 import { MAJORATION_PERCENT_HEADER, majorationCoefficientToPercent } from "@/lib/estimates/majoration";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { loadEstimateV3ExportDocument, writeEstimateV3DpgfWorkbook, type EstimateV3ExportDocument } from "@/lib/estimates/v3-export";
-
-type WorksheetRowValue = Record<string, unknown> | unknown[];
-
-type WorksheetCellLike = {
-  numFmt?: string;
-  font?: {
-    bold?: boolean;
-    color?: { argb: string };
-  };
-  fill?: {
-    type: "pattern";
-    pattern: "solid";
-    fgColor: { argb: string };
-  };
-  alignment?: {
-    horizontal?: "left" | "center" | "right";
-  };
-};
-
-type WorksheetRowLike = {
-  commit: () => void;
-  font?: {
-    bold?: boolean;
-  };
-  getCell?: (index: number) => WorksheetCellLike;
-  eachCell?: (callback: (cell: WorksheetCellLike) => void) => void;
-};
-
-type WorksheetLike = {
-  columns?: Array<{ header: string; key: string; width?: number }>;
-  addRow: (value: WorksheetRowValue) => WorksheetRowLike;
-  getRow?: (index: number) => WorksheetRowLike;
-  commit: () => void;
-};
-
-type WorkbookWriterLike = {
-  addWorksheet: (name: string) => WorksheetLike;
-  commit: () => Promise<void>;
-};
 
 type DpgfLineRow = {
   type: "section" | "line";
@@ -88,19 +48,6 @@ type DpgfExportPayload = {
     categoryById: Map<string, string>;
   };
 };
-
-function buildFilename(input: {
-  projectReference: string | null;
-  projectName: string;
-  versionNumber: number;
-}) {
-  const sourceName =
-    input.projectReference && input.projectReference.trim().length > 0
-      ? input.projectReference
-      : input.projectName;
-  const projectToken = sanitizeFilenameSegment(sourceName, "chiffrage");
-  return `devis-${projectToken}-v${input.versionNumber}-dpgf.xlsx`;
-}
 
 function setDecimalColumns(row: WorksheetRowLike, columns: number[]) {
   columns.forEach((columnIndex) => {
@@ -227,7 +174,7 @@ async function writeWorkbook(input: {
   stream: NodeJS.WritableStream;
   workbookWriterFactory: WorkbookWriterFactory;
 }) {
-  const workbook = (await input.workbookWriterFactory(input.stream)) as WorkbookWriterLike;
+  const workbook = await input.workbookWriterFactory(input.stream);
 
   const dataSheet = workbook.addWorksheet("Données");
   dataSheet.columns = [
@@ -375,37 +322,15 @@ export async function streamEstimateVersionDpgfXlsx(
     versionId,
     options?.isLaborSplitEnabled === true
   );
-  const filename = buildFilename({
-    projectReference: payload.projectReference,
-    projectName: payload.projectName,
-    versionNumber: payload.versionNumber,
-  });
-
-  const output = new PassThrough();
-  const writerFactory = options?.workbookWriterFactory ?? createWorkbookWriterFactory();
-
-  const written = payload.v3
-    ? writeEstimateV3DpgfWorkbook({
-        identity: { ...payload, versionStatus: payload.v3.document.version.status },
-        ...payload.v3,
-        stream: output,
-        workbookWriterFactory: writerFactory,
-      })
-    : writeWorkbook({
-        payload,
-        stream: output,
-        workbookWriterFactory: writerFactory,
-      });
-  written.catch((error) => {
-    output.destroy(error as Error);
-  });
-
-  const stream = Readable.toWeb(output) as unknown as ReadableStream<Uint8Array>;
-
-  return {
-    filename,
-    contentType: ESTIMATE_EXPORT_XLSX_CONTENT_TYPE,
-    progress: ESTIMATE_EXPORT_PROGRESS_COMPLETE,
-    stream,
-  };
+  return streamWorkbook(
+    buildEstimateExportFilename(payload, "-dpgf.xlsx"),
+    options?.workbookWriterFactory,
+    (target) => payload.v3
+      ? writeEstimateV3DpgfWorkbook({
+          identity: { ...payload, versionStatus: payload.v3.document.version.status },
+          ...payload.v3,
+          ...target,
+        })
+      : writeWorkbook({ payload, ...target })
+  );
 }
