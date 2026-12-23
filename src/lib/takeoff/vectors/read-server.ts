@@ -2,12 +2,11 @@ import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { mapSupabaseError } from "@/lib/http/api-response";
 import { ifNoneMatchHits, storedDigestEntityTag } from "@/lib/http/entity-tag";
 import { PLAN_FILES_BUCKET, TAKEOFF_FILES_BUCKET } from "@/lib/storage/buckets";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { matchesAttestedPlanFile, sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
-import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { TakeoffError, TakeoffErrorCode, throwTakeoffDatabaseError as readError } from "@/lib/takeoff/errors";
 import { readConfidenceDoubts, RULE_NOT_APPLIED } from "@/lib/takeoff/confidence-doubts";
 import {
   getAuthenticatedTakeoffContext,
@@ -111,12 +110,12 @@ async function hasAttestedPlanScope(supabase: AuthenticatedTakeoffContext["supab
   const { data: sent, error: sentError } = await supabase.rpc("has_takeoff_send_attestation", {
     p_tenant_id: tenantId, p_job_id: jobId,
   });
-  if (sentError) readError(jobId, "Impossible de lire l’envoi du métré.", sentError);
+  if (sentError) readError(sentError, "Impossible de lire l’envoi du métré.", jobId);
   if (sent) return true;
   // A poste send can also attach an affaire's original analysis to its first draft.
   const byItem = await supabase.from("takeoff_item_send_receipts").select("id")
     .eq("tenant_id", tenantId).eq("job_id", jobId).eq("command_kind", "send").limit(1).maybeSingle();
-  if (byItem.error) readError(jobId, "Impossible de lire l’envoi des postes du plan.", byItem.error);
+  if (byItem.error) readError(byItem.error, "Impossible de lire l’envoi des postes du plan.", jobId);
   return Boolean(byItem.data);
 }
 
@@ -126,7 +125,7 @@ export type AttestedPlanJob = { plan_set_id: string | null; preparation_snapshot
 async function readAttestedPlanJob(supabase: AuthenticatedTakeoffContext["supabase"], tenantId: string, jobId: string) {
   const { data: job, error } = await supabase.from("takeoff_jobs").select("plan_set_id,preparation_snapshot,estimate_version_id")
     .eq("id", jobId).eq("tenant_id", tenantId).maybeSingle();
-  if (error) readError(jobId, "Impossible de lire le métré du plan.", error);
+  if (error) readError(error, "Impossible de lire le métré du plan.", jobId);
   return job;
 }
 
@@ -150,7 +149,7 @@ export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffCon
   if (!source?.content_hash || !source.file_path) return { ok: false, reason: "not_attested" };
   const { data: file, error: fileError } = await supabase.from("plan_files").select("file_path,file_name,metadata")
     .eq("id", fileId).eq("tenant_id", tenantId).eq("plan_set_id", job.plan_set_id).maybeSingle();
-  if (fileError) readError(jobId, "Impossible de lire le plan du métré.", fileError);
+  if (fileError) readError(fileError, "Impossible de lire le plan du métré.", jobId);
   if (!file || !matchesAttestedPlanFile(tenantId, job.plan_set_id, fileId, source, file)) return { ok: false, reason: "copy_unreadable" };
   // The copy's own generation, as the member reads its row: never a date, nothing for a copy they may not read.
   const generation = (file.metadata && typeof file.metadata === "object" ? file.metadata as Record<string, unknown> : {}).intake_generation;
@@ -225,10 +224,6 @@ function tooLarge(jobId: string): never {
     retryable: false, jobId });
 }
 
-function readError(jobId: string, message: string, error: unknown): never {
-  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
-}
-
 /**
  * Signed URL of the PDF the job was created with, when pages were read from it
  * (plan_file_id null). Signed with the user's session: the Storage policy of
@@ -254,7 +249,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
     .select("id,plan_file_id,source_file_name,source_page,reading" as never)
     .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
     .order("source_file_name" as never).order("source_page" as never).range(0, TAKEOFF_VECTOR_READ_LIMITS.pages);
-  if (pagesError) readError(jobId, "Impossible de charger la lecture vectorielle du métré.", pagesError);
+  if (pagesError) readError(pagesError, "Impossible de charger la lecture vectorielle du métré.", jobId);
   const pageRows = (pages ?? []) as unknown as PageRow[];
   if (pageRows.length > TAKEOFF_VECTOR_READ_LIMITS.pages) tooLarge(jobId);
   const geometryRows: GeometryRow[] = [];
@@ -266,8 +261,8 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
       .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata,updated_at,quantity,unit)" as never, { count: "exact" })
       .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
       .order("takeoff_item_id" as never).range(start, start + GEOMETRY_PAGE_ROWS - 1);
-    if (error) readError(jobId, "Impossible de charger la géométrie du métré.", error);
-    if (count === null || count === undefined) readError(jobId, "Impossible de compter la géométrie du métré.", null);
+    if (error) readError(error, "Impossible de charger la géométrie du métré.", jobId);
+    if (count === null || count === undefined) readError(null, "Impossible de compter la géométrie du métré.", jobId);
     if (count > TAKEOFF_VECTOR_READ_LIMITS.geometries) tooLarge(jobId);
     const batch = (data ?? []) as unknown as GeometryRow[];
     for (const row of batch) {
@@ -283,7 +278,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
     geometryRows.push(...batch);
     if (geometryRows.length >= count) break;
     // A short page before the count: rows changed during the read.
-    if (batch.length < GEOMETRY_PAGE_ROWS) readError(jobId, "Lecture incomplète de la géométrie du métré.", null);
+    if (batch.length < GEOMETRY_PAGE_ROWS) readError(null, "Lecture incomplète de la géométrie du métré.", jobId);
   }
   const savedReports = new Map<string, SurfaceDeductionRecord>();
   const visibleSurfaces = new Map<string, VisibleSurface>();
@@ -318,7 +313,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
     attested_plans: attestedPlans,
     pages: pageRows.map((page) => {
       const validated = VectorPageRecordSchema.safeParse(page.reading);
-      if (!validated.success) readError(jobId, "Lecture vectorielle invalide en base.", validated.error);
+      if (!validated.success) readError(validated.error, "Lecture vectorielle invalide en base.", jobId);
       const reading = validated.data;
       const sheetSource = surfaceSources ? surfaceDeductionSource(surfaceSources, page) : undefined;
       const source = surfacePages.has(page.id) ? sheetSource : undefined;

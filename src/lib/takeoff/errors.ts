@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
-import { ApiError, toErrorResponse } from "@/lib/http/api-response";
+import { ApiError, mapSupabaseError, toErrorResponse } from "@/lib/http/api-response";
 import type { TakeoffLevel } from "@/lib/takeoff/types";
 import { isRecord } from "@/lib/value-guards";
 
@@ -539,6 +539,11 @@ export function toTakeoffError(
     jobId: options.jobId,
     level: options.level,
   });
+}
+
+/** A failed database read or write as the takeoff's own error: internal by default, never retryable. */
+export function throwTakeoffDatabaseError(error: unknown, message: string, jobId?: string): never {
+  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
 }
 
 export function toTakeoffErrorResponse(

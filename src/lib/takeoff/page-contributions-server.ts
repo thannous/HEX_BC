@@ -2,9 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
-import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
-import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { TakeoffError, TakeoffErrorCode, throwTakeoffDatabaseError as readFailed } from "@/lib/takeoff/errors";
 import { getAuthenticatedTakeoffContext, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { earlierLinesTakenOutByDefault } from "@/lib/takeoff/dpgf-composition";
 import {
@@ -67,10 +66,6 @@ const sourcesSchema = z.array(z.object({
   content_hash: z.string().nullish(),
   logical_document_id: z.string().nullish(),
 }));
-
-function readFailed(error: unknown, message: string, jobId?: string): never {
-  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
-}
 
 async function readTakeoffLinesById(context: Context, ids: readonly string[]) {
   if (!ids.length) return [];
