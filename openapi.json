@@ -80463,8 +80463,15 @@
                       "type": "string",
                       "enum": [
                         "arrow",
-                        "ring"
+                        "ring",
+                        "circle"
                       ]
+                    },
+                    "up": {
+                      "type": "boolean"
+                    },
+                    "down": {
+                      "type": "boolean"
                     },
                     "label": {
                       "type": [
