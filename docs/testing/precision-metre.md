@@ -47,8 +47,8 @@ réponses par position, `--compare` donne l’écart avec un ancien rapport.
   lire de plus, le fait monter autant que de vraies corrections. Donner aussi
   le total du bâtiment.
 - **Dire quelle référence.** Face à la maquette 3D complète, raccords compris
-  et à 3 points près, 85 % des mètres horizontaux sont justes. Le banc annonce
-  90 % : il oublie les raccords et accepte 6 à 12 points d’écart. Il ne note ni
+  et à 3 points près, 89,5 % des mètres horizontaux sont justes. Le banc annonce
+  92 % : il oublie les raccords et accepte 6 à 12 points d’écart. Il ne note ni
   les verticales ni le sprinkler, et confond EU, EV et EUV, ainsi que ECS et
   RECS.
 - **Compter aussi ce qui est lu en trop**, là où la référence n’a rien.
@@ -69,15 +69,15 @@ est le vrai diamètre extérieur, ce qui prouve l’échelle et le diamètre san
 
 | Voie | Résultat | Avis |
 | --- | --- | --- |
-| Apprendre REC, EUR et ses variantes (`vectors/vocabulary.ts`) | +3,5 points de mètres justes | À faire |
-| Prolonger un tuyau jusqu’à l’axe de la colonne | +1 point | À faire si le métreur mesure ainsi |
+| Apprendre REC, EUR et ses variantes (`vectors/vocabulary.ts`) | +3,5 points de mètres justes | Fait |
+| Prolonger un tuyau jusqu’à l’axe de la colonne (`TO_THE_AXIS`) | +1 point | Fait, à confirmer par le métreur |
 | Colonnes verticales, par les ronds étiquetés en haut et en bas | 82 % des mètres calculés sont réels, mais cela couvre 15 % des verticales. 6 ronds sur 10 sont à 10 % près, avec les hauteurs d’étage de la maquette | À faire, avec confirmation du métreur |
 | Mesurer par les traits, nommer par un modèle de vision | 92 % des mètres, contre 84 % pour le lecteur seul et 89 % pour l’image seule. 16 morceaux d’un seul bureau d’études, clé des couleurs fournie | À essayer sur les réseaux douteux |
 | Décider tous les réseaux et diamètres par un calcul global | +0,4 point, impossible à distinguer de zéro | Écarté |
 | Lire les teintes et les fluides absents de la légende | Prend l’intérieur d’un clapet pour un tuyau | Écarté |
 
-- Les deux premières lignes portent l’essentiel du passage de 85 à 90 % face
-  à la maquette. Les mètres faux augmentent aussi de 10 %. Sur quatre plans
+- Les deux premières lignes ont porté les mètres justes de 85 à 89,5 % face à
+  la maquette, et de 90 à 92 % au banc. Les mètres faux augmentent aussi. Sur quatre plans
   publics, le gain est presque nul.
 - Les verticales font près de 30 % des mètres. Plus de la moitié sont des
   morceaux de moins de 2 m : ils demandent une règle de hauteur, pas un
@@ -182,8 +182,8 @@ confort, le 22 décembre 2026.
 | --- | --- | --- |
 | Demander le DWG | Les calques nomment les réseaux. Retirer le numéro ajouté par Revit aux noms de blocs regroupe les objets par famille | Lu et contrôlé par MergeOne, voir [releve-dwg-ifc.md](releve-dwg-ifc.md) |
 | Demander l’IFC des fluides et celui de l’architecte | Longueur, réseau et diamètre, verticales comprises. Contrôler le fichier : dans un autre, 30 % des tuyaux seulement ont une longueur écrite | Lu et contrôlé par MergeOne, voir [releve-dwg-ifc.md](releve-dwg-ifc.md) |
-| Lire les commentaires « AutoCAD SHX Text » du PDF | Sur certaines feuilles étrangères, les diamètres n’existent que là. `vectors/extraction.ts` les ignore. Absent du banc, qui ne montrera aucun gain | À faire |
-| Lire l’échelle de chaque vue laissée par AutoCAD | Deux feuilles marquées 1:50 sont au 1:51. Absent du banc, qui ne montrera aucun gain | À faire |
+| Lire les commentaires « AutoCAD SHX Text » du PDF | Sur certaines feuilles étrangères, les diamètres n’existent que là. Absent du banc, qui ne montre aucun gain | Fait (`vectors/cad-page.ts`) |
+| Lire l’échelle de chaque vue laissée par AutoCAD | Deux feuilles marquées 1:50 sont au 1:51. Pages publiques d’AutoCAD à l’échelle utilisable : de 5 à 32 sur 52 | Fait (`vectors/view-scale.ts`) |
 | Redresser une étiquette penchée avant de la lire en image | Diamètres lus : de 4 à 81 %, sur des images propres dont l’angle est connu | Utile pour les scans |
 | PP-OCRv6 | Pas meilleur que le modèle actuel | Écarté |
 | Entraîner un détecteur (RF-DETR) | Demande des plans annotés de plusieurs bureaux | Plus tard |
