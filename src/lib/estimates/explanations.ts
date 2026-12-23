@@ -39,110 +39,12 @@ import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { readTakeoffProvision, takeoffProvisionHypothesisBasis, type TakeoffProvisionHypothesisBasis } from "@/lib/estimates/takeoff-provision";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
 
-const ESTIMATE_EXPLANATIONS_SELECT = [
-  "id",
-  "created_at",
-  "updated_at",
-  "tenant_id",
-  "project_id",
-  "version_id",
-  "line_id",
-  "compare_version_id",
-  "requested_by",
-  "explanation_kind",
-  "snapshot_fingerprint",
-  "summary_short",
-  "summary_detail",
-  "confidence_label",
-  "confidence_score",
-  "used_fallback",
-  "provider",
-  "model",
-  "statements_json",
-  "risk_signals_json",
-  "impact_summary_json",
-  "metadata_json",
-  "generated_at",
-  "superseded_at",
-  "superseded_by_explanation_id",
-].join(", ");
-
-const ESTIMATE_EXPLANATION_SOURCES_SELECT = [
-  "id",
-  "explanation_id",
-  "source_kind",
-  "label",
-  "source_ref",
-  "confidence_score",
-  "rank",
-  "source_record_table",
-  "source_record_id",
-  "metadata_json",
-].join(", ");
-
-const TAKEOFF_PRICE_SUGGESTIONS_SELECT = [
-  "id",
-  "version_id",
-  "takeoff_job_id",
-  "estimate_item_id",
-  "status",
-  "current_price_cents",
-  "low_cents",
-  "target_cents",
-  "high_cents",
-  "confidence_score",
-  "confidence_label",
-  "candidate_count",
-  "outlier_count",
-  "justification",
-  "summary_json",
-].join(", ");
-
-const TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT = [
-  "id",
-  "suggestion_id",
-  "source_kind",
-  "kind",
-  "label",
-  "source_ref",
-  "price_cents",
-  "freshness_label",
-  "confidence_score",
-  "rank",
-  "is_outlier",
-  "source_record_table",
-  "source_record_id",
-  "metadata_json",
-].join(", ");
-
-const ESTIMATE_LINE_EVIDENCES_SELECT = [
-  "id",
-  "evidence_type",
-  "evidence_kind",
-  "label",
-  "source_label",
-  "source_file_name",
-  "source_page",
-  "confidence_score",
-  "note",
-  "source_record_table",
-  "source_record_id",
-].join(", ");
-
-const ESTIMATE_RISK_ALERTS_SELECT = [
-  "id",
-  "severity",
-  "cause_code",
-  "scope_label",
-  "reason_labels",
-  "metadata",
-].join(", ");
-
 const ESTIMATE_EXPLANATION_PROMPT_VERSION = "estimate-explanation-v1";
 const ESTIMATE_DELTA_NARRATIVE_STRATEGY_VERSION = "delta-fallback-v1";
 const MAX_STATEMENTS_PER_BUCKET = 6;
 const MAX_PROVENANCE_ITEMS = 8;
 const MAX_TOP_DRIVERS = 3;
+const STATEMENT_BUCKETS = ["facts", "hypotheses", "inferences"] as const;
 
 const explanationNarrativeSchema = z.object({
   summary_short: z.string().trim().min(1).max(320),
@@ -256,6 +158,13 @@ const riskAlertRowSchema = z.object({
   reason_labels: z.array(z.string()).nullable().optional(),
   metadata: z.unknown().optional(),
 });
+
+const ESTIMATE_EXPLANATIONS_SELECT = rowSchema.keyof().options.join(", ");
+const ESTIMATE_EXPLANATION_SOURCES_SELECT = sourceRowSchema.keyof().options.join(", ");
+const TAKEOFF_PRICE_SUGGESTIONS_SELECT = priceSuggestionRowSchema.keyof().options.join(", ");
+const TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT = priceSuggestionSourceRowSchema.keyof().options.join(", ");
+const ESTIMATE_LINE_EVIDENCES_SELECT = evidenceRowSchema.keyof().options.join(", ");
+const ESTIMATE_RISK_ALERTS_SELECT = riskAlertRowSchema.keyof().options.join(", ");
 
 type EstimateExplanationRow = z.infer<typeof rowSchema>;
 type EstimateExplanationSourceRow = z.infer<typeof sourceRowSchema>;
@@ -419,21 +328,15 @@ function toEntryDelta(entry: EstimateDiffEntry) {
   };
 }
 
-function extractTopDrivers(diffEntries: EstimateDiffEntry[]) {
-  return [...diffEntries]
-    .map((entry) => ({
-      entry,
-      delta: toEntryDelta(entry),
-    }))
+/** The entries that move the HT total most, in either direction. */
+function rankTopDrivers(entries: EstimateDiffEntry[]) {
+  return entries
+    .map((entry) => ({ entry, delta: toEntryDelta(entry) }))
     .sort(
       (left, right) =>
         Math.abs(right.delta.deltaHtCents) - Math.abs(left.delta.deltaHtCents)
     )
-    .slice(0, MAX_TOP_DRIVERS)
-    .map(({ entry, delta }) => {
-      const prefix = delta.deltaHtCents >= 0 ? "+" : "";
-      return `${entry.title}: ${prefix}${formatEUR(delta.deltaHtCents)} HT`;
-    });
+    .slice(0, MAX_TOP_DRIVERS);
 }
 
 function getDeltaDirection(deltaHtCents: number | null | undefined) {
@@ -562,21 +465,12 @@ function extractSourceMetadataStatements(input: {
       },
     });
 
-    const buckets: Array<{
-      key: "facts" | "hypotheses" | "inferences";
-      target: EstimateExplanationStatement[];
-    }> = [
-      { key: "facts", target: input.facts },
-      { key: "hypotheses", target: input.hypotheses },
-      { key: "inferences", target: input.inferences },
-    ];
-
-    buckets.forEach(({ key, target }) => {
+    STATEMENT_BUCKETS.forEach((key) => {
       const rawEntries = Array.isArray(application[key]) ? application[key] : [];
       rawEntries.forEach((entry) => {
         const text = toNonEmptyString(entry);
         if (!text) return;
-        pushStatement(target, {
+        pushStatement(input[key], {
           label: text,
           source_label: label,
           confidence_score:
@@ -612,23 +506,14 @@ function extractSourceMetadataStatements(input: {
     });
   });
 
-  const genericLists: Array<{
-    key: "facts" | "hypotheses" | "inferences";
-    target: EstimateExplanationStatement[];
-  }> = [
-    { key: "facts", target: input.facts },
-    { key: "hypotheses", target: input.hypotheses },
-    { key: "inferences", target: input.inferences },
-  ];
-
-  genericLists.forEach(({ key, target }) => {
+  STATEMENT_BUCKETS.forEach((key) => {
     const rawEntries = Array.isArray(sourceMetadata[key])
       ? sourceMetadata[key]
       : [];
     rawEntries.forEach((entry: unknown) => {
       const text = toNonEmptyString(entry);
       if (!text) return;
-      pushStatement(target, {
+      pushStatement(input[key], {
         label: text,
         source_label: "Source IA",
         confidence_score: null,
@@ -644,10 +529,7 @@ function extractSourceMetadataStatements(input: {
       return;
     }
 
-    const label =
-      toNonEmptyString(
-        typeof component.designation === "string" ? component.designation : null
-      ) ?? "Composant ouvrage compose";
+    const label = toNonEmptyString(component.designation) ?? "Composant ouvrage compose";
     const sourceLabel =
       toNonEmptyString(
         typeof component.sourceLabel === "string"
@@ -717,17 +599,10 @@ async function insertEstimateExplanationSourceRows(input: {
     return;
   }
 
-  const sourceInsertPayload = input.provenance.map((source, index) => ({
+  const sourceInsertPayload = input.provenance.map((source) => ({
     id: randomUUID(),
     explanation_id: input.explanationId,
-    source_kind: source.source_kind,
-    label: source.label,
-    source_ref: source.source_ref,
-    confidence_score: source.confidence_score,
-    rank: index,
-    source_record_table: source.source_record_table,
-    source_record_id: source.source_record_id,
-    metadata_json: source.metadata_json,
+    ...source,
   }));
 
   const { error } = await input.supabase
@@ -1258,13 +1133,9 @@ function normalizePriceExplanationPayload(input: {
     });
   }
 
+  const bucketByKind = { fact: facts, hypothesis: hypotheses, inference: inferences };
   input.suggestionSources.forEach((source) => {
-    const target =
-      source.kind === "fact"
-        ? facts
-        : source.kind === "hypothesis"
-          ? hypotheses
-          : inferences;
+    const target = bucketByKind[source.kind];
 
     pushStatement(target, {
       label: `${source.label} (${formatEUR(source.price_cents)} HT)`,
@@ -1287,12 +1158,7 @@ function normalizePriceExplanationPayload(input: {
   });
 
   input.evidences.forEach((evidence) => {
-    const target =
-      evidence.evidence_kind === "fact"
-        ? facts
-        : evidence.evidence_kind === "hypothesis"
-          ? hypotheses
-          : inferences;
+    const target = bucketByKind[evidence.evidence_kind];
     const reference = formatPageReference(
       evidence.source_file_name,
       evidence.source_page
@@ -1409,16 +1275,12 @@ function normalizeDeltaExplanationPayload(input: {
   });
   const currentVersionLabel = formatVersionLabel(input.current.version);
   const previousVersionLabel = formatVersionLabel(input.previous.version);
-  const topDrivers = extractTopDrivers(diff.entries);
-  const topDriverEntry = [...diff.entries]
-    .map((entry) => ({
-      entry,
-      delta: toEntryDelta(entry),
-    }))
-    .sort(
-      (left, right) =>
-        Math.abs(right.delta.deltaHtCents) - Math.abs(left.delta.deltaHtCents)
-    )[0] ?? null;
+  const topDrivers = rankTopDrivers(diff.entries);
+  const topDriverEntry = topDrivers[0] ?? null;
+  const topDriverLabels = topDrivers.map(({ entry, delta }) => {
+    const prefix = delta.deltaHtCents >= 0 ? "+" : "";
+    return `${entry.title}: ${prefix}${formatEUR(delta.deltaHtCents)} HT`;
+  });
 
   pushStatement(facts, {
     label: `${diff.summary.addedCount} ajouts, ${diff.summary.removedCount} suppressions, ${diff.summary.modifiedCount} modifications`,
@@ -1468,7 +1330,7 @@ function normalizeDeltaExplanationPayload(input: {
     });
   }
 
-  topDrivers.forEach((driver) => {
+  topDriverLabels.forEach((driver) => {
     pushStatement(inferences, {
       label: `Driver principal ${driver}`,
       source_label: "Diff versions",
@@ -1499,30 +1361,22 @@ function normalizeDeltaExplanationPayload(input: {
     },
   });
 
-  [...diff.entries]
-    .sort(
-      (left, right) =>
-        Math.abs(toEntryDelta(right).deltaHtCents) -
-        Math.abs(toEntryDelta(left).deltaHtCents)
-    )
-    .slice(0, MAX_TOP_DRIVERS)
-    .forEach((entry) => {
-      const delta = toEntryDelta(entry);
-      pushSource(provenance, {
-        source_kind: "estimate_diff_entry",
-        label: entry.title,
-        source_ref: `${entry.changeType}:${delta.deltaHtCents}`,
-        confidence_score: 1,
-        source_record_table: "estimate_items",
-        source_record_id: entry.afterItem?.id ?? entry.beforeItem?.id ?? null,
-        metadata_json: {
-          change_type: entry.changeType,
-          entity_type: entry.entityType,
-          delta_ht_cents: delta.deltaHtCents,
-          delta_ttc_cents: delta.deltaTtcCents,
-        },
-      });
+  topDrivers.forEach(({ entry, delta }) => {
+    pushSource(provenance, {
+      source_kind: "estimate_diff_entry",
+      label: entry.title,
+      source_ref: `${entry.changeType}:${delta.deltaHtCents}`,
+      confidence_score: 1,
+      source_record_table: "estimate_items",
+      source_record_id: entry.afterItem?.id ?? entry.beforeItem?.id ?? null,
+      metadata_json: {
+        change_type: entry.changeType,
+        entity_type: entry.entityType,
+        delta_ht_cents: delta.deltaHtCents,
+        delta_ttc_cents: delta.deltaTtcCents,
+      },
     });
+  });
 
   const marginBpDelta =
     typeof input.current.version.margin_bp === "number" &&
@@ -1570,7 +1424,7 @@ function normalizeDeltaExplanationPayload(input: {
       margin_bp_delta: marginBpDelta,
       current_margin_multiplier: input.current.version.margin_multiplier ?? null,
       compare_margin_multiplier: input.previous.version.margin_multiplier ?? null,
-      top_drivers: topDrivers,
+      top_drivers: topDriverLabels,
     }),
     ...confidence,
   } satisfies NormalizedExplanationPayload;
