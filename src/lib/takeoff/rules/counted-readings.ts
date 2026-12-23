@@ -11,14 +11,14 @@ import { isTakeoffLengthUnit } from "@/lib/takeoff/units";
 export type CountedReadings = {
   /** Whether it counts this line: sent now, or held by one of its lines. In doubt it counts: the duplicate is shown. */
   counts(line: Pick<RuleLine, "id" | "job_id" | "designation">): boolean;
-  /** The lines the page decisions of this send take out of it. */
+  /** The lines the page decisions of this send take out of it: it counts none of them. */
   replaced: ReadonlySet<string>;
 };
 
 /**
- * The runs a send does not compare with its own (`jobId`): those it takes out of the estimate, and those the estimate
- * does not count while it counts another reading of their page that the controls compare in their place. A run absent
- * from the estimate is not enough: a sheet read once and not sent yet is still to be sent. Nor is another reading the
+ * The runs a send does not compare with its own (`jobId`): those the estimate does not count while it counts another
+ * reading of their page that the controls compare in their place. A run absent from the estimate is not enough: a sheet
+ * read once and not sent yet is still to be sent, unless the send itself takes the run out. Nor is another reading the
  * controls cannot compare (no level, no drawing, its network not read): the earlier one alone still shows the band.
  */
 export function supersededLines(lines: readonly RuleLine[], pages: readonly RulePage[], jobId: string, estimate: CountedReadings) {
@@ -39,8 +39,8 @@ export function supersededLines(lines: readonly RuleLine[], pages: readonly Rule
   const readElsewhere = (run: ZoneLine) => {
     const alike = otherReadings(run.page_key).filter(({ inputs, unit }) => inputs === null ? isTakeoffLengthUnit(unit)
       : inputs.kind === run.inputs.kind && (inputs.network === null || inputs.network === run.inputs.network));
-    return alike.length > 0 && alike.every((line) => isZoneLine(line, pageOf) && levelOf(line) === levelOf(run));
+    return (alike.length > 0 || estimate.replaced.has(run.id)) && alike.every((line) => isZoneLine(line, pageOf) && levelOf(line) === levelOf(run));
   };
   return new Set(lines.flatMap((line) => line.job_id !== jobId && isZoneLine(line, pageOf)
-    && (estimate.replaced.has(line.id) || (!estimate.counts(line) && readElsewhere(line))) ? [line.id] : []));
+    && !estimate.counts(line) && readElsewhere(line) ? [line.id] : []));
 }
