@@ -112,10 +112,11 @@ export function cadFamilies(drawing: CadDrawing, options: Pick<CadMeasureOptions
     if (background[insert.block]) return;
     if (!shown(insert.layer) || (insert.gate >= 0 && open[insert.gate] !== 1)) return;
     if (block.anonymous && block.label === block.name) { unnamed += 1; return; }
-    const name = names[insert.block], key = name.toUpperCase();
+    const name = names[insert.block], layer = withoutXrefPrefix(layers[insert.layer].name), kind = kindOf(name, layer);
+    // The same block may be an object here and its sign in a legend or a tag there: one is counted, the other is not.
+    const key = `${kind === "mark" ? "mark" : ""}|${name.toUpperCase()}`;
     let group = groups.get(key);
     if (!group) groups.set(key, group = { name, kinds: new Map(), layers: new Map(), count: 0, places: new Set(), stacked: 0 });
-    const layer = withoutXrefPrefix(layers[insert.layer].name), kind = kindOf(name, layer);
     group.count += 1;
     group.kinds.set(kind, (group.kinds.get(kind) ?? 0) + 1);
     group.layers.set(layer, (group.layers.get(layer) ?? 0) + 1);

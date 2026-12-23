@@ -147,6 +147,9 @@ export function cadNetworks(drawing: CadDrawing, options: CadMeasureOptions = {}
   };
 }
 
+/** Whether two lines this far apart may be the edges of the size a layer announces: a DN 15 is 21 mm across, a DN 100 114. */
+const isWidth = (gap: number, size: number | null) => size === null || (1000 * gap > 0.8 * size && 1000 * gap < 1.25 * size + 8);
+
 /** Parallel segments side by side. */
 type Pair = { a: Segment; b: Segment; gap: number };
 
@@ -161,7 +164,7 @@ function runsOf(group: Group): { runs: CadRun[]; axes: boolean; single: boolean 
   // The edges, two by two. A bundle has as many spaces between its tubes as tubes: the sizes are told by the lines with
   // a neighbour on one side only, the outer ones, and the most frequent goes first.
   const axes = axisLinesOf(segments, pairs);
-  const rest = pairs.filter(({ a, b }) => a.layer === b.layer && !axes.has(a) && !axes.has(b));
+  const rest = pairs.filter(({ a, b, gap }) => a.layer === b.layer && !axes.has(a) && !axes.has(b) && isWidth(gap, group.size));
   const beside = new Map<Segment, { nearest: number; sides: Set<boolean> }>();
   for (const { a, b, gap } of rest) for (const [one, other] of [[a, b], [b, a]]) {
     const known = beside.get(one) ?? { nearest: Infinity, sides: new Set() };

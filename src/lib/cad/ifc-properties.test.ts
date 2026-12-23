@@ -42,6 +42,8 @@ describe("the names of types", () => {
     const names = numberedTypes([...numbered, ...models]);
     expect(new Set(numbered.map((name) => names.get(name)))).toEqual(new Set(["Élément personnalisé"]));
     expect(models.some((name) => names.has(name))).toBe(false);
+    expect(numberedTypes(Array.from({ length: 60 }, (_, index) => `Radiateur ${300 + 50 * index}`)).size).toBe(0);
+    expect(numberedTypes(Array.from({ length: 60 }, (_, index) => `Élément ${1000 + 37 * index}`)).size).toBe(60);
     expect(numberedTypes(Array.from({ length: 150_000 }, (_, index) => `Élément ${index + 1}`)).size).toBe(150_000);
   });
 });

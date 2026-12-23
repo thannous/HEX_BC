@@ -63,6 +63,11 @@ describe("cadNetworks", () => {
     expect(read(["Tuyau EU Ø100"], [line("Tuyau EU Ø100", 0, 0, 3000, 0)])).toMatchObject([{ size: 100, length: 3 }]);
   });
 
+  it("does not take the space between two single pipes for the size their layer announces", () => {
+    expect(read(["Tuyau EU DN100"], [line("Tuyau EU DN100", 0, 0, 6000, 0), line("Tuyau EU DN100", 0, 200, 6000, 200)])).toMatchObject([{ size: 100, length: 12 }]);
+    expect(read(["Tuyau EU DN100"], edges("Tuyau EU DN100", [0, 0], [6000, 0], 114.3))).toMatchObject([{ size: 114.3, length: 6 }]);
+  });
+
   it("leaves out a layer that only marks risers where the others draw their edges and their axis", () => {
     const layers = ["Canalisation-EFS", "CanalisationEFS", "CanalisationEP"];
     expect(read(layers, [...edges("Canalisation-EFS", [0, 0], [6000, 0], 42.4), line("CanalisationEFS", 0, 0, 6000, 0), line("CanalisationEP", 0, 900, 90, 990), line("CanalisationEP", 0, 990, 90, 900)]))

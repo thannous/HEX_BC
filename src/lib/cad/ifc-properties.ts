@@ -115,7 +115,9 @@ export function numberedTypes(types: Iterable<string>): Map<string, string> {
     // A file may number a hundred thousand elements: more than a call takes as arguments.
     const [least, most] = values.reduce(([low, high], value) => [Math.min(low, value), Math.max(high, value)], [Infinity, -Infinity]);
     const close = values.length >= (most - least + 1) / 2;
-    if (values.length < (close ? 8 : 40)) continue;
+    // Scattered numbers are those of elements when they are many and any: sizes go by fives and tens.
+    const round = values.filter((value) => value % 5 === 0).length;
+    if (values.length < (close ? 8 : 40) || (!close && round > values.length / 2)) continue;
     for (const type of numbers.keys()) shared.set(type, base);
   }
   return shared;

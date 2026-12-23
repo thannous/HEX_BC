@@ -54,6 +54,12 @@ describe("cadFamilies", () => {
     ]);
   });
 
+  it("counts the objects placed, not their sign on a layer of annotations", () => {
+    const signs = [100, 200, 300].map((x) => insert("PLAN-ANNO-TAGS", "VANNE", x, 0));
+    expect(families({ ...base, entities: [insert("Terminaux", "VANNE", 500, 0), ...signs] }).families.map(({ name, kind, count }) => [name, kind, count]))
+      .toEqual([["VANNE", "mark", 3], ["VANNE", "object", 1]]);
+  });
+
   it("counts a block once with what it is made of", () => {
     expect(families({ ...base, entities: [insert("Terminaux", "SKID", 0, 0), insert("Terminaux", "VANNE", 500, 0)] }).families.map(({ name, count }) => [name, count]))
       .toEqual([["SKID", 1], ["VANNE", 1]]);
