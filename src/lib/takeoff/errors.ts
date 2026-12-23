@@ -546,11 +546,8 @@ export function throwTakeoffDatabaseError(error: unknown, message: string, jobId
   throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
 }
 
-export function toTakeoffErrorResponse(
-  error: unknown,
-  options: ToTakeoffErrorOptions = {}
-): TakeoffErrorResponse {
-  const normalized = toTakeoffError(error, options);
+export function toTakeoffErrorResponse(error: unknown): TakeoffErrorResponse {
+  const normalized = toTakeoffError(error);
 
   return {
     ok: false,

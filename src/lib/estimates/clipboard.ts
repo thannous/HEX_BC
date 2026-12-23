@@ -106,10 +106,6 @@ export type ClipboardPreviewResult = {
   invalidCount: number;
 };
 
-export type ClipboardPreviewOptions = {
-  limit?: number;
-};
-
 export type ClipboardSerializableRow = Partial<
   Record<ClipboardTargetField, string | number | null | undefined>
 >;
@@ -807,8 +803,7 @@ export function parseClipboardNumber(
 
 export function buildClipboardPreviewRows(
   matrix: ClipboardTsvMatrix,
-  mapping: ClipboardColumnMapping,
-  options: ClipboardPreviewOptions = {}
+  mapping: ClipboardColumnMapping
 ): ClipboardPreviewResult {
   const headerIndexByName = new Map<string, number>();
   matrix.headers.forEach((header, index) => {
@@ -823,16 +818,10 @@ export function buildClipboardPreviewRows(
     majorationTarget && isMajorationUnitTarget(majorationTarget)
       ? CLIPBOARD_MAJORATION_UNIT_TARGETS[majorationTarget]
       : null;
-  const hasExplicitLimit =
-    typeof options.limit === "number" && Number.isFinite(options.limit);
-  const normalizedLimit = hasExplicitLimit
-    ? Math.max(0, Math.floor(options.limit as number))
-    : matrix.rows.length;
-  const rowLimit = Math.min(matrix.rows.length, normalizedLimit);
 
   const previewRows: ClipboardPreviewRow[] = [];
 
-  for (let rowIndex = 0; rowIndex < rowLimit; rowIndex += 1) {
+  for (let rowIndex = 0; rowIndex < matrix.rows.length; rowIndex += 1) {
     const row = matrix.rows[rowIndex] ?? [];
     const rawValues: Record<string, string> = {};
     const values = createEmptyPreviewValues();

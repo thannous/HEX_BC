@@ -285,13 +285,13 @@ async function loadBriefSourceLinks(input: {
   return (response.data ?? []) as AffaireBriefSourceLinkRow[];
 }
 
-function filterRelevantEntries(entries: string[], lotLabel: string, fallbackLimit = 2) {
+function filterRelevantEntries(entries: string[], lotLabel: string) {
   const normalizedLot = normalizeVersionZeroLotKey(lotLabel);
   const relevant = entries.filter((entry) =>
     normalizeVersionZeroLotKey(entry).includes(normalizedLot) ||
     normalizedLot.includes(normalizeVersionZeroLotKey(entry))
   );
-  return relevant.length > 0 ? relevant : entries.slice(0, fallbackLimit);
+  return relevant.length > 0 ? relevant : entries.slice(0, 2);
 }
 
 function buildFallbackLots(input: {
@@ -306,9 +306,9 @@ function buildFallbackLots(input: {
   const sourceFiles = dedupeLabels(input.sourceLinks.map((link) => link.source_file_name));
 
   return input.lotLabels.map((lotLabel, index) => {
-    const relevantScope = filterRelevantEntries(scope, lotLabel, 2);
-    const relevantMissing = filterRelevantEntries(missingElements, lotLabel, 2);
-    const relevantVigilance = filterRelevantEntries(vigilancePoints, lotLabel, 2);
+    const relevantScope = filterRelevantEntries(scope, lotLabel);
+    const relevantMissing = filterRelevantEntries(missingElements, lotLabel);
+    const relevantVigilance = filterRelevantEntries(vigilancePoints, lotLabel);
     const lotAssumptions = assumptions.slice(0, 2);
     const provenance = dedupeLabels([
       ...sourceFiles.slice(0, 3).map((name) => `Brief confirme: ${name}`),

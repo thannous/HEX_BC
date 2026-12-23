@@ -424,7 +424,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const { width: frameWidth } = fitArea;
   const base = useMemo(() => (page ? { width: page.reading.size_pt[0], height: page.reading.size_pt[1] } : null), [page]);
   const fit = base && frameWidth > 0 ? fitScale(base, fitArea, contextual) : 0.25;
-  const origin = contextual && base ? fittedOrigin(base, fitArea, fit, true) : { x: 0, y: 0 };
+  const origin = contextual && base ? fittedOrigin(base, fitArea, fit) : { x: 0, y: 0 };
   // Read while rendering, so a page change draws the next page at its own view at once, never at the previous page's.
   // In the workshop, in the free area shown now: a page zoomed or moved keeps its scale when a panel folds or opens,
   // the end column is resized or « Plan seul » is chosen, and a fitted page is fitted again (AtelierVectorViews.ts).
