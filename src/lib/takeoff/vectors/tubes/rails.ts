@@ -55,8 +55,9 @@ function gridOf(penOf: Int16Array, length: Float32Array, at: (id: number) => Seg
 export function readPenStrokes(model: PageModel): Strokes {
   const pens: Pen[] = [];
   const known = new Map<string, number>();
-  const styles = (model.extraction.groups as VectorPageExtraction["groups"]).map(({ color, layer, dash }) => {
-    if (isNearWhite(color) || isPaleColor(color) || !color.startsWith("#")) return { pen: -1, solid: 0 };
+  const styles = (model.extraction.groups as VectorPageExtraction["groups"]).map(({ color, layer, dash, body }) => {
+    // The body of a tube printed as a fill is no edge and no axis line.
+    if (body || isNearWhite(color) || isPaleColor(color) || !color.startsWith("#")) return { pen: -1, solid: 0 };
     const key = `${layer ?? ""}|${color}`;
     let pen = known.get(key);
     if (pen === undefined) {

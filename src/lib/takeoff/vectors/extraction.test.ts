@@ -82,6 +82,11 @@
 //     same ring as two paints) not flagged, so a pipe outline reads as a loop;
 //     or a stroke alone, a stroke over a fill of another shape, the open
 //     pieces of a clipped outline, or a stroke over a fill its clip hid, flagged.
+// A line printed as a fill (a polyline with a width):
+// 23. Its filled quadrilateral not read, so the pipe is missing, or read as four edges instead of its axis; or a wall (black
+//     or grey), a pale or see-through tint, a square, a triangle, a wide panel or a radiator between two stroked pipes
+//     (wide-lines.test.ts) read as a line; or a fill that a stroke outlines after read twice; or the symbol reader, which
+//     asks for the fills themselves, given lines; or a stroke on a hidden layer taken for its outline, so neither is measured.
 
 import { countLegendSymbols, DOUBTFUL_COPY } from "@/lib/takeoff/bench/count-pins/legend";
 import {
@@ -526,6 +531,67 @@ describe("extractVectorPage", () => {
       ["#800000", true, false],
       ["#008000", true, true],
     ]);
+  });
+
+  it("reads a line printed as a filled quadrilateral along its axis, at its width", SPAWN, async () => {
+    const ring = "10 100 m 110 100 l 110 106 l 10 106 l h";
+    const bytes = await buildPdf((doc) => {
+      addRawPage(doc, [400, 300], [
+        // Two lines, one slanted and short: a closed rectangle and an open outline that its fill closes.
+        "0.7 0.5 0 rg 10 20 200 3 re f",
+        "300 20 m 330 60 l 327.6 61.8 l 297.6 21.8 l f",
+        // The same line twice in one even-odd paint: nothing is printed.
+        "10 40 200 3 re 10 40 200 3 re f*",
+        // A radiator in its network's colour, and the two pipes that feed it.
+        "1 0 0 rg 250 100 57 5.7 re f 1 0 0 RG 220 103 m 250 103 l S 307 103 m 340 103 l S",
+        // A wall, a pale tint, a see-through tint, a square, a triangle and a panel.
+        "0 g 10 200 60 3 re f 0.4 g 10 210 60 3 re f 1 0.7 0.7 rg 10 220 60 3 re f",
+        "q /Half gs 1 0 0 rg 10 230 60 3 re f Q 1 0 0 rg 100 200 4 4 re f 110 200 m 140 200 l 140 203 l f 200 200 60 20 re f",
+        // A fill its own closed stroke outlines after.
+        `q 0 0 1 rg ${ring} f Q q 0 0 1 RG ${ring} S Q`,
+      ], { ExtGState: doc.context.obj({ Half: doc.context.obj({ ca: 0.5 }) }) });
+    });
+
+    const extraction = await extractVectorPage(bytes, 1);
+
+    const lines = extraction.paths.map(({ group, start, count, closed }) => [extraction.groups[group].color, extraction.groups[group].width, closed,
+      Array.from(extraction.points.subarray(2 * start, 2 * (start + count)), (value) => Math.round(value * 10) / 10)]);
+    expect(lines).toEqual([
+      ["#ff0000", 1, false, [220, 197, 250, 197]],
+      ["#ff0000", 1, false, [307, 197, 340, 197]],
+      ["#0000ff", 1, true, [10, 200, 110, 200, 110, 194, 10, 194, 10, 200]],
+      ["#b28000", 3, false, expect.arrayContaining([10, 278.5, 210])],
+      ["#b28000", 3, false, expect.arrayContaining([298.8, 279.1, 328.8, 239.1])],
+    ]);
+    // The symbol reader is given the two stroked pipes, and no line for a fill.
+    expect((await extractVectorPage(bytes, 1, { includeFilledSymbols: true })).paths.filter(({ count }) => count === 2)).toHaveLength(2);
+  });
+
+  it("keeps the line printed as a fill when the stroke of its ring is on a hidden layer", SPAWN, async () => {
+    const ring = "10 100 m 210 100 l 210 103 l 10 103 l h";
+    const bytes = await buildPdf((doc) => {
+      const [off, on] = ["Contours", "EF"].map((name) => doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of(name) })));
+      doc.catalog.set(PDFName.of("OCProperties"), doc.context.obj({ OCGs: [off, on], D: { Order: [off, on], ON: [on], OFF: [off] } }));
+      addRawPage(doc, [400, 300], [
+        `/OC /On BDC 0 0 1 rg ${ring} f EMC`,
+        `/OC /Off BDC 0 0 1 RG ${ring} S EMC`,
+      ], { Properties: doc.context.obj({ Off: off, On: on }) });
+    });
+
+    const { groups } = buildPageModel(await extractVectorPage(bytes, 1));
+
+    // One pipe of 200 pt at its width: the outline is not printed, so it stands for nothing.
+    expect(groups.filter(({ hidden }) => !hidden).map(({ key, layerName, length_pt }) => [layerName, key.width, Math.round(length_pt)])).toEqual([["EF", 3, 200]]);
+  });
+
+  it("keeps the short branch printed as a fill on a line that a stroke outlines", SPAWN, async () => {
+    const ring = "10 100 m 390 100 l 390 103 l 10 103 l h";
+    const bytes = await buildPdf((doc) => { addRawPage(doc, [400, 300], [`0 0 1 rg ${ring} f 200 103 3 80 re f`, `0 0 1 RG ${ring} S`]); });
+
+    const { groups } = buildPageModel(await extractVectorPage(bytes, 1));
+
+    // The line is drawn by its outline, and by nothing else; its branch of 80 pt is too short to be a line alone.
+    expect(groups.map(({ key, length_pt }) => [key.width, Math.round(length_pt)])).toEqual([[1, 766], [3, 80]]);
   });
 
   it("measures a Bezier quarter circle along its arc, not its chord", SPAWN, async () => {
@@ -1267,5 +1333,43 @@ describe("malformed pages", () => {
     ]) {
       await expect(extractVectorPage(bytes, 1)).rejects.toMatchObject({ name: "VectorExtractionError", reason: "incomplete" });
     }
+  });
+});
+
+describe("the pipes printed as fills on a real sheet (relecture 1699)", () => {
+  const TEN_M = 566.929;
+  const bar = (x: number, y: number, long: number, wide: number) => `${x} ${y - wide / 2} ${long} ${wide} re f`;
+  const pipe = (x: number, y: number, long: number, wide = 0.7) => `${wide} w ${x} ${y} m ${x + long} ${y} l S`;
+  const CALIBRATED = { calibration: { page: 1, denominator: 50, source: "test" as const } };
+  async function metresOf(content: string[], names: string[] = ["PLB_EF"], resources: (doc: PDFDocument) => Record<string, PDFObject> = () => ({})) {
+    const bytes = await buildPdf((doc) => {
+      const refs = names.map((name) => doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of(name) })));
+      doc.catalog.set(PDFName.of("OCProperties"), doc.context.obj({ OCGs: refs, D: { Order: refs, ON: refs } }));
+      addRawPage(doc, [1190.55, 841.89], ["0 0 1 RG 0 0 1 rg", ...content], { Properties: doc.context.obj(Object.fromEntries(refs.map((ref, k) => [`L${k}`, ref]))), ...resources(doc) });
+    });
+    const { networks } = readVectorPage(await extractVectorPage(bytes, 1), CALIBRATED);
+    return Math.round((networks?.totals ?? []).reduce((sum, { length_m }) => sum + (length_m ?? 0), 0) * 10) / 10;
+  }
+  const on = (layer: number, content: string) => `/OC /L${layer} BDC ${content} EMC`;
+  it("counts once a pipe whose body and axis stand on two layers", SPAWN, async () => {
+    expect(await metresOf([on(0, bar(100, 300, TEN_M, 5)), on(1, pipe(100, 300, TEN_M))], ["PLB_EF_FOND", "PLB_EF"])).toBe(10);
+  });
+  it("counts once a wide body drawn with its two edges", SPAWN, async () => {
+    expect(await metresOf([on(0, [bar(100, 300, TEN_M, 6.8), pipe(100, 296.6, TEN_M), pipe(100, 303.4, TEN_M)].join(" "))])).toBe(10);
+  });
+  it("keeps the coloured body inside a black closed contour", SPAWN, async () => {
+    expect(await metresOf([on(0, `${bar(100, 300, TEN_M, 5)} 0 0 0 RG 0.25 w 100 297.5 ${TEN_M} 5 re S`)])).toBe(10);
+  });
+  it("counts what its clip shows of a filled pipe", SPAWN, async () => {
+    expect(await metresOf([on(0, `q 100 200 ${TEN_M / 2} 200 re W n ${bar(100, 300, TEN_M, 2)} Q`)])).toBe(5);
+  });
+  it("measures no band of a group painted see-through", SPAWN, async () => {
+    const band = (doc: PDFDocument) => doc.context.register(doc.context.stream(`0 0 1 rg ${bar(100, 400, TEN_M, 5)}`, {
+      Type: "XObject", Subtype: "Form", BBox: [0, 0, 1190, 841], Group: doc.context.obj({ Type: "Group", S: "Transparency" }),
+    }));
+    const tinted = (alpha: number) => metresOf([on(0, `${pipe(100, 300, TEN_M)} q /Tint gs /Fm1 Do Q`)], ["PLB_EF"], (doc) => ({
+      ExtGState: doc.context.obj({ Tint: doc.context.obj({ Type: "ExtGState", ca: alpha }) }), XObject: doc.context.obj({ Fm1: band(doc) }),
+    }));
+    expect([await tinted(0.3), await tinted(1)]).toEqual([10, 20]);
   });
 });

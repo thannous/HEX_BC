@@ -71,6 +71,29 @@ function parallelPairs(edges: readonly Edge[], angle: number): number[][] {
 }
 
 /**
+ * The seams of the shapes a drawing tool prints as filled triangles side by side: a wide line, or a « solid », is two
+ * triangles sharing its diagonal, a disc a fan of them. An edge that two filled triangles of one pen share is inside the
+ * shape: no side of a band, and no line. By segment of the page model.
+ */
+export function triangleSeams({ extraction, pathSegment }: PageModel): Set<number> {
+  const { points } = extraction, edges = new Map<string, { triangles: Set<string>; segments: number[] }>();
+  extraction.paths.forEach((path, id) => {
+    if (pathSegment[id] < 0 || !path.filled || !path.closed || path.count !== 4) return;
+    const ends = [0, 1, 2, 3].map((k) => `${points[2 * (path.start + k)]},${points[2 * (path.start + k) + 1]}`);
+    if (ends[3] !== ends[0] || new Set(ends).size !== 3) return;
+    // A triangle printed twice shares no edge with itself.
+    const triangle = ends.slice(1).sort().join("|");
+    for (let side = 0; side < 3; side += 1) {
+      const key = `${path.group}|${[ends[side], ends[side + 1]].sort().join("|")}`, edge = edges.get(key) ?? { triangles: new Set(), segments: [] };
+      edge.triangles.add(triangle);
+      edge.segments.push(pathSegment[id] + side);
+      edges.set(key, edge);
+    }
+  });
+  return new Set([...edges.values()].flatMap(({ triangles, segments }) => (triangles.size > 1 ? segments : [])));
+}
+
+/**
  * The sides of the bands drawn as filled closed outlines, by segment of the page model. `measured` holds the
  * segments the measure reads; `limits.width` is the widest band, `limits.angle` the angle under which two sides
  * are parallel.

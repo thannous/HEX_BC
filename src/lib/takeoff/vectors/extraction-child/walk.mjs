@@ -2,6 +2,7 @@ import { boxOf, intersect, multiply, round2 } from "./boxes.mjs";
 import { DOT, FILL, FORM, IMAGE, EVEN_ODD, PATTERN, STROKE } from "./content.mjs";
 import { filledSymbols } from "./filled-symbols.mjs";
 import { PageRefusal } from "./pdf-file.mjs";
+import { isVivid, linesOf, wideLines } from "./wide-lines.mjs";
 
 // The strokes of a page: PDFium's objects paired, one for one and in order, with what the scan of the content listed.
 // The rules are those of extraction.ts.
@@ -74,8 +75,8 @@ class Output {
     this.group = 0;
   }
 
-  groupOf(layer, color, width, dash, fill = null) {
-    const style = [layer, color, width, dash, fill?.knockout, fill?.ambiguous, fill?.compound, fill?.fillRule, fill !== null];
+  groupOf(layer, color, width, dash, fill = null, body = false) {
+    const style = [layer, color, width, dash, body, fill?.knockout, fill?.ambiguous, fill?.compound, fill?.fillRule, fill !== null];
     // Most strokes follow one of their own group: its key is only written when something of it changed.
     if (style.length === this.style.length && style.every((value, at) => value === this.style[at])) return this.group;
     this.style = style;
@@ -83,7 +84,7 @@ class Output {
     let group = this.index.get(key);
     if (group === undefined) {
       this.index.set(key, group = this.groups.length);
-      this.groups.push({ layer, color, width, dash, ...(fill ? { fill: true } : {}), ...(fill?.knockout ? { knockout: true } : {}), ...(fill?.ambiguous ? { ambiguousFill: true } : {}),
+      this.groups.push({ layer, color, width, dash, ...(body ? { body: true } : {}), ...(fill ? { fill: true } : {}), ...(fill?.knockout ? { knockout: true } : {}), ...(fill?.ambiguous ? { ambiguousFill: true } : {}),
         ...(fill && fill.compound !== null ? { compoundFill: fill.compound } : {}), ...(fill && fill.fillRule !== null ? { fillRule: fill.fillRule } : {}) });
     }
     return this.group = group;
@@ -118,6 +119,9 @@ export class PageWalk {
     this.box = [0, 0, space.width, space.height];
     this.output = new Output(options);
     this.fills = new FillMemory();
+    /** The fills shaped as wide lines, and the fills a closed stroke outlines after: those are pipes the stroke draws. */
+    this.wideLines = [];
+    this.outlined = new Map();
     this.covered = new Uint8Array(GRID * GRID);
     this.paints = 0;
     // The subpaths of the path being read: their points one after the other, and [start, end, closed] of each.
@@ -130,6 +134,11 @@ export class PageWalk {
     const { api } = this.engine;
     this.level(scan, api.FPDFPage_CountObjects(this.page), (at) => api.FPDFPage_GetObject(this.page, at),
       { ctm: [1, 0, 0, 1, 0, 0], matrix: this.space.matrix, clip: this.box, state: FIRST, layer: null, shown: true, clear: false });
+    // An outlined piece still shows that its branch goes on; the stroke draws it, so its axis is not written.
+    for (const { box, axis, width, layer, color, cut } of linesOf(this.wideLines)) {
+      if (this.outlined.get(color)?.holds(box)) continue;
+      this.output.path(axis, 0, 4, cut ? 2 + cut : 0, this.output.groupOf(layer, color, width, null, null, true));
+    }
     return { ...this.output, imageCoverage: this.covered.reduce((sum, cell) => sum + cell, 0) / (GRID * GRID) };
   }
 
@@ -287,13 +296,24 @@ export class PageWalk {
       // Only a fill its clip shows whole lies under a stroke of its ring: one it hides or cuts covers none or part of it.
       if (fillUnder && inside(sub.box)) this.fills.add(sub.box);
     }
+    if (fillUnder && !includeFilledSymbols && look.fillAlpha === 1 && !outer.tinted) {
+      const lines = wideLines(this.xy, this.subpaths, (kind & EVEN_ODD) !== 0).flatMap((line) => {
+        if (inside(line.box)) return [line];
+        // Only what the clip shows of its axis, each end it cuts noted, as for a stroke.
+        const shownPart = clipSegment(...line.axis, clip);
+        return shownPart && Math.hypot(shownPart[2] - shownPart[0], shownPart[3] - shownPart[1]) > EDGE
+          ? [{ ...line, axis: shownPart.slice(0, 4), cut: (shownPart[4] ? 1 : 0) + (shownPart[5] ? 2 : 0) }] : [];
+      });
+      const color = lines.length > 0 ? this.colorOf(object, look, "fillColor") : PATTERN;
+      if (color !== PATTERN && isVivid(color)) for (const line of lines) this.wideLines.push({ ...line, layer, color });
+    }
     if (!kept) return;
     for (const { box } of this.subpaths) {
       if (!box.every((side) => Math.abs(side) <= 1e7)) throw new PageRefusal("un tracé sort des limites d’un plan.");
     }
     const style = () => this.output.groupOf(layer, this.colorOf(object, look, "strokeColor"), look.drawn, look.dash || null);
     if (!filled) {
-      for (const sub of this.subpaths) this.stroke(this.xy, sub, printedFill, clip, inside, style);
+      for (const sub of this.subpaths) this.stroke(this.xy, sub, printedFill, shown, clip, inside, style);
       return;
     }
     const bounded = this.subpaths.map(({ start, end, closed, box }) => ({ coords: Array.from(this.xy.subarray(start, end)), closed, box }));
@@ -305,17 +325,24 @@ export class PageWalk {
     for (const { coords, ...fill } of drawn.fills) {
       this.output.path(coords, 0, coords.length, 1, this.output.groupOf(layer, this.colorOf(object, look, "fillColor"), 0, null, { ...fill, compound }));
     }
-    for (const { coords, closed, box } of drawn.strokes) this.stroke(coords, { start: 0, end: coords.length, closed, box }, printedFill, clip, inside, style);
+    for (const { coords, closed, box } of drawn.strokes) this.stroke(coords, { start: 0, end: coords.length, closed, box }, printedFill, shown, clip, inside, style);
   }
 
   /**
    * Writes a stroked subpath. Its flags: 0 open, 1 closed, 2 closed and drawn over its own fill (the fill of this very
    * paint, or one printed before it), 3..5 open with 2 + the ends the clip cut (start 1, end 2).
    */
-  stroke(coords, { start, end, closed, box }, ownFill, clip, inside, style) {
+  stroke(coords, { start, end, closed, box }, ownFill, shown, clip, inside, style) {
     const whole = !closed ? 0 : ownFill || this.fills.holds(box) ? 2 : 1;
     if (inside(box)) {
-      this.output.path(coords, start, end, whole, style());
+      // A stroke on a hidden layer is not printed: it stands for no fill.
+      const group = style();
+      if (whole === 2 && shown) {
+        const { color } = this.output.groups[group];
+        if (!this.outlined.has(color)) this.outlined.set(color, new FillMemory());
+        this.outlined.get(color).add(box);
+      }
+      this.output.path(coords, start, end, whole, group);
       return;
     }
     // Only what the clip shows: the polyline cut into the pieces inside the box (a cut piece is open). The page's own
@@ -377,16 +404,17 @@ export class PageWalk {
   form(object, form, look, layer, shown, outer) {
     const { api } = this.engine, { group, matrix } = form;
     const state = Object.fromEntries(Object.keys(FIRST).map((key) => [key, look[key]]));
-    let { clear } = outer;
+    let { clear, tinted } = outer;
     // As viewers do: a group painted opaque that needs no isolation keeps the opacity in force; any other is painted
     // apart, from full opacity, then as a whole at the outer one.
     if (group && !((!group.needsIsolation || (!group.isolated && !group.hasSoftMask)) && !group.knockout && !group.isGray && state.fillAlpha === 1)) {
       if (!(state.fillAlpha > 0)) clear = true;
+      if (state.fillAlpha < 1) tinted = true;
       state.strokeAlpha = 1;
       state.fillAlpha = 1;
     }
     this.level(form, api.FPDFFormObj_CountObjects(object), (at) => api.FPDFFormObj_GetObject(object, at),
-      { ctm: matrix ? multiply(look.ctm, matrix) : look.ctm, matrix: look.matrix, clip: this.clipOf(object, look, outer), state, layer, shown, clear });
+      { ctm: matrix ? multiply(look.ctm, matrix) : look.ctm, matrix: look.matrix, clip: this.clipOf(object, look, outer), state, layer, shown, clear, tinted });
   }
 }
 

@@ -1,4 +1,4 @@
-import { SegmentIndex, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { distance, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import type { Run } from "@/lib/takeoff/vectors/measure";
 import { acceptsDashLabels, regularBlank, type NearbyLabels } from "./pipe-gaps";
@@ -273,4 +273,108 @@ export function joinDashSeries(runs: readonly Run[], width: number, { band, edge
   }
   if (joined.size === 0) return [...runs];
   return runs.flatMap((run, id) => (absorbed.has(id) ? [] : [joined.get(id) ?? run]));
+}
+
+/** The pieces of one line lie on it to the plotting precision, and a little more for a pipe drawn as a filled band. */
+const PIECE_ALIGN_PT = 0.75;
+
+/** Whether the page's clip cut the run short at its end `at`. Along the run, as its strokes may lie on both its edges. */
+const cutAt = ({ printed, u }: Run, at: Point) => printed.some(({ segment: { x0, y0, x1, y1 }, clipped = 0 }) =>
+  [[x0, y0], [x1, y1]].some(([x, y], end) => (clipped & (end + 1)) !== 0 && Math.abs((x - at.x) * u.x + (y - at.y) * u.y) < 0.01));
+
+/**
+ * Two pieces of one line as one run, the gap between them noted as a blank; null when they are not on one line, end to
+ * end, or when the page's clip cut either beside the gap: what lies past it is not shown.
+ */
+function joinPair(left: Run, right: Run, named: boolean): Run | null {
+  const pieces = [left, right].map((run) => ({ run, segment: runSegment(run) }));
+  const at = (x: number, y: number) => x * left.u.x + y * left.u.y;
+  const [first, last] = pieces.map(({ run, segment: { x0, y0, x1, y1 } }) => ({ run,
+    ends: ([{ x: x0, y: y0 }, { x: x1, y: y1 }] as [Point, Point]).sort((one, other) => at(one.x, one.y) - at(other.x, other.y)) }))
+    .sort((one, other) => at(one.ends[0].x, one.ends[0].y) - at(other.ends[0].x, other.ends[0].y));
+  const from = first.ends[0], to = last.ends[1], length = distance(from, to);
+  if (!(length > 0)) return null;
+  const u = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  const turn = left.u.x * left.n.y - left.u.y * left.n.x, n = turn > 0 ? { x: -u.y, y: u.x } : { x: u.y, y: -u.x };
+  const offset = from.x * n.x + from.y * n.y, along = ({ x, y }: Point) => x * u.x + y * u.y;
+  if ([first.ends[1], last.ends[0]].some(({ x, y }) => Math.abs(x * n.x + y * n.y - offset) > PIECE_ALIGN_PT)) return null;
+  const [lo, hi] = [along(first.ends[1]), along(last.ends[0])], runs = [first.run, last.run];
+  if (hi <= lo || cutAt(first.run, first.ends[1]) || cutAt(last.run, last.ends[0])) return null;
+  const point = (run: Run, t: number) => ({ x: t * run.u.x + run.offset * run.n.x, y: t * run.u.y + run.offset * run.n.y });
+  const project = (run: Run, t: number) => along(point(run, t));
+  const a = along(from), b = along(to);
+  const gaps = runs.flatMap((run) => (run.dashGaps ?? []).map((gap) => {
+    const ends = [project(run, gap.lo), project(run, gap.hi)];
+    return { ...gap, lo: Math.min(...ends), hi: Math.max(...ends) };
+  }));
+  return {
+    ...first.run, a, b, offset, u, n, width: Math.max(left.width, right.width),
+    candidates: [...new Set(runs.flatMap((run) => run.candidates))], styles: [...new Set(runs.flatMap((run) => run.styles))],
+    printed: runs.flatMap((run) => run.printed), labelRails: runs.flatMap((run) => run.labelRails ?? []),
+    dashGaps: [...gaps, { lo, hi, ...(named && { named: true as const }) }].sort((one, other) => one.lo - other.lo),
+    breaks: [...runs.flatMap((run) => run.breaks.map((t) => project(run, t))), lo, hi].filter((t) => t > a && t < b).sort((one, other) => one - other),
+  };
+}
+
+/** Two runs of one network drawn, in part at least, with one pen. */
+export const sharePen = (left: Run, right: Run) => networkOf(left) === networkOf(right) && left.styles.some((style) => right.styles.includes(style));
+
+/** The runs of a page while pieces of one line are joined two by two, whatever already holds each of them. */
+export function joinPieces(runs: readonly Run[]) {
+  const into = runs.map((_, id) => id), whole = [...runs];
+  const root = (id: number): number => (into[id] === id ? id : (into[id] = root(into[id])));
+  return {
+    join(left: number, right: number, named: boolean) {
+      const [one, other] = [root(left), root(right)], joined = one === other ? null : joinPair(whole[one], whole[other], named);
+      if (!joined) return;
+      whole[one] = joined;
+      into[other] = one;
+    },
+    runs: () => whole.filter((_, id) => into[id] === id),
+  };
+}
+
+/** Most dots a dash-dot line draws between two dashes. */
+const MOST_DOTS = 4;
+/** A dot of the drawing: a stroke of no length, which only a round pen shows. */
+export type Dot = Point & { style: number };
+
+/**
+ * The runs of a page, the dashes of each dash-dot line (« — · — », « — · · — ») made one run: between two dashes of one
+ * pen, on their axis, one to MOST_DOTS dots of that pen, evenly spread. The dots prove the line, whatever its dashes.
+ */
+export function joinDottedLines(runs: readonly Run[], width: number, dots: readonly Dot[], gap: number): Run[] {
+  if (dots.length === 0 || runs.length < 2) return [...runs];
+  const segments = runs.map(runSegment), index = new SegmentIndex(segments, width), pieces = joinPieces(runs);
+  const dotIndex = new SegmentIndex(dots.map(({ x, y }) => ({ x0: x, y0: y, x1: x, y1: y })), width);
+  runs.forEach((run, id) => {
+    if (run.profileWidth !== undefined || run.b - run.a <= 0) return;
+    const at = (t: number) => ({ x: t * run.u.x + run.offset * run.n.x, y: t * run.u.y + run.offset * run.n.y });
+    // Forwards only: the dash beyond looks back at the same blank.
+    let t = run.b, pitch: number | null = null;
+    const fits = (blank: number) => blank > gap && blank <= BLANK_MAX_PT && (pitch === null || regularBlank(blank, pitch));
+    for (let count = 0; count <= MOST_DOTS; count += 1) {
+      const mark = at(t);
+      if (count > 0) {
+        const next = index.near(mark, BLANK_MAX_PT).find((other) => {
+          if (other === id || !sharePen(run, runs[other])) return false;
+          const placed = place(run, segments[other]);
+          return placed.across <= ALIGN_PT && fits(placed.lo - t);
+        });
+        if (next !== undefined) {
+          pieces.join(id, next, false);
+          return;
+        }
+      }
+      const ahead = dotIndex.near(mark, BLANK_MAX_PT).flatMap((dot) => {
+        const { x, y, style } = dots[dot], along = x * run.u.x + y * run.u.y, across = Math.abs(x * run.n.x + y * run.n.y - run.offset);
+        return run.styles.includes(style) && across <= ALIGN_PT && fits(along - t) ? [along] : [];
+      });
+      if (ahead.length === 0) return;
+      const following = Math.min(...ahead);
+      pitch ??= following - t;
+      t = following;
+    }
+  });
+  return pieces.runs();
 }

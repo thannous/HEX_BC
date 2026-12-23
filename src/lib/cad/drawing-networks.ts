@@ -9,7 +9,8 @@
 // riser is a circle: neither is in these metres.
 
 import { DIAMETER_TABLE } from "@/lib/takeoff/diameters";
-import { layerSegments, networkOfSegments, classOfLayerName, OTHER_CLASSES, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
+import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { classOfLayerName, OTHER_CLASSES, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 import { stripAccents } from "@/lib/text/fold";
 import { withoutXrefPrefix } from "./block-families";
 import { cadOpenGates, type CadDrawing } from "./model";
@@ -70,7 +71,7 @@ export function runLayerOf(layerName: string): RunLayer | null {
   }
   const named = classOfLayerName(name);
   if (named === null || (OTHER_CLASSES as readonly VectorClass[]).includes(named)) return null;
-  return { kind: networkOfSegments(layerSegments(name)) === null ? "duct" : "tube", network: named, flexible: false, size };
+  return { kind: isAirNetwork(named as NetworkCode) ? "duct" : "tube", network: named, flexible: false, size };
 }
 
 const tidy = (part: string) => part.replace(/^[\s_\-.]+|[\s_\-.]+$/g, "").replace(/_+/g, " ").replace(/\s{2,}/g, " ");

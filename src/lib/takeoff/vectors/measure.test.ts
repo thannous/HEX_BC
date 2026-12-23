@@ -628,6 +628,14 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect([run.segment.y0, run.segment.y1]).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
   });
 
+  it("measures once a wide line printed as two filled triangles, never the seam between them", () => {
+    // The line is 1.5 pt wide: its diagonal leans too much to lie on its axis.
+    const wide = (x0: number, x1: number, y: number) => [filledRing([x0, y - 0.75, x0, y + 0.75, x1, y - 0.75, x0, y - 0.75]), filledRing([x0, y + 0.75, x1, y - 0.75, x1, y + 0.75, x0, y + 0.75])];
+    const twice = wide(100, 130, 500);
+    const reading = read(page([...LEGEND, { strokes: [...wide(100, 130, 300), ...twice, ...twice] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(30, 2), expect.closeTo(30, 2)]);
+  });
+
   it("measures a mitred outline along its axis: each leg ends where the axis turns, not at the outer corner", () => {
     // Axis (100, 300) → (400, 300) → (400, 500), 4 pt wide: 500 pt. The outer edges are 302 and 202 pt long.
     const reading = read(page([...LEGEND, { strokes: [filledRing([100, 298, 402, 298, 402, 500, 398, 500, 398, 302, 100, 302, 100, 298])] }]));
@@ -1112,6 +1120,18 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     expect(lengths(600)).toEqual([9, 9, 9, 9, 9]);
   });
 
+  it("measures a dash-dot line as one pipe, whatever the length of its dashes, and no blank without a dot of its own pen", () => {
+    /** Dashes of 30 pt, `dots` dots of no length every 7 pt between two of them. */
+    const dotted = (y: number, count: number, dots: number, pen: Omit<Partial<Stroke>, "color" | "points"> = {}) => Array.from({ length: count }, (_, index) => {
+      const x = 100 + index * (30 + 7 * (dots + 1));
+      return [line(BLUE, x, y, x + 30, y), ...(index === count - 1 ? [] : Array.from({ length: dots }, (__, dot) => line(BLUE, x + 37 + 7 * dot, y, x + 37 + 7 * dot, y, pen)))];
+    }).flat();
+    const reading = read(page([...LEGEND, { strokes: [...dotted(300, 5, 1), ...dotted(350, 2, 2), ...dotted(400, 3, 1, { width: 1 })] }]));
+    expect(row(reading, 300)).toEqual([{ network: "EF", x: 100, length: 206 }]);
+    expect(row(reading, 350)).toEqual([{ network: "EF", x: 100, length: 81 }]);
+    expect(row(reading, 400).map((run) => run.length)).toEqual([30, 30, 30]);
+  });
+
   it("joins no dash of another network or another layer to a pipe, however regular their pitch", () => {
     const colours = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 5), ...dashes(ORANGE, 167.5, 300, 5)] }]));
     expect(row(colours, 300)).toEqual([{ network: "EF", x: 100, length: 63 }, { network: "EU", x: 167.5, length: 63 }]);
@@ -1282,6 +1302,15 @@ describe("legend colours and keywords (legend.ts, classify.ts, colors.ts)", () =
     // Only the three network layers are measured, 5 m each.
     expect(totals(reading).map((total) => total.network).sort()).toEqual(["CHW-S", "EF", "EUV"]);
     for (const total of totals(reading)) expect(total.length_m).toBeCloseTo(5, 2);
+  });
+
+  it("measures no mid-grey stroke of a layer drawn in colour, but a black one, and a grey one beside a few symbols", () => {
+    const layers = [{ id: "1", name: "FICTIF_EU" }], other = "#939598";
+    const drawn = (lines: readonly [string, number, number][]) => metres(read(page([{ strokes: lines.map(([color, y, length]) => line(color, 100, y, 100 + length, y, { layer: "1" })) }], layers)), "EU");
+    expect(drawn([[ORANGE, 300, FIVE_M], [other, 400, FIVE_M]])).toBeCloseTo(5, 2);
+    expect(drawn([[ORANGE, 300, FIVE_M], [BLACK, 400, FIVE_M]])).toBeCloseTo(10, 2);
+    // One metre in colour beside ten of grey: symbols, or a change to the plan.
+    for (const symbols of [10, FIVE_M / 5]) expect(drawn([[ORANGE, 300, symbols], [other, 400, 2 * FIVE_M]])).toBeCloseTo(10 + pointsToMetres(symbols, 50), 2);
   });
 
   it("lets a document correspondence replace a keyword class, never make a near-white group a network", () => {
@@ -2712,5 +2741,28 @@ describe("a label of a fluid outside the nomenclature whose leader strokes land 
     const extraction = page([...LEGEND, pipes, ...labels(1, FLUID, 360, 1), ...labels(4, DRAIN, 300), ...stray({ str: "E-M. - cuivre DN 20" })]);
     const id = buildPageModel(extraction).groups.find((entry) => entry.colors.includes(MAGENTA))!.id;
     expect(items(read(extraction, new Map([[id, "EF"]])))).toEqual([["EU PVC DN 40", 15], ["EF cuivre DN 20", 7.94], ["EF cuivre DN 16", 5.29]]);
+  });
+});
+
+describe("a network drawn in grey, its symbols in colour (relecture 1699)", () => {
+  const layers = [{ id: "1", name: "PLB_EP" }], GREY_INK = "#808080", RED_INK = "#ff0000";
+  const pipes = [line(GREY_INK, 100, 300, 700, 300, { layer: "1" }), line(GREY_INK, 400, 300, 400, 600, { layer: "1" })];
+  const size = text("EP Ø100", 300, 294);
+  const drains = [0, 1, 2, 3, 4].flatMap((k) => {
+    const x = 210 + 60 * k;
+    return [line(RED_INK, x, 330, x + 12, 330, { layer: "1" }), line(RED_INK, x + 12, 330, x + 12, 342, { layer: "1" }),
+      line(RED_INK, x + 12, 342, x, 342, { layer: "1" }), line(RED_INK, x, 342, x, 330, { layer: "1" })];
+  });
+  it("counts the grey pipe when the layer's coloured ink is only symbols", () => {
+    const reading = read(page([{ strokes: [...pipes, ...drains], texts: [size] }], layers));
+    expect(metres(reading, "EP")).toBeGreaterThan(15.8);
+  });
+  it("leaves the grey network out behind a coloured one drawn piece by piece", () => {
+    const pieces = (step: number, long: number) => Array.from({ length: Math.floor(600 / step) }, (_, k) => line(RED_INK, 100 + step * k, 400, 100 + step * k + long, 400, { layer: "1" }));
+    for (const drawn of [pieces(10, 10), pieces(16, 12)]) expect(metres(read(page([{ strokes: [...pipes.slice(0, 1), ...drawn], texts: [size] }], layers)), "EP")).toBeCloseTo(10.5, 0);
+  });
+  it("counts the grey pipe when the rest of the coloured ink is the leaders of its labels", () => {
+    const labels = [150, 270, 390, 510].map((x) => text("EP Ø100", x + 40, 240)), leaders = [150, 270, 390, 510].map((x) => line(RED_INK, x, 300, x + 40, 244, { layer: "1" }));
+    expect(metres(read(page([{ strokes: [...pipes.slice(0, 1), ...leaders], texts: labels }], layers)), "EP")).toBeGreaterThan(10.5);
   });
 });

@@ -55,6 +55,11 @@ export function isDarkColor(color: string) {
   return rgb !== null && lightnessSaturation(rgb).lightness < 0.5;
 }
 
+/** Mid grey: grey, neither near-white nor dark. Black and dark greys draw pipes; a mid grey draws what is there already or another lot's. */
+export function isMidGrey(color: string) {
+  return isGrey(color) && !isNearWhite(color) && lightnessSaturation(parseHexColor(color)!).lightness >= 0.4;
+}
+
 /** Pale (TI-704 guard): a very light colour of a colour page is never a network. */
 export function isPaleColor(color: string) {
   const rgb = parseHexColor(color);

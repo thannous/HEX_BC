@@ -3,20 +3,30 @@ import { isDarkColor as isDark, isGrey } from "@/lib/takeoff/vectors/colors";
 import { SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import type { LabelFrame } from "@/lib/takeoff/vectors/label-frames";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 export type LeaderIndex = {
   index: SegmentIndex;
-  /** Per leader segment: its PDF subpath's joins, its extraction style if grey (else -1), and its extraction style. */
-  paths?: { joins: ReadonlySet<number>; neutralStyles: readonly number[]; styles: readonly number[] };
+  /** The framed labels: whichever row of one a leader leaves from, it leads every row. */
+  frames?: readonly LabelFrame[];
+  /**
+   * Per leader segment: its PDF subpath's joins, its extraction style if grey (else -1), its extraction style, and the
+   * riser arrows: a name written along one is its whole length away from the pipe. */
+  paths?: { joins: ReadonlySet<number>; neutralStyles: readonly number[]; styles: readonly number[]; arrows?: ReadonlySet<number> };
 };
 
+/**
+ * The page's dark strokes outside its networks, with what leads a name to its pipe in the pen of its network: the riser
+ * arrows (riser-arrows.ts) and the leaders of the framed labels (label-frames.ts).
+ */
 export function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width: number,
-  correspondences?: ReadonlyMap<string, VectorClass>, neutralOnly = false): LeaderIndex {
+  correspondences?: ReadonlyMap<string, VectorClass>, neutralOnly = false, { arrows, leaders }: { arrows?: ReadonlySet<number>; leaders?: ReadonlySet<number> } = {}): LeaderIndex {
   const segments: Segment[] = [];
   const pathJoins = new Set<number>();
   const neutralStyles: number[] = [];
   const styles: number[] = [];
+  const shafts = new Set<number>();
   const grey = model.extraction.groups.map((key) => isGrey(key.color));
   const dark = model.extraction.groups.map((key, style) => isDark(key.color) && (!neutralOnly || grey[style]));
   // Match buildPageModel's segment order. A layer may combine source styles;
@@ -27,6 +37,14 @@ export function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[]
     if (model.groups[groupIndex].hidden) continue;
     const start = end;
     end += path.count - 1;
+    if (arrows?.size || leaders?.size) for (let id = start; id < end; id += 1) {
+      if (arrows?.has(id)) shafts.add(segments.length);
+      else if (!leaders?.has(id)) continue;
+      else if (id + 1 < end) pathJoins.add(segments.length);
+      neutralStyles.push(-1);
+      styles.push(path.group);
+      segments.push(model.segments[id]);
+    }
     if (isMeasuredNetwork(classes[groupIndex]) || classes[groupIndex].candidates.length > 0
       || isNetworkClass(correspondences?.get(model.groups[groupIndex].id) ?? null) || !dark[path.group]) continue;
     for (let id = start; id < end; id += 1) {
@@ -36,7 +54,7 @@ export function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[]
       segments.push(model.segments[id]);
     }
   }
-  return { index: new SegmentIndex(segments, width), paths: { joins: pathJoins, neutralStyles, styles } };
+  return { index: new SegmentIndex(segments, width), paths: { joins: pathJoins, neutralStyles, styles, arrows: shafts } };
 }
 
 /** A leader followed from a label: its tip, its strokes and, from a classified page's index, their extraction styles. */
@@ -102,10 +120,15 @@ export function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: 
         leg = nextLeaderLeg(leaders, currentId, step, tip, segments);
       }
       if (leaders.paths && leg) continue; // Exploring only part of a leader does not establish its tip.
-      if (leaders.paths && currentId === id && inBox[endIndex]) continue;
+      if (leaders.paths && currentId === id && inBox[endIndex] && !(under && leaders.paths.arrows?.has(id))) continue;
       const paths = leaders.paths;
       traces.push(paths ? { tip, segments, subpathJoins, styles: new Set(ids.map((leader) => paths.styles[leader])) } : { tip, segments });
     }
+  }
+  if (scope === "size" && traces.length === 0) for (const { box: frame, leader, style } of leaders.frames ?? []) {
+    if (!boxContains(frame, block.centre)) continue;
+    const segments = leader.slice(1).map(({ x, y }, k) => ({ x0: leader[k].x, y0: leader[k].y, x1: x, y1: y }));
+    traces.push({ tip: leader[leader.length - 1], segments, subpathJoins: [], styles: new Set([style]) });
   }
   return traces;
 }
