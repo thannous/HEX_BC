@@ -52,7 +52,7 @@ async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortS
   }
 }
 
-function recognize({ width, height, rgba }: ZoneRaster, content: OcrRequest["content"], signal?: AbortSignal): Promise<ZoneToken[]> {
+function recognize(raster: ZoneRaster, content: OcrRequest["content"], signal?: AbortSignal): Promise<ZoneToken[]> {
   signal?.throwIfAborted();
   const worker = new Worker(new URL("./pdf-zone-reader-ocr.worker.ts", import.meta.url), { type: "module" });
   return new Promise((resolve, reject) => {
@@ -72,7 +72,7 @@ function recognize({ width, height, rgba }: ZoneRaster, content: OcrRequest["con
     worker.onerror = (error) => { close(); reject(new Error(error.message || "Le lecteur local est indisponible.")); };
     worker.onmessageerror = () => { close(); reject(new Error("Réponse illisible du lecteur local.")); };
     try {
-      worker.postMessage({ width, height, rgba, content } satisfies OcrRequest, [rgba.buffer]);
+      worker.postMessage({ ...raster, content } satisfies OcrRequest, [raster.rgba.buffer]);
     } catch (error) {
       close();
       reject(error);
