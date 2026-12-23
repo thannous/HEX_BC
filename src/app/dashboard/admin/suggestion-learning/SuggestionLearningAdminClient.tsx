@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { RefreshCwIcon, SparklesIcon } from "lucide-react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { EmptyTableRow } from "@/components/layout/empty-state";
@@ -17,11 +17,13 @@ import { Input } from "@/components/ui/input";
 import { resolveEnvelopeErrorMessage, type ApiEnvelope } from "@/lib/estimates/client-errors";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
 import {
+  allFeatureFlagsKey,
   fetchAllFeatureFlags,
   patchFeatureFlag,
   type FeatureFlagRecord,
   type FeatureFlagsResponse,
 } from "@/lib/feature-flags-client";
+import { featureFlagsKey } from "@/hooks/useFeatureFlag";
 
 type SuggestionLearningFieldName =
   | "description"
@@ -233,12 +235,6 @@ async function fetchSuggestionLearnings(route: string): Promise<SuggestionLearni
   return envelope.data;
 }
 
-async function fetchLearningFlags(key: readonly [string, string]): Promise<FeatureFlagsResponse> {
-  const data = await fetchAllFeatureFlags(key);
-  if (!Array.isArray(data.flags)) throw new Error("Réponse des fonctionnalités invalide.");
-  return data;
-}
-
 async function patchReview(input: {
   ruleId: string;
   fieldName: SuggestionLearningFieldName;
@@ -334,13 +330,14 @@ export function SuggestionLearningAdminClient({
     fetchSuggestionLearnings
   );
 
+  const { mutate: mutateGlobal } = useSWRConfig();
   const {
     data: featureFlagsData,
     error: featureFlagsError,
     isLoading: isFeatureFlagsLoading,
     isValidating: isFeatureFlagsValidating,
     mutate: mutateFeatureFlags,
-  } = useSWR<FeatureFlagsResponse>(["/api/feature-flags", tenantId] as const, fetchLearningFlags);
+  } = useSWR<FeatureFlagsResponse>(allFeatureFlagsKey(tenantId), fetchAllFeatureFlags);
 
   const config = useMemo(
     () =>
@@ -388,6 +385,24 @@ export function SuggestionLearningAdminClient({
   function startAction() {
     setActionError(null);
     setSuccessMessage(null);
+  }
+
+  async function updateCachedFlags(updatedFlags: FeatureFlagRecord[]) {
+    // The screens of this tab read the active flags at most every 5 minutes: they read them again now.
+    void mutateGlobal(featureFlagsKey(tenantId));
+    // Without a list to update, the saved flags alone would pass for all of them on the flags screen: read the list.
+    if (!featureFlagsData) {
+      await mutateFeatureFlags();
+      return;
+    }
+    await mutateFeatureFlags(
+      (current) =>
+        updatedFlags.reduce<FeatureFlagsResponse | undefined>(
+          (next, flag) => upsertFlagInResponse({ current: next, tenantId, flag }),
+          current
+        ),
+      { revalidate: false }
+    );
   }
 
   async function handleRefresh() {
@@ -440,15 +455,7 @@ export function SuggestionLearningAdminClient({
         enabled: !config.enabled,
       });
 
-      await mutateFeatureFlags(
-        (current) =>
-          upsertFlagInResponse({
-            current,
-            tenantId,
-            flag: updatedFlag,
-          }),
-        { revalidate: false }
-      );
+      await updateCachedFlags([updatedFlag]);
       await mutateLearning();
 
       setSuccessMessage(`Apprentissage ${updatedFlag.enabled ? "activé" : "désactivé"}.`);
@@ -494,22 +501,7 @@ export function SuggestionLearningAdminClient({
         }),
       ]);
 
-      await mutateFeatureFlags(
-        (current) => {
-          const afterThreshold = upsertFlagInResponse({
-            current,
-            tenantId,
-            flag: thresholdFlag,
-          });
-
-          return upsertFlagInResponse({
-            current: afterThreshold,
-            tenantId,
-            flag: retentionFlag,
-          });
-        },
-        { revalidate: false }
-      );
+      await updateCachedFlags([thresholdFlag, retentionFlag]);
       await mutateLearning();
 
       setSuccessMessage("Configuration de l'apprentissage mise à jour.");
