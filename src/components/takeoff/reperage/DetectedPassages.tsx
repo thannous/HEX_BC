@@ -22,7 +22,7 @@ import {
   type LocatedPassage,
   type PassageChain,
 } from "@/lib/takeoff/reperage/chain-passages";
-import { chainRisers, riserMetres, type RiserChain } from "@/lib/takeoff/reperage/chain-risers";
+import { chainRisers, riserMetres, riserSpec, type RiserChain } from "@/lib/takeoff/reperage/chain-risers";
 import { giveNumbers, numberRisers, riserEntries, riserHeights, sharedSpots, type RiserEntry } from "@/lib/takeoff/reperage/riser-register";
 import {
   calageOf,
@@ -127,8 +127,11 @@ function describe(c: Suggestion, data: Reperage) {
     done,
     stale,
     blocked,
+    /** The passages it would mark. */
+    passages: c.passages.filter((_, i) => !marks[i].same),
   };
 }
+type Proposal = RiserEntry | ReturnType<typeof describe>;
 export function DetectedPassages({ project, data, level, plan, busy, run, reload, received, children }: Props) {
   const [scope, setScope] = useState("level");
   const [items, setItems] = useState<Suggestion[]>([]);
@@ -154,12 +157,13 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
   const entryOf = (c: Suggestion) => entries.get(c.key)!;
   const singles = items.filter(single).length;
   const shown = showSingles ? items : items.filter((c) => !single(c));
-  const nameOf = (c: Suggestion) => (isRiser(c) ? entryOf(c) : describedOf(c)).name;
-  const eligible = shown.filter((c) => !(isRiser(c) ? entryOf(c) : describedOf(c)).blocked);
+  const proposalOf = (c: Suggestion): Proposal => (isRiser(c) ? entryOf(c) : describedOf(c));
+  const nameOf = (c: Suggestion) => proposalOf(c).name;
+  const eligible = shown.filter((c) => !proposalOf(c).blocked);
   const selected = eligible.filter((c) => c.checkedAgainst === data);
   const names = selected.filter((c) => c.number).map((c) => c.nature + "." + c.number);
   const repeatedName = names.find((name, index) => names.indexOf(name) !== index);
-  const spotsOf = (list: Suggestion[]) => (ref ? sharedSpots(list.filter(isRiser).map(entryOf), ref) : new Map<RiserEntry, RiserEntry>());
+  const spotsOf = (list: Suggestion[]) => (ref ? sharedSpots(list.map(proposalOf), ref) : new Map<Proposal, Proposal>());
   const spots = spotsOf(shown);
   const [clash] = spotsOf(selected);
   /** Ticks what leaves no question: one proposal per name and per spot. */
@@ -167,11 +171,11 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
     const taken = new Set<string>();
     setItems(
       items.map((c) => {
-        const { name, blocked } = isRiser(c) ? entryOf(c) : describedOf(c);
+        const { name, blocked } = proposalOf(c);
         const clear = isRiser(c)
-          ? !c.doubt && !entryOf(c).questions.length && !spots.has(entryOf(c)) && !taken.has(name)
+          ? !c.doubt && !entryOf(c).questions.length && !taken.has(name)
           : !describedOf(c).marks.some((m) => !m.same && m.other);
-        if (blocked || !clear) return { ...c, checkedAgainst: null };
+        if (blocked || !clear || spots.has(proposalOf(c))) return { ...c, checkedAgainst: null };
         taken.add(name);
         return { ...c, checkedAgainst: data };
       }),
@@ -297,10 +301,10 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
   }
   async function confirm(group: Suggestion[]) {
     if (!ref || !group.length) return;
-    const spec = (c: Suggestion) => ({
-      material: unique(c.passages.map((p) => p.material)),
-      diameter: unique(c.passages.map((p) => p.diameter)),
-    });
+    const spec = (c: Suggestion) =>
+      isRiser(c)
+        ? riserSpec(c)
+        : { material: unique(c.passages.map((p) => p.material)), diameter: unique(c.passages.map((p) => p.diameter)) };
     const verticals = group.flatMap((c) => {
       const riser = isRiser(c) ? entryOf(c) : null;
       const { vertical, blocked } = riser ?? describedOf(c);
@@ -328,7 +332,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         })),
       };
     });
-    const heights = group.flatMap((c) => (isRiser(c) ? riserHeights(c, entryOf(c), spec(c)) : []));
+    const heights = group.flatMap((c) => (isRiser(c) ? riserHeights(c, entryOf(c)) : []));
     const result = await confirmDetectedVerticals(
       project,
       {
@@ -482,6 +486,9 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                           />{" "}
                           {name} (proposé)
                         </label>
+                        {spots.has(describedOf(c)) && (
+                          <div>Au même endroit que {spots.get(describedOf(c))!.name} : une seule des deux.</div>
+                        )}
                         <div>
                           {c.passages[0].level.level}
                           {c.passages.length > 1 && " → " + c.passages.at(-1)!.level.level}

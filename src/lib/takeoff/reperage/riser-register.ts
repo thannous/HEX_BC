@@ -14,7 +14,7 @@ import {
   type VerticalLevel,
 } from "../vertical-register";
 import { markRadiusPt, OFFSET_LIMIT_M, STRAIGHT_LIMIT_M, type LocatedPassage } from "./chain-passages";
-import { DEFAULT_HEIGHT_NOTE, DEFAULT_LEVEL_HEIGHT_M, riserRuns, type RiserChain, type RiserRun } from "./chain-risers";
+import { DEFAULT_HEIGHT_NOTE, DEFAULT_LEVEL_HEIGHT_M, riserRuns, riserSpec, type RiserChain, type RiserRun } from "./chain-risers";
 import { pointsToMetres } from "../vectors/geometry";
 import type { Point } from "./frame";
 import { calageOf, type Mark, type Reperage, type RiserHeights } from "./model";
@@ -230,7 +230,7 @@ export function riserEntries(risers: readonly RiserChain[], context: RiserContex
       done && "Déjà repérée",
     ].find((text) => !!text) || null;
 
-    const typed = vertical && free.length ? otherwiseTyped(vertical, c.passages[0]) : null;
+    const typed = vertical && free.length ? otherwiseTyped(vertical, riserSpec(c)) : null;
     const besideIds = new Set(c.passages.flatMap((p) => (["beside", "asked"] as const).flatMap((how) => claims.get(p)?.[how] ?? [])).map((mark) => mark.vertical_id));
     const beside = register.verticals.filter((v) => v !== vertical && besideIds.has(v.id));
     const ours = beside.filter((v) => v.nature === c.nature), others = beside.filter((v) => v.nature !== c.nature);
@@ -288,9 +288,9 @@ function levelsOf(runs: readonly RiserRun[]) {
   }).join(", ");
 }
 
-/** The risers that would mark the spot of an earlier one of the list, with that one: the writer refuses the second. */
-export function sharedSpots(entries: readonly RiserEntry[], frame: Frame) {
-  const shared = new Map<RiserEntry, RiserEntry>(), marked = new Map<string, { entry: RiserEntry; point: Point }[]>();
+/** The proposals that would mark the spot of an earlier one of the list, with that one: the writer refuses the second. */
+export function sharedSpots<T extends { blocked: unknown; passages: readonly LocatedPassage[] }>(entries: readonly T[], frame: Frame) {
+  const shared = new Map<T, T>(), marked = new Map<string, { entry: T; point: Point }[]>();
   for (const entry of entries) {
     if (entry.blocked) continue;
     for (const p of entry.passages) {
@@ -305,9 +305,9 @@ export function sharedSpots(entries: readonly RiserEntry[], frame: Frame) {
 }
 
 /** The tronçons the confirmation writes: those the row shows. */
-export function riserHeights(c: RiserChain, { runs }: RiserEntry, spec: Pick<RiserHeights, "material" | "diameter">): RiserHeights[] {
+export function riserHeights(c: RiserChain, { runs }: RiserEntry): RiserHeights[] {
   if (!runs.length || !c.number) return [];
-  return [{ nature: c.nature, number: c.number, ...spec,
+  return [{ nature: c.nature, number: c.number, ...riserSpec(c),
     runs: runs.map(({ bottom, top, typed_height_m }) => ({ bottom: bottom.id, top: top?.id ?? null, typed_height_m })) }];
 }
 

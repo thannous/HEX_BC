@@ -1,5 +1,5 @@
 import { Input } from "@/components/ui/input";
-import { heightSource, riserMetres, type RiserChain } from "@/lib/takeoff/reperage/chain-risers";
+import { heightSource, riserMetres, riserSpec, type RiserChain } from "@/lib/takeoff/reperage/chain-risers";
 import type { RiserEntry } from "@/lib/takeoff/reperage/riser-register";
 import { frenchMetres } from "@/lib/takeoff/vertical-register";
 
@@ -7,7 +7,7 @@ export type DetectedRiser = { key: number; riser: RiserChain; entry: RiserEntry;
 type Props = {
   rows: DetectedRiser[];
   /** The proposal that already stands at the spot of another. */
-  spots: ReadonlyMap<RiserEntry, RiserEntry>;
+  spots: ReadonlyMap<object, { name: string }>;
   busy: boolean;
   onCheck: (key: number, checked: boolean) => void;
   onNumber: (key: number, number: string | null) => void;
@@ -25,7 +25,7 @@ export function DetectedRisers({ rows, spots, busy, onCheck, onNumber }: Props) 
     <ul className="max-h-[60vh] divide-y overflow-y-auto">
       {rows.map(({ key, riser, entry, checked }) => {
         const { name, runs, levels, blocked, questions } = entry;
-        const spot = spots.get(entry), state = stateOf(riser, entry);
+        const spot = spots.get(entry), state = stateOf(riser, entry), { material, diameter } = riserSpec(riser);
         return (
           <li key={key} className="flex items-start gap-2 py-2">
             <input
@@ -53,7 +53,7 @@ export function DetectedRisers({ rows, spots, busy, onCheck, onNumber }: Props) 
                   <span className="ml-auto whitespace-nowrap tabular-nums">{frenchMetres(riserMetres(runs))} m</span>
                 )}
               </div>
-              <div>{[levels, riser.passages[0].diameter].filter(Boolean).join(" · ")}</div>
+              <div>{[levels, [material, diameter].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</div>
               {runs.length > 0 && <div className="text-muted-foreground">Hauteur : {heightSource(runs)}</div>}
               {!riser.runs.length && <div className="text-muted-foreground">Hauteur à saisir dans la rubrique</div>}
               {!blocked &&

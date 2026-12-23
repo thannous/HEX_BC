@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LocatedPassage } from "./chain-passages";
-import { chainRisers, heightSource, riserMetres } from "./chain-risers";
+import { chainRisers, heightSource, riserMetres, riserSpec } from "./chain-risers";
 import { circle, stack } from "./risers.test-fixtures";
 
 const chain = (passages: LocatedPassage[], altitudes?: readonly (number | null)[]) => chainRisers(passages, stack(altitudes), 50);
@@ -28,6 +28,15 @@ describe("chainRisers", () => {
   it("ne relie ni deux réseaux, ni deux diamètres, ni deux cercles écartés", () => {
     for (const other of [circle(1, 5, "ud", { nature: "EP" }), circle(1, 5, "ud", { diameter: "DN 125" }), circle(1, 5.1, "ud")])
       expect(told(chain([circle(0, 5, "ud"), other]))).toEqual(["SS1 : 3", "RDC : 4"]);
+  });
+
+  it("coupe la colonne là où sa matière change, et garde celle que ses niveaux disent", () => {
+    const chains = chain([circle(0, 5, "ud", { material: null }), circle(1, 5, "ud"), circle(2, 5, "ud", { material: "PVC" }), circle(1, 9, "ud", { material: null }), circle(2, 9, "d", { material: "PVC" })]);
+    expect(told(chains)).toEqual(["SS1 RDC : 7", "RDC R+1 : 4", "R+1 : 3.5"]);
+    // A pipe that only arrives in PVC says nothing of the level below.
+    expect(chains.map((c) => riserSpec(c).material)).toEqual(["FONTE", null, "PVC"]);
+    // Two sheets of a level: one names the material, the other has no room for it.
+    expect(chain([circle(0, 5, "u", { material: null }, "a"), circle(0, 5.03, "d", {}, "b")]).map((c) => riserSpec(c).material)).toEqual(["FONTE"]);
   });
 
   it("ne relie pas les niveaux sans l’échelle du cadre, et compte chacun", () => {

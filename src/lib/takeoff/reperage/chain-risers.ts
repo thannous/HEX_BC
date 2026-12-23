@@ -50,7 +50,7 @@ export function chainRisers(
       shift,
     );
     const mates = twin && passages.filter((q) => q.level.rank === p.level.rank && pageKey(q.calage) === sheet);
-    if (twin && nearest(mates!, twin, shift) === p) Object.assign(twin, { up: twin.up || p.up, down: twin.down || p.down });
+    if (twin && nearest(mates!, twin, shift) === p) Object.assign(twin, { up: twin.up || p.up, down: twin.down || p.down, material: twin.material ?? p.material });
     else floor.push({ ...p });
   }
   // The circle where a pipe leaves its level, by the one where it arrives.
@@ -74,6 +74,9 @@ export function chainRisers(
   const tagged = (p: LocatedPassage) => (p.up || exits.has(p)) && p.down;
   const crosses = (p: LocatedPassage) =>
     !leaves.has(p) && (tagged(p) || ((p.up || above(p)?.down) && (p.down || beside(p, -1)?.up)));
+  // Cast iron that goes on in PVC is two risers for the rubric, as it is for two diameters.
+  const sameMaterial = (members: readonly LocatedPassage[], next: LocatedPassage) =>
+    !next.material || members.every(({ material }) => !material || material === next.material);
   const ordered = [...floors].sort(([left], [right]) => left - right).flatMap(([, floor]) => floor);
   const used = new Set<LocatedPassage>(leaves);
   const chain = (members: LocatedPassage[], crossed: number, doubt: string | null): RiserChain => {
@@ -94,7 +97,7 @@ export function chainRisers(
     if (used.has(first) || !crosses(first)) continue;
     const members = [first];
     let next = above(first);
-    while (next && crosses(next)) {
+    while (next && crosses(next) && sameMaterial(members, next)) {
       members.push(next);
       next = above(next);
     }
@@ -102,7 +105,7 @@ export function chainRisers(
     chains.push(
       // The circle of the level where the pipe arrives is the end of this riser, not another one.
       chain(
-        next?.down ? [...members, next] : members,
+        next?.down && !crosses(next) ? [...members, next] : members,
         members.length,
         untold.length ? "étiquette manquante au " + untold.join(", ") : null,
       ),
@@ -111,6 +114,12 @@ export function chainRisers(
   for (const p of ordered) if (!used.has(p)) chains.push(chain([p], 0, "une seule étiquette"));
   return chains;
 }
+
+/** What its tags say of it on the levels it crosses: the circle where it arrives may belong to the next one. */
+export const riserSpec = ({ passages, crossed }: Pick<RiserChain, "passages" | "crossed">) => ({
+  material: passages.slice(0, crossed || 1).find((p) => p.material)?.material ?? null,
+  diameter: passages[0].diameter,
+});
 
 /**
  * The heights of the levels a riser crosses, from the bottom up, in as few pieces as they allow: from the altitudes of the

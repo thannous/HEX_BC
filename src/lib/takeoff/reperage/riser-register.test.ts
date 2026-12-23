@@ -49,7 +49,7 @@ const told = ({ risers }: Proposed) =>
 /** What the rubric counts once a proposal is added. */
 function added({ register, risers }: Proposed, at = 0) {
   const { c, entry } = risers[at];
-  const written = withRiserRuns(register, riserHeights(c, entry, { material: "FONTE", diameter: "DN 100" }));
+  const written = withRiserRuns(register, riserHeights(c, entry));
   return {
     metres: registerQuantities(written, register.levels).lines.map((line) => line.length_m),
     runs: written.verticals.find((v) => v.nature + "." + v.number === entry.name)?.runs,
@@ -75,6 +75,12 @@ describe("les colonnes ajoutées à une rubrique vide", () => {
       expect(riserMetres(beside.risers[0].entry.runs)).toBe(added(beside).metres[0]);
       expect(frenchMetres(riserMetres(beside.risers[0].entry.runs.slice(0, 1)))).toBe(height === 2.135 ? "2,14" : "2,81");
     }
+  });
+
+  it("garde la matière de chaque niveau quand la fonte continue en PVC", () => {
+    const mixed = propose([COLUMN[0], { ...COLUMN[1], material: "PVC" }, { ...COLUMN[2], material: null }]);
+    expect(told(mixed)).toEqual(["EU.1 SS1 → RDC : 3 · 1 à repérer", "EU.2 RDC → R+1 : 4 · 2 à repérer"]);
+    expect([added(mixed), added(mixed, 1)]).toMatchObject([{ runs: [{ material: "FONTE" }] }, { runs: [{ material: "PVC" }] }]);
   });
 
   it("écrit la hauteur par défaut avec sa provenance", () => {
@@ -233,7 +239,7 @@ describe("les colonnes devant une rubrique déjà remplie", () => {
   it("attend un numéro pour ajouter des mètres, pas pour poser un repère", () => {
     const cleared = propose(COLUMN).renamed(null);
     expect(told(cleared)).toEqual(["EU SS1 → R+1 : 7 · 3 à repérer · Donnez-lui un numéro."]);
-    expect(riserHeights(cleared.risers[0].c, cleared.risers[0].entry, { material: null, diameter: null })).toEqual([]);
+    expect(riserHeights(cleared.risers[0].c, cleared.risers[0].entry)).toEqual([]);
     expect(told(propose([circle(0, 5, "d")]))).toEqual(["EU SS1 : 0 · 1 à repérer"]);
   });
 

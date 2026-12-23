@@ -433,8 +433,8 @@ it("propose les colonnes avec leurs mètres et leur provenance, laisse les doute
   await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
   const sure = await screen.findByRole("checkbox", { name: "Sélectionner EU.2" });
   const row = (name: string) => screen.getByRole("checkbox", { name: "Sélectionner " + name }).closest("li")!;
-  expect(row("EU.2")).toHaveTextContent("9,50 mR+0 → R+2 inclus · DN 100Hauteur : altitudes et 3,50 m par défaut");
-  expect(row("EU.3")).toHaveTextContent("3,00 mR+1 → R+2 · DN 100Hauteur : altitudes des niveauxÀ vérifier : étiquette manquante au R+1");
+  expect(row("EU.2")).toHaveTextContent("9,50 mR+0 → R+2 inclus · FONTE DN 100Hauteur : altitudes et 3,50 m par défaut");
+  expect(row("EU.3")).toHaveTextContent("3,00 mR+1 → R+2 · FONTE DN 100Hauteur : altitudes des niveauxÀ vérifier : étiquette manquante au R+1");
   expect(screen.getByText("2 propositions · 12,50 m · dont 3,00 m à vérifier")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Tout cocher" }));
   expect(sure).toBeChecked();
@@ -482,7 +482,7 @@ it("demande si une liaison saisie sans repère est cette colonne, n’en compte 
   render(<PlanDeReperage project="affaire" initial={data} />);
   await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
   const row = (await screen.findByRole("checkbox", { name: "Sélectionner EU.2" })).closest("li")!;
-  expect(row).toHaveTextContent("3,00 mR+0 → R+1 · DN 100Hauteur : altitudes des niveauxEU.1 peut déjà compter ces niveaux. Si c’est elle, donnez son numéro.");
+  expect(row).toHaveTextContent("3,00 mR+0 → R+1 · FONTE DN 100Hauteur : altitudes des niveauxEU.1 peut déjà compter ces niveaux. Si c’est elle, donnez son numéro.");
   await user.click(screen.getByRole("button", { name: "Tout cocher" }));
   expect(screen.getByRole("checkbox", { name: "Sélectionner EU.2" })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Sélectionner EV.1" })).toBeChecked();
@@ -491,7 +491,7 @@ it("demande si une liaison saisie sans repère est cette colonne, n’en compte 
   expect(row).toHaveTextContent("Donnez-lui un numéro.");
   expect(within(row).getByRole("checkbox")).toBeDisabled();
   await user.type(within(row).getByRole("textbox"), "1");
-  expect(row).toHaveTextContent("R+0 → R+1 · DN 100Déjà dans la rubrique : ajoute les repères de EU.1");
+  expect(row).toHaveTextContent("R+0 → R+1 · FONTE DN 100Déjà dans la rubrique : ajoute les repères de EU.1");
   await user.click(screen.getByRole("checkbox", { name: "Sélectionner EU.1" }));
   await user.click(screen.getByRole("checkbox", { name: "Sélectionner EV.1" }));
   actions.confirmDetectedVerticals.mockResolvedValue({ ok: true, data: undefined });
@@ -517,6 +517,28 @@ it("demande si une liaison saisie sans repère est cette colonne, n’en compte 
   expect(screen.getByText("Confirmation enregistrée.")).toBeVisible();
 });
 
+it("ne coche qu’une fois le passage qu’une feuille montre en cercle et l’autre en symbole numéroté", async () => {
+  const data = detectionFixture(), user = userEvent.setup();
+  data.verticals = [];
+  data.marks = [];
+  riserSheets(data, [["ud"]]);
+  const { data: rubric } = await register();
+  register.mockResolvedValue({ ok: true, data: { ...rubric, verticals: [] } });
+  const sheet = vi.mocked(fetch), answer = await (await fetch("")).json(), [circle] = answer.data.candidates;
+  answer.data.candidates.push({ ...circle, kind: "arrow", up: undefined, down: undefined, label: "EU.7", number: "7", diameter: null, material: null });
+  sheet.mockResolvedValue(Response.json(answer));
+  render(<PlanDeReperage project="affaire" initial={data} />);
+  await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+  await screen.findByRole("checkbox", { name: "Sélectionner EU.7" });
+  expect(screen.getByText("Au même endroit que EU.8 : une seule des deux.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Tout cocher" }));
+  expect(screen.getByRole("checkbox", { name: "Sélectionner EU.8" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Sélectionner EU.7" })).not.toBeChecked();
+  await user.click(screen.getByRole("checkbox", { name: "Sélectionner EU.7" }));
+  expect(screen.getByText("EU.8 et EU.7 sont au même endroit. Gardez-en une.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ajouter la sélection (2)" })).toBeDisabled();
+});
+
 it("renumérote la colonne dont le numéro proposé vient d’être pris, jamais celle dont le numéro a été saisi", async () => {
   const data = detectionFixture(), user = userEvent.setup();
   data.verticals = [];
@@ -540,7 +562,7 @@ it("renumérote la colonne dont le numéro proposé vient d’être pris, jamais
   expect(await screen.findByText("Confirmation enregistrée.")).toBeVisible();
   const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
   expect(rows).toEqual([
-    "EU.3,00 mR+0 → R+1 · DN 100Hauteur : altitudes des niveaux",
+    "EU.3,00 mR+0 → R+1 · FONTE DN 100Hauteur : altitudes des niveaux",
     expect.stringContaining("EU.1 est repérée à 0,71 m de ce cercle au R+0"),
   ]);
   expect(screen.getByRole("textbox", { name: "Numéro de EU.2, R+0 → R+1" })).toHaveValue("2");
