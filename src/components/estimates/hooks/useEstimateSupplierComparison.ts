@@ -12,6 +12,8 @@ import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import type { Database } from "@/types/database";
 import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
 
+import { useContextMenuDismissal } from "./useContextMenuDismissal";
+
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 
 type SupplierComparisonContextMenuState = {
@@ -238,37 +240,7 @@ export function useEstimateSupplierComparison({
     ]
   );
 
-  useEffect(() => {
-    if (!supplierComparisonMenu) return;
-
-    const closeMenu = () => setSupplierComparisonMenu(null);
-    const handleMouseDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        target.closest(".estimate-supplier-comparison-context-menu")
-      ) {
-        return;
-      }
-      closeMenu();
-    };
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      closeMenu();
-    };
-
-    window.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("resize", closeMenu);
-    window.addEventListener("scroll", closeMenu, { capture: true, passive: true });
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("resize", closeMenu);
-      window.removeEventListener("scroll", closeMenu, { capture: true } as EventListenerOptions);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [supplierComparisonMenu]);
+  useContextMenuDismissal(supplierComparisonMenu, ".estimate-supplier-comparison-context-menu", closeSupplierComparisonContextMenu);
 
   useEffect(() => {
     if (!supplierComparisonPanelItemId) return;

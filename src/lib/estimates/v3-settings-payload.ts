@@ -18,6 +18,7 @@ import {
   type EstimateV3PricingStatus,
 } from "@/lib/estimates/engine-v3";
 import { resolveMarginMultiplier, type MarginTier } from "@/lib/estimates/margin-tiers";
+import type { EstimateV3LineRecord } from "@/lib/estimates/v3-persistence";
 import { saleCoefficientSchema } from "@/lib/estimates/v3-schemas";
 import { MAX_CENTS, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput, parseAmountCents, parseCoefficient, parseRateBp } from "@/lib/numeric-input/parsers";
@@ -403,32 +404,7 @@ export function resolveEstimateV3MarginTierHint(
 type Numeric = number | string | null | undefined;
 
 /** Ligne de l'éditeur telle que le moteur v3 la lit (colonnes d'`estimate_items`). */
-export type EstimateV3PreviewLine = {
-  id: string;
-  item_type: string;
-  position?: number;
-  parent_id?: string | null;
-  quantity: Numeric;
-  unit_price_ht_cents: Numeric;
-  tax_rate_bp: number | null;
-  k_fo: Numeric;
-  /** TI-534 : provision FO stockée de la ligne. */
-  fo_provision?: Numeric;
-  h_mo_majoration?: Numeric;
-  k_mo: Numeric;
-  k_mo_atelier?: Numeric;
-  k_mo_chantier?: Numeric;
-  labor_role_id: string | null;
-  labor_role_atelier_id?: string | null;
-  labor_role_chantier_id?: string | null;
-  unit_code?: string | null;
-  pricing_status?: string | null;
-  h_mo_per_unit?: Numeric;
-  h_mo_atelier_per_unit?: Numeric;
-  h_mo_chantier_per_unit?: Numeric;
-  /** PU de vente HT imposé (centimes) ; nul = PU calculé. */
-  imposed_pu_ht_cents?: number | null;
-};
+export type EstimateV3PreviewLine = EstimateV3LineRecord & { position?: number };
 
 export type EstimateV3PreviewLaborRole = { id: string; hourly_rate_cents: number };
 

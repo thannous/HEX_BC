@@ -6,6 +6,8 @@ import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-num
 
 import type { Database } from "@/types/database";
 
+import { useContextMenuDismissal } from "./useContextMenuDismissal";
+
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 
 type SectionContextMenuState = {
@@ -212,37 +214,7 @@ export function useEstimateSectionDialogs({
     }
   }, [itemsByParent, saveAsAssemblyDialogSectionId, saveAsAssemblyName]);
 
-  useEffect(() => {
-    if (!sectionContextMenu) return;
-
-    const closeMenu = () => setSectionContextMenu(null);
-    const handleMouseDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        target.closest(".estimate-section-context-menu")
-      ) {
-        return;
-      }
-      closeMenu();
-    };
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      closeMenu();
-    };
-
-    window.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("resize", closeMenu);
-    window.addEventListener("scroll", closeMenu, { capture: true, passive: true });
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("resize", closeMenu);
-      window.removeEventListener("scroll", closeMenu, { capture: true } as EventListenerOptions);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [sectionContextMenu]);
+  useContextMenuDismissal(sectionContextMenu, ".estimate-section-context-menu", closeSectionContextMenu);
 
   useEffect(() => {
     if (!sectionContextMenu) return;
