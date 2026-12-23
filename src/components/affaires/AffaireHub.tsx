@@ -47,6 +47,7 @@ import type {
 import { AffaireRegisterCard } from "./AffaireRegisterCard";
 import { AffaireSubmissionSummary } from "./AffaireSubmissionSummary";
 import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
+import { isReadyLinkedDpgfSource } from "./AffaireFlowHierarchyPanel.model";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
 import { FolderInput } from "./useAffairePieceSources";
 import { offerDraft } from "@/lib/affaires/dce-offer-references";
@@ -230,6 +231,9 @@ export function isAffaireFreshStartState(input: {
 // Prevent duplicate "created" toast when React remounts in development Strict Mode.
 const shownCreatedToastProjectIds = new Set<string>();
 
+/** The hashes that open a section's details rather than the dossier's documents. */
+const DETAIL_HASHES = ["#brief", "#register", "#approval", "#timeline", "#plans", "#financial", "#finish-line-output", "#finish-line-orders"];
+
 function applyCockpitPreferenceUpdate(
   suggestions: CockpitSuggestion[],
   input: {
@@ -397,19 +401,6 @@ export function getAffaireHubIntakeWorkspacePresentation(input: {
     hideAddFilesAction: input.dominantIntent === "add_missing_pieces",
     hideMissingPiecesAction: input.dominantIntent === "add_missing_pieces",
   };
-}
-
-function isReadyLinkedDpgfSource(
-  dpgfSource: AffaireHubDpgfSourceResult,
-) {
-  return Boolean(
-    dpgfSource &&
-      dpgfSource.importStatus === "completed" &&
-      (dpgfSource.mappingStatus === null ||
-        dpgfSource.mappingStatus === "validated" ||
-        dpgfSource.mappingStatus === "applied") &&
-      dpgfSource.mappedRowCount > 0,
-  );
 }
 
 export function shouldPreferLinkedDpgfImportAction(input: {
@@ -691,41 +682,21 @@ export function AffaireHub({
   const runWithFeedback = useActionFeedback();
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const handleDuplicate = useCallback(async () => {
+  const createVersion = async (kind: "duplicate" | "variant", create: (versionId: string) => Promise<string>, failure: string) => {
     if (!summary.currentVersion || pendingAction) return;
     setActionError(null);
-    setPendingAction("duplicate");
+    setPendingAction(kind);
 
     try {
-      const duplicatedVersionId = await duplicateEstimateVersion(summary.currentVersion.id);
-      router.push(`/dashboard/estimates/${duplicatedVersionId}/edit`);
+      const versionId = await create(summary.currentVersion.id);
+      router.push(`/dashboard/estimates/${versionId}/edit`);
       router.refresh();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de dupliquer la version."
-      );
+      setActionError(error instanceof Error ? error.message : failure);
     } finally {
       setPendingAction(null);
     }
-  }, [summary.currentVersion, pendingAction, router]);
-
-  const handleCreateVariant = useCallback(async () => {
-    if (!summary.currentVersion || pendingAction) return;
-    setActionError(null);
-    setPendingAction("variant");
-
-    try {
-      const variantVersionId = await createEstimateVariant(summary.currentVersion.id);
-      router.push(`/dashboard/estimates/${variantVersionId}/edit`);
-      router.refresh();
-    } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de créer la variante."
-      );
-    } finally {
-      setPendingAction(null);
-    }
-  }, [summary.currentVersion, pendingAction, router]);
+  };
 
   useEffect(() => {
     if (!justCreated) return;
@@ -771,26 +742,10 @@ export function AffaireHub({
     () => cockpitState.filter((suggestion) => !suggestion.isHidden),
     [cockpitState],
   );
-  const hasDominantClarificationSuggestion = useMemo(
-    () => visibleCockpitSuggestions.some((suggestion) => suggestion.actionId === "list-clarifications"),
-    [visibleCockpitSuggestions],
-  );
-  const hasDominantRevalidationSuggestion = useMemo(
-    () => visibleCockpitSuggestions.some((suggestion) => suggestion.actionId === "review-revalidation"),
-    [visibleCockpitSuggestions],
-  );
-  const dominantFlowIntent = useMemo(
-    () => getAffaireHubDominantIntent(visibleCockpitSuggestions),
-    [visibleCockpitSuggestions],
-  );
-  const preferLinkedDpgfImportAction = useMemo(
-    () =>
-      shouldPreferLinkedDpgfImportAction({
-        summary,
-        dpgfSource,
-      }),
-    [summary, dpgfSource],
-  );
+  const hasDominantClarificationSuggestion = visibleCockpitSuggestions.some((suggestion) => suggestion.actionId === "list-clarifications");
+  const hasDominantRevalidationSuggestion = visibleCockpitSuggestions.some((suggestion) => suggestion.actionId === "review-revalidation");
+  const dominantFlowIntent = getAffaireHubDominantIntent(visibleCockpitSuggestions);
+  const preferLinkedDpgfImportAction = shouldPreferLinkedDpgfImportAction({ summary, dpgfSource });
   const commandBarSuggestions = useMemo(
     () =>
       filterAffaireHubCommandBarSuggestionsForLinkedDpgf(
@@ -799,13 +754,7 @@ export function AffaireHub({
       ),
     [cockpitState, dominantFlowIntent, preferLinkedDpgfImportAction],
   );
-  const intakeWorkspacePresentation = useMemo(
-    () =>
-      getAffaireHubIntakeWorkspacePresentation({
-        dominantIntent: dominantFlowIntent,
-      }),
-    [dominantFlowIntent],
-  );
+  const intakeWorkspacePresentation = getAffaireHubIntakeWorkspacePresentation({ dominantIntent: dominantFlowIntent });
   const hiddenPilotageExceptionIds = useMemo(() => {
     return getAffaireHubHiddenPilotageExceptionIds({
       dominantIntent: dominantFlowIntent,
@@ -852,7 +801,7 @@ export function AffaireHub({
         return;
       }
       setTakeoffZoneFocusRequest(0);
-      const isDetailsLink = ["#brief", "#register", "#approval", "#timeline", "#plans", "#financial", "#finish-line-output", "#finish-line-orders"].includes(hash);
+      const isDetailsLink = DETAIL_HASHES.includes(hash);
       const driveReturn = Object.hasOwn(DRIVE_OAUTH_OUTCOMES, params.get("drive") ?? "");
       const isDocumentLink = !isFreshStartState && !isDetailsLink && (driveReturn || addressOpensDocuments(url));
       if (isDocumentLink) {
@@ -874,10 +823,6 @@ export function AffaireHub({
   }, [focusedIntakeDocument, focusedIntakeFilter, focusedHubQuery, isFreshStartState, openDocuments]);
 
   useEffect(() => {
-    cockpitStateRef.current = cockpitState;
-  }, [cockpitState]);
-
-  useEffect(() => {
     cockpitStateRef.current = cockpitSuggestions ?? [];
     setCockpitState(cockpitSuggestions ?? []);
   }, [cockpitSuggestions]);
@@ -889,13 +834,6 @@ export function AffaireHub({
 
   const openHubSurface = useCallback(
     (surfaceId: CockpitSurfaceId, actionId = "pilotage-panel") => {
-      const sectionBySurface = {
-        "intake-upload": "intake",
-        "brief-confirm": "brief",
-        "launch-metre": AFFAIRE_TAKEOFF_ZONE_ID,
-        "approval-submit": "approval",
-      } as const;
-
       if (surfaceId === "intake-upload") {
         openDocuments();
         return;
@@ -904,11 +842,11 @@ export function AffaireHub({
         revealTakeoffZone();
         return;
       }
+      const isApproval = surfaceId === "approval-submit";
       throughPreparationExit(notesExit.current, () => {
         setDetailsOpen(true);
-        setActiveSection(surfaceId === "approval-submit" ? "submission" : "dossier");
-        const sectionId = sectionBySurface[surfaceId];
-        requestAnimationFrame(() => document.getElementById(sectionId)?.scrollIntoView({
+        setActiveSection(isApproval ? "submission" : "dossier");
+        requestAnimationFrame(() => document.getElementById(isApproval ? "approval" : "brief")?.scrollIntoView({
           block: "start",
           behavior: "smooth",
         }));
@@ -1035,10 +973,10 @@ export function AffaireHub({
         projectId: summary.project.id,
         suggestions: visibleCockpitSuggestions,
       });
-      return () => clearCockpitSuggestions();
+    } else {
+      clearCockpitSuggestions();
     }
-    clearCockpitSuggestions();
-    return () => clearCockpitSuggestions();
+    return clearCockpitSuggestions;
   }, [visibleCockpitSuggestions, summary.project.id]);
 
   useEffect(() => {
@@ -1137,7 +1075,7 @@ export function AffaireHub({
                   <div className="flex flex-wrap items-center gap-2">
                     {summary.versionsCount === 0 ? (
                       <AffaireHubFirstVersionActionBar projectId={summary.project.id} quiet={sectionInk} />
-                    ) : summary.versionsCount > 0 ? (
+                    ) : (
                       <AffaireHubActionBar
                         summary={summary}
                         versionZeroSummary={versionZeroSummary}
@@ -1145,11 +1083,11 @@ export function AffaireHub({
                         plansSummary={plansSummary}
                         freshStart={isFreshStartState}
                         pendingAction={pendingAction}
-                        onDuplicate={() => runWithFeedback(handleDuplicate)}
-                        onCreateVariant={() => runWithFeedback(handleCreateVariant)}
+                        onDuplicate={() => runWithFeedback(() => createVersion("duplicate", duplicateEstimateVersion, "Impossible de dupliquer la version."))}
+                        onCreateVariant={() => runWithFeedback(() => createVersion("variant", createEstimateVariant, "Impossible de créer la variante."))}
                         onOpenTakeoffZone={revealTakeoffZone} quiet={sectionInk}
                       />
-                    ) : null}
+                    )}
                     {commandBarSuggestions.length > 0 && (
                       <>
                         <div aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
@@ -1176,11 +1114,8 @@ export function AffaireHub({
                     <CockpitCommandPreview
                       suggestion={previewSuggestion}
                       onConfirm={() => {
-                        const suggestion = previewSuggestion;
                         setPreviewSuggestion(null);
-                        if (suggestion) {
-                          commitCockpitExecution(suggestion);
-                        }
+                        commitCockpitExecution(previewSuggestion);
                       }}
                       onCancel={() => setPreviewSuggestion(null)}
                     />
@@ -1244,7 +1179,7 @@ export function AffaireHub({
         revealTakeoffZone();
         return;
       }
-      if (["#brief", "#register", "#approval", "#timeline", "#plans", "#financial", "#finish-line-output", "#finish-line-orders"].includes(url.hash)) {
+      if (DETAIL_HASHES.includes(url.hash)) {
         const exit = notesExit.current;
         if (exit) event.preventDefault();
         throughPreparationExit(exit, () => {
@@ -1494,7 +1429,7 @@ export function AffaireHub({
                     onViewDocuments={() => selectGuardedSection("dossier")}
                     projectId={summary.project.id}
                     workspace={intakeWorkspace}
-                    entryMode={isFreshStartState}
+                    entryMode
                     onUploadEvent={uploadFeedback.onUploadEvent}
                     onReload={dossier.reload}
                     hideAddFilesAction={intakeWorkspacePresentation.hideAddFilesAction}
@@ -1557,20 +1492,17 @@ export function AffaireHub({
                   }
                 />
               )}
-              {!isFreshStartState ? (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded" ? (<>
+              {!isFreshStartState && <>
                 <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
                   loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
-                <VersionTimelineCard
+                {(timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") && <VersionTimelineCard
                   timeline={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timeline}
                   projectId={summary.project.id}
                   currentVersionId={currentVersionId}
                   acceptedVersionId={acceptedVersionId}
                   errorMessage={timelinePanel.state.status === "loaded" ? undefined : sectionErrors?.timeline}
-                />
-              </>) : (
-                <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
-                  loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
-              )) : null}
+                />}
+              </>}
             </div>
 
             </div>
