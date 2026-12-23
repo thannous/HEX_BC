@@ -13,6 +13,7 @@ import {
   UNITS,
   UNITS_BY_KIND,
 } from "@/lib/takeoff/bench/keys";
+import { OBJECT_KIND_KEY } from "@/lib/takeoff/object-reading/kinds";
 import { MATERIAL_CODES, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { freeTakeoffLevelLabel, TAKEOFF_PAGE_TYPES } from "@/lib/takeoff/page-triage";
 
@@ -20,8 +21,9 @@ import { freeTakeoffLevelLabel, TAKEOFF_PAGE_TYPES } from "@/lib/takeoff/page-tr
 // Git (`outputs/takeoff-bench-dataset/`): `manifest.json`, `raw/<id>.<ext>`,
 // `truth/<id>.json`, `truth/noise.json`, and the optional `truth/pages/` (page
 // types, owned by TI-663), `truth/groups/` (path-group classes, owned by
-// TI-662), `truth/measured/` (lengths measured by hand on a plan, TI-662) and
-// `truth/tubes/` (every tube placed on its sheet, for takeoff:bench:tubes). Objects are strict so that a misspelt field fails instead of being
+// TI-662), `truth/measured/` (lengths measured by hand on a plan, TI-662),
+// `truth/tubes/` (every tube placed on its sheet, for takeoff:bench:tubes) and `truth/objects/` (every object, for
+// takeoff:bench:objects). Objects are strict so that a misspelt field fails instead of being
 // ignored; the pages and groups schemas stay minimal and open for their owners.
 
 type Path = Array<string | number>;
@@ -680,7 +682,62 @@ export const TubeTruthFileSchema = z.strictObject({
   if (new Set(codes).size !== codes.length) addIssue(ctx, ["same_networks"], "a network is listed twice");
 });
 
+const PageBoxSchema = z.tuple([z.number(), z.number(), z.number(), z.number()])
+  .refine(([x0, y0, x1, y1]) => x1 > x0 && y1 > y0, "a box is [left, top, right, bottom]");
+const SheetNameSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "is made of lowercase letters, digits and hyphens");
+const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/, "must be a lowercase hexadecimal SHA-256");
+const ToleranceSchema = z.number().positive().max(5);
+
+/**
+ * truth/objects/<id>.json: the objects of one sheet, each where the plan draws it, for `takeoff:bench:objects`, with
+ * the rule and the book of examples a reader is given. Positions follow the tubes' convention: page points of
+ * raw/<id>.pdf as displayed, whose SHA-256 is given. An object a reader may name or miss without fault is « unsure »
+ * or lies in a `neutral` box: it is neither found nor false.
+ */
+export const ObjectTruthFileSchema = z.strictObject({
+  schema_version: z.literal(1),
+  /** The name of the PDF, raw/<id>.pdf, and of this file. */
+  document: SheetNameSchema,
+  sha256: Sha256Schema,
+  page: z.number().int().min(1).default(1),
+  scale: ScaleSchema,
+  /** Where the objects come from and what was left out. */
+  method: Text,
+  /** What is asked, by key: the rule a reader is given and how far from its centre an object may be placed. */
+  kinds: z.record(z.string().regex(OBJECT_KIND_KEY, "must be a kind key such as siphon-de-sol"),
+    z.strictObject({ label: Text, counts: Text, excludes: z.string(), tolerance_m: ToleranceSchema })),
+  objects: z.array(z.strictObject({
+    kind: z.string(), point: PagePointSchema, drawn: z.enum(["yes", "unsure"]),
+    /** Kinds that also name it: such an answer is not false. */
+    also: z.array(z.string()).min(1).optional(),
+    /** Its own tolerance, when objects of its kind have very different sizes. */
+    tolerance_m: ToleranceSchema.optional(),
+  })),
+  neutral: z.array(z.strictObject({ kinds: z.array(z.string()).min(1), box: PageBoxSchema })),
+  /** The framed examples, in the order they are shown. One taken on this very page gives its object away: it is not scored. */
+  book: z.array(z.strictObject({
+    kind: z.string(), document: SheetNameSchema, page: z.number().int().min(1), box: PageBoxSchema, sentence: Text,
+    /** Of another sheet than this one: its SHA-256, and its scale when it differs. */
+    sha256: Sha256Schema.optional(), scale: ScaleSchema.optional(),
+  })),
+  /** Painted white before anything is sent: title block, legend, a note that names a company. */
+  masks: z.array(PageBoxSchema),
+  /** The surveyed part of the sheet, a polygon: read and counted inside it only. Absent: the whole sheet. */
+  zone: z.array(PagePointSchema).min(3).optional(),
+}).superRefine((truth, ctx) => {
+  const known = (kind: string, path: Path) => {
+    if (!Object.hasOwn(truth.kinds, kind)) addIssue(ctx, path, `unknown kind ${kind}: it is not in kinds`);
+  };
+  truth.objects.forEach((object, index) => [object.kind, ...(object.also ?? [])].forEach((kind) => known(kind, ["objects", index])));
+  truth.neutral.forEach(({ kinds }, index) => kinds.forEach((kind) => known(kind, ["neutral", index])));
+  truth.book.forEach((example, index) => {
+    known(example.kind, ["book", index]);
+    if (example.document !== truth.document && example.sha256 === undefined) addIssue(ctx, ["book", index, "sha256"], "is required for an example of another sheet");
+  });
+});
+
 export type TubeTruthFile = z.infer<typeof TubeTruthFileSchema>;
+export type ObjectTruthFile = z.infer<typeof ObjectTruthFileSchema>;
 export type ManifestDocument = z.infer<typeof ManifestDocumentSchema>;
 export type TakeoffBenchManifest = z.infer<typeof ManifestSchema>;
 export type PageTruthFile = z.infer<typeof PageTruthFileSchema>;

@@ -34,9 +34,13 @@ npm run -s takeoff:bench:tubes -- \
 Le dossier contient `raw/<id>.pdf` et `truth/tubes/<id>.json`. Lire « bon
 réseau et DN », « juste parmi le lu » et « lus loin m ». Les plans, les
 références et les rapports restent hors du dépôt. Les plans de réserve ne
-servent ni à regarder, ni à régler. Pour les objets, il n’y a pas de banc sur
-de vrais plans : `scripts/run-takeoff-count-pins-bench.ts` ne lit que des
-plans fictifs.
+servent ni à regarder, ni à régler.
+
+Pour les objets lus sur image : `npm run -s takeoff:bench:objects`, même
+dossier, références dans `truth/objects/`. `--prepare <dossier>` écrit images,
+demandes et coût prévu, sans rien envoyer. `--answers <fichier>` note les
+réponses par position, `--compare` donne l’écart avec un ancien rapport.
+`--fake` contrôle le banc sur une feuille fictive.
 
 - **Compter les mètres en place** : bon réseau, bon diamètre, bon endroit.
   Le nombre de lignes à 10 % près trompe : allonger tout de 5 %, sans rien

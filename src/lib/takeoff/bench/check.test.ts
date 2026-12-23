@@ -909,6 +909,27 @@ describe("takeoff bench dataset check", () => {
     expect(result.errors).toHaveLength(4);
   });
 
+  it("checks an object reference the same way, its kinds and its book included", async () => {
+    const manifest = JSON.parse(await readFile(path.join(dataset.root, "manifest.json"), "utf8")) as { documents: Array<{ id: string; sha256: string }> };
+    const sha = manifest.documents.find((document) => document.id === "a-plan-01")!.sha256;
+    const reference = { schema_version: 1, document: "a-plan-01", sha256: sha, scale: "1/50", method: "Fictional: placed by hand.",
+      kinds: { wc: { label: "WC", counts: "un par cuvette", excludes: "", tolerance_m: 0.3 } }, objects: [{ kind: "wc", point: [40, 40], drawn: "yes" }],
+      neutral: [], book: [{ kind: "wc", document: "a-plan-01", page: 1, box: [80, 80, 90, 90], sentence: "deux ronds" }], masks: [] };
+    await dataset.writeJson("truth/objects/a-plan-01.json", reference);
+    expect((await checkTakeoffBenchDataset(dataset.root)).errors).toEqual([]);
+
+    await dataset.writeJson("truth/objects/a-plan-01.json", { ...reference, sha256: "0".repeat(64) });
+    await dataset.writeJson("truth/objects/a-plan-09.json", { ...reference, document: "a-plan-09", book: [] });
+    await dataset.writeJson("truth/objects/c-plan-01.json", { ...reference, document: "c-plan-01", objects: [{ kind: "urinoir", point: [40, 40], drawn: "yes" }] });
+    const result = await checkTakeoffBenchDataset(dataset.root);
+    expectIssue(result, "truth/objects/a-plan-01.json", "sha256", /its objects are placed on another file/);
+    expectIssue(result, "truth/objects/a-plan-09.json", "document", /not in the manifest/);
+    expectIssue(result, "truth/objects/c-plan-01.json", "objects[0]", /unknown kind urinoir/);
+    // An example of another sheet must name that file's hash.
+    expectIssue(result, "truth/objects/c-plan-01.json", "book[0].sha256", /another sheet/);
+    expect(result.errors).toHaveLength(4);
+  });
+
   function measuredTruth(document: string, lines: Array<Record<string, unknown>>) {
     return { schema_version: 1, document, method: "Fictional method: along the axis of the drawn pipe.", measured_by: "Fictional estimator",
       measured_on: "2026-11-12", lines };

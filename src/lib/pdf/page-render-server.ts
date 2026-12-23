@@ -10,7 +10,8 @@ import { DESIGN_TOKENS } from "../design-tokens.ts";
  *
  * Callers: intake classification (first pages), takeoff page triage (every
  * page), the takeoff bench, and the legend extract of the vector groups'
- * Decisions calls (a page-space `crop`, enlarged up to `maxScale`). Parsing and rasterization run in a separate Node
+ * Decisions calls (a page-space `crop`, enlarged up to `maxScale`), and the object reading's zones (`crops`: several
+ * PNG pictures of one page, masked, framed and numbered before they leave the process). Parsing and rasterization run in a separate Node
  * process that is killed at the deadline, even during native decoding. The V8
  * heap limit does not bound native buffers; input size, page count, text,
  * bitmap size and stdout have their own bounds. No file is written to disk and
@@ -64,6 +65,31 @@ export type PdfPageImage = {
 
 export type PdfPageImageIssue = "canvas_unavailable" | "too_large" | "render_failed" | "not_requested";
 
+type PageBox = { x0: number; y0: number; x1: number; y1: number };
+
+/** One picture of the `crops` mode. Boxes are in page space (points after /Rotate and UserUnit, origin top left, y down). */
+export type PdfPageCrop = {
+  /** What the picture shows. It may pass the page's edges: white there, whatever the page draws outside its own box. */
+  box: PageBox;
+  /** Pixels per point. */
+  scale: number;
+  /** Outlined in pink, the line outside the box so that it covers nothing of it. */
+  frame: PageBox;
+  /** Veil what surrounds the frame in light grey, and print this code in the margin above it: a zone, not an example. */
+  code?: string;
+};
+
+export type PdfCropImage = {
+  mimeType: "image/png";
+  /** Raw base64, without data URL prefix. */
+  data: string;
+  width: number;
+  height: number;
+  bytes: number;
+  /** Pixels of the frame that are not paper, counted after the masks and before the veil, the outline and the code. */
+  inkPixels: number;
+};
+
 export type PdfRenderedPage = {
   page: number;
   text: string;
@@ -76,13 +102,15 @@ export type PdfRenderedPage = {
   textItems?: PdfTextItems;
   image: PdfPageImage | null;
   imageIssue: PdfPageImageIssue | null;
+  /** The pictures of the `crops` mode, in the order asked; null where one could not be drawn (`imageIssue` says why). */
+  crops?: Array<PdfCropImage | null>;
   /**
    * Embedded images the picture lacks: above `maxEmbeddedImagePixels` (never
    * decoded) or undecodable. What the page paints around them is drawn; a
    * caller relying on the picture knows a raster (a scan, a background) is
    * missing from it. 0 without a picture. Counted per paint from PDF.js's
    * warnings: an undecodable image shared by several pages is reported on the
-   * first only.
+   * first only. With `crops`, the images the page lacks, wherever they are: PDF.js does not say where.
    */
   droppedImages: number;
   renderMs: number;
@@ -141,6 +169,17 @@ export type PdfRenderImageOptions =
       maxEdgePx?: number;
       jpegQualities?: number[];
       maxBytes?: number;
+    }
+  | {
+      /** Several PNG pictures of the one page asked, drawn from a single reading of it; its text is not read. */
+      mode: "crops";
+      /** At most PDF_CROP_LIMITS.count, none wider or taller than PDF_CROP_LIMITS.edgePx. */
+      crops: PdfPageCrop[];
+      /** Boxes painted white in every picture, before anything else is done with it. */
+      masks?: PageBox[];
+      maxBytes?: number;
+      /** Each picture has its own `scale`. */
+      maxEdgePx?: undefined;
     };
 
 type TextRegion = { x0: number; y0: number; x1: number; y1: number; maxChars: number };
@@ -191,6 +230,10 @@ export const PDF_RENDER_DEFAULT_LIMITS: PdfRenderLimits = {
 };
 
 export const PDF_THUMBNAIL_DEFAULTS = { maxEdgePx: 1200, jpegQualities: [75], maxBytes: 1_500_000 } as const;
+/** The `crops` mode: pictures per process, their longest side, the bytes of one PNG. */
+export const PDF_CROP_LIMITS = { count: 8, edgePx: 3200, maxBytes: 16_000_000 } as const;
+/** How a crop is marked: the veil of its margin, its outline, its code. The colours the reading was tried with. */
+const CROP_STYLE = { veil: "rgba(205, 210, 220, 0.62)", outline: "rgb(255, 0, 200)", outlinePx: 3, ink: 250 } as const;
 export const PDF_TEXT_DEFAULTS = { maxTextCharsPerPage: 12_000, maxTextItemsPerPage: 20_000 } as const;
 /** The characters read of one text item of a page: a longer item is cut there, without the page's text being marked truncated. */
 export const PDF_TEXT_ITEM_MAX_CHARS = 2_000;
@@ -238,6 +281,8 @@ console.warn = (...args) => {
   }
 };
 // One render of the drawing reading: { canvas, dropped } or { failed, annotated } on a content error.
+// options.placed (one picture of the crops mode) is placed as asked, past the page's edges too, and the page stays
+// open so that the next crop reuses its operators.
 async function draw(graphics, pdf, number, options, annotationMode) {
   const seen = { dropped: 0, failed: false, done: false, task: null };
   let page = null;
@@ -259,7 +304,12 @@ async function draw(graphics, pdf, number, options, annotationMode) {
       x0: Math.max(0, Math.min(original.width, options.crop.x0)), y0: Math.max(0, Math.min(original.height, options.crop.y0)),
       x1: Math.max(0, Math.min(original.width, options.crop.x1)), y1: Math.max(0, Math.min(original.height, options.crop.y1)),
     } : null;
-    if (crop && crop.x1 - crop.x0 > 0 && crop.y1 - crop.y0 > 0) {
+    if (options.placed) {
+      const { box, scale } = options.placed;
+      viewport = page.getViewport({ scale, offsetX: -box.x0 * scale, offsetY: -box.y0 * scale });
+      width = Math.round((box.x1 - box.x0) * scale);
+      height = Math.round((box.y1 - box.y0) * scale);
+    } else if (crop && crop.x1 - crop.x0 > 0 && crop.y1 - crop.y0 > 0) {
       // The viewport's offset moves the crop's top left corner (page space, after /Rotate) to the canvas origin.
       const scale = Math.min(options.maxScale || 1, options.maxEdgePx / Math.max(crop.x1 - crop.x0, crop.y1 - crop.y0));
       viewport = page.getViewport({ scale, offsetX: -crop.x0 * scale, offsetY: -crop.y0 * scale });
@@ -313,30 +363,36 @@ async function draw(graphics, pdf, number, options, annotationMode) {
       }
       return { canvas: masked, dropped: seen.dropped };
     }
-    if (!seen.failed) return { canvas, dropped: seen.dropped };
+    if (!seen.failed) return { canvas, dropped: seen.dropped, page: { width: original.width, height: original.height } };
     return { failed: true, annotated: annotationMode !== AnnotationMode.DISABLE && (await page.getAnnotations()).length > 0 };
-  } finally { seen.done = true; drawing = null; if (page) page.cleanup(); }
+  } finally { seen.done = true; drawing = null; if (page && (seen.failed || !options.placed)) page.cleanup(); }
+}
+// The page drawn as completely as PDF.js can, or null when its content is broken.
+async function drawWhole(graphics, strictReading, drawingReading, number, options) {
+  let drawn = await draw(graphics, await drawingReading.open(), number, options, AnnotationMode.ENABLE);
+  if (!drawn.failed) return drawn;
+  // Its work may still be running: a new reading keeps it away from the next render.
+  await drawingReading.reset();
+  // Under stopAtErrors PDF.js drops an annotation whose appearance fails and draws the page: the page is drawn
+  // without its annotations, and fails only if that fails too.
+  if (drawn.annotated) {
+    drawn = await draw(graphics, await drawingReading.open(), number, options, AnnotationMode.DISABLE);
+    // With nothing left out of it, the strict reading draws the page whole and drops only the broken annotation, as it
+    // always did; a picture that lacks an image keeps no annotation, and droppedImages already marks it incomplete.
+    if (!drawn.failed && drawn.dropped === 0) {
+      const annotated = await draw(graphics, strictReading, number, options, AnnotationMode.ENABLE).catch(() => null);
+      if (annotated && !annotated.failed) drawn = annotated;
+    }
+  }
+  if (!drawn.failed) return drawn;
+  await drawingReading.reset();
+  return null;
 }
 async function renderImage(graphics, strictReading, drawingReading, number, options) {
   if (!graphics) return { issue: "canvas_unavailable" };
   try {
-    let drawn = await draw(graphics, await drawingReading.open(), number, options, AnnotationMode.ENABLE);
-    if (drawn.failed) {
-      // Its work may still be running: a new reading keeps it away from the next render.
-      await drawingReading.reset();
-      // Under stopAtErrors PDF.js drops an annotation whose appearance fails and draws the page: the page is drawn
-      // without its annotations, and fails only if that fails too.
-      if (drawn.annotated) {
-        drawn = await draw(graphics, await drawingReading.open(), number, options, AnnotationMode.DISABLE);
-        // With nothing left out of it, the strict reading draws the page whole and drops only the broken annotation, as it
-        // always did; a picture that lacks an image keeps no annotation, and droppedImages already marks it incomplete.
-        if (!drawn.failed && drawn.dropped === 0) {
-          const annotated = await draw(graphics, strictReading, number, options, AnnotationMode.ENABLE).catch(() => null);
-          if (annotated && !annotated.failed) drawn = annotated;
-        }
-      }
-      if (drawn.failed) { await drawingReading.reset(); return { issue: "render_failed" }; }
-    }
+    const drawn = await drawWhole(graphics, strictReading, drawingReading, number, options);
+    if (!drawn) return { issue: "render_failed" };
     const { canvas, dropped } = drawn;
     // An empty sheet (nothing drawn, or only an image left out) is flagged.
     const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
@@ -355,6 +411,88 @@ async function renderImage(graphics, strictReading, drawingReading, number, opti
     await drawingReading.reset();
     return { issue: "render_failed" };
   }
+}
+// One picture of the crops mode: the page, then what must not leave painted white, then the marks around the frame.
+function finishCrop(graphics, canvas, page, crop, options) {
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  const place = box => ({ x0: (box.x0 - crop.box.x0) * crop.scale, y0: (box.y0 - crop.box.y0) * crop.scale,
+    x1: (box.x1 - crop.box.x0) * crop.scale, y1: (box.y1 - crop.box.y0) * crop.scale });
+  // Everything but the hole; the four bands never overlap, so a veil has one density.
+  const around = hole => {
+    const x0 = Math.max(0, Math.min(canvas.width, hole.x0)), x1 = Math.max(x0, Math.min(canvas.width, hole.x1));
+    const y0 = Math.max(0, Math.min(canvas.height, hole.y0)), y1 = Math.max(y0, Math.min(canvas.height, hole.y1));
+    ctx.fillRect(0, 0, canvas.width, y0);
+    ctx.fillRect(0, y1, canvas.width, canvas.height - y1);
+    ctx.fillRect(0, y0, x0, y1 - y0);
+    ctx.fillRect(x1, y0, canvas.width - x1, y1 - y0);
+  };
+  const outward = box => ({ x0: Math.floor(box.x0), y0: Math.floor(box.y0), x1: Math.ceil(box.x1), y1: Math.ceil(box.y1) });
+  ctx.fillStyle = ${JSON.stringify(DESIGN_TOKENS.paper)};
+  around(outward(place({ x0: 0, y0: 0, x1: page.width, y1: page.height })));
+  for (const mask of options.masks) {
+    const { x0, y0, x1, y1 } = outward(place(mask));
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  const exact = place(crop.frame);
+  const frame = { x0: Math.round(exact.x0), y0: Math.round(exact.y0), x1: Math.round(exact.x1), y1: Math.round(exact.y1) };
+  const left = Math.max(0, frame.x0), top = Math.max(0, frame.y0);
+  const wide = Math.min(canvas.width, frame.x1) - left, high = Math.min(canvas.height, frame.y1) - top;
+  let inkPixels = 0;
+  if (wide > 0 && high > 0) {
+    const pixels = ctx.getImageData(left, top, wide, high).data;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < ${CROP_STYLE.ink} || pixels[i + 1] < ${CROP_STYLE.ink} || pixels[i + 2] < ${CROP_STYLE.ink}) inkPixels++;
+  }
+  if (crop.code) {
+    ctx.fillStyle = ${JSON.stringify(CROP_STYLE.veil)};
+    around(frame);
+  }
+  const line = ${CROP_STYLE.outlinePx};
+  ctx.fillStyle = ${JSON.stringify(CROP_STYLE.outline)};
+  ctx.fillRect(frame.x0 - line, frame.y0 - line, frame.x1 - frame.x0 + 2 * line, line);
+  ctx.fillRect(frame.x0 - line, frame.y1, frame.x1 - frame.x0 + 2 * line, line);
+  ctx.fillRect(frame.x0 - line, frame.y0, line, frame.y1 - frame.y0);
+  ctx.fillRect(frame.x1, frame.y0, line, frame.y1 - frame.y0);
+  if (crop.code) {
+    // PDF.js's own font, so that the code is printed on a machine without fonts too.
+    const family = "MergeOneCode";
+    if (!graphics.GlobalFonts.has(family) && !graphics.GlobalFonts.registerFromPath(input.packageRoot + "/standard_fonts/LiberationSans-Bold.ttf", family)) throw new Error("code font");
+    const size = Math.round(Math.min(112, frame.y0 * 0.45));
+    ctx.font = size + "px " + family;
+    ctx.textBaseline = "middle";
+    const width = Math.ceil(ctx.measureText(crop.code).width + size * 0.6), height = Math.round(size * 1.35);
+    const y = Math.round((frame.y0 - height) / 2);
+    ctx.fillStyle = ${JSON.stringify(DESIGN_TOKENS.paper)};
+    ctx.fillRect(frame.x0, y, width, height);
+    ctx.fillStyle = ${JSON.stringify(DESIGN_TOKENS.foreground)};
+    ctx.fillText(crop.code, frame.x0 + size * 0.3, y + height / 2);
+  }
+  const png = canvas.encodeSync("png");
+  if (png.length > options.maxBytes) return { issue: "too_large" };
+  return { image: { mimeType: "image/png", data: png.toString("base64"), width: canvas.width, height: canvas.height, bytes: png.length, inkPixels } };
+}
+/** Each picture leaves as its own message; what the page lacks is known once it has been read, and holds for them all. */
+async function renderCrops(graphics, strictReading, drawingReading, number, options) {
+  if (!graphics) return { issue: "canvas_unavailable" };
+  let issue = null, dropped = 0;
+  for (const [index, crop] of options.crops.entries()) {
+    try {
+      const drawn = await drawWhole(graphics, strictReading, drawingReading, number, { placed: crop });
+      if (!drawn) return { issue: "render_failed" };
+      dropped = Math.max(dropped, drawn.dropped);
+      const finished = finishCrop(graphics, drawn.canvas, drawn.page, crop, options);
+      // 36 MB of pixels each: given back now, not when the heap is next swept.
+      drawn.canvas.width = drawn.canvas.height = 1;
+      if (finished.issue) issue = finished.issue;
+      else send({ crop: { index, image: finished.image } });
+    } catch {
+      await drawingReading.reset();
+      return { issue: "render_failed", droppedImages: dropped };
+    }
+  }
+  return { issue, droppedImages: dropped };
 }
 function readTextRegion(page, items, region) {
   const viewport = page.getViewport({ scale: 1 });
@@ -424,6 +562,11 @@ async function run() {
       if (input.maxTotalTextChars !== null && total.length >= input.maxTotalTextChars) break;
       const started = Date.now();
       let page = null;
+      if (input.image && input.image.mode === "crops") {
+        const { issue, droppedImages } = await renderCrops(graphics, pdf, drawingReading, number, input.image);
+        send({ page: { page: number, text: "", textTruncated: false, image: null, imageIssue: issue || null, droppedImages: droppedImages || 0, renderMs: Date.now() - started, failed: false } });
+        continue;
+      }
       try {
         page = await pdf.getPage(number);
         const limit = input.maxTotalTextChars === null ? input.maxTextCharsPerPage : Math.min(input.maxTextCharsPerPage, input.maxTotalTextChars - total.length);
@@ -481,11 +624,19 @@ function resolveRuntime() {
   return { packageRoot, pdfUrl, canvasPath };
 }
 
+const isPageBox = (box: PageBox) => [box.x0, box.y0, box.x1, box.y1].every(Number.isFinite) && box.x1 > box.x0 && box.y1 > box.y0;
+
+function drawableCrop({ box, frame, scale, code }: PdfPageCrop) {
+  const fits = (side: number) => Math.round(side * scale) >= 1 && Math.round(side * scale) <= PDF_CROP_LIMITS.edgePx;
+  return isPageBox(box) && isPageBox(frame) && fits(box.x1 - box.x0) && fits(box.y1 - box.y0) && (code === undefined || /^[A-Z0-9]{4}$/.test(code));
+}
+
 type ChildMessage = {
   document?: { pageCount: number; canvas: boolean };
   page?: PdfRenderedPage;
   missing?: number;
   image?: { page: number; image: PdfPageImage | null; imageIssue: PdfPageImageIssue | null; droppedImages: number };
+  crop?: { index: number; image: PdfCropImage };
   done?: true;
   failed?: true;
 };
@@ -505,15 +656,20 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
       !["include", "exclude", "frame"].includes(area.mode) || area.outline.length < 3 ||
       area.outline.some(({ x, y }) => !(x >= 0 && x <= 1 && y >= 0 && y <= 1)))) return done();
   }
+  const cropped = options.image?.mode === "crops" ? options.image : null;
+  if (cropped && (pages.length !== 1 || cropped.crops.length < 1 || cropped.crops.length > PDF_CROP_LIMITS.count || !cropped.crops.every(drawableCrop)
+    || !(cropped.masks ?? []).every(isPageBox))) return done();
   if (options.signal?.aborted) return { ...done(), timedOut: true };
-  const image = options.image
+  const image = cropped ? { mode: cropped.mode, crops: cropped.crops, masks: cropped.masks ?? [], maxBytes: cropped.maxBytes ?? PDF_CROP_LIMITS.maxBytes }
+    : options.image && options.image.mode !== "crops"
     ? { ...PDF_THUMBNAIL_DEFAULTS, ...options.image, jpegQualities: options.image.jpegQualities?.length ? options.image.jpegQualities : [...PDF_THUMBNAIL_DEFAULTS.jpegQualities] }
     : null;
   // A listed item repeats its string and adds its place (under 100 bytes): at most one item per character.
   const maxTextChars = (options.maxTextCharsPerPage ?? PDF_TEXT_DEFAULTS.maxTextCharsPerPage) + (options.textRegion?.maxChars ?? 0)
     + (options.alternateTextRegion?.maxChars ?? 0) + (options.textItems?.maxChars ?? 0) * 14;
   const maxLineBytes = LINE_OVERHEAD_BYTES + Math.ceil(((image?.maxBytes ?? 0) * 4) / 3) + 8 * maxTextChars;
-  const maxOutputBytes = maxLineBytes * (pages.length + 2);
+  const maxOutputBytes = maxLineBytes * (pages.length + 2 + (cropped?.crops.length ?? 0));
+  const crops: Array<PdfCropImage | null> = cropped ? cropped.crops.map(() => null) : [];
   try {
     const { spawn } = await import("node:child_process");
     const runtime = resolveRuntime();
@@ -589,7 +745,9 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
             result.canvasAvailable = message.document.canvas;
             if (options.maxDocumentPages !== undefined && message.document.pageCount > options.maxDocumentPages) return finish("failed");
           } else if (message.page) {
-            result.pages.push(message.page);
+            result.pages.push(cropped ? { ...message.page, crops } : message.page);
+          } else if (message.crop) {
+            crops[message.crop.index] = message.crop.image;
           } else if (typeof message.missing === "number") {
             result.missingPages.push(message.missing);
           } else if (message.image) {
