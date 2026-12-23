@@ -1,4 +1,4 @@
-import type { ComputeAllSectionTotalsInput } from "@/lib/estimate-calculations";
+import type { ComputeAllSectionTotalsInput, MarginMode } from "@/lib/estimate-calculations";
 
 export type SuggestionLearningRuleBoost = {
   rule_id: string;
@@ -71,14 +71,8 @@ export type EstimateVirtualizationConfig = {
 
 export type EstimateSectionCalculation = Pick<
   ComputeAllSectionTotalsInput,
-  | "marginMode"
-  | "marginTiers"
-  | "globalCoefficient"
-  | "discountMode"
-  | "discountStepsBp"
-  | "calcEngineVersion"
-  | "useStoredLineAmounts"
->;
+  "useStoredLineAmounts"
+> & { marginMode: MarginMode };
 
 export type LaborSplitItemFields = {
   h_mo_atelier?: number | null;

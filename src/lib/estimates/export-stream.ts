@@ -468,9 +468,6 @@ async function buildEstimateExportPayload(
       discountCents: computeStoredDiscountCents(version, items),
       laborRateById: new Map<string, number>(),
       isLaborSplitEnabled: false,
-      marginTiers: [],
-      roundingMode: versionDetails.version.rounding_mode ?? "none",
-      roundingStepCents: versionDetails.version.rounding_step_cents ?? 0,
       calcEngineVersion: 1,
     });
     return {

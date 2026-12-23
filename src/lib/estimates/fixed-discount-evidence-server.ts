@@ -105,9 +105,7 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
       (typeof item.line_total_ht_cents !== "number" || !Number.isSafeInteger(item.line_total_ht_cents) || item.line_total_ht_cents < 0))) return null;
     const stored = computeReadOnlyTotals({
       items, version, discountCents: version.discount_amount_cents ?? 0,
-      laborRateById: new Map(), isLaborSplitEnabled: false, marginTiers: [],
-      roundingMode: version.rounding_mode, roundingStepCents: version.rounding_step_cents,
-      calcEngineVersion: 1,
+      laborRateById: new Map(), isLaborSplitEnabled: false, calcEngineVersion: 1,
     });
     baseCents = stored.saleSubtotalCents;
     appliedCents = Math.min(version.discount_amount_cents ?? 0, baseCents);

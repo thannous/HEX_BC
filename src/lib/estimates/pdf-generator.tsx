@@ -30,7 +30,7 @@ import {
   prepareEstimateV3DocumentData,
   summarizeEstimateDocumentStructure,
 } from "@/lib/estimates/prepare-estimate-document-data";
-import { computeEstimateTotals, computeStoredDiscountCents } from "@/lib/estimate-calculations";
+import { computeLiveVersionTotals, computeStoredDiscountCents } from "@/lib/estimate-calculations";
 import { loadMarginTiersForTotals } from "@/lib/estimates/margin-tiers-loader";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { offerPdfFilename, offerPdfFilenameFromSnapshot, withDownloadFilename } from "@/lib/estimates/offer-pdf-filename";
@@ -868,19 +868,6 @@ async function prepareOfferPdf(input: {
       roleIds: laborRoleIds,
     });
 
-    const lineItemsForTotals = lineItems.map((item) => ({
-      ...item,
-      labor_role_hourly_rate_cents: item.labor_role_id
-        ? (laborRatesByRoleId.get(item.labor_role_id) ?? 0)
-        : 0,
-      labor_role_atelier_hourly_rate_cents: item.labor_role_atelier_id
-        ? (laborRatesByRoleId.get(item.labor_role_atelier_id) ?? 0)
-        : 0,
-      labor_role_chantier_hourly_rate_cents: item.labor_role_chantier_id
-        ? (laborRatesByRoleId.get(item.labor_role_chantier_id) ?? 0)
-        : 0,
-    }));
-
     // EST-E26 (T6, étape 5) : le PDF respecte le flag tenant réel au lieu du
     // `isLaborSplitEnabled: false` codé en dur, pour être cohérent avec l'écran.
     const isLaborSplitEnabled = preserveStoredSnapshot
@@ -935,48 +922,15 @@ async function prepareOfferPdf(input: {
           },
         })
       : null;
-    const computedTotals =
-      storedBreakdown?.totals ??
-      (() => {
-        const baseTotals = computeEstimateTotals({
-          lineItems: lineItemsForTotals,
-          marginMultiplier: access.version.margin_multiplier,
-          marginMode: renderMarginMode,
-          marginTiers,
-          isLaborSplitEnabled,
-          discountCents: 0,
-          discountMode: access.version.discount_mode,
-          discountStepsBp: access.version.discount_steps,
-          globalCoefficient: access.version.global_coefficient,
-          taxRateBp: access.version.tax_rate_bp,
-          roundingMode: access.version.rounding_mode,
-          roundingStepCents: access.version.rounding_step_cents,
-          vatReverseCharge,
-        });
-        const fallbackDiscountCents =
-          access.version.discount_amount_cents ??
-          (baseTotals.saleSubtotalCents > 0
-            ? Math.round(
-                (baseTotals.saleSubtotalCents * access.version.discount_bp) /
-                  10000,
-              )
-            : 0);
-        return computeEstimateTotals({
-          lineItems: lineItemsForTotals,
-          marginMultiplier: access.version.margin_multiplier,
-          marginMode: renderMarginMode,
-          marginTiers,
-          isLaborSplitEnabled,
-          discountCents: fallbackDiscountCents,
-          discountMode: access.version.discount_mode,
-          discountStepsBp: access.version.discount_steps,
-          globalCoefficient: access.version.global_coefficient,
-          taxRateBp: access.version.tax_rate_bp,
-          roundingMode: access.version.rounding_mode,
-          roundingStepCents: access.version.rounding_step_cents,
-          vatReverseCharge,
-        });
-      })();
+    const computedTotals = storedBreakdown?.totals ?? computeLiveVersionTotals({
+      version: access.version,
+      items,
+      laborRateById: laborRatesByRoleId,
+      marginMode: renderMarginMode,
+      marginTiers,
+      isLaborSplitEnabled,
+      vatReverseCharge,
+    });
 
     const totalHtCents = computedTotals.saleTotalCents;
     const totalTaxCents = computedTotals.taxCents;

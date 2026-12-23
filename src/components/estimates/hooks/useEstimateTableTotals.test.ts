@@ -185,11 +185,6 @@ describe("useEstimateTableTotals", () => {
         isLaborSplitEnabled: false,
         sectionCalculation: {
           marginMode: "fixed",
-          marginTiers: [],
-          globalCoefficient: 1,
-          discountMode: "simple",
-          discountStepsBp: [],
-          calcEngineVersion: 1,
           useStoredLineAmounts: true,
         },
       })

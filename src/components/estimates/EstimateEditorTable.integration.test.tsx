@@ -195,11 +195,6 @@ function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems
         taxRateBp={2000}
         sectionCalculation={{
           marginMode: "fixed",
-          marginTiers: [],
-          globalCoefficient: 1,
-          discountMode: "simple",
-          discountStepsBp: [],
-          calcEngineVersion: 1,
         }}
         laborRateById={new Map()}
         isReadOnly={false}

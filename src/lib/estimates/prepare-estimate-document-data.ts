@@ -209,9 +209,6 @@ export function buildLegacyDocumentBreakdown({
       discountCents: computeStoredDiscountCents(version, items),
       laborRateById: new Map(),
       isLaborSplitEnabled: false,
-      marginTiers: [],
-      roundingMode: "none",
-      roundingStepCents: 0,
       calcEngineVersion,
     });
     // V1 stores gross lines and a net footer. Preserve both; no allocation or

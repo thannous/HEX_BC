@@ -1563,22 +1563,9 @@ export function useEstimateEditorState({
   const sectionCalculation = useMemo<EstimateEditorTableProps["sectionCalculation"]>(
     () => ({
       marginMode: settings?.margin_mode ?? "fixed",
-      marginTiers: settings?.margin_tiers ?? [],
-      globalCoefficient: settings?.global_coefficient ?? 1,
-      discountMode: settings?.discount_mode ?? "simple",
-      discountStepsBp: settings?.discount_steps ?? [],
-      calcEngineVersion,
       useStoredLineAmounts: isV3,
     }),
-    [
-      calcEngineVersion,
-      isV3,
-      settings?.discount_mode,
-      settings?.discount_steps,
-      settings?.global_coefficient,
-      settings?.margin_mode,
-      settings?.margin_tiers,
-    ]
+    [isV3, settings?.margin_mode]
   );
 
   const editorTableProps = useMemo<EstimateEditorTableProps>(
