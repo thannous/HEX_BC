@@ -1,6 +1,5 @@
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import {
   PRICE_VALIDITY_ERROR,
@@ -11,7 +10,10 @@ import { isSupplierOfferValidityState } from "@/lib/catalogue/supplier-offer-val
 import { getAuthenticatedTenantContext, readAuthenticatedUser } from "@/lib/auth/tenant-context";
 import { SUPPLIER_OFFER_ZERO_PRICE_KIND_ERROR } from "@/lib/estimates/supplier-offer-price";
 import { listSupplyTypes } from "@/lib/catalogue/supply-types-server";
-import { toErrorResponse as toSharedErrorResponse } from "@/lib/http/errors";
+import {
+  mapPostgrestError,
+  toErrorResponse as toSharedErrorResponse,
+} from "@/lib/http/errors";
 
 import type {
   BulkCreateSupplierPricesAtomicInput,
@@ -37,7 +39,7 @@ import type {
   UpdateSupplierOfferInput,
 } from "./schemas";
 import { asRecord } from "@/lib/value-guards";
-import { ApiError } from "@/lib/http/api-error";
+import { ApiError, apiErrorFactories, type ApiErrorFactoryInit } from "@/lib/http/api-error";
 import { PRODUCT_REFERENCE_TAKEN, compactRecord } from "@/lib/catalogue/product-writes";
 import { productReferenceTaken, proposeStoredProductReference } from "@/lib/catalogue/product-reference-naming-server";
 import { foldWords } from "@/lib/text/fold";
@@ -47,30 +49,7 @@ type JsonRecord = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RuntimeSupabase = SupabaseClient<any>;
 
-type ApiErrorCode =
-  | "BAD_REQUEST"
-  | "UNAUTHORIZED"
-  | "FORBIDDEN"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "VALIDATION_ERROR"
-  | "INTERNAL_ERROR";
-
-type ApiErrorBody = {
-  code: ApiErrorCode | string;
-  message: string;
-  details?: unknown;
-};
-
-export type ApiSuccessResponse<T> = {
-  ok: true;
-  data: T;
-};
-
-export type ApiFailureResponse = {
-  ok: false;
-  error: ApiErrorBody;
-};
+export { ok } from "@/lib/http/api-response";
 
 export type CatalogueItemRecord = {
   id: string;
@@ -152,21 +131,11 @@ export type PriceImportSuggestion = {
 };
 
 export class CatalogueApiError extends Error {
-  readonly status: 400 | 401 | 403 | 404 | 409 | 500;
-  readonly code: ApiErrorCode | string;
+  readonly status: ApiErrorFactoryInit["status"];
+  readonly code: string;
   readonly details?: unknown;
 
-  constructor({
-    status,
-    code,
-    message,
-    details,
-  }: {
-    status: 400 | 401 | 403 | 404 | 409 | 500;
-    code: ApiErrorCode | string;
-    message: string;
-    details?: unknown;
-  }) {
+  constructor({ status, code, message, details }: ApiErrorFactoryInit) {
     super(message);
     this.name = "CatalogueApiError";
     this.status = status;
@@ -175,80 +144,10 @@ export class CatalogueApiError extends Error {
   }
 }
 
-export function ok<T>(data: T, status: 200 | 201 = 200) {
-  return NextResponse.json<ApiSuccessResponse<T>>(
-    {
-      ok: true,
-      data,
-    },
-    { status },
-  );
-}
+const catalogueErrors = apiErrorFactories((init) => new CatalogueApiError(init));
 
-export function badRequest(
-  message: string,
-  details?: unknown,
-  code = "BAD_REQUEST",
-) {
-  return new CatalogueApiError({
-    status: 400,
-    code,
-    message,
-    details,
-  });
-}
-
-function unauthorized(message = "Unauthorized") {
-  return new CatalogueApiError({
-    status: 401,
-    code: "UNAUTHORIZED",
-    message,
-  });
-}
-
-function forbidden(
-  message = "Accès refusé.",
-  details?: unknown,
-  code = "FORBIDDEN",
-) {
-  return new CatalogueApiError({
-    status: 403,
-    code,
-    message,
-    details,
-  });
-}
-
-function notFound(message: string, details?: unknown, code = "NOT_FOUND") {
-  return new CatalogueApiError({
-    status: 404,
-    code,
-    message,
-    details,
-  });
-}
-
-function conflict(message: string, details?: unknown, code = "CONFLICT") {
-  return new CatalogueApiError({
-    status: 409,
-    code,
-    message,
-    details,
-  });
-}
-
-function internalError(
-  message = "Une erreur interne est survenue.",
-  details?: unknown,
-  code: ApiErrorCode | string = "INTERNAL_ERROR",
-) {
-  return new CatalogueApiError({
-    status: 500,
-    code,
-    message,
-    details,
-  });
-}
+export const { badRequest } = catalogueErrors;
+const { unauthorized, forbidden, notFound, conflict, internalError } = catalogueErrors;
 
 function mapSupabaseError(
   error: PostgrestError,
@@ -284,15 +183,9 @@ function mapSupabaseError(
     return badRequest(PRICE_VALIDITY_ERROR, error, "BAD_REQUEST");
   }
 
-  if (
-    error.code === "42501" ||
-    normalizedMessage.includes("row-level security")
-  ) {
+  // The shared mapping reads the message only; here the details count too.
+  if (normalizedMessage.includes("row-level security")) {
     return forbidden("Accès refusé.", error, "FORBIDDEN");
-  }
-
-  if (error.code === "PGRST116") {
-    return notFound("Ressource introuvable.", error, "NOT_FOUND");
   }
 
   if (
@@ -312,19 +205,7 @@ function mapSupabaseError(
     return conflict("L'URL fournisseur diffère de la fiche existante.", error);
   }
 
-  if (error.code === "23505") {
-    return conflict("Conflit de données.", error, "CONFLICT");
-  }
-
-  if (
-    error.code === "23503" ||
-    error.code === "23514" ||
-    error.code === "22P02"
-  ) {
-    return badRequest(fallbackMessage, error, "BAD_REQUEST");
-  }
-
-  return badRequest(fallbackMessage, error, "BAD_REQUEST");
+  return mapPostgrestError(error, fallbackMessage, catalogueErrors);
 }
 
 function fromZodError(error: ZodError): CatalogueApiError {
@@ -554,11 +435,7 @@ async function getAuthenticatedContext() {
     await readAuthenticatedUser();
   const supabase = typedClient as unknown as RuntimeSupabase;
 
-  if (userError) {
-    throw unauthorized();
-  }
-
-  if (!user) {
+  if (userError || !user) {
     throw unauthorized();
   }
 

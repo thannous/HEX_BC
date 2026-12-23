@@ -1,13 +1,11 @@
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
 import { cache } from "react";
 
 import {
   readActiveTenantMembership,
   readAuthenticatedUser,
 } from "@/lib/auth/tenant-context";
-import { apiErrorFactories, type ApiErrorCode } from "@/lib/http/api-error";
-import type { ApiSuccessResponse } from "@/lib/http/api-response";
+import { apiErrorFactories, type ApiErrorFactoryInit } from "@/lib/http/api-error";
 import {
   mapPostgrestError,
   toErrorResponse as toSharedErrorResponse,
@@ -50,7 +48,7 @@ type AuthenticatedContext = {
   isTenantAdmin: boolean;
 };
 
-export type { ApiFailureResponse, ApiSuccessResponse } from "@/lib/http/api-response";
+export { ok } from "@/lib/http/api-response";
 
 export type MappingValidation = {
   is_valid: boolean;
@@ -145,37 +143,17 @@ const DECLARED_MAJORATION_TARGETS = new Set<MappingTargetField>([
 const MAPPING_TARGET_FIELD_SET = new Set<MappingTargetField>(mappingTargetFieldSchema.options);
 
 export class MappingsApiError extends Error {
-  readonly status: 400 | 401 | 403 | 404 | 409 | 500;
-  readonly code: ApiErrorCode | string;
+  readonly status: ApiErrorFactoryInit["status"];
+  readonly code: string;
   readonly details?: unknown;
 
-  constructor({
-    status,
-    code,
-    message,
-    details,
-  }: {
-    status: 400 | 401 | 403 | 404 | 409 | 500;
-    code: ApiErrorCode | string;
-    message: string;
-    details?: unknown;
-  }) {
+  constructor({ status, code, message, details }: ApiErrorFactoryInit) {
     super(message);
     this.name = "MappingsApiError";
     this.status = status;
     this.code = code;
     this.details = details;
   }
-}
-
-export function ok<T>(data: T, status: 200 | 201 = 200) {
-  return NextResponse.json<ApiSuccessResponse<T>>(
-    {
-      ok: true,
-      data,
-    },
-    { status }
-  );
 }
 
 const mappingsErrors = apiErrorFactories((init) => new MappingsApiError(init));
