@@ -16,7 +16,6 @@ const PATH = "/api/catalogue/workbook-import/suggestions";
 const UNREADABLE = "Les propositions n’ont pas pu être lues. Réessayez dans un instant.";
 
 export type SuggestionProviders = CostingWorkbookSuggestionProvidersResponse["providers"];
-export type SuggestionProvider = keyof SuggestionProviders;
 
 /** The member's preferred source and available model options. */
 export async function fetchSuggestionProviders(signal?: AbortSignal): Promise<CostingWorkbookSuggestionProvidersResponse> {

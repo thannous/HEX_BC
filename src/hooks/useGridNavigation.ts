@@ -28,16 +28,12 @@ export {
   GRID_RANGE_EDGE_LEFT,
   GRID_RANGE_EDGE_RIGHT,
   GRID_RANGE_EDGE_TOP,
-  hasGridCell,
   parseGridCellId,
   resolveGridMove,
   toGridCellId,
   type GridModel,
-  type GridMove,
-  type GridRangeBounds,
 } from "@/hooks/grid-model";
 export type {
-  GridEditMode,
   GridNavigationOptions,
   GridNavigationResult,
   GridSelection,

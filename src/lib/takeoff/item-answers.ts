@@ -119,15 +119,6 @@ export type TakeoffItemPlanReading = {
   answer: TakeoffItemAnswer | null;
 };
 
-export type TakeoffItemReadingLine = {
-  itemId: string;
-  /** Its place in the affaire's latest list revision, from 0. */
-  position: number;
-  state: TakeoffItemReadingState;
-  coverage: { expected: number; answered: number; inFlight: number; ended: number };
-  readings: TakeoffItemPlanReading[];
-};
-
 function invalid(what: string): never {
   throw new TypeError(`Réponse de poste illisible : ${what}.`);
 }

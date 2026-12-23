@@ -23,12 +23,6 @@ export type ApiErrorCode =
   | "PDF_NOT_READY"
   | "PDF_GENERATION_FAILED";
 
-export type ApiErrorBody = {
-  code: ApiErrorCode | string;
-  message: string;
-  details?: unknown;
-};
-
 export class ApiError extends Error {
   readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 500 | 503;
   readonly code: ApiErrorCode | string;

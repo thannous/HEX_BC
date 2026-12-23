@@ -83,10 +83,6 @@ export type LaborSplitItemFields = {
   labor_role_chantier_id?: string | null;
 };
 
-export type EstimateEditorItemMeta = {
-  _pendingCreate?: boolean;
-};
-
 type EstimateItemPatchKeys =
   | "title"
   | "aid"

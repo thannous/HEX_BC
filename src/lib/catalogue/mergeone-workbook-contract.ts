@@ -14,7 +14,6 @@ export {
   MERGEONE_TEMPLATE_URL,
   MERGEONE_WORKBOOK_URL,
   mergeOneExportUrl,
-  type MergeOneExportScope,
 } from "@/lib/catalogue/mergeone-workbook-urls";
 
 export const mergeOneExportScopeSchema = z.enum(MERGEONE_EXPORT_SCOPES);

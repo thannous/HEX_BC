@@ -25,8 +25,6 @@ import {
   type SharedBandsNotice,
 } from "./sharedBandsContext";
 
-export { useSharedBands, useHandBandExclusion } from "./sharedBandsContext";
-
 /**
  * The shared bands of the sheet shown (« bande commune », lib/takeoff/shared-bands/bands.ts): read from this browser's
  * store for the affaire, drawn by the metreur on the plan (two opposite corners, or the vertices of a polygon), declared

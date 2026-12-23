@@ -21,8 +21,7 @@ import {
 } from "@/lib/estimates/batch-contracts";
 export {
   ESTIMATE_BATCH_MAX_OPERATIONS, ESTIMATE_BATCH_MAX_BODY_BYTES, ESTIMATE_BATCH_MAX_RECEIPT_BYTES,
-  estimateBatchCommittedResultSchema,
-  type EstimateBatchOperationResult, type EstimateBatchCommittedResult, type ExecuteEstimateBatchResult,
+  type EstimateBatchCommittedResult, type ExecuteEstimateBatchResult,
 } from "@/lib/estimates/batch-contracts";
 
 const DEFAULT_MAX_BATCH_OPERATIONS = 100;

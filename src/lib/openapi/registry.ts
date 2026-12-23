@@ -99,11 +99,8 @@ export type {
   OpenApiOperationDefinition,
   OpenApiParameterDefinition,
   OpenApiRequestBodyDefinition,
-  OpenApiResponseContentDefinition,
   OpenApiResponseDefinition,
-  OpenApiResponseHeaderDefinition,
   OpenApiSchemaDefinition,
-  OpenApiSchemaIO,
 } from "@/lib/openapi/registry-helpers";
 
 import {

@@ -24,7 +24,6 @@ export type {
   EstimateV3MarginTierHint,
   EstimateV3SavePayloadResult,
   EstimateV3SettingsDirectPatch,
-  EstimateV3SettingsFieldError,
   EstimateV3SettingsFieldErrors,
   EstimateV3SettingsTextField,
   EstimateV3SettingsTexts,

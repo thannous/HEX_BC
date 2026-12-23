@@ -76,7 +76,6 @@ export const takeoffJobActionResponseSchema = z.object({
   "Une action sans effet ne doit pas annoncer un déclenchement.");
 
 export type TakeoffJobCreateResponse = z.infer<typeof takeoffJobCreateResponseSchema>;
-export type TakeoffJobDispatch = z.infer<typeof takeoffJobDispatchResponseSchema>;
 export type TakeoffJobResult = z.infer<typeof takeoffJobResultResponseSchema>;
 export type TakeoffJobStatusCounters = z.infer<typeof takeoffJobStatusCountersSchema>;
 export type TakeoffJobDetailResponse = z.infer<typeof takeoffJobDetailResponseSchema>;

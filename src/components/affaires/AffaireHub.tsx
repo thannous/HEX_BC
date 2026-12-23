@@ -119,7 +119,7 @@ import {
 import { markRouterEntry, writeRouterHistory } from "@/lib/navigation/router-history";
 import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
-export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
+export { DpgfSourceCard } from "./AffaireHubSections";
 
 
 const AffaireDocumentsDrawer = dynamic(

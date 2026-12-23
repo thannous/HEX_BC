@@ -32,8 +32,6 @@ import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 export {
   parseClientContract2Snapshot,
   type ClientContract2,
-  type ClientContract2DiscountIntent,
-  type ClientContract2TaxRate,
   type CommercialRow2,
 } from "@/lib/estimates/offer-contract-v2-parser";
 

@@ -8,13 +8,9 @@ import {
 
 export {
   filterMappingToSourceColumns,
-  getMappingTargetGroup,
   IMPOSED_PU_MAPPING_TARGET,
-  MAPPING_TARGET_FIELD_OPTIONS,
   REQUIRED_MAPPING_TARGET_FIELDS,
   type MappingTargetField,
-  type MappingTargetFieldOption,
-  type MappingTargetGroup,
   type SourceToTargetMapping,
 } from "@/lib/mappings/target-fields";
 

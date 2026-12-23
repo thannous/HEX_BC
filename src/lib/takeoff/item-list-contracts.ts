@@ -36,9 +36,8 @@ export const itemListAddRequestSchema = z.object({
 }).strict();
 
 export {
-  itemListRecordedSchema, itemListTemplateChoiceSchema, itemListTemplatePreviewSchema, itemListTemplateRequestSchema,
+  itemListRecordedSchema, itemListTemplateRequestSchema,
   itemListTemplateResultSchema, itemTemplateKeySchema,
-  type ItemListTemplateChoice, type ItemListTemplatePreview,
 } from "./item-list-template-contracts";
 
 export const itemTemplateSaveRequestSchema = z.object({

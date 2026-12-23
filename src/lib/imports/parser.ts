@@ -15,7 +15,7 @@ import {
 } from "./tabular-normalization";
 
 export type ImportSourceFormat = "json" | "csv" | "xlsx";
-export type { ImportJsonValue, NormalizedImportRow, SimpleJsonValue } from "./tabular-normalization";
+export type { NormalizedImportRow } from "./tabular-normalization";
 
 export type ParsedImportFile = {
   sourceFormat: "csv" | "xlsx";

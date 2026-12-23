@@ -79,7 +79,7 @@ import { sameTrace, useHandFollow } from "./useHandFollow";
 import { useHandOverlap, type HandOverlapAccepted, type HandOverlapGo } from "./useHandOverlap";
 import { useHandStrokes } from "./useHandStrokes";
 
-export { useHandMeasures, HAND_MEASURES_PANEL_ID } from "./handMeasuresContext";
+export { useHandMeasures } from "./handMeasuresContext";
 export type { HandMeasurePrefill, HandMeasuresRetain, HandMeasuresTarget } from "./handMeasuresContext";
 
 /**

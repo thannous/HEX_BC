@@ -34,8 +34,6 @@ import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 
 export {
   OfferContractError,
-  type OfferClientContact,
-  type OfferContractErrorCode,
   type OfferProject,
   type OfferProofParseOptions,
   type OfferTermsSnapshot,
