@@ -1325,3 +1325,41 @@ describe("malformed pages", () => {
     }
   });
 });
+
+describe("the pipes printed as fills on a real sheet (relecture 1699)", () => {
+  const TEN_M = 566.929;
+  const bar = (x: number, y: number, long: number, wide: number) => `${x} ${y - wide / 2} ${long} ${wide} re f`;
+  const pipe = (x: number, y: number, long: number, wide = 0.7) => `${wide} w ${x} ${y} m ${x + long} ${y} l S`;
+  const CALIBRATED = { calibration: { page: 1, denominator: 50, source: "test" as const } };
+  async function metresOf(content: string[], names: string[] = ["PLB_EF"], resources: (doc: PDFDocument) => Record<string, PDFObject> = () => ({})) {
+    const bytes = await buildPdf((doc) => {
+      const refs = names.map((name) => doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of(name) })));
+      doc.catalog.set(PDFName.of("OCProperties"), doc.context.obj({ OCGs: refs, D: { Order: refs, ON: refs } }));
+      addRawPage(doc, [1190.55, 841.89], ["0 0 1 RG 0 0 1 rg", ...content], { Properties: doc.context.obj(Object.fromEntries(refs.map((ref, k) => [`L${k}`, ref]))), ...resources(doc) });
+    });
+    const { networks } = readVectorPage(await extractVectorPage(bytes, 1), CALIBRATED);
+    return Math.round((networks?.totals ?? []).reduce((sum, { length_m }) => sum + (length_m ?? 0), 0) * 10) / 10;
+  }
+  const on = (layer: number, content: string) => `/OC /L${layer} BDC ${content} EMC`;
+  it("counts once a pipe whose body and axis stand on two layers", SPAWN, async () => {
+    expect(await metresOf([on(0, bar(100, 300, TEN_M, 5)), on(1, pipe(100, 300, TEN_M))], ["PLB_EF_FOND", "PLB_EF"])).toBe(10);
+  });
+  it("counts once a wide body drawn with its two edges", SPAWN, async () => {
+    expect(await metresOf([on(0, [bar(100, 300, TEN_M, 6.8), pipe(100, 296.6, TEN_M), pipe(100, 303.4, TEN_M)].join(" "))])).toBe(10);
+  });
+  it("keeps the coloured body inside a black closed contour", SPAWN, async () => {
+    expect(await metresOf([on(0, `${bar(100, 300, TEN_M, 5)} 0 0 0 RG 0.25 w 100 297.5 ${TEN_M} 5 re S`)])).toBe(10);
+  });
+  it("counts what its clip shows of a filled pipe", SPAWN, async () => {
+    expect(await metresOf([on(0, `q 100 200 ${TEN_M / 2} 200 re W n ${bar(100, 300, TEN_M, 2)} Q`)])).toBe(5);
+  });
+  it("measures no band of a group painted see-through", SPAWN, async () => {
+    const band = (doc: PDFDocument) => doc.context.register(doc.context.stream(`0 0 1 rg ${bar(100, 400, TEN_M, 5)}`, {
+      Type: "XObject", Subtype: "Form", BBox: [0, 0, 1190, 841], Group: doc.context.obj({ Type: "Group", S: "Transparency" }),
+    }));
+    const tinted = (alpha: number) => metresOf([on(0, `${pipe(100, 300, TEN_M)} q /Tint gs /Fm1 Do Q`)], ["PLB_EF"], (doc) => ({
+      ExtGState: doc.context.obj({ Tint: doc.context.obj({ Type: "ExtGState", ca: alpha }) }), XObject: doc.context.obj({ Fm1: band(doc) }),
+    }));
+    expect([await tinted(0.3), await tinted(1)]).toEqual([10, 20]);
+  });
+});

@@ -2743,3 +2743,26 @@ describe("a label of a fluid outside the nomenclature whose leader strokes land 
     expect(items(read(extraction, new Map([[id, "EF"]])))).toEqual([["EU PVC DN 40", 15], ["EF cuivre DN 20", 7.94], ["EF cuivre DN 16", 5.29]]);
   });
 });
+
+describe("a network drawn in grey, its symbols in colour (relecture 1699)", () => {
+  const layers = [{ id: "1", name: "PLB_EP" }], GREY_INK = "#808080", RED_INK = "#ff0000";
+  const pipes = [line(GREY_INK, 100, 300, 700, 300, { layer: "1" }), line(GREY_INK, 400, 300, 400, 600, { layer: "1" })];
+  const size = text("EP Ø100", 300, 294);
+  const drains = [0, 1, 2, 3, 4].flatMap((k) => {
+    const x = 210 + 60 * k;
+    return [line(RED_INK, x, 330, x + 12, 330, { layer: "1" }), line(RED_INK, x + 12, 330, x + 12, 342, { layer: "1" }),
+      line(RED_INK, x + 12, 342, x, 342, { layer: "1" }), line(RED_INK, x, 342, x, 330, { layer: "1" })];
+  });
+  it("counts the grey pipe when the layer's coloured ink is only symbols", () => {
+    const reading = read(page([{ strokes: [...pipes, ...drains], texts: [size] }], layers));
+    expect(metres(reading, "EP")).toBeGreaterThan(15.8);
+  });
+  it("leaves the grey network out behind a coloured one drawn piece by piece", () => {
+    const pieces = (step: number, long: number) => Array.from({ length: Math.floor(600 / step) }, (_, k) => line(RED_INK, 100 + step * k, 400, 100 + step * k + long, 400, { layer: "1" }));
+    for (const drawn of [pieces(10, 10), pieces(16, 12)]) expect(metres(read(page([{ strokes: [...pipes.slice(0, 1), ...drawn], texts: [size] }], layers)), "EP")).toBeCloseTo(10.5, 0);
+  });
+  it("counts the grey pipe when the rest of the coloured ink is the leaders of its labels", () => {
+    const labels = [150, 270, 390, 510].map((x) => text("EP Ø100", x + 40, 240)), leaders = [150, 270, 390, 510].map((x) => line(RED_INK, x, 300, x + 40, 244, { layer: "1" }));
+    expect(metres(read(page([{ strokes: [...pipes.slice(0, 1), ...leaders], texts: labels }], layers)), "EP")).toBeGreaterThan(10.5);
+  });
+});

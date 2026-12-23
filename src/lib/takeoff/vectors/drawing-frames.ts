@@ -1,6 +1,7 @@
 import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isDarkColor as isDark } from "@/lib/takeoff/vectors/colors";
 import { boxContains, returnsToStart, segmentEntersBox, segmentLength, textCentre, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { LEGEND_SAMPLE_MAX_HEIGHTS } from "@/lib/takeoff/vectors/legend";
 import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
@@ -93,6 +94,10 @@ export function findLegendFrames(model: PageModel, classes: readonly GroupClass[
   const at = readStrokes(model), pipes: Segment[] = [];
   model.segmentGroup.forEach((group, id) => { if (eligible[group] && !model.segmentNearWhite[id]) pipes.push(at(id)); });
   return headed.filter((frame) => {
+    // A sample is short beside the texts of its legend: a frame that holds longer pipe is a dwelling, a detail or a room.
+    const heights = texts.filter((text) => boxContains({ ...frame, y0: frame.y0 - 3 * text.height }, textCentre(text))).map((text) => text.height);
+    const longest = LEGEND_SAMPLE_MAX_HEIGHTS * Math.max(...heights);
+    if (pipes.some((pipe) => segmentLength(pipe) > longest && boxContains(frame, { x: pipe.x0, y: pipe.y0 }) && boxContains(frame, { x: pipe.x1, y: pipe.y1 }))) return false;
     const inside = { x0: frame.x0 + 1, y0: frame.y0 + 1, x1: frame.x1 - 1, y1: frame.y1 - 1 };
     return !pipes.some(({ x0, y0, x1, y1 }) => segmentEntersBox(x0, y0, x1, y1, inside) && !(boxContains(inside, { x: x0, y: y0 }) && boxContains(inside, { x: x1, y: y1 })));
   });

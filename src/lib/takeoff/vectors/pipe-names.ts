@@ -1,5 +1,6 @@
-import { orientation, orientationGap, SegmentIndex } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
+import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { joinPieces, sharePen } from "@/lib/takeoff/vectors/pipe-dashes";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
@@ -12,6 +13,8 @@ import { fitsNetwork } from "@/lib/takeoff/vectors/run-labels";
 
 /** Room left between a name and the ends of its line, and how far off its axis those ends may lie, over the text's height. */
 const GAP_ROOM = 2.5, GAP_AXIS = 0.6;
+/** A stroke this near to the end of a piece closes it (pt). */
+const CLOSED_PT = 0.5;
 const GAP_ANGLE = (5 * Math.PI) / 180;
 
 type Sided<T> = { left: T[]; right: T[] };
@@ -41,14 +44,27 @@ export function besideName(block: LabelBlock, index: SegmentIndex): Sided<number
 }
 
 /** The runs of a page, the pieces of each line that writes its name in its gaps made one run. */
-export function joinNamedGaps(runs: readonly Run[], width: number, labels: readonly LabelBlock[]): Run[] {
+export function joinNamedGaps(runs: readonly Run[], width: number, labels: readonly LabelBlock[], model?: PageModel): Run[] {
   const names = labels.filter(({ glyphs, label, superposed }) => glyphs.length === 1 && !superposed && !label.unlistedFluid && (label.network !== null || label.dn !== null));
   if (names.length === 0 || runs.length < 2) return [...runs];
   const index = new SegmentIndex(runs.map(runSegment), width), pieces = joinPieces(runs);
+  let ink: SegmentIndex | undefined;
+  /** Whether a printed stroke closes the end of a piece beside the name, passing across it: the side of an appliance. */
+  const closed = (id: number, { x, y }: Point) => {
+    if (!model) return false;
+    ink ??= new SegmentIndex(model.segments, width);
+    const { x0, y0, x1, y1 } = index.segments[id], end = Math.hypot(x0 - x, y0 - y) < Math.hypot(x1 - x, y1 - y) ? { x: x0, y: y0 } : { x: x1, y: y1 };
+    return ink.near(end, CLOSED_PT).some((other) => {
+      const line = ink!.segments[other];
+      return !model.segmentNearWhite[other] && !model.groups[model.segmentGroup[other]].hidden && distanceToSegment(end, line) <= CLOSED_PT
+        && orientationGap(orientation(line), orientation(index.segments[id])) > Math.PI / 6
+        && Math.min(Math.hypot(line.x0 - end.x, line.y0 - end.y), Math.hypot(line.x1 - end.x, line.y1 - end.y)) > 1;
+    });
+  };
   for (const block of names) {
     const { left, right } = besideName(block, index), usable = (id: number) => runs[id].profileWidth === undefined && fitsNetwork(runs[id], block.label.network);
     const pair = left.filter(usable).flatMap((one) => right.filter(usable).filter((other) => sharePen(runs[one], runs[other])).map((other) => [one, other] as const))[0];
-    if (pair) pieces.join(pair[0], pair[1], true);
+    if (pair && !pair.every((id) => closed(id, block.centre))) pieces.join(pair[0], pair[1], true);
   }
   return pieces.runs();
 }

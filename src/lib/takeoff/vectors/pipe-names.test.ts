@@ -111,3 +111,33 @@ describe("the length of a line that writes its name in its gaps", () => {
     expect(metres([{ lines: cut(1, 2), texts: [inside] }])).toEqual([["EF", null, 3.9]]);
   });
 });
+
+describe("a name in a line, and what stands round it (relecture 1699)", () => {
+  const water = legend([[BLUE, "Eau froide"], [RED, "Eaux usées"]]);
+  const pipe = (...xs: number[]): Line => ({ color: BLUE, points: [xs[0], 300, xs[1], 300] });
+  it("joins no pipe through an appliance that holds the name", () => {
+    const frame: Line = { color: "#000000", points: [300, 288, 324, 288, 324, 312, 300, 312, 300, 288] };
+    const { totals } = read([water, { lines: [pipe(200, 300), pipe(324, 700), frame], texts: [text("EF", 308.4, 303), text("EF Ø32", 210, 294)] }]);
+    expect(totals.filter(([network]) => network === "EF")).toEqual([["EF", null, 6.6], ["EF", 32, 1.8]]);
+  });
+  it("gives its one size and its whole length to a dashed line that writes its name", () => {
+    const lines: Line[] = [], texts: VectorText[] = [];
+    let x = 200;
+    const dashes = () => { for (let k = 0; k < 6; k++, x += 16) lines.push(pipe(x, x + 12)); x -= 4; };
+    dashes();
+    for (const name of ["EF", "EF Ø20", "EF"]) { const label = text(name, x + 2, 303); texts.push(label); x += 4 + label.width; dashes(); }
+    expect(read([water, { lines, texts }]).totals.filter(([, dn]) => dn !== null)).toEqual([["EF", 20, Math.round(((x - 200) / METRE) * 10) / 10]]);
+  });
+  it.each([2, 9, 12])("carries a size past a name (room %d) and then a crossing", (room) => {
+    const end = 300 + 2 * room + 7.2, riser: Line = { color: RED, points: [422, 200, 422, 400] };
+    const { totals } = read([water, { lines: [pipe(200, 300), pipe(end, 420), pipe(424, 800), riser], texts: [text("EF", 300 + room, 303), text("EF Ø20", 350, 294)] }]);
+    expect(totals.filter(([, dn]) => dn !== null)).toEqual([["EF", 20, 10.6]]);
+  });
+  it("reads no name printed across a dashed line as that line's", () => {
+    const orange = Array.from({ length: 40 }, (_, k): Line => ({ color: ORANGE, points: [100 + 16 * k, 399, 110 + 16 * k, 399] }));
+    const walls = [[60, 200, 1100, 200], [60, 780, 1100, 780], [60, 200, 60, 780]].map((points): Line => ({ color: "#888888", points }));
+    const names = [150, 420], leaders = names.map((x): Line => ({ color: "#000000", points: [x, 406, x + 28, 406, x + 50, 500] }));
+    const { classOf } = read([{ lines: [...walls, ...orange, { color: BLUE, points: [100, 500, 100 + 10 * METRE, 500] }, ...leaders], texts: names.map((x) => ({ ...text("EF Ø20", x, 403), width: 26.4, height: 8 })) }]);
+    expect(classOf(ORANGE)).toBeNull();
+  });
+});

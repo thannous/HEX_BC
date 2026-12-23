@@ -117,3 +117,14 @@ describe("the network a layer names in words", () => {
     expect(classes(["PLB_EF_VANNES", "HW_CHF_RADIATEURS", "MUR CHF"])).toEqual({ PLB_EF_VANNES: "EF", HW_CHF_RADIATEURS: "HW", "MUR CHF": "mur" });
   });
 });
+
+describe("the class of a layer, by the words left in its name (relecture 1699)", () => {
+  it("reads « CHAUF » as the trade, before the network that follows", () => {
+    expect(["CHAUF_COND", "CHAUF_EG_DEPART", "CHAUF_VMC", "CHAUF_VENT_SOUFFLAGE", "CHAUF_DEPART"].map(classOfLayerName)).toEqual(["COND", "CHW-S", "VMC", "AS", "HW-S"]);
+  });
+  it("asks for a layer of two fluids, of a loop, of a pumped or greasy drain, or of the sheet's marks", () => {
+    const names = ["EAUX USEES ET PLUVIALES", "EAU FROIDE ET CHAUDE", "EAU CHAUDE SANITAIRE BOUCLAGE", "EAU CHAUDE RETOUR", "EAUX USEES REFOULEMENT", "EAUX USEES GRAISSES",
+      "CARTOUCHE EAU FROIDE", "CADRE EAU FROIDE", "EAU FROIDE TXT", "EAUX USEES A DEMOLIR"];
+    expect(names.filter((name) => classOfLayerName(name) !== null)).toEqual([]);
+  });
+});

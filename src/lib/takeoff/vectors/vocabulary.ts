@@ -100,10 +100,11 @@ export function classOfLayerName(name: string): VectorClass | null {
   if (others.has("cotation")) return "cotation";
   // « CHF » and « CHAUF » are read as the word « chauffage »: on the layer of the radiators or of a wall they name no pipe.
   const noPipe = others.size > 0 || drawsNoPipe(nameWords(segments.join(" ")).join(" "));
-  const network = networkOfSegments(noPipe ? segments.filter((segment) => !HEATING_CODES.has(segment)) : segments);
+  // Beside another network or an air duct they are the trade (« CHAUF_COND », « CHAUF_VMC »), as « PLB » is.
+  const network = networkOfSegments(segments.filter((segment) => !HEATING_CODES.has(segment)));
   if (network) return network;
   if (others.size === 0) {
-    const named = airNetworkOfLayerSegments(segments) ?? networkOfLayerWords(name);
+    const named = airNetworkOfLayerSegments(segments) ?? (noPipe ? null : networkOfSegments(segments)) ?? networkOfLayerWords(name);
     if (named) return named;
   }
   return OTHER_PRIORITY.find((candidate) => others.has(candidate)) ?? null;
@@ -307,7 +308,7 @@ const OTHER_WORK = String.raw`\b(?:FOURREAU|GAINE|CAROTTAGE|PERCEMENT|RESERVATIO
  */
 const LAYER_APPARATUS = new RegExp(String.raw`${OTHER_WORK}|\b(?:EQUIP\w*|APPAREIL\w*|MATERIEL\w*|RADIATEURS?|PANNEAUX?|RAYONNANTS?|CONVECTEURS?|EMETTEURS?|PLANCHERS?`
   + String.raw`|VANNES?|ROBINETTERIES?|CHAUDIERES?|CHAUFFERIE|SOUS ?STATIONS?|NOURRICES?|LOCA(?:L|UX)|LAVABOS?|EVIERS?|WC|MOBILIERS?|CARNEAUX?|ISOLANTS?|ISOLATIONS?|CALORIFUGE(?:S|AGES?)?`
-  + String.raw`|SYMB\w*|LEGENDES?|HACHURES?|ANNOT\w*|ETIQUETTES?|FLECHES?)\b`);
+  + String.raw`|SYMB\w*|LEGENDES?|HACHURES?|ANNO\w*|ETIQ\w*|FLECHES?|TXTS?|REPERES?|LEADERS?|RAPPELS?|CARTOUCHES?|CADRES?|AXES?|COUPES?|DETAILS?|PLANS?|PORTES?|FENETRES?)\b`);
 
 /** Whether the words of a layer say that it draws no pipe to lay: apparatus, works or marks, or pipes there already. */
 const drawsNoPipe = (words: string) => LAYER_APPARATUS.test(words.replace(FULL_NAMES, " ")) || NOT_TO_LAY.test(words);
@@ -321,16 +322,22 @@ function networkOfLayerWords(name: string): NetworkCode | null {
   if (heating) found.add("HW");
   if (found.size === 0 || drawsNoPipe(words)) return null;
   const network = combinedNetwork(found);
-  if (network === "two") return null;
+  // Another fluid named short (« Eaux usées et pluviales »), or another pipe of the same one, is asked for too.
+  const rest = words.replace(FULL_NAMES, " ");
+  if (network === "two" || (heating ? HEATING_LAYER_FLUID : LAYER_FLUID).test(rest)) return null;
   const directed = DIRECTED[network], supply = /\b(?:ALLER|DEPART)\b/.test(words), back = /\bRETOUR\b/.test(words);
+  if (!directed && back) return null;
   return !directed || supply === back ? network : supply ? directed.supply : directed.return;
 }
 
 // What the words of a pipe's label say beside its network's name, once every full name is out of them. A fluid named
 // short (« Eaux usées et pluviales », « Eau froide - chaude »: « eau chaude » alone is domestic or heating) or an air duct:
 const OTHER_FLUID = /\b(?:EAUX?|FROIDE|CHAUDE|MITIGEE|ADOUCIE|USEES?|VANNES?|GRASSES|PLUVIALES?|HYDROCARBURE\w*|GLACEE|GLYCOLEE|BOUCL\w+|RECYCL\w+|RECIRCULATION|INCENDIE|VENTILATION|SOUFFLAGE|REPRISE|EXTRACTION|DESENFUMAGE)\b/;
+/** On a layer, the pumped or greasy part of a drain too. Heating has its own loops. */
+const LAYER_FLUID = new RegExp(String.raw`${OTHER_FLUID.source}|\b(?:REFOUL\w*|RELEV\w*|GRAISSES?)\b`);
+const HEATING_LAYER_FLUID = new RegExp(LAYER_FLUID.source.replace(String.raw`BOUCL\w+|`, ""));
 // A pipe that is there already, or goes away:
-const NOT_TO_LAY = /\b(?:EXIST(?:ANTE?S?)?|DEPOS\w+|CONSERV\w+|MAINTENUE?S?|SUPPRIM\w+|ABANDONN\w+|DESAFFECTE\w*)\b/;
+const NOT_TO_LAY = /\b(?:EXIST(?:ANTE?S?)?|DEPOS\w+|CONSERV\w+|MAINTENUE?S?|SUPPRIM\w+|ABANDONN\w+|DESAFFECTE\w*|DEMOL\w+|HORS (?:LOT|SERVICE|PROJET|MARCHE))\b/;
 // Another work (OTHER_WORK), whose own size the label prints:
 const WORK_BEFORE_SIZE = new RegExp(OTHER_WORK);
 /** After the pipe's size, a work may also say where the pipe runs (« PER Ø 16 sous fourreau », « Ø 100 vers regard »). */

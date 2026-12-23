@@ -107,7 +107,7 @@ const MARKER = "__VECTORS__";
 
 const LayerSchema = z.object({ id: z.string(), name: z.string(), visible: z.boolean() }).strict();
 const GroupKeySchema = z.object({
-  layer: z.string().nullable(), color: z.string().max(16), width: z.number().finite().nonnegative(), dash: z.string().max(200).nullable(),
+  layer: z.string().nullable(), color: z.string().max(16), width: z.number().finite().nonnegative(), body: z.literal(true).optional(), dash: z.string().max(200).nullable(),
   fill: z.literal(true).optional(),
   knockout: z.literal(true).optional(),
   ambiguousFill: z.literal(true).optional(),

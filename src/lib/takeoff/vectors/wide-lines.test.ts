@@ -72,3 +72,39 @@ describe("the lines printed as fills", () => {
     expect(performance.now() - start).toBeLessThan(5_000);
   });
 });
+
+describe("the fills of a real sheet (relecture 1699)", () => {
+  const contours = (...shapes: number[][]) => {
+    const xy = shapes.flat(), subpaths: { start: number; end: number; box: number[] }[] = [];
+    let start = 0;
+    for (const shape of shapes) {
+      const xs = shape.filter((_, k) => k % 2 === 0), ys = shape.filter((_, k) => k % 2 === 1);
+      subpaths.push({ start, end: start + shape.length, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+      start += shape.length;
+    }
+    return { xy, subpaths };
+  };
+  const linesIn = (even: boolean, ...shapes: number[][]) => { const { xy, subpaths } = contours(...shapes); return wideLines(xy, subpaths, even) as { axis: number[]; width: number }[]; };
+  it("reads no long radiators in a row as a line", () => {
+    expect(read(row(4, 113.4, 34, 5.7))).toEqual([]);
+  });
+  it("reads the dashes whose blank is half a dash", () => {
+    for (const [long, blank, width] of [[12.7, 6.35, 0.85], [6.35, 3.175, 0.7], [14.17, 7.086, 0.85]]) expect(read(row(20, long, blank, width))).toHaveLength(20);
+  });
+  it("reads a piece whose ends are cut in a mitre, at its width across", () => {
+    expect(linesIn(false, [100, 100, 200, 100, 197, 103, 103, 103])).toMatchObject([{ width: 3 }]);
+  });
+  it("reads no slot of an even-odd panel, but its pieces alone", () => {
+    const slot = (y: number) => [110, y, 190, y, 190, y + 2, 110, y + 2];
+    expect(linesIn(true, [100, 100, 200, 100, 200, 160, 100, 160], slot(110), slot(120), slot(130))).toEqual([]);
+    expect(linesIn(true, slot(110), slot(120))).toHaveLength(2);
+  });
+  it("gives one pen one width, whichever way each piece was rounded", () => {
+    const pieces = Array.from({ length: 8 }, (_, k) => piece([100, 100 + 20 * k, 500, 100 + 20 * k], k % 2 ? 0.8 : 0.9));
+    expect(new Set(read(pieces).map(({ width }) => width)).size).toBe(1);
+  });
+  it("reads no lawn, however many blades it has", () => {
+    const lawn = Array.from({ length: 60_000 }, (_, k) => piece([(k % 1000) * 1.1, Math.floor(k / 1000) * 3, (k % 1000) * 1.1 + 2, Math.floor(k / 1000) * 3 + 2], 0.5, "#00a000"));
+    expect(read(lawn).length).toBe(0);
+  });
+});

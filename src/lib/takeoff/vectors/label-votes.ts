@@ -26,14 +26,28 @@ function leadingVote(tally: ReadonlyMap<NetworkCode, number>) {
   return { network, count, total };
 }
 
+/** A leader takes its label this far from it at least, in text heights: a shorter one is a stroke of the line the name is written on. */
+const LED_AWAY_HEIGHTS = 4;
+
 /**
  * The group of the line that writes this name in its gap (« — EF — », a CAD linetype with text): two strokes of one
- * group end on each side of the name, on its axis. The line names itself: no leader, no neighbour can say otherwise.
+ * group end on each side of the name, on its axis. The line names itself: no leader, no neighbour can say otherwise,
+ * unless its dashes go on under the name, as those of a ceiling a label is printed across: then a leader that ends on
+ * another pipe, away from the label (`led`), does.
  */
-function gapGroup(block: LabelBlock, candidates: SegmentIndex, model: PageModel): number | null {
+function gapGroup(block: LabelBlock, candidates: SegmentIndex, model: PageModel, led: LeaderHit | null): number | null {
   const { left, right } = besideName(block, candidates), after = new Set(right.map((id) => model.segmentGroup[id]));
   const both = [...new Set(left.map((id) => model.segmentGroup[id]))].filter((group) => after.has(group));
-  return both.length === 1 ? both[0] : null;
+  if (both.length !== 1) return null;
+  const [group] = both, { centre, height, angle, glyphs: [{ width }] } = block, cos = Math.cos(angle), sin = Math.sin(angle), edge = (width - height) / 2;
+  if (!led || model.segmentGroup[led.id] === group || Math.hypot(led.tip.x - centre.x, led.tip.y - centre.y) < width / 2 + LED_AWAY_HEIGHTS * height) return group;
+  const under = candidates.near(centre, width / 2).some((id) => {
+    if (model.segmentGroup[id] !== group) return false;
+    const { x0, y0, x1, y1 } = candidates.segments[id], ends = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+    const along = ends.map(({ x, y }) => (x - centre.x) * cos + (y - centre.y) * sin);
+    return ends.every(({ x, y }) => Math.abs((y - centre.y) * cos - (x - centre.x) * sin) <= height) && Math.min(...along) < edge && Math.max(...along) > -edge;
+  });
+  return under ? null : group;
 }
 
 type LeaderHit = LeaderTrace & { id: number; distance: number; ties?: LeaderHit[] };
@@ -166,7 +180,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
       tally.set(voted, (tally.get(voted) ?? 0) + 1);
       votes.set(member, tally);
     };
-    const named = network && !unlistedFluid ? gapGroup(block, candidates, model) : null;
+    const named = network && !unlistedFluid ? gapGroup(block, candidates, model, hit) : null;
     // A colour held because it is only a tint of the legend's is named by its own line; an excluded one stays excluded.
     if (network && named !== null && heldGroups.get(named) !== "non_project") {
       printedNetworks.set(named, [...(printedNetworks.get(named) ?? []), network]);

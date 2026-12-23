@@ -28,6 +28,8 @@ const HEAD_SKEW = 0.12;
 const HEAD_ANGLE = (4 * Math.PI) / 180;
 /** A shaft is at least this many times longer than its head. */
 const SHAFT_HEAD_RATIO = 1.5;
+/** From this many heads long, a shaft whose head meets its pipe is a branch, and the head tells which way it flows. */
+const FLOW_SHAFT_RATIO = 5;
 /** Two barbs meet their shaft, and maybe a pipe: a point where more short strokes than this end is no arrow's. */
 const TIP_STROKES = 6;
 /**
@@ -164,7 +166,18 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
     });
   });
 
-  const names = labels.filter((block) => block.label.network !== null && block.glyphs.length === 1);
+  /** Whether the pipe interrupted by a flow arrow goes on from the other end of its head, on the shaft's axis. */
+  const resumes = (id: number, { base, tip }: Head, end: Point, start: Point) => {
+    const far = distance(tip, start) > distance(base, start) ? tip : base, own = inkOf(model.segmentStyle[id]);
+    if (distance(far, start) <= distance(end, start) + 0.5) return false;
+    return ink.near(far, 0.5).some((other) => read[other] !== id && inkAt(other) === own
+      && orientationGap(orientation(ink.segments[other]), orientation(at(id))) < ARROW_ANGLE
+      && endsOf(ink.segments[other]).some((point) => distance(point, far) <= 0.5)
+      && endsOf(ink.segments[other]).some((point) => distance(point, start) > distance(far, start) + PAST_MIN_PT));
+  };
+
+  // A name with a size is a pipe's own label, not a riser's name.
+  const names = labels.filter((block) => block.label.network !== null && block.label.dn === null && block.glyphs.length === 1);
   const nameCentres = names.map((block) => textCentre(block.glyphs[0]));
   const nameIndex = new SegmentIndex(nameCentres.map(({ x, y }) => ({ x0: x, y0: y, x1: x, y1: y })), width);
   const reach = names.reduce((most, block) => Math.max(most, 2.5 * block.height + block.glyphs[0].width / 2), 0);
@@ -185,8 +198,15 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
   const arrows: Shaft[] = [], others: Array<{ angle: number; length: number }> = [];
   for (const id of slants) {
     const segment = at(id), length = segmentLength(segment), angle = orientation(segment), [a, b] = endsOf(segment);
-    const heads = length > ARROW_MAX_PT ? [] : [a, b].flatMap((end) => triangleAt(id, end) ?? barbsAt(id, end) ?? []);
-    if (heads.length > 0 ? !(goesOn(id, a, b, false, heads) && goesOn(id, b, a, false, heads)) : length <= ARROW_MAX_PT && (namedAt(id, a, b) || namedAt(id, b, a))) {
+    const tipped = length > ARROW_MAX_PT ? [] : ([[a, b], [b, a]] as const).flatMap(([end, start]) => {
+      const head = triangleAt(id, end) ?? barbsAt(id, end);
+      return head ? [{ head, end, start }] : [];
+    });
+    const heads = tipped.map(({ head }) => head);
+    // The head of a riser may point at its pipe too, but then its shaft is a few heads long: on a longer one it tells the flow.
+    const flows = tipped.every(({ head, end, start }) => resumes(id, head, end, start)
+      || (length >= FLOW_SHAFT_RATIO * distance(head.base, head.tip) && goesOn(id, end, start, false, heads)));
+    if (heads.length > 0 ? !flows && !(goesOn(id, a, b, false, heads) && goesOn(id, b, a, false, heads)) : length <= ARROW_MAX_PT && (namedAt(id, a, b) || namedAt(id, b, a))) {
       arrows.push({ id, middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, angle, length, heads });
     } else others.push({ angle, length });
   }

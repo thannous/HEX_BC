@@ -3,10 +3,13 @@ import { isDarkColor as isDark, isGrey } from "@/lib/takeoff/vectors/colors";
 import { SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import type { LabelFrame } from "@/lib/takeoff/vectors/label-frames";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 export type LeaderIndex = {
   index: SegmentIndex;
+  /** The framed labels: whichever row of one a leader leaves from, it leads every row. */
+  frames?: readonly LabelFrame[];
   /**
    * Per leader segment: its PDF subpath's joins, its extraction style if grey (else -1), its extraction style, and the
    * riser arrows: a name written along one is its whole length away from the pipe. */
@@ -121,6 +124,11 @@ export function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: 
       const paths = leaders.paths;
       traces.push(paths ? { tip, segments, subpathJoins, styles: new Set(ids.map((leader) => paths.styles[leader])) } : { tip, segments });
     }
+  }
+  if (scope === "size" && traces.length === 0) for (const { box: frame, leader, style } of leaders.frames ?? []) {
+    if (!boxContains(frame, block.centre)) continue;
+    const segments = leader.slice(1).map(({ x, y }, k) => ({ x0: leader[k].x, y0: leader[k].y, x1: x, y1: y }));
+    traces.push({ tip: leader[leader.length - 1], segments, subpathJoins: [], styles: new Set([style]) });
   }
   return traces;
 }

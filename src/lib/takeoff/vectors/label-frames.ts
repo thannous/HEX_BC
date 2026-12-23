@@ -40,8 +40,12 @@ function pointIndex(points: readonly Point[], width: number) {
   return (box: Box) => index.near(boxCentre(box), Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2 + EDGE_PT);
 }
 
+/** A framed label: its frame, and its leader from the frame to the pipe. */
+export type LabelFrame = { box: Box; leader: readonly Point[]; style: number };
+
 /** The strokes of the framed labels of the groups `eligible` with their leaders, and those of the leaders, by segment of the page model. */
-export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageModel, eligible: readonly boolean[]): { strokes: Set<number>; leaders: Set<number> } {
+export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageModel, eligible: readonly boolean[]): { strokes: Set<number>; leaders: Set<number>; frames: LabelFrame[] } {
+  const frames: LabelFrame[] = [];
   const { paths, points, texts } = extraction, strokes = new Set<number>(), leaders = new Set<number>();
   const at = (index: number): Point => ({ x: points[2 * index], y: points[2 * index + 1] });
   const boxes = texts.filter(({ str }) => str.trim() !== "").map((text) => {
@@ -81,7 +85,8 @@ export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageMode
     if (leader && others.length === 0 && leader.group === paths[path].group && leader.line.slice(1).every((point) => beyond(point, box)) && isLeader(leader.line)) {
       for (const id of [path, leader.id]) take(id, strokes);
       take(leader.id, leaders);
+      frames.push({ box, leader: leader.line, style: paths[leader.id].group });
     }
   }
-  return { strokes, leaders };
+  return { strokes, leaders, frames };
 }

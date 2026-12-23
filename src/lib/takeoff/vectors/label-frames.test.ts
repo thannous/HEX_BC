@@ -114,3 +114,14 @@ describe("the framed labels of a network", () => {
     expect(reads(400) - reads(40)).toBeLessThan(100 * 360);
   });
 });
+
+describe("the size of a framed label, wherever its line stands (relecture 1699)", () => {
+  const LEAD = [400, 512, 380, 512, 250, 600];
+  it.each([
+    ["centred under a wide line", box(400, 500, 500, 525), [text("Alimentation de la cuisine", 405, 510), text("EF Ø20", 440, 521)]],
+    ["on the third line", box(400, 503, 500, 545), [text("Alimentation", 405, 514), text("cuisine niveau 1", 405, 526), text("EF Ø20", 405, 538)]],
+  ])("reaches the pipe %s", (_, frame, texts) => {
+    const totals = networksOf([PIPE, frame, LEAD], texts)?.totals ?? [];
+    expect(totals.map(({ network, dn, length_m }) => [network, dn, Math.round((length_m ?? 0) * 10) / 10])).toEqual([["EF", 20, 5]]);
+  });
+});

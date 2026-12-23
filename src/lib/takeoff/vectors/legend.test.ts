@@ -584,3 +584,39 @@ describe("a label whose leader touches a detached tint (TI-788)", () => {
     expect(tintGroup(result)).toMatchObject({ class: null, legendReview: "detached_tint" });
   });
 });
+
+describe("the legends of a real sheet, by codes (relecture 1699)", () => {
+  const METRE = 56.693, GREY = "#808080", PURPLE = "#8000ff", TEAL = "#00c0c0", CODES = ["EF", "ECS", "EU"], INKS = [BLUE, RED, GREEN];
+  const walls = [...Array.from({ length: 14 }, (_, k) => stroke(GREY, 380 + 55 * k, 440, 380 + 55 * k, 480)), stroke(GREY, 380, 440, 1100, 440), stroke(GREY, 380, 700, 1100, 700)];
+  const pipes = (metres: readonly [string, number][]) => metres.map(([color, long], k) => stroke(color, 400, 500 + 40 * k, 400 + long * METRE, 500 + 40 * k));
+  const PLAN = pipes([[BLUE, 10], [RED, 8], [GREEN, 5]]);
+  const metresOf = (strokes: Stroke[], texts: VectorText[], drawn = PLAN) => {
+    const { networks } = readVectorPage(page([{ strokes: [...drawn, ...walls, ...strokes], texts }]), { calibration: { page: 1, denominator: 50, source: "test" }, clock: () => 0 });
+    const sums: Record<string, number> = {};
+    for (const { network, length_m } of networks?.totals ?? []) if (network) sums[network] = Math.round(((sums[network] ?? 0) + (length_m ?? 0)) * 10) / 10;
+    return sums;
+  };
+  const codes = (x = 40) => CODES.map((code, k) => text(code, x, 60 + 20 * k));
+  const samples = (x0: number, x1: number, inks = INKS) => inks.map((ink, k) => stroke(ink, x0, 56 + 20 * k, x1, 56 + 20 * k));
+  const swatches = (inks: string[]) => inks.flatMap((ink, k) => { const y = 52 + 20 * k; return [stroke(ink, 80, y, 100, y), stroke(ink, 100, y, 100, y + 7), stroke(ink, 100, y + 7, 80, y + 7), stroke(ink, 80, y + 7, 80, y)]; });
+  const ALL = { EF: 10, ECS: 8, EU: 5 };
+  it("reads a sample that holds its code", () => {
+    expect(metresOf([...samples(40, 70), ...samples(95, 125)], codes(74))).toEqual(ALL);
+  });
+  it("reads the coloured sample after the grey one of what is there", () => {
+    expect(metresOf([...samples(80, 120, [GREY, GREY, GREY]), ...samples(160, 200)], codes())).toEqual(ALL);
+  });
+  it("reads two columns of samples, flow and return", () => {
+    const strokes = [stroke(RED, 130, 56, 170, 56), stroke(BLUE, 210, 56, 250, 56), stroke(TEAL, 130, 76, 170, 76), stroke(PURPLE, 210, 76, 250, 76)];
+    const texts = [text("Aller", 130, 40), text("Retour", 210, 40), text("Chauffage", 40, 60), text("Eau glacée", 40, 80)];
+    const sums = Object.values(metresOf(strokes, texts, pipes([[RED, 10], [BLUE, 10], [TEAL, 5], [PURPLE, 5]])));
+    expect(sums.reduce((sum, metres) => sum + metres, 0)).toBe(30);
+  });
+  it("reads a legend of two codes with swatches", () => {
+    expect(metresOf(swatches([BLUE, RED]), codes().slice(0, 2))).toMatchObject({ EF: 10, ECS: 8 });
+  });
+  it("reads a legend of codes with a short pipe of the plan on its line, its code at its start", () => {
+    const pipe = [stroke(BLUE, 420, 56, 420 + 3 * METRE, 56), stroke(BLUE, 420 + 3 * METRE, 56, 420 + 3 * METRE, 200)];
+    expect(metresOf([...samples(80, 140), ...pipe], [...codes(), text("EF", 405, 60)])).toEqual({ ...ALL, EF: 15.5 });
+  });
+});

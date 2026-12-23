@@ -84,3 +84,10 @@ describe("the frame of a legend", () => {
     expect(metres([box(50, 400, 750, 750), walls, PIPE], [text("Légende", 60, 412)])).toEqual({ EF: 5 });
   });
 });
+
+describe("a frame headed by its legend that holds a drawing (relecture 1699)", () => {
+  it.each(["Légende", "Légende : voir plan 01"])("counts the pipes of a small frame headed « %s »", (title) => {
+    const walls = [130, 220, 240].map((y): Line => ({ layer: FRAME, points: [905, y, 1095, y] }));
+    expect(metres([PIPE, SMALL, ...walls, { layer: COLD, points: [910, 200, 1080, 200] }], [text(title, 910, 112)])).toEqual({ EF: 8 });
+  });
+});

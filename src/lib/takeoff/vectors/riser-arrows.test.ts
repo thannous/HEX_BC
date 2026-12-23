@@ -12,6 +12,7 @@ import { riserArrowStrokes } from "@/lib/takeoff/vectors/riser-arrows";
 // - a pipe with its network written in its gaps (« — EF — ») is taken for a row of arrows;
 // - the slanted branches of a drain, their size written at their end, level or along them, or a flow arrow at their foot, are taken for arrows;
 // - the leg of a branch at 45°, whose pipe turns at its end, is taken for an arrow too, or an arrow that leaves a pipe's end for a leg;
+// - the arrow of a riser that comes down, its head on the pipe, is taken for a branch and its flow arrow;
 // - a branch drawn in two strokes, one straight after the other, loses the first where a flow arrow or its network stands;
 // - many strokes that meet at one point make the reading endless.
 
@@ -191,5 +192,31 @@ describe("the slanted arrows of risers", () => {
     const dashes = [0, 1, 2, 3, 4].map((k): Line => ({ layer: COLD, points: [onAxis([500, 500], 60, 40 * k), onAxis([500, 500], 60, 40 * k + 28)] }));
     const names = [0, 1, 2, 3].map((k) => text("EF", onAxis([500, 500], 60, 40 * k + 31, 2), 60));
     expect(read([MAIN, ...dashes], names).find(([network]) => network === "EF")?.[2]).toBeGreaterThan(2.4);
+  });
+});
+
+describe("the slanted branches a drawing draws like arrows (relecture 1699)", () => {
+  const FOUR: Point[] = [[130, 600], [220, 600], [310, 600], [370, 600]];
+  const triangle = (foot: Point, degrees: number, base: number, tip: number): Line =>
+    ({ closed: true, points: [onAxis(foot, degrees, base, 1.8), onAxis(foot, degrees, base, -1.8), onAxis(foot, degrees, tip), onAxis(foot, degrees, base, 1.8)] });
+  it.each([45, 60])("counts four equal branches at %d° with a flow arrow at their foot", (degrees) => {
+    const branches = FOUR.flatMap((foot): Line[] => [{ points: [foot, onAxis(foot, degrees, 45)] }, triangle(foot, degrees, 6, 0)]);
+    const [[network, , length]] = read([MAIN, ...branches]);
+    expect([network, Number(length) >= 8.2]).toEqual(["EU", true]);
+  });
+  it("sets aside the arrows of risers whose head points at the pipe: their shaft is a few heads long", () => {
+    // The head is drawn 9 pt long, on the pipe; the free end of the shaft is 35 pt away.
+    const falls = FOUR.flatMap((foot): Line[] => [{ points: [onAxis(foot, 60, 9), onAxis(foot, 60, 44)] }, triangle(foot, 60, 9, 0)]);
+    expect(read([MAIN, ...falls])).toEqual(read([MAIN]));
+  });
+  it("counts both strokes of equal branches cut by their flow arrow", () => {
+    const branches = FOUR.flatMap((foot): Line[] => [{ points: [foot, onAxis(foot, 45, 27)] }, { points: [onAxis(foot, 45, 33), onAxis(foot, 45, 60)] }, triangle(foot, 45, 33, 27)]);
+    const [[network, , length]] = read([MAIN, ...branches]);
+    expect([network, Number(length) >= 8.7]).toEqual(["EU", true]);
+  });
+  it("counts equal branches whose size is written on their axis, at their end", () => {
+    const names = FOUR.map((foot) => text("EU Ø40", onAxis(foot, 45, 63, 3), 45));
+    const totals = read([MAIN, ...FOUR.map((foot): Line => ({ points: [foot, onAxis(foot, 45, 60)] }))], names);
+    expect(Math.round(totals.reduce((sum, [, , length]) => sum + Number(length), 0) * 10) / 10).toBe(9.2);
   });
 });

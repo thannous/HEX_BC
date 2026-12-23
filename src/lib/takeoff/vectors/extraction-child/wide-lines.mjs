@@ -3,15 +3,17 @@
 // its network's colour too, but it stands alone, where a line goes on.
 
 /** A piece of line: its width (pt), its length at least, in widths, and how much its two ends may differ. */
-const PIECE = { thinnest: 0.3, widest: 7, length: 2.5, taper: 0.1 };
+const PIECE = { thinnest: 0.3, widest: 7, length: 2.5, taper: 0.1, mitre: 1.5 };
 /** A line is this many times longer than wide, its pieces put end to end: six radiators of 1 m in a row are not. */
 const LINE_LENGTH = 60;
 /** A dash is this many widths long at most, and the blank after it as long as itself; after a longer piece, half of it. */
 const DASH_LENGTH = 8;
 /** The widest blank between two pieces of a line, and how far two pieces that touch may stand apart (pt). */
-const BLANK_PT = 36, TOUCH_PT = 0.3;
+const BLANK_PT = 36, LONG_BLANK_PT = 20, TOUCH_PT = 0.3;
 /** Two pieces are drawn at one width to this share of it, or to the rounding of a thin one (pt). */
 const WIDTH_SHARE = 0.15, WIDTH_PT = 0.15;
+/** A pen with more pieces than this fills a lawn or a hatch: as dashes of 10 pt it would draw 8 km of pipe at 1/50. */
+const PEN_MOST = 50_000;
 /** The page is searched by squares of this side, an axis by steps of half of it (pt). */
 const CELL = 8, STEP = CELL / 2;
 
@@ -21,32 +23,46 @@ function wideLine(xy, { start, end }) {
   if ((end - start) / 2 - (shut ? 1 : 0) !== 4) return null;
   const sides = [0, 1, 2, 3].map((k) => {
     const from = start + 2 * k, to = start + 2 * ((k + 1) % 4), x = xy[to] - xy[from], y = xy[to + 1] - xy[from + 1];
-    return { length: Math.hypot(x, y), middle: [xy[from] + x / 2, xy[from + 1] + y / 2] };
+    return { length: Math.hypot(x, y), middle: [xy[from] + x / 2, xy[from + 1] + y / 2], from: [xy[from], xy[from + 1]], to: [xy[to], xy[to + 1]] };
   });
   const [head, tail] = sides[0].length < sides[1].length ? [sides[0], sides[2]] : [sides[1], sides[3]];
-  const width = (head.length + tail.length) / 2, [x0, y0] = head.middle, [x1, y1] = tail.middle;
-  if (width < PIECE.thinnest || width > PIECE.widest || Math.abs(head.length - tail.length) > PIECE.taper * width) return null;
+  const [x0, y0] = head.middle, [x1, y1] = tail.middle, long = Math.hypot(x1 - x0, y1 - y0);
+  // The width is read across the axis: an end cut in a mitre is longer. Its long sides are parallel, its ends slant by 45° at most.
+  const across = ({ from, to }) => Math.abs((to[0] - from[0]) * (y1 - y0) - (to[1] - from[1]) * (x1 - x0)) / long;
+  const width = (across(head) + across(tail)) / 2;
+  if (!(width >= PIECE.thinnest && width <= PIECE.widest) || Math.abs(across(head) - across(tail)) > PIECE.taper * width || Math.max(head.length, tail.length) > PIECE.mitre * width) return null;
   return Math.hypot(x1 - x0, y1 - y0) < PIECE.length * width ? null : { axis: [x0, y0, x1, y1], width: Math.round(width * 10) / 10 };
 }
 
-/** Which way a contour turns: 1 or -1. */
-function turnOf(xy, { start, end }) {
-  let area = 0;
-  for (let k = start; k + 3 < end; k += 2) area += (xy[k] - xy[start]) * (xy[k + 3] - xy[start + 1]) - (xy[k + 2] - xy[start]) * (xy[k + 1] - xy[start + 1]);
-  return Math.sign(area);
+/** How the contour winds around a point: 0 outside it. */
+function windingAt(xy, { start, end }, x, y) {
+  let turns = 0;
+  for (let k = start; k + 1 < end; k += 2) {
+    const next = k + 2 < end ? k + 2 : start, y0 = xy[k + 1], y1 = xy[next + 1];
+    if ((y0 > y) !== (y1 > y) && x < xy[k] + ((y - y0) * (xy[next] - xy[k])) / (y1 - y0)) turns += y1 > y0 ? 1 : -1;
+  }
+  return turns;
 }
 
-/** The pieces of line one paint fills, `even` by the even-odd rule: contours laid on one another that cancel print nothing. */
+/** Past this many contours in one paint, its holes are not looked for. */
+const MOST_CONTOURS = 2000;
+
+/** The pieces of line one paint fills, `even` by the even-odd rule: a hole of it, or contours that cancel, print nothing. */
 export function wideLines(xy, subpaths, even) {
   const pieces = new Map();
   for (const sub of subpaths) {
     const line = wideLine(xy, sub);
     if (!line) continue;
     const { axis: [x0, y0, x1, y1], width } = line, ends = [[x0, y0], [x1, y1]].map((end) => end.map((side) => side.toFixed(1)).join()).sort();
-    const key = `${ends.join()}:${width}`, turn = even ? 1 : turnOf(xy, sub), held = pieces.get(key);
-    if (held) held.turns += turn; else pieces.set(key, { line: { ...line, box: sub.box }, turns: turn });
+    pieces.set(`${ends.join()}:${width}`, { ...line, box: sub.box });
   }
-  return [...pieces.values()].filter(({ turns }) => (even ? turns % 2 : turns) !== 0).map(({ line }) => line);
+  const printed = ({ axis: [x0, y0, x1, y1] }) => [0.23, 0.48, 0.77].filter((t) => {
+    const x = x0 + t * (x1 - x0), y = y0 + t * (y1 - y0);
+    let turns = 0;
+    for (const sub of subpaths) if (x >= sub.box[0] && x <= sub.box[2] && y >= sub.box[1] && y <= sub.box[3]) turns += windingAt(xy, sub, x, y);
+    return (even ? turns % 2 : turns) !== 0;
+  }).length > 1;
+  return subpaths.length === 1 || subpaths.length > MOST_CONTOURS ? [...pieces.values()] : [...pieces.values()].filter(printed);
 }
 
 /** Whether a fill has a hue of its own: walls and backgrounds are filled in black, grey or white, and a tint is pale. */
@@ -63,7 +79,10 @@ const alike = (a, b) => Math.abs(a - b) <= Math.max(WIDTH_PT, WIDTH_SHARE * Math
  * as dashes. A pen that draws its lines with most of its ink draws only lines: its short pieces are read too, a branch or
  * a legend's sample.
  */
-export function linesOf(pieces) {
+export function linesOf(read) {
+  const counts = new Map(), named = ({ layer, color }) => `${layer}:${color}`;
+  for (const piece of read) counts.set(named(piece), (counts.get(named(piece)) ?? 0) + 1);
+  const pieces = read.filter((piece) => counts.get(named(piece)) <= PEN_MOST);
   const pens = new Map(), cells = new Map(), twins = new Set(), parent = pieces.map((_, at) => at);
   const penOf = ({ layer, color }) => {
     const key = `${layer}:${color}`;
@@ -88,7 +107,7 @@ export function linesOf(pieces) {
       const held = cells.get(cell);
       if (held) held.push(at); else cells.set(cell, [at]);
     }
-    return { pen, length, blank: Math.min(BLANK_PT, length > DASH_LENGTH * width ? length / 2 : length) };
+    return { pen, length, blank: length > DASH_LENGTH * width ? Math.min(LONG_BLANK_PT, length / 2) : Math.min(BLANK_PT, length) };
   });
   /** Whether the piece `other` touches the end (x, y) of the piece `at`, or follows it as the next dash, along (ux, uy). */
   const goesOn = (at, other, x, y, ux, uy) => {
@@ -97,7 +116,7 @@ export function linesOf(pieces) {
     if (Math.abs((y - y0) * vx - (x - x0) * vy) <= wide && along >= -wide && along <= length + wide) return true;
     if (Math.abs((y0 - y) * ux - (x0 - x) * uy) > wide || Math.abs((y1 - y) * ux - (x1 - x) * uy) > wide) return false;
     const blank = Math.min((x0 - x) * ux + (y0 - y) * uy, (x1 - x) * ux + (y1 - y) * uy);
-    return blank >= 0 && blank <= Math.min(drawn[at].blank, drawn[other].blank);
+    return blank >= 0 && blank <= Math.min(drawn[at].blank, drawn[other].blank) + TOUCH_PT;
   };
   pieces.forEach(({ axis: [x0, y0, x1, y1], width }, at) => {
     const { pen, length, blank } = drawn[at], ux = (x1 - x0) / length, uy = (y1 - y0) / length;
@@ -136,5 +155,11 @@ export function linesOf(pieces) {
     }
     return own > all / 2;
   };
-  return pieces.filter((piece, at) => inLine[at] || drawsLines(piece, at));
+  // One pen gives one width to its lines, whichever way the rounding of each piece fell: that of most of its ink.
+  const oneWidth = ({ width }, at) => {
+    let best = width, most = 0;
+    for (const [other, { all }] of inks.get(drawn[at].pen)) if (Math.abs(other - width) <= 0.1 + 1e-9 && (all > most || (all === most && other < best))) { best = other; most = all; }
+    return best;
+  };
+  return pieces.flatMap((piece, at) => (inLine[at] || drawsLines(piece, at) ? [{ ...piece, width: oneWidth(piece, at) }] : []));
 }

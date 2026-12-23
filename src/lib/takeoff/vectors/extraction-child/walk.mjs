@@ -75,8 +75,8 @@ class Output {
     this.group = 0;
   }
 
-  groupOf(layer, color, width, dash, fill = null) {
-    const style = [layer, color, width, dash, fill?.knockout, fill?.ambiguous, fill?.compound, fill?.fillRule, fill !== null];
+  groupOf(layer, color, width, dash, fill = null, body = false) {
+    const style = [layer, color, width, dash, body, fill?.knockout, fill?.ambiguous, fill?.compound, fill?.fillRule, fill !== null];
     // Most strokes follow one of their own group: its key is only written when something of it changed.
     if (style.length === this.style.length && style.every((value, at) => value === this.style[at])) return this.group;
     this.style = style;
@@ -84,7 +84,7 @@ class Output {
     let group = this.index.get(key);
     if (group === undefined) {
       this.index.set(key, group = this.groups.length);
-      this.groups.push({ layer, color, width, dash, ...(fill ? { fill: true } : {}), ...(fill?.knockout ? { knockout: true } : {}), ...(fill?.ambiguous ? { ambiguousFill: true } : {}),
+      this.groups.push({ layer, color, width, dash, ...(body ? { body: true } : {}), ...(fill ? { fill: true } : {}), ...(fill?.knockout ? { knockout: true } : {}), ...(fill?.ambiguous ? { ambiguousFill: true } : {}),
         ...(fill && fill.compound !== null ? { compoundFill: fill.compound } : {}), ...(fill && fill.fillRule !== null ? { fillRule: fill.fillRule } : {}) });
     }
     return this.group = group;
@@ -121,7 +121,7 @@ export class PageWalk {
     this.fills = new FillMemory();
     /** The fills shaped as wide lines, and the fills a closed stroke outlines after: those are pipes the stroke draws. */
     this.wideLines = [];
-    this.outlined = new FillMemory();
+    this.outlined = new Map();
     this.covered = new Uint8Array(GRID * GRID);
     this.paints = 0;
     // The subpaths of the path being read: their points one after the other, and [start, end, closed] of each.
@@ -134,8 +134,8 @@ export class PageWalk {
     const { api } = this.engine;
     this.level(scan, api.FPDFPage_CountObjects(this.page), (at) => api.FPDFPage_GetObject(this.page, at),
       { ctm: [1, 0, 0, 1, 0, 0], matrix: this.space.matrix, clip: this.box, state: FIRST, layer: null, shown: true, clear: false });
-    for (const { axis, width, layer, color } of linesOf(this.wideLines.filter(({ box }) => !this.outlined.holds(box)))) {
-      this.output.path(axis, 0, 4, 0, this.output.groupOf(layer, color, width, null));
+    for (const { axis, width, layer, color, cut } of linesOf(this.wideLines.filter(({ box, color }) => !this.outlined.get(color)?.holds(box)))) {
+      this.output.path(axis, 0, 4, cut ? 2 + cut : 0, this.output.groupOf(layer, color, width, null, null, true));
     }
     return { ...this.output, imageCoverage: this.covered.reduce((sum, cell) => sum + cell, 0) / (GRID * GRID) };
   }
@@ -294,8 +294,14 @@ export class PageWalk {
       // Only a fill its clip shows whole lies under a stroke of its ring: one it hides or cuts covers none or part of it.
       if (fillUnder && inside(sub.box)) this.fills.add(sub.box);
     }
-    if (fillUnder && !includeFilledSymbols && look.fillAlpha === 1) {
-      const lines = wideLines(this.xy, this.subpaths.filter(({ box }) => inside(box)), (kind & EVEN_ODD) !== 0);
+    if (fillUnder && !includeFilledSymbols && look.fillAlpha === 1 && !outer.tinted) {
+      const lines = wideLines(this.xy, this.subpaths, (kind & EVEN_ODD) !== 0).flatMap((line) => {
+        if (inside(line.box)) return [line];
+        // Only what the clip shows of its axis, each end it cuts noted, as for a stroke.
+        const shownPart = clipSegment(...line.axis, clip);
+        return shownPart && Math.hypot(shownPart[2] - shownPart[0], shownPart[3] - shownPart[1]) > EDGE
+          ? [{ ...line, axis: shownPart.slice(0, 4), cut: (shownPart[4] ? 1 : 0) + (shownPart[5] ? 2 : 0) }] : [];
+      });
       const color = lines.length > 0 ? this.colorOf(object, look, "fillColor") : PATTERN;
       if (color !== PATTERN && isVivid(color)) for (const line of lines) this.wideLines.push({ ...line, layer, color });
     }
@@ -328,8 +334,13 @@ export class PageWalk {
     const whole = !closed ? 0 : ownFill || this.fills.holds(box) ? 2 : 1;
     if (inside(box)) {
       // A stroke on a hidden layer is not printed: it stands for no fill.
-      if (whole === 2 && shown) this.outlined.add(box);
-      this.output.path(coords, start, end, whole, style());
+      const group = style();
+      if (whole === 2 && shown) {
+        const { color } = this.output.groups[group];
+        if (!this.outlined.has(color)) this.outlined.set(color, new FillMemory());
+        this.outlined.get(color).add(box);
+      }
+      this.output.path(coords, start, end, whole, group);
       return;
     }
     // Only what the clip shows: the polyline cut into the pieces inside the box (a cut piece is open). The page's own
@@ -391,16 +402,17 @@ export class PageWalk {
   form(object, form, look, layer, shown, outer) {
     const { api } = this.engine, { group, matrix } = form;
     const state = Object.fromEntries(Object.keys(FIRST).map((key) => [key, look[key]]));
-    let { clear } = outer;
+    let { clear, tinted } = outer;
     // As viewers do: a group painted opaque that needs no isolation keeps the opacity in force; any other is painted
     // apart, from full opacity, then as a whole at the outer one.
     if (group && !((!group.needsIsolation || (!group.isolated && !group.hasSoftMask)) && !group.knockout && !group.isGray && state.fillAlpha === 1)) {
       if (!(state.fillAlpha > 0)) clear = true;
+      if (state.fillAlpha < 1) tinted = true;
       state.strokeAlpha = 1;
       state.fillAlpha = 1;
     }
     this.level(form, api.FPDFFormObj_CountObjects(object), (at) => api.FPDFFormObj_GetObject(object, at),
-      { ctm: matrix ? multiply(look.ctm, matrix) : look.ctm, matrix: look.matrix, clip: this.clipOf(object, look, outer), state, layer, shown, clear });
+      { ctm: matrix ? multiply(look.ctm, matrix) : look.ctm, matrix: look.matrix, clip: this.clipOf(object, look, outer), state, layer, shown, clear, tinted });
   }
 }
 

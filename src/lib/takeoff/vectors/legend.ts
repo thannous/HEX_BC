@@ -1,7 +1,7 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isGrey, isNearWhite, isPaleColor, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorGroupKey, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, segmentLength, SegmentIndex, textFrame, type Box, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, segmentEntersBox, segmentLength, SegmentIndex, textFrame, type Box, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { GroupStats, PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, networkOfLegendText, normalizeToken } from "@/lib/takeoff/vectors/vocabulary";
@@ -163,8 +163,12 @@ type LegendRow<T> = {
   sign: number; start: number; centre: number; height: number;
   /** Whether the sample's line goes on across the text: the pipe the code is written on (goesOnAcross). */
   written: () => boolean;
+  /** Its extent when nothing touches it (freeExtent). */
+  free: () => [number, number] | null;
   /** Whether the sample stands apart from the drawing (standsApart). */
   apart: () => boolean;
+  /** The strokes of the sample, and those of its colours across its text. */
+  ink: () => readonly number[];
 };
 
 /** Where a legend draws a row's sample: after its text (« EF ——— »), or before it (« ——— Eau froide (EF) »). */
@@ -216,16 +220,17 @@ type RowStroke = { id: number; first: number; last: number; color: string };
  * The coloured strokes of a row's sample: from the text outwards, up to the first wide blank. A stroke of the plan lies
  * beyond it, or beyond the black or grey sample of a row that names no colour.
  */
-function sampleOf(strokes: readonly RowStroke[], side: SampleSide, gap: number) {
+function sampleOf(strokes: readonly RowStroke[], side: SampleSide, gap: number, repeated: (stroke: RowStroke) => boolean = () => false) {
   const near = ({ first, last }: RowStroke) => (side === "after" ? first : -last), far = ({ first, last }: RowStroke) => (side === "after" ? last : -first);
   const coloured = strokes.filter(({ color }) => !isGrey(color)), outwards = [...coloured].sort((left, right) => near(left) - near(right));
-  if (coloured.length === 0 || strokes.some((stroke) => isGrey(stroke.color) && near(outwards[0]) - far(stroke) > gap)) return [];
+  const column = coloured.filter(repeated);
+  if (coloured.length === 0 || strokes.some((stroke) => isGrey(stroke.color) && near(outwards[0]) - far(stroke) > gap)) return column;
   let reach = far(outwards[0]);
   for (const stroke of outwards) {
     if (near(stroke) - reach > gap) break;
     reach = Math.max(reach, far(stroke));
   }
-  return coloured.filter((stroke) => near(stroke) <= reach);
+  return coloured.filter((stroke) => near(stroke) <= reach || column.includes(stroke));
 }
 
 /**
@@ -290,9 +295,16 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
       drawn[index].push({ id, first, last, color: own[0] });
     }
   });
+  // A column of samples (« existant | projeté », « aller | retour ») repeats a stroke's place on another row beside it.
+  const repeatedOn = (index: number) => (stroke: RowStroke) => codes.some((other, at) => {
+    const code = codes[index], height = Math.max(code.h, other.h), across = Math.abs(other.cu - code.cu);
+    return at !== index && other.text !== code.text && other.sign === code.sign && across > 0.6 * height && across <= LEGEND_COLUMN_GAP_HEIGHTS * height
+      && Math.abs(other.start - code.start) <= height && drawn[at].some(({ first, last, color }) => !isGrey(color) && last - first >= LONE_SAMPLE_MIN_HEIGHTS * code.h
+        && Math.abs(first - stroke.first) <= height / 4 && Math.abs(last - stroke.last) <= height / 4);
+  });
   const samples = codes.map((code, index) => {
     const sample = { styles: new Map<number, LegendStroke>(), box: emptyBox(), first: Infinity, last: -Infinity, strokes: [] as number[] };
-    for (const { id, first, last, color } of sampleOf(drawn[index], side, SAMPLE_GAP_HEIGHTS * code.h)) {
+    for (const { id, first, last, color } of sampleOf(drawn[index], side, SAMPLE_GAP_HEIGHTS * code.h, repeatedOn(index))) {
       const { x0, y0, x1, y1 } = model.segments[id], style = model.segmentStyle[id];
       if (!sample.styles.has(style)) sample.styles.set(style, { color, dashPattern: dashPattern(extraction.groups[style].dash) });
       extendBox(sample.box, x0, y0);
@@ -331,11 +343,13 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
       const width = code.end - code.start;
       extendBox(box, code.text.x + code.sign * sheet.cos * width, code.text.y + code.sign * sheet.sin * width);
     }
+    for (const id of freeExtent(model, sample.strokes, code.text, side) ? strokesAcross(model, sample.strokes, code.text, side) : []) for (const { x, y } of endsOf(model.segments[id])) extendBox(box, x, y);
     const strokes = [...sample.styles.values()];
     rows.push({ text: code.text, value: code.value, description: fragments.join(" "), strokes,
       colors: [...new Set(strokes.map((stroke) => stroke.color))].sort(), box, sampleLength_pt: sample.last - sample.first,
       sign: code.sign, start: code.start, centre: code.cu, height: code.h,
-      written: () => goesOnAcross(model, sample.strokes, code.text, side), apart: () => standsApart(model, sample.strokes, code.text, side) });
+      written: () => goesOnAcross(model, sample.strokes, code.text, side), free: () => freeExtent(model, sample.strokes, code.text, side), apart: () => standsApart(model, sample.strokes, code.text, side),
+      ink: () => [...sample.strokes, ...strokesAcross(model, sample.strokes, code.text, side)] });
   }
   return rows;
 }
@@ -356,19 +370,43 @@ function inkNear(model: PageModel, point: Point, radius: number) {
 const colorOf = (model: PageModel, id: number) => model.extraction.groups[model.segmentStyle[id]].color;
 const endsOf = ({ x0, y0, x1, y1 }: Segment) => [{ x: x0, y: y0 }, { x: x1, y: y1 }];
 
-/** Whether a stroke of the sample's colours goes on, on the text's row, on the side of the text away from the sample. */
-function goesOnAcross(model: PageModel, strokes: readonly number[], text: VectorText, side: SampleSide) {
+/** The strokes of the sample's colours that go on, on the text's row, on the side of the text away from the sample. */
+function strokesAcross(model: PageModel, strokes: readonly number[], text: VectorText, side: SampleSide) {
   const { along, up, cos, sin } = textFrame(text.angle), h = text.height;
   const colors = new Set(strokes.map((id) => colorOf(model, id)));
   const row = up(text.x, text.y) + h / 2, start = along(text.x, text.y), end = start + text.width;
   // From half a height inside the text to the end of the gap its name leaves.
   const [from, to] = side === "after" ? [start - NAME_GAP_HEIGHTS * h, start + h / 2] : [end - h / 2, end + NAME_GAP_HEIGHTS * h];
   const middle = (from + to) / 2, centre = { x: middle * cos + row * sin, y: middle * sin - row * cos };
-  return inkNear(model, centre, to - from).some((id) => {
+  return inkNear(model, centre, to - from).filter((id) => {
     const segment = model.segments[id];
     return colors.has(colorOf(model, id)) && Math.abs(up(segment.x1, segment.y1) - up(segment.x0, segment.y0)) <= h
       && endsOf(segment).some(({ x, y }) => Math.abs(up(x, y) - row) <= 0.6 * h && along(x, y) >= from && along(x, y) <= to);
   });
+}
+
+const goesOnAcross = (...of: Parameters<typeof strokesAcross>) => strokesAcross(...of).length > 0;
+
+/** Whether no other stroke of its colours touches a sample. */
+function untouched(model: PageModel, strokes: readonly number[], reach: number) {
+  const { segments } = model, own = new Set(strokes), colors = new Set(strokes.map((id) => colorOf(model, id)));
+  return !strokes.some((id) => {
+    const sample = segments[id], steps = Math.max(1, Math.ceil(segmentLength(sample) / (2 * reach)));
+    return Array.from({ length: steps }, (_, step) => (step + 0.5) / steps).some((t) =>
+      inkNear(model, { x: sample.x0 + t * (sample.x1 - sample.x0), y: sample.y0 + t * (sample.y1 - sample.y0) }, 2 * reach).some((other) =>
+        !own.has(other) && colors.has(colorOf(model, other)) && (endsOf(sample).some((end) => distanceToSegment(end, segments[other]) <= reach)
+          || endsOf(segments[other]).some((end) => distanceToSegment(end, sample) <= reach))));
+  });
+}
+
+/** The extent along its text of a sample drawn on both sides of its code (« —— EF —— »), or on one, that nothing touches; null for a pipe's. */
+function freeExtent(model: PageModel, strokes: readonly number[], text: VectorText, side: SampleSide): [number, number] | null {
+  const { along } = textFrame(text.angle), all = [...new Set([...strokes, ...strokesAcross(model, strokes, text, side)])];
+  const ends = all.flatMap((id) => endsOf(model.segments[id]).map(({ x, y }) => along(x, y))), first = Math.min(...ends), last = Math.max(...ends);
+  // Written in its sample, a code stands in the middle of it: along a pipe it stands anywhere.
+  const start = along(text.x, text.y);
+  if (all.length > strokes.length && Math.abs((first + last) / 2 - start - text.width / 2) > text.height) return null;
+  return last - first >= LONE_SAMPLE_MIN_HEIGHTS * text.height && last - first <= LEGEND_SAMPLE_MAX_HEIGHTS * text.height && untouched(model, all, text.height / 2) ? [first, last] : null;
 }
 
 /**
@@ -388,15 +426,18 @@ function standsApart(model: PageModel, strokes: readonly number[], text: VectorT
     last = Math.max(last, from, to);
   }
   if (last - first < LONE_SAMPLE_MIN_HEIGHTS * text.height || advance < 0.9 * length) return false;
-  const reach = text.height / 2, own = new Set(strokes);
-  const touched = strokes.some((id) => {
-    const sample = segments[id], steps = Math.max(1, Math.ceil(segmentLength(sample) / text.height));
-    return Array.from({ length: steps }, (_, step) => (step + 0.5) / steps).some((t) =>
-      inkNear(model, { x: sample.x0 + t * (sample.x1 - sample.x0), y: sample.y0 + t * (sample.y1 - sample.y0) }, 2 * reach).some((other) =>
-        !own.has(other) && colorOf(model, other) === color && (endsOf(sample).some((end) => distanceToSegment(end, segments[other]) <= reach)
-          || endsOf(segments[other]).some((end) => distanceToSegment(end, sample) <= reach))));
-  });
-  return !touched && !goesOnAcross(model, strokes, text, side);
+  return untouched(model, strokes, text.height / 2) && !goesOnAcross(model, strokes, text, side);
+}
+
+/** A legend stands this far from the pipes of the drawing at least, in text heights. */
+const CLEAR_HEIGHTS = 4;
+
+/** Whether no other coloured stroke comes near a block of rows: a legend stands beside the drawing, not in it. */
+function standsClear(model: PageModel, block: readonly LegendRow<unknown>[]) {
+  const own = new Set(block.flatMap((row) => row.ink())), room = CLEAR_HEIGHTS * block[0].height, box = emptyBox();
+  for (const row of block) for (const [x, y] of [[row.box.x0, row.box.y0], [row.box.x1, row.box.y1]]) extendBox(box, x, y);
+  const around = { x0: box.x0 - room, y0: box.y0 - room, x1: box.x1 + room, y1: box.y1 + room };
+  return !model.segments.some(({ x0, y0, x1, y1 }, id) => !model.segmentNearWhite[id] && !own.has(id) && !isGrey(colorOf(model, id)) && segmentEntersBox(x0, y0, x1, y1, around));
 }
 
 /** Furthest across a column, in text heights, between a row and the next row of its legend. */
@@ -413,13 +454,16 @@ const differentRows = (rows: readonly LegendRow<{ network: NetworkCode }>[]) => 
  * Whether a block of rows reads as a legend: it names two networks, with at most half of its colours shared between two of
  * them; three networks when it only prints codes, none written on its pipe. Below that, each of its samples stands apart.
  */
-function isLegendBlock(block: readonly LegendRow<{ network: NetworkCode }>[]) {
+function isLegendBlock(model: PageModel, block: readonly LegendRow<{ network: NetworkCode }>[]) {
   const owners = new Map<string, Set<NetworkCode>>();
   for (const row of block) for (const color of row.colors) owners.set(color, (owners.get(color) ?? new Set()).add(row.value.network));
   const shared = [...owners.values()].filter((networks) => networks.size > 1).length;
   const codesOnly = block.every((row) => networkOfLegendCode(row.text.str) !== null);
+  // Codes in a column, clear of the drawing, whose free samples all start and end at one place, each in its colour, are a legend.
+  const extents = codesOnly && block.length > 1 && shared === 0 ? block.map((row) => row.free()) : [null];
+  const aligned = [0, 1].every((end) => extents.every((extent) => extent !== null && Math.abs(extent[end] - extents[0]![end]) <= block[0].height));
   return (networksOf(block).size >= (codesOnly ? LEGEND_FOUND_ROWS : 2) && 2 * shared <= owners.size && !(codesOnly && block.some((row) => row.written())))
-    || block.every((row) => row.apart());
+    || (aligned && standsClear(model, block)) || block.every((row) => row.apart());
 }
 
 /**
@@ -430,7 +474,7 @@ function isLegendBlock(block: readonly LegendRow<{ network: NetworkCode }>[]) {
  * own label (version 7). A colour found nowhere else in the legend is a second block of it.
  * `found`: the rows of the legend found, none below LEGEND_FOUND_ROWS different ones.
  */
-function columnRows<T extends { network: NetworkCode }>(rows: readonly LegendRow<T>[], allowSingleCode: boolean) {
+function columnRows<T extends { network: NetworkCode }>(model: PageModel, rows: readonly LegendRow<T>[], allowSingleCode: boolean) {
   const singles = new Set(allowSingleCode ? rows.filter((row) => networkOfLegendCode(row.text.str) !== null) : []);
   const beside = (row: LegendRow<T>, other: LegendRow<T>) => {
     if (other.sign !== row.sign) return false;
@@ -438,15 +482,19 @@ function columnRows<T extends { network: NetworkCode }>(rows: readonly LegendRow
     return (along <= height && across > 0.6 * height && across <= LEGEND_COLUMN_GAP_HEIGHTS * height)
       || (singles.has(row) && singles.has(other) && across <= 0.6 * height && along <= LEGEND_LINE_GAP_HEIGHTS * height);
   };
-  const left = new Set(rows), inBlock = new Set<LegendRow<T>>();
-  for (const start of rows) {
-    if (!left.delete(start)) continue;
-    const block = [start];
-    for (const row of block) for (const other of left) if (beside(row, other)) {
-      left.delete(other);
-      block.push(other);
+  const inBlock = new Set<LegendRow<T>>(), isColumn = (row: LegendRow<T>, other: LegendRow<T>) => Math.abs(other.start - row.start) <= Math.max(row.height, other.height);
+  // The columns first: a name of the drawing on the line of a legend is no part of it.
+  for (const columns of [true, false]) {
+    const left = new Set(rows.filter((row) => !inBlock.has(row)));
+    for (const start of [...left]) {
+      if (!left.delete(start)) continue;
+      const block = [start];
+      for (const row of block) for (const other of left) if (beside(row, other) && (!columns || isColumn(row, other))) {
+        left.delete(other);
+        block.push(other);
+      }
+      if (block.length > (columns ? 2 : 1) && isLegendBlock(model, block)) for (const row of block) inBlock.add(row);
     }
-    if (block.length > 1 && isLegendBlock(block)) for (const row of block) inBlock.add(row);
   }
   const found = differentRows([...inBlock]) >= LEGEND_FOUND_ROWS ? [...inBlock] : [];
   const named = networksOf(found), drawn = new Set(found.flatMap((row) => row.colors));
@@ -461,7 +509,7 @@ function columnRows<T extends { network: NetworkCode }>(rows: readonly LegendRow
  */
 export function labelLegendBoxes(model: PageModel): Box[] {
   return [0, 1].flatMap((axis) => (["after", "before"] as const).flatMap((side) =>
-    legendBoxes(columnRows(legendRowsAlong(model, axis, legendValue, side), false).rows, axis)));
+    legendBoxes(columnRows(model, legendRowsAlong(model, axis, legendValue, side), false).rows, axis)));
 }
 
 const NON_PROJECT_STATUS = /\b(?:EXIST(?:ANT(?:E)?S?)?|CONSERVE(?:E)?S?|A\s+(?:DEPOSER|CONSERVER))\b\.?/g;
@@ -492,7 +540,7 @@ type LegendReading = { networks: number; different: number; rows: number; legend
 
 /** The legend read with the sheet's horizontal along page x (axis 0) or page y (axis 1), its samples after or before its texts. */
 function readLegendAlong(model: PageModel, axis: number, side: SampleSide, candidates?: ReadonlySet<VectorText>): LegendReading {
-  const { rows, found } = columnRows(legendRowsAlong(model, axis, legendValue, side, candidates), side === "after");
+  const { rows, found } = columnRows(model, legendRowsAlong(model, axis, legendValue, side, candidates), side === "after");
   const entries: LegendEntry[] = [];
   const nonProject: NonProjectStroke[] = [];
   for (const row of rows) {
