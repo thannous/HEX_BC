@@ -436,7 +436,7 @@ export function AddManualPosteDialog({
                         key={quick}
                         type="button"
                         size="xs"
-                        variant={active ? "secondary" : "outline"}
+                        variant={active ? "outline" : "outline"}
                         className="pointer-coarse:min-h-11 pointer-coarse:px-4"
                         aria-pressed={active}
                         onClick={() => chooseUnit(quick)}

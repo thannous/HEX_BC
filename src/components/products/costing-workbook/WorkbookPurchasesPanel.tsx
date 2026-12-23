@@ -207,7 +207,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
                     </span>
                     <span className="flex flex-wrap gap-2">
                       {entry.candidates.map((candidate) => (
-                        <Button key={candidate.id} size="sm" variant="secondary" disabled={busy}
+                        <Button key={candidate.id} size="sm" variant="outline" disabled={busy}
                           aria-label={`Associer ${entry.label} à ${candidate.label}`}
                           onClick={() => void changeSupplier(() => rememberSupplierAlias(candidate.id, entry.label), "Ce nom n’a pas pu être associé au fournisseur.")}>
                           {`C’est ${candidate.label}`}

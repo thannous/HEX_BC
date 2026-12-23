@@ -16,7 +16,7 @@ import { allows } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { useIsHydrated } from "@/hooks/useIsHydrated";
 import { useIsWideViewport } from "@/hooks/useIsTablet";
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { LoadingState } from "@/components/layout/loading-state";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -119,9 +119,7 @@ export function AffairesPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isExpert } = useUiMode();
-  // Server-given, so the meta line is the same before and after hydration.
   const session = useOptionalUserContext();
-  const tenantName = session?.tenantName ?? null;
   const canCreate = !session?.profile || allows(session.profile, "create");
   const canDelete = !session?.profile || allows(session.profile, "remove");
   const isHydrated = useIsHydrated();
@@ -606,8 +604,7 @@ export function AffairesPageClient({
     <div className={cn(styles.page, "animate-fade-in")}>
       <AffaireConfirmDialog {...bulkArchive.modalProps} contentClassName={styles.popup} />
       <AffaireConfirmDialog {...bulkDelete.modalProps} contentClassName={styles.popup} />
-      <JourneyPageHeader
-        meta={tenantName ?? "Espace personnel"}
+      <PageHeader
         title="Affaires"
         context={emptyVariant === "no-data" ? undefined : `${data.counters.totalCount} affaire${data.counters.totalCount > 1 ? "s" : ""}`}
         actions={!canCreate || emptyVariant === "no-data" ? undefined : (

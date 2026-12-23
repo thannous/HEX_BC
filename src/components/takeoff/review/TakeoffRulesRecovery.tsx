@@ -62,7 +62,7 @@ export function TakeoffRulesRecoveryNote({ recovery }: { recovery: TakeoffRulesR
   if (!shown) return null;
   return <span className="flex flex-wrap items-center gap-2 text-xs" role="status">
     {(error || busy || pending) && <span>{error ?? (busy ? "Recalcul en cours…" : "Règles à recalculer")}</span>}
-    <Button size="sm" variant="secondary" disabled={disabled || busy} onClick={() => { void recover(); }}>
+    <Button size="sm" variant="outline" disabled={disabled || busy} onClick={() => { void recover(); }}>
       Recalculer les règles
     </Button>
   </span>;

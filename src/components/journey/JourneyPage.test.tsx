@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -7,27 +5,9 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean }) => <a data-prefetch={String(prefetch)} {...props} />,
 }));
 
-import { JourneyPageHead, JourneyPageHeader, JourneySectionHeader } from "./JourneyPage";
+import { JourneyPageHead, JourneySectionHeader } from "./JourneyPage";
 
 afterEach(cleanup);
-
-describe("JourneyPageHeader", () => {
-  it("says what the page belongs to in a meta line before the title, the heading keeping its exact name", () => {
-    render(<JourneyPageHeader meta="Affaire fictive · AF-001" title="Métrés" stage="Étude" context="Une phrase de contexte." />);
-    const meta = screen.getByText("Affaire fictive · AF-001");
-    const heading = screen.getByRole("heading", { level: 1, name: "Métrés" });
-    // Read before the title: it precedes the heading in the document's order.
-    expect(meta.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(meta).not.toContainElement(heading);
-    expect(screen.getByText("Étude")).toBeInTheDocument();
-  });
-
-  it("renders no meta line when the page gives none", () => {
-    const { container } = render(<JourneyPageHeader title="Affaires" />);
-    expect(screen.getByRole("heading", { level: 1, name: "Affaires" })).toBeInTheDocument();
-    expect(container.querySelector("header")?.querySelectorAll("p")).toHaveLength(0);
-  });
-});
 
 // The frame's head, the same on every page of a subject at every width: a trail whose last item is the page's h1.
 describe("JourneyPageHead", () => {
@@ -55,17 +35,6 @@ describe("JourneyPageHead", () => {
     expect(container.querySelector("header")?.querySelectorAll("p")).toHaveLength(0);
     rerender(<JourneyPageHead trail={trail} title="Plans" facts="Rangez les plans PDF de l’affaire en jeux." />);
     expect(screen.getByText("Rangez les plans PDF de l’affaire en jeux.").tagName).toBe("P");
-  });
-
-  // The same h1 on every page of the frame: one class, its size and face read from the stylesheet.
-  it("titles every page alike, in the display face at the screen-title size", () => {
-    const sheet = readFileSync(join(process.cwd(), "src/components/journey/journey.css"), "utf8");
-    const rule = /\.journey-head-title \{([^}]*)\}/.exec(sheet)?.[1] ?? "";
-    expect(rule).toContain("font-family: var(--font-display-family)");
-    expect(rule).toContain("font-size: var(--type-screen-title)");
-    expect(sheet).not.toMatch(/@media[^{]*\{[^}]*\.journey-head-title/);
-    render(<JourneyPageHead trail={trail} title="Achats" />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveClass("journey-head-title");
   });
 });
 

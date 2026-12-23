@@ -7,9 +7,8 @@ import { cn } from "@/lib/utils"
 
 /**
  * House buttons on UI SDK. Sizes map the legacy classes: `.btn-sm` → md (36px),
- * `.btn` → lg (density input height, 40px), `.btn-lg` → xl. `primary` is the ink action of the
- * brand system and `accent` its blue one; `secondary` is the blue outline of the legacy React
- * Button; `outline` is the neutral `.btn-secondary`.
+ * `.btn` → lg (density input height, 40px), `.btn-lg` → xl. `primary` is the ink action, one
+ * per screen; `outline` is every other visible action.
  */
 const buttonCva = cva(
   "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-control border border-transparent font-semibold whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -18,7 +17,6 @@ const buttonCva = cva(
       variant: {
         primary:
           "bg-action-primary text-action-primary-foreground shadow-primary-glow hover:bg-action-primary-hover",
-        secondary: "border-primary/30 bg-transparent text-primary hover:bg-primary/5",
         outline:
           "border-border bg-surface text-foreground-secondary hover:border-border-strong hover:bg-surface-subtle hover:text-foreground aria-expanded:bg-surface-subtle",
         ghost:
@@ -27,8 +25,6 @@ const buttonCva = cva(
           "border-danger-border bg-surface text-danger hover:border-danger hover:bg-danger-subtle",
         "danger-solid": "bg-danger text-danger-foreground hover:bg-danger/90",
         success: "bg-success-subtle text-success hover:bg-success-light",
-        accent:
-          "bg-brand-accent text-brand-canvas shadow-primary-glow hover:bg-brand-accent-dark",
         link: "h-auto! border-0 px-0! text-primary underline-offset-4 hover:underline",
       },
       size: {

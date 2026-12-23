@@ -1095,7 +1095,7 @@ export function CostingWorkbookImport({
               busy={isBusy || editorDirty} onReinstate={(selection) => void reinstateRows(selection)}>
               {/* With the assistant, the analysis of the rows lives in its panel: this leads there. */}
               {dock && inspection?.missingRequired.length === 0 ? (
-                <Button size="xs" variant="secondary" disabled={locked} aria-describedby={aiWait.describedBy} leftIcon={<SparklesIcon aria-hidden="true" />}
+                <Button size="xs" variant="outline" disabled={locked} aria-describedby={aiWait.describedBy} leftIcon={<SparklesIcon aria-hidden="true" />}
                   onClick={() => dock.openWorkbook()}>
                   Écarter des lignes avec l’IA
                 </Button>
@@ -1132,7 +1132,7 @@ export function CostingWorkbookImport({
                 Les brouillons à valider sont disponibles dans le catalogue et dans les imports récents.
               </p>
               {articleResult.supplier_references_not_imported > 0 ? (
-                <Button variant="secondary" size="sm" disabled={locked} aria-describedby={waitingFor} onClick={() => changeMode("supplier-references")}>
+                <Button variant="outline" size="sm" disabled={locked} aria-describedby={waitingFor} onClick={() => changeMode("supplier-references")}>
                   Reprendre leurs références fournisseur
                 </Button>
               ) : null}

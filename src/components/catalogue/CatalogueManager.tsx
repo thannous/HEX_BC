@@ -697,7 +697,7 @@ export function CatalogueManager() {
 
             <div className="mt-4 flex flex-wrap items-center gap-4">
               <Button
-                variant="accent"
+                variant="primary"
                 size="lg"
                 onClick={() => void onRunLinking()}
                 disabled={!linkImportId}

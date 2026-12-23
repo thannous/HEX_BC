@@ -60,7 +60,7 @@ function summary(column: Column, filters: ColumnFilters) {
 export function ActiveColumnFilters({ filters, onFilter }: Props) {
   return (Object.keys(columns) as Column[]).map(column => {
     const text = summary(column, filters);
-    return text && <Button key={column} size="xs" variant="secondary" onClick={() => onFilter(without(filters, column))}
+    return text && <Button key={column} size="xs" variant="outline" onClick={() => onFilter(without(filters, column))}
       aria-label={"Retirer le filtre " + columns[column]}>
       <span className="max-w-60 truncate">{columns[column]} · {text}</span><XIcon aria-hidden="true" />
     </Button>;

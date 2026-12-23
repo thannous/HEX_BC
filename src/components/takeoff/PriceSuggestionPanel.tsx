@@ -747,7 +747,7 @@ function PriceSuggestionPanelContent({
                 <div className="space-y-4">
                   <div className="flex flex-wrap gap-2">
                     <Button
-                      variant={selectedAction === "keep_current" ? "primary" : "secondary"}
+                      variant={selectedAction === "keep_current" ? "primary" : "outline"}
                       size="sm"
                       onClick={() => setSelectedAction("keep_current")}
                       disabled={isRecalculating || isSubmitting || isReadBlocked}

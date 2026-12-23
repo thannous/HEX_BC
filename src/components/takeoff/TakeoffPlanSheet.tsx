@@ -248,14 +248,14 @@ export function TakeoffPlanSheet({
                     </th>
                     <td className="space-y-1 text-xs text-muted-foreground">
                       <div className="flex flex-wrap items-center gap-2">
-                      {running && <Badge variant="info" dot>{row.attempts.find(attempt => attempt.state === "running")?.stage ?? "En cours"}</Badge>}
+                      {running && <Badge variant="info">{row.attempts.find(attempt => attempt.state === "running")?.stage ?? "En cours"}</Badge>}
                       {!running && failures.length > 0 && (
                         <p className="font-medium text-danger">
                           {failures[0].reason || failures[0].stage || "Lecture interrompue"}
                         </p>
                       )}
                       {effective ? (
-                        <Badge variant="success" dot>Analysé le {when(effective.endedAt ?? effective.createdAt)}</Badge>
+                        <Badge variant="success">Analysé le {when(effective.endedAt ?? effective.createdAt)}</Badge>
                       ) : (
                         !failures.length && !running && !row.uncertainCoverage && <Badge>Jamais analysé</Badge>
                       )}

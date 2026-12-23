@@ -74,7 +74,6 @@ export function DecisionsCapabilityCard() {
           <p className="text-sm text-muted-foreground">Accès API distinct</p>
           <Badge
             variant={status === "available" ? "info" : "neutral"}
-            dot
             role="status"
           >
             {loading

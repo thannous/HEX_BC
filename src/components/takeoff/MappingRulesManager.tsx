@@ -19,7 +19,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
-import { RegisterPageHeader } from "@/components/ui/register-page-header";
+import { PageHeader } from "@/components/layout/page-header";
 import { StateSign } from "@/components/ui/state-sign";
 import {
   fetchEstimateAssemblies,
@@ -537,8 +537,8 @@ export function MappingRulesManager() {
 
   return (
     <div className="space-y-6">
-      <RegisterPageHeader
-        meta="Administration · Métré"
+      <PageHeader
+        breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Règles d’enrichissement de l’extraction"
         description="Créez, testez et priorisez les règles d’enrichissement automatique des métrés."
         actions={

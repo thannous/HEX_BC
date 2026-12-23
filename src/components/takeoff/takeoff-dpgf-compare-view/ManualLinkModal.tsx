@@ -230,7 +230,7 @@ export function ManualLinkModal({
           {mode === "takeoff_items" ? (
             <>
               <Button
-                variant="secondary"
+                variant="outline"
                 onClick={() => void onSave([])}
                 disabled={saving || !row || conflict}
               >

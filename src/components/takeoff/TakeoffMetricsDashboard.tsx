@@ -8,7 +8,7 @@ import { LoadingState } from "@/components/layout/loading-state";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { RegisterCard, RegisterCardNote } from "@/components/ui/register-card";
-import { RegisterPageHeader } from "@/components/ui/register-page-header";
+import { PageHeader } from "@/components/layout/page-header";
 
 import {
   PilotCard,
@@ -75,8 +75,8 @@ const PAGE_DESCRIPTION =
 function MetricsPage({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
   return (
     <div className="mx-auto min-w-0 max-w-[70rem] space-y-6">
-      <RegisterPageHeader
-        meta="Administration · Métré"
+      <PageHeader
+        breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Suivi des métrés"
         description={PAGE_DESCRIPTION}
         actions={actions}

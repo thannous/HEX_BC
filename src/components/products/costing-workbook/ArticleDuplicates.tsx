@@ -194,7 +194,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
                           {candidate.warnings.length > 0 ? <p className="text-xs text-warning">{candidate.warnings.join(" · ")}</p> : null}
                         </div>
                         <Button
-                          variant={suggested ? "secondary" : "outline"}
+                          variant={suggested ? "outline" : "outline"}
                           size="xs"
                           disabled={busy || idColumn === undefined || !candidate.reference}
                           title={candidate.reference ? "Écrit la référence du catalogue dans cette ligne : l’import ne crée pas l’article" : "Cet article du catalogue n’a pas de référence"}

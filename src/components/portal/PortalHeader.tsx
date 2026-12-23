@@ -93,7 +93,7 @@ export function PortalHeader({
             <span className="text-sm text-muted-foreground">
               Version V{versionNumber}
             </span>
-            <Badge variant={display.variant} dot>
+            <Badge variant={display.variant}>
               {display.label}
             </Badge>
           </div>

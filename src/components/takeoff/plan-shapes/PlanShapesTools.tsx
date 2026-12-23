@@ -164,7 +164,7 @@ export function PlanShapesCard({ className }: { className?: string }) {
         <>
           <div role="group" aria-label="Forme à poser" className="flex items-center gap-1">
             {PLAN_SHAPE_KINDS.map((kind) => (
-              <Button key={kind} size="sm" variant={shapes.kind === kind ? "secondary" : "ghost"} className={touch}
+              <Button key={kind} size="sm" variant={shapes.kind === kind ? "outline" : "ghost"} className={touch}
                 aria-pressed={shapes.kind === kind} onClick={() => shapes.setKind(kind)}>
                 {PLAN_SHAPE_ICONS[kind]}{PLAN_SHAPE_KIND_NAMES[kind]}
               </Button>

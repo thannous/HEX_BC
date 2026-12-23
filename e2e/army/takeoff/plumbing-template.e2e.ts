@@ -374,7 +374,7 @@ describe("Gabarits personnels de postes", () => {
     await personalTemplateLink(ui, copied).click();
     await expect(designation).toHaveCount(23);
     await expect(screen.getByRole("textbox", "Désignation du poste lavabo", exact)).toHaveValue("Lavabo");
-    await screen.getByRole("link", "Retour aux gabarits", exact).click();
+    await screen.getByRole("link", "Gabarits de postes", exact).click();
 
     await browser.setViewport({ width: 390, height: 844 });
     await expect(personalTemplateLink(ui, copied)).toBeVisible();

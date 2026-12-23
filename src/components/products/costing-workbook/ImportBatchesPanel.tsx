@@ -309,7 +309,7 @@ export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
                     <>
                       <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={draftsHref}>Voir les brouillons</Link>
                       {isAdmin && !undoInProgress ? (
-                        <Button variant="secondary" size="sm" loading={working === batch.id} disabled={busy} onClick={() => void validate(batch)}>
+                        <Button variant="outline" size="sm" loading={working === batch.id} disabled={busy} onClick={() => void validate(batch)}>
                           Valider les brouillons complets
                         </Button>
                       ) : null}
@@ -317,7 +317,7 @@ export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
                   ) : null}
                   {!articles && batch.open > 0 ? (
                     <Link
-                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
                       href={`/dashboard/products/supplier-references?${new URLSearchParams({ import_batch_id: batch.id })}`}
                     >
                       Vérifier les références

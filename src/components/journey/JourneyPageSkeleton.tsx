@@ -1,3 +1,4 @@
+import { PageHeadSkeleton } from "@/components/layout/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import "./journey.css";
@@ -8,13 +9,7 @@ export function JourneyPageSkeleton({ label }: { label: string }) {
     <div role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">{label}</span>
       <div className="journey-page" aria-hidden="true">
-        <div className="journey-page-heading">
-          <div>
-            <Skeleton className="h-3.5 w-56 max-w-full" />
-            <Skeleton className="mt-4 h-8 w-40 max-w-full" />
-            <Skeleton className="mt-4 h-4 w-96 max-w-full" />
-          </div>
-        </div>
+        <PageHeadSkeleton />
         <div className="journey-grid">
           <div className="journey-panel">
             <div className="journey-panel-heading">

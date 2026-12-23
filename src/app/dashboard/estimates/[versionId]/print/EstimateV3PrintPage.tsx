@@ -191,23 +191,21 @@ export async function EstimateV3PrintPage({
       <PrintTitle title={title} />
       <div className="no-print z-10 -mx-4 md:sticky md:top-(--shell-top-offset) border-b border-border bg-surface/90 px-4 py-4 backdrop-blur-md sm:-mx-6 sm:px-6">
         <PageHeader
-          className="mx-auto mb-0 max-w-5xl sm:mb-0"
+          className="mb-0"
           breadcrumbs={[
             { label: "Affaires", href: "/dashboard/affaires" },
             ...(version.project_id && project?.name
               ? [{ label: project.name, href: `/dashboard/affaires/${version.project_id}` }]
               : []),
-            { label: `V${version.version_number}`, href: `/dashboard/estimates/${versionId}` },
-            { label: "Impression" },
+            { label: `${previewLayout.templateA && preliminaryOffer(identity.exclusions).preliminary ? "Préchiffrage" : "Devis"} V${version.version_number}`, href: `/dashboard/estimates/${versionId}` },
           ]}
           title="Aperçu du document"
-          meta={
+          tag={<SealIntegrityBadge state={seal.state} hashPrefix={seal.prefix} />}
+          description={
             <>
-              <span className="font-medium text-foreground-secondary">{previewLayout.templateA && preliminaryOffer(identity.exclusions).preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</span>
-              {version.status === "draft" && version.project_id && <OfferReferencesLink projectId={version.project_id}
-                versionId={versionId} number={version.version_number} />}
-              <SealIntegrityBadge state={seal.state} hashPrefix={seal.prefix} />
-              <span className="text-muted-foreground">Configuration : {describeEstimatePdfLayout(layout)}</span>
+              Configuration : {describeEstimatePdfLayout(layout)}
+              {version.status === "draft" && version.project_id && <>{" · "}<OfferReferencesLink projectId={version.project_id}
+                versionId={versionId} number={version.version_number} /></>}
             </>
           }
           actions={<EstimatePrintLayoutButton versionId={versionId} initialLayout={layout} revision={version.content_revision}

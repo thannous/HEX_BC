@@ -27,7 +27,7 @@ type EstimateExplanationTriggerProps = {
   compareVersionLabel?: string | null;
   triggerLabel: string;
   surfaceLabel: string;
-  variant?: "secondary" | "ghost";
+  variant?: "outline" | "ghost";
   size?: "sm" | "md";
   className?: string;
   cacheToken?: string | null;
@@ -43,7 +43,7 @@ export function EstimateExplanationTrigger({
   compareVersionLabel,
   triggerLabel,
   surfaceLabel,
-  variant = "secondary",
+  variant = "outline",
   size = "sm",
   className,
   cacheToken,

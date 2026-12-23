@@ -168,9 +168,9 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
   const keyEntryAllowed = pageAccess?.allowed === true;
   const showForm = keyEntryAllowed && (!saved || replacing);
   const mismatch = saved?.connectionId === mismatchedId;
-  const badge = mismatch ? <Badge variant="warning" dot role="status">À remplacer</Badge>
-    : saved ? <Badge variant="success" dot role="status">{saved.verification === "models_listed" ? "Clé reconnue" : "Modèle testé"}</Badge>
-    : <Badge variant="neutral" dot role="status">
+  const badge = mismatch ? <Badge variant="warning" role="status">À remplacer</Badge>
+    : saved ? <Badge variant="success" role="status">{saved.verification === "models_listed" ? "Clé reconnue" : "Modèle testé"}</Badge>
+    : <Badge variant="neutral" role="status">
         {state.status === "empty" && state.noticeCode === "AI_KEY_PROFILE_REQUIRED" ? "À configurer" : "Aucune clé"}
       </Badge>;
 

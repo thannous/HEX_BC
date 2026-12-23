@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PrintButton } from "@/components/PrintButton";
 import { PrintTitle } from "@/components/PrintTitle";
 import { PurchaseOrderDocument } from "@/components/PurchaseOrderDocument";
-import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { assertCompletePurchaseOrderSnapshot } from "@/lib/purchase-orders/access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -79,14 +78,8 @@ export default async function OrderPrintPage({
         breadcrumbs={[
           { label: "Bons de commande", href: "/dashboard/orders" },
           { label: order.reference, href: `/dashboard/orders/${order.id}` },
-          { label: "Impression" },
         ]}
         title="Aperçu avant impression"
-        meta={
-          <Badge variant="outline" className="font-mono">
-            {order.reference}
-          </Badge>
-        }
         actions={<PrintButton autoPrint={autoPrint} />}
       />
 

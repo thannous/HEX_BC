@@ -46,7 +46,7 @@ export function PageSection({
     <section
       aria-labelledby={headingId}
       data-slot={isCard ? "card" : undefined}
-      className={cn(isCard && "min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card", className)}
+      className={cn(isCard && "min-w-0 overflow-hidden rounded-card border border-border bg-surface", className)}
     >
       <div
         className={cn(
@@ -55,7 +55,7 @@ export function PageSection({
         )}
       >
         <div className="min-w-0">
-          <Heading id={headingId} className="font-semibold text-foreground">
+          <Heading id={headingId} className="text-lg leading-snug font-semibold text-foreground">
             {headingContent ?? title}
           </Heading>
           {description ? <p className="mt-1 text-xs text-muted-foreground">{description}</p> : null}

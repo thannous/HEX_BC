@@ -223,9 +223,8 @@ export default async function OrderPage({
   return (
     <div className="@container/order mx-auto max-w-[75rem] animate-fade-in print:[container-type:normal]">
       <PageHeader
-        className="no-print mb-2 gap-2 sm:mb-2 [&_h1]:font-mono [&>div]:flex-wrap [&>div>div]:max-w-full md:[&>div>div:first-child]:flex-[1_1_16rem]"
+        className="no-print mb-2"
         breadcrumbs={breadcrumbs}
-        eyebrow="Bon de commande"
         title={order.reference}
         actions={
           <>
@@ -235,7 +234,7 @@ export default async function OrderPage({
             {showOnlineBasket ? <OnlineBasket orderId={order.id} /> : null}
             {isDraft ? (
               <Link
-                className={affaireOrder ? quietAction : buttonVariants({ variant: "accent", size: "lg" })}
+                className={affaireOrder ? quietAction : buttonVariants({ variant: "primary", size: "lg" })}
                 href={`/dashboard/orders/${order.id}/edit`}
               >
                 <PencilIcon aria-hidden="true" />

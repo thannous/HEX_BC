@@ -385,7 +385,7 @@ export function ProductPriceTemplateImport({
               <a
                 href={MERGEONE_TEMPLATE_URL}
                 download
-                className={buttonVariants({ variant: "secondary", size: "md" })}
+                className={buttonVariants({ variant: "outline", size: "md" })}
               >
                 <DownloadIcon aria-hidden="true" />
                 Télécharger le modèle vide

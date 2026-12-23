@@ -370,7 +370,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
       <legend className="text-sm font-medium">Objectifs du métré</legend>
       <div className="flex flex-wrap gap-2">
         {(["measure_all", "estimate"] as const).map((value) => <div key={value}>
-          <Button type="button" variant={draft.objective === value ? "secondary" : "outline"}
+          <Button type="button" variant={draft.objective === value ? "outline" : "outline"}
             size="sm"
             aria-pressed={draft.objective === value} aria-describedby={`${id}-objective-${value}-help`}
             className="h-auto min-h-8 whitespace-normal text-left aria-pressed:bg-primary/10"

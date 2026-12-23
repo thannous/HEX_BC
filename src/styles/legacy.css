@@ -289,49 +289,34 @@ body {
   border-radius: var(--radius-card);
 }
 
-/* Status badge styles */
+/* Status tag of the screens that still write their class by hand: the `Badge` of the kit, same box and same tints. */
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-4);
-  font-size: var(--font-size-2xs);
-  font-weight: 600;
-  border-radius: var(--radius-card);
+  block-size: 1.5rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-tag);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
 }
 
-.status-badge::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-}
-
-.status-draft {
-  background: var(--slate-100);
-  color: var(--slate-600);
-}
-
-.status-draft::before {
-  background: var(--slate-400);
+.status-draft,
+.status-archived {
+  background: var(--muted);
+  color: var(--foreground-secondary);
 }
 
 .status-sent {
   background: var(--info-light);
-  color: var(--info);
+  color: var(--brand-blue);
 }
 
-.status-sent::before {
-  background: var(--info);
-}
-
-.status-confirmed {
+.status-confirmed,
+.status-accepted,
+.status-received {
   background: var(--success-light);
   color: var(--success);
-}
-
-.status-confirmed::before {
-  background: var(--success);
 }
 
 .status-warning {
@@ -339,44 +324,9 @@ body {
   color: var(--warning);
 }
 
-.status-warning::before {
-  background: var(--warning);
-}
-
-.status-accepted {
-  background: var(--success-light);
-  color: var(--success);
-}
-
-.status-accepted::before {
-  background: var(--success);
-}
-
-.status-received {
-  background: var(--violet-subtle);
-  color: var(--violet);
-}
-
-.status-received::before {
-  background: var(--violet);
-}
-
 .status-canceled {
-  background: var(--error-light);
-  color: var(--error);
-}
-
-.status-canceled::before {
-  background: var(--error);
-}
-
-.status-archived {
-  background: var(--slate-100);
-  color: var(--slate-500);
-}
-
-.status-archived::before {
-  background: var(--slate-400);
+  background: var(--danger-subtle);
+  color: var(--danger);
 }
 
 /* Page header styles */

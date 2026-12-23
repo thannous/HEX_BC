@@ -534,7 +534,7 @@ export function ArticlePreview({
                           Nouvelle unité pour ces lignes
                           <Input size="sm" maxLength={50} value={newUnit} onChange={(event) => setNewUnit(event.currentTarget.value)} placeholder="m, u, kg…" />
                         </label>
-                        <Button size="sm" variant="secondary" disabled={validationLocked || !canCorrectUnits}
+                        <Button size="sm" variant="outline" disabled={validationLocked || !canCorrectUnits}
                           aria-describedby={unitWait.describedBy} onClick={applyUnitCorrection}>
                           {`Corriger l’unité de ${formatCount(proposed.length)} ${plural(proposed.length, "ligne", "lignes")}`}
                         </Button>
@@ -546,7 +546,7 @@ export function ArticlePreview({
                 ) : null}
                 {onValidate && selectedRows.length > 0 ? (
                   <span className="flex flex-wrap items-center gap-2">
-                    <Button size="sm" variant="secondary" disabled={validationLocked} aria-describedby={validationWait.describedBy}
+                    <Button size="sm" variant="outline" disabled={validationLocked} aria-describedby={validationWait.describedBy}
                       onClick={() => setPending({ rows: selectedRows, revision })}>
                       {`Importer et valider ${shownArticles(selectedRows.length, proposed.length)}`}
                     </Button>

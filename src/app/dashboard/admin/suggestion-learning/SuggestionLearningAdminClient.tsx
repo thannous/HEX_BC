@@ -691,7 +691,7 @@ export function SuggestionLearningAdminClient({
                     </code>
                   </p>
                 </div>
-                <Badge variant={config.enabled ? "success" : "neutral"} dot>
+                <Badge variant={config.enabled ? "success" : "neutral"}>
                   {config.enabled ? "Actif" : "Inactif"}
                 </Badge>
               </div>
@@ -818,7 +818,7 @@ export function SuggestionLearningAdminClient({
                           <td>{proposal.corrected_value ?? "(vide)"}</td>
                           <td className="tabular-nums">{proposal.correction_count}</td>
                           <td>
-                            <Badge variant={status.variant} dot>
+                            <Badge variant={status.variant}>
                               {status.label}
                             </Badge>
                           </td>

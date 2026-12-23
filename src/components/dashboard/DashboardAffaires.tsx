@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 const STATUS_BADGES: Record<NonNullable<AffaireListItem["currentStatus"]>, {
   label: string; variant: NonNullable<BadgeProps["variant"]>;
 }> = {
-  draft: { label: "Brouillon", variant: "warning" },
+  draft: { label: "Brouillon", variant: "neutral" },
   sending: { label: "Envoi en cours", variant: "info" },
   sent: { label: "Envoyée", variant: "info" },
   accepted: { label: "Acceptée", variant: "success" },

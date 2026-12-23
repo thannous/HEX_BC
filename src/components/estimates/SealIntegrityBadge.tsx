@@ -54,7 +54,7 @@ export function SealIntegrityBadge({
   const title = getBadgeTitle(state);
 
   return (
-    <Badge variant={getBadgeVariant(state)} dot title={title} data-seal-state={state}>
+    <Badge variant={getBadgeVariant(state)} title={title} data-seal-state={state}>
       {label}
       <span className="sr-only">. {title}</span>
     </Badge>

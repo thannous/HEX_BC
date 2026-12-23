@@ -31,13 +31,13 @@ type StatCardProps = {
 export function StatCard({ label, value, hint, tone = "default", icon, href, className }: StatCardProps) {
   return (
     <div
-      data-slot="card" className={cn(
-        "relative min-w-0 rounded-card border border-border bg-surface p-card shadow-card",
-        href && "transition-shadow hover:shadow-card-hover has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring",
+      data-slot="stat" className={cn(
+        "relative min-w-0 border-s border-t border-border-subtle p-4",
+        href && "transition-colors hover:bg-muted has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-[-2px] has-[a:focus-visible]:outline-ring",
         className
       )}
     >
-      <dt className="flex items-center gap-2 text-xs font-semibold text-muted-foreground sm:text-sm">
+      <dt className="typo-meta flex items-center gap-2">
         {icon ? <span aria-hidden="true" className="text-subtle-foreground [&_svg]:size-4">{icon}</span> : null}
         {href ? (
           // Stretched link: the whole card is clickable while the dt/dd structure stays valid.
@@ -48,7 +48,7 @@ export function StatCard({ label, value, hint, tone = "default", icon, href, cla
           <span className="min-w-0 wrap-anywhere">{label}</span>
         )}
       </dt>
-      <dd className={cn("mt-2 text-2xl font-bold tabular-nums tracking-tight sm:text-3xl", VALUE_TONE[tone])}>
+      <dd className={cn("mt-1 text-2xl font-medium tabular-nums tracking-heading", VALUE_TONE[tone])}>
         {value}
       </dd>
       {hint ? <dd className="mt-1 text-xs text-muted-foreground">{hint}</dd> : null}
@@ -56,7 +56,8 @@ export function StatCard({ label, value, hint, tone = "default", icon, href, cla
   );
 }
 
-/** Responsive grid of StatCards (2 columns on mobile, up to 4 on desktop). */
+/** The figures of a page in one card, hairlines between them: each figure draws its start and top lines, shifted by one
+ *  pixel so the outer ones fall outside the card. Two columns on a phone, up to four on a wide screen. */
 export function StatGrid({
   children,
   label,
@@ -67,8 +68,10 @@ export function StatGrid({
   className?: string;
 }) {
   return (
-    <dl aria-label={label} className={cn("grid grid-cols-2 gap-4 sm:gap-4 lg:grid-cols-4", className)}>
-      {children}
-    </dl>
+    <div data-slot="card" className="overflow-hidden rounded-card border border-border bg-surface">
+      <dl aria-label={label} className={cn("-ms-px -mt-px grid grid-cols-2 lg:grid-cols-4", className)}>
+        {children}
+      </dl>
+    </div>
   );
 }

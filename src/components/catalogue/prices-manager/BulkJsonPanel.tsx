@@ -105,7 +105,7 @@ export function BulkJsonPanel({ onCompleted, onClose }: Readonly<BulkJsonPanelPr
         </div>
 
         <div className="mt-4">
-          <Button variant="accent" size="lg" onClick={() => void onBulkCreate()} loading={isBulkRunning}>
+          <Button variant="primary" size="lg" onClick={() => void onBulkCreate()} loading={isBulkRunning}>
             Lancer la création en masse
           </Button>
         </div>

@@ -496,7 +496,7 @@ export function RepereWorkspace({
                             <td>
                               <Button
                                 size="sm"
-                                variant={v.id === selected ? "secondary" : "ghost"}
+                                variant={v.id === selected ? "outline" : "ghost"}
                                 aria-pressed={v.id === selected}
                                 disabled={busy || v.buildings.some((b) => b !== level.building)}
                                 onClick={() => select(v.id)}

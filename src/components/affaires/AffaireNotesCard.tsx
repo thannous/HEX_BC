@@ -279,7 +279,7 @@ function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId:
             if (kind === "pricing") onPricingSaved?.();
             setConflict(null);
           }}>Utiliser la version enregistrée</Button>
-          <Button size="sm" variant="secondary" onClick={() => {
+          <Button size="sm" variant="outline" onClick={() => {
             confirmed.current = conflict.body;
             setSaved(conflict);
             setConflict(null);

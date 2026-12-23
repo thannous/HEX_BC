@@ -252,7 +252,7 @@ export default function SitesPage() {
       actions={
         <>
           <Button
-            variant="accent"
+            variant="primary"
             size="lg"
             className="min-h-11 flex-1 sm:flex-none"
             leftIcon={<PlusIcon aria-hidden="true" />}
@@ -389,7 +389,7 @@ export default function SitesPage() {
               <Button variant="outline" size="lg" onClick={closeForm} disabled={isSubmitting}>
                 Annuler
               </Button>
-              <Button type="submit" variant="accent" size="lg" loading={isSubmitting}>
+              <Button type="submit" variant="primary" size="lg" loading={isSubmitting}>
                 {editingId ? "Mettre à jour" : "Ajouter"}
               </Button>
             </DialogFooter>

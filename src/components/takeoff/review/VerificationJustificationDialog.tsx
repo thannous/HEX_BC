@@ -179,7 +179,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
               </p>
             ) : null}
             {retain !== null ? (
-              <Button size="sm" variant="secondary" className="self-start" disabled={busy} onClick={() => onRetainPrinted(retain)}>
+              <Button size="sm" variant="outline" className="self-start" disabled={busy} onClick={() => onRetainPrinted(retain)}>
                 Retenir {squareMetres(retain)}
               </Button>
             ) : null}

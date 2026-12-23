@@ -157,7 +157,7 @@ export function ImportWizard() {
                 Historique
               </h2>
               {isPolling ? (
-                <Badge variant="info" size="sm" dot>
+                <Badge variant="info" size="sm">
                   <span className="sr-only">Actualisation </span>Auto
                 </Badge>
               ) : null}

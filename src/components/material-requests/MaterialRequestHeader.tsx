@@ -223,7 +223,7 @@ function Proposal({
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={confirmed ? "success" : "warning"} dot>
+        <Badge variant={confirmed ? "success" : "warning"}>
           {confirmed ? confirmedLabel : pendingLabel}
         </Badge>
         {canWrite && !confirmed ? (

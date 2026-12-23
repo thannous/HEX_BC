@@ -220,7 +220,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
             <Button variant="danger" size="sm" disabled={busy || !ready || selectedOnPage.length === 0} onClick={() => void withdrawSelection()}>
               Retirer la sélection
             </Button>
-            <Button variant="secondary" size="sm" loading={busy} disabled={busy || !ready || total === 0} onClick={() => void validateAll()}>
+            <Button variant="outline" size="sm" loading={busy} disabled={busy || !ready || total === 0} onClick={() => void validateAll()}>
               {`Valider les ${count(total)} ${plural(total, "référence", "références")}`}
             </Button>
           </div>

@@ -11,16 +11,9 @@
   min-inline-size: 0;
 }
 
+/* The page is a grid with its own gap: its head adds none. */
 .header {
   margin-block-end: 0;
-}
-
-.header :global(.typo-h1) {
-  font-family: inherit;
-  font-size: var(--type-screen-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .panelTitle {
@@ -585,23 +578,9 @@
   }
 }
 
-.wizardPage :global(.journey-page-heading) {
-  margin-block-end: 0;
-}
-
-.wizardPage :global(.journey-page-title) {
-  font-size: var(--type-screen-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-snug);
-}
-
 .wizardPage :global(.journey-tag),
 .wizardPage :global(.journey-panel-heading) > span {
   font-size: var(--type-caption);
-}
-
-.wizardPage :global(.journey-page-context) {
-  font-size: var(--type-body);
 }
 
 .wizardPage :global(.journey-panel) {

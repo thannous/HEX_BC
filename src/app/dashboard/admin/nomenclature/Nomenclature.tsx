@@ -251,7 +251,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
             {family === "quote" && (
               <div role="group" aria-label="Réglages du devis" className="mt-4 flex flex-wrap gap-1">
                 {(["quote", "amendment"] as const).map(key => (
-                  <Button key={key} type="button" variant={kind === key ? "accent" : "ghost"}
+                  <Button key={key} type="button" variant={kind === key ? "primary" : "ghost"}
                     aria-pressed={kind === key} onClick={() => setKind(key)}>
                     {key === "quote" ? "Devis initial" : "Avenant"}
                   </Button>
@@ -332,7 +332,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
             <h2>Codes abrégés</h2>
             <div className="flex flex-wrap gap-1">
               {(Object.keys(groups) as Entity["kind"][]).map(key => <Button key={key} type="button"
-                variant={group === key ? "accent" : "ghost"} aria-pressed={group === key}
+                variant={group === key ? "primary" : "ghost"} aria-pressed={group === key}
                 onClick={() => { setGroup(key); setLimit(40); setSearch(""); }}>{groups[key]}</Button>)}
             </div>
           </div>
@@ -399,7 +399,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
         <p className="my-4 text-muted-foreground">Chaque série dispose de {numbers.format(annualCapacity)} numéros par entreprise et par an.
           Le compteur continue d’un mois à l’autre et repart à 1 le 1er janvier. L’aperçu ne réserve aucun numéro.</p>
         <div className="mb-4 flex flex-wrap gap-2">
-          {[naming.month, nextJanuary].map(value => <Button key={value} type="button" variant={month === value ? "accent" : "outline"}
+          {[naming.month, nextJanuary].map(value => <Button key={value} type="button" variant={month === value ? "primary" : "outline"}
             onClick={() => setMonth(value)}>{value === naming.month ? "Ce mois" : "Simuler janvier prochain"}</Button>)}
         </div>
         {kinds.map(key => {

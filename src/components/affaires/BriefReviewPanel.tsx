@@ -373,7 +373,7 @@ export function BriefReviewPanel({
                   <footer>
                     {group.key === "scope" && canPrepare && !reviewPending && (
                       <Link prefetch={false} href={affaireTakeoffZoneHref(projectId, { step: "plans" })}
-                        className={buttonVariants({ variant: "secondary",
+                        className={buttonVariants({ variant: "outline",
                           className: "me-auto h-auto min-h-11 max-w-full bg-primary/5 py-2 text-center whitespace-normal hover:bg-primary/10" })}>
                         <MapIcon aria-hidden="true" />
                         Vérifier le périmètre des plans

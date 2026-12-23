@@ -190,7 +190,7 @@ export function MaterialRequestBulkBar({
             />
           </div>
         ) : null}
-        <Button type="submit" variant="secondary" disabled={none || !patch || busy}>
+        <Button type="submit" variant="outline" disabled={none || !patch || busy}>
           Appliquer à la sélection
         </Button>
         <Button type="button" variant="outline" disabled={none || busy} onClick={onValidate}>

@@ -458,7 +458,7 @@ export function ConsultationRecipients({
                 >
                   <span className="block min-w-0 break-words text-sm font-semibold text-foreground">{recipient.name}</span>
                   <span className="mt-1 block text-xs text-muted-foreground">{`${kind} · ${lines}`}</span>
-                  <Badge variant={status.variant} size="sm" dot className="mt-2">
+                  <Badge variant={status.variant} size="sm" className="mt-2">
                     {status.label}
                   </Badge>
                 </button>

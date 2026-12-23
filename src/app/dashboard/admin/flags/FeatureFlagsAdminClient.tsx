@@ -115,7 +115,7 @@ async function patchFeatureFlag(input: {
 
 function FlagStatus({ enabled }: { enabled: boolean }) {
   return (
-    <Badge variant={enabled ? "success" : "neutral"} dot>
+    <Badge variant={enabled ? "success" : "neutral"}>
       {enabled ? "Actif" : "Inactif"}
     </Badge>
   );

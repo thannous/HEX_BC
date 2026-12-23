@@ -100,7 +100,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   { id: "orders", path: "/dashboard/orders", heading: "Bons de commande", tags: ["orders"] },
   { id: "orders-new", path: "/dashboard/orders/new", heading: "Nouveau bon de commande", tags: ["orders"] },
   { id: "order-detail", path: "/dashboard/orders/:orderId", heading: /^C-\d{4}-\d{3}$/, tags: ["orders"] },
-  { id: "order-edit", path: "/dashboard/orders/:orderId/edit", heading: /^C-\d{4}-\d{3}$/, tags: ["orders"] },
+  { id: "order-edit", path: "/dashboard/orders/:orderId/edit", heading: "Modifier", tags: ["orders"] },
   {
     id: "order-print",
     path: "/dashboard/orders/:orderId/print",

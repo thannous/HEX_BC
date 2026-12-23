@@ -336,7 +336,7 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
           {price.explanation ? "Régénérer l’explication" : "Générer l’explication"}
         </Button>
         {settings.canRefreshPlanModels && !common ? (
-          <Button type="button" variant="secondary" onClick={() => void refreshModels()} disabled={pending !== null || disabled} loading={pending === "models"}>
+          <Button type="button" variant="outline" onClick={() => void refreshModels()} disabled={pending !== null || disabled} loading={pending === "models"}>
             Actualiser les modèles du forfait
           </Button>
         ) : null}
@@ -558,7 +558,7 @@ function EstimateExplanationPanelContent({
             <Button
               type="button"
               size="sm"
-              variant="secondary"
+              variant="outline"
               disabled={generating}
               onClick={() => void loadExplanation(false, { force: true })}
             >
@@ -691,7 +691,7 @@ function EstimateExplanationPanelContent({
                 <Button
                   type="button"
                   size="sm"
-                  variant="secondary"
+                  variant="outline"
                   disabled={generating}
                   onClick={() => void loadExplanation(true)}
                   loading={detailState.status === "loading"}

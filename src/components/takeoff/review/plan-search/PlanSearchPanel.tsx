@@ -99,7 +99,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
         {openDefinitions && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span role="status">Plusieurs libellés pour ce repère</span>
-            <Button size="xs" variant="secondary" onClick={openDefinitions}>Voir les définitions</Button>
+            <Button size="xs" variant="outline" onClick={openDefinitions}>Voir les définitions</Button>
           </div>
         )}
       </form>
@@ -115,12 +115,12 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
       {back?.hint ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span role="status" className="font-medium">{back.hint}</span>
-          <Button size="xs" variant="secondary" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
+          <Button size="xs" variant="outline" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
         </div>
       ) : back && (
         <div className="flex flex-col gap-1 rounded-control border border-border p-2 text-xs">
           <p>Feuille ouverte depuis la recherche, en lecture seule.</p>
-          <Button size="xs" variant="secondary" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
+          <Button size="xs" variant="outline" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
         </div>
       )}
       {searched && groups.map(({ sheet, hits: sheetHits, scan }) => (

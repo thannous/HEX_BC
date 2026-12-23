@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RegisterCard } from "@/components/ui/register-card";
-import { RegisterPageHeader } from "@/components/ui/register-page-header";
+import { PageHeader } from "@/components/layout/page-header";
 import { StateSign } from "@/components/ui/state-sign";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
@@ -101,8 +101,8 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
   const changes = diff.added.length + diff.removed.length + diff.changed.length;
   return (
     <div className="space-y-6">
-      <RegisterPageHeader
-        meta="Administration · Métré"
+      <PageHeader
+        breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Gabarit de postes"
         tag={<span className="flex flex-wrap gap-2">
           <Badge variant="neutral">Version {published.version} · publiée</Badge>

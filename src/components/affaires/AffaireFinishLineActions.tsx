@@ -219,7 +219,6 @@ export function AffaireFinishLineActions({
                   ? "danger"
                   : "info"
           }
-          dot
           className="self-start"
         >
           {currentVersion
@@ -310,7 +309,6 @@ export function AffaireFinishLineActions({
                           ? "danger"
                           : "neutral"
                   }
-                  dot
                 >
                   {sendActionState.status === "ready"
                     ? "Prêt"

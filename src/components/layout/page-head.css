@@ -1,0 +1,19 @@
+/* The head of every page (PageHead), the same at every width. Line 1: the trail, its parents muted links each 44 px
+   high by its own height (no hit area overflowing onto a neighbour), « / » between them, the page's h1 last in the
+   display face at the screen-title size; then the tag, the context muted and the actions at the row's end. The row
+   wraps; nothing is cut. A page without parents keeps the row's height, so every page starts at the same place.
+   Line 2: one muted line. Then the small space before the page. */
+.page-head-frame { min-width: 0; margin-bottom: var(--space-4); }
+.page-head { min-width: 0; }
+.page-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); min-width: 0; min-height: calc(var(--space-12) - var(--space-1)); }
+.page-head-trail { min-width: 0; }
+.page-head-trail ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; }
+.page-head-trail li { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.page-head-link { display: inline-flex; align-items: center; min-height: calc(var(--space-12) - var(--space-1)); border-radius: var(--radius-tag); color: var(--muted-foreground); font-size: var(--font-size-sm); overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 0.25em; }
+.page-head-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
+.page-head-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.page-head-separator { color: var(--subtle-foreground); }
+.page-head-title { font-family: var(--font-display-family); font-size: var(--type-screen-title); line-height: var(--line-height-snug); font-weight: 500; letter-spacing: var(--tracking-heading); color: var(--foreground); overflow-wrap: anywhere; }
+.page-head-context { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
+.page-head-facts { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }

@@ -605,7 +605,7 @@ function OrderFormOrLegacyDocument({
           </label>
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             disabled={bulkTaxRateBp === null}
             onClick={() => void applyTaxRate()}
           >

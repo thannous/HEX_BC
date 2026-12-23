@@ -650,7 +650,7 @@ function GeneratedOuvrageSubdetailEditorForm({
               {isExpanded ? (
                 <div id={`${fieldId}-panel`}>
                   <div className="mt-4 flex flex-wrap gap-2 border-t border-border-subtle pt-4">
-                    <Button type="button" variant="secondary" size="xs" onClick={() => toggleComponent(index)}>
+                    <Button type="button" variant="outline" size="xs" onClick={() => toggleComponent(index)}>
                       {isRejected ? component.rejectedFromStatus ? "Rétablir" : "Rétablir comme saisie manuelle" : "Écarter"}
                     </Button>
                     <Button

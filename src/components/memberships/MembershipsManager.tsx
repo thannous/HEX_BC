@@ -301,7 +301,7 @@ export function MembershipsManager() {
             Rôles et permissions
           </Link>
           {ownMembership && !ownMembership.is_default &&
-            <Button variant="secondary" loading={isSettingDefault} onClick={() => void handleSetDefault()}>
+            <Button variant="outline" loading={isSettingDefault} onClick={() => void handleSetDefault()}>
               Définir par défaut
             </Button>}
           <Button

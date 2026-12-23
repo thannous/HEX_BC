@@ -477,7 +477,7 @@ export function IndicesManager() {
         </div>
 
         <div className="mt-4">
-          <Button variant="accent" size="lg" onClick={() => void onBulkUpsert()} loading={isBulkRunning}>
+          <Button variant="primary" size="lg" onClick={() => void onBulkUpsert()} loading={isBulkRunning}>
             Exécuter la mise à jour en masse
           </Button>
         </div>

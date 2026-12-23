@@ -698,7 +698,7 @@ function QuoteCard({
         <h4 id={titleId} className="min-w-0 break-words font-display text-lg font-semibold text-foreground">
           Devis {supplier}
         </h4>
-        <Badge variant={STATUS_VARIANT[quote.status]} dot>
+        <Badge variant={STATUS_VARIANT[quote.status]}>
           {MATERIAL_REQUEST_QUOTE_STATUS_LABELS[quote.status]}
         </Badge>
         <span className="text-xs text-muted-foreground">{quote.with_references ? "avec références" : "mise en concurrence"}</span>

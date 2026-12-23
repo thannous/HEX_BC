@@ -390,8 +390,7 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
     <div className="animate-fade-in">
       <PageHeader
         title="Bons de commande"
-        className="[&>div]:flex-wrap [&>div>div]:max-w-full"
-        actions={
+                actions={
           <>
             <Button
               variant="outline"
@@ -413,7 +412,7 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
             </Link>
             <Link
               href="/dashboard/orders/new"
-              className={buttonVariants({ variant: "accent", size: "lg", className: "w-full sm:w-auto" })}
+              className={buttonVariants({ variant: "primary", size: "lg", className: "w-full sm:w-auto" })}
             >
               <PlusIcon aria-hidden="true" />
               Nouveau bon de commande

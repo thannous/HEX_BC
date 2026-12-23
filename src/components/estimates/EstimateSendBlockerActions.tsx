@@ -44,25 +44,25 @@ export function EstimateSendBlockerActions({
 }) {
   const targets = destinations(flag);
   const link = (href: string, label: string) => disabled
-    ? <Button type="button" size="sm" variant="secondary" disabled>{label}</Button>
-    : <Link href={href} prefetch={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>{label}</Link>;
+    ? <Button type="button" size="sm" variant="outline" disabled>{label}</Button>
+    : <Link href={href} prefetch={false} className={buttonVariants({ variant: "outline", size: "sm" })}>{label}</Link>;
 
   return (
     <>
       {targets.has("approval") && link(`/dashboard/estimates/${versionId}#approval`, "Ouvrir les approbations")}
       {targets.has("takeoff") && projectId && link(`/dashboard/affaires/${projectId}?view=takeoff`, "Métrés de l’affaire")}
       {targets.has("margin") && onOpenSettings && (
-        <Button type="button" size="sm" variant="secondary" disabled={disabled} onClick={() => onOpenSettings("margin")}>
+        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onOpenSettings("margin")}>
           Revoir les prix
         </Button>
       )}
       {targets.has("discount") && onOpenSettings && (
-        <Button type="button" size="sm" variant="secondary" disabled={disabled} onClick={() => onOpenSettings("discount")}>
+        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onOpenSettings("discount")}>
           Revoir la remise
         </Button>
       )}
       {targets.has("versionZero") && onOpenVersionZero && (
-        <Button type="button" size="sm" variant="secondary" disabled={disabled} onClick={onOpenVersionZero}>
+        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onOpenVersionZero}>
           Revoir la V0
         </Button>
       )}

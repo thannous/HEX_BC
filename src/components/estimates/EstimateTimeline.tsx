@@ -206,7 +206,7 @@ export function EstimateTimeline({
                             </p>
                           ) : null}
                           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                            <Badge variant={statusVariant(status)} size="sm" dot>
+                            <Badge variant={statusVariant(status)} size="sm">
                               {statusLabel(status)}
                             </Badge>
                             {isVariant ? (

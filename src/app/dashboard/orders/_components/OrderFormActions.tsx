@@ -43,7 +43,7 @@ export function OrderFormActions({
           </Link>
           <Button
             type="submit"
-            variant="accent"
+            variant="primary"
             size="lg"
             loading={loading}
             disabled={disabled}

@@ -399,7 +399,7 @@ export default async function AdminRulesPage() {
                         </td>
                         <td className="text-sm text-foreground-secondary">{renderActionLabel(rule.action)}</td>
                         <td>
-                          <Badge variant={rule.is_active ? "success" : "neutral"} dot>
+                          <Badge variant={rule.is_active ? "success" : "neutral"}>
                             {rule.is_active ? "Active" : "Inactive"}
                           </Badge>
                         </td>

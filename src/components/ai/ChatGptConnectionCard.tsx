@@ -186,7 +186,6 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
         </div>
         <Badge
           variant={connection.sharing ? "success" : "warning"}
-          dot
           role="status"
         >
           {connection.sharing

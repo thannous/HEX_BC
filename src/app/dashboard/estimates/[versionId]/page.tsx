@@ -322,7 +322,7 @@ async function renderEstimateV3Detail(input: {
         ]}
         title={`Chiffrage V${version.version_number}`}
         description={version.title?.trim() !== project?.name?.trim() ? version.title?.trim() : undefined}
-        meta={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
+        tag={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
         actions={
           <>
             {input.canCompareVersions && versionTimeline.pagination.total_count > 1 ? (
@@ -358,7 +358,7 @@ async function renderEstimateV3Detail(input: {
           <div className="min-w-0">
             <dt className={reading.caption}>Statut</dt>
             <dd className="mt-1">
-              <Badge variant={statusBadge.variant} dot>{statusBadge.label}</Badge>
+              <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
             </dd>
           </div>
           <div className="min-w-0">
@@ -669,7 +669,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
         className={reading.header}
         breadcrumbs={breadcrumbs}
         title={`Chiffrage V${version.version_number}`}
-        meta={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
+        tag={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
         actions={
           <>
             <Link
@@ -716,7 +716,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
           <div className="min-w-0">
             <dt className={reading.caption}>Statut</dt>
             <dd className="mt-1">
-              <Badge variant={statusBadge.variant} dot>
+              <Badge variant={statusBadge.variant}>
                 {statusBadge.label}
               </Badge>
             </dd>

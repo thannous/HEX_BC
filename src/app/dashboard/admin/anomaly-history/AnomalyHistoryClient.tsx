@@ -107,7 +107,7 @@ function useDebouncedValue(value: string, delay: number) {
 
 function SeverityBadge({ severity }: { severity: CurrentAnomalyRow["severity"] }) {
   return (
-    <Badge variant={severity === "blocking" ? "danger" : "warning"} dot>
+    <Badge variant={severity === "blocking" ? "danger" : "warning"}>
       {severity === "blocking" ? "Bloquant" : "Avertissement"}
     </Badge>
   );

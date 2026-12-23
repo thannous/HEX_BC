@@ -329,7 +329,7 @@ export function TakeoffLineEvidencePanel({
             </div>
             <Button
               size="sm"
-              variant="secondary"
+              variant="outline"
               onClick={() => void loadPanel(true)}
               disabled={isLoading}
             >

@@ -404,7 +404,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
 
           {pendingCount > 0 ? (
             <Button
-              variant="accent"
+              variant="primary"
               size="lg"
               className="w-full"
               onClick={handleUploadAll}

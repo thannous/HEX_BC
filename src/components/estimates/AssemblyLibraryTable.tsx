@@ -514,7 +514,7 @@ export function AssemblyLibraryTable({
                       ) : "-"}
                     </td>
                     <td role="cell" data-label="Statut">
-                      {review && <Badge variant={review.state === "validated" ? "success" : review.state === "review" ? "warning" : "neutral"} size="sm" dot>
+                      {review && <Badge variant={review.state === "validated" ? "success" : review.state === "review" ? "warning" : "neutral"} size="sm">
                         {reviewLabels[review.state]}
                       </Badge>}
                     </td>

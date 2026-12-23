@@ -180,7 +180,7 @@ export function TradeLabelSearch({ label, page, result, scan, available, search,
         {status === "loading" ? <Button size="xs" variant="outline" onClick={stop}>Arrêter</Button>
           : (hits.length > 0 || (status === "ready" && !share)) && <Button size="xs" variant="ghost" onClick={reset}>Effacer</Button>}
         {(!result || status === "failed" || (status === "ready" && share)) &&
-          <Button size="xs" variant="secondary" disabled={!available} onClick={() => search(result?.imageOnly)}>
+          <Button size="xs" variant="outline" disabled={!available} onClick={() => search(result?.imageOnly)}>
             {!result ? "Repérer ce poste" : share ? "Reprendre" : "Réessayer"}
           </Button>}
       </div>

@@ -123,9 +123,9 @@ function Drawing({ bands }: { bands: SharedBandsContextValue }) {
       <span className="font-medium">{placing ? `Placer la bande de ${placing.sides[0].name} sur cette feuille` : "Bande commune"} :</span>
       <span>{instruction}</span>
       <div role="group" aria-label="Forme de la bande" className="flex gap-1">
-        <Button size="xs" variant={drawing.mode === "rectangle" ? "secondary" : "ghost"} aria-pressed={drawing.mode === "rectangle"} className={touch}
+        <Button size="xs" variant={drawing.mode === "rectangle" ? "outline" : "ghost"} aria-pressed={drawing.mode === "rectangle"} className={touch}
           onClick={() => bands.setMode("rectangle")}>Rectangle</Button>
-        <Button size="xs" variant={drawing.mode === "polygon" ? "secondary" : "ghost"} aria-pressed={drawing.mode === "polygon"} className={touch}
+        <Button size="xs" variant={drawing.mode === "polygon" ? "outline" : "ghost"} aria-pressed={drawing.mode === "polygon"} className={touch}
           onClick={() => bands.setMode("polygon")}>Polygone</Button>
       </div>
       {drawing.mode === "polygon" && drawing.points.length >= 3

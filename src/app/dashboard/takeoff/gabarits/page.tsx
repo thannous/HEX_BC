@@ -30,7 +30,7 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
     return (
       <div className="mx-auto max-w-5xl">
         <PageHeader title={current ? current.definition.title : "Nouveau gabarit personnel"}
-          back={{ href: path, label: "Retour aux gabarits" }}
+          breadcrumbs={[{ label: "Mon profil", href: "/dashboard/profile" }, { label: "Gabarits de postes", href: path }]}
           description={published ? `Copie de « ${published.definition.title} », version ${published.version}.` : undefined} />
         {uiAgent() && <UiAgentBridge />}
         <PersonalItemTemplateEditor key={`${context.tenantId}:${context.userId}:${gabarit ?? action}:${current?.revision ?? published?.version ?? 0}`} webMcp={webMcp()}
@@ -48,7 +48,7 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
   ]);
   return (
     <div className="mx-auto max-w-4xl space-y-8">
-      <PageHeader title="Gabarits de postes" back={{ href: "/dashboard/profile", label: "Retour au profil" }} />
+      <PageHeader title="Gabarits de postes" breadcrumbs={[{ label: "Mon profil", href: "/dashboard/profile" }]} />
       <ItemTemplateReadTools tenantId={context.tenantId} userId={context.userId} enabled={webMcp()} />
       {uiAgent() && <UiAgentBridge />}
       <section aria-labelledby="mes-gabarits" className="space-y-4">

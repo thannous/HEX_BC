@@ -16,7 +16,7 @@ import {
 } from "@/components/affaires/AffaireProjectDetailsCard";
 import { BlueprintCreationAnimation } from "@/components/affaires/BlueprintCreationAnimation";
 import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { JourneyPageHead } from "@/components/journey/JourneyPage";
 import { Button } from "@/components/ui/button";
 
 const INITIAL_METADATA: AffaireProjectDetailsValues = {
@@ -119,7 +119,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
           />
         )}
       </AnimatePresence>
-      <JourneyPageHeader meta="Affaires" title="Nouvelle affaire" stage="Cadrage" />
+      <JourneyPageHead trail={[{ label: "Affaires", href: "/dashboard/affaires" }]} title="Nouvelle affaire" stage="Cadrage" />
 
       <DirectNavigation current="dossier" hint="La préparation sera disponible après la création." />
       <AffaireProjectDetailsCard

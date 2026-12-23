@@ -334,11 +334,11 @@ export function PastePreviewDialog({
                           </td>
                           <td>
                             {currentTarget.trim().length === 0 ? (
-                              <Badge variant="neutral" size="sm" dot>Ignorée</Badge>
+                              <Badge variant="neutral" size="sm">Ignorée</Badge>
                             ) : hasDuplicate ? (
-                              <Badge variant="danger" size="sm" dot>Doublon</Badge>
+                              <Badge variant="danger" size="sm">Doublon</Badge>
                             ) : (
-                              <Badge variant="success" size="sm" dot>Associée</Badge>
+                              <Badge variant="success" size="sm">Associée</Badge>
                             )}
                           </td>
                         </tr>

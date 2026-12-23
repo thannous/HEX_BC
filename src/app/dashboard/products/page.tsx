@@ -36,7 +36,6 @@ import { ProductsTable } from "@/components/products/ProductsTable";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
@@ -655,11 +654,7 @@ export default function ProductsPage() {
     <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Produits & prix de référence"
-        meta={
-          <Badge variant="outline" className="font-mono">
-            {data ? `${stats.active.toLocaleString("fr-FR")} produits actifs` : "Chargement…"}
-          </Badge>
-        }
+        context={data ? `${stats.active.toLocaleString("fr-FR")} produits actifs` : "Chargement…"}
         actions={
           <div className="flex w-full gap-2 sm:w-auto">
             <Button
@@ -846,7 +841,7 @@ export default function ProductsPage() {
                   {(data?.supplyTypes ?? []).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
                 </NativeSelect>
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
                   loading={bulkAction === "assign"}
                   disabled={bulkAction !== null || !bulkSupplyTypeId}
@@ -859,7 +854,7 @@ export default function ProductsPage() {
             {canWriteEstimateWorkflows(tenantRole) && kitArticles.length > 0 ? (
               <>
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
                   loading={bulkAction === "kit"}
                   disabled={bulkAction !== null || kitArticles.length > KIT_MAX_ARTICLES}

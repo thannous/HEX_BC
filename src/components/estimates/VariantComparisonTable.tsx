@@ -162,7 +162,7 @@ export function VariantComparisonTable({
                         ) : null}
                       </td>
                       <td>
-                        <Badge variant={statusVariant(item.status)} size="sm" dot>
+                        <Badge variant={statusVariant(item.status)} size="sm">
                           {statusLabel(item.status)}
                         </Badge>
                       </td>

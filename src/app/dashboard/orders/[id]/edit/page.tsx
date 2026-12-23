@@ -520,8 +520,7 @@ export default function EditOrderPage() {
       <div className="mx-auto max-w-5xl animate-fade-in">
         <PageHeader
           breadcrumbs={breadcrumbs}
-          eyebrow="Modification"
-          title={<span className="font-mono">{order.reference}</span>}
+          title="Modifier"
         />
         <Alert variant="warning">
           <AlertTitle>Ce bon de commande n’est plus modifiable.</AlertTitle>
@@ -540,10 +539,7 @@ export default function EditOrderPage() {
     <div className="mx-auto max-w-5xl animate-fade-in">
       <PageHeader
         breadcrumbs={breadcrumbs}
-        eyebrow="Modification"
-        title={
-          displayReference ? <span className="font-mono">{displayReference}</span> : "Modifier le bon de commande"
-        }
+        title={displayReference ? "Modifier" : "Modifier le bon de commande"}
       />
 
       {loadError ? (

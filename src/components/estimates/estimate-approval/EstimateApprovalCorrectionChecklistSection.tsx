@@ -116,7 +116,7 @@ export function EstimateApprovalCorrectionChecklistSection({
                     Marquer corrigé
                   </Button>
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
                     disabled={isPending || item.status === "to_discuss"}
                     onClick={() => onUpdateItem(item.id, "to_discuss")}

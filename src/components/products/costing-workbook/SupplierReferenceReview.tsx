@@ -538,7 +538,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                 {first.candidates.map((candidate) => (
                   <Button
                     key={candidate.id}
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
                     disabled={blocked}
                     aria-describedby={wait.describedBy}
@@ -580,7 +580,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
               {candidates.map((candidate) => (
                 <Button
                   key={candidate.id}
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
                   disabled={blocked}
                   aria-describedby={wait.describedBy}
@@ -930,7 +930,7 @@ export function SupplierReferenceReview({
               leurs références seront proposées ici ensuite. Rien n’est à corriger dans le classeur.
             </p>
             <span className="flex flex-wrap items-center gap-2">
-              <Button variant="secondary" size="sm" disabled={busy || waiting} aria-describedby={draftsWait.describedBy} onClick={onShowDrafts}>
+              <Button variant="outline" size="sm" disabled={busy || waiting} aria-describedby={draftsWait.describedBy} onClick={onShowDrafts}>
                 Voir les articles à importer
               </Button>
               {draftsWait.note}

@@ -548,7 +548,6 @@ export function AffaireOrderDraftsPanel({
         </div>
         <Badge
           variant={getReadyBadgeVariant(readiness.status)}
-          dot
           className="self-start"
         >
           {getReadyBadgeLabel(readiness.status)}

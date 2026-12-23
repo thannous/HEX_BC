@@ -384,7 +384,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                 </PopoverContent>
               </Popover>}
               {answer ? (
-                <DialogTrigger render={<Button ref={resultTrigger} type="button" variant="secondary" size="sm"
+                <DialogTrigger render={<Button ref={resultTrigger} type="button" variant="outline" size="sm"
                   className="rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) hover:border-(--workbook-composer-muted) hover:bg-(--workbook-composer-control)"
                   leftIcon={loading ? <Loader2Icon aria-hidden="true" className="motion-safe:animate-spin" /> : <SparklesIcon aria-hidden="true" />} />}>
                   {triggerLabel}
