@@ -285,142 +285,53 @@ function scoreSuggestionMatch(source: string, candidate: string): number {
   return overlap / denominator;
 }
 
-function extractMissingColumn(error: PostgrestError): string | null {
-  const message = `${error.message ?? ""} ${error.details ?? ""}`;
-  const matches = [
-    message.match(/could not find the ['\"]?([a-zA-Z0-9_]+)['\"]? column/i),
-    message.match(/column ['\"]?([a-zA-Z0-9_]+)['\"]?/i),
-  ];
-
-  for (const match of matches) {
-    if (match?.[1]) {
-      return match[1];
-    }
-  }
-
-  return null;
-}
-
-function isFunctionMissingError(error: PostgrestError) {
-  const message = `${error.message ?? ""} ${error.details ?? ""}`.toLowerCase();
-  return (
-    error.code === "PGRST202" || message.includes("could not find the function")
-  );
-}
-
-async function insertSingleWithFallback(
+async function insertRow(
   supabase: RuntimeSupabase,
   table: string,
   payload: JsonRecord,
   fallbackMessage: string,
 ): Promise<JsonRecord> {
-  const attemptPayload = compactRecord(payload);
-  // K-07: Track silently dropped columns
-  const droppedColumns: string[] = [];
+  const { data, error } = await supabase
+    .from(table)
+    .insert(compactRecord(payload))
+    .select("*")
+    .single();
 
-  for (let index = 0; index < 8; index += 1) {
-    const { data, error } = await supabase
-      .from(table)
-      .insert(attemptPayload)
-      .select("*")
-      .single();
-
-    if (!error) {
-      if (droppedColumns.length > 0) {
-        console.warn(
-          `[catalogue] insertSingleWithFallback: dropped columns [${droppedColumns.join(", ")}] from table "${table}"`,
-        );
-      }
-      return (data ?? {}) as JsonRecord;
-    }
-
-    const missingColumn = extractMissingColumn(error);
-    if (!missingColumn || !(missingColumn in attemptPayload)) {
-      throw mapSupabaseError(error, fallbackMessage);
-    }
-
-    droppedColumns.push(missingColumn);
-    delete attemptPayload[missingColumn];
+  if (error) {
+    throw mapSupabaseError(error, fallbackMessage);
   }
 
-  throw badRequest(fallbackMessage);
+  return (data ?? {}) as JsonRecord;
 }
 
-async function updateSingleWithFallback(
+async function updateRow(
   supabase: RuntimeSupabase,
   table: string,
   id: string,
   payload: JsonRecord,
   fallbackMessage: string,
 ): Promise<JsonRecord> {
-  const attemptPayload = compactRecord(payload);
-
-  for (let index = 0; index < 8; index += 1) {
-    if (Object.keys(attemptPayload).length === 0) {
-      throw badRequest("Aucun champ de mise à jour valide.");
-    }
-
-    const { data, error } = await supabase
-      .from(table)
-      .update(attemptPayload)
-      .eq("id", id)
-      .select("*")
-      .maybeSingle();
-
-    if (!error) {
-      if (!data) {
-        throw notFound("Ressource introuvable.");
-      }
-      return data as JsonRecord;
-    }
-
-    const missingColumn = extractMissingColumn(error);
-    if (!missingColumn || !(missingColumn in attemptPayload)) {
-      throw mapSupabaseError(error, fallbackMessage);
-    }
-
-    delete attemptPayload[missingColumn];
+  const patch = compactRecord(payload);
+  if (Object.keys(patch).length === 0) {
+    throw badRequest("Aucun champ de mise à jour valide.");
   }
 
-  throw badRequest(fallbackMessage);
-}
+  const { data, error } = await supabase
+    .from(table)
+    .update(patch)
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
 
-async function insertManyWithFallback(
-  supabase: RuntimeSupabase,
-  table: string,
-  payload: JsonRecord[],
-  fallbackMessage: string,
-): Promise<JsonRecord[]> {
-  let attemptPayload = payload.map((row) => compactRecord(row));
-
-  for (let index = 0; index < 8; index += 1) {
-    const { data, error } = await supabase
-      .from(table)
-      .insert(attemptPayload)
-      .select("*");
-
-    if (!error) {
-      return (data ?? []) as JsonRecord[];
-    }
-
-    const missingColumn = extractMissingColumn(error);
-    if (!missingColumn) {
-      throw mapSupabaseError(error, fallbackMessage);
-    }
-
-    const hasColumn = attemptPayload.some((row) => missingColumn in row);
-    if (!hasColumn) {
-      throw mapSupabaseError(error, fallbackMessage);
-    }
-
-    attemptPayload = attemptPayload.map((row) => {
-      const nextRow = { ...row };
-      delete nextRow[missingColumn];
-      return nextRow;
-    });
+  if (error) {
+    throw mapSupabaseError(error, fallbackMessage);
   }
 
-  throw badRequest(fallbackMessage);
+  if (!data) {
+    throw notFound("Ressource introuvable.");
+  }
+
+  return data as JsonRecord;
 }
 
 async function deleteRow(
@@ -590,45 +501,31 @@ export async function listCatalogueItems(input: CatalogueListQueryInput) {
 
   const search = input.search?.trim();
 
-  const buildQuery = (excludeInactive: boolean) => {
-    let query = supabase
-      .from(CATALOGUE_TABLE)
-      .select("*")
-      .eq("tenant_id", tenantId)
-      .order("updated_at", { ascending: false })
-      .limit(input.limit);
+  let query = supabase
+    .from(CATALOGUE_TABLE)
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("updated_at", { ascending: false })
+    .limit(input.limit);
 
-    if (excludeInactive) {
-      query = query.eq("is_active", true);
-    }
-
-    // TI-690: a lookup that prices on its own (the assembly editor) never reads a draft article.
-    if (input.validated_only) {
-      query = query.eq("catalogue_status", "validated");
-    }
-
-    if (input.id) {
-      query = query.eq("id", input.id);
-    }
-
-    if (search) {
-      query = query.or(orIlike(["reference", "designation"], `%${ilikeLiteral(search)}%`));
-    }
-
-    return query;
-  };
-
-  let { data, error } = await buildQuery(!input.include_inactive);
-
-  if (
-    error &&
-    !input.include_inactive &&
-    extractMissingColumn(error) === "is_active"
-  ) {
-    const fallbackResult = await buildQuery(false);
-    data = fallbackResult.data;
-    error = fallbackResult.error;
+  if (!input.include_inactive) {
+    query = query.eq("is_active", true);
   }
+
+  // TI-690: a lookup that prices on its own (the assembly editor) never reads a draft article.
+  if (input.validated_only) {
+    query = query.eq("catalogue_status", "validated");
+  }
+
+  if (input.id) {
+    query = query.eq("id", input.id);
+  }
+
+  if (search) {
+    query = query.or(orIlike(["reference", "designation"], `%${ilikeLiteral(search)}%`));
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger le catalogue.");
@@ -812,11 +709,10 @@ export async function createCatalogueItem(input: CreateCatalogueItemInput) {
     reference,
     designation: input.designation,
     unit_price_cents: input.unit_price_cents ?? 0,
-    tax_rate_bp: input.tax_rate_bp,
     is_active: input.is_active,
   };
 
-  const row = await insertSingleWithFallback(
+  const row = await insertRow(
     supabase,
     CATALOGUE_TABLE,
     payload,
@@ -841,11 +737,10 @@ export async function updateCatalogueItem(input: UpdateCatalogueItemInput) {
       : undefined,
     designation: input.item.designation,
     unit_price_cents: input.item.unit_price_cents,
-    tax_rate_bp: input.item.tax_rate_bp,
     is_active: input.item.is_active,
   };
 
-  const row = await updateSingleWithFallback(
+  const row = await updateRow(
     supabase,
     CATALOGUE_TABLE,
     input.id,
@@ -1089,14 +984,19 @@ export async function linkMappedRowsToCatalogue(input: LinkMappedRowsInput) {
       is_active: true,
     }));
 
-    const inserted = await insertManyWithFallback(
-      supabase,
-      CATALOGUE_TABLE,
-      payload,
-      "Impossible de créer les lignes catalogue depuis les lignes mappées.",
-    );
+    const { data: inserted, error } = await supabase
+      .from(CATALOGUE_TABLE)
+      .insert(payload)
+      .select("*");
 
-    createdRows = inserted.map((row) => normalizeCatalogueRecord(row));
+    if (error) {
+      throw mapSupabaseError(
+        error,
+        "Impossible de créer les lignes catalogue depuis les lignes mappées.",
+      );
+    }
+
+    createdRows = ((inserted ?? []) as JsonRecord[]).map((row) => normalizeCatalogueRecord(row));
 
     for (const row of createdRows) {
       allRowsMap.set(row.id, row);
@@ -1138,25 +1038,11 @@ export async function linkMappedRowsToCatalogue(input: LinkMappedRowsInput) {
       link_rows: rpcPayload,
     });
 
-    if (error && !isFunctionMissingError(error)) {
+    if (error) {
       throw mapSupabaseError(
         error,
         "Impossible de persister les liaisons catalogue.",
       );
-    }
-
-    if (error && isFunctionMissingError(error)) {
-      const { error: fallbackError } = await supabase
-        .from("dpgf_catalogue_links")
-        .upsert(rpcPayload, { onConflict: "tenant_id,mapped_row_id" })
-        .select("id");
-
-      if (fallbackError) {
-        throw mapSupabaseError(
-          fallbackError,
-          "Impossible de persister les liaisons catalogue.",
-        );
-      }
     }
   }
 
@@ -1578,7 +1464,7 @@ export async function updateSupplierPrice(input: UpdateSupplierPriceInput) {
     "valid_to",
   );
 
-  const row = await updateSingleWithFallback(
+  const row = await updateRow(
     supabase,
     SUPPLIER_PRICES_TABLE,
     input.id,
@@ -1721,7 +1607,7 @@ export async function createMaterialIndex(input: CreateMaterialIndexInput) {
     throw badRequest("Le champ index_value est requis.");
   }
 
-  const row = await insertSingleWithFallback(
+  const row = await insertRow(
     supabase,
     MATERIAL_INDICES_TABLE,
     {
@@ -1753,7 +1639,7 @@ export async function updateMaterialIndex(input: UpdateMaterialIndexInput) {
     Object.prototype.hasOwnProperty.call(input.item, "index_date") ||
     Object.prototype.hasOwnProperty.call(input.item, "effective_date");
 
-  const row = await updateSingleWithFallback(
+  const row = await updateRow(
     supabase,
     MATERIAL_INDICES_TABLE,
     input.id,
@@ -1761,7 +1647,8 @@ export async function updateMaterialIndex(input: UpdateMaterialIndexInput) {
       index_code: hasIndexCode ? resolveIndexCode(input.item) : undefined,
       label: input.item.label,
       index_value: hasIndexValue ? resolveIndexValue(input.item) : undefined,
-      index_date: hasIndexDate ? resolveIndexDate(input.item) : undefined,
+      // The column takes no null: an emptied date keeps the stored one.
+      index_date: hasIndexDate ? (resolveIndexDate(input.item) ?? undefined) : undefined,
       unit: input.item.unit ?? undefined,
       source: input.item.source,
       metadata: input.item.metadata,
@@ -1815,48 +1702,16 @@ export async function bulkUpsertMaterialIndices(
     index_rows: rpcPayload,
   });
 
-  if (!error) {
-    const upsertedCount = typeof data === "number" ? data : input.length;
-    return {
-      upserted_count: upsertedCount,
-      mode: "rpc" as const,
-    };
-  }
-
-  if (!isFunctionMissingError(error)) {
+  if (error) {
     throw mapSupabaseError(
       error,
       "Impossible de synchroniser les indices en masse.",
     );
   }
 
-  const fallbackRows = rpcPayload.map((item) => ({
-    index_code: item.index_code,
-    label: item.label,
-    index_value: item.index_value,
-    index_date: item.index_date,
-    unit: item.unit,
-    source: item.source,
-    metadata: item.metadata,
-  }));
-
-  const { data: upserted, error: upsertError } = await supabase
-    .from(MATERIAL_INDICES_TABLE)
-    .upsert(fallbackRows, {
-      onConflict: "tenant_id,index_code,index_date",
-    })
-    .select("id");
-
-  if (upsertError) {
-    throw mapSupabaseError(
-      upsertError,
-      "Impossible de synchroniser les indices en masse.",
-    );
-  }
-
   return {
-    upserted_count: (upserted ?? []).length,
-    mode: "fallback-upsert" as const,
+    upserted_count: typeof data === "number" ? data : input.length,
+    mode: "rpc",
   };
 }
 
